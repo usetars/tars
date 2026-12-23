@@ -19,7 +19,7 @@ const POINTS = [
   },
   {
     title: 'A page for each project',
-    body: 'Its chats, its team and what each agent is on, its terminals and its room, on one page. Agents, Usage, Settings and the other pages open from More, as cards above the app.',
+    body: 'Its chats, its team and what each agent is on, its terminals and its room, on one page. Agents, Usage and the other pages of More open as cards above the app, and Settings is a page of its own.',
   },
   {
     title: 'Every page, a key away',

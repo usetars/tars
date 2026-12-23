@@ -9,6 +9,7 @@ import { SessionsView } from './SessionsView';
 import { SessionView } from './SessionView';
 import { ExportDialog } from './ExportDialog';
 import { useTraceStats } from './hooks';
+import { useStore } from '@/store';
 
 /** Settings, General, its block « Session recording » (id session-recording, the owner's Q5 and Q6 of 18 December). */
 const RECORDING = '/settings?section=session-recording';
@@ -24,6 +25,9 @@ export function TracesPage() {
   const session = params.get('session');
   const [exporting, setExporting] = useState(false);
   const { stats } = useTraceStats();
+  const requestMore = useStore(s => s.requestMore);
+  // Settings may be the page under this one's card: the card goes, whatever page it is above.
+  const toRecording = () => { requestMore(null); router.push(RECORDING); };
 
   const go = useCallback((next: { session?: string | null }) => {
     const url = new URL(window.location.href);
@@ -40,14 +44,14 @@ export function TracesPage() {
         title="Traces"
         subtitle={subtitle}
         actions={<>
-          <Button onClick={() => router.push(RECORDING)}><Settings className="w-3.5 h-3.5" />General</Button>
+          <Button onClick={toRecording}><Settings className="w-3.5 h-3.5" />General</Button>
           <Button disabled={!stats || stats.sessions === 0} onClick={() => setExporting(true)}>Export</Button>
         </>}
       />
       <div className="flex flex-col flex-1 min-h-0">
         {session
           ? <SessionView traceId={session} onBack={() => go({ session: null })} />
-          : <SessionsView onOpen={id => go({ session: id })} onRecording={() => router.push(RECORDING)} />}
+          : <SessionsView onOpen={id => go({ session: id })} onRecording={toRecording} />}
       </div>
       {exporting && <ExportDialog filter={{}} onClose={() => setExporting(false)} />}
     </div>

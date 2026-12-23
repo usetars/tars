@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
+import { OnPage } from './SettingsCard';
 
 interface SettingsRowProps {
   label: ReactNode;
@@ -17,9 +18,8 @@ interface SettingsRowProps {
   /** A description that must be read whole: it wraps, 560 wide as the frames
    *  set their hints, and the row grows with it instead of cutting it. */
   wrap?: boolean;
-  /** A control column for an address and its copy (Settings, Hermes, Gateways): 358px, 458 from 1280 wide, as the
-   *  frames set it at the narrowest window and at 1440. */
-  wide?: boolean;
+  /** A row of a list, a skill's agent, a tool server, a rule (15.187, 15.188): 52 high, its name at 15. On the page only. */
+  list?: boolean;
   className?: string;
 }
 
@@ -31,6 +31,9 @@ interface SettingsRowProps {
  * inside the card's right border - the trailing edge every settings frame lines
  * its inputs up on. The description is a single muted line under the label; it
  * truncates rather than growing the row.
+ *
+ * In a tab's block (OnPage, design/b/settings.pen): 68 high under its hairline, the label at 16, whole, and a control as
+ * wide as itself, two thirds of the row at most.
  */
 export const SettingsRow = ({
   label,
@@ -38,9 +41,18 @@ export const SettingsRow = ({
   control,
   secondaryControl,
   wrap = false,
-  wide = false,
+  list = false,
   className = '',
-}: SettingsRowProps) => (
+}: SettingsRowProps) => useContext(OnPage) ? (
+  <div data-settings-row className={`${list ? 'min-h-[52px] py-2 gap-3.5' : 'min-h-[68px] py-3.5 gap-4'} shrink-0 flex items-center border-t border-border ${className}`}>
+    <div className="min-w-0 flex-1 flex flex-col gap-[5px]">
+      <p data-settings-label className={`${list ? 'text-[15px]' : 'text-[16px]'} font-medium leading-[1.45] text-foreground break-words`}>{label}</p>
+      {description && <p data-settings-hint className="text-[13.5px] leading-[1.45] text-muted-foreground break-words">{description}</p>}
+    </div>
+    {control && <div className="max-w-[65%] shrink-0 flex items-center justify-end">{control}</div>}
+    {secondaryControl && <div className="shrink-0 flex items-center">{secondaryControl}</div>}
+  </div>
+) : (
   // The data hooks let a spec read a sub-page as rows, whatever its section.
   <div data-settings-row className={`${wrap ? 'min-h-[52px] py-[9px]' : 'h-[52px]'} shrink-0 px-4 flex items-center gap-4 ${className}`}>
     <div className="min-w-0 flex-1">
@@ -51,7 +63,7 @@ export const SettingsRow = ({
     </div>
 
     {(control || secondaryControl) && (
-      <div className={`${wide ? 'w-[358px] xl:w-[458px]' : 'w-[300px]'} shrink-0 flex items-center justify-end gap-2`}>
+      <div className="w-[300px] shrink-0 flex items-center justify-end gap-2">
         {control && <div className="min-w-0 flex-1 flex items-center justify-end">{control}</div>}
         {secondaryControl && (
           <div className="w-[30px] shrink-0 flex items-center justify-end">{secondaryControl}</div>

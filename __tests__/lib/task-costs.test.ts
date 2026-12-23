@@ -207,7 +207,7 @@ describe('who handed it over (6)', () => {
     [{ source: 'agent' as const, requesterAgentId: 'lead' }, 'from Lead'],
     [{ source: 'agent' as const, requesterAgentId: 'gone' }, 'from an agent'],
     [{ source: 'tars' as const }, 'from Tars'],
-    [{ source: 'telegram' as const }, 'from Telegram'],
+    [{ source: 'telegram' as const }, 'from Hermes'],
     [{ source: 'slack' as const }, 'from Slack'],
     [{ source: 'discord' as const }, 'from Discord'],
     [{ source: 'hermes' as const }, 'from Hermes'],

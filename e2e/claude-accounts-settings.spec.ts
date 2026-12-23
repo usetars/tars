@@ -17,13 +17,14 @@ import { openSettingsBlock } from './settings-pages.mjs';
  * printing a line. No real account, no keychain, no network.
  *
  * What the run proves, in order, each step a picture:
- * - the section sits under AI & Providers, off, and says how accounts sign in
- *   and that each must be your own, its limits Anthropic's;
- * - turned on, it lists account 1 as Claude Code reports it;
+ * - one account, account 1, shows as Claude Code reports it, with no switch and no menu (15.198);
  * - add an account names it, and its terminal shows Claude Code's own sign-in
  *   and says signed in once Claude Code does;
+ *   adding it is what turns several accounts on, for the page has no switch for it;
+ * - a name of 40 letters, at 1200 wide, cuts the address, never the state nor the bars' place, and the row stays one line;
  * - a rename, a move and a threshold reach the registry main keeps, and a
  *   threshold main would refuse never does;
+ * - an account at its limit says until when in place of signed in (15.199);
  * - remove asks first, and Cancel removes nothing;
  * - the agent's card names its account, and its menu pins the agent, which
  *   the card hears from main's push (claude-accounts:agent-changed);
@@ -64,6 +65,8 @@ function writeFakeClaude(home: string): string {
 /** Main's registry of accounts, kept where no agent is handed it (#263, after the design gate). */
 const registry = (home: string) => JSON.parse(fs.readFileSync(path.join(home, '.tars-private', 'claude-accounts.json'), 'utf8'));
 const row = (page: Page, id: string) => page.locator(`[data-account-row="${id}"]`);
+/** The account's menu, open (15.196 of design/b/settings.pen). */
+const actions = (page: Page, id: string, label: string) => row(page, id).getByRole('button', { name: `Actions of ${label}` }).click();
 type Move = { agentId: string; from: string; to: string; reason: 'limit' | 'threshold'; window: 'fiveHour' | 'sevenDay'; usedPercentage: number | null; at: number };
 /** What a launch on another account ends with in main (#269): the move told, then the account. */
 async function moveInMain(app: ElectronApplication, move: Move): Promise<void> {
@@ -118,28 +121,21 @@ test('claude accounts: the section, the sign-in terminal, and an agent pinned fr
     listenForErrors(page, errors);
     await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
 
-    // On Claude Code's page in AI providers; off. Its two sentences went by the owner's decision of 18 December (B: a
-    // label a row and nothing under it), as claude-accounts-section.test.tsx's case 2 did.
+    // One account (15.198): account 1, as Claude Code reports it, and nothing to choose.
     await openSettingsBlock(page, 'claude-accounts');
-    const toggle = page.getByRole('switch', { name: 'Use several Claude subscriptions' });
-    await expect(toggle).toHaveAttribute('aria-checked', 'false');
-    await expect(page.locator('[data-account-row]')).toHaveCount(0);
-    await stepShot(page, '01-off');
-
-    // On: account 1, as Claude Code reports it.
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('[data-account-row]')).toHaveCount(1);
     await expect(row(page, 'default')).toContainText('Account 1');
     await expect(row(page, 'default')).toContainText('signed in', { timeout: 20_000 });
-    await expect(row(page, 'default')).toContainText('one@example.com · max · 0 agents');
-    await expect(row(page, 'default')).toContainText('~/.claude');
-    await expect(row(page, 'default').getByRole('button', { name: 'remove' })).toHaveCount(0);
-    // The count, in the Accounts row since series 2 (the sentence before it went, the owner's B of 18 December).
-    await expect(page.locator('[data-settings-row]').filter({ has: page.locator('[data-settings-label]', { hasText: /^Accounts$/ }) })).toContainText('1 of 5');
-    await stepShot(page, '02-on-one-account');
+    await expect(row(page, 'default')).toContainText('one@example.com · Max');
+    await expect(row(page, 'default').locator('[data-account-who]')).toHaveAttribute('title', /0 agents\n~\/\.claude$/);
+    await expect(row(page, 'default').getByRole('switch')).toHaveCount(0);
+    await expect(row(page, 'default').getByRole('button')).toHaveCount(0);
+    await expect(page.getByRole('switch', { name: 'Use several Claude subscriptions' })).toHaveCount(0);
+    await expect(page.getByLabel('5 h threshold')).toHaveCount(0);
+    await stepShot(page, '01-one-account');
 
     // Add an account: named, then Claude Code's own sign-in in its terminal.
-    await page.getByRole('button', { name: 'add an account' }).click();
+    await page.getByRole('button', { name: 'Add an account' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: 'Add a Claude account' })).toBeVisible();
     await expect(dialog.getByLabel('Name')).toHaveValue('Account 2');
@@ -149,20 +145,49 @@ test('claude accounts: the section, the sign-in terminal, and an agent pinned fr
     await stepShot(page, '03-signing-in');
     const two = (registry(home).accounts as Array<{ id: string; label: string }>).find(a => a.label === 'Max two')!;
     expect(two.id).toMatch(/^acct-[0-9a-f]{6}$/);
+    expect(registry(home).enabled, 'the second account turns several accounts on').toBe(true);
     await expect(dialog.getByText(`Signed in as ${two.id}@example.com.`)).toBeVisible({ timeout: 20_000 });
     await stepShot(page, '04-signed-in');
     await dialog.getByRole('button', { name: 'Done' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(row(page, two.id)).toContainText('signed in');
-    await expect(row(page, two.id)).toContainText(`~/.claude-accounts/${two.id}`);
-    await expect(row(page, two.id)).toContainText('No use seen yet: the first agent that runs on it measures it.');
+    await expect(row(page, two.id).locator('[data-account-who]')).toHaveAttribute('title', new RegExp(`~/\\.claude-accounts/${two.id}$`));
+    await expect(row(page, two.id).locator('[data-account-state]')).toHaveAttribute('title', 'No use seen yet: the first agent that runs on it measures it.');
+    await expect(row(page, 'default').getByRole('switch', { name: 'Use Account 1' })).toHaveAttribute('aria-checked', 'true');
+    // Account 1 is never removed, and the first row only moves down (15.196).
+    await actions(page, 'default', 'Account 1');
+    await expect(page.getByRole('menuitem')).toHaveText(['Rename', 'Move down']);
+    await page.keyboard.press('Escape');
 
     // A rename, a move and a threshold reach main's registry.
-    await row(page, two.id).getByRole('button', { name: 'Rename Max two' }).click();
-    await row(page, two.id).getByLabel('Name of Max two').fill('Work');
+    await actions(page, two.id, 'Max two');
+    await expect(page.getByRole('menuitem')).toHaveText(['Rename', 'Move up', 'Remove']);
+    await stepShot(page, '05-account-menu');
+    // The longest name first, at the frame's 1200.
+    const long = 'Studio of the harbor, evenings and nights'.slice(0, 40);
+    await page.getByRole('menuitem', { name: 'Rename' }).click();
+    await row(page, two.id).getByLabel('Name of Max two').fill(long);
     await row(page, two.id).getByLabel('Name of Max two').press('Enter');
+    await expect.poll(() => registry(home).accounts.find((a: { id: string }) => a.id === two.id)?.label).toBe(long);
+    const before = page.viewportSize();
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await expect(row(page, two.id).locator('[data-settings-label]')).toHaveText(long);
+    const fit = await row(page, two.id).evaluate(el => {
+      const whole = (e: Element) => e.scrollWidth <= e.clientWidth;
+      const [name, who] = Array.from(el.querySelector('[data-account-who]')!.children);
+      const state = el.querySelector('[data-account-state]')!;
+      return { height: Math.round(el.getBoundingClientRect().height), name: whole(name), address: whole(who), state: whole(state) && state.getBoundingClientRect().right <= el.getBoundingClientRect().right };
+    });
+    expect(fit, 'the address alone is cut, on one line').toEqual({ height: 68, name: true, address: false, state: true });
+    await stepShot(page, '05-long-name-1200');
+    if (before) await page.setViewportSize(before);
+    await actions(page, two.id, long);
+    await page.getByRole('menuitem', { name: 'Rename' }).click();
+    await row(page, two.id).getByLabel(`Name of ${long}`).fill('Work');
+    await row(page, two.id).getByLabel(`Name of ${long}`).press('Enter');
     await expect.poll(() => registry(home).accounts.find((a: { id: string }) => a.id === two.id)?.label).toBe('Work');
-    await row(page, two.id).getByRole('button', { name: 'Move Work up' }).click();
+    await actions(page, two.id, 'Work');
+    await page.getByRole('menuitem', { name: 'Move up' }).click();
     await expect.poll(() => registry(home).accounts.map((a: { id: string }) => a.id)).toEqual([two.id, 'default']);
     const five = page.getByLabel('5 h threshold');
     await five.fill('85');
@@ -175,8 +200,21 @@ test('claude accounts: the section, the sign-in terminal, and an agent pinned fr
     expect(registry(home).fiveHourThreshold).toBe(85);
     await stepShot(page, '05-renamed-moved-threshold-refused');
 
+    // At its limit, as its own status line writes it: until when, in place of signed in.
+    const counters = path.join(dataDir, 'rate-limits.d', 'default.json');
+    const resets = Math.floor(Date.now() / 1000) + 2 * 3600;
+    const counted = (used: number) => fs.writeFileSync(counters, JSON.stringify({ updatedAt: Math.floor(Date.now() / 1000), rate_limits: { five_hour: { used_percentage: used, resets_at: resets }, seven_day: { used_percentage: 40, resets_at: resets + 86_400 } } }));
+    counted(100);
+    const state = row(page, 'default').locator('[data-account-state]');
+    await expect(state).toHaveText(`until ${hhmm(resets * 1000)}`, { timeout: 15_000 });
+    await expect(row(page, 'default').getByRole('switch', { name: 'Use Account 1' })).toHaveAttribute('aria-checked', 'true');
+    await stepShot(page, '05-at-its-limit');
+    counted(30);
+    await expect(state).toHaveText('signed in', { timeout: 15_000 });
+
     // Remove asks first; Cancel removes nothing.
-    await row(page, two.id).getByRole('button', { name: 'remove' }).click();
+    await actions(page, two.id, 'Work');
+    await page.getByRole('menuitem', { name: 'Remove' }).click();
     await expect(page.getByRole('dialog').getByRole('heading', { name: 'Remove Work?' })).toBeVisible();
     await stepShot(page, '06-remove-asks');
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();

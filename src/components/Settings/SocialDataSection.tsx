@@ -75,7 +75,7 @@ export const SocialDataSection = ({ appSettings, onSaveAppSettings, onSecretChan
       label={label}
       noun={noun}
       set={secretIsSet(appSettings, field)}
-      clearWarning={`Clear the ${label.toLowerCase()}? Posting stops until it is set again.`}
+      clearWarning={`Remove the ${label.toLowerCase()}? Posting stops until it is set again.`}
       onChanged={onSecretChanged}
     />
   );
@@ -120,7 +120,7 @@ export const SocialDataSection = ({ appSettings, onSaveAppSettings, onSecretChan
         label="SocialData key"
         set={canEnable}
         placeholder="sd_..."
-        clearWarning="Clear SocialData's key? Your agents can no longer search X until a key is set."
+        clearWarning="Remove SocialData's key? Your agents can no longer search X until a key is set."
         onChanged={onSecretChanged}
       />
 

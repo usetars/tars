@@ -45,7 +45,9 @@ function seed() {
   return { home, servers };
 }
 
-const head = (page: Page) => page.locator('h1').first();
+// The page's title is « Settings » on every tab since 3.0.0: the tab in the tint says where one is, the crumb which form.
+const tab = (page: Page) => page.getByTestId('settings-nav').locator('[aria-current="page"]');
+const form = (page: Page) => page.locator('[data-settings-page-body] h2').first();
 const hints = (page: Page) => page.locator('[data-extensions-tab] [data-settings-hint]');
 const row = (page: Page, label: string) => page.locator('[data-settings-row]').filter({ has: page.getByText(label, { exact: true }) });
 
@@ -68,7 +70,7 @@ test('settings extensions: two tabs, and a tool server added, renamed and remove
     await page.goto(`${DEV_URL}/settings?section=skills`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('settings-nav')).toBeVisible({ timeout: 60_000 });
     await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 15_000 });
-    await expect(head(page)).toHaveText('Extensions', { timeout: 30_000 });
+    await expect(tab(page)).toHaveText('Extensions', { timeout: 30_000 });
     await expect(page.getByRole('tab', { name: /Skills & plugins/ })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('button', { name: 'Browse and install' })).toBeVisible();
     const installed = page.locator('[data-settings-block="skills"]');
@@ -100,7 +102,7 @@ test('settings extensions: two tabs, and a tool server added, renamed and remove
 
     // 3. Add one.
     await page.getByRole('button', { name: 'Add a tool server' }).click();
-    await expect(head(page)).toHaveText('Add a tool server');
+    await expect(form(page)).toHaveText('Add a tool server');
     const add = page.getByRole('button', { name: 'Add the tool server' });
     await expect(add).toBeDisabled();
     await page.getByLabel('Name', { exact: true }).fill('google-workspace');
@@ -126,7 +128,7 @@ test('settings extensions: two tabs, and a tool server added, renamed and remove
 
     // 4. Edit, renamed.
     await row(page, 'calendar').getByRole('button', { name: 'Edit' }).click();
-    await expect(head(page)).toHaveText('calendar');
+    await expect(form(page)).toHaveText('calendar');
     await page.getByLabel('Name', { exact: true }).fill('team-calendar');
     // A save that fails says one word before Cancel, its reason in the tooltip; Save then tries again (frame 6.13).
     const claudeDir = path.join(s.home, '.claude');
@@ -172,7 +174,7 @@ test('settings extensions: two tabs, and a tool server added, renamed and remove
     const toolsTab = page.getByRole('tab', { name: /Tool servers/ });
     const skillsTab = page.getByRole('tab', { name: /Skills & plugins/ });
     await page.getByTestId('settings-nav').locator('[data-settings-page="general"]').click();
-    await expect(head(page)).not.toHaveText('Extensions', { timeout: 10_000 });
+    await expect(tab(page)).toHaveText('General', { timeout: 10_000 });
     await page.getByTestId('settings-nav').locator('[data-settings-page="extensions"]').click();
     await expect(skillsTab).toHaveAttribute('aria-selected', 'true', { timeout: 10_000 });
     await page.getByLabel('Search settings').fill('Tool servers');

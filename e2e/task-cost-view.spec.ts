@@ -176,7 +176,7 @@ test('the usage page lists each task with its own cost and its total, the averag
     const claudeOn = (account: string) => (process.platform === 'win32' ? 'Claude' : `Claude · ${account}`);
     expect(first[1]).toMatchObject({ source: 'from Project Lead', agent: 'Build Worker', provider: claudeOn('Second'), model: 'Opus 5', time: '15 min', turns: '1', tokens: '3.0M', own: '$3.00', total: '$3.00' });
     expect(first[2]).toMatchObject({ source: 'typed', agent: 'Project Lead', provider: claudeOn('Main'), time: '30 min', tokens: '1.5M', own: '$2.00', total: '$5.00partial' });
-    expect(first[3]).toMatchObject({ text: 'update the landing copy', source: 'from Telegram · stopped', agent: 'Site Writer', provider: 'Claude', own: '$0.25' });
+    expect(first[3]).toMatchObject({ text: 'update the landing copy', source: 'from Hermes · stopped', agent: 'Site Writer', provider: 'Claude', own: '$0.25' });
     expect(first[4]).toMatchObject({ text: 'the nightly test run', source: 'from Hermes · error', own: '$1.00', time: '43 min' });
     expect(first[5]).toMatchObject({ text: 'an old task of a deleted agent', agent: 'deleted agent', own: '$0.10' });
     expect(first[6]).toMatchObject({ text: 'chore 15', source: 'from Tars', own: '$0.02' });

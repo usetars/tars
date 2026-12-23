@@ -197,23 +197,23 @@ test(`settings shows each secret as set and never holds it; slack's and openrout
     await expect(rowOf(page, 'Bot token')).toContainText('a token is set', { timeout: 30_000 });
     await expect(rowOf(page, 'Bot token').locator('input')).toHaveCount(0);
     expect(s.secrets()).toMatchObject(SEEDED);
-    await rowOf(page, 'Bot token').getByRole('button', { name: 'replace', exact: true }).click();
+    await rowOf(page, 'Bot token').getByRole('button', { name: 'Replace', exact: true }).click();
     const field = rowOf(page, 'Bot token').locator('input');
     await expect(field).toHaveValue('');
     await field.fill(NEW_BOT);
-    await rowOf(page, 'Bot token').getByRole('button', { name: 'set', exact: true }).click();
+    await rowOf(page, 'Bot token').getByRole('button', { name: 'Set', exact: true }).click();
     await expect(rowOf(page, 'Bot token')).toContainText('a token is set', { timeout: 15_000 });
     await expect(rowOf(page, 'Bot token').locator('input')).toHaveCount(0);
     await expect.poll(() => s.secrets().slackBotToken, { timeout: 15_000 }).toBe(NEW_BOT);
     expect(await held(page, [...needles, NEW_BOT]), 'the new token is held nowhere').toEqual([]);
     await stepShot(page, '02-slack-replaced');
 
-    // Clear asks once; then the file holds none and the row offers its empty field.
-    await rowOf(page, 'Bot token').getByRole('button', { name: 'clear', exact: true }).click();
-    const ask = page.getByRole('alertdialog', { name: 'Clear Bot token' });
+    // Remove asks once; then the file holds none and the row offers its empty field.
+    await rowOf(page, 'Bot token').getByRole('button', { name: 'Remove', exact: true }).click();
+    const ask = page.getByRole('alertdialog', { name: 'Remove Bot token' });
     await expect(ask).toBeVisible();
     await stepShot(page, '03-slack-clear-asks');
-    await ask.getByRole('button', { name: 'clear', exact: true }).click();
+    await ask.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect.poll(() => s.secrets().slackBotToken ?? '', { timeout: 15_000 }).toBe('');
     await expect(rowOf(page, 'Bot token').locator('input')).toHaveValue('');
     keep({ slack: { secretsAfter: Object.keys(s.secrets()) } });
@@ -256,18 +256,18 @@ test(`settings shows each secret as set and never holds it; slack's and openrout
     await expect(key.locator('input')).toHaveCount(0);
     expect(await held(page, needles), 'Providers holds no secret').toEqual([]);
     await stepShot(page, '06-providers-key-set');
-    await key.getByRole('button', { name: 'replace', exact: true }).click();
+    await key.getByRole('button', { name: 'Replace', exact: true }).click();
     await expect(key.locator('input')).toHaveValue('');
     await key.locator('input').fill(NEW_ROUTER);
-    await key.getByRole('button', { name: 'set', exact: true }).click();
+    await key.getByRole('button', { name: 'Set', exact: true }).click();
     await expect.poll(() => s.secrets().openRouterApiKey, { timeout: 15_000 }).toBe(NEW_ROUTER);
     await expect(key).toContainText('a key is set');
-    await key.getByRole('button', { name: 'clear', exact: true }).click();
-    await page.getByRole('alertdialog', { name: 'Clear API key' }).getByRole('button', { name: 'clear', exact: true }).click();
+    await key.getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.getByRole('alertdialog', { name: 'Remove API key' }).getByRole('button', { name: 'Remove', exact: true }).click();
     await expect.poll(() => s.secrets().openRouterApiKey ?? '', { timeout: 15_000 }).toBe('');
     await expect(key.locator('input')).toHaveValue('');
     // Back on the list, OpenRouter is with the providers without a key, folded until opened.
-    await routerPage.getByRole('button', { name: 'AI providers', exact: true }).click();
+    await routerPage.getByRole('button', { name: 'Back to Agents', exact: true }).click();
     const noKey = list.locator('[data-provider-row="no-key"]');
     if (await noKey.getAttribute('aria-expanded') === 'false') await noKey.click();
     await expect(router).toContainText('no key');
@@ -375,7 +375,7 @@ test(`ai providers' list and each agent's program location read one detection, a
         await expect(detail.locator('[data-cli-path]')).toHaveText(s.codex);
         await stepShot(page, '02-codex-page');
       }
-      await page.locator(`[data-provider-page="${id}"]`).getByRole('button', { name: 'AI providers', exact: true }).click();
+      await page.locator(`[data-provider-page="${id}"]`).getByRole('button', { name: 'Back to Agents', exact: true }).click();
       if (await folded.count() && await folded.getAttribute('aria-expanded') === 'false') await folded.click();
     }
     const lookingSeen = await page.evaluate(() => (window as unknown as { __lookingSeen: number }).__lookingSeen);

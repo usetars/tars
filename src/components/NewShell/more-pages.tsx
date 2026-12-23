@@ -2,13 +2,13 @@
 
 import dynamic from 'next/dynamic';
 import type { ComponentType } from 'react';
-import { Archive, BarChart2, Bot, Brain, CalendarClock, FileDiff, Folder, Gauge, Gift, House, LayoutGrid, Puzzle, ScrollText, Settings, SquareKanban, Waypoints } from 'lucide-react';
+import { Archive, BarChart2, Bot, Brain, CalendarClock, FileDiff, Folder, Gauge, Gift, House, LayoutGrid, Puzzle, ScrollText, SquareKanban, Waypoints } from 'lucide-react';
 import { LoadingPanel } from '@/components/ui';
 import type { ShellPlace } from '@/lib/new-shell';
 
 const loading = () => <LoadingPanel what="Opening the page" />;
 
-export type MorePageId = 'agents' | 'review' | 'logs' | 'vault' | 'extensions' | 'usage' | 'traces' | 'resources' | 'brain' | 'settings' | 'whats-new';
+export type MorePageId = 'agents' | 'review' | 'logs' | 'vault' | 'extensions' | 'usage' | 'traces' | 'resources' | 'brain' | 'whats-new';
 
 export interface MorePage {
   id: MorePageId;
@@ -23,8 +23,8 @@ export interface MorePage {
 }
 
 /**
- * The pages that open as a card above the app: More's, and Settings, which has its own icon in the sidebar. The Load
- * window is not one of them: 2.1.0 has no such page (the owner, 01/12), and nothing in the window leads to
+ * The pages that open as a card above the app. Settings is not one of them: it is a page of its own (the owner, 23/12). Nor
+ * is the Load window: 2.1.0 has no such page (the owner, 01/12), and nothing in the window leads to
  * `components/LoadWindow`.
  */
 export const MORE_PAGES: MorePage[] = [
@@ -37,7 +37,6 @@ export const MORE_PAGES: MorePage[] = [
   { id: 'traces', label: 'Traces', icon: Waypoints, Page: dynamic(() => import('@/app/traces/page'), { ssr: false, loading }) },
   { id: 'resources', label: 'Resources', icon: Gauge, Page: dynamic(() => import('@/app/resources/page'), { ssr: false, loading }) },
   { id: 'brain', label: 'Brain', icon: Brain, Page: dynamic(() => import('@/app/memory/page'), { ssr: false, loading }) },
-  { id: 'settings', label: 'Settings', icon: Settings, Page: dynamic(() => import('@/app/settings/page'), { ssr: false, loading }) },
   { id: 'whats-new', label: "What's New", icon: Gift, Page: dynamic(() => import('@/app/whats-new/page'), { ssr: false, loading }) },
 ];
 
@@ -69,7 +68,7 @@ export const PAGE_KEYS: Record<string, { href: string } | { card: MorePageId }> 
 
 export interface MoreEntry {
   /** A page's card, or Projects, a page of its own. */
-  id: Exclude<MorePageId, 'settings'> | 'projects';
+  id: MorePageId | 'projects';
   label: string;
   icon: MorePage['icon'];
   /** The route that shows the same page: where Projects goes, and what a rest of the pointer starts reading. */
@@ -78,7 +77,7 @@ export interface MoreEntry {
   ruled?: boolean;
 }
 
-const ROUTES: Record<Exclude<MorePageId, 'settings'>, string> = {
+const ROUTES: Record<MorePageId, string> = {
   agents: '/agents', review: '/review', logs: '/logs', vault: '/vault', extensions: '/skills', usage: '/usage',
   traces: '/traces', resources: '/resources', brain: '/memory', 'whats-new': '/whats-new',
 };
@@ -89,5 +88,5 @@ const ROUTES: Record<Exclude<MorePageId, 'settings'>, string> = {
  */
 export const MORE_MENU: MoreEntry[] = [
   { id: 'projects', label: 'Projects', icon: Folder, route: '/projects' },
-  ...MORE_PAGES.flatMap(({ id, label, icon }) => (id === 'settings' ? [] : [{ id, label, icon, route: ROUTES[id], ruled: id === 'whats-new' }])),
+  ...MORE_PAGES.map(({ id, label, icon }) => ({ id, label, icon, route: ROUTES[id], ruled: id === 'whats-new' })),
 ];

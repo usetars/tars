@@ -139,7 +139,7 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
       <SettingsRow
         label="Add someone"
         control={
-          <div className="flex items-center gap-2">
+          <div className="flex w-[300px] max-w-full items-center gap-2">
             <Input
               compact
               mono
@@ -170,7 +170,7 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
         noun="token"
         set={secretIsSet(appSettings, 'slackBotToken')}
         placeholder="xoxb-..."
-        clearWarning="Clear the bot token? Slack stops now, and starts again once both tokens are set."
+        clearWarning="Remove the bot token? Slack stops now, and starts again once both tokens are set."
         onChanged={onSecretChanged}
       />
       <SecretRow
@@ -179,7 +179,7 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
         noun="token"
         set={secretIsSet(appSettings, 'slackAppToken')}
         placeholder="xapp-..."
-        clearWarning="Clear the app token? Slack stops now, and starts again once both tokens are set."
+        clearWarning="Remove the app token? Slack stops now, and starts again once both tokens are set."
         onChanged={onSecretChanged}
       />
     </>

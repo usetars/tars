@@ -17,8 +17,8 @@ import { openSettingsBlock } from './settings-pages.mjs';
  *
  * What the run proves, each step a picture:
  * - the window lists the accounts at load, and Claude Code answers personal@example.com;
- * - the sign-in changes to work@example.com outside Tars; turning the option on shows work@example.com;
- * - it changes again; the window coming back to the front a minute later shows the third answer, without a refresh.
+ * - the sign-in changes to work@example.com outside Tars; opening Claude Code's page shows work@example.com;
+ * - it changes again, several accounts on; the window coming back to the front a minute later shows the third answer, without a refresh.
  */
 
 function writeFakeClaude(home: string): { bin: string; log: string } {
@@ -72,16 +72,20 @@ test('Settings shows the Claude account Claude Code answers now, after a sign-in
     await expect.poll(() => statusRuns(log), { timeout: 30_000, message: 'the first list asked Claude Code' }).toBeGreaterThanOrEqual(1);
     values.runsAtLoad = statusRuns(log);
     await openSettingsBlock(page, 'claude-accounts');
-    await stepShot(page, '1-off');
+    await expect(row(page)).toContainText('personal@example.com', { timeout: 20_000 });
+    await stepShot(page, '1-one-account');
 
     // Three minutes into the run, a login in a terminal: Claude Code is now signed in with another account.
     fs.writeFileSync(marker, 'work@example.com');
-    await page.getByRole('switch', { name: 'Use several Claude subscriptions' }).click();
+    await page.getByRole('button', { name: 'Back to Agents', exact: true }).click();
+    await page.locator('[data-provider-row="claude"]').click();
     await expect(row(page)).toContainText('work@example.com', { timeout: 20_000 });
     await expect(row(page)).not.toContainText('personal@example.com');
-    values.afterTurningOn = await row(page).innerText();
-    await stepShot(page, '2-on-shows-now');
+    values.afterOpening = await row(page).innerText();
+    await stepShot(page, '2-opening-shows-now');
 
+    // Main asks again by itself only while several accounts are on, which a second account does in Settings.
+    await page.evaluate(() => (window as unknown as { electronAPI: { claudeAccounts: { setEnabled(on: boolean): Promise<unknown> } } }).electronAPI.claudeAccounts.setEnabled(true));
     // Again, and the window comes back to the front a minute later (from the terminal the login ran in).
     fs.writeFileSync(marker, 'third@example.com');
     await page.waitForTimeout(61_000);

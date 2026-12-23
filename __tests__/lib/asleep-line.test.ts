@@ -23,7 +23,8 @@ import type { AgentStatus } from '../../src/types/electron';
  *    around with a U+202E, splits it with a line break, or pushes the rest out
  *    by its length;
  * 5. how it was woken: each way has its own words, and a way a newer main
- *    sends that this page does not know still says who.
+ *    sends that this page does not know still says who;
+ * 6. a message that came through Hermes names the app behind it (since 3.0.0 the window names Hermes alone).
  */
 
 const NOW = new Date(2026, 9, 5, 14, 30);
@@ -65,7 +66,8 @@ describe('waking', () => {
     expect(wakingLine(waking('you', 'wake'))).toBe('Waking: woken by you');
     expect(wakingLine(waking('you', 'key'))).toBe('Waking: a key typed by you');
     expect(wakingLine(waking('Tars', 'start'))).toBe('Waking: started by Tars');
-    expect(wakingLine(waking('Telegram', 'somehow'))).toBe('Waking: woken by Telegram');
+    expect(wakingLine(waking('Slack', 'somehow'))).toBe('Waking: woken by Slack');
+    expect(wakingLine(waking('Telegram', 'chat'))).toBe('Waking: a chat message from Hermes');
   });
 
   it('nothing for an agent with no wake on its way, or one already up, stopped or asleep again (3)', () => {

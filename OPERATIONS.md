@@ -420,14 +420,14 @@ over `e2e/__screenshots__/win32/<name>.png` for the surfaces the change was mean
 on a Windows machine, run `npm run e2e:update` (with `npx tsc -p electron/tsconfig.json` first)
 and review `git diff --stat e2e/__screenshots__/win32/` as below.
 
-The manifest is `e2e/surfaces.mjs`: **24 pages + 20 settings sections + 3 overlays = 47
+The manifest is `e2e/surfaces.mjs`: **25 pages + 22 settings sections + 3 overlays = 50
 surfaces**. `e2e/__screenshots__/` holds one PNG per surface, plus the six Chat rooms that
 their own spec photographs.
 
 Settings clicks are scoped to `getByTestId('settings-nav')` because labels collide with the
-main navigation (`Extensions` is both a page and a settings group). If you rename a settings
-group or child label, the corresponding surface times out at
-`target.waitFor({ state: 'visible', timeout: 8000 })`: fix `SETTINGS_TREE`, not the timeout.
+main navigation (`Extensions` is both a page and a settings tab). If you rename a settings
+tab, the corresponding surface times out at
+`target.waitFor({ state: 'visible', timeout: 8000 })`: fix `SETTINGS_PAGE_SURFACES`, not the timeout.
 
 ### Update baselines
 
