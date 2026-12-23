@@ -11,7 +11,7 @@ export function DesktopRequiredMessage() {
         </div>
         <h2 className="text-2xl font-bold mb-3">Desktop App Required</h2>
         <p className="text-text-secondary mb-6">
-          The Agent Control Center requires the desktop application to run terminal commands and manage Claude Code agents directly on your machine.
+          The Agent Control Center requires the desktop application to run terminal commands and manage coding agents directly on your machine.
         </p>
         <div className="space-y-3">
           <div className="p-4 rounded-none bg-bg-tertiary border border-border-primary">

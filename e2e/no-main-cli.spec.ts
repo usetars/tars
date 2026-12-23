@@ -192,11 +192,11 @@ test('the first project runs on the program that is ready: Codex alone, then a s
   await new Promise<void>((resolve) => ollama.listen(0, '127.0.0.1', resolve));
   const ollamaBaseUrl = `http://127.0.0.1:${(ollama.address() as AddressInfo).port}`;
   const baseUrl = 'http://127.0.0.1:9/v1';
-  const own = { id: 'ep-own', name: 'My server', baseUrl, approvedBaseUrl: baseUrl, approved: true, models: ['my-model'], createdAt: '2026-12-01T08:00:00.000Z' };
+  const own = { id: 'ep-000001', name: 'My server', baseUrl, approvedBaseUrl: baseUrl, approved: true, models: ['my-model'], createdAt: '2026-12-01T08:00:00.000Z' };
   const cases: Array<{ name: string; found: (cli: Record<string, string>) => Found; settings?: object; said: RegExp; lead: Lead }> = [
     { name: 'codex-alone', found: ({ codex }) => ({ paths: { codex } }), said: /codex/i, lead: { provider: 'codex' } },
     { name: 'ollama-alone', found: ({ claude }) => ({ paths: { claude }, ollama: 'real' }), settings: { ollamaBaseUrl }, said: /ollama · qwen3-coder:30b/i, lead: { provider: 'ollama', model: MODEL } },
-    { name: 'own-server', found: ({ codex }) => ({ paths: { codex } }), settings: { inferenceEndpoints: [own] }, said: /codex · my-model/i, lead: { provider: 'codex', model: 'my-model', endpointId: 'ep-own' } },
+    { name: 'own-server', found: ({ codex }) => ({ paths: { codex } }), settings: { inferenceEndpoints: [own] }, said: /codex · my-model/i, lead: { provider: 'codex', model: 'my-model', endpointId: 'ep-000001' } },
   ];
   const values: Record<string, unknown> = {};
   try {

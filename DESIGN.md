@@ -619,10 +619,9 @@ a panel given over to waiting at once. None is a bare `Loading…` line, and no
 list says it is empty before its first read has answered. Frame: `Loading states`.
 
 The launch sequence uses the same vocabulary: the 4×4 `SquareGrid` fills through
-three steps (reading your projects, detecting providers, connecting to Hermes),
-then the wordmark fades in. The steps advance on fixed `setTimeout` timers
-260ms apart (the main process reports nothing) so it is reassurance, not
-progress.
+two steps (reading your projects, detecting providers), then the wordmark fades
+in. Each step is the real call it names: the square fills as it answers, and the
+splash leaves once both have, 4 s at most.
 
 ## Do's and Don'ts
 

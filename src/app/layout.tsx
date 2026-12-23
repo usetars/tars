@@ -15,7 +15,7 @@ const PRELOADED_FONTS = [
 
 export const metadata: Metadata = {
   title: "Tars | Agent Control Center",
-  description: "Manage and monitor your Claude Code agents, projects, and tasks in real-time",
+  description: "Manage and monitor your coding agents, projects, and tasks in real-time",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
