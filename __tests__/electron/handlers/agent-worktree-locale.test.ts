@@ -99,7 +99,7 @@ async function create(platform: NodeJS.Platform): Promise<string> {
   gitCalls.length = 0;
   Object.defineProperty(process, 'platform', { ...hostPlatform, value: platform });
   try {
-    await handlers.get('agent:create')!({}, { projectPath: project, skills: [], worktree: { enabled: true, branchName: 'feature-x' } });
+    await handlers.get('agent:create')!({}, { projectPath: project, skills: [], provider: 'claude', worktree: { enabled: true, branchName: 'feature-x' } });
     return 'made';
   } catch (err) {
     return (err as Error).message;

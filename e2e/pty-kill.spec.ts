@@ -155,7 +155,7 @@ test('twenty terminals ended through every kill site raise no AttachConsole fail
     const agentIds: string[] = [];
     for (let i = 0; i < 10; i++) {
       const agent = await main<{ id: string; ptyId?: string }>('invoke', 'agent:create', {
-        projectPath: project, skills: [], name: `Kill Site ${i + 1}`, permissionMode: 'normal',
+        projectPath: project, skills: [], provider: 'claude', name: `Kill Site ${i + 1}`, permissionMode: 'normal',
       });
       expect(agent.ptyId, `agent:create opened no terminal for agent ${i + 1}`).toBeTruthy();
       agentIds.push(agent.id);

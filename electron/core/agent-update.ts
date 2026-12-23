@@ -12,7 +12,7 @@ import { launchSettings, changedLaunchSettings, restartForSettings, type Restart
 import { assignRole, requestedRole } from './agent-role';
 import { planModeRefusal } from '../providers/plan-mode';
 import { endpointAutoRefusal } from '../providers/endpoint-auto';
-import { notOfferedRefusal } from '../providers/not-offered';
+import { notOfferedRefusal, unknownCliRefusal } from '../providers/not-offered';
 import { agyModelRefusal } from '../providers/agy-models';
 import { skillsProblem } from '../utils/skill-name';
 import { getProvider } from '../providers';
@@ -136,6 +136,9 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
   if (agent.kind === 'chat') {
     return { success: false, error: `${agent.name || agent.id} runs a chat: its settings are the project's orchestrator's. Change them there.` };
   }
+  // The CLI it is on may be sent back as it is, even one this Tars does not know: only a move is judged.
+  const unknownCli = params.provider !== undefined && params.provider !== agent.provider ? unknownCliRefusal(params.provider) : null;
+  if (unknownCli) return { success: false, error: `Not saved: ${unknownCli}.` };
   // A provider that takes no new agent takes no agent of another one either; one already on it keeps it.
   const notOffered = notOfferedRefusal(params.provider, agent.provider);
   if (notOffered) return { success: false, error: `Not saved: ${notOffered}.` };

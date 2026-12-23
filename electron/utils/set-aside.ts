@@ -2,12 +2,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 /**
- * A file Tars could not read, set aside beside it before anything is written over it: one rule and one name for every
- * store that keeps its file as it was (agents.json since 2.1.2). Not for the stores that move a broken file aside and
- * carry on with a fresh one (agent-inbox.ts, settings-secrets.ts).
+ * A file as it was, set aside beside it before anything is written over it: one rule and one name for every store that
+ * keeps its file (agents.json since 2.1.2). Not for the stores that move a broken file aside and carry on with a fresh
+ * one (agent-inbox.ts, settings-secrets.ts).
  *
- * - `bytes` exactly as read, at 0600, under `<file name>.unreadable-<ISO time, ':' and '.' as '-'>` beside `file`: the
- *   time alone, never a word of the content.
+ * - `bytes` exactly as read, at 0600, under `<file name>.<why>-<ISO time, ':' and '.' as '-'>` beside `file`: why it is
+ *   kept (`unreadable`, or the change made to it: `before-cli`) and the time, never a word of the content.
  * - Never over what holds that name, nor through a link planted there, dangling or not: the exclusive create refuses
  *   both, and the name takes `-2`, `-3`.
  * - The same bytes already set aside are that copy, at any time: the same broken file read again, or at the next
@@ -15,13 +15,13 @@ import * as path from 'path';
  *
  * Answers the copy's whole path. Throws what the folder or the write throws, for the caller to say.
  */
-export function setAsideCopy(file: string, bytes: Buffer, now: Date = new Date()): string {
+export function setAsideCopy(file: string, bytes: Buffer, why: 'unreadable' | 'before-cli' = 'unreadable'): string {
   const dir = path.dirname(file);
-  const prefix = `${path.basename(file)}.unreadable-`;
+  const prefix = `${path.basename(file)}.${why}-`;
   for (const name of fs.readdirSync(dir)) {
     if (name.startsWith(prefix) && holds(path.join(dir, name), bytes)) return path.join(dir, name);
   }
-  const base = `${file}.unreadable-${now.toISOString().replace(/[:.]/g, '-')}`;
+  const base = `${file}.${why}-${new Date().toISOString().replace(/[:.]/g, '-')}`;
   for (let n = 1; ; n += 1) {
     const copy = n === 1 ? base : `${base}-${n}`;
     let fd: number;

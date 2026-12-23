@@ -2786,7 +2786,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       return;
     }
 
-    const { projectPath, name, skills = [], character, permissionMode, secondaryProjectPath, provider, model, effort, cliPath } = req.body as {
+    const { projectPath, name, skills = [], character, permissionMode, secondaryProjectPath, provider: asked, model, effort, cliPath } = req.body as {
       projectPath: string;
       name?: string;
       skills?: string[];
@@ -2823,8 +2823,12 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         return;
       }
     }
-    if (provider !== undefined && !isValidProvider(provider)) {
-      sendJson({ error: `Unknown provider "${provider}". Providers: ${offeredProviderIds().join(', ')}.` }, 400);
+    // None named: the CLI of the agent that asks, as getProvider reads it, never one chosen for everybody (3.0.0: no CLI
+    // is the main one). Written in the record below, as the window's agents have theirs.
+    const provider = asked ?? (driver.kind === 'agent' ? getProvider(driver.agent.provider).id : undefined);
+    if (provider === undefined || !isValidProvider(provider)) {
+      const wrong = provider === undefined ? 'provider is required' : `Unknown provider "${provider}"`;
+      sendJson({ error: `${wrong}. Providers: ${offeredProviderIds().join(', ')}.` }, 400);
       return;
     }
     const notOffered = notOfferedRefusal(provider);
@@ -2854,7 +2858,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
     // Kept as the known CLI is written, never as sent: a link the agent made could be pointed elsewhere afterwards.
     let knownPath: string | undefined;
     if (typeof cliPath === 'string') {
-      const kept = await knownCliPath(cliPath, provider ?? 'claude', ctx.getAppSettings());
+      const kept = await knownCliPath(cliPath, provider, ctx.getAppSettings());
       if ('refusal' in kept) {
         sendJson({ error: kept.refusal, code: 'cli_path_not_known' }, 403);
         return;
@@ -2907,7 +2911,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
 
     const id = uuidv4();
     // Refused as its first launch would be: an API-key provider without its key.
-    const keyRefusal = missingKeyRefusal(provider as AgentStatus['provider'], getProvider(provider as AgentStatus['provider']).getPtyEnvVars(id, projectPath, skills, ctx.getAppSettings(), { orchestratorMode: false }));
+    const keyRefusal = missingKeyRefusal(provider, getProvider(provider).getPtyEnvVars(id, projectPath, skills, ctx.getAppSettings(), { orchestratorMode: false }));
     if (keyRefusal) {
       sendJson({ error: keyRefusal }, 400);
       return;
@@ -2924,7 +2928,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       character,
       name: resolvedName,
       permissionMode: permissionMode || 'auto',
-      provider: provider as AgentStatus['provider'],
+      provider,
       model,
       effort,
       cliPath: knownPath,

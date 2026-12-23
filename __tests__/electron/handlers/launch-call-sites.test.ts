@@ -332,7 +332,7 @@ function pathOf(env: Record<string, string | undefined>): { value: string | unde
 const modulePathOf = (t: FakePty) => Object.entries(t.opts.env).filter(([k]) => k.toLowerCase() === 'psmodulepath').map(([, v]) => v);
 
 async function createAgent(): Promise<AgentStatus> {
-  const created = await handlers.get('agent:create')!({}, { projectPath: project, skills: [], name: 'Sites' }) as AgentStatus;
+  const created = await handlers.get('agent:create')!({}, { projectPath: project, skills: [], provider: 'claude', name: 'Sites' }) as AgentStatus;
   return agents.get(created.id)!;
 }
 

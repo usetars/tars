@@ -9,6 +9,7 @@ import { broadcastToAllWindows } from '../utils/broadcast';
 import { buildFullPath } from '../utils/path-builder';
 import { resolveCliBinary } from '../platform';
 import { getProvider } from '../providers';
+import { unknownCliRefusal } from '../providers/not-offered';
 import { codexHome, readCodexModels } from '../providers/codex-cli';
 import { modelsForProvider } from '../services/model-catalog';
 import { readSecrets } from '../services/settings-secrets';
@@ -192,6 +193,10 @@ export function registerConversationsHandlers(deps: ConversationsDeps): {
   });
 
   const firstStartRefusal = async (agent: AgentStatus): Promise<string | null> => {
+    // Saved on a CLI this Tars does not know (a newer Tars's, a file edited by hand): never started as another one. One
+    // with none written is Claude Code's, until agents.json can be written (agent-manager.ts, writeMissingClis).
+    const unknown = agent.provider ? unknownCliRefusal(agent.provider) : null;
+    if (unknown) return `${unknown} it is on. Choose another in its settings, or update Tars.`;
     const from = agent.takenUpFrom;
     if (!from || from.started) return null;
     const conv = { provider: from.provider, sessionId: from.sessionId, projectPath: agent.projectPath };

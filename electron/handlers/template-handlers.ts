@@ -94,7 +94,7 @@ function buildFromInput(input: AgentTemplateInput): AgentTemplate {
     icon: input.icon ?? '🤖',
     tags: input.tags ?? [],
     character: input.character ?? 'robot',
-    provider: input.provider ?? 'claude',
+    provider: input.provider as AgentTemplate['provider'], // templateProblem refused one missing or unknown
     model: input.model,
     localModel: input.localModel,
     permissionMode: input.permissionMode ?? 'normal',
@@ -148,8 +148,9 @@ function templateProblem(t: unknown, patch = false): string | undefined {
   if (!patch || f.displayName !== undefined) {
     if (typeof f.displayName !== 'string' || !f.displayName.trim()) return 'a template has no name';
   }
-  if (f.provider != null && (typeof f.provider !== 'string' || !isValidProvider(f.provider))) {
-    return `${name} asks for a provider Tars does not know`;
+  if (!patch || f.provider !== undefined) {
+    if (f.provider == null || f.provider === '') return `${name} names no CLI to run on`;
+    if (typeof f.provider !== 'string' || !isValidProvider(f.provider)) return `${name} asks for a provider Tars does not know`;
   }
   for (const field of ['model', 'localModel'] as const) {
     if (f[field] != null && (typeof f[field] !== 'string' || !MODEL_NAME.test(f[field] as string))) {

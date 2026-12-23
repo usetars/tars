@@ -1381,6 +1381,10 @@ backup's agents back: to start with none, quit Tars and delete `agents.backup.js
 back on a damaged file does not have this guard: with no backup it writes an empty list over it, so copy
 `agents.json` elsewhere before going back.
 
+The first start of 3.0.0 writes `claude` as the CLI of the agents that were saved without one, which is what they
+ran, and keeps the file as it was in `agents.json.before-cli-<time>`. To go back to it, quit Tars and copy it over
+`agents.json`.
+
 If the fleet comes back empty:
 
 ```bash

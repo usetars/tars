@@ -2,7 +2,7 @@ import * as path from 'path';
 import type { AgentCharacter, AgentEffort, AgentPermissionMode, AgentProvider, AgentRole } from '../types';
 import type { TeamTemplateMember } from '../types/team-template';
 import { isValidBranchName, resolveWorktreePath } from '../utils/worktree-path';
-import { notOfferedRefusal } from '../providers/not-offered';
+import { notOfferedRefusal, unknownCliRefusal } from '../providers/not-offered';
 
 /**
  * A team deployed in one call, every member made or none (the window's teams:deploy, 2.0.7). From QA's fresh-install
@@ -127,7 +127,7 @@ export function plannedTeam(members: readonly TeamTemplateMember[], projectPath:
     .map(m => ({ name: deployedName(m.name, projectPath), role: m.role, savedPrompt: m.savedPrompt, projectPath }));
 }
 
-const isClaude = (m: TeamTemplateMember) => !m.provider || m.provider === 'claude';
+const isClaude = (m: TeamTemplateMember) => m.provider === 'claude';
 const reasonOf = (err: unknown) => (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
 /** Projects with a deploy running: a second one on the same project would make the team twice. */
@@ -176,9 +176,10 @@ export async function deployTeam(params: TeamDeployParams, deps: TeamDeployDeps)
     });
     if (!toMake.length) return { success: true, agentIds: [], skipped, notStarted: [], setup: [] };
 
-    // A saved team may still hold a member on a provider that takes no new agent (providers/not-offered.ts).
+    // A saved team may still hold a member on a provider that takes no new agent, on one Tars does not know, or on none
+    // (providers/not-offered.ts): the team is refused before anything is made for it.
     const notOffered = toMake.flatMap(m => {
-      const reason = notOfferedRefusal(m.provider);
+      const reason = unknownCliRefusal(m.provider) ?? notOfferedRefusal(m.provider);
       return reason ? [{ member: m.name, reason }] : [];
     });
     if (notOffered.length) return refuse('invalid', `Nothing was made: ${notOffered.map(n => `${n.member}: ${n.reason}`).join('; ')}`, notOffered);

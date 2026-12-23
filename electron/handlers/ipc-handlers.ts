@@ -49,7 +49,7 @@ import { skillsProblem } from '../utils/skill-name';
 import { inCredentialPlace, inTarsStore, landsUnderSafeRoot, realTarget } from '../utils/real-target';
 import { writeAtomicSync } from '../utils/secret-file';
 import { getProvider, getAllProviders } from '../providers';
-import { notOfferedRefusal } from '../providers/not-offered';
+import { notOfferedRefusal, unknownCliRefusal } from '../providers/not-offered';
 import { planModeRefusal } from '../providers/plan-mode';
 import { endpointAutoRefusal } from '../providers/endpoint-auto';
 import { withoutRetiredSettings } from '../services/telegram-retired';
@@ -329,6 +329,8 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     const unread = agentsRefusal();
     if (unread) throw new Error(unread);
     const id = uuidv4();
+    const unknownCli = unknownCliRefusal(config.provider);
+    if (unknownCli) throw new Error(`Not created: ${unknownCli}.`);
     // A saved template may still name a provider that takes no new agent (providers/not-offered.ts).
     const notOffered = notOfferedRefusal(config.provider);
     if (notOffered) throw new Error(`Not created: ${notOffered}.`);
@@ -477,7 +479,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       name: config.name || `Agent ${id.slice(0, 4)}`,
       permissionMode: config.permissionMode || 'normal',
       effort: config.effort,
-      provider: config.provider || 'claude',
+      provider: config.provider,
       model: config.model,
       localModel: config.localModel,
       obsidianVaultPaths: config.obsidianVaultPaths || [],

@@ -1,4 +1,5 @@
-import { getAllProviders } from './index';
+import { getAllProviders, isValidProvider } from './index';
+import { quoted } from '../utils/reveal';
 
 /**
  * Providers that take no new agent, each with the reason an agent or a window that asks for one reads. They stay in the
@@ -27,4 +28,14 @@ export function notOfferedRefusal(provider: string | null | undefined, current?:
 /** The providers a new agent may have, by id. */
 export function offeredProviderIds(): string[] {
   return getAllProviders().map(p => p.id).filter(id => !Object.hasOwn(NOT_OFFERED, id));
+}
+
+/**
+ * Why nothing may be kept on this CLI, an agent, a template or a team's member, or null (3.0.0: no CLI is the main
+ * one). A CLI is always named, and is one Tars knows: a missing or unknown one was read as Claude Code, so an agent
+ * could run another CLI than the one asked for with nothing said. With no final stop: the caller ends the sentence.
+ */
+export function unknownCliRefusal(provider: unknown): string | null {
+  if (provider === undefined || provider === null || provider === '') return 'Choose the CLI this agent runs on';
+  return typeof provider === 'string' && isValidProvider(provider) ? null : `Tars does not know the CLI ${quoted(provider)}`;
 }

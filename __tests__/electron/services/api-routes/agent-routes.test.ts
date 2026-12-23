@@ -310,10 +310,12 @@ describe('agent-routes', () => {
    * 7. (the owner's decision of 17/12, audit-857 M1, before its code) A cliPath to any executable file is taken: an
    *    agent can make another that runs any program. Only a CLI Tars knows for the provider is (Settings', or the one
    *    it detected), with a 403 that says where the user sets another (cli_path_not_known).
+   * 8. (3.0.0, no CLI is the main one, before its code) An agent that names no provider for the one it makes gets
+   *    Claude Code, whatever it runs on; or the record is saved with none; or a cliPath is judged against Claude Code's.
    */
   describe('POST /api/agents: any provider and any CLI (2.0.2)', () => {
-    const create = async (body: Record<string, unknown>) => {
-      agents.set('creator', makeAgent({ id: 'creator' }));
+    const create = async (body: Record<string, unknown>, creator: Partial<AgentStatus> = {}) => {
+      agents.set('creator', makeAgent({ id: 'creator', ...creator }));
       const app = makeRouteApp();
       registerAgentRoutes(app, ctx);
       const handler = app.routes.find(r => r.method === 'POST' && r.pattern === '/api/agents')!.handler;
@@ -326,6 +328,26 @@ describe('agent-routes', () => {
       const [answer, status] = await create({ provider: 'nope' });
       expect(status).toBe(400);
       for (const id of offeredProviderIds()) expect(answer.error).toContain(id);
+    });
+
+    it('8. with no provider named, the new agent is on the CLI of the one that makes it, written in its record', async () => {
+      for (const [provider, written] of [['codex', 'codex'], ['pi', 'pi'], ['claude', 'claude'], [undefined, 'claude']] as const) {
+        const [answer, status] = await create({}, { provider });
+        expect(status, String(provider)).toBeUndefined();
+        expect(answer.agent.provider).toBe(written);
+        expect(agents.get(answer.agent.id)?.provider).toBe(written);
+      }
+      const exe = `${POSIX_ROOT}/my-codex`;
+      cliDisk.set(POSIX_ROOT, { kind: 'dir', mode: 0o755 }).set(exe, { kind: 'file', mode: 0o755 });
+      detected.paths = { codex: exe };
+      const [made] = await create({ cliPath: exe }, { provider: 'codex' });
+      expect(made.agent).toMatchObject({ provider: 'codex', cliPath: exe });
+    });
+
+    it('8. an agent on a CLI that takes no new agent names another for the one it makes', async () => {
+      const [answer, status] = await create({}, { provider: 'gemini' });
+      expect(status).toBe(400);
+      expect(answer.error).toMatch(/^Not created: Gemini CLI takes no new agent/);
     });
 
     it("2. refuses a provider run through an API key when its key is not set, as its launch would", async () => {
