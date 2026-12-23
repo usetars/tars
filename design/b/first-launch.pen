@@ -113586,7 +113586,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "reusable": true
             },
             {
               "type": "frame",
@@ -115332,7 +115333,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "reusable": true
             },
             {
               "type": "frame",
@@ -116983,7 +116985,8 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "reusable": true
             },
             {
               "type": "frame",
@@ -124057,7 +124060,8 @@
               "fontSize": 11.5,
               "fontWeight": "normal"
             }
-          ]
+          ],
+          "reusable": true
         },
         {
           "type": "frame",
@@ -124255,7 +124259,8 @@
                       "fontSize": 12.5,
                       "fontWeight": "normal"
                     }
-                  ]
+                  ],
+                  "reusable": true
                 },
                 {
                   "type": "frame",
@@ -124975,7 +124980,8 @@
               "fontSize": 11.5,
               "fontWeight": "normal"
             }
-          ]
+          ],
+          "reusable": true
         },
         {
           "type": "frame",
@@ -125173,7 +125179,8 @@
                       "fontSize": 12.5,
                       "fontWeight": "normal"
                     }
-                  ]
+                  ],
+                  "reusable": true
                 },
                 {
                   "type": "frame",
@@ -125893,7 +125900,8 @@
               "fontSize": 11.5,
               "fontWeight": "normal"
             }
-          ]
+          ],
+          "reusable": true
         },
         {
           "type": "frame",
@@ -126091,7 +126099,8 @@
                       "fontSize": 12.5,
                       "fontWeight": "normal"
                     }
-                  ]
+                  ],
+                  "reusable": true
                 },
                 {
                   "type": "frame",
@@ -126257,6 +126266,4071 @@
       "name": "A7 · First project, added · light · 2560×1440",
       "x": 8760,
       "y": 112200,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "fp0035",
+      "x": 0,
+      "y": 113900,
+      "name": "A8 · First project, what Tars refused · dark · 1200×800",
+      "theme": {
+        "mode": "dark"
+      },
+      "clip": true,
+      "width": 1200,
+      "height": 800,
+      "fill": "$b-bg",
+      "children": [
+        {
+          "type": "ref",
+          "id": "fp0001",
+          "ref": "s20Fl0",
+          "name": "stage"
+        },
+        {
+          "type": "frame",
+          "id": "fp0034",
+          "name": "content",
+          "clip": true,
+          "width": 800,
+          "height": 800,
+          "layout": "vertical",
+          "gap": 8,
+          "padding": [
+            40,
+            48,
+            28,
+            56
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "fp0002",
+              "name": "t",
+              "fill": "$b-text-3",
+              "content": "3 / 5  ·  First project",
+              "fontFamily": "$font-mono",
+              "fontSize": 12,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "fp0003",
+              "name": "t",
+              "fill": "$b-text",
+              "content": "Your projects",
+              "fontFamily": "Geist",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "letterSpacing": -1
+            },
+            {
+              "type": "text",
+              "id": "fp0004",
+              "name": "t",
+              "fill": "$b-text-2",
+              "content": "3 projects · 19 agents",
+              "fontFamily": "$font-mono",
+              "fontSize": 13.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "fp0005",
+              "name": "gap",
+              "width": 1,
+              "height": 8
+            },
+            {
+              "type": "frame",
+              "id": "fp0031",
+              "name": "list",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fp0011",
+                  "name": "made atlas-api",
+                  "clip": true,
+                  "width": 696,
+                  "height": 40,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0006",
+                      "name": "circle-check",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "circle-check",
+                      "library": "lucide",
+                      "fill": "$b-ok"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0007",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": 220,
+                      "content": "atlas-api",
+                      "fontFamily": "Geist",
+                      "fontSize": 14.5,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0008",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "~/code/atlas-api",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fp0009",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0010",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "12 agents",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "ref",
+                  "id": "fp0012",
+                  "ref": "s20Fmi",
+                  "name": "made harbor-billing"
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0018",
+                  "name": "made pier-notes",
+                  "clip": true,
+                  "width": 696,
+                  "height": 40,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0013",
+                      "name": "circle-check",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "circle-check",
+                      "library": "lucide",
+                      "fill": "$b-ok"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0014",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": 220,
+                      "content": "pier-notes",
+                      "fontFamily": "Geist",
+                      "fontSize": 14.5,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0015",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "~/code/pier-notes",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fp0016",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0017",
+                      "name": "t",
+                      "fill": "$b-wait",
+                      "content": "2 agents · 1 not resumed",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0024",
+                  "name": "refused dotfiles",
+                  "clip": true,
+                  "width": 696,
+                  "height": 40,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0019",
+                      "name": "circle-x",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "circle-x",
+                      "library": "lucide",
+                      "fill": "$b-err"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0020",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": 220,
+                      "content": "dotfiles",
+                      "fontFamily": "Geist",
+                      "fontSize": 14.5,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0021",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "~/dotfiles",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fp0022",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0023",
+                      "name": "t",
+                      "fill": "$b-err",
+                      "content": "not found",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0030",
+                  "name": "refused .ssh",
+                  "clip": true,
+                  "width": 696,
+                  "height": 40,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0025",
+                      "name": "circle-x",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "circle-x",
+                      "library": "lucide",
+                      "fill": "$b-err"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0026",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": 220,
+                      "content": ".ssh",
+                      "fontFamily": "Geist",
+                      "fontSize": 14.5,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0027",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "~/.ssh",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fp0028",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0029",
+                      "name": "t",
+                      "fill": "$b-err",
+                      "content": "not allowed",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0032",
+              "name": "sp",
+              "width": 1,
+              "height": "fill_container"
+            },
+            {
+              "type": "ref",
+              "id": "fp0033",
+              "ref": "s202ID",
+              "name": "footer"
+            }
+          ]
+        }
+      ],
+      "reusable": true
+    },
+    {
+      "id": "fp0036",
+      "type": "ref",
+      "ref": "fp0035",
+      "name": "A8 · First project, what Tars refused · light · 1200×800",
+      "x": 1320,
+      "y": 113900,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "fp0071",
+      "x": 2640,
+      "y": 113900,
+      "name": "A8 · First project, what Tars refused · dark · 1600×1000",
+      "theme": {
+        "mode": "dark"
+      },
+      "clip": true,
+      "width": 1600,
+      "height": 1000,
+      "fill": "$b-bg",
+      "children": [
+        {
+          "type": "ref",
+          "id": "fp0037",
+          "ref": "s20FpK",
+          "name": "stage"
+        },
+        {
+          "type": "frame",
+          "id": "fp0070",
+          "name": "content",
+          "clip": true,
+          "width": 1000,
+          "height": 1000,
+          "layout": "vertical",
+          "gap": 12,
+          "padding": [
+            72,
+            96,
+            40,
+            80
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "fp0038",
+              "name": "t",
+              "fill": "$b-text-3",
+              "content": "3 / 5  ·  First project",
+              "fontFamily": "$font-mono",
+              "fontSize": 12,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "fp0039",
+              "name": "t",
+              "fill": "$b-text",
+              "content": "Your projects",
+              "fontFamily": "Geist",
+              "fontSize": 36,
+              "fontWeight": "600",
+              "letterSpacing": -1
+            },
+            {
+              "type": "text",
+              "id": "fp0040",
+              "name": "t",
+              "fill": "$b-text-2",
+              "content": "3 projects · 19 agents",
+              "fontFamily": "$font-mono",
+              "fontSize": 13.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "fp0041",
+              "name": "gap",
+              "width": 1,
+              "height": 12
+            },
+            {
+              "type": "frame",
+              "id": "fp0067",
+              "name": "list",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fp0047",
+                  "name": "made atlas-api",
+                  "clip": true,
+                  "width": 824,
+                  "height": 50,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0042",
+                      "name": "circle-check",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "circle-check",
+                      "library": "lucide",
+                      "fill": "$b-ok"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0043",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": 300,
+                      "content": "atlas-api",
+                      "fontFamily": "Geist",
+                      "fontSize": 14.5,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0044",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "~/code/atlas-api",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fp0045",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0046",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "12 agents",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "ref",
+                  "id": "fp0048",
+                  "ref": "s20Fr2",
+                  "name": "made harbor-billing"
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0054",
+                  "name": "made pier-notes",
+                  "clip": true,
+                  "width": 824,
+                  "height": 50,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0049",
+                      "name": "circle-check",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "circle-check",
+                      "library": "lucide",
+                      "fill": "$b-ok"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0050",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": 300,
+                      "content": "pier-notes",
+                      "fontFamily": "Geist",
+                      "fontSize": 14.5,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0051",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "~/code/pier-notes",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fp0052",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0053",
+                      "name": "t",
+                      "fill": "$b-wait",
+                      "content": "2 agents · 1 not resumed",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0060",
+                  "name": "refused dotfiles",
+                  "clip": true,
+                  "width": 824,
+                  "height": 50,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0055",
+                      "name": "circle-x",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "circle-x",
+                      "library": "lucide",
+                      "fill": "$b-err"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0056",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": 300,
+                      "content": "dotfiles",
+                      "fontFamily": "Geist",
+                      "fontSize": 14.5,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0057",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "~/dotfiles",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fp0058",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0059",
+                      "name": "t",
+                      "fill": "$b-err",
+                      "content": "not found",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0066",
+                  "name": "refused .ssh",
+                  "clip": true,
+                  "width": 824,
+                  "height": 50,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0061",
+                      "name": "circle-x",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "circle-x",
+                      "library": "lucide",
+                      "fill": "$b-err"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0062",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": 300,
+                      "content": ".ssh",
+                      "fontFamily": "Geist",
+                      "fontSize": 14.5,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0063",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "~/.ssh",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fp0064",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0065",
+                      "name": "t",
+                      "fill": "$b-err",
+                      "content": "not allowed",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0068",
+              "name": "sp",
+              "width": 1,
+              "height": "fill_container"
+            },
+            {
+              "type": "ref",
+              "id": "fp0069",
+              "ref": "s202ID",
+              "name": "footer"
+            }
+          ]
+        }
+      ],
+      "reusable": true
+    },
+    {
+      "id": "fp0072",
+      "type": "ref",
+      "ref": "fp0071",
+      "name": "A8 · First project, what Tars refused · light · 1600×1000",
+      "x": 4360,
+      "y": 113900,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "fp0107",
+      "x": 6080,
+      "y": 113900,
+      "name": "A8 · First project, what Tars refused · dark · 2560×1440",
+      "theme": {
+        "mode": "dark"
+      },
+      "clip": true,
+      "width": 2560,
+      "height": 1440,
+      "fill": "$b-bg",
+      "children": [
+        {
+          "type": "ref",
+          "id": "fp0073",
+          "ref": "s20Fte",
+          "name": "stage"
+        },
+        {
+          "type": "frame",
+          "id": "fp0106",
+          "name": "content",
+          "clip": true,
+          "width": 1660,
+          "height": 1440,
+          "layout": "vertical",
+          "gap": 14,
+          "padding": [
+            120,
+            200,
+            64,
+            140
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "fp0074",
+              "name": "t",
+              "fill": "$b-text-3",
+              "content": "3 / 5  ·  First project",
+              "fontFamily": "$font-mono",
+              "fontSize": 12,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "fp0075",
+              "name": "t",
+              "fill": "$b-text",
+              "content": "Your projects",
+              "fontFamily": "Geist",
+              "fontSize": 44,
+              "fontWeight": "600",
+              "letterSpacing": -1
+            },
+            {
+              "type": "text",
+              "id": "fp0076",
+              "name": "t",
+              "fill": "$b-text-2",
+              "content": "3 projects · 19 agents",
+              "fontFamily": "$font-mono",
+              "fontSize": 13.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "fp0077",
+              "name": "gap",
+              "width": 1,
+              "height": 14
+            },
+            {
+              "type": "frame",
+              "id": "fp0103",
+              "name": "list",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fp0083",
+                  "name": "made atlas-api",
+                  "clip": true,
+                  "width": 1320,
+                  "height": 58,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0078",
+                      "name": "circle-check",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "circle-check",
+                      "library": "lucide",
+                      "fill": "$b-ok"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0079",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": 300,
+                      "content": "atlas-api",
+                      "fontFamily": "Geist",
+                      "fontSize": 14.5,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0080",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "~/code/atlas-api",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fp0081",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0082",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "12 agents",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "ref",
+                  "id": "fp0084",
+                  "ref": "s20FvM",
+                  "name": "made harbor-billing"
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0090",
+                  "name": "made pier-notes",
+                  "clip": true,
+                  "width": 1320,
+                  "height": 58,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0085",
+                      "name": "circle-check",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "circle-check",
+                      "library": "lucide",
+                      "fill": "$b-ok"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0086",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": 300,
+                      "content": "pier-notes",
+                      "fontFamily": "Geist",
+                      "fontSize": 14.5,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0087",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "~/code/pier-notes",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fp0088",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0089",
+                      "name": "t",
+                      "fill": "$b-wait",
+                      "content": "2 agents · 1 not resumed",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0096",
+                  "name": "refused dotfiles",
+                  "clip": true,
+                  "width": 1320,
+                  "height": 58,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0091",
+                      "name": "circle-x",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "circle-x",
+                      "library": "lucide",
+                      "fill": "$b-err"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0092",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": 300,
+                      "content": "dotfiles",
+                      "fontFamily": "Geist",
+                      "fontSize": 14.5,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0093",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "~/dotfiles",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fp0094",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0095",
+                      "name": "t",
+                      "fill": "$b-err",
+                      "content": "not found",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0102",
+                  "name": "refused .ssh",
+                  "clip": true,
+                  "width": 1320,
+                  "height": 58,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0097",
+                      "name": "circle-x",
+                      "width": 16,
+                      "height": 16,
+                      "icon": "circle-x",
+                      "library": "lucide",
+                      "fill": "$b-err"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0098",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": 300,
+                      "content": ".ssh",
+                      "fontFamily": "Geist",
+                      "fontSize": 14.5,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0099",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "~/.ssh",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fp0100",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0101",
+                      "name": "t",
+                      "fill": "$b-err",
+                      "content": "not allowed",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0104",
+              "name": "sp",
+              "width": 1,
+              "height": "fill_container"
+            },
+            {
+              "type": "ref",
+              "id": "fp0105",
+              "ref": "s202ID",
+              "name": "footer"
+            }
+          ]
+        }
+      ],
+      "reusable": true
+    },
+    {
+      "id": "fp0108",
+      "type": "ref",
+      "ref": "fp0107",
+      "name": "A8 · First project, what Tars refused · light · 2560×1440",
+      "x": 8760,
+      "y": 113900,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "fp0146",
+      "x": 0,
+      "y": 115600,
+      "name": "A9 · First project, adding · dark · 1200×800",
+      "theme": {
+        "mode": "dark"
+      },
+      "clip": true,
+      "width": 1200,
+      "height": 800,
+      "fill": "$b-bg",
+      "children": [
+        {
+          "type": "ref",
+          "id": "fp0109",
+          "ref": "s20E6u",
+          "name": "stage"
+        },
+        {
+          "type": "frame",
+          "id": "fp0145",
+          "name": "content",
+          "clip": true,
+          "width": 800,
+          "height": 800,
+          "layout": "vertical",
+          "gap": 8,
+          "padding": [
+            40,
+            48,
+            28,
+            56
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "fp0110",
+              "name": "t",
+              "fill": "$b-text-3",
+              "content": "3 / 5  ·  First project",
+              "fontFamily": "$font-mono",
+              "fontSize": 12,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "fp0111",
+              "name": "t",
+              "fill": "$b-text",
+              "content": "Your projects",
+              "fontFamily": "Geist",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "letterSpacing": -1
+            },
+            {
+              "type": "frame",
+              "id": "fp0112",
+              "name": "gap",
+              "width": 1,
+              "height": 1
+            },
+            {
+              "type": "frame",
+              "id": "fp0113",
+              "name": "gap",
+              "width": 1,
+              "height": 8
+            },
+            {
+              "type": "ref",
+              "id": "fp0114",
+              "ref": "s20E8p",
+              "name": "sources"
+            },
+            {
+              "type": "frame",
+              "id": "fp0117",
+              "name": "h",
+              "width": 696,
+              "height": 32,
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "fp0115",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "last 30 days · 4 of 4 picked",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0116",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "fp0118",
+              "ref": "s20E92",
+              "name": "list"
+            },
+            {
+              "type": "frame",
+              "id": "fp0122",
+              "name": "orchestrator",
+              "width": 696,
+              "height": 40,
+              "stroke": "$b-line",
+              "strokeWidth": 1,
+              "gap": 8,
+              "padding": [
+                0,
+                14
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "fp0119",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Orchestrator",
+                  "fontFamily": "Geist",
+                  "fontSize": 14,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0120",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "fp0121",
+                  "name": "t",
+                  "fill": "$b-text-2",
+                  "content": "claude · Opus 5.5",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0126",
+              "name": "other",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fp0125",
+                  "name": "button Choose another folder",
+                  "height": 32,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0123",
+                      "name": "folder-open",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "folder-open",
+                      "library": "lucide",
+                      "fill": "$b-text-2"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0124",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "Choose another folder",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ],
+                  "opacity": 0.4
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0127",
+              "name": "sp",
+              "width": 1,
+              "height": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "fp0144",
+              "name": "footer",
+              "width": "fill_container",
+              "stroke": "$b-line",
+              "strokeWidth": {
+                "top": 1
+              },
+              "gap": 10,
+              "padding": [
+                16,
+                0,
+                0,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fp0130",
+                  "name": "button Back",
+                  "height": 40,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0128",
+                      "name": "arrow-left",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "arrow-left",
+                      "library": "lucide",
+                      "fill": "$b-text"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0129",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "Back",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ],
+                  "opacity": 0.4
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0131",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0143",
+                  "name": "button Adding",
+                  "height": 40,
+                  "fill": "$b-accent",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "fp0141",
+                      "name": "at work",
+                      "width": 11,
+                      "height": 11,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "fp0132",
+                          "name": "square",
+                          "x": 0,
+                          "y": 0,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent"
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0133",
+                          "name": "square",
+                          "x": 4,
+                          "y": 0,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent"
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0134",
+                          "name": "square",
+                          "x": 8,
+                          "y": 0,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent"
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0135",
+                          "name": "square",
+                          "x": 0,
+                          "y": 4,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent"
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0136",
+                          "name": "square",
+                          "x": 4,
+                          "y": 4,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent"
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0137",
+                          "name": "square",
+                          "x": 8,
+                          "y": 4,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent",
+                          "opacity": 0.3
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0138",
+                          "name": "square",
+                          "x": 0,
+                          "y": 8,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent",
+                          "opacity": 0.3
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0139",
+                          "name": "square",
+                          "x": 4,
+                          "y": 8,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent",
+                          "opacity": 0.3
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0140",
+                          "name": "square",
+                          "x": 8,
+                          "y": 8,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent",
+                          "opacity": 0.3
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0142",
+                      "name": "t",
+                      "fill": "$b-on-accent",
+                      "content": "Adding",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ],
+                  "width": 149
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "reusable": true
+    },
+    {
+      "id": "fp0147",
+      "type": "ref",
+      "ref": "fp0146",
+      "name": "A9 · First project, adding · light · 1200×800",
+      "x": 1320,
+      "y": 115600,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "fp0185",
+      "x": 2640,
+      "y": 115600,
+      "name": "A9 · First project, adding · dark · 1600×1000",
+      "theme": {
+        "mode": "dark"
+      },
+      "clip": true,
+      "width": 1600,
+      "height": 1000,
+      "fill": "$b-bg",
+      "children": [
+        {
+          "type": "ref",
+          "id": "fp0148",
+          "ref": "s20ECg",
+          "name": "stage"
+        },
+        {
+          "type": "frame",
+          "id": "fp0184",
+          "name": "content",
+          "clip": true,
+          "width": 1000,
+          "height": 1000,
+          "layout": "vertical",
+          "gap": 12,
+          "padding": [
+            72,
+            96,
+            40,
+            80
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "fp0149",
+              "name": "t",
+              "fill": "$b-text-3",
+              "content": "3 / 5  ·  First project",
+              "fontFamily": "$font-mono",
+              "fontSize": 12,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "fp0150",
+              "name": "t",
+              "fill": "$b-text",
+              "content": "Your projects",
+              "fontFamily": "Geist",
+              "fontSize": 36,
+              "fontWeight": "600",
+              "letterSpacing": -1
+            },
+            {
+              "type": "frame",
+              "id": "fp0151",
+              "name": "gap",
+              "width": 1,
+              "height": 1
+            },
+            {
+              "type": "frame",
+              "id": "fp0152",
+              "name": "gap",
+              "width": 1,
+              "height": 12
+            },
+            {
+              "type": "ref",
+              "id": "fp0153",
+              "ref": "s20EEb",
+              "name": "sources"
+            },
+            {
+              "type": "frame",
+              "id": "fp0156",
+              "name": "h",
+              "width": 824,
+              "height": 32,
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "fp0154",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "last 30 days · 4 of 4 picked",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0155",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "fp0157",
+              "ref": "s20EEo",
+              "name": "list"
+            },
+            {
+              "type": "frame",
+              "id": "fp0161",
+              "name": "orchestrator",
+              "width": 824,
+              "height": 50,
+              "stroke": "$b-line",
+              "strokeWidth": 1,
+              "gap": 8,
+              "padding": [
+                0,
+                14
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "fp0158",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Orchestrator",
+                  "fontFamily": "Geist",
+                  "fontSize": 14,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0159",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "fp0160",
+                  "name": "t",
+                  "fill": "$b-text-2",
+                  "content": "claude · Opus 5.5",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0165",
+              "name": "other",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fp0164",
+                  "name": "button Choose another folder",
+                  "height": 32,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0162",
+                      "name": "folder-open",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "folder-open",
+                      "library": "lucide",
+                      "fill": "$b-text-2"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0163",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "Choose another folder",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ],
+                  "opacity": 0.4
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0166",
+              "name": "sp",
+              "width": 1,
+              "height": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "fp0183",
+              "name": "footer",
+              "width": "fill_container",
+              "stroke": "$b-line",
+              "strokeWidth": {
+                "top": 1
+              },
+              "gap": 10,
+              "padding": [
+                16,
+                0,
+                0,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fp0169",
+                  "name": "button Back",
+                  "height": 40,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0167",
+                      "name": "arrow-left",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "arrow-left",
+                      "library": "lucide",
+                      "fill": "$b-text"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0168",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "Back",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ],
+                  "opacity": 0.4
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0170",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0182",
+                  "name": "button Adding",
+                  "height": 40,
+                  "fill": "$b-accent",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "fp0180",
+                      "name": "at work",
+                      "width": 11,
+                      "height": 11,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "fp0171",
+                          "name": "square",
+                          "x": 0,
+                          "y": 0,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent"
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0172",
+                          "name": "square",
+                          "x": 4,
+                          "y": 0,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent"
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0173",
+                          "name": "square",
+                          "x": 8,
+                          "y": 0,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent"
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0174",
+                          "name": "square",
+                          "x": 0,
+                          "y": 4,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent"
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0175",
+                          "name": "square",
+                          "x": 4,
+                          "y": 4,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent"
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0176",
+                          "name": "square",
+                          "x": 8,
+                          "y": 4,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent",
+                          "opacity": 0.3
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0177",
+                          "name": "square",
+                          "x": 0,
+                          "y": 8,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent",
+                          "opacity": 0.3
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0178",
+                          "name": "square",
+                          "x": 4,
+                          "y": 8,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent",
+                          "opacity": 0.3
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0179",
+                          "name": "square",
+                          "x": 8,
+                          "y": 8,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent",
+                          "opacity": 0.3
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0181",
+                      "name": "t",
+                      "fill": "$b-on-accent",
+                      "content": "Adding",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ],
+                  "width": 149
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "reusable": true
+    },
+    {
+      "id": "fp0186",
+      "type": "ref",
+      "ref": "fp0185",
+      "name": "A9 · First project, adding · light · 1600×1000",
+      "x": 4360,
+      "y": 115600,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "fp0224",
+      "x": 6080,
+      "y": 115600,
+      "name": "A9 · First project, adding · dark · 2560×1440",
+      "theme": {
+        "mode": "dark"
+      },
+      "clip": true,
+      "width": 2560,
+      "height": 1440,
+      "fill": "$b-bg",
+      "children": [
+        {
+          "type": "ref",
+          "id": "fp0187",
+          "ref": "s20EIS",
+          "name": "stage"
+        },
+        {
+          "type": "frame",
+          "id": "fp0223",
+          "name": "content",
+          "clip": true,
+          "width": 1660,
+          "height": 1440,
+          "layout": "vertical",
+          "gap": 14,
+          "padding": [
+            120,
+            200,
+            64,
+            140
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "fp0188",
+              "name": "t",
+              "fill": "$b-text-3",
+              "content": "3 / 5  ·  First project",
+              "fontFamily": "$font-mono",
+              "fontSize": 12,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "fp0189",
+              "name": "t",
+              "fill": "$b-text",
+              "content": "Your projects",
+              "fontFamily": "Geist",
+              "fontSize": 44,
+              "fontWeight": "600",
+              "letterSpacing": -1
+            },
+            {
+              "type": "frame",
+              "id": "fp0190",
+              "name": "gap",
+              "width": 1,
+              "height": 1
+            },
+            {
+              "type": "frame",
+              "id": "fp0191",
+              "name": "gap",
+              "width": 1,
+              "height": 14
+            },
+            {
+              "type": "ref",
+              "id": "fp0192",
+              "ref": "s20EKN",
+              "name": "sources"
+            },
+            {
+              "type": "frame",
+              "id": "fp0195",
+              "name": "h",
+              "width": 1320,
+              "height": 32,
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "fp0193",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "last 30 days · 4 of 4 picked",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0194",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                }
+              ]
+            },
+            {
+              "type": "ref",
+              "id": "fp0196",
+              "ref": "s20EKa",
+              "name": "list"
+            },
+            {
+              "type": "frame",
+              "id": "fp0200",
+              "name": "orchestrator",
+              "width": 1320,
+              "height": 58,
+              "stroke": "$b-line",
+              "strokeWidth": 1,
+              "gap": 8,
+              "padding": [
+                0,
+                14
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "fp0197",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Orchestrator",
+                  "fontFamily": "Geist",
+                  "fontSize": 14,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0198",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "fp0199",
+                  "name": "t",
+                  "fill": "$b-text-2",
+                  "content": "claude · Opus 5.5",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0204",
+              "name": "other",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fp0203",
+                  "name": "button Choose another folder",
+                  "height": 32,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0201",
+                      "name": "folder-open",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "folder-open",
+                      "library": "lucide",
+                      "fill": "$b-text-2"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0202",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "Choose another folder",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ],
+                  "opacity": 0.4
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0205",
+              "name": "sp",
+              "width": 1,
+              "height": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "fp0222",
+              "name": "footer",
+              "width": "fill_container",
+              "stroke": "$b-line",
+              "strokeWidth": {
+                "top": 1
+              },
+              "gap": 10,
+              "padding": [
+                16,
+                0,
+                0,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fp0208",
+                  "name": "button Back",
+                  "height": 40,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0206",
+                      "name": "arrow-left",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "arrow-left",
+                      "library": "lucide",
+                      "fill": "$b-text"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0207",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "Back",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ],
+                  "opacity": 0.4
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0209",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0221",
+                  "name": "button Adding",
+                  "height": 40,
+                  "fill": "$b-accent",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "fp0219",
+                      "name": "at work",
+                      "width": 11,
+                      "height": 11,
+                      "layout": "none",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "fp0210",
+                          "name": "square",
+                          "x": 0,
+                          "y": 0,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent"
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0211",
+                          "name": "square",
+                          "x": 4,
+                          "y": 0,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent"
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0212",
+                          "name": "square",
+                          "x": 8,
+                          "y": 0,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent"
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0213",
+                          "name": "square",
+                          "x": 0,
+                          "y": 4,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent"
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0214",
+                          "name": "square",
+                          "x": 4,
+                          "y": 4,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent"
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0215",
+                          "name": "square",
+                          "x": 8,
+                          "y": 4,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent",
+                          "opacity": 0.3
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0216",
+                          "name": "square",
+                          "x": 0,
+                          "y": 8,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent",
+                          "opacity": 0.3
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0217",
+                          "name": "square",
+                          "x": 4,
+                          "y": 8,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent",
+                          "opacity": 0.3
+                        },
+                        {
+                          "type": "rectangle",
+                          "id": "fp0218",
+                          "name": "square",
+                          "x": 8,
+                          "y": 8,
+                          "width": 3,
+                          "height": 3,
+                          "fill": "$b-on-accent",
+                          "opacity": 0.3
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0220",
+                      "name": "t",
+                      "fill": "$b-on-accent",
+                      "content": "Adding",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ],
+                  "width": 149
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "reusable": true
+    },
+    {
+      "id": "fp0225",
+      "type": "ref",
+      "ref": "fp0224",
+      "name": "A9 · First project, adding · light · 2560×1440",
+      "x": 8760,
+      "y": 115600,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "fp0254",
+      "x": 0,
+      "y": 117300,
+      "name": "A10 · First project, a filter without result · dark · 1200×800",
+      "theme": {
+        "mode": "dark"
+      },
+      "clip": true,
+      "width": 1200,
+      "height": 800,
+      "fill": "$b-bg",
+      "children": [
+        {
+          "type": "ref",
+          "id": "fp0226",
+          "ref": "s20E6u",
+          "name": "stage"
+        },
+        {
+          "type": "frame",
+          "id": "fp0253",
+          "name": "content",
+          "clip": true,
+          "width": 800,
+          "height": 800,
+          "layout": "vertical",
+          "gap": 8,
+          "padding": [
+            40,
+            48,
+            28,
+            56
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "fp0227",
+              "name": "t",
+              "fill": "$b-text-3",
+              "content": "3 / 5  ·  First project",
+              "fontFamily": "$font-mono",
+              "fontSize": 12,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "fp0228",
+              "name": "t",
+              "fill": "$b-text",
+              "content": "Your projects",
+              "fontFamily": "Geist",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "letterSpacing": -1
+            },
+            {
+              "type": "frame",
+              "id": "fp0229",
+              "name": "gap",
+              "width": 1,
+              "height": 1
+            },
+            {
+              "type": "frame",
+              "id": "fp0230",
+              "name": "gap",
+              "width": 1,
+              "height": 8
+            },
+            {
+              "type": "frame",
+              "id": "fp0239",
+              "name": "h",
+              "width": 696,
+              "height": 32,
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "fp0231",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "last 30 days · 38 of 38 picked",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0232",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0234",
+                  "name": "button Untick all",
+                  "height": 32,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "fp0233",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "Untick all",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0238",
+                  "name": "search",
+                  "width": 200,
+                  "height": 32,
+                  "stroke": "$b-accent",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0235",
+                      "name": "search",
+                      "width": 14,
+                      "height": 14,
+                      "icon": "search",
+                      "library": "lucide",
+                      "fill": "$b-text-3"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0236",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "zephyr",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "normal",
+                      "width": "fill_container",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "type": "icon",
+                      "id": "fp0237",
+                      "name": "x",
+                      "width": 14,
+                      "height": 14,
+                      "icon": "x",
+                      "library": "lucide",
+                      "fill": "$b-text-2"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0242",
+              "name": "list",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fp0241",
+                  "name": "nothing found",
+                  "clip": true,
+                  "width": 696,
+                  "height": 40,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "fp0240",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "Nothing found",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0246",
+              "name": "orchestrator",
+              "width": 696,
+              "height": 40,
+              "stroke": "$b-line",
+              "strokeWidth": 1,
+              "gap": 8,
+              "padding": [
+                0,
+                14
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "fp0243",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Orchestrator",
+                  "fontFamily": "Geist",
+                  "fontSize": 14,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0244",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "fp0245",
+                  "name": "t",
+                  "fill": "$b-text-2",
+                  "content": "claude · Opus 5.5",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0250",
+              "name": "other",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fp0249",
+                  "name": "button Choose another folder",
+                  "height": 32,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0247",
+                      "name": "folder-open",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "folder-open",
+                      "library": "lucide",
+                      "fill": "$b-text-2"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0248",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "Choose another folder",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0251",
+              "name": "sp",
+              "width": 1,
+              "height": "fill_container"
+            },
+            {
+              "type": "ref",
+              "id": "fp0252",
+              "ref": "s20FTh",
+              "name": "footer"
+            }
+          ]
+        }
+      ],
+      "reusable": true
+    },
+    {
+      "id": "fp0255",
+      "type": "ref",
+      "ref": "fp0254",
+      "name": "A10 · First project, a filter without result · light · 1200×800",
+      "x": 1320,
+      "y": 117300,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "fp0284",
+      "x": 2640,
+      "y": 117300,
+      "name": "A10 · First project, a filter without result · dark · 1600×1000",
+      "theme": {
+        "mode": "dark"
+      },
+      "clip": true,
+      "width": 1600,
+      "height": 1000,
+      "fill": "$b-bg",
+      "children": [
+        {
+          "type": "ref",
+          "id": "fp0256",
+          "ref": "s20ECg",
+          "name": "stage"
+        },
+        {
+          "type": "frame",
+          "id": "fp0283",
+          "name": "content",
+          "clip": true,
+          "width": 1000,
+          "height": 1000,
+          "layout": "vertical",
+          "gap": 12,
+          "padding": [
+            72,
+            96,
+            40,
+            80
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "fp0257",
+              "name": "t",
+              "fill": "$b-text-3",
+              "content": "3 / 5  ·  First project",
+              "fontFamily": "$font-mono",
+              "fontSize": 12,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "fp0258",
+              "name": "t",
+              "fill": "$b-text",
+              "content": "Your projects",
+              "fontFamily": "Geist",
+              "fontSize": 36,
+              "fontWeight": "600",
+              "letterSpacing": -1
+            },
+            {
+              "type": "frame",
+              "id": "fp0259",
+              "name": "gap",
+              "width": 1,
+              "height": 1
+            },
+            {
+              "type": "frame",
+              "id": "fp0260",
+              "name": "gap",
+              "width": 1,
+              "height": 12
+            },
+            {
+              "type": "frame",
+              "id": "fp0269",
+              "name": "h",
+              "width": 824,
+              "height": 32,
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "fp0261",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "last 30 days · 38 of 38 picked",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0262",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0264",
+                  "name": "button Untick all",
+                  "height": 32,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "fp0263",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "Untick all",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0268",
+                  "name": "search",
+                  "width": 200,
+                  "height": 32,
+                  "stroke": "$b-accent",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0265",
+                      "name": "search",
+                      "width": 14,
+                      "height": 14,
+                      "icon": "search",
+                      "library": "lucide",
+                      "fill": "$b-text-3"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0266",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "zephyr",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "normal",
+                      "width": "fill_container",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "type": "icon",
+                      "id": "fp0267",
+                      "name": "x",
+                      "width": 14,
+                      "height": 14,
+                      "icon": "x",
+                      "library": "lucide",
+                      "fill": "$b-text-2"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0272",
+              "name": "list",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fp0271",
+                  "name": "nothing found",
+                  "clip": true,
+                  "width": 824,
+                  "height": 50,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "fp0270",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "Nothing found",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0276",
+              "name": "orchestrator",
+              "width": 824,
+              "height": 50,
+              "stroke": "$b-line",
+              "strokeWidth": 1,
+              "gap": 8,
+              "padding": [
+                0,
+                14
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "fp0273",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Orchestrator",
+                  "fontFamily": "Geist",
+                  "fontSize": 14,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0274",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "fp0275",
+                  "name": "t",
+                  "fill": "$b-text-2",
+                  "content": "claude · Opus 5.5",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0280",
+              "name": "other",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fp0279",
+                  "name": "button Choose another folder",
+                  "height": 32,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0277",
+                      "name": "folder-open",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "folder-open",
+                      "library": "lucide",
+                      "fill": "$b-text-2"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0278",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "Choose another folder",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0281",
+              "name": "sp",
+              "width": 1,
+              "height": "fill_container"
+            },
+            {
+              "type": "ref",
+              "id": "fp0282",
+              "ref": "s20FTh",
+              "name": "footer"
+            }
+          ]
+        }
+      ],
+      "reusable": true
+    },
+    {
+      "id": "fp0285",
+      "type": "ref",
+      "ref": "fp0284",
+      "name": "A10 · First project, a filter without result · light · 1600×1000",
+      "x": 4360,
+      "y": 117300,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "fp0314",
+      "x": 6080,
+      "y": 117300,
+      "name": "A10 · First project, a filter without result · dark · 2560×1440",
+      "theme": {
+        "mode": "dark"
+      },
+      "clip": true,
+      "width": 2560,
+      "height": 1440,
+      "fill": "$b-bg",
+      "children": [
+        {
+          "type": "ref",
+          "id": "fp0286",
+          "ref": "s20EIS",
+          "name": "stage"
+        },
+        {
+          "type": "frame",
+          "id": "fp0313",
+          "name": "content",
+          "clip": true,
+          "width": 1660,
+          "height": 1440,
+          "layout": "vertical",
+          "gap": 14,
+          "padding": [
+            120,
+            200,
+            64,
+            140
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "fp0287",
+              "name": "t",
+              "fill": "$b-text-3",
+              "content": "3 / 5  ·  First project",
+              "fontFamily": "$font-mono",
+              "fontSize": 12,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "fp0288",
+              "name": "t",
+              "fill": "$b-text",
+              "content": "Your projects",
+              "fontFamily": "Geist",
+              "fontSize": 44,
+              "fontWeight": "600",
+              "letterSpacing": -1
+            },
+            {
+              "type": "frame",
+              "id": "fp0289",
+              "name": "gap",
+              "width": 1,
+              "height": 1
+            },
+            {
+              "type": "frame",
+              "id": "fp0290",
+              "name": "gap",
+              "width": 1,
+              "height": 14
+            },
+            {
+              "type": "frame",
+              "id": "fp0299",
+              "name": "h",
+              "width": 1320,
+              "height": 32,
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "fp0291",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "last 30 days · 38 of 38 picked",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0292",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0294",
+                  "name": "button Untick all",
+                  "height": 32,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "fp0293",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "Untick all",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0298",
+                  "name": "search",
+                  "width": 200,
+                  "height": 32,
+                  "stroke": "$b-accent",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0295",
+                      "name": "search",
+                      "width": 14,
+                      "height": 14,
+                      "icon": "search",
+                      "library": "lucide",
+                      "fill": "$b-text-3"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0296",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "zephyr",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "normal",
+                      "width": "fill_container",
+                      "textGrowth": "fixed-width"
+                    },
+                    {
+                      "type": "icon",
+                      "id": "fp0297",
+                      "name": "x",
+                      "width": 14,
+                      "height": 14,
+                      "icon": "x",
+                      "library": "lucide",
+                      "fill": "$b-text-2"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0302",
+              "name": "list",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fp0301",
+                  "name": "nothing found",
+                  "clip": true,
+                  "width": 1320,
+                  "height": 58,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "fp0300",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "Nothing found",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0306",
+              "name": "orchestrator",
+              "width": 1320,
+              "height": 58,
+              "stroke": "$b-line",
+              "strokeWidth": 1,
+              "gap": 8,
+              "padding": [
+                0,
+                14
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "fp0303",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Orchestrator",
+                  "fontFamily": "Geist",
+                  "fontSize": 14,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0304",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "fp0305",
+                  "name": "t",
+                  "fill": "$b-text-2",
+                  "content": "claude · Opus 5.5",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 12.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0310",
+              "name": "other",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fp0309",
+                  "name": "button Choose another folder",
+                  "height": 32,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0307",
+                      "name": "folder-open",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "folder-open",
+                      "library": "lucide",
+                      "fill": "$b-text-2"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0308",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "Choose another folder",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0311",
+              "name": "sp",
+              "width": 1,
+              "height": "fill_container"
+            },
+            {
+              "type": "ref",
+              "id": "fp0312",
+              "ref": "s20FTh",
+              "name": "footer"
+            }
+          ]
+        }
+      ],
+      "reusable": true
+    },
+    {
+      "id": "fp0315",
+      "type": "ref",
+      "ref": "fp0314",
+      "name": "A10 · First project, a filter without result · light · 2560×1440",
+      "x": 8760,
+      "y": 117300,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "fp0334",
+      "x": 0,
+      "y": 119000,
+      "name": "A11 · First project, no conversation could be read · dark · 1200×800",
+      "theme": {
+        "mode": "dark"
+      },
+      "clip": true,
+      "width": 1200,
+      "height": 800,
+      "fill": "$b-bg",
+      "children": [
+        {
+          "type": "ref",
+          "id": "fp0316",
+          "ref": "s20E6u",
+          "name": "stage"
+        },
+        {
+          "type": "frame",
+          "id": "fp0333",
+          "name": "content",
+          "clip": true,
+          "width": 800,
+          "height": 800,
+          "layout": "vertical",
+          "gap": 8,
+          "padding": [
+            40,
+            48,
+            28,
+            56
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "fp0317",
+              "name": "t",
+              "fill": "$b-text-3",
+              "content": "3 / 5  ·  First project",
+              "fontFamily": "$font-mono",
+              "fontSize": 12,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "fp0318",
+              "name": "t",
+              "fill": "$b-text",
+              "content": "Your projects",
+              "fontFamily": "Geist",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "letterSpacing": -1
+            },
+            {
+              "type": "frame",
+              "id": "fp0319",
+              "name": "gap",
+              "width": 1,
+              "height": 1
+            },
+            {
+              "type": "frame",
+              "id": "fp0320",
+              "name": "gap",
+              "width": 1,
+              "height": 8
+            },
+            {
+              "type": "frame",
+              "id": "fp0326",
+              "name": "box",
+              "width": 696,
+              "stroke": "$b-line",
+              "strokeWidth": {
+                "top": 1,
+                "bottom": 1
+              },
+              "gap": 12,
+              "padding": [
+                16,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "fp0321",
+                  "name": "circle-x",
+                  "width": 16,
+                  "height": 16,
+                  "icon": "circle-x",
+                  "library": "lucide",
+                  "fill": "$b-err"
+                },
+                {
+                  "type": "text",
+                  "id": "fp0322",
+                  "name": "t",
+                  "fill": "$b-err",
+                  "content": "Your conversations could not be read",
+                  "fontFamily": "Geist",
+                  "fontSize": 14,
+                  "fontWeight": "500"
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0323",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0325",
+                  "name": "button Try again",
+                  "height": 32,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "fp0324",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "Try again",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0330",
+              "name": "other",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fp0329",
+                  "name": "button Choose a folder",
+                  "height": 32,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0327",
+                      "name": "folder-open",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "folder-open",
+                      "library": "lucide",
+                      "fill": "$b-text-2"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0328",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "Choose a folder",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0331",
+              "name": "sp",
+              "width": 1,
+              "height": "fill_container"
+            },
+            {
+              "type": "ref",
+              "id": "fp0332",
+              "ref": "s203bI",
+              "name": "footer"
+            }
+          ]
+        }
+      ],
+      "reusable": true
+    },
+    {
+      "id": "fp0335",
+      "type": "ref",
+      "ref": "fp0334",
+      "name": "A11 · First project, no conversation could be read · light · 1200×800",
+      "x": 1320,
+      "y": 119000,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "fp0354",
+      "x": 2640,
+      "y": 119000,
+      "name": "A11 · First project, no conversation could be read · dark · 1600×1000",
+      "theme": {
+        "mode": "dark"
+      },
+      "clip": true,
+      "width": 1600,
+      "height": 1000,
+      "fill": "$b-bg",
+      "children": [
+        {
+          "type": "ref",
+          "id": "fp0336",
+          "ref": "s20ECg",
+          "name": "stage"
+        },
+        {
+          "type": "frame",
+          "id": "fp0353",
+          "name": "content",
+          "clip": true,
+          "width": 1000,
+          "height": 1000,
+          "layout": "vertical",
+          "gap": 12,
+          "padding": [
+            72,
+            96,
+            40,
+            80
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "fp0337",
+              "name": "t",
+              "fill": "$b-text-3",
+              "content": "3 / 5  ·  First project",
+              "fontFamily": "$font-mono",
+              "fontSize": 12,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "fp0338",
+              "name": "t",
+              "fill": "$b-text",
+              "content": "Your projects",
+              "fontFamily": "Geist",
+              "fontSize": 36,
+              "fontWeight": "600",
+              "letterSpacing": -1
+            },
+            {
+              "type": "frame",
+              "id": "fp0339",
+              "name": "gap",
+              "width": 1,
+              "height": 1
+            },
+            {
+              "type": "frame",
+              "id": "fp0340",
+              "name": "gap",
+              "width": 1,
+              "height": 12
+            },
+            {
+              "type": "frame",
+              "id": "fp0346",
+              "name": "box",
+              "width": 824,
+              "stroke": "$b-line",
+              "strokeWidth": {
+                "top": 1,
+                "bottom": 1
+              },
+              "gap": 12,
+              "padding": [
+                16,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "fp0341",
+                  "name": "circle-x",
+                  "width": 16,
+                  "height": 16,
+                  "icon": "circle-x",
+                  "library": "lucide",
+                  "fill": "$b-err"
+                },
+                {
+                  "type": "text",
+                  "id": "fp0342",
+                  "name": "t",
+                  "fill": "$b-err",
+                  "content": "Your conversations could not be read",
+                  "fontFamily": "Geist",
+                  "fontSize": 14,
+                  "fontWeight": "500"
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0343",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0345",
+                  "name": "button Try again",
+                  "height": 32,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "fp0344",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "Try again",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0350",
+              "name": "other",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fp0349",
+                  "name": "button Choose a folder",
+                  "height": 32,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0347",
+                      "name": "folder-open",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "folder-open",
+                      "library": "lucide",
+                      "fill": "$b-text-2"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0348",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "Choose a folder",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0351",
+              "name": "sp",
+              "width": 1,
+              "height": "fill_container"
+            },
+            {
+              "type": "ref",
+              "id": "fp0352",
+              "ref": "s203bI",
+              "name": "footer"
+            }
+          ]
+        }
+      ],
+      "reusable": true
+    },
+    {
+      "id": "fp0355",
+      "type": "ref",
+      "ref": "fp0354",
+      "name": "A11 · First project, no conversation could be read · light · 1600×1000",
+      "x": 4360,
+      "y": 119000,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "fp0374",
+      "x": 6080,
+      "y": 119000,
+      "name": "A11 · First project, no conversation could be read · dark · 2560×1440",
+      "theme": {
+        "mode": "dark"
+      },
+      "clip": true,
+      "width": 2560,
+      "height": 1440,
+      "fill": "$b-bg",
+      "children": [
+        {
+          "type": "ref",
+          "id": "fp0356",
+          "ref": "s20EIS",
+          "name": "stage"
+        },
+        {
+          "type": "frame",
+          "id": "fp0373",
+          "name": "content",
+          "clip": true,
+          "width": 1660,
+          "height": 1440,
+          "layout": "vertical",
+          "gap": 14,
+          "padding": [
+            120,
+            200,
+            64,
+            140
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "fp0357",
+              "name": "t",
+              "fill": "$b-text-3",
+              "content": "3 / 5  ·  First project",
+              "fontFamily": "$font-mono",
+              "fontSize": 12,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "fp0358",
+              "name": "t",
+              "fill": "$b-text",
+              "content": "Your projects",
+              "fontFamily": "Geist",
+              "fontSize": 44,
+              "fontWeight": "600",
+              "letterSpacing": -1
+            },
+            {
+              "type": "frame",
+              "id": "fp0359",
+              "name": "gap",
+              "width": 1,
+              "height": 1
+            },
+            {
+              "type": "frame",
+              "id": "fp0360",
+              "name": "gap",
+              "width": 1,
+              "height": 14
+            },
+            {
+              "type": "frame",
+              "id": "fp0366",
+              "name": "box",
+              "width": 1320,
+              "stroke": "$b-line",
+              "strokeWidth": {
+                "top": 1,
+                "bottom": 1
+              },
+              "gap": 12,
+              "padding": [
+                16,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "fp0361",
+                  "name": "circle-x",
+                  "width": 16,
+                  "height": 16,
+                  "icon": "circle-x",
+                  "library": "lucide",
+                  "fill": "$b-err"
+                },
+                {
+                  "type": "text",
+                  "id": "fp0362",
+                  "name": "t",
+                  "fill": "$b-err",
+                  "content": "Your conversations could not be read",
+                  "fontFamily": "Geist",
+                  "fontSize": 14,
+                  "fontWeight": "500"
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0363",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "fp0365",
+                  "name": "button Try again",
+                  "height": 32,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "fp0364",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "Try again",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0370",
+              "name": "other",
+              "gap": 8,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "fp0369",
+                  "name": "button Choose a folder",
+                  "height": 32,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    14
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "fp0367",
+                      "name": "folder-open",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "folder-open",
+                      "library": "lucide",
+                      "fill": "$b-text-2"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fp0368",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "Choose a folder",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fp0371",
+              "name": "sp",
+              "width": 1,
+              "height": "fill_container"
+            },
+            {
+              "type": "ref",
+              "id": "fp0372",
+              "ref": "s203bI",
+              "name": "footer"
+            }
+          ]
+        }
+      ],
+      "reusable": true
+    },
+    {
+      "id": "fp0375",
+      "type": "ref",
+      "ref": "fp0374",
+      "name": "A11 · First project, no conversation could be read · light · 2560×1440",
+      "x": 8760,
+      "y": 119000,
       "theme": {
         "mode": "light"
       }
