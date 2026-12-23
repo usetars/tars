@@ -9563,217 +9563,6 @@
     },
     {
       "type": "frame",
-      "id": "d70HZa",
-      "x": -1020,
-      "y": 1900,
-      "name": "Launch 4 · gateway",
-      "theme": {
-        "mode": "dark"
-      },
-      "clip": true,
-      "width": 720,
-      "height": 440,
-      "fill": "$bg",
-      "layout": "vertical",
-      "gap": 20,
-      "justifyContent": "center",
-      "alignItems": "center",
-      "children": [
-        {
-          "type": "frame",
-          "id": "rQmuw",
-          "name": "mark grid",
-          "layout": "vertical",
-          "gap": 4,
-          "children": [
-            {
-              "type": "frame",
-              "id": "TACsX",
-              "name": "row0",
-              "gap": 4,
-              "children": [
-                {
-                  "type": "rectangle",
-                  "id": "zr4J3",
-                  "name": "c0",
-                  "fill": "$accent",
-                  "width": 11,
-                  "height": 11
-                },
-                {
-                  "type": "rectangle",
-                  "id": "trYa8",
-                  "name": "c1",
-                  "fill": "$accent",
-                  "width": 11,
-                  "height": 11
-                },
-                {
-                  "type": "rectangle",
-                  "id": "H4BCtd",
-                  "name": "c2",
-                  "fill": "$accent",
-                  "width": 11,
-                  "height": 11
-                },
-                {
-                  "type": "rectangle",
-                  "id": "pvmIM",
-                  "name": "c3",
-                  "fill": "$accent",
-                  "width": 11,
-                  "height": 11
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "drk9v",
-              "name": "row1",
-              "gap": 4,
-              "children": [
-                {
-                  "type": "rectangle",
-                  "id": "KEMv2",
-                  "name": "c4",
-                  "fill": "$accent",
-                  "width": 11,
-                  "height": 11
-                },
-                {
-                  "type": "rectangle",
-                  "id": "Xj7R3",
-                  "name": "c5",
-                  "fill": "$accent",
-                  "width": 11,
-                  "height": 11
-                },
-                {
-                  "type": "rectangle",
-                  "id": "EOihN",
-                  "name": "c6",
-                  "fill": "$accent",
-                  "width": 11,
-                  "height": 11
-                },
-                {
-                  "type": "rectangle",
-                  "id": "CmrNW",
-                  "name": "c7",
-                  "fill": "$accent",
-                  "width": 11,
-                  "height": 11
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "HOQbF",
-              "name": "row2",
-              "gap": 4,
-              "children": [
-                {
-                  "type": "rectangle",
-                  "id": "J9MGnq",
-                  "name": "c8",
-                  "fill": "$accent",
-                  "width": 11,
-                  "height": 11
-                },
-                {
-                  "type": "rectangle",
-                  "id": "QmGqw",
-                  "name": "c9",
-                  "fill": "$accent",
-                  "width": 11,
-                  "height": 11
-                },
-                {
-                  "type": "rectangle",
-                  "id": "TCAMA",
-                  "name": "c10",
-                  "fill": "$accent",
-                  "width": 11,
-                  "height": 11
-                },
-                {
-                  "type": "rectangle",
-                  "id": "m4Yeb",
-                  "name": "c11",
-                  "fill": "$accent",
-                  "width": 11,
-                  "height": 11
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "RMEFc",
-              "name": "row3",
-              "gap": 4,
-              "children": [
-                {
-                  "type": "rectangle",
-                  "id": "P0mWO",
-                  "name": "c12",
-                  "fill": "$accent",
-                  "width": 11,
-                  "height": 11
-                },
-                {
-                  "type": "rectangle",
-                  "id": "tZDAu",
-                  "name": "c13",
-                  "fill": "$accent",
-                  "width": 11,
-                  "height": 11
-                },
-                {
-                  "type": "rectangle",
-                  "id": "q1kRp",
-                  "name": "c14",
-                  "fill": "$accent",
-                  "width": 11,
-                  "height": 11
-                },
-                {
-                  "type": "rectangle",
-                  "id": "t8EFam",
-                  "name": "c15",
-                  "fill": "$accent",
-                  "width": 11,
-                  "height": 11
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "type": "text",
-          "id": "NdWA2",
-          "name": "Wordmark",
-          "fill": "#F5F4F2",
-          "content": "Tars",
-          "lineHeight": 1.1,
-          "fontFamily": "$font-display",
-          "fontSize": 32,
-          "fontWeight": "normal"
-        },
-        {
-          "type": "text",
-          "id": "Q9iXWi",
-          "name": "step",
-          "fill": "#727272",
-          "content": "connecting to Hermes",
-          "lineHeight": 1.4,
-          "fontFamily": "$font-mono",
-          "fontSize": 11,
-          "fontWeight": "normal"
-        }
-      ]
-    },
-    {
-      "type": "frame",
       "id": "pib2G",
       "x": -1800,
       "y": 2450,
@@ -63288,7 +63077,7 @@
                                       "id": "HkjWV",
                                       "name": "v",
                                       "fill": "$text-primary",
-                                      "content": "claude",
+                                      "content": "Codex",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 11.5,
@@ -63355,7 +63144,7 @@
                                       "id": "sLQl3",
                                       "name": "v",
                                       "fill": "$text-primary",
-                                      "content": "opus-5",
+                                      "content": "GPT-6.1-Sol",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 11.5,
@@ -63554,239 +63343,256 @@
                               "id": "y56OJ",
                               "name": "g",
                               "width": "fill_container",
+                              "layout": "vertical",
                               "gap": 6,
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "ryFJ1",
-                                  "name": "chip",
-                                  "fill": "$surface-raised",
-                                  "padding": [
-                                    2,
-                                    6
-                                  ],
+                                  "id": "nC026",
+                                  "name": "row",
+                                  "gap": 6,
                                   "children": [
                                     {
-                                      "type": "text",
-                                      "id": "q3tv33",
-                                      "name": "c",
-                                      "fill": "$accent",
-                                      "content": "frontend-design",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-mono",
-                                      "fontSize": 10,
-                                      "fontWeight": "normal"
+                                      "type": "frame",
+                                      "id": "ryFJ1",
+                                      "name": "chip",
+                                      "fill": "$surface-raised",
+                                      "padding": [
+                                        2,
+                                        6
+                                      ],
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "q3tv33",
+                                          "name": "c",
+                                          "fill": "$accent",
+                                          "content": "frontend-design",
+                                          "lineHeight": 1.4,
+                                          "fontFamily": "$font-mono",
+                                          "fontSize": 10,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "NLOxD",
+                                      "name": "chip",
+                                      "fill": "$surface-raised",
+                                      "padding": [
+                                        2,
+                                        6
+                                      ],
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "Y6h3Rz",
+                                          "name": "c",
+                                          "fill": "$accent",
+                                          "content": "web-design-guidelines",
+                                          "lineHeight": 1.4,
+                                          "fontFamily": "$font-mono",
+                                          "fontSize": 10,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "FXCDR",
+                                      "name": "chip",
+                                      "fill": "$surface-raised",
+                                      "padding": [
+                                        2,
+                                        6
+                                      ],
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "eO1of",
+                                          "name": "c",
+                                          "fill": "$text-secondary",
+                                          "content": "code-review",
+                                          "lineHeight": 1.4,
+                                          "fontFamily": "$font-mono",
+                                          "fontSize": 10,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "TPuOk",
+                                      "name": "chip",
+                                      "fill": "$accent-dim",
+                                      "stroke": "$accent",
+                                      "strokeWidth": 1,
+                                      "padding": [
+                                        2,
+                                        6
+                                      ],
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "Q9DTB",
+                                          "name": "c",
+                                          "fill": "$accent",
+                                          "content": "pencil",
+                                          "lineHeight": 1.4,
+                                          "fontFamily": "$font-mono",
+                                          "fontSize": 10,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "f3eyu",
+                                      "name": "chip",
+                                      "fill": "$surface-raised",
+                                      "padding": [
+                                        2,
+                                        6
+                                      ],
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "AnyZw",
+                                          "name": "c",
+                                          "fill": "$text-secondary",
+                                          "content": "release-notes",
+                                          "lineHeight": 1.4,
+                                          "fontFamily": "$font-mono",
+                                          "fontSize": 10,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "w8eF7",
+                                      "name": "chip",
+                                      "fill": "$surface-raised",
+                                      "padding": [
+                                        2,
+                                        6
+                                      ],
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "Ive0c",
+                                          "name": "c",
+                                          "fill": "$text-secondary",
+                                          "content": "test-writer",
+                                          "lineHeight": 1.4,
+                                          "fontFamily": "$font-mono",
+                                          "fontSize": 10,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "uvrUc",
+                                      "name": "chip",
+                                      "fill": "$surface-raised",
+                                      "padding": [
+                                        2,
+                                        6
+                                      ],
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "dMOuZ",
+                                          "name": "c",
+                                          "fill": "$text-secondary",
+                                          "content": "db-migrations",
+                                          "lineHeight": 1.4,
+                                          "fontFamily": "$font-mono",
+                                          "fontSize": 10,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
                                     }
                                   ]
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "NLOxD",
-                                  "name": "chip",
-                                  "fill": "$surface-raised",
-                                  "padding": [
-                                    2,
-                                    6
-                                  ],
+                                  "id": "nC027",
+                                  "name": "row",
+                                  "gap": 6,
                                   "children": [
                                     {
-                                      "type": "text",
-                                      "id": "Y6h3Rz",
-                                      "name": "c",
-                                      "fill": "$accent",
-                                      "content": "web-design-guidelines",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-mono",
-                                      "fontSize": 10,
-                                      "fontWeight": "normal"
-                                    }
-                                  ]
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "FXCDR",
-                                  "name": "chip",
-                                  "fill": "$surface-raised",
-                                  "padding": [
-                                    2,
-                                    6
-                                  ],
-                                  "children": [
+                                      "type": "frame",
+                                      "id": "OBtcW",
+                                      "name": "chip",
+                                      "fill": "$surface-raised",
+                                      "padding": [
+                                        2,
+                                        6
+                                      ],
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "t4cRF0",
+                                          "name": "c",
+                                          "fill": "$text-secondary",
+                                          "content": "a11y-audit",
+                                          "lineHeight": 1.4,
+                                          "fontFamily": "$font-mono",
+                                          "fontSize": 10,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
                                     {
-                                      "type": "text",
-                                      "id": "eO1of",
-                                      "name": "c",
-                                      "fill": "$text-secondary",
-                                      "content": "code-review",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-mono",
-                                      "fontSize": 10,
-                                      "fontWeight": "normal"
-                                    }
-                                  ]
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "TPuOk",
-                                  "name": "chip",
-                                  "fill": "$accent-dim",
-                                  "stroke": "$accent",
-                                  "strokeWidth": 1,
-                                  "padding": [
-                                    2,
-                                    6
-                                  ],
-                                  "children": [
+                                      "type": "frame",
+                                      "id": "veOdQ",
+                                      "name": "chip",
+                                      "fill": "$surface-raised",
+                                      "padding": [
+                                        2,
+                                        6
+                                      ],
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "ZKOvO",
+                                          "name": "c",
+                                          "fill": "$text-secondary",
+                                          "content": "perf-profiler",
+                                          "lineHeight": 1.4,
+                                          "fontFamily": "$font-mono",
+                                          "fontSize": 10,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
                                     {
-                                      "type": "text",
-                                      "id": "Q9DTB",
-                                      "name": "c",
-                                      "fill": "$accent",
-                                      "content": "pencil",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-mono",
-                                      "fontSize": 10,
-                                      "fontWeight": "normal"
-                                    }
-                                  ]
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "f3eyu",
-                                  "name": "chip",
-                                  "fill": "$surface-raised",
-                                  "padding": [
-                                    2,
-                                    6
-                                  ],
-                                  "children": [
-                                    {
-                                      "type": "text",
-                                      "id": "AnyZw",
-                                      "name": "c",
-                                      "fill": "$text-secondary",
-                                      "content": "release-notes",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-mono",
-                                      "fontSize": 10,
-                                      "fontWeight": "normal"
-                                    }
-                                  ]
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "w8eF7",
-                                  "name": "chip",
-                                  "fill": "$surface-raised",
-                                  "padding": [
-                                    2,
-                                    6
-                                  ],
-                                  "children": [
-                                    {
-                                      "type": "text",
-                                      "id": "Ive0c",
-                                      "name": "c",
-                                      "fill": "$text-secondary",
-                                      "content": "test-writer",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-mono",
-                                      "fontSize": 10,
-                                      "fontWeight": "normal"
-                                    }
-                                  ]
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "uvrUc",
-                                  "name": "chip",
-                                  "fill": "$surface-raised",
-                                  "padding": [
-                                    2,
-                                    6
-                                  ],
-                                  "children": [
-                                    {
-                                      "type": "text",
-                                      "id": "dMOuZ",
-                                      "name": "c",
-                                      "fill": "$text-secondary",
-                                      "content": "db-migrations",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-mono",
-                                      "fontSize": 10,
-                                      "fontWeight": "normal"
-                                    }
-                                  ]
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "OBtcW",
-                                  "name": "chip",
-                                  "fill": "$surface-raised",
-                                  "padding": [
-                                    2,
-                                    6
-                                  ],
-                                  "children": [
-                                    {
-                                      "type": "text",
-                                      "id": "t4cRF0",
-                                      "name": "c",
-                                      "fill": "$text-secondary",
-                                      "content": "a11y-audit",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-mono",
-                                      "fontSize": 10,
-                                      "fontWeight": "normal"
-                                    }
-                                  ]
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "veOdQ",
-                                  "name": "chip",
-                                  "fill": "$surface-raised",
-                                  "padding": [
-                                    2,
-                                    6
-                                  ],
-                                  "children": [
-                                    {
-                                      "type": "text",
-                                      "id": "ZKOvO",
-                                      "name": "c",
-                                      "fill": "$text-secondary",
-                                      "content": "perf-profiler",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-mono",
-                                      "fontSize": 10,
-                                      "fontWeight": "normal"
-                                    }
-                                  ]
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "OPX9r",
-                                  "name": "chip",
-                                  "fill": "$accent-dim",
-                                  "stroke": "$accent",
-                                  "strokeWidth": 1,
-                                  "padding": [
-                                    2,
-                                    6
-                                  ],
-                                  "children": [
-                                    {
-                                      "type": "text",
-                                      "id": "PMRJj",
-                                      "name": "c",
-                                      "fill": "$accent",
-                                      "content": "changelog",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-mono",
-                                      "fontSize": 10,
-                                      "fontWeight": "normal"
+                                      "type": "frame",
+                                      "id": "OPX9r",
+                                      "name": "chip",
+                                      "fill": "$accent-dim",
+                                      "stroke": "$accent",
+                                      "strokeWidth": 1,
+                                      "padding": [
+                                        2,
+                                        6
+                                      ],
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "PMRJj",
+                                          "name": "c",
+                                          "fill": "$accent",
+                                          "content": "changelog",
+                                          "lineHeight": 1.4,
+                                          "fontFamily": "$font-mono",
+                                          "fontSize": 10,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
                                     }
                                   ]
                                 }
@@ -64068,6 +63874,327 @@
                       ]
                     }
                   ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "nC001",
+          "x": 372,
+          "y": 366,
+          "name": "menu Provider",
+          "clip": true,
+          "width": 180,
+          "height": 268,
+          "fill": "$surface",
+          "stroke": "$border-strong",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "padding": [
+            4,
+            0
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "nC002",
+              "name": "option Amp",
+              "width": "fill_container",
+              "height": 26,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "nC003",
+                  "name": "v",
+                  "fill": "$text-secondary",
+                  "content": "Amp",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "nC004",
+              "name": "option Antigravity",
+              "width": "fill_container",
+              "height": 26,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "nC005",
+                  "name": "v",
+                  "fill": "$text-secondary",
+                  "content": "Antigravity",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "nC006",
+              "name": "option Claude Code",
+              "width": "fill_container",
+              "height": 26,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "nC007",
+                  "name": "v",
+                  "fill": "$text-secondary",
+                  "content": "Claude Code",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "nC008",
+              "name": "option Codex [on]",
+              "width": "fill_container",
+              "height": 26,
+              "fill": "$surface-raised",
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "nC009",
+                  "name": "v",
+                  "fill": "$text-primary",
+                  "content": "Codex",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "nC010",
+              "name": "option Grok",
+              "width": "fill_container",
+              "height": 26,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "nC011",
+                  "name": "v",
+                  "fill": "$text-secondary",
+                  "content": "Grok",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "nC012",
+              "name": "option Kilo",
+              "width": "fill_container",
+              "height": 26,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "nC013",
+                  "name": "v",
+                  "fill": "$text-secondary",
+                  "content": "Kilo",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "nC014",
+              "name": "option OpenCode",
+              "width": "fill_container",
+              "height": 26,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "nC015",
+                  "name": "v",
+                  "fill": "$text-secondary",
+                  "content": "OpenCode",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "nC016",
+              "name": "option Pi",
+              "width": "fill_container",
+              "height": 26,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "nC017",
+                  "name": "v",
+                  "fill": "$text-secondary",
+                  "content": "Pi",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "nC018",
+              "name": "option Qwen Code",
+              "width": "fill_container",
+              "height": 26,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "nC019",
+                  "name": "v",
+                  "fill": "$text-secondary",
+                  "content": "Qwen Code",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "nC020",
+              "name": "option DeepSeek",
+              "width": "fill_container",
+              "height": 26,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "nC021",
+                  "name": "v",
+                  "fill": "$text-secondary",
+                  "content": "DeepSeek",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "nC022",
+              "name": "option Kimi",
+              "width": "fill_container",
+              "height": 26,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "nC023",
+                  "name": "v",
+                  "fill": "$text-secondary",
+                  "content": "Kimi",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "nC024",
+              "name": "option MiniMax",
+              "width": "fill_container",
+              "height": 26,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "nC025",
+                  "name": "v",
+                  "fill": "$text-secondary",
+                  "content": "MiniMax",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
                 }
               ]
             }
@@ -193565,7 +193692,7 @@
                       "id": "Q1vna0",
                       "name": "pb",
                       "width": "fill_container",
-                      "height": 120,
+                      "height": 52,
                       "fill": "$term-bg",
                       "layout": "vertical",
                       "padding": [
@@ -193579,6 +193706,365 @@
                           "name": "l",
                           "fill": "$text-muted",
                           "content": "Claude Code starts again on its conversation…",
+                          "lineHeight": 1.6,
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "nC028",
+                  "name": "pane",
+                  "width": "fill_container",
+                  "fill": "$term-bg",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "nC029",
+                      "name": "ph",
+                      "width": "fill_container",
+                      "fill": "$surface",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 8,
+                      "padding": [
+                        8,
+                        12
+                      ],
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "nC030",
+                          "name": "l",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "nC031",
+                              "name": "agent mark",
+                              "width": 16,
+                              "height": 16,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "nC032",
+                                  "name": "grid",
+                                  "layout": "vertical",
+                                  "gap": 1,
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "nC033",
+                                      "name": "row 0",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC034",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC035",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC036",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC037",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "nC038",
+                                      "name": "row 1",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC039",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC040",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC041",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC042",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "nC043",
+                                      "name": "row 2",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC044",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC045",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC046",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC047",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "nC048",
+                                      "name": "row 3",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC049",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC050",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC051",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC052",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "nC053",
+                              "name": "n",
+                              "fill": "$text-primary",
+                              "content": "Backend Engineer",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 11.5,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "nC054",
+                          "name": "r",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "rectangle",
+                              "id": "nC055",
+                              "name": "StatusSquare waiting",
+                              "fill": "$status-waiting",
+                              "width": 6,
+                              "height": 6
+                            },
+                            {
+                              "type": "text",
+                              "id": "nC056",
+                              "name": "status stopped",
+                              "fill": "$status-waiting",
+                              "content": "waking",
+                              "lineHeight": 1.35,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 10.5,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "nC057",
+                              "name": "mono",
+                              "fill": "$text-muted",
+                              "content": "codex · g…",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "nC058",
+                              "name": "a start",
+                              "opacity": 0.4,
+                              "height": 26,
+                              "stroke": "$border-strong",
+                              "strokeWidth": 1,
+                              "padding": [
+                                4,
+                                8
+                              ],
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "nC059",
+                                  "name": "l",
+                                  "fill": "$text-primary",
+                                  "content": "wake",
+                                  "lineHeight": 1.4,
+                                  "fontFamily": "$font-mono",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "nC060",
+                              "name": "a fullscreen",
+                              "width": 26,
+                              "height": 26,
+                              "stroke": "$border",
+                              "strokeWidth": 1,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "nC061",
+                                  "name": "maximize-2",
+                                  "width": 12,
+                                  "height": 12,
+                                  "icon": "maximize-2",
+                                  "library": "lucide",
+                                  "fill": "$text-muted"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "nC062",
+                              "name": "more",
+                              "fill": "$text-muted",
+                              "content": "···",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "nC063",
+                      "name": "pb",
+                      "width": "fill_container",
+                      "height": 52,
+                      "fill": "$term-bg",
+                      "layout": "vertical",
+                      "padding": [
+                        9,
+                        11
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "nC064",
+                          "name": "l",
+                          "fill": "$text-muted",
+                          "content": "Codex starts again on its conversation…",
                           "lineHeight": 1.6,
                           "fontFamily": "$font-mono",
                           "fontSize": 11,
@@ -202939,7 +203425,7 @@
                       "id": "jZy1z",
                       "name": "pb",
                       "width": "fill_container",
-                      "height": 120,
+                      "height": 52,
                       "fill": "$term-bg",
                       "layout": "vertical",
                       "padding": [
@@ -202953,6 +203439,365 @@
                           "name": "l",
                           "fill": "$text-muted",
                           "content": "Claude Code starts again on its conversation…",
+                          "lineHeight": 1.6,
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "nC065",
+                  "name": "pane",
+                  "width": "fill_container",
+                  "fill": "$term-bg",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "nC066",
+                      "name": "ph",
+                      "width": "fill_container",
+                      "fill": "$surface",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 8,
+                      "padding": [
+                        8,
+                        12
+                      ],
+                      "justifyContent": "space_between",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "nC067",
+                          "name": "l",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "nC068",
+                              "name": "agent mark",
+                              "width": 16,
+                              "height": 16,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "nC069",
+                                  "name": "grid",
+                                  "layout": "vertical",
+                                  "gap": 1,
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "nC070",
+                                      "name": "row 0",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC071",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC072",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC073",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC074",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "nC075",
+                                      "name": "row 1",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC076",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC077",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC078",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC079",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "nC080",
+                                      "name": "row 2",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC081",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC082",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC083",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC084",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "nC085",
+                                      "name": "row 3",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC086",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC087",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC088",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "nC089",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "nC090",
+                              "name": "n",
+                              "fill": "$text-primary",
+                              "content": "Backend Engineer",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 11.5,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "nC091",
+                          "name": "r",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "rectangle",
+                              "id": "nC092",
+                              "name": "StatusSquare waiting",
+                              "fill": "$status-waiting",
+                              "width": 6,
+                              "height": 6
+                            },
+                            {
+                              "type": "text",
+                              "id": "nC093",
+                              "name": "status stopped",
+                              "fill": "$status-waiting",
+                              "content": "waking",
+                              "lineHeight": 1.35,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 10.5,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "nC094",
+                              "name": "mono",
+                              "fill": "$text-muted",
+                              "content": "codex · g…",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 10,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "nC095",
+                              "name": "a start",
+                              "opacity": 0.4,
+                              "height": 26,
+                              "stroke": "$border-strong",
+                              "strokeWidth": 1,
+                              "padding": [
+                                4,
+                                8
+                              ],
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "nC096",
+                                  "name": "l",
+                                  "fill": "$text-primary",
+                                  "content": "wake",
+                                  "lineHeight": 1.4,
+                                  "fontFamily": "$font-mono",
+                                  "fontSize": 11,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "nC097",
+                              "name": "a fullscreen",
+                              "width": 26,
+                              "height": 26,
+                              "stroke": "$border",
+                              "strokeWidth": 1,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "nC098",
+                                  "name": "maximize-2",
+                                  "width": 12,
+                                  "height": 12,
+                                  "icon": "maximize-2",
+                                  "library": "lucide",
+                                  "fill": "$text-muted"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "nC099",
+                              "name": "more",
+                              "fill": "$text-muted",
+                              "content": "···",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "nC100",
+                      "name": "pb",
+                      "width": "fill_container",
+                      "height": 52,
+                      "fill": "$term-bg",
+                      "layout": "vertical",
+                      "padding": [
+                        9,
+                        11
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "nC101",
+                          "name": "l",
+                          "fill": "$text-muted",
+                          "content": "Codex starts again on its conversation…",
                           "lineHeight": 1.6,
                           "fontFamily": "$font-mono",
                           "fontSize": 11,
@@ -239628,7 +240473,7 @@
           "fill": "$text-secondary",
           "textGrowth": "fixed-width",
           "width": 1100,
-          "content": "A Claude agent that runs the state mod asks Tars, not its terminal, before a call Claude Code would put to its permission dialog: its terminal shows no dialog, and it reads waiting. The question is where you look instead. A line under its panel's header says what it asks, the tool and what the call acts on, the command, the file, the address or the search; never a file's content, which Tars is not sent. Its window says it in full, at the top of the terminal column, and its card in place of the task. allow runs the call; deny refuses it, with a reason the agent reads if you give one; ask in terminal puts it to Claude Code's own dialog, which has no delay: answer it there. Nothing is typed into the terminal. Tars never answers allow by itself: a question waits for you, and at the delay Tars refuses it, with its reason.",
+          "content": "An agent whose CLI can ask Tars asks it, not its terminal, before a call that CLI would put to its permission dialog: its terminal shows no dialog, and it reads waiting. The question is where you look instead. A line under its panel's header says what it asks, the tool and what the call acts on, the command, the file, the address or the search; never a file's content, which Tars is not sent. Its window says it in full, at the top of the terminal column, and its card in place of the task. allow runs the call; deny refuses it, with a reason the agent reads if you give one; ask in terminal puts it to the CLI's own dialog, which has no delay: answer it there. Nothing is typed into the terminal. Tars never answers allow by itself: a question waits for you, and at the delay Tars refuses it, with its reason.",
           "lineHeight": 1.5,
           "fontFamily": "$font-ui",
           "fontSize": 12,
@@ -240758,7 +241603,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "With the state mod, Claude Code asks Tars before a call it would put to its dialog, and its terminal shows nothing: a panel that said only waiting would leave you looking at a quiet terminal.",
+                  "content": "The CLI asks Tars before a call it would put to its dialog, and its terminal shows nothing: a panel that said only waiting would leave you looking at a quiet terminal.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -240782,7 +241627,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "The tool, then what the call acts on, as Claude Code sent it, on one line: the command, the file, the address or the search. Never a file's content: Tars is not given it.",
+                  "content": "The tool, then what the call acts on, as the CLI sent it, on one line: the command, the file, the address or the search. Never a file's content: Tars is not given it.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -240806,7 +241651,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "allow runs the call. deny refuses it, and the agent reads why if you say. ask in terminal hands it to Claude Code's own dialog, which has no delay: answer it there. The model reads who answered: the user, in Tars.",
+                  "content": "allow runs the call. deny refuses it, and the agent reads why if you say. ask in terminal hands it to the CLI's own dialog, which has no delay: answer it there. The model reads who answered: the user, in Tars.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -241947,7 +242792,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "allow and deny: the agent runs on, and the line goes. ask in terminal: the line goes, and Claude Code's own dialog asks, with no delay: answer it there. From a chat, the orchestrator's window opens on that dialog (below). The agent still reads waiting.",
+                  "content": "allow and deny: the agent runs on, and the line goes. ask in terminal: the line goes, and the CLI's own dialog asks, with no delay: answer it there. From a chat, the orchestrator's window opens on that dialog (below). The agent still reads waiting.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -244624,7 +245469,7 @@
                   "fill": "$text-muted",
                   "textGrowth": "fixed-width",
                   "width": 860,
-                  "content": "agent window · the question in full at the top of the terminal column, why Claude Code asks under it; stop stays on",
+                  "content": "agent window · the question in full at the top of the terminal column, why the CLI asks under it; stop stays on",
                   "lineHeight": 1.4,
                   "fontFamily": "$font-mono",
                   "fontSize": 10.5,
@@ -246021,7 +246866,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "Under the call, why Claude Code asks and the settings rule that asked, each whole, when it says: in bypass, an ask rule of yours is the only reason a call comes here. The call above them is what you answer.",
+                  "content": "Under the call, why the CLI asks and the settings rule that asked, each whole, when it says: in bypass, an ask rule of yours is the only reason a call comes here. The call above them is what you answer.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -247271,7 +248116,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "A file is named by its path as Claude Code sent it, and a tool with nothing to name, an MCP server's for one, by its own name. One line, cut where the line runs out, the whole of it in the title. A call with any field Tars does not show never comes here, an edit's content, a message, a fetch's prompt or a command's timeout for one: Claude Code's own dialog shows it all and asks, with no delay: answer it there.",
+                  "content": "A file is named by its path as the CLI sent it, and a tool with nothing to name, an MCP server's for one, by its own name. One line, cut where the line runs out, the whole of it in the title. A call with any field Tars does not show never comes here, an edit's content, a message, a fetch's prompt or a command's timeout for one: the CLI's own dialog shows it all and asks, with no delay: answer it there.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 11,
@@ -248359,7 +249204,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "deny, with a reason the agent reads, and ask in terminal: Claude Code's own dialog, which shows the content and has no delay: answer it there. Never allow: Tars cannot see what would be written, and refuses an allow.",
+                  "content": "deny, with a reason the agent reads, and ask in terminal: the CLI's own dialog, which shows the content and has no delay: answer it there. Never allow: Tars cannot see what would be written, and refuses an allow.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -249591,7 +250436,7 @@
                   "fill": "$text-muted",
                   "textGrowth": "fixed-width",
                   "width": 860,
-                  "content": "agent window, opened by ask in terminal on a chat of the new interface: the question has left Tars for Claude Code's own dialog, in this terminal",
+                  "content": "agent window, opened by ask in terminal on a chat of the new interface: the question has left Tars for the CLI's own dialog, in this terminal",
                   "lineHeight": 1.4,
                   "fontFamily": "$font-mono",
                   "fontSize": 10.5,
@@ -250338,7 +251183,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "A chat's page shows its orchestrator's question with no terminal under it. Once Tars has handed the question back, the page opens the orchestrator's window on its terminal, where Claude Code's own dialog waits: the answer is one key away there.",
+                  "content": "A chat's page shows its orchestrator's question with no terminal under it. Once Tars has handed the question back, the page opens the orchestrator's window on its terminal, where the CLI's own dialog waits: the answer is one key away there.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -250762,7 +251607,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "ask in terminal is secondary: Claude Code's own dialog, for what only it offers, allowing a command for the rest of the session for instance.",
+                  "content": "ask in terminal is secondary: the CLI's own dialog, named in its tooltip by the agent's program (Codex's own dialog, or The CLI's own dialog when Tars does not know it), for what only it offers, allowing a command for the rest of the session for instance.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -252734,7 +253579,7 @@
           "fill": "$text-secondary",
           "textGrowth": "fixed-width",
           "width": 1100,
-          "content": "A Claude agent that runs the state mod asks Tars, not its terminal, before a call Claude Code would put to its permission dialog: its terminal shows no dialog, and it reads waiting. The question is where you look instead. A line under its panel's header says what it asks, the tool and what the call acts on, the command, the file, the address or the search; never a file's content, which Tars is not sent. Its window says it in full, at the top of the terminal column, and its card in place of the task. allow runs the call; deny refuses it, with a reason the agent reads if you give one; ask in terminal puts it to Claude Code's own dialog, which has no delay: answer it there. Nothing is typed into the terminal. Tars never answers allow by itself: a question waits for you, and at the delay Tars refuses it, with its reason.",
+          "content": "An agent whose CLI can ask Tars asks it, not its terminal, before a call that CLI would put to its permission dialog: its terminal shows no dialog, and it reads waiting. The question is where you look instead. A line under its panel's header says what it asks, the tool and what the call acts on, the command, the file, the address or the search; never a file's content, which Tars is not sent. Its window says it in full, at the top of the terminal column, and its card in place of the task. allow runs the call; deny refuses it, with a reason the agent reads if you give one; ask in terminal puts it to the CLI's own dialog, which has no delay: answer it there. Nothing is typed into the terminal. Tars never answers allow by itself: a question waits for you, and at the delay Tars refuses it, with its reason.",
           "lineHeight": 1.5,
           "fontFamily": "$font-ui",
           "fontSize": 12,
@@ -253864,7 +254709,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "With the state mod, Claude Code asks Tars before a call it would put to its dialog, and its terminal shows nothing: a panel that said only waiting would leave you looking at a quiet terminal.",
+                  "content": "The CLI asks Tars before a call it would put to its dialog, and its terminal shows nothing: a panel that said only waiting would leave you looking at a quiet terminal.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -253888,7 +254733,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "The tool, then what the call acts on, as Claude Code sent it, on one line: the command, the file, the address or the search. Never a file's content: Tars is not given it.",
+                  "content": "The tool, then what the call acts on, as the CLI sent it, on one line: the command, the file, the address or the search. Never a file's content: Tars is not given it.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -253912,7 +254757,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "allow runs the call. deny refuses it, and the agent reads why if you say. ask in terminal hands it to Claude Code's own dialog, which has no delay: answer it there. The model reads who answered: the user, in Tars.",
+                  "content": "allow runs the call. deny refuses it, and the agent reads why if you say. ask in terminal hands it to the CLI's own dialog, which has no delay: answer it there. The model reads who answered: the user, in Tars.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -255053,7 +255898,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "allow and deny: the agent runs on, and the line goes. ask in terminal: the line goes, and Claude Code's own dialog asks, with no delay: answer it there. From a chat, the orchestrator's window opens on that dialog (below). The agent still reads waiting.",
+                  "content": "allow and deny: the agent runs on, and the line goes. ask in terminal: the line goes, and the CLI's own dialog asks, with no delay: answer it there. From a chat, the orchestrator's window opens on that dialog (below). The agent still reads waiting.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -257730,7 +258575,7 @@
                   "fill": "$text-muted",
                   "textGrowth": "fixed-width",
                   "width": 860,
-                  "content": "agent window · the question in full at the top of the terminal column, why Claude Code asks under it; stop stays on",
+                  "content": "agent window · the question in full at the top of the terminal column, why the CLI asks under it; stop stays on",
                   "lineHeight": 1.4,
                   "fontFamily": "$font-mono",
                   "fontSize": 10.5,
@@ -259127,7 +259972,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "Under the call, why Claude Code asks and the settings rule that asked, each whole, when it says: in bypass, an ask rule of yours is the only reason a call comes here. The call above them is what you answer.",
+                  "content": "Under the call, why the CLI asks and the settings rule that asked, each whole, when it says: in bypass, an ask rule of yours is the only reason a call comes here. The call above them is what you answer.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -260377,7 +261222,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "A file is named by its path as Claude Code sent it, and a tool with nothing to name, an MCP server's for one, by its own name. One line, cut where the line runs out, the whole of it in the title. A call with any field Tars does not show never comes here, an edit's content, a message, a fetch's prompt or a command's timeout for one: Claude Code's own dialog shows it all and asks, with no delay: answer it there.",
+                  "content": "A file is named by its path as the CLI sent it, and a tool with nothing to name, an MCP server's for one, by its own name. One line, cut where the line runs out, the whole of it in the title. A call with any field Tars does not show never comes here, an edit's content, a message, a fetch's prompt or a command's timeout for one: the CLI's own dialog shows it all and asks, with no delay: answer it there.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 11,
@@ -261465,7 +262310,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "deny, with a reason the agent reads, and ask in terminal: Claude Code's own dialog, which shows the content and has no delay: answer it there. Never allow: Tars cannot see what would be written, and refuses an allow.",
+                  "content": "deny, with a reason the agent reads, and ask in terminal: the CLI's own dialog, which shows the content and has no delay: answer it there. Never allow: Tars cannot see what would be written, and refuses an allow.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -262697,7 +263542,7 @@
                   "fill": "$text-muted",
                   "textGrowth": "fixed-width",
                   "width": 860,
-                  "content": "agent window, opened by ask in terminal on a chat of the new interface: the question has left Tars for Claude Code's own dialog, in this terminal",
+                  "content": "agent window, opened by ask in terminal on a chat of the new interface: the question has left Tars for the CLI's own dialog, in this terminal",
                   "lineHeight": 1.4,
                   "fontFamily": "$font-mono",
                   "fontSize": 10.5,
@@ -263444,7 +264289,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "A chat's page shows its orchestrator's question with no terminal under it. Once Tars has handed the question back, the page opens the orchestrator's window on its terminal, where Claude Code's own dialog waits: the answer is one key away there.",
+                  "content": "A chat's page shows its orchestrator's question with no terminal under it. Once Tars has handed the question back, the page opens the orchestrator's window on its terminal, where the CLI's own dialog waits: the answer is one key away there.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -263868,7 +264713,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "ask in terminal is secondary: Claude Code's own dialog, for what only it offers, allowing a command for the rest of the session for instance.",
+                  "content": "ask in terminal is secondary: the CLI's own dialog, named in its tooltip by the agent's program (Codex's own dialog, or The CLI's own dialog when Tars does not know it), for what only it offers, allowing a command for the rest of the session for instance.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
