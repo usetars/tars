@@ -14,8 +14,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 4. a row or a page opens elsewhere than unfolded, or More and Settings do not open;
  * 5. the search has no way in, and there is no way back without the keys;
  * 6. an update that waits is hidden;
- * 7. a reload unfolds it;
- * 8. under 900 wide the drawer is folded too, or the keys fold what is not on screen;
+ * 7. a reload unfolds it, or it does not fold at all where the window's storage is refused;
+ * 8. under 900 wide the drawer is folded too, or the keys or the search fold what is not on screen;
  * 9. the keys act behind a question that waits for its answer;
  * 10. the board's own Ctrl+Shift+B, its broadcast, folds it.
  * Red on the build before (feat/v3-drawer): the keys leave it 264 wide.
@@ -187,7 +187,20 @@ test('the sidebar folds and unfolds by its keys: dots and icons that keep their 
     await page.keyboard.press(KEYS);
     await expect(sidebar).toBeHidden();
     await expect(page.getByRole('button', { name: 'Open the sidebar' })).toBeFocused();
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+    await page.getByRole('dialog', { name: 'Search', exact: true }).getByRole('combobox').fill('fold the sidebar');
+    await page.keyboard.press('Enter');
+    await expect(sidebar).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sidebar).toBeHidden();
     await page.setViewportSize({ width: 1200, height: 800 });
+    await expect.poll(width).toBe(72);
+
+    // 7. Its storage refused, it still folds.
+    await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('refused', 'QuotaExceededError'); }; });
+    await page.keyboard.press(KEYS);
+    await expect.poll(width).toBe(264);
+    await page.keyboard.press(KEYS);
     await expect.poll(width).toBe(72);
 
     // 1, 10. On the Workspace, from a terminal: its program receives none of it, and the broadcast keeps its own keys.
