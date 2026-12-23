@@ -150,6 +150,7 @@ export default function NewSidebar({ onOpenPage, folded, onUnfold, onSearch, dra
   const [platform, setPlatform] = useState('');
   useEffect(() => setPlatform(rendererPlatform()), []);
 
+  const goTo = (href: string) => { onLeave(); router.push(href); };
   const addProject = async () => {
     try {
       const picked = await openFolderDialog();
@@ -157,7 +158,7 @@ export default function NewSidebar({ onOpenPage, folded, onUnfold, onSearch, dra
       const path = picked.replace(/[\\/]+$/, '') || picked;
       await window.electronAPI?.fs?.addCustomProject(path);
       await refresh();
-      router.push(`/project?path=${encodeURIComponent(path)}`);
+      goTo(`/project?path=${encodeURIComponent(path)}`);
     } catch (error) {
       console.error('Failed to add a project:', error);
     }
@@ -191,7 +192,7 @@ export default function NewSidebar({ onOpenPage, folded, onUnfold, onSearch, dra
             className={headClass}
             beside={folded}
             disabledReason={canMakeChat ? undefined : 'A chat is with the orchestrator of a project, and no project has one yet.'}
-            onClick={() => router.push('/chats?new=1')}
+            onClick={() => goTo('/chats?new=1')}
           />
           {folded && <IconButton name="Search" keys={platform === 'darwin' ? '⌘K' : 'Ctrl K'} icon={Search} className={headClass} beside onClick={onSearch} />}
         </span>
@@ -227,7 +228,7 @@ export default function NewSidebar({ onOpenPage, folded, onUnfold, onSearch, dra
                   onPointerLeave={hoverEnd}
                   onClick={() => {
                     setMoreOpen(false);
-                    if (entry.id === 'projects') router.push(entry.route);
+                    if (entry.id === 'projects') goTo(entry.route);
                     else onOpenPage(entry.id);
                   }}
                   trailing={entry.id === 'vault' && vaultUnreadCount > 0

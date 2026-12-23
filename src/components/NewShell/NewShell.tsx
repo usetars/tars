@@ -47,6 +47,7 @@ export default function NewShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [open, setOpen] = useState<MorePageId | null>(null);
   const close = useCallback(() => setOpen(null), []);
+  const [drawer, setDrawer] = useState(false);
 
   useEffect(() => {
     setOpen(null);
@@ -68,6 +69,7 @@ export default function NewShell({ children }: { children: ReactNode }) {
       const to = digit === null ? undefined : PAGE_KEYS[digit];
       if (!to) return;
       e.preventDefault();
+      setDrawer(false);
       if ('card' in to) setOpen(to.card);
       else { setOpen(null); router.push(to.href); }
     };
@@ -95,7 +97,6 @@ export default function NewShell({ children }: { children: ReactNode }) {
   const [kept, setKept] = useState(false);
   const folded = kept && wide;
   useEffect(() => setKept(localStorage.getItem(FOLDED_KEY) === '1'), []);
-  const [drawer, setDrawer] = useState(false);
   const drawerButton = useRef<HTMLButtonElement>(null);
   const leaveDrawer = useCallback(() => setDrawer(false), []);
   const fold = useCallback(() => {
@@ -126,10 +127,14 @@ export default function NewShell({ children }: { children: ReactNode }) {
       } catch (error) {
         return `Not shown: ${ipcReason(error, 'the call failed')}.`;
       }
-    } else if ('act' in to && to.act === 'fold-sidebar') fold();
-    else if ('act' in to) { setOpen(null); setNewAgent(true); }
+    } else if ('act' in to && to.act === 'fold-sidebar') {
+      fold();
+      setSearching(false);
+      return null;
+    } else if ('act' in to) { setOpen(null); setNewAgent(true); }
     else if ('card' in to) setOpen(MORE_PAGES.find(p => p.id === to.card)?.id ?? null);
     else { setOpen(null); router.push(to.href); }
+    setDrawer(false);
     setSearching(false);
     return null;
   }, [router, fold]);
