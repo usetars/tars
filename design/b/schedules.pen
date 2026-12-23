@@ -3545,7 +3545,7 @@
       "id": "sc01cl",
       "x": 0,
       "y": 5040,
-      "name": "10.04 · Schedules: signed out of Hermes · dark · 1200×800 · anim Start, Stop, Wake à largeur fixe (120, 108 à 32)",
+      "name": "10.04 · Schedules: Hermes is not signed in · dark · 1200×800 · anim Start, Stop, Wake à largeur fixe (120, 108 à 32)",
       "theme": {
         "mode": "dark"
       },
@@ -3660,7 +3660,7 @@
                       "id": "sc01fM",
                       "name": "t",
                       "fill": "$b-text",
-                      "content": "Signed out of Hermes",
+                      "content": "Hermes is not signed in",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 20,
@@ -3737,7 +3737,7 @@
       "id": "sc01hl",
       "type": "ref",
       "ref": "sc01cl",
-      "name": "10.04 · Schedules: signed out of Hermes · light · 1200×800 · anim Start, Stop, Wake à largeur fixe (120, 108 à 32)",
+      "name": "10.04 · Schedules: Hermes is not signed in · light · 1200×800 · anim Start, Stop, Wake à largeur fixe (120, 108 à 32)",
       "x": 1360,
       "y": 5040,
       "theme": {
@@ -3749,7 +3749,7 @@
       "id": "sc01ml",
       "x": 2720,
       "y": 5040,
-      "name": "10.04 · Schedules: signed out of Hermes · dark · 1600×1000 · anim Start, Stop, Wake à largeur fixe (120, 108 à 32)",
+      "name": "10.04 · Schedules: Hermes is not signed in · dark · 1600×1000 · anim Start, Stop, Wake à largeur fixe (120, 108 à 32)",
       "theme": {
         "mode": "dark"
       },
@@ -3777,7 +3777,7 @@
       "id": "sc01rl",
       "type": "ref",
       "ref": "sc01ml",
-      "name": "10.04 · Schedules: signed out of Hermes · light · 1600×1000 · anim Start, Stop, Wake à largeur fixe (120, 108 à 32)",
+      "name": "10.04 · Schedules: Hermes is not signed in · light · 1600×1000 · anim Start, Stop, Wake à largeur fixe (120, 108 à 32)",
       "x": 4480,
       "y": 5040,
       "theme": {
@@ -3789,7 +3789,7 @@
       "id": "sc01wl",
       "x": 6240,
       "y": 5040,
-      "name": "10.04 · Schedules: signed out of Hermes · dark · 2560×1440 · anim Start, Stop, Wake à largeur fixe (120, 108 à 32)",
+      "name": "10.04 · Schedules: Hermes is not signed in · dark · 2560×1440 · anim Start, Stop, Wake à largeur fixe (120, 108 à 32)",
       "theme": {
         "mode": "dark"
       },
@@ -3817,7 +3817,7 @@
       "id": "sc021l",
       "type": "ref",
       "ref": "sc01wl",
-      "name": "10.04 · Schedules: signed out of Hermes · light · 2560×1440 · anim Start, Stop, Wake à largeur fixe (120, 108 à 32)",
+      "name": "10.04 · Schedules: Hermes is not signed in · light · 2560×1440 · anim Start, Stop, Wake à largeur fixe (120, 108 à 32)",
       "x": 8960,
       "y": 5040,
       "theme": {

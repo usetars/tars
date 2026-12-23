@@ -70637,7 +70637,7 @@
       "id": "kb0Y9b",
       "x": 0,
       "y": 63840,
-      "name": "9.55 · Hermes · signed out · dark · 1200×800 · anim W5 (agent at work)",
+      "name": "9.55 · Hermes · not signed in · dark · 1200×800 · anim W5 (agent at work)",
       "theme": {
         "mode": "dark"
       },
@@ -70733,7 +70733,7 @@
                               "type": "text",
                               "id": "kb0YCy",
                               "fill": "$b-text",
-                              "content": "Signed out of Hermes",
+                              "content": "Hermes is not signed in",
                               "fontFamily": "Geist",
                               "fontSize": 18,
                               "fontWeight": "600"
@@ -70846,7 +70846,7 @@
       "id": "kb0YFN",
       "type": "ref",
       "ref": "kb0Y9b",
-      "name": "9.55 · Hermes · signed out · light · 1200×800 · anim W5 (agent at work)",
+      "name": "9.55 · Hermes · not signed in · light · 1200×800 · anim W5 (agent at work)",
       "x": 1360,
       "y": 63840,
       "theme": {
@@ -70858,7 +70858,7 @@
       "id": "kb0YL9",
       "x": 2720,
       "y": 63840,
-      "name": "9.55 · Hermes · signed out · dark · 1600×1000 · anim W5 (agent at work)",
+      "name": "9.55 · Hermes · not signed in · dark · 1600×1000 · anim W5 (agent at work)",
       "theme": {
         "mode": "dark"
       },
@@ -70913,7 +70913,7 @@
       "id": "kb0YQv",
       "type": "ref",
       "ref": "kb0YL9",
-      "name": "9.55 · Hermes · signed out · light · 1600×1000 · anim W5 (agent at work)",
+      "name": "9.55 · Hermes · not signed in · light · 1600×1000 · anim W5 (agent at work)",
       "x": 4480,
       "y": 63840,
       "theme": {
@@ -70925,7 +70925,7 @@
       "id": "kb0YWh",
       "x": 6240,
       "y": 63840,
-      "name": "9.55 · Hermes · signed out · dark · 2560×1440 · anim W5 (agent at work)",
+      "name": "9.55 · Hermes · not signed in · dark · 2560×1440 · anim W5 (agent at work)",
       "theme": {
         "mode": "dark"
       },
@@ -70980,7 +70980,7 @@
       "id": "kb0YcT",
       "type": "ref",
       "ref": "kb0YWh",
-      "name": "9.55 · Hermes · signed out · light · 2560×1440 · anim W5 (agent at work)",
+      "name": "9.55 · Hermes · not signed in · light · 2560×1440 · anim W5 (agent at work)",
       "x": 8960,
       "y": 63840,
       "theme": {
