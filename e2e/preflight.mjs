@@ -40,14 +40,17 @@ function taken(port) {
 const few = names => names.slice(0, 3).join(', ') + (names.length > 3 ? ` and ${names.length - 3} more` : '');
 
 /** One line per thing missing, and what to do about it; none when the run can start. */
-export async function whatIsMissing({ root, args, offset }) {
+export async function whatIsMissing({ root, args, offset, lanes = 1, laneStep = 0 }) {
   const ports = new Map();
   const bundles = new Map();
   const note = (map, key, file) => map.set(key, [...new Set([...(map.get(key) ?? []), file])]);
   for (const file of specsAsked(root, args)) {
     const text = fs.readFileSync(path.join(root, file), 'utf8');
     for (const [, call] of text.matchAll(/apiPort\(([^)]*)\)/g)) {
-      for (const [base] of call.matchAll(/\b\d{5}\b/g)) note(ports, Number(base) + offset, file);
+      for (const [base] of call.matchAll(/\b\d{5}\b/g)) {
+        // Any lane may play this file (e2e/lanes.mjs).
+        for (let lane = 0; lane < lanes; lane++) note(ports, Number(base) + offset - laneStep * lane, file);
+      }
     }
     for (const [, server] of text.matchAll(/['"](mcp-[a-z]+)['"],\s*['"]dist['"],\s*['"]bundle\.js['"]/g)) note(bundles, server, file);
   }
@@ -65,7 +68,7 @@ export async function whatIsMissing({ root, args, offset }) {
 }
 
 /** The global setup's first step: throws, and Playwright starts no spec. */
-export async function refuseWhatCannotRun() {
-  const lines = await whatIsMissing({ root: process.cwd(), args: process.argv.slice(2), offset: Number(process.env.E2E_PORT_OFFSET) || 0 });
+export async function refuseWhatCannotRun({ lanes, laneStep }) {
+  const lines = await whatIsMissing({ root: process.cwd(), args: process.argv.slice(2), offset: Number(process.env.E2E_PORT_OFFSET) || 0, lanes, laneStep });
   if (lines.length) throw new Error(`[e2e] this run cannot start:\n${lines.map(line => `  - ${line}`).join('\n')}`);
 }

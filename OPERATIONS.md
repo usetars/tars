@@ -266,6 +266,13 @@ once, whatever its port. Before its first spec a run looks at what the specs ask
 (`e2e/preflight.mjs`) and refuses, naming it, a port already taken or an MCP server's bundle that
 is not built. No suite takes the ports of the installed Tars (31415 to 31417): `apiPort` refuses them.
 
+**Several specs at once, on Linux:** `npx playwright test --workers=4`, and `npm run e2e:matrix -- --workers=2` for the
+matrix's two shells. Each worker is a lane (`e2e/lanes.mjs`) with ports of its own, 800 below the lane before it, a
+screen of its own, an Xvfb started for the run, with openbox when it is installed, and an empty home folder of its own;
+`next dev` is one for all. A live spec, which reads the runner's own installs, is played with one lane. One lane
+stays the default. macOS and Windows have one screen, so one focus and one clipboard: more than one lane is refused
+there, and on a Linux without Xvfb.
+
 Stand-ins a spec may point the app at, read only under `DOROTHY_E2E=1`: `TARS_CHAT_RAM_GB` (the RAM the
 chats' limit is computed from), `DOROTHY_HEALTH_EVERY_MS` (how often the health samples are taken,
 200 ms at least; `e2e/health-reports.spec.ts` takes one a second), `DOROTHY_DIALOG_HOLD_ALERT_MS` (how long a message

@@ -1,3 +1,5 @@
+import { laneOf, laneOffset } from './lanes.mjs';
+
 /**
  * The ports an E2E run takes, and where its artefacts go.
  *
@@ -7,6 +9,9 @@
  * variable unset, nothing moves from the ports the suites always had. An
  * offset that is not a whole number is refused rather than read as 0, which
  * would put the run on another run's ports.
+ *
+ * With several specs at once (--workers, e2e/lanes.mjs), each lane's apps take
+ * ports of their own as well, and every lane opens the same `next dev`.
  *
  * Read by playwright.config.ts, the global setup and every spec, so the
  * server the config starts and the URL the specs open are the same one.
@@ -21,10 +26,13 @@ function readOffset() {
   return Number(raw);
 }
 
-export const PORT_OFFSET = readOffset();
+const RUN_OFFSET = readOffset();
+
+/** What this process adds to a suite's port, its app's or its stand-in's: the run's offset, and its lane's. */
+export const PORT_OFFSET = RUN_OFFSET + laneOffset(laneOf());
 
 /** Where `next dev` listens for this run. */
-export const DEV_PORT = 3100 + PORT_OFFSET;
+export const DEV_PORT = 3100 + RUN_OFFSET;
 
 /** The renderer every spec opens: DOROTHY_DEV_URL when the caller set one, else this run's `next dev`. */
 export const DEV_URL = process.env.DOROTHY_DEV_URL || `http://localhost:${DEV_PORT}`;

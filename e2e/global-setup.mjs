@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { openLaneScreens } from './lane-screens.mjs';
 import { refuseWhatCannotRun } from './preflight.mjs';
 
 /**
@@ -14,7 +15,8 @@ import { refuseWhatCannotRun } from './preflight.mjs';
  * environment, which they inherit because Playwright starts them after this.
  */
 export default async function globalSetup(config) {
-  await refuseWhatCannotRun();
+  await refuseWhatCannotRun({ lanes: config.workers, laneStep: config.metadata.laneStep });
+  const closeScreens = await openLaneScreens(config.workers);
   const restoreTemp = canonicalTemp();
   // The server the config started (ports.mjs is not importable from here: the
   // config loads it first, and this file then gets it without its exports).
@@ -37,7 +39,8 @@ export default async function globalSetup(config) {
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-e2e-page-errors-'));
   process.env.E2E_PAGE_ERRORS_DIR = dir;
-  return () => {
+  return async () => {
+    await closeScreens();
     fs.rmSync(dir, { recursive: true, force: true });
     restoreTemp();
   };
