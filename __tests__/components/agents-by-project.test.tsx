@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, ofType, textOf, type Mount } from './hook-runtime';
-import { groupByProject, projectLabels, useAgentFiltering } from '../../src/hooks/useAgentFiltering';
+import { agentsInOrder, groupByProject, projectLabels, type AgentFilter } from '../../src/lib/agents-page';
 import AgentsPage from '../../src/app/agents/page';
-import { AgentManagementCard } from '../../src/components/AgentList';
-import { Chip, Dropdown, type DropdownOption } from '../../src/components/ui';
+import { AgentRow } from '../../src/components/AgentsPage/AgentRow';
+import { NameFilter, StateFilters } from '../../src/components/AgentsPage/Filters';
+import { Button, Dropdown, type DropdownOption } from '../../src/components/ui';
 import type { AgentStatus } from '../../src/types/electron';
 
 vi.mock('react', async (importOriginal) => ({
@@ -14,23 +15,26 @@ vi.mock('react', async (importOriginal) => ({
 /**
  * The Agents page, organised by project (PR #118).
  *
- * JeanBrasse could not sort his agents by project. The page now shows one section
- * per project, in the order he gave the Dashboard's tabs, and a picker that
+ * JeanBrasse could not sort his agents by project. The page shows one section
+ * per project, in the order he gave the Workspace's tabs, and a picker that
  * leaves one project on the page. What has to hold, and what these tests pin:
  * the sections follow the tab order and never invent or lose a project; the
- * status chips count what they would show, inside the project on screen, with
- * a completed agent under Idle because its card says idle; the picker counts
- * every agent of each project whatever the chips say; the page does not stay
+ * filters count what they would show, inside the project on screen, with a
+ * completed agent under Idle because its row says idle; the picker counts
+ * every agent of each project whatever the filters say; the page does not stay
  * on a project that has lost its last agent; and Clear filters clears all
- * three filters.
+ * three.
  *
  * The page is called as a function under the hook runtime, so what is read is
- * the element tree it hands React: Chip, Dropdown and AgentManagementCard
- * elements with their props. Its data hooks and its dialogs are served here.
+ * the element tree it hands React: StateFilters, NameFilter, Dropdown and
+ * AgentRow elements with their props. Its data hooks and its dialogs are served
+ * here. A click on a row is e2e/agent-detail.spec.ts's.
  */
 
 const fleet = vi.hoisted(() => ({ agents: [] as AgentStatus[] }));
 
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
+vi.mock('../../src/store', () => ({ useStore: () => () => {} }));
 vi.mock('../../src/hooks/useElectron', () => ({
   useElectronAgents: () => ({
     agents: fleet.agents,
@@ -49,9 +53,9 @@ vi.mock('../../src/hooks/useElectron', () => ({
 vi.mock('../../src/hooks/useElectronTemplates', () => ({ useElectronTemplates: () => ({ create: async () => ({ success: true }) }) }));
 vi.mock('../../src/hooks/useClaude', () => ({ useClaude: () => ({ data: null }) }));
 vi.mock('../../src/hooks/useSuperAgent', () => ({ useSuperAgent: () => ({ superAgent: null }) }));
-// Dialogs the page mounts closed. The terminal one loads xterm, which needs a DOM.
+// What the page mounts closed.
 vi.mock('../../src/components/NewChatModal', () => ({ default: () => null }));
-vi.mock('../../src/components/AgentWorld/AgentTerminalDialog', () => ({ default: () => null }));
+vi.mock('../../src/components/AgentsPage/AgentDetail', () => ({ AgentDetail: () => null }));
 vi.mock('../../src/components/Templates/TemplatesManagerDialog', () => ({ TemplatesManagerDialog: () => null }));
 
 const TARS = '/Users/you/tars';
@@ -131,43 +135,14 @@ describe('projectLabels', () => {
   });
 });
 
-describe('useAgentFiltering', () => {
-  const fleetOf = [
-    agent('Runner', TARS, { status: 'running', branchName: 'feat/frontend' }),
-    agent('Waiter', TARS, { status: 'waiting' }),
-    agent('Rester', TARS, { status: 'idle' }),
-    agent('Finisher', CAPITAL, { status: 'completed' }),
-    agent('Breaker', CAPITAL, { status: 'error', branchName: 'feat/backend' }),
-    agent('Halted', CAPITAL, { status: 'stopped', stoppedBy: 'you' }),
-  ];
-
-  const filter = (statusFilter: string | null, searchQuery = '', projectFilter: string | null = null) => {
-    const m = mount(() => useAgentFiltering({ agents: fleetOf, projectFilter, statusFilter, searchQuery }));
-    return names(m.result.filteredAgents).sort();
-  };
-
-  it('finds a completed agent under Idle, as its card calls it', () => {
-    expect(filter('idle')).toEqual(['Finisher', 'Rester']);
-  });
-
-  it('keeps the other statuses to their own word', () => {
-    expect(filter('running')).toEqual(['Runner']);
-    expect(filter('waiting')).toEqual(['Waiter']);
-    expect(filter('error')).toEqual(['Breaker']);
-  });
-
-  it('finds a stopped agent under Stopped, and never under Idle, the word of one never started', () => {
-    expect(filter('stopped')).toEqual(['Halted']);
-    expect(filter('idle')).not.toContain('Halted');
-  });
-
-  it('matches the filter field against the branch', () => {
-    expect(filter(null, 'feat/backend')).toEqual(['Breaker']);
-    expect(filter(null, 'FEAT/FRONTEND')).toEqual(['Runner']);
-  });
-
-  it('narrows to one project', () => {
-    expect(filter(null, '', CAPITAL)).toEqual(['Breaker', 'Finisher', 'Halted']);
+describe('agentsInOrder', () => {
+  it('puts the orchestrators first, then the newest first, and one with no date of its own by its last activity', () => {
+    const lead = agent('Lead', TARS, { role: 'orchestrator' });
+    const older = agent('Older', TARS);
+    const newer = agent('Newer', TARS);
+    const undated = agent('Undated', TARS, { createdAt: undefined, lastActivity: older.createdAt });
+    expect(names(agentsInOrder([older, newer, lead]))).toEqual(['Lead', 'Newer', 'Older']);
+    expect(names(agentsInOrder([undated, newer]))).toEqual(['Newer', 'Undated']);
   });
 });
 
@@ -196,25 +171,23 @@ describe('the Agents page', () => {
   const sections = () => ofType(tree(), 'section').map(s => ({
     path: String(s.key),
     heading: [...ofType(s, 'h2'), ...ofType(s, 'span')].map(el => textOf(el.props.children as never)),
-    cards: ofType(s, AgentManagementCard).map(c => (c.props.agent as AgentStatus).name),
+    rows: ofType(s, AgentRow).map(r => (r.props.agent as AgentStatus).name),
   }));
-  const chips = () => ofType(tree(), Chip).map(c => textOf(c.props.children as never));
-  const chip = (word: string) => ofType(tree(), Chip).find(c => textOf(c.props.children as never).startsWith(word))!;
+  const filters = () => ofType(tree(), StateFilters)[0];
+  const counts = () => filters().props.counts;
+  const show = (state: AgentFilter) => (filters().props.onChange as (v: AgentFilter) => void)(state);
   const picker = () => ofType(tree(), Dropdown).find(d => d.props.ariaLabel === PICKER)!;
   const pickerRows = () => (picker().props.options as DropdownOption[]).map(o => [o.value, o.label, o.hint]);
   const pick = (value: string) => (picker().props.onChange as (v: string) => void)(value);
-  const search = (text: string) => {
-    const field = ofType(tree(), 'input').find(i => i.props.placeholder === 'filter by name or branch')!;
-    (field.props.onChange as (e: { target: { value: string } }) => void)({ target: { value: text } });
-  };
+  const field = () => ofType(tree(), NameFilter)[0];
+  const search = (text: string) => (field().props.onChange as (v: string) => void)(text);
 
-  // Seven agents in three projects, arriving tars first. Statuses as in the
-  // frame `Agents · dark`, with a completed agent among the idle ones.
+  // Seven agents in three projects, arriving tars first, with a completed agent among the idle ones.
   const seven = () => [
     // The role, since #129: a name decides nothing.
     agent('Orchestrator', TARS, { status: 'running', role: 'orchestrator' }),
     agent('Frontend Engineer', TARS, { status: 'running', branchName: 'feat/frontend' }),
-    agent('Backend Engineer', TARS, { status: 'waiting', branchName: 'feat/backend' }),
+    agent('Backend Engineer', TARS, { status: 'waiting', waitingOn: { kind: 'permission' } as AgentStatus['waitingOn'], branchName: 'feat/backend' }),
     agent('QA Engineer', TARS, { status: 'completed' }),
     agent('Analyst', CAPITAL, { status: 'error' }),
     agent('Modeller', CAPITAL, { status: 'idle' }),
@@ -237,44 +210,34 @@ describe('the Agents page', () => {
     expect(pickerRows().map(r => r[0])).toEqual(['all', SAKARTVELO, TARS, CAPITAL]);
   });
 
-  it('keeps each section\'s cards in the page\'s order: an orchestrator first, then newest first', () => {
+  it('keeps each section\'s rows in the page\'s order: an orchestrator first, then newest first', () => {
     open(seven());
-    expect(sections()[0].cards).toEqual(['Orchestrator', 'QA Engineer', 'Backend Engineer', 'Frontend Engineer']);
+    expect(sections()[0].rows).toEqual(['Orchestrator', 'QA Engineer', 'Backend Engineer', 'Frontend Engineer']);
   });
 
-  it('offers six statuses, asleep between idle and stopped, stopped between them and error, and counts a completed agent under Idle', () => {
-    open(seven());
-    expect(chips()).toEqual(['All (7)', 'running (3)', 'waiting (1)', 'idle (2)', 'asleep (0)', 'stopped (0)', 'error (1)']);
-    (chip('idle').props.onClick as () => void)();
-    expect(sections().flatMap(s => s.cards).sort()).toEqual(['Modeller', 'QA Engineer']);
+  it('counts a completed agent under Idle, a stopped and an asleep one under their own, and shows each there', () => {
+    open([...seven(), agent('Halted', CAPITAL, { status: 'stopped', stoppedBy: 'Project Lead' }), agent('Dozing', CAPITAL, { status: 'asleep', asleepSince: '2026-10-05T12:02:00.000Z' })]);
+    expect(counts()).toEqual({ all: 9, working: 3, asks: 1, rest: 2, asleep: 1, stopped: 1, error: 1 });
+    show('rest');
+    expect(sections().flatMap(s => s.rows).sort()).toEqual(['Modeller', 'QA Engineer']);
+    show('stopped');
+    expect(sections().flatMap(s => s.rows)).toEqual(['Halted']);
+    show('asleep');
+    expect(sections().flatMap(s => s.rows)).toEqual(['Dozing']);
   });
 
-  it('counts a stopped agent under Stopped, not Idle, and shows it alone under its chip', () => {
-    open([...seven(), agent('Halted', CAPITAL, { status: 'stopped', stoppedBy: 'Project Lead' })]);
-    expect(chips()).toEqual(['All (8)', 'running (3)', 'waiting (1)', 'idle (2)', 'asleep (0)', 'stopped (1)', 'error (1)']);
-    (chip('stopped').props.onClick as () => void)();
-    expect(sections().flatMap(s => s.cards)).toEqual(['Halted']);
-  });
-
-  it('counts an asleep agent under Asleep, not Idle, and shows it alone under its chip', () => {
-    open([...seven(), agent('Dozing', CAPITAL, { status: 'asleep', asleepSince: '2026-10-05T12:02:00.000Z' })]);
-    expect(chips()).toEqual(['All (8)', 'running (3)', 'waiting (1)', 'idle (2)', 'asleep (1)', 'stopped (0)', 'error (1)']);
-    (chip('asleep').props.onClick as () => void)();
-    expect(sections().flatMap(s => s.cards)).toEqual(['Dozing']);
-  });
-
-  it('counts the chips within the project on screen, so a count is what its chip would show', () => {
+  it('counts within the project on screen, so a count is what its filter would show', () => {
     open(seven());
     pick(TARS);
-    expect(chips()).toEqual(['All (4)', 'running (2)', 'waiting (1)', 'idle (1)', 'asleep (0)', 'stopped (0)', 'error (0)']);
+    expect(counts()).toEqual({ all: 4, working: 2, asks: 1, rest: 1, asleep: 0, stopped: 0, error: 0 });
     expect(sections().map(s => s.path)).toEqual([TARS]);
-    (chip('running').props.onClick as () => void)();
-    expect(sections()).toEqual([{ path: TARS, heading: ['tars', '~/tars', '2 agents'], cards: ['Orchestrator', 'Frontend Engineer'] }]);
+    show('working');
+    expect(sections()).toEqual([{ path: TARS, heading: ['tars', '~/tars', '2 agents'], rows: ['Orchestrator', 'Frontend Engineer'] }]);
   });
 
-  it('lists every project in the picker with its whole count, whatever the chips say', () => {
+  it('lists every project in the picker with its whole count, whatever the filters say', () => {
     open(seven());
-    (chip('error').props.onClick as () => void)();
+    show('error');
     expect(pickerRows()).toEqual([
       ['all', 'All projects', '7 agents'],
       [TARS, 'tars', '4 agents'],
@@ -293,7 +256,7 @@ describe('the Agents page', () => {
   it('finds an agent by its branch', () => {
     open(seven());
     search('feat/backend');
-    expect(sections()).toEqual([{ path: TARS, heading: ['tars', '~/tars', '1 agent'], cards: ['Backend Engineer'] }]);
+    expect(sections()).toEqual([{ path: TARS, heading: ['tars', '~/tars', '1 agent'], rows: ['Backend Engineer'] }]);
   });
 
   it('goes back to every project when the one on screen loses its last agent', () => {
@@ -307,7 +270,7 @@ describe('the Agents page', () => {
 
     expect(picker().props.value).toBe('all');
     expect(sections().map(s => s.path)).toEqual([TARS, CAPITAL]);
-    expect(chips()[0]).toBe('All (6)');
+    expect(counts()).toMatchObject({ all: 6 });
     expect(pickerRows().map(r => r[0])).toEqual(['all', TARS, CAPITAL]);
   });
 
@@ -330,15 +293,15 @@ describe('the Agents page', () => {
   it('clears the status, the search and the project together', () => {
     open(seven());
     pick(CAPITAL);
-    (chip('running').props.onClick as () => void)();
+    show('working');
     search('nobody');
     expect(sections()).toEqual([]);
-    const clear = ofType(tree(), 'button').find(b => textOf(b.props.children as never) === 'Clear filters')!;
+    const clear = ofType(tree(), Button).find(b => textOf(b.props.children as never) === 'Clear filters')!;
     (clear.props.onClick as () => void)();
 
     expect(sections().map(s => s.path)).toEqual([TARS, CAPITAL, SAKARTVELO]);
     expect(picker().props.value).toBe('all');
-    expect(chip('All').props.active).toBe(true);
-    expect(ofType(tree(), 'input').find(i => i.props.placeholder === 'filter by name or branch')!.props.value).toBe('');
+    expect(filters().props.value).toBe('all');
+    expect(field().props.value).toBe('');
   });
 });

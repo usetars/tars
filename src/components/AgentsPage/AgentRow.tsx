@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { AlarmClock, Ellipsis, GitCompare, LayoutTemplate, MessageSquare, Pencil, Play, Square, Trash2, UserRound } from 'lucide-react';
 import { AgentMark, Button, Menu, MenuItem, MenuRule, SubMenu, useNameTip } from '@/components/ui';
+import { wakeRefusedReason } from '@/app/agents/constants';
 import { StateMark } from '@/components/NewShell/SidebarRow';
 import { useClaudeAccounts } from '@/hooks/useClaudeAccounts';
 import { AUTOMATIC, controlTitle, menuOptions, showsAccountControl } from '@/lib/claude-accounts';
@@ -120,7 +121,8 @@ export function AgentRow({ agent, open, beside, now, actions, onOpen }: {
   const line = agentLine(agent);
   // Its orchestrator, when it may answer the question in the person's place (BAC-906).
   const lead = agent.permissionAsk ? leadNote(agent.permissionAsk) : null;
-  const ink = state === 'asks' ? 'text-status-waiting' : state === 'error' || agent.pathMissing ? 'text-status-error' : 'text-text-secondary';
+  const failed = state === 'error' || agent.pathMissing || !!wakeRefusedReason(agent);
+  const ink = failed ? 'text-status-error' : state === 'asks' ? 'text-status-waiting' : 'text-text-secondary';
 
   return (
     <li data-agent-card={agent.id} className={`flex items-center border-b border-border transition-colors ${open ? 'bg-secondary' : 'hover:bg-secondary'}`}>

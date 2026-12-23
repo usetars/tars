@@ -132,7 +132,7 @@ gave it the work, or its project's orchestrator, is told.
 **A permission asked in Tars, not in a terminal.** On Claude Code 2.1.289 or newer,
 a Claude agent asks Tars before a command or another call Claude Code would ask you
 about, and nothing is typed into its terminal. The question shows where you look:
-under its Workspace panel's header, at the top of its window and on its card, with
+under its Workspace panel's header, on Home, and on its row in Agents, with
 what it would run, read or open, never what a file holds, and the window says why
 Claude Code asks and which of your rules asked, when Claude Code says. Allow it,
 deny it with a reason the agent reads, or answer it in the terminal's dialog, as
@@ -158,7 +158,7 @@ endpoint of your own. Model lists and prices come from a
 live catalogue, so a model released this morning is selectable this morning,
 and its real price is used, not one baked into the last release.
 
-![The agent list, with provider, model and worktree branch on every card](screenshots/agents.png)
+![The agents by project, with provider, model and branch on every row](screenshots/agents.png)
 
 **One memory, six sources.** Project files, the session ledger, your Obsidian vault, your Hermes
 gateway, gbrain and Honcho behind a single interface, reachable by every CLI,
@@ -306,7 +306,7 @@ open as a card above the page you were on, Projects as a page of its own.
 |---|---|
 | **Workspace** | The terminal grid. Every agent, live, grouped by project; each panel shows its session and opens fullscreen in one press. A project with an orchestrator opens with it on two thirds of the board and its team in a column beside it, the keys going to the orchestrator; Equal grid in the header gives the grid back. An asleep agent's panel keeps its last screen, and a key typed there wakes it |
 | **Chat** | Hermes and a room per project, in one list. Hermes watches every project and asks before it acts; in a room, that project's agents talk to each other and to you, the thread first, the team listed under the rooms, and what needs you above the thread |
-| **Agents** | Create, configure, start and stop, grouped by project or one project at a time. A stopped agent says who stopped it and when, and why when an orchestrator did; an asleep one says since when, under its own filter, and wakes from its card. Templates and whole teams |
+| **Agents** | Create, configure, start and stop, grouped by project or one project at a time. A stopped agent says who stopped it and when, and why when an orchestrator did; an asleep one says since when, under its own filter, and wakes from its row. A click opens an agent's detail beside the list. Templates and whole teams |
 | **Kanban** | The Hermes task board |
 | **Schedules** | Your Hermes cron jobs: run now, pause, resume, edit, delete |
 | **Review** | What each agent changed, as a diff against its base branch, in every project you added |
@@ -345,13 +345,16 @@ conversation with the project's orchestrator on one topic.
   once is working, a send says which, each with its Stop.
 - **A project's page.** Its chats, its team and what each agent is on, its
   terminals and its room.
-- **More.** Projects opens its page; Agents, Review, Logs, Vault, Extensions, Usage,
+- **Agents.** Every agent by project, what it does and what it asks. A click opens
+  its detail beside the list: its changes and commits, the files it reads, its
+  skills and permissions, what was approved for it, and an orchestrator's team.
+- **More.** Projects and Agents open their page; Review, Logs, Vault, Extensions, Usage,
   Traces, Resources, Brain and What's New open as cards above the app, as Settings
   does from its own icon. Tars, all projects is the
   Chat: Hermes and a room per project.
 - **The theme.** Settings, Preferences, Appearance: Dark or Light.
-- **The keys.** Cmd and a digit (Ctrl on Windows): 1 Workspace, 3 Kanban,
-  4 Schedules and 8 Projects open their page; 2 Agents, 5 Review, 6 Logs,
+- **The keys.** Cmd and a digit (Ctrl on Windows): 1 Workspace, 2 Agents,
+  3 Kanban, 4 Schedules and 8 Projects open their page; 5 Review, 6 Logs,
   7 Vault, 9 Extensions and 0 Usage open their card.
 
 ![A project's page: its chats by number, its team and what each agent is on, its terminals and its room](screenshots/new-interface-project.png)
