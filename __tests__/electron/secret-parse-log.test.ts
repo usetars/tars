@@ -18,6 +18,8 @@ import { parse as parseToml } from 'smol-toml';
  *  S7. template:list and teamTemplate:list log the raw JSON.parse error for broken template files, quoting a fake key.
  *  S8. describeSecretFileError drops the position for JSON and TOML parse errors, or leaks the parser text; fs errors
  *      keep their code.
+ *  S9. The answer sent to the window follows the logs' rule: a parser's error is its type and position, while an error
+ *      Tars wrote itself keeps its sentence.
  */
 
 type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown> | unknown;
@@ -62,7 +64,7 @@ import { mcpConfigPathFor } from '../../electron/services/mcp-roles';
 import { AmpProvider } from '../../electron/providers/amp-provider';
 import { loadBus } from '../../electron/services/bus-store';
 import { keptQueueRefs, QUEUES_FILE } from '../../electron/services/agent-queues';
-import { describeSecretFileError } from '../../electron/utils/secret-file';
+import { describeSecretFileError, secretFileErrorForWindow } from '../../electron/utils/secret-file';
 import { BUS_FILE, DATA_DIR } from '../../electron/constants';
 
 const KEY = 'sk-live-0123456789abcdef';
@@ -255,5 +257,16 @@ describe('main process logs on a broken secret-bearing file', () => {
     expect(tomlText).not.toContain('sk-live');
 
     expect(describeSecretFileError(Object.assign(new Error('missing'), { code: 'ENOENT' }))).toBe('ENOENT');
+  });
+
+  it('S9. the answer sent to the window names a parser error by type and position, and keeps Tars\'s own sentence', () => {
+    let jsonError: unknown;
+    try { JSON.parse(KEY); } catch (error) { jsonError = error; }
+    expect(secretFileErrorForWindow(jsonError)).toBe('SyntaxError');
+    let tomlError: unknown;
+    try { parseToml(`api_key = "${KEY}"\n[bad`); } catch (error) { tomlError = error; }
+    expect(secretFileErrorForWindow(tomlError)).toBe('TomlError at line 2 column 2');
+    expect(secretFileErrorForWindow(new Error('config.toml kept changing while saving: nothing written')))
+      .toBe('Error: config.toml kept changing while saving: nothing written');
   });
 });

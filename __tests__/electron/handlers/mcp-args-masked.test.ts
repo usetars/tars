@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { parse as parseToml } from 'smol-toml';
 
 /**
  * Settings > MCP: a server's arguments reach the window with secret values masked, and a save or a rename keeps the real
@@ -21,10 +22,16 @@ import * as path from 'node:path';
  *  A8. Secret flags reordered or repeated take the wrong saved value: they pair by flag and occurrence, not position.
  *  A9. An empty secret value is masked: the form would show a value where there is none.
  *  A10. A save carrying both env and args masks keeps both real values.
- *  A11. Windows' slash flags (/api-key value, /api-key=value) are listed in clear or lost on save or rename, or a real
- *       path (C:\\..., C:/..., /usr/bin/...) is taken for a flag and masked (the Audit's E1 on #980).
- *  A12. A word that merely contains key, token, secret or password (--monkey, --tokenizer, --keyspace, --secretary) is
- *       masked, or a flag that follows a secret flag (--token --verbose) is swallowed as its value (the Audit's F2).
+ *  A11. Windows' own spellings follow the same rule as a dash flag, on a list, a save and a rename: /api-key value,
+ *       /api-key=value and /api-key:value. A real path (C:\\..., C:/..., /usr/bin/...) is not a flag.
+ *  A12. A whole word that only resembles one of the four (--monkey, --tokenizer, --keyspace, --secretary) is left as
+ *       it is, a flag right after a secret flag is a flag and not its value, and its own value is masked.
+ *  A13. Any spelling of a secret name is masked: --apiKey, --accesstoken, --commonKey, APIKEY=. A value that begins
+ *       with a dash is still that flag's value.
+ *  A14. codex's TOML is read as TOML: a comma, a bracket, a quote or a backslash in an argument stays in that
+ *       argument, masked whole, and a save of what was listed writes the same file values back.
+ *  A15. An env written as a table of its own ([mcp_servers.docs.env]) is listed masked, kept by a save, and gone with
+ *       its server.
  */
 
 type Answer = {
@@ -65,6 +72,11 @@ const storedArgs = (provider: string, name: string): string[] => {
   const match = body.match(/^args = (\[.*\])$/m);
   return match ? JSON.parse(match[1]) : [];
 };
+
+/** The arguments as the CLI itself reads them, from its file parsed whole. */
+const savedArgs = (provider: string): string[] => provider === 'claude'
+  ? storedArgs(provider, 'docs')
+  : (parseToml(fileText(provider)) as { mcp_servers: Record<string, { args: string[] }> }).mcp_servers.docs.args;
 
 beforeAll(() => registerMcpConfigHandlers());
 beforeEach(() => {
@@ -244,5 +256,75 @@ describe.each(['claude', 'codex'])('Settings > MCP, a server\'s arguments, for %
     expect((await update(provider, { args })).success).toBe(true);
     expect(storedArgs(provider, 'docs')).toEqual(args);
     expect(JSON.stringify(await list(provider))).not.toContain(SECRET_MASK);
+  });
+
+  it('A11. masks /name:value like /name=value, and keeps its real value on a save', async () => {
+    const args = [`/token:${WIN_TOKEN}`, `--api-key:${WIN_KEY}`, '/port:3000', 'C:/Users/me/token', '/password:'];
+    expect((await update(provider, { args })).success).toBe(true);
+    const docs = (await list(provider)).find(s => s.name === 'docs')!;
+    expect(docs.args).toEqual([`/token:${SECRET_MASK}`, `--api-key:${SECRET_MASK}`, '/port:3000', 'C:/Users/me/token', '/password:']);
+    expect((await update(provider, { args: docs.args })).success).toBe(true);
+    expect(storedArgs(provider, 'docs')).toEqual(args);
+  });
+
+  it('A12. masks the value of a secret flag that follows another one', async () => {
+    const args = ['--token', '--apiKey', KEY, '/token', '/password', WIN_PASSWORD, '--token', '-password', PASSWORD];
+    expect((await update(provider, { args })).success).toBe(true);
+    const docs = (await list(provider)).find(s => s.name === 'docs')!;
+    expect(docs.args).toEqual(['--token', '--apiKey', SECRET_MASK, '/token', '/password', SECRET_MASK, '--token', '-password', SECRET_MASK]);
+    expect((await update(provider, { args: docs.args })).success).toBe(true);
+    expect(storedArgs(provider, 'docs')).toEqual(args);
+  });
+
+  it('A13. masks every spelling of a secret name, and a value that begins with a dash', async () => {
+    const args = [
+      '--apiKey', KEY, '--accesstoken', TOKEN, '--commonKey', SECRET, `APIKEY=${KEY}`, '--db_password', PASSWORD,
+      '--token', '-aB3dEf9012345678', '--password', '-Xy9!hunter', '--client-secret', '-hunter',
+    ];
+    expect((await update(provider, { args })).success).toBe(true);
+    const docs = (await list(provider)).find(s => s.name === 'docs')!;
+    expect(docs.args).toEqual([
+      '--apiKey', SECRET_MASK, '--accesstoken', SECRET_MASK, '--commonKey', SECRET_MASK, `APIKEY=${SECRET_MASK}`,
+      '--db_password', SECRET_MASK, '--token', SECRET_MASK, '--password', SECRET_MASK, '--client-secret', SECRET_MASK,
+    ]);
+    expect((await update(provider, { args: docs.args })).success).toBe(true);
+    expect(storedArgs(provider, 'docs')).toEqual(args);
+  });
+
+  it('A14. an argument holding a comma, a bracket, a quote or a backslash stays one argument', async () => {
+    const args = ['--token', 'first,second]third"fourth\\fifth', '--note', 'a, b', '--dir', 'C:\\Users\\me'];
+    expect((await update(provider, { args })).success).toBe(true);
+    const docs = (await list(provider)).find(s => s.name === 'docs')!;
+    expect(docs.args).toEqual(['--token', SECRET_MASK, '--note', 'a, b', '--dir', 'C:\\Users\\me']);
+    expect((await update(provider, { args: docs.args })).success).toBe(true);
+    expect((await list(provider)).find(s => s.name === 'docs')?.args).toEqual(docs.args);
+    expect(savedArgs(provider)).toEqual(args);
+  });
+});
+
+describe('Settings > MCP, a codex server whose env is a table of its own', () => {
+  const seed = () => {
+    fs.mkdirSync(path.dirname(codexFile()), { recursive: true });
+    fs.writeFileSync(codexFile(), [
+      'model = "x"', '', '[mcp_servers.docs]', 'command = "node"', 'args = ["--port", "3000"]', '',
+      '[mcp_servers.docs.env]', `API_KEY = "${KEY}"`, '', '[tui]', 'notice = true', '',
+    ].join('\n'));
+  };
+  const parsed = () => parseToml(fileText('codex')) as { tui?: unknown; mcp_servers?: Record<string, { args: string[]; env?: Record<string, string> }> };
+
+  it('A15. is listed masked as one server, and a save keeps it', async () => {
+    seed();
+    expect(await list('codex')).toEqual([{ name: 'docs', command: 'node', args: ['--port', '3000'], env: { API_KEY: SECRET_MASK } }]);
+    expect((await update('codex', { args: ['--port', '4000'], env: { API_KEY: SECRET_MASK } })).success).toBe(true);
+    expect(parsed().mcp_servers).toEqual({ docs: { command: 'node', args: ['--port', '4000'], env: { API_KEY: KEY } } });
+    expect(parsed().tui).toEqual({ notice: true });
+  });
+
+  it('A15. goes with its server when the server is deleted', async () => {
+    seed();
+    expect((await handlers.get('mcp:delete')!({}, { provider: 'codex', name: 'docs' })).success).toBe(true);
+    expect(parsed().mcp_servers?.docs).toBeUndefined();
+    expect(fileText('codex')).not.toContain(KEY);
+    expect(parsed().tui).toEqual({ notice: true });
   });
 });
