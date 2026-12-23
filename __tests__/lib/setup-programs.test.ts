@@ -4,7 +4,8 @@
 // 2. One program has words, a shape or a button of its own for the same facts: Claude Code, or Hermes ("not connected").
 // 3. A program is said ready while it is not installed, is signed out, or while Tars cannot tell.
 // 4. Continue waits for one program in particular, or opens with none that Tars can start.
-// 5. The step says nothing of why it cannot be passed, or says it while it can.
+// 5. The step says nothing of why it cannot be passed, or says it while it can; the page says more than that it is looking
+//    (the rest is the greyed button's own).
 // 6. A program Tars cannot start yet has a button, or lets the step be passed.
 // 7. A key, or a server of models, counts with no program installed that can use it.
 // 8. The detail says "signed in" of a program Tars cannot ask, or marks a step done before the one above it.
@@ -13,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { CLIS } from '../../src/lib/clis';
 import { KEY_PROVIDERS } from '../../src/lib/key-providers';
 import {
-  agentStep, blockedLine, canContinue, hermesFacts, keysFacts, ollamaFacts, PROGRAMS, programAction, programSteps, programState, readyCount, readyNames, stateTone, stateWord, TOTAL,
+  agentStep, blockedLine, canContinue, hermesFacts, keysFacts, lookingLine, ollamaFacts, PROGRAMS, programAction, programSteps, programState, readyCount, readyNames, stateTone, stateWord, TOTAL,
   type ProgramFacts, type ProgramId, type ProgramState,
 } from '../../src/lib/setup-programs';
 
@@ -95,6 +96,12 @@ describe('the way on', () => {
     expect(blockedLine(all().states)).toBe('One ready agent is enough to continue');
     expect(blockedLine(all({ claude: { kind: 'checking' } }).states)).toBe('Looking for your agents');
     expect(blockedLine(all({ claude: { kind: 'checking' }, codex: ready }).states)).toBe(null);
+    // On the page itself: only that they are looked for.
+    expect(lookingLine(all().states)).toBe(null);
+    expect(lookingLine(all({ claude: { kind: 'checking' } }).states)).toBe('Looking for your agents');
+    expect(lookingLine(all({ claude: { kind: 'checking' }, codex: ready }).states)).toBe(null);
+    // One Tars cannot start would not open the step: it is not waited for.
+    expect(lookingLine(all({ hermes: { kind: 'checking' } }).states)).toBe(null);
   });
   it('counts the ready ones, a key for one, and names them (1, 3)', () => {
     const some = all({ claude: ready, codex: programState(found()), hermes: ready, keys: ready }, 2);
@@ -128,7 +135,9 @@ describe('the detail', () => {
     for (const { id } of PROGRAMS.filter(p => ![...SOON, 'ollama', 'keys'].includes(p.id))) {
       const [, second] = programSteps(id, found());
       expect(steps(id, absent), id).toEqual([['Install', 'now', 'not installed'], [second.title, 'later', '']]);
-      expect(steps(id, found()), id).toEqual([['Install', 'done', '1.2.3'], [second.title, 'now', 'Tars cannot read whether it is signed in']]);
+      expect(steps(id, found()), id).toEqual([['Install', 'done', '1.2.3'], [second.title, 'now', '']]);
+      expect(second.aside, id).toBe('sign-in unknown');
+      expect(programSteps(id, found({ connected: false }))[1].aside, id).toBeUndefined();
       expect(steps(id, found({ connected: false })), id).toEqual([['Install', 'done', '1.2.3'], [second.title, 'now', 'not signed in']]);
       expect(steps(id, found({ connected: true, who: 'Max' })), id).toEqual([['Install', 'done', '1.2.3'], [second.title, 'done', 'Max']]);
       expect(steps(id, found({ error: 'did not answer' })), id).toEqual([['Install', 'done', '1.2.3'], [second.title, 'refused', 'did not answer']]);
