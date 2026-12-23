@@ -159,6 +159,17 @@ components:
     border: "1px solid {border}"
 ---
 
+## Two rules above every other
+
+They hold for the whole of 3.0.0, and win over anything below that says otherwise.
+
+1. **Hermes has no part of its own.** It is a CLI like any other, and what it runs is an
+   agent like any other: the same words, the same place, the same states and the same
+   actions. No board, schedule, profile list or page is Hermes's.
+2. **No CLI is the main one.** A screen shows what Tars can say for every CLI, at the same
+   level of detail. When one CLI cannot give a piece of information, the screen does not
+   show it for the others. An example shows several CLIs, never Claude or Codex alone.
+
 ## Overview
 
 Tars runs twenty agents at once. The screen is a wall of live terminals, agent
