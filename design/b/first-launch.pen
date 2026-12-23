@@ -25062,7 +25062,7 @@
                 {
                   "type": "frame",
                   "id": "s2031U",
-                  "name": "button Try again",
+                  "name": "button Retry",
                   "height": 40,
                   "fill": "$b-accent",
                   "gap": 8,
@@ -25088,7 +25088,7 @@
                       "id": "s2031W",
                       "name": "t",
                       "fill": "$b-on-accent",
-                      "content": "Try again",
+                      "content": "Retry",
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
                       "fontWeight": "500"
@@ -25342,7 +25342,7 @@
                 {
                   "type": "frame",
                   "id": "s2035I",
-                  "name": "button Try again",
+                  "name": "button Retry",
                   "height": 40,
                   "fill": "$b-accent",
                   "gap": 8,
@@ -25368,7 +25368,7 @@
                       "id": "s2035K",
                       "name": "t",
                       "fill": "$b-on-accent",
-                      "content": "Try again",
+                      "content": "Retry",
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
                       "fontWeight": "500"
@@ -25622,7 +25622,7 @@
                 {
                   "type": "frame",
                   "id": "s20396",
-                  "name": "button Try again",
+                  "name": "button Retry",
                   "height": 40,
                   "fill": "$b-accent",
                   "gap": 8,
@@ -25648,7 +25648,7 @@
                       "id": "s20398",
                       "name": "t",
                       "fill": "$b-on-accent",
-                      "content": "Try again",
+                      "content": "Retry",
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
                       "fontWeight": "500"
@@ -25905,7 +25905,7 @@
                 {
                   "type": "frame",
                   "id": "s203Cu",
-                  "name": "button Try again",
+                  "name": "button Retry",
                   "height": 40,
                   "fill": "$b-accent",
                   "gap": 8,
@@ -25931,7 +25931,7 @@
                       "id": "s203Cw",
                       "name": "t",
                       "fill": "$b-on-accent",
-                      "content": "Try again",
+                      "content": "Retry",
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
                       "fontWeight": "500"
@@ -26188,7 +26188,7 @@
                 {
                   "type": "frame",
                   "id": "s203Gi",
-                  "name": "button Try again",
+                  "name": "button Retry",
                   "height": 40,
                   "fill": "$b-accent",
                   "gap": 8,
@@ -26214,7 +26214,7 @@
                       "id": "s203Gk",
                       "name": "t",
                       "fill": "$b-on-accent",
-                      "content": "Try again",
+                      "content": "Retry",
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
                       "fontWeight": "500"
@@ -26471,7 +26471,7 @@
                 {
                   "type": "frame",
                   "id": "s203KW",
-                  "name": "button Try again",
+                  "name": "button Retry",
                   "height": 40,
                   "fill": "$b-accent",
                   "gap": 8,
@@ -26497,7 +26497,7 @@
                       "id": "s203KY",
                       "name": "t",
                       "fill": "$b-on-accent",
-                      "content": "Try again",
+                      "content": "Retry",
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
                       "fontWeight": "500"
@@ -37690,7 +37690,7 @@
                       "id": "s203x4",
                       "name": "t",
                       "fill": "$b-text-3",
-                      "content": "not connected",
+                      "content": "not installed",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -40530,7 +40530,7 @@
                       "id": "s2044y",
                       "name": "t",
                       "fill": "$b-text-3",
-                      "content": "not connected",
+                      "content": "not installed",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -43348,7 +43348,7 @@
                       "id": "s204Cq",
                       "name": "t",
                       "fill": "$b-text-3",
-                      "content": "not connected",
+                      "content": "not installed",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -45209,7 +45209,7 @@
                       "type": "rectangle",
                       "id": "s204JN",
                       "name": "square",
-                      "fill": "$b-wait",
+                      "fill": "$b-text-3",
                       "width": 8,
                       "height": 8
                     },
@@ -45241,8 +45241,8 @@
                       "type": "text",
                       "id": "s204JQ",
                       "name": "t",
-                      "fill": "$b-wait",
-                      "content": "not signed in",
+                      "fill": "$b-text-3",
+                      "content": "installed · 0.25.2",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -45274,7 +45274,7 @@
                           "id": "s204JT",
                           "name": "t",
                           "fill": "$b-text",
-                          "content": "Sign in",
+                          "content": "Details",
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
                           "fontWeight": "500"
@@ -47800,7 +47800,7 @@
                       "type": "rectangle",
                       "id": "s204RH",
                       "name": "square",
-                      "fill": "$b-wait",
+                      "fill": "$b-text-3",
                       "width": 8,
                       "height": 8
                     },
@@ -47832,8 +47832,8 @@
                       "type": "text",
                       "id": "s204RK",
                       "name": "t",
-                      "fill": "$b-wait",
-                      "content": "not signed in",
+                      "fill": "$b-text-3",
+                      "content": "installed · 0.25.2",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -47865,7 +47865,7 @@
                           "id": "s204RN",
                           "name": "t",
                           "fill": "$b-text",
-                          "content": "Sign in",
+                          "content": "Details",
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
                           "fontWeight": "500"
@@ -50369,7 +50369,7 @@
                       "type": "rectangle",
                       "id": "s204Z9",
                       "name": "square",
-                      "fill": "$b-wait",
+                      "fill": "$b-text-3",
                       "width": 8,
                       "height": 8
                     },
@@ -50401,8 +50401,8 @@
                       "type": "text",
                       "id": "s204ZC",
                       "name": "t",
-                      "fill": "$b-wait",
-                      "content": "not signed in",
+                      "fill": "$b-text-3",
+                      "content": "installed · 0.25.2",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -50434,7 +50434,7 @@
                           "id": "s204ZF",
                           "name": "t",
                           "fill": "$b-text",
-                          "content": "Sign in",
+                          "content": "Details",
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
                           "fontWeight": "500"
@@ -53100,7 +53100,7 @@
                     {
                       "type": "frame",
                       "id": "s204hc",
-                      "name": "button Try again",
+                      "name": "button Retry",
                       "height": 32,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
@@ -53117,7 +53117,7 @@
                           "id": "s204hd",
                           "name": "t",
                           "fill": "$b-text",
-                          "content": "Try again",
+                          "content": "Retry",
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
                           "fontWeight": "500"
@@ -55273,7 +55273,7 @@
                     {
                       "type": "frame",
                       "id": "s204pW",
-                      "name": "button Try again",
+                      "name": "button Retry",
                       "height": 32,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
@@ -55290,7 +55290,7 @@
                           "id": "s204pX",
                           "name": "t",
                           "fill": "$b-text",
-                          "content": "Try again",
+                          "content": "Retry",
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
                           "fontWeight": "500"
@@ -57424,7 +57424,7 @@
                     {
                       "type": "frame",
                       "id": "s204xO",
-                      "name": "button Try again",
+                      "name": "button Retry",
                       "height": 32,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
@@ -57441,7 +57441,7 @@
                           "id": "s204xP",
                           "name": "t",
                           "fill": "$b-text",
-                          "content": "Try again",
+                          "content": "Retry",
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
                           "fontWeight": "500"
@@ -84302,7 +84302,7 @@
                             {
                               "type": "frame",
                               "id": "s209OJ",
-                              "name": "button Try again",
+                              "name": "button Retry",
                               "height": 40,
                               "stroke": "$b-line-strong",
                               "strokeWidth": 1,
@@ -84319,7 +84319,7 @@
                                   "id": "s209OK",
                                   "name": "t",
                                   "fill": "$b-text",
-                                  "content": "Try again",
+                                  "content": "Retry",
                                   "fontFamily": "Geist",
                                   "fontSize": 13.5,
                                   "fontWeight": "500"
@@ -85026,7 +85026,7 @@
                             {
                               "type": "frame",
                               "id": "s209Wx",
-                              "name": "button Try again",
+                              "name": "button Retry",
                               "height": 40,
                               "stroke": "$b-line-strong",
                               "strokeWidth": 1,
@@ -85043,7 +85043,7 @@
                                   "id": "s209Wy",
                                   "name": "t",
                                   "fill": "$b-text",
-                                  "content": "Try again",
+                                  "content": "Retry",
                                   "fontFamily": "Geist",
                                   "fontSize": 13.5,
                                   "fontWeight": "500"
@@ -85439,7 +85439,7 @@
                             {
                               "type": "frame",
                               "id": "s209bH",
-                              "name": "button Try again",
+                              "name": "button Retry",
                               "height": 40,
                               "fill": "$b-accent",
                               "gap": 8,
@@ -85465,7 +85465,7 @@
                                   "id": "s209bJ",
                                   "name": "t",
                                   "fill": "$b-on-accent",
-                                  "content": "Try again",
+                                  "content": "Retry",
                                   "fontFamily": "Geist",
                                   "fontSize": 13.5,
                                   "fontWeight": "500"
@@ -105281,7 +105281,7 @@
                             {
                               "type": "frame",
                               "id": "s20DCF",
-                              "name": "button Try again",
+                              "name": "button Retry",
                               "height": 40,
                               "fill": "$b-accent",
                               "gap": 8,
@@ -105307,7 +105307,7 @@
                                   "id": "s20DCH",
                                   "name": "t",
                                   "fill": "$b-on-accent",
-                                  "content": "Try again",
+                                  "content": "Retry",
                                   "fontFamily": "Geist",
                                   "fontSize": 13.5,
                                   "fontWeight": "500"
@@ -119212,7 +119212,7 @@
                 {
                   "type": "frame",
                   "id": "s20EtR",
-                  "name": "button Try again",
+                  "name": "button Retry",
                   "height": 32,
                   "stroke": "$b-line-strong",
                   "strokeWidth": 1,
@@ -119229,7 +119229,7 @@
                       "id": "s20EtS",
                       "name": "t",
                       "fill": "$b-text",
-                      "content": "Try again",
+                      "content": "Retry",
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
                       "fontWeight": "500"
@@ -119740,7 +119740,7 @@
                 {
                   "type": "frame",
                   "id": "s20EzB",
-                  "name": "button Try again",
+                  "name": "button Retry",
                   "height": 32,
                   "stroke": "$b-line-strong",
                   "strokeWidth": 1,
@@ -119757,7 +119757,7 @@
                       "id": "s20EzC",
                       "name": "t",
                       "fill": "$b-text",
-                      "content": "Try again",
+                      "content": "Retry",
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
                       "fontWeight": "500"
@@ -120173,7 +120173,7 @@
                 {
                   "type": "frame",
                   "id": "s20F4v",
-                  "name": "button Try again",
+                  "name": "button Retry",
                   "height": 32,
                   "stroke": "$b-line-strong",
                   "strokeWidth": 1,
@@ -120190,7 +120190,7 @@
                       "id": "s20F4w",
                       "name": "t",
                       "fill": "$b-text",
-                      "content": "Try again",
+                      "content": "Retry",
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
                       "fontWeight": "500"
@@ -132470,7 +132470,7 @@
                 {
                   "type": "frame",
                   "id": "fp0325",
-                  "name": "button Try again",
+                  "name": "button Retry",
                   "height": 32,
                   "stroke": "$b-line-strong",
                   "strokeWidth": 1,
@@ -132487,7 +132487,7 @@
                       "id": "fp0324",
                       "name": "t",
                       "fill": "$b-text",
-                      "content": "Try again",
+                      "content": "Retry",
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
                       "fontWeight": "500"
@@ -132687,7 +132687,7 @@
                 {
                   "type": "frame",
                   "id": "fp0345",
-                  "name": "button Try again",
+                  "name": "button Retry",
                   "height": 32,
                   "stroke": "$b-line-strong",
                   "strokeWidth": 1,
@@ -132704,7 +132704,7 @@
                       "id": "fp0344",
                       "name": "t",
                       "fill": "$b-text",
-                      "content": "Try again",
+                      "content": "Retry",
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
                       "fontWeight": "500"
@@ -132904,7 +132904,7 @@
                 {
                   "type": "frame",
                   "id": "fp0365",
-                  "name": "button Try again",
+                  "name": "button Retry",
                   "height": 32,
                   "stroke": "$b-line-strong",
                   "strokeWidth": 1,
@@ -132921,7 +132921,7 @@
                       "id": "fp0364",
                       "name": "t",
                       "fill": "$b-text",
-                      "content": "Try again",
+                      "content": "Retry",
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
                       "fontWeight": "500"
@@ -140625,7 +140625,7 @@
                   "x": 158.98,
                   "y": 133.88,
                   "name": "square dim",
-                  "fill": "#2E2015",
+                  "fill": "$b-accent-tint",
                   "width": 16.73,
                   "height": 16.73
                 },
@@ -140635,7 +140635,7 @@
                   "x": 181.29,
                   "y": 133.88,
                   "name": "square dim",
-                  "fill": "#2E2015",
+                  "fill": "$b-accent-tint",
                   "width": 16.73,
                   "height": 16.73
                 },
@@ -140645,7 +140645,7 @@
                   "x": 203.6,
                   "y": 133.88,
                   "name": "square dim",
-                  "fill": "#2E2015",
+                  "fill": "$b-accent-tint",
                   "width": 16.73,
                   "height": 16.73
                 },
@@ -141517,7 +141517,7 @@
                             {
                               "type": "frame",
                               "id": "sN0119",
-                              "name": "button Try again",
+                              "name": "button Retry",
                               "height": 40,
                               "fill": "$b-accent",
                               "gap": 8,
@@ -141543,7 +141543,7 @@
                                   "id": "sN0121",
                                   "name": "t",
                                   "fill": "$b-on-accent",
-                                  "content": "Try again",
+                                  "content": "Retry",
                                   "fontFamily": "Geist",
                                   "fontSize": 13.5,
                                   "fontWeight": "500"
@@ -141679,7 +141679,6 @@
                   "type": "frame",
                   "id": "sN0132",
                   "name": "button Continue",
-                  "opacity": 0.4,
                   "height": 40,
                   "stroke": "$b-line-strong",
                   "strokeWidth": 1,
@@ -142099,7 +142098,7 @@
                   "x": 224.44,
                   "y": 189,
                   "name": "square dim",
-                  "fill": "#2E2015",
+                  "fill": "$b-accent-tint",
                   "width": 23.62,
                   "height": 23.62
                 },
@@ -142109,7 +142108,7 @@
                   "x": 255.94,
                   "y": 189,
                   "name": "square dim",
-                  "fill": "#2E2015",
+                  "fill": "$b-accent-tint",
                   "width": 23.62,
                   "height": 23.62
                 },
@@ -142119,7 +142118,7 @@
                   "x": 287.44,
                   "y": 189,
                   "name": "square dim",
-                  "fill": "#2E2015",
+                  "fill": "$b-accent-tint",
                   "width": 23.62,
                   "height": 23.62
                 },
@@ -142991,7 +142990,7 @@
                             {
                               "type": "frame",
                               "id": "sN0255",
-                              "name": "button Try again",
+                              "name": "button Retry",
                               "height": 40,
                               "fill": "$b-accent",
                               "gap": 8,
@@ -143017,7 +143016,7 @@
                                   "id": "sN0257",
                                   "name": "t",
                                   "fill": "$b-on-accent",
-                                  "content": "Try again",
+                                  "content": "Retry",
                                   "fontFamily": "Geist",
                                   "fontSize": 13.5,
                                   "fontWeight": "500"
@@ -143153,7 +143152,6 @@
                   "type": "frame",
                   "id": "sN0268",
                   "name": "button Continue",
-                  "opacity": 0.4,
                   "height": 40,
                   "stroke": "$b-line-strong",
                   "strokeWidth": 1,
@@ -143573,7 +143571,7 @@
                   "x": 317.95,
                   "y": 267.75,
                   "name": "square dim",
-                  "fill": "#2E2015",
+                  "fill": "$b-accent-tint",
                   "width": 33.47,
                   "height": 33.47
                 },
@@ -143583,7 +143581,7 @@
                   "x": 362.58,
                   "y": 267.75,
                   "name": "square dim",
-                  "fill": "#2E2015",
+                  "fill": "$b-accent-tint",
                   "width": 33.47,
                   "height": 33.47
                 },
@@ -143593,7 +143591,7 @@
                   "x": 407.2,
                   "y": 267.75,
                   "name": "square dim",
-                  "fill": "#2E2015",
+                  "fill": "$b-accent-tint",
                   "width": 33.47,
                   "height": 33.47
                 },
@@ -144465,7 +144463,7 @@
                             {
                               "type": "frame",
                               "id": "sN0391",
-                              "name": "button Try again",
+                              "name": "button Retry",
                               "height": 40,
                               "fill": "$b-accent",
                               "gap": 8,
@@ -144491,7 +144489,7 @@
                                   "id": "sN0393",
                                   "name": "t",
                                   "fill": "$b-on-accent",
-                                  "content": "Try again",
+                                  "content": "Retry",
                                   "fontFamily": "Geist",
                                   "fontSize": 13.5,
                                   "fontWeight": "500"
@@ -144627,7 +144625,6 @@
                   "type": "frame",
                   "id": "sN0404",
                   "name": "button Continue",
-                  "opacity": 0.4,
                   "height": 40,
                   "stroke": "$b-line-strong",
                   "strokeWidth": 1,
