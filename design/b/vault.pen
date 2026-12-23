@@ -15354,7 +15354,10 @@
                       "id": "va09LC",
                       "name": "r",
                       "width": "fill_container",
-                      "fill": "$b-accent-tint",
+                      "stroke": "$b-line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
                       "layout": "vertical",
                       "gap": 4,
                       "padding": 10,
@@ -15401,10 +15404,7 @@
                       "id": "va09LG",
                       "name": "r",
                       "width": "fill_container",
-                      "stroke": "$b-line",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
+                      "fill": "$b-accent-tint",
                       "layout": "vertical",
                       "gap": 4,
                       "padding": 10,
@@ -15413,7 +15413,7 @@
                           "type": "text",
                           "id": "va09LH",
                           "name": "t",
-                          "fill": "$b-text",
+                          "fill": "$b-accent-ink",
                           "content": "Inbox panel, the review",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
@@ -21987,5 +21987,5 @@
       ]
     }
   },
-  "fileToken": "24adc27e-b60f-4663-8e2e-2b950046eefa"
+  "fileToken": "639c4b14-4e22-4da5-8262-6bb3ecc7eba2"
 }
