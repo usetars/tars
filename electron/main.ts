@@ -22,9 +22,13 @@ import { uncaught } from './uncaught';
 import './core/packaged-guard';
 // Then the program the engine runs in, which it asks for its paths and its version as it loads (host/host.ts).
 import './host/install';
+import {
+  createIpcDependencies, handleStatusChangeNotificationWrapper, initApiServer, memoryGuardEveryMs, openEngine, prepareEngine, runStartupStep,
+  startDiscordBot, startHermesSessionWatch, startKeepAwake, startSlackBot, startupNotice,
+} from './host/engine';
 
 import { startGithubWatch } from './services/github-watch';
-import { onRelayReply, onRelayStatus, relayEnabled, relaySend, relayWasSent, startHermesRelay, tellUser } from './services/hermes-relay';
+import { onRelayStatus, relayEnabled, startHermesRelay, tellUser } from './services/hermes-relay';
 import { startRelayRouting } from './services/hermes-relay-routing';
 import { reportsOn } from './services/event-reports';
 import { app, dialog, Notification } from 'electron';
@@ -34,17 +38,13 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 // Types
-import type { AppSettings, AgentStatus } from './types';
+import type { AgentStatus } from './types';
 
 // Constants
-import { APP_SETTINGS_FILE, API_PORT, API_TOKEN_FILE, DATA_DIR, DATA_DIR_MOVE, DATA_DIR_REWRITTEN, GITHUB_REPO, KANBAN_FILE, PRIVATE_DIR, dataPath } from './constants';
-import { ipcChannels } from './services/health/ipc-times';
-import { startHealthMonitor, pageOf } from './services/health/monitor';
-import { readSamples, onlyKnown, type Vocabulary } from './services/health/samples';
-import { APP_PAGES } from './services/health/pages';
+import { API_PORT, DATA_DIR, DATA_DIR_MOVE, GITHUB_REPO, dataPath } from './constants';
+import { onlyKnown } from './services/health/samples';
 import { abruptEndPayload } from './services/health/abrupt-end';
 import { crashTypeSince } from './platform/crash-type';
-import { registerDiagnosticHandlers } from './handlers/diagnostic-handlers';
 
 // Core modules
 import {
@@ -59,18 +59,10 @@ import {
 import { claimSingleInstance, installDesktopShell } from './core/desktop-lifecycle';
 import { openExternalUrl, OPENS_HTTPS } from './utils/external-url';
 
-import {
-  agents,
-  loadAgents,
-  saveAgents,
-  initAgentPty,
-  handleStatusChangeNotification,
-} from './core/agent-manager';
+import { agents, saveAgents, initAgentPty } from './core/agent-manager';
 
 import {
   ptyProcesses,
-  quickPtyProcesses,
-  skillPtyProcesses,
   pluginPtyProcesses,
   endAllTerminals,
   setFieldProbe,
@@ -86,34 +78,19 @@ import { accountDir } from './services/claude-accounts/registry';
 import { dialogOpen, dialogShown } from './core/agent-launch';
 import { agentInbox } from './services/agent-inbox';
 import { inboxRecorder } from './services/agent-inbox-recorder';
-import { deliverLessonNotice, ensureLessonsKey, flushLessons, setLessonNotifier, startLessonSummaries, type LessonDeliveryDeps } from './services/lessons-runtime';
+import { deliverLessonNotice, flushLessons, setLessonNotifier, startLessonSummaries, type LessonDeliveryDeps } from './services/lessons-runtime';
 import { registerLessonsHandlers } from './handlers/lessons-handlers';
-import { migrateDefaultCorrectors } from './services/default-correctors';
-import { startErrorReports } from './services/error-reports';
 import { guardRendererBridge } from './services/error-reports/window-bridge';
 import { lastLocalCommandAt } from './services/agent-truth';
 
 import { runShutdownSteps } from './core/shutdown';
 import { initTray, destroyTray } from './core/tray-manager';
 import { broadcastToAllWindows } from './utils/broadcast';
-import { readTerminals, useTestPtyMax } from './core/pty-spawn';
-import { ptyTestMax, terminalsNearFullNote } from './core/pty-pool';
-import { readFleetResources } from './services/fleet-resources-runtime';
 
 // Services
-import { startApiServer, stopApiServer, getApiServerState, apiServerEmitter } from './services/api-server';
-import { registerApiStateHandlers } from './handlers/api-state-handlers';
-import { getEndpointProxyState, endpointProxyEmitter } from './services/endpoint-proxy';
-import { registerEndpointProxyStateHandlers } from './handlers/endpoint-proxy-state-handlers';
-import { startOpenAIBridgeServer, stopOpenAIBridgeServer } from './services/openai-bridge';
-import { ensureEndpointProxy, flushTraces, noteCliInterrupt, noteToolCall, startTracesRuntime, stopTracesRuntime } from './services/traces-runtime';
-import {
-  initSlackBot,
-  getSlackApp,
-  getSlackResponseChannel,
-  getSlackResponseThreadTs,
-} from './services/slack-bot';
-import { initDiscordBot } from './services/discord-bot';
+import { stopApiServer } from './services/api-server';
+import { stopOpenAIBridgeServer } from './services/openai-bridge';
+import { flushTraces, noteCliInterrupt, noteToolCall, stopTracesRuntime } from './services/traces-runtime';
 import { registerDiscordHandlers } from './handlers/discord-handlers';
 import { announceAgentAccount, registerClaudeAccountsHandlers } from './handlers/claude-accounts-handlers';
 import { setAccountEnvResolver } from './core/account-env';
@@ -121,30 +98,16 @@ import { claudeAccountEnvFor } from './services/claude-accounts/launch';
 import { movedLaunch } from './services/claude-accounts/switching';
 import { readAccountsSettings } from './services/claude-accounts/registry';
 import { restartForSettings } from './core/agent-restart';
-import {
-  getClaudeSettings,
-  getClaudeStatsNow,
-  prewarmClaudeStats,
-  getClaudeProjects,
-  getClaudePlugins,
-  getClaudeSkills,
-  getClaudeHistory,
-} from './services/claude-service';
+import { prewarmClaudeStats } from './services/claude-service';
 import { configureStatusHooks, removeLegacyHookLogs } from './services/hooks-manager';
 import { loadCatalog } from './services/model-catalog';
-import { agentsLoadFailure, flushAgents, onAgentsLoadedLate, startAgentAutosave, stopAgentAutosave, wireDialogProbe, stopStatusNotifications } from './core/agent-manager';
+import { agentsLoadFailure, flushAgents, onAgentsLoadedLate, stopAgentAutosave, wireDialogProbe, stopStatusNotifications } from './core/agent-manager';
 import { watchAgentsLoad } from './core/agents-load-notice';
-import {
-  setupMcpOrchestrator,
-  setupMemoryBackends,
-  registerMcpOrchestratorHandlers,
-  getMcpOrchestratorPath,
-} from './services/mcp-orchestrator';
+import { setupMcpOrchestrator, setupMemoryBackends, registerMcpOrchestratorHandlers } from './services/mcp-orchestrator';
 
 // Handlers
-import { registerIpcHandlers, IpcHandlerDependencies } from './handlers/ipc-handlers';
+import { registerIpcHandlers } from './handlers/ipc-handlers';
 import { startLoadWatch } from './handlers/load-handlers';
-import { noteApiPhase } from './core/api-listening';
 import { registerCLIPathsHandlers } from './handlers/cli-paths-handlers';
 import { registerBusHandlers } from './handlers/bus-handlers';
 import { registerChatHandlers } from './handlers/chat-handlers';
@@ -158,16 +121,14 @@ import { registerTeamTemplateHandlers } from './handlers/team-template-handlers'
 import { registerProjectSetupHandlers } from './handlers/project-setup-handlers';
 import { registerHermesHandlers } from './handlers/hermes-handlers';
 import { registerOverseerHandlers } from './handlers/overseer-handlers';
-import { startOverseerWatch, stopOverseerWatch, migrateOverseerOutOfAgentReach } from './services/overseer';
-import { migrateWebhookSecretOutOfAgentReach } from './services/hermes-webhook-secret';
-import { startAgentWatch, stopAgentWatch, watchInterruptedTurns, tellQueuesKept, tellLeadOfQuestion, tellLeadRefused } from './services/agent-watch';
+import { startOverseerWatch, stopOverseerWatch } from './services/overseer';
+import { startAgentWatch, stopAgentWatch, watchInterruptedTurns, tellQueuesKept } from './services/agent-watch';
 import { endRequestsAtLaunch, endUnresumed } from './core/task-requests';
 import { keepQueue, keptQueueRefs, restoreQueues } from './services/agent-queues';
 import { oneTaskQueue } from './core/one-task';
 import { replayQueuedItem } from './services/api-routes/agent-routes';
 import { startTaskWatch, turnInterrupted } from './services/task-watch';
 import { cliRunningIn, terminalIsTheCli } from './core/agent-pty';
-import { beginRun, endStep, noteSkipped, noteStep, recordHeld, startNotice, type PreviousRun } from './services/run-state';
 import { endRestartRecovery, startRestartRecovery } from './services/restart-recovery';
 import { startStallWatch, stopStallWatch, readProcesses, cliProcess, processTreeOf } from './services/stall-watch';
 import { filesOpenBy, openFilesReadable } from './platform/open-files';
@@ -189,50 +150,31 @@ import { initVaultDb, closeVaultDb } from './services/vault-db';
 import { initAutoUpdater, checkForUpdates, setMainWindowGetter } from './services/update-checker';
 import { checksForUpdates } from './core/sandbox-build';
 import { startCliUpdates } from './services/cli-updater';
-import { migrateLocalTasks, setKanbanAgentDirectory } from './services/kanban-board';
-import { hermesKanban, tellAgentAsTars, tellOrchestratorAsTars } from './services/api-routes/kanban-routes';
+import { tellAgentAsTars, tellOrchestratorAsTars } from './services/api-routes/kanban-routes';
 import { memoryFolderOwners, startMemoryGuard } from './services/memory-guard';
 import { homedir } from 'os';
 import { giveSlotBackForOwner, machineNow, startHeavySlot, stopHeavySlot, slotStatus } from './services/heavy-slot-runtime';
 import { machineAlertsEveryMs, machineAlertsReader, machineAlertsStatus, startMachineAlerts } from './services/machine-alerts';
 import { chatNameOf, inboxAgentOf } from './core/chat-inbox';
 import { installSlotShims } from './services/heavy-slot-cli';
-import { startErrorTriage, stopErrorTriage } from './services/error-triage';
-import { getAppSettings, loadAppSettings, onAppSettingsChange, saveAppSettings, setAppSettings, writeAppSettings } from './services/app-settings';
-import { SECRETS_FILE } from './services/settings-secrets';
-import { loadChromeSwitch } from './services/chrome-without-asking';
-import { loadLeadsSwitch, onDecision } from './services/lead-answers';
-import { dropPermissionAsks, endPermissionAsks, holdPermissionAsk, permissionHoldMs, PERMISSION_POLL_MS, setPermissionNotices } from './services/permission-asks';
+import { stopErrorTriage } from './services/error-triage';
+import { getAppSettings, saveAppSettings, setAppSettings } from './services/app-settings';
+import { dropPermissionAsks, endPermissionAsks, holdPermissionAsk, permissionHoldMs, PERMISSION_POLL_MS } from './services/permission-asks';
 import { startScreenQuestions } from './services/screen-questions';
-import { agentStatusEmitter, emitAgentStatus } from './services/agent-events';
-import { createKeepAwake } from './services/keep-awake';
+import { emitAgentStatus } from './services/agent-events';
 import { endAcpRunsOnQuit, agentsRunningOverAcp } from './services/acp/delegate';
 import { retentionLog, startTmpRetention } from './services/agent-tmp';
-import { sweepRunTokenFolders } from './services/acp/run-token-file';
-import { ensureSecretFileMode, narrowDataDir, closeSecretsToOtherAccounts } from './utils/secret-file';
-import { HERMES_CONNECTION_FILE, configuredHermesConnection } from './services/hermes-config';
-import { createHermesSessionWatch, setHermesSessionWatch } from './services/hermes-session-watch';
-import { probeHermes } from './services/hermes-client';
 import { confirmChatRunners, restartRunnersOf } from './services/chat-runners';
 
 import { showEngineEvents } from './host/desktop-events';
 import { registerDesktopRequests } from './host/desktop-requests';
 import { setMainWindow } from './host/electron-host';
-import { emit } from './host/events';
 import { host } from './host/host';
 
 // Utils
-import {
-  sendNotification,
-  isSuperAgent,
-  ensureDataDir,
-  ensureAgentInstructions,
-  migrateFromClaudeManager,
-} from './utils';
+import { sendNotification } from './utils';
 import { endVersionProbes } from './core/version-probe';
 import { endAuthCommands } from './services/claude-accounts/auth';
-import { TOOL_TOPIC } from './services/agent-guide';
-import { getAllProviders } from './providers';
 import { cliEnv, currentFolderLookupsOff, nodeMissing } from './platform';
 
 // ============== App Settings Management ==============
@@ -253,269 +195,11 @@ Object.assign(process.env, currentFolderLookupsOff());
 showEngineEvents(getMainWindow);
 // And what the engine asks of the person at it, over this window.
 setMainWindow(getMainWindow);
+// The engine's settings and its error reports, before the app is ready (host/engine.ts).
+const errorReports = openEngine({ onFatalError: uncaught.onFatalError, guardRenderer: guardRendererBridge });
 
-loadAppSettings();
-
-/** The computer kept awake while an agent works, per keepAwake (services/keep-awake.ts). */
-const keepAwake = createKeepAwake({ blocker: host().sleepBlocker, settings: getAppSettings, agents: () => agents.values() });
-
-function startKeepAwake(): void {
-  // Every status change the fleet announces, and every 30 s for a path that announces none.
-  agentStatusEmitter.on('fleet-change', () => keepAwake.sync());
-  setInterval(() => keepAwake.sync(), 30_000).unref?.();
-  host().handle('keepAwake:state', () => keepAwake.state());
-  keepAwake.sync();
-}
 let stopTmpRetention: () => void = () => undefined;
-let previousRun: PreviousRun | null = null;
-let startupSafeMode = false;
-const startupSkipped: string[] = [];
-
-/** Whether this launch leaves a heavy startup step out: every one in safe mode, else those the last launch died in. */
-function skipsStartupStep(name: string): boolean {
-  return startupSafeMode || previousRun?.diedInSteps.includes(name) === true;
-}
-
-function markStartupStepSkipped(name: string): void {
-  noteSkipped(name);
-  if (!startupSkipped.includes(name)) startupSkipped.push(name);
-}
-
-/** Under DOROTHY_E2E only, never in a packaged build: a spec kills the process inside a named startup step. */
-function maybeKillInStartupStep(name: string): void {
-  if (process.env.DOROTHY_E2E === '1' && !host().isPackaged && process.env.DOROTHY_E2E_KILL_STEP === name) {
-    process.kill(process.pid, 'SIGKILL');
-  }
-}
-
-/**
- * Runs one heavy startup step in the safe-start record: skipped in safe mode or after the last launch died in it,
- * on the record while it runs (services/run-state.ts). A failure is logged, never a reason to abort the launch.
- */
-function runStartupStep(name: string, work: () => unknown): void {
-  if (skipsStartupStep(name)) {
-    markStartupStepSkipped(name);
-    return;
-  }
-  noteStep(name);
-  maybeKillInStartupStep(name);
-  let result: unknown;
-  try {
-    result = work();
-  } catch (err) {
-    endStep(name);
-    console.error(`[startup] ${name} failed:`, err);
-    return;
-  }
-  if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
-    void Promise.resolve(result)
-      .catch(err => console.error(`[startup] ${name} failed:`, err))
-      .finally(() => endStep(name));
-  } else endStep(name);
-}
 let recovery: { flush: () => void } | null = null;
-// Off unless the user turned them on; followed live (services/error-reports).
-const errorReports = startErrorReports(() => getAppSettings().errorReportsEnabled === true, process.platform, {
-  onFatalError: uncaught.onFatalError,
-  // What an agent tool error may name (2.0.4): Tars's own tools and the CLIs it runs.
-  vocabulary: { tools: new Set(Object.keys(TOOL_TOPIC)), clis: new Set(getAllProviders().map(provider => provider.id)) },
-  channels: ipcChannels.known(),
-  guardRenderer: guardRendererBridge,
-});
-// Both follow the settings, whoever changes them.
-onAppSettingsChange(() => { void errorReports.sync(); keepAwake.sync(); });
-
-/** The health samples, ~/.tars, on this machine only (services/health/samples.ts). */
-const HEALTH_FILE = dataPath('health-samples.jsonl');
-/** Every 5 minutes; a test run may ask for a shorter period (DOROTHY_HEALTH_EVERY_MS, under DOROTHY_E2E only). */
-function healthEveryMs(): number {
-  const asked = Number(process.env.DOROTHY_HEALTH_EVERY_MS);
-  return process.env.DOROTHY_E2E === '1' && Number.isFinite(asked) && asked >= 200 ? asked : 5 * 60_000;
-}
-
-/** How often every project's MEMORY.md is read against Claude Code's limits: 5 minutes, or a test's own (200 ms at least). */
-function memoryGuardEveryMs(): number {
-  const asked = Number(process.env.DOROTHY_MEMORY_GUARD_EVERY_MS);
-  return process.env.DOROTHY_E2E === '1' && Number.isFinite(asked) && asked >= 200 ? asked : 5 * 60_000;
-}
-
-// ============== Notification Handler Wrapper ==============
-
-function handleStatusChangeNotificationWrapper(agent: AgentStatus, newStatus: string) {
-  handleStatusChangeNotification(
-    agent,
-    newStatus,
-    getAppSettings(),
-    sendNotification,
-  );
-}
-
-// ============== IPC Handler Dependencies ==============
-
-function createIpcDependencies(): IpcHandlerDependencies {
-  return {
-    // State
-    ptyProcesses,
-    agents,
-    skillPtyProcesses,
-    quickPtyProcesses,
-    pluginPtyProcesses,
-
-    // Functions
-    getAppSettings,
-    setAppSettings,
-    saveAppSettings,
-    writeAppSettings,
-    saveAgents,
-    initAgentPty: (agent: AgentStatus) => initAgentPty(
-      agent,
-      handleStatusChangeNotificationWrapper,
-      saveAgents
-    ),
-    handleStatusChangeNotification: handleStatusChangeNotificationWrapper,
-    isSuperAgent,
-    getMcpOrchestratorPath,
-    initSlackBot: startSlackBot,
-    initDiscordBot: startDiscordBot,
-    getSlackApp,
-
-    // Claude data functions. The page's stats come at once, as last computed,
-    // and are computed again behind it once a minute old.
-    getClaudeSettings,
-    getClaudeStats: getClaudeStatsNow,
-    getClaudeProjects,
-    getClaudePlugins,
-    getClaudeSkills,
-    getClaudeHistory,
-  };
-}
-
-/** A bot's own change of the settings: the channel it was last spoken to in. */
-function keepBotSettings(settings: AppSettings) {
-  setAppSettings(settings);
-  saveAppSettings(settings);
-}
-
-/** The Slack bot on the settings as they are now. */
-function startSlackBot() {
-  initSlackBot(getAppSettings, keepBotSettings);
-}
-
-/** The Discord bot, the same way. */
-function startDiscordBot() {
-  initDiscordBot(getAppSettings, keepBotSettings);
-}
-
-// ============== API Server Initialization ==============
-
-/** The local API on its port: at launch, and again on the window's Retry once it gave the port up. */
-function startTarsApi() {
-  startApiServer(
-    getAppSettings(),
-    getSlackApp,
-    getSlackResponseChannel(),
-    getSlackResponseThreadTs(),
-    handleStatusChangeNotificationWrapper,
-    sendNotification,
-    (agent: AgentStatus) => initAgentPty(
-      agent,
-      handleStatusChangeNotificationWrapper,
-      saveAgents
-    ),
-    getAppSettings
-  );
-}
-
-function initApiServer() {
-  startTarsApi();
-  // Loopback-only, always on: it is a no-op until a Venice or custom-vendor
-  // agent's PTY is spawned with the bridge's URL baked into ANTHROPIC_BASE_URL.
-  // See services/openai-bridge.ts for why this cannot just be another /api/*
-  // route, and for the addressing scheme that lets one server serve both.
-  startOpenAIBridgeServer();
-  // The endpoint proxy and the trace store (services/traces-runtime.ts): loopback, the proxy binds at launch when
-  // an approved endpoint exists and an install with no endpoint binds no port of it. Traces are written only for
-  // the projects and agents the user opted in.
-  startTracesRuntime({
-    getSettings: getAppSettings,
-    setSettings: setAppSettings,
-    writeSettings: writeAppSettings,
-    getAgent: (id) => agents.get(id),
-    clientVersion: host().version,
-    launchedBinary: (agent) => agent.cliPath || getProvider(agent.provider).resolveBinaryPath(getAppSettings()),
-    power: host().power,
-    systemVersion: () => host().systemVersion,
-    locale: () => host().locale,
-    packaged: host().isPackaged,
-    queue: oneTaskQueue,
-    emit: (channel, payload) => emit(channel, [payload], 'main'),
-    startupSweep: {
-      skip: skipsStartupStep('traces-sweep'),
-      begin: () => { noteStep('traces-sweep'); maybeKillInStartupStep('traces-sweep'); },
-      end: () => endStep('traces-sweep'),
-      skipped: () => markStartupStepSkipped('traces-sweep'),
-    },
-  });
-  ensureEndpointProxy();
-  // The names the board shows, whether or not the migration below is skipped.
-  setKanbanAgentDirectory(id => agents.get(id));
-  runStartupStep('kanban-migrate', () => moveLocalKanbanToHermes());
-  // Sentry's new errors, as parked tasks on the board of the project named in
-  // Settings, told to its orchestrator. Does nothing until the token, the
-  // project, error reports and Hermes are all there (services/error-triage.ts).
-  startErrorTriage({
-    settings: getAppSettings, hermes: hermesKanban, tell: tellOrchestratorAsTars,
-    relay: { enabled: relayEnabled, send: relaySend, wasSent: relayWasSent, onReply: onRelayReply, tellUser },
-    onFleetChange: listener => agentStatusEmitter.on('fleet-change', listener),
-  });
-}
-
-/**
- * The agents' kanban is the Hermes board now (services/kanban-board.ts). The
- * open tasks of the old local board, which no page shows, move there once,
- * parked, on their project; ~/.tars/kanban-tasks.json stays as it is, the
- * backup. Whatever Hermes did not take is tried again at the next launch.
- */
-function moveLocalKanbanToHermes(): Promise<void> {
-  const hermes = hermesKanban();
-  if (!hermes) return Promise.resolve();
-  if ('unusable' in hermes) {
-    console.warn(`[kanban] local board not moved to Hermes: ${hermes.unusable}`);
-    return Promise.resolve();
-  }
-  return migrateLocalTasks(hermes, KANBAN_FILE, path.join(DATA_DIR, 'kanban-moved-to-hermes.json')).then(r => {
-    if (r.moved || r.errors.length) {
-      console.log(`[kanban] local board to Hermes: ${r.moved} moved, ${r.skipped} already there${r.errors.length ? `, ${r.errors.length} left for the next launch: ${r.errors.join('; ')}` : ''}`);
-    }
-  }, err => { console.warn('[kanban] local board to Hermes: not attempted:', err); });
-}
-
-/**
- * Tars's Hermes session, asked every half hour (services/hermes-session-watch.ts):
- * each check is a signed-in request, which keeps the session renewed, and finds it
- * when the gateway ended it. Only for a gateway a connection file names: none is
- * asked for a sandbox or a test home with no file. A test run may ask for a
- * shorter period (DOROTHY_HERMES_SESSION_EVERY_MS, under DOROTHY_E2E only).
- */
-function hermesSessionEveryMs(): number {
-  const asked = Number(process.env.DOROTHY_HERMES_SESSION_EVERY_MS);
-  return process.env.DOROTHY_E2E === '1' && Number.isFinite(asked) && asked >= 200 ? asked : 30 * 60_000;
-}
-
-function startHermesSessionWatch() {
-  const watch = createHermesSessionWatch({
-    check: async () => {
-      const configured = configuredHermesConnection();
-      if (!configured || 'unusable' in configured) return { configured: false, reachable: false, authRequired: false, signedIn: false };
-      const p = await probeHermes(configured.conn);
-      return { configured: true, reachable: p.reachable, authRequired: p.authRequired, signedIn: p.signedIn, version: p.version };
-    },
-    everyMs: hermesSessionEveryMs(),
-    onChange: state => broadcastToAllWindows('hermes:session:state', state),
-  });
-  setHermesSessionWatch(watch);
-  watch.start();
-}
 
 // ============== App Initialization ==============
 
@@ -534,152 +218,8 @@ const UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 app.whenReady().then(async () => {
   if (!isPrimaryInstance) return;
   console.log('App ready, initializing...');
-  // No agent's CLI starts until this Tars listens on its port (core/api-listening.ts): "stopped" lets a start through,
-  // and the window and the IPC come up before initApiServer, so the API reads "starting" from here (the Audit's L3 on
-  // #541).
-  noteApiPhase('starting');
-
-  // Ensure data directory exists
-  ensureDataDir();
-
-  // Narrow the credential files on installs that predate the 0600 write.
-  // A `mode` passed to writeFileSync only applies at creation, so an
-  // app-settings.json already sitting at 0644 would keep it forever.
-  for (const secret of [APP_SETTINGS_FILE, SECRETS_FILE, HERMES_CONNECTION_FILE, API_TOKEN_FILE, HEALTH_FILE]) {
-    ensureSecretFileMode(secret);
-  }
-  // And the directory itself with everything in it: the fleet, the board, the
-  // ledger and the vault were readable by every account on the machine.
-  narrowDataDir(DATA_DIR);
-
-  // Take JeanBrasse's conversation with the super chat out of ~/.tars, which is
-  // the directory every agent is handed. Here rather than on the first read of
-  // it: a run in which the Chat is never opened would otherwise leave the file
-  // sitting there for its whole length.
-  migrateOverseerOutOfAgentReach();
-  // And the Hermes webhook secret, for the same reason: through the webhook it
-  // gives any agent of any project work, and ~/.tars is one `cat` away.
-  migrateWebhookSecretOutOfAgentReach();
-  // Windows: the modes above do nothing there; an access list does the same,
-  // set in the background (it never rejects, each failure is logged).
-  // The health samples too: the privacy page says they are readable by the
-  // user's account only.
-  void closeSecretsToOtherAccounts([APP_SETTINGS_FILE, SECRETS_FILE, HERMES_CONNECTION_FILE, API_TOKEN_FILE, HEALTH_FILE], PRIVATE_DIR);
-
-  // Write Tars's CLAUDE.md to ~/.tars/ so all spawned agents can load it
-  ensureAgentInstructions();
-
-  // Install/update statusline script if enabled (ensures script is always up-to-date after app updates)
-  // statusLineEnabled defaults to true for new users
-  try {
-    const { enableStatusLine, disableStatusLine } = await import('./utils/statusline');
-    // Only an explicit choice acts here. This runs on every launch and is not
-    // a user action: it exists to refresh the script after an update. Reading
-    // an absent setting as "off" turned that refresh into a deletion in
-    // another program's configuration file, once per launch, for anyone who
-    // had never opened that switch.
-    if (getAppSettings().statusLineEnabled === true) {
-      enableStatusLine();
-    } else if (getAppSettings().statusLineEnabled === false) {
-      disableStatusLine();
-    }
-  } catch {
-    // ignore statusline errors on startup
-  }
-
-  // Migrate data from ~/.claude-manager if it exists (rebrand migration)
-  migrateFromClaudeManager();
-
-  // ~/.dorothy became ~/.tars as constants loaded (core/data-dir-move.ts), and
-  // the old path was rewritten where Tars wrote it: said once here.
-  if (DATA_DIR_MOVE.did !== 'none' && DATA_DIR_MOVE.did !== 'already') {
-    console.log(`[data-dir] ${DATA_DIR_MOVE.did}: ${DATA_DIR}${DATA_DIR_MOVE.why ? ` (${DATA_DIR_MOVE.why})` : ''}`);
-  }
-  if (DATA_DIR_REWRITTEN.length) console.log(`[data-dir] ~/.dorothy rewritten to ~/.tars in ${DATA_DIR_REWRITTEN.length} file(s)`);
-
-  // An E2E spec's full pool of terminals, before any agent starts: under DOROTHY_E2E only, never in a packaged build
-  // (core/pty-pool.ts ptyTestMax).
-  useTestPtyMax(ptyTestMax(process.env, host().isPackaged));
-
-  // The owner's switch, Claude in Chrome acts without asking, read once here, before any agent is loaded or launched:
-  // a write to its file during the run changes nothing until the next start (services/chrome-without-asking.ts).
-  loadChromeSwitch();
-  // And the owner's switch, leads answer their workers' questions (BAC-906), the same way and for the same reason.
-  loadLeadsSwitch();
-  // A worker's question now its lead's: the lead is told to read it with its tool; refused at the delay, the lead
-  // and the person are told (services/lead-answers.ts). Each decision reaches the window as it is written.
-  setPermissionNotices({
-    askedLead: (worker, lead) => tellLeadOfQuestion(lead.id, worker),
-    expired: (worker, lead, subject, atTerminal) => {
-      if (lead) tellLeadRefused(lead.id, worker, atTerminal);
-      sendNotification(`${worker.name || worker.id}: ${atTerminal ? 'a question waits in its terminal' : 'a permission question refused'}`,
-        atTerminal ? `Nobody answered it in time: it waits for you in the agent's terminal: ${subject.slice(0, 160)}`
-          : `Nobody answered it in time, so Tars refused it: ${subject.slice(0, 160)}`, worker.id, getAppSettings());
-    },
-  });
-  onDecision((entry) => broadcastToAllWindows('agent:permissionDecided', entry));
-  // The key that signs the lessons, when one was made before (services/lessons-runtime.ts): unsealed before any
-  // session is given its lessons, waited for 3 s at most, since the system's store may ask the owner first.
-  await Promise.race([ensureLessonsKey(false), new Promise<void>((resolve) => { setTimeout(resolve, 3000).unref?.(); })]);
-  // Load agents from disk
-  loadAgents();
-  // Once, at this version's first launch, the reviewers named before it become their project's correctors: here,
-  // before the API server answers, so no name given over it is taken for an old one (services/default-correctors.ts).
-  migrateDefaultCorrectors(agents.values());
-  // Whether the last run stopped abruptly, and who was working then, read
-  // before this run's record replaces it (services/run-state.ts).
-  previousRun = beginRun({ appVersion: host().version });
-  startupSafeMode = previousRun?.safeMode === true;
-  const holdAsked = Number(process.env.DOROTHY_E2E_START_HOLD_MS);
-  const holdMs = process.env.DOROTHY_E2E === '1' && !host().isPackaged && Number.isFinite(holdAsked) && holdAsked >= 200 ? holdAsked : 120_000;
-  setTimeout(() => recordHeld(), holdMs).unref?.();
-  // And the run token folders a delegated run or a crash left behind (services/acp/run-token-file.ts).
-  runStartupStep('run-token-sweep', () => sweepRunTokenFolders());
-  // A run that did not quit is reported once, at this launch, when error
-  // reports are on (services/health/abrupt-end.ts): its samples are read here,
-  // before this run's first, and sent once every handler is registered, below.
-  const lastRunSamples = previousRun ? readSamples(HEALTH_FILE) : [];
-  // What leaves names only the channels this Tars registered and the app's
-  // pages: the samples file is in ~/.tars, which agents may write.
-  const healthWords: Vocabulary = { channels: ipcChannels.known(), pages: APP_PAGES };
-  startHealthMonitor({
-    file: HEALTH_FILE,
-    everyMs: healthEveryMs(),
-    agents: () => ({ total: agents.size, running: [...agents.values()].filter((a) => a.status === 'running').length }),
-    page: () => pageOf(host().shownPage()),
-    // Each agent's whole tree, weighed on the same sample (services/health/machine.ts, 2.0.5).
-    agentTerminals: () => [...agents.values()].flatMap((a) => {
-      const terminal = a.ptyId ? ptyProcesses.get(a.ptyId) : undefined;
-      return terminal ? [{ id: a.id, pid: terminal.pid }] : [];
-    }),
-    // The machine's terminals on the same sample; past 80 % of its limit the window and every project's
-    // orchestrator are told, once (core/pty-pool.ts, 2.0.6: the leak that filled macOS's 511 on 28-29/10).
-    terminals: readTerminals,
-    onTerminalsNearFull: (pool) => {
-      void readFleetResources().then((r) => broadcastToAllWindows('resources:changed', r)).catch(() => undefined);
-      const note = terminalsNearFullNote(pool);
-      for (const project of new Set([...agents.values()].map((a) => a.projectPath))) void tellOrchestratorAsTars(project, note);
-    },
-  });
-  registerDiagnosticHandlers({ reports: errorReports, samplesFile: HEALTH_FILE, known: healthWords });
-  // The local API's state, the process holding its port, and Retry (handlers/api-state-handlers.ts).
-  registerApiStateHandlers({
-    ipc: host(),
-    getState: getApiServerState,
-    retry: startTarsApi,
-    subscribe: (listener) => { apiServerEmitter.on('state', listener); },
-    send: (channel, payload) => broadcastToAllWindows(channel, payload),
-  });
-  // The endpoint proxy's state, so the window can warn while it retries its port or after it gave up
-  // (handlers/endpoint-proxy-state-handlers.ts).
-  registerEndpointProxyStateHandlers({
-    ipc: host(),
-    getState: getEndpointProxyState,
-    subscribe: (listener) => { endpointProxyEmitter.on('state', listener); },
-    send: (channel, payload) => broadcastToAllWindows(channel, payload),
-  });
-  // Bound how much a crash can lose: PTY-driven fields reach disk on a timer.
-  startAgentAutosave();
+  // The engine first, up to its agents loaded: the window opens on them.
+  const { previousRun, lastRunSamples, healthWords } = await prepareEngine();
 
   // Setup protocol handler for production
   setupProtocolHandler();
@@ -1245,7 +785,7 @@ app.whenReady().then(async () => {
   // `gh` while the reports go out (the relay is on), for the user's event reports.
   startGithubWatch(() => [...agents.values()].map(agent => agent.projectPath).filter(Boolean), reportsOn);
 
-  const notice = startNotice({ safeMode: startupSafeMode, shortCrashes: previousRun?.shortCrashes ?? 0, skipped: startupSkipped });
+  const notice = startupNotice();
   if (notice) {
     console.log(`[startup] ${notice.title}. ${notice.body}`);
     sendNotification(notice.title, notice.body, undefined, getAppSettings());

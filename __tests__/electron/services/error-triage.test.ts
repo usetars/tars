@@ -4,6 +4,7 @@ import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { AddressInfo } from 'node:net';
+import { startSource } from '../../setup/start-source';
 import { FakeHermes } from '../../fixtures/fake-hermes';
 
 const electronApp = vi.hoisted(() => ({ isPackaged: false, getVersion: () => '1.9.1', isReady: () => false, getPath: () => '/tmp' }));
@@ -618,7 +619,7 @@ describe('when it polls', () => {
 });
 
 describe('main.ts', () => {
-  const main = fs.readFileSync(path.join(__dirname, '../../../electron/main.ts'), 'utf-8');
+  const main = startSource();
 
   it('starts the triage on the settings as they are at each poll, the board, the note, the relay and the fleet, and stops it on quit', () => {
     const start = /startErrorTriage\(\{([\s\S]*?)\}\);/.exec(main)?.[1] ?? '';

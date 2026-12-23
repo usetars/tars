@@ -76,7 +76,7 @@ orchestrator agent's CLI
 
 ### Main process
 
-`electron/main.ts` (661 lines) is wiring only. On `app.whenReady()`, in order:
+`electron/main.ts` is wiring only. The engine's half of the start is in `electron/host/engine.ts`, which knows no Electron: `openEngine()` as the app loads (the settings, then the error reports and the keep-awake that follow them), and `prepareEngine()` on `app.whenReady()`, before the window (1 to 5 below). In order:
 
 | # | Step | Notes |
 |---|---|---|
@@ -1493,7 +1493,7 @@ Everything the app owns lives under `~/.tars` (`DATA_DIR`), except what its agen
 | `projects.json` | `string[]` | `writeCustomProjects()` | also the allowlist for `local-file://` |
 | `templates.json` / `templates.backup.json` | `{ user: AgentTemplate[], overrides }` | template handlers | backup pair. `template:import`, `template:create` and `template:update` refuse what the import review refuses: permissions Tars does not know, a folder that is not an absolute path, a skill that is not a skill name, an unknown provider or model, a prompt that is not text; an import is refused whole. Skill names are checked for every agent too (`utils/skill-name.ts`: `agent:create`, `agent:update`, `POST /api/agents`, and dropped from agents.json as it is read), since every task opens with them |
 | `team-templates.json` | `{ user: TeamTemplate[] }` | team-template handlers | builtins are code, not data |
-| `kanban-tasks.json` | `KanbanTask[]` | nothing; read at launch by `moveLocalKanbanToHermes` (`main.ts`) | the old local board, gone since 06/10: its open tasks move to the Hermes board once at launch, parked, and it stays as the backup |
+| `kanban-tasks.json` | `KanbanTask[]` | nothing; read at launch by `moveLocalKanbanToHermes` (`host/engine.ts`) | the old local board, gone since 06/10: its open tasks move to the Hermes board once at launch, parked, and it stays as the backup |
 | `kanban-moved-to-hermes.json` | `{ [localId]: hermesId }` | `services/kanban-board.ts` | which local tasks moved; atomic |
 | `bus.json` | `{ version: 1, savedAt, memberOverrides, threads[], messages[], deliveries[] }` | `services/bus-store.ts` | **Atomic**: the shared `writeAtomicSync`. Rooms are not stored: they are a view over the fleet, and the global room reads the overseer's own conversation rather than copying it |
 | `chats.json` | `{ version: 1, numbers: { [projectPath]: lastNumber }, chats: Chat[] }`: one record per chat of a project (§4, Chats) | `services/chats.ts`, through `handlers/chat-handlers.ts` | **Atomic** (`writeAtomicSync`), written only when something changed, whole and in one order, so the same chats are the same bytes. A file that is not the chats' is set aside as `chats.json.corrupt-<time>` and reported (`chat:list`'s `problem`), never reset; a record that does not hold is dropped, the file as it was set aside the same way; a newer Tars's file, or one that cannot be read, is left as it is and no chat changes until it can be. `numbers` only goes up. A field this version does not know is not kept: a later Tars that adds one writes version 2 |

@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
+import { startSource } from '../../setup/start-source';
 
 /**
  * The Usage page's claude:getData, served from what the scan last found.
@@ -159,7 +158,7 @@ describe("the bots' /stats", () => {
 });
 
 describe('main.ts', () => {
-  const main = fs.readFileSync(path.join(__dirname, '../../../electron/main.ts'), 'utf-8');
+  const main = startSource();
 
   it('8. starts the scan after the catalogue has installed its copy on disk', () => {
     const ready = main.indexOf('app.whenReady()');

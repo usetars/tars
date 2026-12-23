@@ -146,6 +146,9 @@ describe('main.ts (F4)', () => {
     expect(ready).toMatch(/\n {2}createWindow\(\);\n {2}uncaught\.windowOpened\(\);/);
     expect(main.match(/uncaught\.windowOpened\(\)/g)).toHaveLength(1);
     expect(main).not.toMatch(/mainLoaded/);
-    expect(main).toMatch(/startErrorReports\(\(\) => getAppSettings\(\)\.errorReportsEnabled === true, [^;]*onFatalError: uncaught\.onFatalError/s);
+    // Through the engine since 3.0.0, which knows no window: main.ts hands it over, host/engine.ts hands it to the SDK.
+    expect(main).toMatch(/openEngine\(\{ onFatalError: uncaught\.onFatalError, guardRenderer: guardRendererBridge \}\)/);
+    const engine = fs.readFileSync(path.join(__dirname, '../../../electron/host/engine.ts'), 'utf-8');
+    expect(engine).toMatch(/startErrorReports\(\(\) => getAppSettings\(\)\.errorReportsEnabled === true, [^;]*onFatalError: program\.onFatalError/s);
   });
 });

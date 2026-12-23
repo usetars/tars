@@ -18,8 +18,17 @@ import { describe, expect, it } from 'vitest';
  *  7. An engine file reads Electron without importing it: `process.resourcesPath`, ELECTRON_RUN_AS_NODE.
  *  8. An engine file sends to a window it was handed, with no import to show for it: what happens is announced through
  *     host/events.ts, which every client hears, and never sent to one window.
- *  9. The reader itself misses one of the forms above, or takes a comment or a text for one: the last tests give it
+ *  9. A file is not read for its extension: a `.js`, a `.cjs`, a `.tsx` of the engine's (the Audit, 2026-12-23).
+ * 10. A module is named by something worked out as the app runs, which no reading can follow: `require(name)`,
+ *     `import(name)`, or a `require` made by `createRequire`. The engine has none, and a new one is refused here.
+ * 11. The reader itself misses one of the forms above, or takes a comment or a text for one: the last tests give it
  *     each of them.
+ *
+ * What this does not cover, and what does. Code made from a text (`eval`, `new Function`), a native module, or a
+ * package of node_modules that loads Electron by itself: host/engine-start.test.ts runs the engine's half of the start
+ * over an Electron that refuses every name, and only what that start reaches is proven there. And what Electron adds to
+ * `process` other than resourcesPath (`process.getSystemVersion`, `process.versions.electron`): a plain Node has none
+ * of it, and no use of it in the engine throws without it.
  */
 
 const ROOT = path.resolve(__dirname, '../../electron');
@@ -28,10 +37,11 @@ const ROOT = path.resolve(__dirname, '../../electron');
 const WINDOW_SIDE = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'host/window-side.json'), 'utf8')) as string[]);
 
 /**
- * The one engine file whose text may name ELECTRON_RUN_AS_NODE: the two shims it writes set the variable for whatever
- * Node runs them, where a plain Node ignores it.
+ * The two engine files whose text may name ELECTRON_RUN_AS_NODE. The shims heavy-slot-cli.ts writes set the variable
+ * for whatever Node runs them, where a plain Node ignores it; and what they run takes it off again before it starts the
+ * user's command.
  */
-const RUN_AS_NODE_TEXT = new Set(['services/heavy-slot-cli.ts']);
+const RUN_AS_NODE_TEXT = new Set(['services/heavy-slot-cli.ts', 'resources/tars-slot.cjs']);
 
 /**
  * The one exception, named in eslint.config.mjs too, and removed once BAC-990 is in: the vault's routes still send
@@ -46,12 +56,14 @@ interface Reading {
   modules: { from: string; names: string[] }[];
   resourcesPath: boolean;
   runAsNode: boolean;
+  /** A module named by anything but a text written there: what it loads cannot be read. */
+  computed: boolean;
   /** `x.webContents.send(…)`, or a request's `event.sender.send(…)`. */
   sendsToWindow: boolean;
 }
 
 function read(text: string, name = 'file.ts'): Reading {
-  const out: Reading = { modules: [], resourcesPath: false, runAsNode: false, sendsToWindow: false };
+  const out: Reading = { modules: [], resourcesPath: false, runAsNode: false, computed: false, sendsToWindow: false };
   const literal = (node: ts.Node | undefined) => (node && ts.isStringLiteralLike(node) ? node.text : undefined);
   const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node)) {
@@ -73,8 +85,10 @@ function read(text: string, name = 'file.ts'): Reading {
       const called = node.expression;
       const loads = called.kind === ts.SyntaxKind.ImportKeyword
         || (ts.isIdentifier(called) && called.text === 'require')
-        || (ts.isPropertyAccessExpression(called) && called.name.text === 'require');
+        || (ts.isPropertyAccessExpression(called) && called.name.text === 'require')
+        || (ts.isPropertyAccessExpression(called) && called.name.text === 'resolve' && called.expression.getText() === 'require');
       const from = literal(node.arguments[0]);
+      if ((loads && from === undefined) || /(^|\.)createRequire$/.test(called.getText())) out.computed = true;
       if (loads && from) out.modules.push({ from, names: [`import(${from})`] });
     } else if (ts.isQualifiedName(node) && ts.isIdentifier(node.left) && node.left.text === 'Electron') {
       out.modules.push({ from: 'electron', names: [`Electron.${node.right.text}`] });
@@ -95,12 +109,14 @@ function read(text: string, name = 'file.ts'): Reading {
   return out;
 }
 
+const SOURCE = /\.[cm]?[jt]sx?$/;
+
 /** Every source under electron/, by its path from there with forward slashes. */
 function sources(dir = ROOT): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) return ['dist', 'node_modules', '__mocks__'].includes(entry.name) ? [] : sources(full);
-    return /\.ts$/.test(entry.name) && !entry.name.endsWith('.d.ts') ? [path.relative(ROOT, full).split(path.sep).join('/')] : [];
+    return SOURCE.test(entry.name) && !/\.d\.[cm]?ts$/.test(entry.name) ? [path.relative(ROOT, full).split(path.sep).join('/')] : [];
   });
 }
 
@@ -111,7 +127,8 @@ const readings = new Map(files.map(f => [f, read(fs.readFileSync(path.join(ROOT,
 function targetOf(file: string, from: string): string | undefined {
   if (!from.startsWith('.')) return undefined;
   const base = path.posix.join(path.posix.dirname(file), from);
-  return [`${base}.ts`, `${base}/index.ts`, base].find(f => readings.has(f));
+  const extensions = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
+  return [base, ...extensions.map(e => base + e), ...extensions.map(e => `${base}/index${e}`)].find(f => readings.has(f));
 }
 
 /** What an engine file takes from Electron, directly or from a file of the window's. */
@@ -149,12 +166,17 @@ describe('the engine does not import Electron', () => {
     expect(engine.filter(f => readings.get(f)!.sendsToWindow)).toEqual(SENDS_TO_A_WINDOW);
   });
 
-  it('3: the scan read the engine', () => {
+  it('10: no engine file loads a module this cannot name', () => {
+    expect(engine.filter(f => readings.get(f)!.computed)).toEqual([]);
+  });
+
+  it('3, 9: the scan read the engine, whatever a file\'s extension', () => {
+    expect(engine).toEqual(expect.arrayContaining(['resources/local-agent-runner.js', 'resources/tars-slot.cjs', 'host/engine.ts']));
     expect(engine).toEqual(expect.arrayContaining(['core/agent-manager.ts', 'services/api-server.ts', 'host/host.ts', 'host/engine-host.ts', 'host/events.ts']));
   });
 });
 
-describe('9: the reader', () => {
+describe('11: the reader', () => {
   const electronOf = (text: string) => read(text).modules.filter(m => ELECTRON.test(m.from)).flatMap(m => m.names);
 
   it.each([
@@ -173,12 +195,25 @@ describe('9: the reader', () => {
     ["let w: Electron.BrowserWindow | null;", ['Electron.BrowserWindow']],
     ["import { autoUpdater } from 'electron-updater';", ['autoUpdater']],
     ["await import('@sentry/electron/main');", ['import(@sentry/electron/main)']],
+    ["await import(`electron`);", ['import(electron)']],
+    ["const binary = require.resolve('electron');", ['import(electron)']],
   ])('sees %s', (text, names) => {
     expect(electronOf(text)).toEqual(names);
   });
 
   it('takes no comment and no text for an import', () => {
     expect(electronOf("// import { app } from 'electron';\n/** require('electron') */\nconst s = \"import('electron')\";")).toEqual([]);
+  });
+
+  it.each([
+    'const e = require(name);', "const e = require('elec' + 'tron');", 'const e = await import(`${name}`);', 'const e = module.require(name);',
+    "const load = createRequire(__filename); load('electron');", "const load = nodeModule.createRequire(__filename);", 'require.resolve(name);',
+  ])('sees that it cannot read %s', (text) => {
+    expect(read(text).computed).toBe(true);
+  });
+
+  it('takes a module named in full, and another resolve, for what they are', () => {
+    expect(read("require('fs'); import('./a'); require.resolve('node-pty'); path.resolve(dir); Promise.resolve(x);").computed).toBe(false);
   });
 
   it('sees what is sent to a window, and not the shape of one or another send', () => {
