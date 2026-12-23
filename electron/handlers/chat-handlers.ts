@@ -10,6 +10,7 @@ import { ownerWords } from '../services/owner-words';
 import { chatLimitOf, createChatStore, workOutOf, type Chat, type ChatError, type ChatLimit, type ChatStore, type OrchestratorFacts } from '../services/chats';
 import { chatsWorking, isLive, removeRunnerOf, renameRunner, runnerOf, sendToChat, settleRunner, startChatRunners, stopRunnerOf } from '../services/chat-runners';
 import { setOrchestratorFollower } from '../core/chat-identity';
+import { requestMessageSearchSync } from '../services/message-search-runtime';
 import type { AgentStatus } from '../types';
 import { isSuperAgent } from '../utils';
 
@@ -167,7 +168,10 @@ export function registerChatHandlers(deps: {
   });
   ipcMain.handle('chat:rename', (_e, raw: unknown) => {
     const renamed = store.rename(argsOf(raw).chatId, argsOf(raw).title);
-    if (!('error' in renamed)) renameRunner(renamed);
+    if (!('error' in renamed)) {
+      renameRunner(renamed);
+      requestMessageSearchSync();
+    }
     return answer(renamed);
   });
   ipcMain.handle('chat:pin', (_e, raw: unknown) => answer(store.pin(argsOf(raw).chatId, argsOf(raw).pinned)));
@@ -197,6 +201,7 @@ export function registerChatHandlers(deps: {
     const removed = store.remove(chatId, workOut);
     if ('error' in removed) return removed;
     if (typeof chatId === 'string') publishChatEvent({ type: 'deleted', chatId });
+    requestMessageSearchSync();
     return { ...removed, ...torn };
   });
   // A chat's conversation, from its runner's transcripts, and the seq it is a snapshot at.

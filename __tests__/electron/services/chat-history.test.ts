@@ -56,6 +56,12 @@
  *     in the chat while the target is away, and for the rest of the run after
  *     it comes back. A recorded spelling is read only when the project's real
  *     path reads and the spelling is inside the project.
+ * 17. (The Audit on #1075, 2026-12-23) The message index reads every chat of
+ *     every project, and all they hold stays in memory for the session.
+ * 18. Or, no longer kept, what a window follows is let go with it: its next
+ *     tick reads the whole transcript again.
+ * 19. Or a chat that gains at each turn is read whole at each turn; or what
+ *     is kept for it has no bound.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
@@ -162,6 +168,50 @@ describe('one transcript, read as it grows', () => {
 
   it('says null for a file that does not exist', async () => {
     expect(await readTranscript(fileOf(S('z')), S('z'))).toBeNull();
+  });
+});
+
+describe('a chat, read for the message index', () => {
+  /** What reading the file again takes from the disk: 0 when its items are still in memory. */
+  const readAgain = async (sessionId: string) => {
+    const stats = { bytes: 0, slices: 0 };
+    await readTranscript(fileOf(sessionId), sessionId, { stats });
+    return stats.bytes;
+  };
+  const chat = (k: string) => chatOf({ id: `chat-${k}`, sessionIds: [S(k)] });
+
+  it('17. keeps nothing of a chat no window shows', async () => {
+    write(S('a'), userLine('hello'));
+    expect(texts(await readChatItems(chat('a'), { homeDir: home, keep: 'none' }))).toEqual(['hello']);
+    expect(await readAgain(S('a'))).toBe(fs.statSync(fileOf(S('a'))).size);
+  });
+
+  it('18. leaves in memory what a window follows', async () => {
+    write(S('a'), userLine('hello'));
+    await readChatItems(chat('a'), { homeDir: home });
+    append(S('a'), userLine('more'));
+    expect(texts(await readChatItems(chat('a'), { homeDir: home, keep: 'none' }))).toEqual(['hello', 'more']);
+    expect(await readAgain(S('a'))).toBe(0);
+    // Nor does the bound of what is kept for the index let it go.
+    await readChatItems(chat('a'), { homeDir: home, keep: 'recent', keepBytes: 1 });
+    expect(await readAgain(S('a'))).toBe(0);
+  });
+
+  it('19. keeps the chats that gained last, up to a bound', async () => {
+    for (const k of ['a', 'b', 'c']) write(S(k), userLine(`in ${k}`));
+    const size = fs.statSync(fileOf(S('a'))).size;
+    for (const k of ['a', 'b', 'a', 'c']) await readChatItems(chat(k), { homeDir: home, keep: 'recent', keepBytes: 2 * size });
+    // b is the one that gained the longest ago.
+    expect([await readAgain(S('a')), await readAgain(S('c')), await readAgain(S('b'))]).toEqual([0, 0, size]);
+  });
+
+  it('19. a window that asks for a chat kept for the index has it for good', async () => {
+    for (const k of ['a', 'b']) write(S(k), userLine(`in ${k}`));
+    const size = fs.statSync(fileOf(S('a'))).size;
+    await readChatItems(chat('a'), { homeDir: home, keep: 'recent', keepBytes: size });
+    await readChatItems(chat('a'), { homeDir: home });
+    await readChatItems(chat('b'), { homeDir: home, keep: 'recent', keepBytes: size });
+    expect(await readAgain(S('a'))).toBe(0);
   });
 });
 
