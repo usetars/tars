@@ -77,7 +77,7 @@ function isTextField(target: ShortcutTarget): boolean {
   return /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
 }
 
-export function isTerminalInput(target: ShortcutTarget): boolean {
+function isTerminalInput(target: ShortcutTarget): boolean {
   return !!target && target.tagName === 'TEXTAREA'
     && typeof target.className === 'string' && target.className.split(/\s+/).includes('xterm-helper-textarea');
 }
@@ -113,7 +113,7 @@ export function searchShortcut(e: KeyLike, platform: string, target: ShortcutTar
 
 /**
  * Whether a key folds or unfolds the sidebar: Cmd+B on macOS, Ctrl+Shift+S elsewhere (4.54 of design/b/shell-home.pen),
- * from anywhere, a terminal included. Not Ctrl+B, which CLIs use, nor Ctrl+Shift+B, the board's broadcast.
+ * from anywhere, a terminal included, which sends its program nothing for either. Not Ctrl+B, which CLIs use, nor Ctrl+Shift+B, the board's broadcast.
  */
 export function foldShortcut(e: KeyLike, platform: string): boolean {
   const letter = e.key.toLowerCase();

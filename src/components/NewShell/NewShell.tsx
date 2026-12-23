@@ -18,7 +18,7 @@ import { EndpointProxyNotice } from '@/components/EndpointProxyNotice';
 import { WindowsCaption } from '@/components/WindowsCaption';
 import { shellPlaceFor } from '@/lib/new-shell';
 import type { PaletteOpen } from '@/lib/palette';
-import { foldShortcut, isTerminalInput, pageShortcutDigit, rendererPlatform, searchShortcut } from '@/lib/terminal-keys';
+import { foldShortcut, pageShortcutDigit, rendererPlatform, searchShortcut } from '@/lib/terminal-keys';
 import { ipcReason } from '@/lib/ipc-error';
 import { useStore } from '@/store';
 
@@ -109,21 +109,14 @@ export default function NewShell({ children }: { children: ReactNode }) {
   }, [wide, kept, drawer]);
   useEffect(() => {
     const platform = rendererPlatform();
-    // From a terminal, before it, which would write the key to its program; from anywhere else after the page, whose own
-    // use of the key comes first (bold, in a document of the Vault).
-    const on = (inTerminal: boolean) => (e: KeyboardEvent) => {
-      if (!foldShortcut(e, platform) || isTerminalInput(e.target as HTMLElement | null) !== inTerminal || e.defaultPrevented || dialogAsks()) return;
+    // After the page, whose own use of the key comes first (bold, in a document of the Vault).
+    const onKey = (e: KeyboardEvent) => {
+      if (!foldShortcut(e, platform) || e.defaultPrevented || dialogAsks()) return;
       e.preventDefault();
-      if (inTerminal) e.stopPropagation();
       if (!e.repeat) fold();
     };
-    const [before, after] = [on(true), on(false)];
-    window.addEventListener('keydown', before, true);
-    window.addEventListener('keydown', after);
-    return () => {
-      window.removeEventListener('keydown', before, true);
-      window.removeEventListener('keydown', after);
-    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, [fold]);
   const openFound = useCallback(async (to: PaletteOpen): Promise<string | null> => {
     if ('reveal' in to) {

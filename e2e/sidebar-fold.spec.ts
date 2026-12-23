@@ -141,7 +141,9 @@ test('the sidebar folds and unfolds by its keys: dots and icons that keep their 
     await page.keyboard.press(KEYS);
     await expect.poll(width).toBe(264);
     await expect(field).toHaveValue('front');
+    await field.fill('');
     await page.keyboard.press(KEYS);
+    await expect.poll(width).toBe(72);
 
     // 6. An update shows on the bar, and leads to its line.
     await app.evaluate(({ BrowserWindow }) => {
