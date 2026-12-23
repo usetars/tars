@@ -1037,9 +1037,24 @@ export function loadAgents() {
   if (cleaned) cleanKeyFragments();
   // The output a file from before BAC-929 held, in its own files before the next save leaves it out.
   flushAgentOutputs();
-  // Not for the backup's agents, whose file is not this one, nor for a file just cleaned, whose copy would keep what the
-  // cleaning took out: the next launch does it, from the file saved since.
-  if (raw && file === own && !cleaned) writeMissingClis(raw);
+  // Not for the backup's agents, whose file is not this one: the next launch does it, from the file saved since.
+  if (raw && file === own) {
+    const asItWas = cleaned ? cleanedFile() : raw;
+    if (asItWas) writeMissingClis(asItWas);
+  }
+}
+
+/**
+ * agents.json as cleanKeyFragments just saved it: what a copy may keep, where the bytes read at the start of the load may
+ * hold the end of a key. Undefined when that save did not go through: the next launch cleans, and copies, again.
+ */
+function cleanedFile(): Buffer | undefined {
+  try {
+    const bytes = fs.readFileSync(AGENTS_FILE);
+    return (parseAgentsFile(bytes.toString('utf-8'))?.version ?? 0) >= KEY_FRAGMENTS_GONE_SINCE ? bytes : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

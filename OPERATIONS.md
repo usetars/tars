@@ -1382,8 +1382,7 @@ back on a damaged file does not have this guard: with no backup it writes an emp
 `agents.json` elsewhere before going back.
 
 The first start of 3.0.0 writes `claude` as the CLI of the agents that were saved without one, which is what they
-ran, and keeps the file as it was in `agents.json.before-cli-<time>`. After a damaged file, or one older than 2.0.4, it
-is the start after. To go back to it, quit Tars and copy it over
+ran, and keeps the file as it was in `agents.json.before-cli-<time>`. After a damaged file, it is the start after. To go back to it, quit Tars and copy it over
 `agents.json`.
 
 If the fleet comes back empty:

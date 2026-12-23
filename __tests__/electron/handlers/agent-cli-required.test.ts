@@ -162,9 +162,7 @@ describe('editing an agent (2, 3)', () => {
 describe('starting an agent (4, 5)', () => {
   it('on an unknown CLI is refused with its id and what to do, and opens nothing', async () => {
     record('a', 'a-cli-of-tomorrow');
-    await expect(invoke('agent:start', { id: 'a', prompt: 'hello' })).rejects.toThrow(
-      `a cannot start: ${UNKNOWN}.`,
-    );
+    expect(await invoke('agent:start', { id: 'a', prompt: 'hello' })).toEqual({ success: false, error: `${UNKNOWN}.` });
     expect(pty.spawn).not.toHaveBeenCalled();
     // The other starts ask the same gate: a task's, a wake's, a bot's (core/agent-launch.ts).
     expect(await startRefusal('a')).toContain(UNKNOWN);

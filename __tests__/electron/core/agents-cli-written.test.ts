@@ -18,7 +18,7 @@ import * as path from 'path';
  * 7. The agents come from the backup, or the file could not be read: something is set aside or written for a file Tars
  *    has not read.
  * 8. A file from before 2.0.4 may hold the end of a key in its kept output, which its first load cleans: a copy made
- *    of it at that load would keep that end for good.
+ *    of it as it was read would keep that end for good. Or its agents run a whole session with no CLI written.
  */
 
 /** What the disk refuses: the copy beside the file, the new file's text, or its rename into place. */
@@ -171,11 +171,28 @@ describe('a file Tars has not read', () => {
     expect(copies()).toEqual([]);
   });
 
-  it('8. from before 2.0.4: cleaned first, and the CLIs written at the launch after', async () => {
-    fs.writeFileSync(AGENTS_FILE, listOf(3, agent('a'), agent('b', 'codex')));
+  it.each([
+    ['of version 3', (...a: unknown[]) => listOf(3, ...a)],
+    ['a bare list, the first shape', (...a: unknown[]) => JSON.stringify(a)],
+  ])('8. from before 2.0.4, %s: cleaned first, and the copy is the cleaned file', (_what, shape) => {
+    fs.writeFileSync(AGENTS_FILE, shape({ ...agent('a'), output: ['the end of a key'] }, agent('b', 'codex')));
     manager.loadAgents();
-    expect(copies(), 'no copy of a file that may hold the end of a key').toEqual([]);
+    expect(providersOnDisk()).toEqual([['a', 'claude'], ['b', 'codex']]);
+    expect(copies()).toHaveLength(1);
+    const copy = fs.readFileSync(path.join(tmp, copies()[0]), 'utf-8');
+    expect(copy).not.toContain('the end of a key');
+    expect((JSON.parse(copy) as { agents: unknown[] }).agents).toHaveLength(2);
+  });
 
+  it('8. the cleaned file could not be saved: no copy of the one before, and the next launch does both', async () => {
+    const old = listOf(3, agent('a'), agent('b', 'codex'));
+    fs.writeFileSync(AGENTS_FILE, old);
+    refused.what = 'write';
+    manager.loadAgents();
+    expect(onDisk()).toBe(old);
+    expect(copies()).toEqual([]);
+
+    refused.what = undefined;
     await start();
     manager.loadAgents();
     expect(providersOnDisk()).toEqual([['a', 'claude'], ['b', 'codex']]);
