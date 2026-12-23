@@ -622,7 +622,7 @@ describe('main.ts', () => {
 
   it('starts the triage on the settings as they are at each poll, the board, the note, the relay and the fleet, and stops it on quit', () => {
     const start = /startErrorTriage\(\{([\s\S]*?)\}\);/.exec(main)?.[1] ?? '';
-    expect(start).toMatch(/settings: \(\) => appSettings\b/);
+    expect(start).toMatch(/settings: getAppSettings,/);
     expect(start).toMatch(/hermes: hermesKanban\b/);
     expect(start).toMatch(/tell: tellOrchestratorAsTars\b/);
     expect(start).toMatch(/relay: \{ enabled: relayEnabled, send: relaySend, wasSent: relayWasSent, onReply: onRelayReply, tellUser \}/);

@@ -87,7 +87,7 @@ let notHeldAtBoot: ReadonlySet<string> = new Set();
 
 /**
  * The settings read from the file, held to the record (heldApprovals): every reader of app-settings.json goes through
- * this, main's at boot and the disk reader of the launches (providers/cli-provider.ts readAppSettingsFromDisk). At
+ * this, app-settings.ts at boot and the disk reader of the launches (providers/cli-provider.ts readAppSettingsFromDisk). At
  * boot, the endpoints the file said approved and the record did not hold are kept for the one-time ask of an earlier
  * "no" (traces-runtime.ts askEndpointNoAgain), and said in the log.
  */

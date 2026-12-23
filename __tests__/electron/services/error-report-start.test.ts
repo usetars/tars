@@ -227,16 +227,16 @@ describe('main.ts', () => {
   const main = fs.readFileSync(path.join(__dirname, '../../../electron/main.ts'), 'utf-8');
 
   it('6. starts with errorReportsEnabled false', () => {
-    expect(main).toMatch(/errorReportsEnabled: false,/);
+    const settings = fs.readFileSync(path.join(__dirname, '../../../electron/services/app-settings.ts'), 'utf-8');
+    expect(settings).toMatch(/errorReportsEnabled: false,/);
   });
 
   it('7. starts the reports before the app is ready, and tells them each time the settings are replaced', () => {
     // 2.0.4 hands it main's onFatalError and what an agent tool error may name (error-report-start-coverage.test.ts).
-    expect(main).toMatch(/startErrorReports\(\(\) => appSettings\.errorReportsEnabled === true[,)]/);
+    expect(main).toMatch(/startErrorReports\(\(\) => getAppSettings\(\)\.errorReportsEnabled === true[,)]/);
     expect(main.indexOf('startErrorReports(')).toBeLessThan(main.indexOf('app.whenReady()'));
-    const setters = main.match(/setAppSettings: \([^)]*\)[^\n]*=> \{[^}]*\}/g) ?? [];
-    expect(setters.length).toBeGreaterThanOrEqual(2);
-    for (const setter of setters) expect(setter, setter).toContain('errorReports.sync()');
+    // Every change goes through their one owner, which tells who follows them (app-settings.test.ts, 1 and 9).
+    expect(main).toMatch(/onAppSettingsChange\(\(\) => \{[^}]*errorReports\.sync\(\)/);
   });
 
   it('10. guards what the window sends the SDK', () => {
