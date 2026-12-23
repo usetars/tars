@@ -596,12 +596,12 @@ session. The command is refused with `a private name, line 2 of --body`, and non
   its folder first on the PATH of a Claude Code session as it starts. A command that only reads goes
   through. Of any other, every argument is read, and the files and the stdin it takes its text from,
   then everything is handed on as it came. A text it cannot read (`--fill`, `--web`, an editor) is
-  refused, and so is an alias or an extension: write the command of `gh` in full. A shell that
-  sets its own PATH (`bash -lc`) runs `node scripts/gh-guarded.mjs`.
+  refused, and so is an alias or an extension: write the command of `gh` in full. In a shell that
+  sets its own PATH (`bash -lc`), run `node scripts/gh-guarded.mjs`.
 - **The Linear and GitHub MCP tools.** The same settings run `scripts/ticket-guard.mjs` before each
   call; one that only reads goes through.
 - **In a branch without these scripts**, the session's `gh` and the ticket tools that write say so and
-  send nothing: publish from a checkout that has them. To read only, run `gh` by its own path.
+  send nothing: publish from a checkout that has them.
 - **Any other CLI** reads no `.claude/settings.json`: there, publish with
   `node scripts/gh-guarded.mjs`, and read a ticket's text with
   `node scripts/ticket-guard.mjs --text <file>`.

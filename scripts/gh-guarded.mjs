@@ -23,6 +23,16 @@ const READ_GROUPS = new Set(['attestation', 'auth', 'browse', 'cache', 'completi
 const READ_VERBS = new Set(['checkout', 'checks', 'clone', 'diff', 'download', 'list', 'ls', 'status', 'verify', 'view']);
 /** The other commands of gh. Any other word is an alias, an extension or a command newer than this list. */
 const WRITE_GROUPS = new Set(['agent-task', 'alias', 'api', 'codespace', 'copilot', 'discussion', 'extension', 'gist', 'gpg-key', 'issue', 'label', 'org', 'pr', 'preview', 'project', 'release', 'repo', 'ruleset', 'secret', 'skill', 'ssh-key', 'variable', 'workflow']);
+/** The short names gh gives its own commands. */
+const SHORT = { agent: 'agent-task', agents: 'agent-task', 'agent-tasks': 'agent-task', at: 'attestation', cs: 'codespace', ext: 'extension', extensions: 'extension', rs: 'ruleset' };
+/** A flag whose next argument is words, by command: elsewhere the same letter may take nothing. */
+const WORDS = {
+  gist: /^-[pw]*d$|^--desc$/,
+  label: /^-d$|^--description$/,
+  release: /^-[dp]*[tn]$|^--(?:title|notes|discussion-category)$/,
+  repo: /^-d$|^--description$/,
+};
+const WORDS_ELSEWHERE = /^-[defw]*[bt]$|^--(?:body|title|subject)$/;
 /** Where a flag may leave the text to an editor, a web page or the commits. Elsewhere -e and -w are other flags. */
 const COMPOSED = new Set(['discussion', 'issue', 'pr', 'release']);
 /** The flags of `gh api` that take a value: what follows one is not the endpoint. */
@@ -50,7 +60,7 @@ function fileText(path) {
 
 /** gh sends the bytes as they are: a file in UTF-16, or one that is no text, would hide one here. */
 function decoded(bytes) {
-  if (['fffe', 'feff'].includes(bytes.subarray(0, 2).toString('hex')) || bytes.includes(0)) throw new Error('not in UTF-8');
+  if (['fffe', 'feff'].includes(bytes.subarray(0, 2).toString('hex')) || bytes.includes(0)) throw new Error('not a text in UTF-8');
   return bytes.toString('utf8');
 }
 
@@ -73,6 +83,7 @@ function commandOf(list) {
     else if (list[i].startsWith('-')) break;
     else at.push(list[i]);
   }
+  at[0] = SHORT[at[0]] ?? at[0];
   return at;
 }
 
@@ -128,10 +139,18 @@ function textsOf(list, [group, verb]) {
   if (group === 'skill' && verb === 'publish') texts.push({ name: 'the command', why: 'the files it sends are not read here' });
   // `gh repo create <name>`: the folder to push does not name the repository then.
   const named = !(list[list.indexOf('create') + 1] ?? '-').startsWith('-');
+  let words = false;
   for (let i = 0; i < list.length; i++) {
     // A gist's file, glued to its flag, is a file as one that stands alone.
     const arg = (group === 'gist' && /^(?:--add=|-a=?)([^]+)$/.exec(list[i])?.[1]) || list[i];
     const before = i > 0 && /^-/.test(list[i - 1]) ? list[i - 1] : '';
+    // Words may begin as a flag does. They are read whole, and what follows them is a flag again.
+    const spoken = words;
+    words = !spoken && (WORDS[group] ?? WORDS_ELSEWHERE).test(arg);
+    if (spoken) {
+      add(before, () => [{ text: arg }]);
+      continue;
+    }
     const long = TEXT_FILE.exec(arg);
     if (long) {
       fromFile(arg.split('=')[0], long[1] ?? list[++i] ?? '');
@@ -193,8 +212,7 @@ function textsOf(list, [group, verb]) {
     }
     // A file attached to a release or a gist is published under its name, with the label after '#'.
     const [path, ...label] = arg.split('#');
-    const words = group === 'gist' ? /^-[pw]*d$|^--desc$/ : /^-[dp]*[tn]$|^--(?:title|notes|discussion-category)$/;
-    if ((group === 'release' || group === 'gist') && !arg.startsWith('-') && !words.test(before)) {
+    if ((group === 'release' || group === 'gist') && !arg.startsWith('-')) {
       const had = texts.length;
       let files = isFile(path) ? [path] : [];
       if (!files.length && /[*?[]/.test(path)) add('a file', () => { files = filesOf(path); return []; });
