@@ -42,7 +42,7 @@ export function words(line) {
     }
     cut(run.length);
     if (run.length > 1 && ESCAPE.test(line.slice(Math.max(0, at - 5), at + 1))) {
-      const first = out.find(w => w.start === at);
+      const first = out.findLast(w => w.start === at);
       if (first && first.end > at + 1) out.push({ start: at + 1, end: first.end, form: normalize(line.slice(at + 1, first.end)), alt: true });
     }
   }

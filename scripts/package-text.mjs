@@ -3,7 +3,7 @@
  * (scripts/after-pack.cjs) runs it, and what it finds stops the build. The rules are public-text.mjs's: a private name,
  * a path of this machine, a session link, comments included, since tsc and the bundles keep them.
  *
- * Read: every file of app.asar and beside it. A private name is looked for in what Tars writes, never under
+ * Read: every file of app.asar and beside it, and Info.plist on macOS. A private name is looked for in what Tars writes, never under
  * node_modules, where it is the name of somebody else's author; a path of this machine everywhere, the binaries built
  * here included, by their bytes. Not read: a picture's pixels, and Electron's own files.
  *
@@ -13,7 +13,7 @@
 import { execFileSync } from 'node:child_process';
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, readlinkSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { maskPath, nameFinder } from './name-words.mjs';
 import { NAME, PATH, namesFor, textReader } from './public-text.mjs';
 
@@ -113,8 +113,8 @@ async function whole(archive) {
   }
 }
 
-/** Reads the application packed in `resources`, and throws what must not ship, by file and line. */
-export async function checkPackage(resources, { env = process.env, home = homedir(), sandbox = false, log = console.log } = {}) {
+/** Reads the application packed in `resources`, and the files `also` names, and throws what must not ship, by file and line. */
+export async function checkPackage(resources, { env = process.env, home = homedir(), sandbox = false, also = [], log = console.log } = {}) {
   const archive = join(resources, 'app.asar');
   if (!existsSync(archive)) throw new Error('package-text: no app.asar in this package: nothing was read, the build stops');
   const entries = namesFor(sandbox ? { ...env, TARS_NO_PRIVATE_LIST: '1' } : env, home);
@@ -149,6 +149,7 @@ export async function checkPackage(resources, { env = process.env, home = homedi
   for (const [path, bytes, target] of archived(archive)) look(`app.asar/${path}`, bytes, target);
   if (count === 0) throw new Error('package-text: app.asar holds no file: nothing was read, the build stops');
   for (const [path, bytes, target] of beside(resources)) look(path, bytes, target);
+  for (const file of also) look(basename(file), readFileSync(file));
 
   const listed = lines => [...lines.slice(0, SHOWN), ...(lines.length > SHOWN ? [`and ${lines.length - SHOWN} more`] : [])].map(l => `    ${l}`).join('\n');
   if (told.length) log(`  • package-text: told, not stopping:\n${listed(told)}`);

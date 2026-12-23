@@ -15,12 +15,18 @@ export const LINK = 'a session link';
 
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** This home as a text may write it: either slash, doubled in JSON or not, and the name Claude Code gives its folder. */
+/**
+ * This home as a text may write it: either slash, doubled in JSON or not, a Windows drive as Git Bash and WSL write it
+ * (`/c/`, `/mnt/c/`), and the name Claude Code gives its folder.
+ */
 function homePattern(home) {
   const parts = home.split(/[\\/]+/).filter(Boolean);
   // "/root" or "/" is every machine's: it tells nothing of this one.
   if (parts.length < 2) return null;
-  const path = `${home.startsWith('/') ? '[\\\\/]+' : ''}${parts.map(escape).join('[\\\\/]+')}(?![\\p{L}\\p{N}_-])`;
+  const slash = '[\\\\/]+';
+  const drive = /^([a-z]):$/i.exec(parts[0])?.[1];
+  const start = drive ? `(?:${drive}:|(?:${slash}(?:mnt|cygdrive))?${slash}${drive})` : `${home.startsWith('/') ? slash : ''}${escape(parts[0])}`;
+  const path = `${[start, ...parts.slice(1).map(escape)].join(slash)}(?![\\p{L}\\p{N}_-])`;
   const folder = `${escape(home.replace(/[^a-zA-Z0-9]/g, '-'))}(?![\\p{L}\\p{N}_])`;
   return new RegExp(`${path}|${folder}`, 'iu');
 }
@@ -64,6 +70,29 @@ export function textReader({ entries, home = homedir() }) {
       if (lookForLink && (/claude\.ai\/code\/session_[a-z0-9]/i.test(line) || /^[\s>*_`-]*claude-session:[\s*_`]*\w/i.test(line))) found.push({ what: LINK, line: n + 1 });
     });
     return found;
+  };
+}
+
+/** The same text as a page shows it: escapes read, unseen characters out, one case. Its lines stay the same. */
+function plain(text) {
+  const char = code => (code > 31 && code <= 0x10ffff ? String.fromCodePoint(code) : ' ');
+  return text
+    .replace(/(?:%[0-9a-f]{2})+/gi, run => { try { return decodeURIComponent(run).replace(/[\r\n]/g, ' '); } catch { return run; } })
+    .replace(/\\u\{?([0-9a-f]{4,6})\}?/gi, (_, hex) => char(parseInt(hex, 16)))
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => char(parseInt(hex, 16)))
+    .replace(/&#([0-9]+);?/g, (_, code) => char(Number(code)))
+    .replace(/&([a-z])(?:acute|grave|circ|uml|tilde|cedil|ring|caron);/gi, '$1')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&(?:shy|zwj|zwnj);|\p{Cf}/giu, '')
+    .toLowerCase();
+}
+
+/** A reader of texts about to be published: each is read as it is written, then as a page shows it. */
+export function publishedReader(options) {
+  const read = textReader(options);
+  return text => {
+    const found = read(text);
+    return [...found, ...read(plain(text)).filter(f => !found.some(({ what, line }) => what === f.what && line === f.line))];
   };
 }
 

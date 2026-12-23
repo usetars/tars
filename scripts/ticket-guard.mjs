@@ -7,11 +7,11 @@
  * With `--text <file>`, it reads a text saved in a file by the same rules, for a CLI that runs no such hook.
  *
  * With `--session`, run as a session starts, it puts scripts/guarded-bin first on the PATH of that session's shell, so
- * that `gh` there is scripts/gh-guarded.mjs.
+ * that `gh` there is scripts/gh-guarded.mjs. In a branch that has no such folder, `gh` there says so and sends nothing.
  */
 import { appendFileSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { namesFor, strings, textReader } from './public-text.mjs';
+import { namesFor, publishedReader, strings } from './public-text.mjs';
 
 /** A tool that publishes nothing, by the first word of its own name, or a last `_read`: SearchEntities, list_issues. */
 const READS = /^(?:[Gg]et|[Ll]ist|[Ss]earch|[Rr]etrieve|[Rr]ead|[Qq]uery|[Dd]escribe|[Aa]ggregate|[Vv]iew|[Ee]xtract|[Cc]heck|[Ss]uggest)(?=[A-Z_]|$)|_read$/;
@@ -21,7 +21,11 @@ if (process.argv.includes('--session')) {
   const bin = fileURLToPath(new URL('guarded-bin', import.meta.url)).replace(/^([A-Za-z]):/, '/$1').replace(/\\/g, '/');
   try {
     if (!file) throw new Error('no file to write the PATH in');
-    appendFileSync(file, `export PATH='${bin.replace(/'/g, "'\\''")}':"$PATH"\n`);
+    const quoted = `'${bin.replace(/'/g, "'\\''")}'`;
+    // Read again before each command of the session, whose branch may have changed since.
+    appendFileSync(file, `export PATH=${quoted}:"$PATH"
+[ -x ${quoted}/gh ] || gh() { echo 'gh: NOT SENT. There is no guard in this branch (scripts/guarded-bin). To publish, use a checkout that has it. To read only: command gh ...' >&2; return 1; }
+`);
   } catch {
     console.log('`gh` is not guarded in this shell: publish with `node scripts/gh-guarded.mjs`.');
   }
@@ -49,7 +53,7 @@ try {
   if (!texts.length) process.exit(0);
   const entries = namesFor();
   if (!entries) console.error('Names NOT CHECKED in this text: no private list on this machine (TARS_NO_PRIVATE_LIST=1).');
-  const read = textReader({ entries });
+  const read = publishedReader({ entries });
   const problems = texts.flatMap(({ name, text }) => read(text).map(({ what, line }) => `${what}, line ${line}${name && !read(name).length ? ` of ${name}` : ''}`));
   if (problems.length) refuse([...new Set(problems)]);
 } catch (err) {

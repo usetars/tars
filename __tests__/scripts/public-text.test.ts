@@ -251,7 +251,7 @@ describe.runIf(posix)('gh, with every text read first', () => {
       ['secret', 'set', 'T', '-e', 'prod', '-b', 'x'], ['variable', 'set', 'T', '-e', 'prod', '-b', 'x'],
       ['workflow', 'run', 'ci.yml', '-F', 'ref=main'], ['workflow', 'run', 'ci.yml', '--field', 'ref=main'],
       ['repo', 'create', 'x', '--source', path.join(home, 'p'), '--push'], ['repo', 'create', 'x', `--source=${home}/p`],
-      ['repo', 'create', 'x', '-s', home], ['ssh-key', 'add', key, '-t', 'x'],
+      ['repo', 'create', 'x', '-s', path.join(home, 'p')], ['ssh-key', 'add', key, '-t', 'x'],
       ['variable', 'set', '-f', file('vars.env', 'A=1')],
     ]) {
       fs.rmSync(sent, { force: true });

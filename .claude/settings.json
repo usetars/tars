@@ -6,7 +6,7 @@
     "PreToolUse": [
       {
         "matcher": "mcp__.*(?:[Ll]inear|[Gg]it[Hh]ub).*",
-        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/scripts/ticket-guard.mjs\" || exit 2" }]
+        "hooks": [{ "type": "command", "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/ticket-guard.mjs\"; if [ -f \"$f\" ]; then node \"$f\" || exit 2; else grep -qE '\"tool_name\": *\"[^\"]*(__([Gg]et|[Ll]ist|[Ss]earch|[Rr]etrieve|[Rr]ead|[Qq]uery)([A-Z_]|\")|_read\")' || { echo 'NOT SENT. There is no guard in this branch (scripts/ticket-guard.mjs): write the ticket from a checkout that has it.' >&2; exit 2; }; fi" }]
       }
     ]
   }

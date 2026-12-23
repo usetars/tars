@@ -596,23 +596,27 @@ session. The command is refused with `a private name, line 2 of --body`, and non
   its folder first on the PATH of a Claude Code session as it starts. A command that only reads goes
   through. Of any other, every argument is read, and the files and the stdin it takes its text from,
   then everything is handed on as it came. A text it cannot read (`--fill`, `--web`, an editor) is
-  refused.
+  refused, and so is an alias or an extension: write the command of `gh` in full. In a login shell
+  (`bash -lc`), which sets its own PATH, run `node scripts/gh-guarded.mjs`.
 - **The Linear and GitHub MCP tools.** The same settings run `scripts/ticket-guard.mjs` before each
   call; one that only reads goes through.
+- **In a branch without these scripts**, the session's `gh` and the ticket tools that write say so and
+  send nothing: publish from a checkout that has them.
 - **Any other CLI** reads no `.claude/settings.json`: there, publish with
-  `node scripts/gh-guarded.mjs`, or put `scripts/guarded-bin` first on its PATH, and read a ticket's
-  text with `node scripts/ticket-guard.mjs --text <file>`.
+  `node scripts/gh-guarded.mjs`, and read a ticket's text with
+  `node scripts/ticket-guard.mjs --text <file>`.
 - **On Windows** the guarded `gh` is a shell script: it stands in front in Git Bash, not in PowerShell.
 
 A name marked `[warn until <ticket>]` is refused too: the mark is for files on their way out.
 Without the list no text is published; where none can be, `TARS_NO_PRIVATE_LIST=1` goes on, says
-`NOT CHECKED`, and still looks for the two others. Not read: what is inside a file attached to a
-release, and a call that goes to GitHub without `gh`.
+`NOT CHECKED`, and still looks for the two others. A text is read as it is written, then as a page
+shows it: escapes read, unseen characters out, one case. Not read: what is inside a file attached to a
+release, a text in base64, and a call that goes to GitHub without `gh`.
 
 ### What ships is read before it is signed: `scripts/package-text.mjs`
 
 electron-builder's `afterPack` (`scripts/after-pack.cjs`) reads the packed application by the same
-rules, comments included, and **a finding stops the build** before the signature, with
+rules, comments and `Info.plist` included, and **a finding stops the build** before the signature, with
 `app.asar/electron/dist/core/a.js: a private name, line 2`. Names are looked for in what Tars
 writes, not under `node_modules`; a path of this machine everywhere, binaries included.
 
