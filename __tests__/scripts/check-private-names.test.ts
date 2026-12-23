@@ -57,8 +57,8 @@ import { spawnSync } from 'node:child_process';
  * F24. The script that adds a name takes it as an argument (it would stay in the shell's history), prints it, or leaves
  *     the list readable by others: it reads the name on stdin only, appends it to the private list, which it keeps at
  *     0600 in a 0700 folder, and prints neither.
- * F25. Digits are dropped from a name: "1212-quillon" taken for "quillon", an ordinary word elsewhere. Digits are a
- *     word of their own, so "1212 quillon" is found, glued or cut, and the word alone is not.
+ * F25. Digits are dropped from a name: "4242-quillon" taken for "quillon", an ordinary word elsewhere. Digits are a
+ *     word of their own, so "4242 quillon" is found, glued or cut, and the word alone is not.
  * F26. The words around a name tell it ("server-***-fetching", "...ize"): F18 prints none.
  */
 
@@ -391,11 +391,11 @@ describe('check:names, BAC-674\'s guard on the private list', () => {
 
   it('F25. digits are a word of a name, and the word alone is not the name', () => {
     const t = tree({
-      'src/a.ts': "const p = '/Users/you/1212-quillon';\n", 'src/b.ts': 'project1212Quillon\n', 'src/c.ts': 'QUILLON_1212\n',
-      'src/d.ts': 'a quillon, alone, is a word\n', 'src/e.ts': 'the 1212quillon folder\n',
+      'src/a.ts': "const p = '/Users/you/4242-quillon';\n", 'src/b.ts': 'project4242Quillon\n', 'src/c.ts': 'QUILLON_4242\n',
+      'src/d.ts': 'a quillon, alone, is a word\n', 'src/e.ts': 'the 4242quillon folder\n',
     });
 
-    const r = check(t, { TARS_PRIVATE_NAMES: names(t, ['1212-quillon']) });
+    const r = check(t, { TARS_PRIVATE_NAMES: names(t, ['4242-quillon']) });
 
     expect(r.status, r.out).toBe(1);
     for (const f of ['a.ts', 'b.ts', 'e.ts']) expect(r.out).toContain(`${path.join('src', f)}:1:`);
