@@ -584,6 +584,47 @@ What replaces a name: JeanBrasse, or "the maintainer", in prose; a neutral home 
 (`/Users/demo`, `C:\Users\owner`, `C:\Users\Sam Lee` where a test needs a space); the user in
 anything Tars says to an agent, a model or the window.
 
+### What is published is read first: `scripts/gh-guarded.mjs`, `scripts/ticket-guard.mjs`
+
+`check:names` reads the repository's files. A title, a description or a comment is not one of them,
+and GitHub keeps what was published, its earlier versions included. So each is read before it
+leaves (`scripts/public-text.mjs`) for three things: a name of the private list, a path of this
+machine (this account's home, or the folder name Claude Code makes of it) and a link to a Claude
+session. The command is refused with `a private name, line 2 of --body`, and none of the words.
+
+- **`gh`.** `scripts/guarded-bin/gh` stands in front of the real one. `.claude/settings.json` puts
+  its folder first on the PATH of a Claude Code session as it starts. A command that only reads goes
+  through. Of any other, every argument is read, and the files and the stdin it takes its text from,
+  then everything is handed on as it came. A text it cannot read (`--fill`, `--web`, an editor) is
+  refused, and so is an alias or an extension: write the command of `gh` in full. In a shell that
+  sets its own PATH (`bash -lc`), run `node scripts/gh-guarded.mjs`.
+- **The Linear and GitHub MCP tools.** The same settings run `scripts/ticket-guard.mjs` before each
+  call; one that only reads goes through.
+- **In a branch without these scripts**, the session's `gh` and the ticket tools that write say so and
+  send nothing: publish from a checkout that has them.
+- **Any other CLI** reads no `.claude/settings.json`: there, publish with
+  `node scripts/gh-guarded.mjs`, and read a ticket's text with
+  `node scripts/ticket-guard.mjs --text <file>`.
+- **On Windows** the guarded `gh` is a shell script: it stands in front in Git Bash, not in PowerShell.
+
+A name marked `[warn until <ticket>]` is refused too: the mark is for files on their way out.
+Without the list no text is published; where none can be, `TARS_NO_PRIVATE_LIST=1` goes on, says
+`NOT CHECKED`, and still looks for the two others. A text is read as it is written, then as a page
+shows it: escapes read, unseen characters out, one case. Not read: what is inside a file attached to a
+release, and a call that goes to GitHub without `gh`.
+
+### What ships is read before it is signed: `scripts/package-text.mjs`
+
+electron-builder's `afterPack` (`scripts/after-pack.cjs`) reads the packed application by the same
+rules, comments and `Info.plist` included, and **a finding stops the build** before the signature, with
+`app.asar/electron/dist/core/a.js: a private name, line 2`. Names are looked for in what Tars
+writes, not under `node_modules`; a path of this machine everywhere, binaries included.
+
+On macOS, debug entries are taken out of the binaries that need it first (`strip -S`, then an ad hoc
+signature that the real one replaces). A name marked
+`[warn until <ticket>]` is told and stops nothing. Without the list a release build stops; a sandbox
+build says `NOT CHECKED` and goes on. Reading the whole application takes a few seconds.
+
 ### CI
 
 `.github/workflows/ci.yml` runs on PRs to `main` and pushes to `main`: `ubuntu-latest`,
@@ -639,6 +680,9 @@ updates either. `e2e/sandbox-build.packed.spec.ts` checks a packed build:
 `TARS_PACKED_APP="release/mac-arm64/Tars Sandbox.app" npx playwright test e2e/sandbox-build.packed.spec.ts`.
 `e2e/window-csp.packed.spec.ts` takes the same variable and measures the window's Content Security Policy
 on it (SPECS §11): every surface with no violation, and a script added to the page refused.
+`e2e/terminals.packed.spec.ts` takes it too, on macOS and Linux: an agent's terminal in the package is read, typed into and
+stopped. A build Tars ships refuses to be driven, so this one needs a package built with both doors open, never published: the
+fuse `enableNodeCliInspectArguments` on, and the switch check of `electron/core/packaged-integrity.ts` out.
 
 Note `electron:pack` does **not** run `next build`: it packages whatever is already in `out/`.
 Run `npm run build:renderer` first if the renderer changed.

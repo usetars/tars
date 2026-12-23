@@ -50,15 +50,14 @@
 
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { formOf, words } from './name-words.mjs';
+import { listPath, maskPath, nameFinder, readNames } from './name-words.mjs';
 
 // A file URL's pathname is `/C:/...` on Windows and spells a space `%20`
 // everywhere (check-dashes.mjs's bug): fileURLToPath gives the folder itself.
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const LIST = process.env.TARS_PRIVATE_NAMES || join(homedir(), '.tars-private', 'private-names.txt');
+const LIST = listPath();
 const args = process.argv.slice(2);
 const quiet = args.includes('--quiet');
 const valueOf = flag => { const i = args.indexOf(flag); return i >= 0 ? args[i + 1] : undefined; };
@@ -72,44 +71,13 @@ function stop(code, message) {
 
 if ((args.includes('--commits') && !commits) || (args.includes('--text') && !textFile)) stop(2, 'usage: --commits <range> | --text <file>: nothing checked.');
 
-/** An entry of words: letters, digits, and dashes, underscores or spaces between them. */
-const WORDY = /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}\s_-]*$/u;
-const MARK = /^\[warn until ([^\]\s]+)\]\s+(\S.*)$/;
-
 /** The list, each line read for sure or the check stops; null when there is none. */
 function readList() {
-  let listed;
   try {
-    listed = readFileSync(LIST, 'utf8');
+    return readNames(LIST);
   } catch (err) {
-    if (err.code === 'ENOENT') return null;
-    stop(2, `Could not read ${LIST} (${err.code || err.message}): nothing checked.`);
+    stop(2, `${err.message}: nothing checked.`);
   }
-  const entries = [];
-  listed.split(/\r?\n/).forEach((raw, n) => {
-    let text = raw.trim();
-    if (!text || text.startsWith('#')) return;
-    let until;
-    if (text.startsWith('[')) {
-      const m = MARK.exec(text);
-      // The line is not repeated: it may hold a name.
-      if (!m) stop(2, `${LIST}, list line ${n + 1}: a mark other than "[warn until <ticket>] name": nothing checked.`);
-      until = m[1];
-      text = m[2].trim();
-    }
-    const line = n + 1;
-    const mode = until ? 'warn' : 'block';
-    if (WORDY.test(text)) {
-      const form = formOf(text);
-      if (!form) stop(2, `${LIST}, list line ${line}: no word in it: nothing checked.`);
-      entries.push({ line, mode, until, form, k: form.split(' ').length });
-      if (form.includes(' ')) entries.push({ line, mode, until, form: form.split(' ').join(''), k: 1 });
-    } else {
-      entries.push({ line, mode, until, exact: text.toLowerCase() });
-    }
-  });
-  if (entries.length === 0) stop(2, `${LIST} lists no name: nothing checked.`);
-  return entries;
 }
 
 const entries = readList();
@@ -118,47 +86,7 @@ if (!entries) {
   stop(2, `no private list: names not checked (${LIST}). Run it where the list is, or pass --no-list where none can be.`);
 }
 
-const exact = entries.filter(e => e.exact);
-const byWords = new Map();
-for (const e of entries.filter(e => e.form)) {
-  if (!byWords.has(e.k)) byWords.set(e.k, new Map());
-  if (!byWords.get(e.k).has(e.form)) byWords.get(e.k).set(e.form, e);
-}
-const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const exactRx = exact.map(e => ({ e, rx: new RegExp(escape(e.exact), 'giu') }));
-
-/** Every [start, end, entry] span where a name stands in the line. */
-function spans(line) {
-  const found = [];
-  for (const { e, rx } of exactRx) for (const m of line.matchAll(rx)) found.push([m.index, m.index + m[0].length, e]);
-  const all = words(line);
-  const plain = all.filter(w => !w.alt);
-  const one = byWords.get(1);
-  for (const w of all) {
-    const hit = one?.get(w.form) ?? (w.form.length > 1 && w.form.endsWith('s') ? one?.get(w.form.slice(0, -1)) : undefined);
-    if (hit) found.push([w.start, w.end, hit]);
-  }
-  for (const [k, forms] of byWords) {
-    if (k === 1) continue;
-    for (let n = 0; n + k <= plain.length; n++) {
-      const run = plain.slice(n, n + k);
-      const hit = forms.get(run.map(w => w.form).join(' '));
-      if (hit) found.push([run[0].start, run[k - 1].end, hit]);
-    }
-  }
-  return found.sort((a, b) => a[0] - b[0]);
-}
-
-/** A path with every segment that holds a name written as stars: the rest of the segment could tell it. */
-function maskPath(file, found) {
-  let masked = file;
-  for (const [a, b] of found) {
-    const from = file.lastIndexOf('/', a) + 1;
-    const to = file.indexOf('/', b) < 0 ? file.length : file.indexOf('/', b);
-    masked = masked.slice(0, from) + '*'.repeat(to - from) + masked.slice(to);
-  }
-  return masked;
-}
+const spans = nameFinder(entries);
 
 /** What is read: the files, or a range's commit messages, or one file. */
 function sources() {
