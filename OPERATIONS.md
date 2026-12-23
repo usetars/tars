@@ -267,8 +267,9 @@ once, whatever its port. Before its first spec a run looks at what the specs ask
 is not built. No suite takes the ports of the installed Tars (31415 to 31417): `apiPort` refuses them.
 
 **Several specs at once, on Linux:** `npx playwright test --workers=4`, and `npm run e2e:matrix -- --workers=2` for the
-matrix's two shells. Each worker is a lane (`e2e/lanes.mjs`) with ports of its own, 800 below the lane before it, and a
-screen of its own, an Xvfb started for the run, with openbox when it is installed; `next dev` is one for all. One lane
+matrix's two shells. Each worker is a lane (`e2e/lanes.mjs`) with ports of its own, 800 below the lane before it, a
+screen of its own, an Xvfb started for the run, with openbox when it is installed, and an empty home folder of its own;
+`next dev` is one for all. A live spec, which reads the runner's own installs, is played with one lane. One lane
 stays the default. macOS and Windows have one screen, so one focus and one clipboard: more than one lane is refused
 there, and on a Linux without Xvfb.
 

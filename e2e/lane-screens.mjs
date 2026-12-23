@@ -1,10 +1,11 @@
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { spawn } from 'node:child_process';
 
 /**
- * A screen for each lane of a run that plays several specs at once (e2e/lanes.mjs), opened by the global setup and
- * closed at its end. The workers find theirs in E2E_LANE_SCREENS, which they inherit.
+ * A screen and a home folder for each lane of a run that plays several specs at once (e2e/lanes.mjs), made by the global
+ * setup and gone at its end. The workers find theirs in E2E_LANE_SCREENS and E2E_LANE_HOMES, which they inherit.
  */
 
 const onPath = (name, env) => (env.PATH ?? '').split(path.delimiter)
@@ -31,7 +32,7 @@ function startScreen(xvfb, lane, env, timeoutMs) {
   return { child, ready };
 }
 
-/** Makes a screen for each lane and names them to the workers. Returns what closes them. */
+/** Makes a screen and a home for each lane and names them to the workers. Returns what closes them. */
 export async function openLaneScreens(lanes, options = {}) {
   const { platform = process.platform, env = process.env, timeoutMs = 20_000 } = options;
   if (lanes <= 1) return async () => {};
@@ -47,6 +48,7 @@ export async function openLaneScreens(lanes, options = {}) {
   }
   const manager = onPath('openbox', env);
 
+  const homes = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-e2e-homes-'));
   const children = [];
   const stop = () => {
     for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
@@ -56,6 +58,7 @@ export async function openLaneScreens(lanes, options = {}) {
   const close = async () => {
     process.removeListener('exit', stop);
     stop();
+    fs.rmSync(homes, { recursive: true, force: true });
   };
   try {
     const screens = [];
@@ -63,6 +66,7 @@ export async function openLaneScreens(lanes, options = {}) {
       const { child, ready } = startScreen(xvfb, lane, env, timeoutMs);
       children.push(child);
       screens.push(await ready);
+      fs.mkdirSync(path.join(homes, String(lane)));
       if (manager) {
         const wm = spawn(manager, ['--sm-disable'], { stdio: 'ignore', env: { ...env, DISPLAY: screens[lane] } });
         wm.once('error', error => console.warn(`[e2e] no window manager in lane ${lane}: ${error}`));
@@ -70,6 +74,7 @@ export async function openLaneScreens(lanes, options = {}) {
       }
     }
     env.E2E_LANE_SCREENS = screens.join(',');
+    env.E2E_LANE_HOMES = homes;
     console.log(`[e2e] ${lanes} lanes, on the screens ${env.E2E_LANE_SCREENS}, window manager ${manager ?? 'none'}`);
     return close;
   } catch (error) {
