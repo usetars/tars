@@ -194,8 +194,14 @@ export default function AgentsPage() {
         : `\n\nIts worktree ${agent.worktreePath} is removed. ${kept}`;
     }
     if (!window.confirm(`Delete "${name}"? This stops it and cannot be undone.${worktreeNote}`)) return;
-    const notice = agentDeletedNotice(await removeAgent(agent.id), name);
-    if (notice) setDeleted(notice);
+    setRefused(null);
+    try {
+      const notice = agentDeletedNotice(await removeAgent(agent.id), name);
+      if (notice) setDeleted(notice);
+    } catch (error) {
+      console.error('Failed to delete agent:', error);
+      setRefused({ id: agent.id, text: `Not deleted: ${ipcReason(error, 'no reason was given').replace(/[.\s]+$/, '')}.` });
+    }
   }, [removeAgent]);
 
   const saveAsTemplate = useCallback(async (agent: AgentStatus) => {
