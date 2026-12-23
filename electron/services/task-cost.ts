@@ -266,11 +266,15 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
 
   const prices = new Map<string, Pricing | null>();
   // agy's replies at the catalogue's Google price, or none (services/antigravity.ts agyPricing); codex's at the
-  // catalogue's price, or none (codex-sessions.ts codexPricing); every other's at the catalogue's price or its Claude
-  // family's, and none for a model neither knows (transcript-usage.ts knownPricingFor): never Sonnet's by default.
-  const pricer = (task: TaskRecord): 'agy' | 'codex' | 'claude' =>
-    task.provider === ANTIGRAVITY_PROVIDER_ID ? 'agy' : task.provider === CODEX_PROVIDER_ID ? 'codex' : 'claude';
-  const priceKey = (task: TaskRecord, model: string) => `${pricer(task)}:${model}`;
+  // catalogue's price, or none (codex-sessions.ts codexPricing); every other's at the price of the exact model, its own
+  // provider's first, or none (transcript-usage.ts knownPricingFor). A task on an inference endpoint has none: what the
+  // user's own server charges is not the public price of the same name.
+  const priceOf = (task: TaskRecord, model: string): Pricing | null => {
+    if (task.endpointId) return null;
+    if (task.provider === ANTIGRAVITY_PROVIDER_ID) return agyPricing(model);
+    if (task.provider === CODEX_PROVIDER_ID) return codexPricing(model);
+    return knownPricingFor(model, task.provider ?? undefined);
+  };
   const turnCounts = (t: TurnTokens): Counts => ({ ...ZERO, input: t.input, output: t.output, cacheRead: t.cacheRead, cacheWrite: t.cacheWrite, write5m: t.cacheWrite });
   for (const task of tasks) {
     if (task.acp) continue;
@@ -305,7 +309,8 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
       if ((task.usageTurns ?? 0) > (task.sessionedTurns ?? 0)) missing = false;
       for (const [model, t] of Object.entries(task.usageByModel)) merge(model, turnCounts(t));
     }
-    if (!fromTranscript && !fromTurns) {
+    const totalCounted = Array.from(counted.values()).reduce((sum, c) => sum + c.input + c.output + c.cacheRead + c.cacheWrite, 0);
+    if ((!fromTranscript && !fromTurns) || totalCounted === 0) {
       out.set(task.id, { costUSD: null, tokens: null, byModel: {}, tokensByModel: {}, from: null, partial: false });
       continue;
     }
@@ -314,11 +319,10 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
     const tokensByModel: Record<string, TaskTokens> = {};
     let costUSD: number | null = 0;
     for (const [model, counts] of counted) {
-      const key = priceKey(task, model);
+      const key = `${task.endpointId ? 'endpoint' : task.provider ?? ''}:${model}`;
       let price = prices.get(key);
       if (price === undefined) {
-        const by = pricer(task);
-        price = by === 'agy' ? agyPricing(model) : by === 'codex' ? codexPricing(model) : knownPricingFor(model);
+        price = priceOf(task, model);
         prices.set(key, price);
       }
       // A model with no known price: its tokens are counted, the task's cost is not known.

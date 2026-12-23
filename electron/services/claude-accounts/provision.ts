@@ -23,7 +23,8 @@ import { accountsRoot } from './registry';
  *   sessions/ (the stats Tars reads, the Audit's N3; measured on 2.1.283, a
  *   prompt is appended through the link and a session's file written and
  *   removed through it, the links staying links), and the user's own
- *   CLAUDE.md, skills, agents, commands, plugins and output styles.
+ *   CLAUDE.md, the AGENTS.md it may import, skills, agents, commands, plugins
+ *   and output styles.
  * - settings.json: a copy of ~/.claude/settings.json, which is the source. It
  *   carries Tars's hooks and status line, so every account reports like
  *   account 1. A copy and not a link: a file Claude Code rewrites by renaming
@@ -37,6 +38,8 @@ import { accountsRoot } from './registry';
  *   with "No, exit" preselected); and, for the project being launched, its
  *   whole projects[] entry: trust, and the approvals of its .mcp.json servers
  *   and CLAUDE.md imports, which would otherwise ask again in every account.
+ *   Under the folder's real path too when Tars saved a link to it, since that
+ *   is the entry Claude Code reads (BAC-1060).
  *   Onboarding is marked done. The entry of ~/.tars too, which every agent is
  *   handed with --add-dir: an account that does not trust it asks about it.
  *
@@ -46,7 +49,7 @@ import { accountsRoot } from './registry';
  * .credentials.json on Linux) is Claude Code's alone.
  */
 
-export const SHARED_ENTRIES = ['projects', 'history.jsonl', 'sessions', 'CLAUDE.md', 'skills', 'agents', 'commands', 'plugins', 'output-styles'] as const;
+export const SHARED_ENTRIES = ['projects', 'history.jsonl', 'sessions', 'CLAUDE.md', 'AGENTS.md', 'skills', 'agents', 'commands', 'plugins', 'output-styles'] as const;
 
 /** Keys of ~/.claude.json an account mirrors. */
 const MIRRORED_KEYS = ['mcpServers', 'theme', 'bypassPermissionsModeAccepted'] as const;
@@ -251,8 +254,9 @@ function mirrorClaudeJson(configDir: string, home: string, projectPath: string |
     }
     const sources = source?.projects && typeof source.projects === 'object' ? source.projects as Record<string, unknown> : {};
     // The folder Tars hands every agent too (--add-dir): trusted in account 1 (ensureProjectTrusted), and asked
-    // about at every start of an account that does not know it.
-    for (const folder of [...(projectPath ? [projectPath] : []), ...trustSpellings(DATA_DIR)]) {
+    // about at every start of an account that does not know it. Each under the spellings ensureProjectTrusted wrote:
+    // Claude Code reads the real path's, and a project behind a link asked at every start without it (BAC-1060).
+    for (const folder of [...(projectPath ? trustSpellings(projectPath) : []), ...trustSpellings(DATA_DIR)]) {
       const entry = sources[folder];
       if (!entry || typeof entry !== 'object') continue;
       const projects = next.projects && typeof next.projects === 'object' ? { ...(next.projects as Record<string, unknown>) } : {};

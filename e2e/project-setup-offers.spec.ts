@@ -11,13 +11,15 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * What a project is offered so that the owner's workflow runs there with nothing set up by hand (2.0.7, W3, W5 and W7
  * of the fresh-install report), through the window's own channels (electronAPI.projectSetup).
  *
- * A fresh sandbox: a Node project with a GitHub origin (never reached), lint and test scripts, no CI, no CLAUDE.md,
+ * A fresh sandbox: a Node project with a GitHub origin (never reached), lint and test scripts, no CI, no AGENTS.md
+ * nor CLAUDE.md,
  * and a team of three, two in `normal`, one a chat's runner of the project.
  *
  * Asserted, with the classic shell and with the new interface:
  * 1. the offer: a CI workflow running `npm ci`, `npm run lint` and `npm run test` on pull requests to main, and a
- *    CLAUDE.md naming those checks and the team's areas;
- * 2. CLAUDE.md written on the owner's yes, at the project's root, and refused the second time;
+ *    AGENTS.md naming those checks and the team's areas;
+ * 2. AGENTS.md written on the owner's yes, at the project's root, and refused the second time; no CLAUDE.md beside it
+ *    (BAC-1071: Claude Code reads an AGENTS.md only where no CLAUDE.md is);
  * 3. the CI committed on chore/ci in a worktree, the project's checkout still on main and clean, nothing pushed;
  * 4. the whole team's permission level: the call sets the lead and the developer, never the chat's runner (a chat
  *    in chats.json names it), which then follows its orchestrator as every runner does (chat-runners.ts
@@ -36,7 +38,7 @@ type Setup = { projectSetup: {
 } };
 
 for (const newInterface of [false, true]) {
-  test(`a project is offered its CI and CLAUDE.md, written on a yes, and its team takes one permission level${newInterface ? ' (new interface)' : ''}`, async () => {
+  test(`a project is offered its CI and AGENTS.md, written on a yes, and its team takes one permission level${newInterface ? ' (new interface)' : ''}`, async () => {
     test.setTimeout(180_000);
     const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `dorothy-e2e-setup-${newInterface ? 'ni' : 'classic'}-`)));
     const project = path.join(home, 'projects', 'shop');
@@ -93,9 +95,10 @@ for (const newInterface of [false, true]) {
       expect(offer.claudeMd.state).toBe('offer');
       for (const word of ['npm run lint', 'Frontend Engineer', 'You own the UI']) expect(offer.claudeMd.content).toContain(word);
       // 2.
-      expect(await api('writeClaudeMd', project)).toMatchObject({ success: true, path: path.join(project, 'CLAUDE.md') });
-      expect(fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8')).toBe(offer.claudeMd.content);
-      expect(await api('writeClaudeMd', project)).toMatchObject({ success: false, code: 'exists' });
+      expect(await api('writeClaudeMd', project)).toMatchObject({ success: true, path: path.join(project, 'AGENTS.md') });
+      expect(fs.readFileSync(path.join(project, 'AGENTS.md'), 'utf8')).toBe(offer.claudeMd.content);
+      expect(fs.existsSync(path.join(project, 'CLAUDE.md'))).toBe(false);
+      expect(await api('writeClaudeMd', project)).toMatchObject({ success: false, code: 'exists', error: `The project has an AGENTS.md already: ${path.join(project, 'AGENTS.md')}. Tars writes nothing over it.` });
       // 3.
       const ci = await api('writeCi', project);
       values.ci = ci;

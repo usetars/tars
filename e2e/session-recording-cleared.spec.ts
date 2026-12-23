@@ -35,6 +35,10 @@ test('session recording says a deletion never confirmed in its row, OK clears it
     env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31975), DOROTHY_E2E: '1' },
   });
   try {
+    // Main registers its handlers after it has read the agents and made the window, which is after launch answers
+    // (BAC-1058: read at once, there was none yet): waited for, and still a failure when main never registers it.
+    await expect.poll(() => app.evaluate(({ ipcMain }) => (ipcMain as unknown as { _invokeHandlers: Map<string, unknown> })._invokeHandlers.has('traces:ackDeletionCleared')),
+      { message: 'main registers traces:ackDeletionCleared', timeout: 30_000 }).toBe(true);
     // Main's own upload state, with the cleared mark main sets when it forgets an install a deletion waited on, until
     // the window acknowledges it; the acknowledgments counted.
     await app.evaluate(({ ipcMain }) => {

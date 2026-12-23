@@ -67,6 +67,8 @@ import { createRequire, syncBuiltinESMExports } from 'node:module';
  * 17. (the DB brief fix-answer-per-task-2810.md, before the code) A turn's answer is codex's last message alone
  *    (`last_agent_message`): a closing line after the report replaces it, as 1212's orchestrator read on 28/10. The
  *    answer is the turn's report, its longest message, and what codex wrote after it.
+ * 18. (BAC-1072, before the code) Narration written before a tool call (`function_call`) is longer than the final
+ *    message after it, and wins because the watcher never reset its messages at the tool call.
  */
 
 import { CodexSessionWatch, codexEventOf, type HookPost } from '../../../electron/services/codex-sessions';
@@ -188,6 +190,7 @@ beforeEach(() => {
 });
 
 const agentSays = (text: string) => line('event_msg', { type: 'item_completed', item: { type: 'AgentMessage', id: `m-${text.length}`, phase: 'final', content: [{ type: 'text', text }] } });
+const toolCall = (callId: string) => line('response_item', { type: 'function_call', name: 'shell', arguments: '{}', call_id: callId });
 
 describe("a codex agent's turn", () => {
   it('17. ends with its report and what followed it, not its last line alone', async () => {
@@ -198,6 +201,19 @@ describe("a codex agent's turn", () => {
     own(rollout(SESSION, [meta(SESSION, project), started('t1'), user('ship it'), agentSays('Looking at the PRs.'), agentSays(report), agentSays('Done.'), done('t1', 'Done.')]));
     await watch.tick();
     expect(outputsOf(AGENT)).toEqual([`${report}\n\nDone.`]);
+  });
+
+  it('18. (BAC-1072) narration before a tool call does not beat the final message after it', async () => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-codex-project-'));
+    watch.noteLaunch(AGENT, project);
+    now += 1500;
+    const narration = `Let me read every file of the project before answering. ${'Detail. '.repeat(30)}`;
+    own(rollout(SESSION, [
+      meta(SESSION, project), started('t1'), user('ship it'),
+      agentSays(narration), toolCall('call-1'), agentSays('The answer.'), done('t1', 'The answer.'),
+    ]));
+    await watch.tick();
+    expect(outputsOf(AGENT)).toEqual(['The answer.']);
   });
 
   it('registered, begun with its task, ended with its answer, in that order', async () => {

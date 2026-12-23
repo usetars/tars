@@ -860,9 +860,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
 
   // What a project is offered so that the owner's workflow runs there (handlers/project-setup-handlers.ts): its CI
-  // workflow and its CLAUDE.md, written only on the owner's yes, and one permission level for its whole team.
+  // workflow and its AGENTS.md, written only on the owner's yes, and one permission level for its whole team.
   projectSetup: {
-    // `members`: the team to deploy, so the CLAUDE.md shown is the one the deploy writes; asked again when it changes.
+    // `members`: the team to deploy, so the AGENTS.md shown is the one the deploy writes; asked again when it changes.
     offer: (projectPath: string, members?: Array<Record<string, unknown>>) => ipcRenderer.invoke('project:setupOffer', projectPath, members),
     writeCi: (projectPath: string) => ipcRenderer.invoke('project:writeCi', projectPath),
     writeClaudeMd: (projectPath: string) => ipcRenderer.invoke('project:writeClaudeMd', projectPath),
@@ -913,6 +913,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
       const listener = (_event: Electron.IpcRendererEvent, alert: unknown) => callback(alert);
       ipcRenderer.on('heavySlot:alert', listener);
       return () => ipcRenderer.removeListener('heavySlot:alert', listener);
+    },
+  },
+
+  // The machine's alerts (services/machine-alerts.ts): disk, memory and swap, and the day's list.
+  machineAlerts: {
+    status: () => ipcRenderer.invoke('machineAlerts:status'),
+    onChanged: (callback: (view: unknown) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, view: unknown) => callback(view);
+      ipcRenderer.on('machineAlerts:changed', listener);
+      return () => ipcRenderer.removeListener('machineAlerts:changed', listener);
     },
   },
 
@@ -1011,7 +1021,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('cliPaths:detect', options),
     get: () =>
       ipcRenderer.invoke('cliPaths:get'),
-    save: (paths: { amp: string; antigravity: string; claude: string; codex: string; gemini: string; grok: string; qwencode: string; opencode: string; pi: string; gws: string; gcloud: string; gh: string; node: string; minimax: string; additionalPaths: string[] }) =>
+    save: (paths: { amp: string; antigravity: string; claude: string; codex: string; gemini: string; grok: string; qwencode: string; opencode: string; kilo: string; pi: string; gws: string; gcloud: string; gh: string; node: string; minimax: string; additionalPaths: string[] }) =>
       ipcRenderer.invoke('cliPaths:save', paths),
   },
 
@@ -1294,6 +1304,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
       const listener = (_: unknown, state: unknown) => callback(state);
       ipcRenderer.on('localApi:state-changed', listener);
       return () => ipcRenderer.removeListener('localApi:state-changed', listener);
+    },
+  },
+
+  // The endpoint proxy's state (port, phase, attempts) so the window can warn while it retries or after it gave up.
+  endpointProxy: {
+    state: () => ipcRenderer.invoke('endpointProxy:state'),
+    onStateChanged: (callback: (state: unknown) => void) => {
+      const listener = (_: unknown, state: unknown) => callback(state);
+      ipcRenderer.on('endpointProxy:state-changed', listener);
+      return () => ipcRenderer.removeListener('endpointProxy:state-changed', listener);
     },
   },
 

@@ -1,9 +1,10 @@
-import { closeEndpointSession, openEndpointSession } from '../services/traces-runtime';
+import { closeEndpointSession, endpointProxyRefusal, openEndpointSession } from '../services/traces-runtime';
 import * as os from 'os';
 import * as path from 'path';
 import * as pty from 'node-pty';
 import { spawnPty } from './pty-spawn';
-import { managedCliEnv } from '../providers/cli-provider';
+import { managedCliEnv, readAppSettingsFromDisk } from '../providers/cli-provider';
+import { GROK_FOREIGN_SIGN_IN } from '../providers/grok-home';
 import { chromeLaunchEnv } from '../services/chrome-without-asking';
 import { mintAgentToken, revokeTerminalToken, tarsInstanceId } from './agent-tokens';
 import { API_PORT } from '../constants';
@@ -13,7 +14,7 @@ import { accountEnvFor, withAccountEnv, type AccountEnv } from './account-env';
 import { refuseWhileQuitting } from './quit-state';
 import { childEnv, currentFolderLookupsOff, type Env } from '../platform';
 import { refuseOnFullDisk } from './disk-space';
-import { stateModLaunchEnv } from '../services/state-mod';
+import { launchedClaudeVersion, stateModLaunchEnv } from '../services/state-mod';
 import { agentTmpEnvOrNone } from '../services/agent-tmp';
 import { chatsReadEnv } from './chat-inbox';
 import { cliLaunchExit, reportHandledError } from '../services/error-reports/handled';
@@ -149,6 +150,10 @@ export function spawnAgentPty(opts: {
   // token. The shells that run no agent carry no id, and are meant to get no
   // token: the quick terminal, the skill and plugin runners, the installer.
   const agentId = opts.env.CLAUDE_AGENT_ID;
+  // No endpoint agent starts while the endpoint proxy is not listening on its port: its token and prompts would go to
+  // whatever holds that port (services/traces-runtime.ts). Refused before the terminal token is minted.
+  const endpointRefused = endpointProxyRefusal(agentId);
+  if (endpointRefused) throw endpointRefused;
   // The size the agent's panel last asked for, when one has: a PTY spawned at
   // the caller's default kept it until the panel happened to change size. See
   // rememberPanelSize.
@@ -163,12 +168,19 @@ export function spawnAgentPty(opts: {
   // records what the CLI loads as it starts here (services/start-context.ts): its folder, its environment (the
   // account's config folder included), its command line.
   const endpointSession = agentId
-    ? openEndpointSession(agentId, { binary: opts.binaryName, cwd: opts.cwd, home: env.HOME || os.homedir(), env, args: opts.args })
+    ? openEndpointSession(agentId, {
+      binary: opts.binaryName, cwd: opts.cwd, home: env.HOME || os.homedir(), env, args: opts.args,
+      ...(opts.binaryName === 'claude'
+        ? { claudeVersion: launchedClaudeVersion({ settingsPath: readAppSettingsFromDisk().cliPaths?.claude, envPath: env.PATH ?? '' }) }
+        : {}),
+    })
     : { env: {} as Record<string, string> };
   // The pid of a claude that started Tars itself (a dev run, an e2e from an
   // agent): the state mod reads CLAUDE_PID as "another claude started this
   // CLI" and says nothing to Tars then (gate of #380). Never handed on.
   delete env.CLAUDE_PID;
+  // A grok agent signs in as its grok home says, never as a credential the environment carries (providers/grok-home.ts).
+  if (opts.binaryName === 'grok') for (const key of GROK_FOREIGN_SIGN_IN) delete env[key];
 
   // What Tars could not set for this CLI, said in its terminal once it is up (below).
   const notes: string[] = [];

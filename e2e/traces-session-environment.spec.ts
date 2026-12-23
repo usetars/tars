@@ -3,7 +3,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { launchSandboxed, recordValues, removeHome } from './fixture.mjs';
+import { createHmac } from 'crypto';
+import { launchSandboxed, recordValues, removeHome, exportedLines } from './fixture.mjs';
 import { writeFakeClis } from './fake-clis.mjs';
 import { startStandIn, MODEL_ID } from './stand-in-openai-endpoint.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
@@ -25,8 +26,10 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    order; a session that has ended keeps none after its end.
  * 4. Each of C's requests says how many traced sessions were live when it was sent: 2 while Q's terminal is open, 1
  *    once it has exited.
- * 5. C's session keeps codex's own session id. Codex's installation id reaches the endpoint as codex sent it (body and
- *    header), and is in no row or blob of the trace store, nor in the export, nor in the upload's preview.
+ * 5. C's session keeps codex's own session id in the store, the export and the local API. Codex's installation id
+ *    reaches the endpoint as codex sent it (body and header), and is in no row or blob of the trace store, nor in the
+ *    export, nor in the upload's preview. The upload's preview carries codex's session id as its HMAC key under
+ *    nativeSessionId, never the raw id.
  * Added before its code (27/11), the endpoint's Server-Timing (the stand-in sends it, its clock 5000 ms ahead):
  * 6. Each of C's requests keeps its round trip and the offset between the clocks, within half its round trip of
  *    5000 ms, and the endpoint's queue and upstream times as it sent them. C's first model call is answered 429 (its
@@ -192,14 +195,14 @@ test('each traced session keeps its harness version, its environment, its power 
     expect.soft(install, 'codex sent an installation id').toMatch(/^[0-9a-f-]{36}$/);
     expect.soft(reached.every(r => r.body?.client_metadata?.['x-codex-installation-id'] === install), 'the body reached the endpoint as sent').toBe(true);
     expect.soft(reached.every(r => String(r.headers?.['x-codex-turn-metadata'] ?? '').includes(install)), "codex's turn metadata header reached the endpoint as sent").toBe(true);
-    const held = await app.evaluate((_e, { dist, traceId }) => {
+    const exportLines = await exportedLines(app, dist);
+    const held = await app.evaluate(async (_e, { dist, traceId, exported }) => {
       const req = process.mainModule!.require;
       const runtime = req(`${dist}/services/traces-runtime.js`);
       const zlib = req('zlib');
-      const exported = [...req(`${dist}/services/trace-export.js`).traceExportLines(runtime.traceStore(), {})] as string[];
-      const preview = JSON.stringify(runtime.traceUploader().preview(traceId));
-      // Every table of the store, read through its own connection (its handle is private to TypeScript only).
-      const db = (runtime.traceStore() as unknown as { db: { prepare(sql: string): { all(): unknown[] } } }).db;
+      const preview = JSON.stringify(await runtime.traceUploader().preview(traceId));
+      // Every table of the store, read from its file: the app's own connection lives on the store's thread.
+      const db = new (req(`${dist}/../../node_modules/better-sqlite3`))(runtime.TRACES_DB_FILE, { readonly: true }) as { prepare(sql: string): { all(): unknown[] }; close(): void };
       const rows: string[] = [];
       for (const { name } of db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as Array<{ name: string }>) {
         for (const row of db.prepare(`SELECT * FROM "${name}"`).all() as Array<Record<string, unknown>>) {
@@ -209,10 +212,19 @@ test('each traced session keeps its harness version, its environment, its power 
           }
         }
       }
+      db.close();
       return { exported, preview, stored: rows.join('\n'), file: runtime.TRACES_DB_FILE as string };
-    }, { dist, traceId: c2!.session.traceId });
+    }, { dist, traceId: c2!.session.traceId, exported: exportLines });
     fs.writeFileSync(test.info().outputPath('traces-export.jsonl'), `${held.exported.join('\n')}\n`);
     fs.writeFileSync(test.info().outputPath('upload-preview.json'), held.preview);
+    const installSecret = (JSON.parse(fs.readFileSync(path.join(home, '.tars-private', 'traces-install.json'), 'utf8')) as { secret: string }).secret;
+    const previewBody = JSON.parse(held.preview) as { document: { batches: Array<{ body: { sessions?: Array<Record<string, unknown>>; requests: Array<Record<string, unknown>> } }> } };
+    const previewSession = previewBody.document.batches.flatMap(b => b.body.sessions ?? [])[0];
+    const sessionKey = createHmac('sha256', installSecret).update(codexSession).digest('hex');
+    keep({ codexSessionKey: previewSession?.nativeSessionId ?? null, sessionKey, rawSessionInPreview: held.preview.includes(codexSession) });
+    expect.soft(previewSession?.nativeSessionId, "the preview's keyed session id").toBe(sessionKey);
+    expect.soft(String(previewSession?.nativeSessionId), "the preview's keyed session id is 64 hex").toMatch(/^[0-9a-f]{64}$/);
+    expect.soft(held.preview.includes(codexSession), "codex's raw session id in the upload's preview").toBe(false);
     const onDisk = fs.readdirSync(path.dirname(held.file)).filter(f => f.startsWith(path.basename(held.file)))
       .filter(f => fs.readFileSync(path.join(path.dirname(held.file), f)).includes(install));
     keep({ installIn: { stored: held.stored.includes(install), exported: held.exported.join('\n').includes(install), preview: held.preview.includes(install), files: onDisk } });
@@ -240,7 +252,6 @@ test('each traced session keeps its harness version, its environment, its power 
     expect.soft(Math.abs(Number(cSummary?.clockOffsetMs) - SKEW) <= Number(cSummary?.rttMedianMs) / 2 + 2, `C's offset: ${cSummary?.clockOffsetMs}`).toBe(true);
     expect.soft(q2?.session.rttMedianMs ?? null, "Q's median round trip, with no request").toBeNull();
     expect.soft(exportedC, "C's exported summary").toMatchObject({ rtt_median_ms: cSummary?.rttMedianMs, clock_offset_ms: cSummary?.clockOffsetMs });
-    const previewBody = JSON.parse(held.preview) as { document: { batches: Array<{ body: { requests: Array<Record<string, unknown>> } }> } };
     const previewRtts = previewBody.document.batches.flatMap(b => b.body.requests).map(r => r.rttMs);
     expect.soft(previewRtts.length > 0 && previewRtts.every(v => typeof v === 'number'), "the preview's round trips").toBe(true);
   } finally {

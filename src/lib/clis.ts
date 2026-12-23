@@ -33,11 +33,11 @@ export const CLIS: readonly CliDef[] = [
   { id: 'antigravity', name: 'Antigravity CLI', command: 'agy', provider: 'antigravity', keyId: null, pathKey: 'antigravity' },
   { id: 'grok', name: 'Grok CLI', command: 'grok', provider: 'grok', keyId: 'grok', pathKey: 'grok' },
   { id: 'opencode', name: 'OpenCode', command: 'opencode', provider: 'opencode', keyId: 'opencode', pathKey: 'opencode' },
+  { id: 'kilo', name: 'Kilo', command: 'kilo', provider: 'kilo', keyId: 'kilo', pathKey: 'kilo' },
   { id: 'pi', name: 'Pi', command: 'pi', provider: 'pi', keyId: 'pi', pathKey: 'pi' },
   { id: 'amp', name: 'Amp', command: 'amp', provider: 'amp', keyId: 'amp', pathKey: 'amp' },
   { id: 'omp', name: 'oh-my-pi', command: 'omp', provider: null, keyId: 'omp', pathKey: null, soon: true },
   { id: 'cline', name: 'Cline CLI', command: 'cline', provider: null, keyId: 'cline', pathKey: null, soon: true },
-  { id: 'kilo', name: 'Kilo CLI', command: 'kilo', provider: null, keyId: 'kilo', pathKey: null, soon: true },
 ];
 
 /**

@@ -7,8 +7,10 @@ vi.setConfig({ testTimeout: 30_000 });
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { cannotSymlink } from '../setup/symlink-privilege';
+import { fakeGh } from './fake-gh';
 import {
   openRepo,
   createWorktree,
@@ -62,6 +64,23 @@ import {
  *     behind origin/main;
  * 21. status does not say how far behind its base each worktree is, nor flag
  *     an active one that needs main merged in before a gate.
+ * And BAC-966, gh's default repository:
+ * 22. new leaves a checkout defaulting to the public upstream
+ *     Charlie85270/Dorothy, or sets usetars/tars only after the worktree exists;
+ * 23. new refuses cleanly when gh is missing or origin is missing, and creates nothing;
+ * 24. new refuses cleanly when gh cannot set the default, and creates nothing;
+ * 25. new sets usetars/tars when the default is unset or wrong, and leaves a
+ *     right one alone;
+ * 26. status does not report a wrong, unset or missing gh default, nor survive
+ *     gh absent;
+ * 27. gh runs through execFile with an argv array, on Windows too (gh.exe),
+ *     never a shell.
+ * And from the Audit's gate of #988 (22/12), gh's time limit:
+ * 28. gh never answers, asked for the default or told to set it: new waits for
+ *     ever holding .worktrees/.lock, so every other new is refused after two
+ *     minutes; or it stops without saying that gh is why and that nothing was
+ *     created, or without giving the lock back;
+ * 29. status waits for ever the same way.
  *
  * Every repository here is a throwaway one in the temp directory. Free space,
  * the processes' working directories, the clock, npm and gh are handed in, so
@@ -71,6 +90,7 @@ import {
 const GB = 1024 ** 3;
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
+const SCRIPT = fileURLToPath(new URL('../../scripts/worktree.mjs', import.meta.url));
 
 beforeAll(() => {
   // --save commits, and a throwaway HOME has no git identity.
@@ -97,7 +117,12 @@ const INSTALLED = (version: string) => JSON.stringify({
 function makeRepo(opts: { installed?: string | null } = {}): string {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tars-wt-')));
   git(root, 'init', '-q', '-b', 'main');
+  git(root, 'remote', 'add', 'origin', 'https://github.com/usetars/tars.git');
   fs.writeFileSync(path.join(root, '.gitignore'), '/node_modules\n/.next/\n.worktrees/\n.env*\ntest-results/\n');
+  fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({
+    name: 'fixture',
+    build: { publish: { provider: 'github', owner: 'usetars', repo: 'tars' } },
+  }) + '\n');
   fs.writeFileSync(path.join(root, 'package-lock.json'), LOCK('1.0.0'));
   fs.writeFileSync(path.join(root, 'README.md'), 'hello\n');
   git(root, 'add', '-A');
@@ -113,10 +138,26 @@ function makeRepo(opts: { installed?: string | null } = {}): string {
 
 type Call = { command: string; args: string[]; cwd?: string };
 
+type WorldOver = Partial<{
+  free: number;
+  cwds: { pid: number; command: string; cwd: string }[];
+  now: number;
+  pr: Record<string, string>;
+  agentWorktrees: string[];
+  lineage: number[];
+  ghDefault: string | null;
+  ghMissing: boolean;
+  ghViewCode: number;
+  ghViewStderr: string;
+  ghSetCode: number;
+  ghSetStderr: string;
+}>;
+
 /** What the outside world answers, and a record of the commands the tool ran other than git and cp. */
-function world(over: Partial<{ free: number; cwds: { pid: number; command: string; cwd: string }[]; now: number; pr: Record<string, string>; agentWorktrees: string[]; lineage: number[] }> = {}) {
+function world(over: WorldOver = {}) {
   const calls: Call[] = [];
   const gitCalls: string[][] = [];
+  let ghDefault: string | null = over.ghDefault === undefined ? 'usetars/tars' : over.ghDefault;
   const ctx = {
     freeBytes: () => over.free ?? 200 * GB,
     processCwds: async (): Promise<{ pid: number; command: string; cwd: string }[] | null> => over.cwds ?? [],
@@ -124,13 +165,28 @@ function world(over: Partial<{ free: number; cwds: { pid: number; command: strin
     prState: async (branch: string) => over.pr?.[branch] ?? null,
     runTool: async (command: string, args: string[], options: { cwd?: string } = {}) => {
       calls.push({ command, args, cwd: options.cwd });
-      return { code: 0, stdout: '', stderr: '' };
+      if (command === 'gh' && args[0] === 'repo' && args[1] === 'set-default') {
+        if (over.ghMissing) return { code: -1, missing: true, stdout: '', stderr: '' };
+        if (args.includes('--view')) {
+          if (over.ghViewCode !== undefined && over.ghViewCode !== 0) {
+            return { code: over.ghViewCode, missing: false, stdout: '', stderr: over.ghViewStderr ?? 'gh view failed' };
+          }
+          return { code: 0, missing: false, stdout: ghDefault ? `${ghDefault}\n` : '', stderr: ghDefault ? '' : 'no default repository set\n' };
+        }
+        if (over.ghSetCode !== undefined && over.ghSetCode !== 0) {
+          return { code: over.ghSetCode, missing: false, stdout: '', stderr: over.ghSetStderr ?? 'gh set failed' };
+        }
+        ghDefault = args[2] ?? ghDefault;
+        return { code: 0, missing: false, stdout: '', stderr: '' };
+      }
+      return { code: 0, missing: false, stdout: '', stderr: '' };
     },
     onGit: (args: string[]) => { gitCalls.push(args); },
     agentWorktrees: () => over.agentWorktrees ?? [],
     lineage: async () => new Set(over.lineage ?? []),
     minFreeGb: 30,
     max: 20,
+    ghTimeoutS: 30,
     log: () => {},
   };
   return { ctx, calls, gitCalls };
@@ -190,6 +246,15 @@ describe('new', () => {
   });
 });
 
+/**
+ * The MCP servers of a new worktree, from the owner's list of 21/12 (BAC-1063). How it fails, written before the code:
+ * D1. a new worktree has neither the servers' node_modules nor their bundles, and the checks that start one time out
+ *     without saying why;
+ * D2. a server's packages come from another lock and nothing reconciles them, or are installed from the network when
+ *     they could be cloned;
+ * D3. a folder git does not track (what is left of mcp-telegram in the main checkout) is taken for a server;
+ * D4. a server's build fails and `new` says the worktree is ready, or does not name the server.
+ */
 describe('dependencies', () => {
   it('clones an installed node_modules at the same lock into a real folder, and runs no npm', async () => {
     const root = makeRepo();
@@ -245,6 +310,54 @@ describe('dependencies', () => {
     const wt = await createWorktree(repo, 'deps-electron', { from: 'main' }, ctx);
 
     expect(calls).toContainEqual(expect.objectContaining({ command: 'npx', args: expect.arrayContaining(['install-electron']), cwd: wt.path }));
+  });
+
+  /** Two servers git tracks, the second installed at another lock, and one it no longer does, left in the main checkout. */
+  function withServers(root: string): void {
+    fs.appendFileSync(path.join(root, '.gitignore'), 'mcp-*/node_modules\nmcp-*/dist\nmcp-gone/\n');
+    for (const [name, installed] of [['mcp-one', '1.0.0'], ['mcp-two', '0.9.0'], ['mcp-gone', '1.0.0']] as const) {
+      fs.mkdirSync(path.join(root, name, 'node_modules', 'left-pad'), { recursive: true });
+      fs.writeFileSync(path.join(root, name, 'package-lock.json'), LOCK('1.0.0'));
+      fs.writeFileSync(path.join(root, name, 'node_modules', 'left-pad', 'index.js'), `// ${name}\n`);
+      fs.writeFileSync(path.join(root, name, 'node_modules', '.package-lock.json'), INSTALLED(installed));
+    }
+    fs.mkdirSync(path.join(root, 'mcp-shared'));
+    fs.writeFileSync(path.join(root, 'mcp-shared', 'package.json'), '{}');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-q', '-m', 'servers');
+  }
+
+  it('D1, D2, D3. gives each MCP server git tracks its own packages, cloned, and builds its bundle', async () => {
+    const root = makeRepo();
+    withServers(root);
+    const { ctx, calls } = world();
+    const repo = await openRepo(root);
+    const wt = await createWorktree(repo, 'servers', { from: 'main' }, ctx);
+
+    for (const name of ['mcp-one', 'mcp-two']) {
+      expect(fs.readFileSync(path.join(wt.path, name, 'node_modules', 'left-pad', 'index.js'), 'utf8')).toBe(`// ${name}\n`);
+    }
+    expect(calls.filter(c => c.command !== 'gh').map(c => [c.command, ...c.args, path.relative(wt.path, c.cwd ?? '')].join(' '))).toEqual([
+      'npm run -s build mcp-one',
+      'npm install --no-audit --no-fund mcp-two',
+      'npm run -s build mcp-two',
+    ]);
+    expect(fs.existsSync(path.join(wt.path, 'mcp-gone'))).toBe(false);
+    expect(wt.deps).toMatch(/2 MCP servers built/);
+  });
+
+  it('D4. refuses to call the worktree ready when a server does not build, and names it', async () => {
+    const root = makeRepo();
+    withServers(root);
+    const { ctx } = world();
+    const runTool = ctx.runTool;
+    ctx.runTool = async (command, args, options = {}) => (args.includes('build') && options.cwd?.endsWith('mcp-one')
+      ? { code: 2, stdout: '', stderr: 'src/index.ts(1,1): error TS1005' }
+      : runTool(command, args, options));
+    const repo = await openRepo(root);
+
+    const message = await refusal(createWorktree(repo, 'broken', { from: 'main' }, ctx));
+    expect(message).toMatch(/mcp-one: src\/index\.ts\(1,1\): error TS1005/);
   });
 
   it('reads an installed tree against a lock', () => {
@@ -650,6 +763,159 @@ describe('the main checkout and how far behind a worktree is', () => {
     const lagging = report.worktrees.find(w => w.name === 'lagging')!;
     expect(lagging.behind).toBe(6);
     expect(lagging.mergeMainFirst).toBe(true);
+  });
+});
+
+describe('gh default repository (BAC-966)', () => {
+  const ghCalls = (calls: Call[]) => calls.filter(c => c.command === 'gh').map(c => c.args);
+
+  it('22. new sets usetars/tars when the default is the public upstream, before making the worktree', async () => {
+    const root = makeRepo();
+    const repo = await openRepo(root);
+    const { ctx, calls } = world({ ghDefault: 'Charlie85270/Dorothy' });
+
+    const wt = await createWorktree(repo, 'fixed', { deps: false }, ctx);
+
+    expect(fs.existsSync(wt.path)).toBe(true);
+    expect(ghCalls(calls)).toEqual([
+      ['repo', 'set-default', '--view'],
+      ['repo', 'set-default', 'usetars/tars'],
+      ['repo', 'set-default', '--view'],
+    ]);
+    expect(calls.filter(c => c.command === 'gh').every(c => c.cwd === repo.root)).toBe(true);
+  });
+
+  it('25. new sets usetars/tars when no default is set, and leaves a right one alone', async () => {
+    const root = makeRepo();
+    const repo = await openRepo(root);
+    const unset = world({ ghDefault: null });
+    await createWorktree(repo, 'unset', { deps: false }, unset.ctx);
+    expect(ghCalls(unset.calls)).toEqual([
+      ['repo', 'set-default', '--view'],
+      ['repo', 'set-default', 'usetars/tars'],
+      ['repo', 'set-default', '--view'],
+    ]);
+
+    const right = world();
+    await createWorktree(repo, 'right', { deps: false }, right.ctx);
+    expect(ghCalls(right.calls)).toEqual([['repo', 'set-default', '--view']]);
+  });
+
+  it('23. new refuses cleanly when gh is missing, and creates nothing', async () => {
+    const root = makeRepo();
+    const repo = await openRepo(root);
+    const { ctx } = world({ ghMissing: true });
+
+    const message = await refusal(createWorktree(repo, 'nogh', { deps: false }, ctx));
+
+    expect(message).toMatch(/gh is not installed/);
+    expect(message).toMatch(/nothing created/);
+    expect(fs.existsSync(path.join(root, '.worktrees', 'nogh'))).toBe(false);
+    expect(git(root, 'branch', '--list', 'nogh')).toBe('');
+  });
+
+  it('23. new refuses cleanly when there is no origin remote, and creates nothing', async () => {
+    const root = makeRepo();
+    git(root, 'remote', 'remove', 'origin');
+    const repo = await openRepo(root);
+    const { ctx, calls } = world();
+
+    const message = await refusal(createWorktree(repo, 'noorigin', { deps: false }, ctx));
+
+    expect(message).toMatch(/origin/);
+    expect(message).toMatch(/nothing created/);
+    expect(ghCalls(calls)).toEqual([]);
+    expect(fs.existsSync(path.join(root, '.worktrees', 'noorigin'))).toBe(false);
+  });
+
+  it('24. new refuses cleanly when gh cannot set the default, and creates nothing', async () => {
+    const root = makeRepo();
+    const repo = await openRepo(root);
+    const { ctx } = world({ ghDefault: 'Charlie85270/Dorothy', ghSetCode: 1, ghSetStderr: 'not logged in' });
+
+    const message = await refusal(createWorktree(repo, 'nope', { deps: false }, ctx));
+
+    expect(message).toMatch(/not logged in/);
+    expect(message).toMatch(/nothing created/);
+    expect(fs.existsSync(path.join(root, '.worktrees', 'nope'))).toBe(false);
+  });
+
+  it('26. status reports the gh default, flags a wrong or missing one, and never changes it', async () => {
+    const root = makeRepo();
+    const repo = await openRepo(root);
+
+    const right = world();
+    expect((await status(repo, right.ctx)).ghDefault).toEqual({
+      expected: 'usetars/tars', current: 'usetars/tars', ok: true, kind: 'ok', issue: null,
+    });
+
+    const wrong = world({ ghDefault: 'Charlie85270/Dorothy' });
+    expect((await status(repo, wrong.ctx)).ghDefault).toMatchObject({
+      ok: false, kind: 'wrong', current: 'Charlie85270/Dorothy', expected: 'usetars/tars',
+    });
+    expect(ghCalls(wrong.calls)).toEqual([['repo', 'set-default', '--view']]);
+
+    const unset = world({ ghDefault: null });
+    expect((await status(repo, unset.ctx)).ghDefault).toMatchObject({ ok: false, kind: 'unset', current: null });
+
+    const missing = world({ ghMissing: true });
+    expect((await status(repo, missing.ctx)).ghDefault).toMatchObject({ ok: false, kind: 'gh-missing' });
+
+    git(root, 'remote', 'remove', 'origin');
+    const noOrigin = world();
+    expect((await status(repo, noOrigin.ctx)).ghDefault).toMatchObject({ ok: false, kind: 'no-origin' });
+  });
+
+  for (const [hang, seconds] of [['view', 1], ['set', 5]] as const) {
+    it(`28, 29. a gh that never answers (${hang}) is given up on: new refused, nothing created, the lock given back`, { timeout: 90_000 }, () => {
+      const root = makeRepo();
+      const gh = fakeGh({ defaultRepo: 'Charlie85270/Dorothy', hang });
+      gh.install();
+      try {
+        const env = { ...process.env, TARS_WORKTREE_MIN_FREE_GB: '0', TARS_WORKTREE_MAX: '20', TARS_WORKTREE_GH_TIMEOUT_S: String(seconds) };
+        const tool = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd: root, env, encoding: 'utf8', timeout: 25_000 });
+        const refused = tool('new', 'silent', '--no-deps');
+        expect(refused.status).toBe(1);
+        expect(refused.stderr).toMatch(new RegExp(`gh did not answer in ${seconds} s`));
+        expect(refused.stderr).toMatch(/nothing created/);
+        expect(fs.existsSync(path.join(root, '.worktrees', 'silent'))).toBe(false);
+        expect(fs.existsSync(path.join(root, '.worktrees', '.lock'))).toBe(false);
+        expect(git(root, 'branch', '--list', 'silent')).toBe('');
+        if (hang === 'view') expect(tool('status').stdout).toMatch(/gh default: WRONG: gh did not answer in 1 s/);
+
+        gh.setState({ defaultRepo: 'usetars/tars' });
+        expect(tool('new', 'silent', '--no-deps').status).toBe(0);
+      } finally {
+        gh.uninstall();
+      }
+    });
+  }
+
+  it('27. new and status run a real gh executable with an argv array, on Windows too', () => {
+    const root = makeRepo();
+    const gh = fakeGh({ defaultRepo: 'Charlie85270/Dorothy' });
+    gh.install();
+    try {
+      const env = { ...process.env, TARS_WORKTREE_MIN_FREE_GB: '0', TARS_WORKTREE_MAX: '20' };
+      const out = execFileSync(process.execPath, [SCRIPT, 'new', 'real-gh', '--no-deps'], { cwd: root, env, encoding: 'utf8' });
+      expect(out).toContain('real-gh');
+      expect(fs.existsSync(path.join(root, '.worktrees', 'real-gh'))).toBe(true);
+      expect(gh.calls()).toEqual([
+        ['repo', 'set-default', '--view'],
+        ['repo', 'set-default', 'usetars/tars'],
+        ['repo', 'set-default', '--view'],
+      ]);
+      expect(gh.state().defaultRepo).toBe('usetars/tars');
+
+      const statusOut = execFileSync(process.execPath, [SCRIPT, 'status'], { cwd: root, env, encoding: 'utf8' });
+      expect(statusOut).toMatch(/gh default: usetars\/tars/);
+
+      gh.setState({ ...gh.state(), defaultRepo: 'Charlie85270/Dorothy' });
+      const wrongOut = execFileSync(process.execPath, [SCRIPT, 'status'], { cwd: root, env, encoding: 'utf8' });
+      expect(wrongOut).toMatch(/gh default: WRONG: .*Charlie85270\/Dorothy/);
+    } finally {
+      gh.uninstall();
+    }
   });
 });
 

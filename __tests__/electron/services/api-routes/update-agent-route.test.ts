@@ -108,6 +108,7 @@ vi.mock('../../../../electron/core/agent-manager', () => ({
   ensureProjectTrusted: vi.fn(),
   appendAgentOutput: vi.fn(),
   armTaskStartWatch: vi.fn(),
+  agentsRefusal: vi.fn(() => null),
 }));
 
 vi.mock('../../../../electron/core/pty-manager', () => ({
@@ -478,7 +479,7 @@ describe('an inference endpoint over the API (native traces)', () => {
     const before = recordOf('g');
     const { answer, status } = await update('g', { endpointId: EP.id, model: 'open-coder-1' });
     expect(status).toBe(400);
-    expect(String(answer.error)).toMatch(/claude, codex, pi, qwen-code or opencode/);
+    expect(String(answer.error)).toMatch(/claude, codex, pi, qwen-code, opencode or kilo/);
     expect(recordOf('g')).toEqual(before);
   });
 
@@ -499,6 +500,43 @@ describe('an inference endpoint over the API (native traces)', () => {
     const { status, answer } = await update('q', { provider: 'pi' });
     expect(status, JSON.stringify(answer)).toBe(200);
     expect(agents.get('q')).toMatchObject({ provider: 'pi', model: 'open-coder-1', endpointId: EP.id });
+  });
+
+  it('12f. refuses Claude Code in auto mode on an endpoint, whatever field brings it, and writes nothing (BAC-964)', async () => {
+    settings.inferenceEndpoints = [EP];
+    const c = agent({ id: 'c', name: 'C', role: 'worker', provider: 'claude', model: 'open-coder-1', permissionMode: 'bypass', endpointId: EP.id });
+    agents.set('c', c);
+    const without = agent({ id: 'c2', name: 'C2', role: 'worker', provider: 'claude', model: 'open-coder-1', permissionMode: 'bypass' });
+    agents.set('c2', without);
+    const codex = agent({ id: 'x', name: 'X', role: 'worker', provider: 'codex', model: 'open-coder-1', permissionMode: 'auto', endpointId: EP.id });
+    agents.set('x', codex);
+    for (const [id, body] of [
+      ['c', { permissionMode: 'auto' }],
+      ['c2', { endpointId: EP.id, permissionMode: 'auto' }],
+      ['x', { provider: 'claude' }],
+    ] as Array<[string, Record<string, unknown>]>) {
+      const before = recordOf(id);
+      const { answer, status } = await update(id, body);
+      expect(status, JSON.stringify(body)).toBe(400);
+      expect(String(answer.error), JSON.stringify(body)).toMatch(/auto mode/i);
+      expect(String(answer.error), JSON.stringify(body)).toMatch(/endpoint/i);
+      expect(String(answer.error), JSON.stringify(body)).toMatch(/bypass|normal/);
+      expect(recordOf(id), JSON.stringify(body)).toEqual(before);
+    }
+  });
+
+  it('12f. allows the modes that work, a Claude Code agent taken off its endpoint, and auto for another harness', async () => {
+    settings.inferenceEndpoints = [EP];
+    agents.set('c', agent({ id: 'c', name: 'C', role: 'worker', provider: 'claude', model: 'open-coder-1', permissionMode: 'bypass', endpointId: EP.id }));
+    expect((await update('c', { permissionMode: 'bypass' })).status).toBe(200);
+    expect((await update('c', { permissionMode: 'normal' })).status).toBe(200);
+    agents.set('c', agent({ id: 'c', name: 'C', role: 'worker', provider: 'claude', model: 'open-coder-1', permissionMode: 'bypass', endpointId: EP.id }));
+    expect((await update('c', { permissionMode: 'auto', endpointId: null })).status).toBe(200);
+    expect(agents.get('c')).toMatchObject({ permissionMode: 'auto' });
+    expect(agents.get('c')!.endpointId).toBeUndefined();
+    agents.set('x', agent({ id: 'x', name: 'X', role: 'worker', provider: 'codex', model: 'open-coder-1', permissionMode: 'bypass', endpointId: EP.id }));
+    expect((await update('x', { permissionMode: 'auto' })).status).toBe(200);
+    expect(agents.get('x')!.permissionMode).toBe('auto');
   });
 });
 

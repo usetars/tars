@@ -5,7 +5,7 @@ import * as path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import type { AgentStatus } from '../types';
 import { agents, saveAgents } from '../core/agent-manager';
-import { fieldInUse, ptyProcesses, withSenderLine, writeProgrammaticInput, WRITE_SETTLE_MS, type MessageSender } from '../core/pty-manager';
+import { fieldInUse, ptyProcesses, withSenderLine, writeProgrammaticInput, WRITE_SETTLE_MS, type DropInfo, type MessageSender } from '../core/pty-manager';
 import { agentInbox } from './agent-inbox';
 import { recordLaunched } from './agent-inbox-recorder';
 import { dialogOpen, launchAgent, sessionStarted, sessionStarting, setSlotGate, SENDER_WAIT_MS, type SlotGate } from '../core/agent-launch';
@@ -345,7 +345,7 @@ async function freeSlot(forAgentId?: string): Promise<SendError | null> {
  * dialog (its Enter would answer it), and as the user's own, with no sender
  * line. Claude Code takes them during a turn too, in order.
  */
-async function typeInto(runner: AgentStatus, chat: Chat, text: string, sender?: MessageSender): Promise<SendAnswer> {
+async function typeInto(runner: AgentStatus, chat: Chat, text: string, sender?: MessageSender, onDropped?: (info?: DropInfo) => void): Promise<SendAnswer> {
   // The one place a chat's words are typed: refused here once its orchestrator
   // is off claude, its runner still running (2.0.1).
   const refused = offClaude(chat, true);
@@ -359,8 +359,8 @@ async function typeInto(runner: AgentStatus, chat: Chat, text: string, sender?: 
     return failed('Its CLI shows a dialog (a permission or a question), and a typed Enter would answer it: answer the dialog, then send again.');
   }
   const outcome = writeProgrammaticInput(terminal, text, true, sender
-    ? { agentId: runner.id, from: fromOf(sender), sender }
-    : { agentId: runner.id, from: 'you' });
+    ? { agentId: runner.id, from: fromOf(sender), sender, ...(onDropped ? { onDropped } : {}) }
+    : { agentId: runner.id, from: 'you', ...(onDropped ? { onDropped } : {}) });
   if (outcome === 'refused') return failed('Its terminal already holds as many messages as it can take: wait for it, and send again.');
   return { success: true, chatId: chat.id, runnerId: runner.id, how: outcome === 'held' ? 'held' : 'typed' };
 }
@@ -381,7 +381,7 @@ function fromOf(sender: MessageSender): string {
  * the line Tars writes for it, typed or at the head of the launch's prompt; a
  * chat's own window sends none, and its words are the user's own.
  */
-export async function sendToChat(chatId: unknown, text: unknown, opts: { sender?: MessageSender } = {}): Promise<SendAnswer> {
+export async function sendToChat(chatId: unknown, text: unknown, opts: { sender?: MessageSender } = {}, onDropped?: (info?: DropInfo) => void): Promise<SendAnswer> {
   if (!store) return { error: 'chats_unavailable', reason: 'The chats are not loaded yet.' };
   if (typeof text !== 'string' || !text.trim() || text.length > TEXT_MAX) {
     return { error: 'invalid_request', reason: `A message is text, 1 to ${TEXT_MAX} characters.` };
@@ -392,7 +392,7 @@ export async function sendToChat(chatId: unknown, text: unknown, opts: { sender?
   // launch.
   const known = store.get(chatId);
   const running = known ? runnerOf(known) : undefined;
-  if (known && running && isLive(running)) return typeInto(running, known, text, opts.sender);
+  if (known && running && isLive(running)) return typeInto(running, known, text, opts.sender, onDropped);
   // Under the lock: whether a slot is needed, and the launch that takes it.
   const decided = await withSlots(async (): Promise<SendAnswer | { typeInto: AgentStatus; chat: Chat }> => {
     const chat = store!.get(chatId);
@@ -461,7 +461,7 @@ export async function sendToChat(chatId: unknown, text: unknown, opts: { sender?
       clearSessionStart(runner.id);
     }
   });
-  return 'typeInto' in decided ? typeInto(decided.typeInto, decided.chat, text, opts.sender) : decided;
+  return 'typeInto' in decided ? typeInto(decided.typeInto, decided.chat, text, opts.sender, onDropped) : decided;
 }
 
 /** Whether a chat may lose its runner: Main's is the orchestrator, never removed by a chat (4.1). */
@@ -610,13 +610,14 @@ const slotGate: SlotGate = async (agentId) => {
   });
 };
 
-/** Called once by handlers/chat-handlers.ts, with the store it made. */
-export function startChatRunners(chatStore: ChatStore): void {
-  if (store) return;
-  store = chatStore;
-  // A record is a claim: an agent marked a chat's runner keeps the mark, and
-  // the orchestrator's powers with it, only while a chat names it (L1).
-  const unconfirmed = unconfirmedRunners(agents, (chatId) => chatStore.get(chatId));
+/**
+ * A record is a claim: an agent marked a chat's runner keeps the mark, and the orchestrator's powers with it, only
+ * while a chat names it (L1). At the start, and for the agents read after it (main.ts, BAC-1089).
+ */
+export function confirmChatRunners(): void {
+  if (!store) return;
+  const chats = store;
+  const unconfirmed = unconfirmedRunners(agents, (chatId) => chats.get(chatId));
   for (const agent of unconfirmed) {
     console.warn(`[chat-runners] ${agent.name || agent.id}: marked as a chat's runner, but no chat names it; a worker from now on`);
     agent.kind = undefined;
@@ -624,6 +625,13 @@ export function startChatRunners(chatStore: ChatStore): void {
     agent.teamOrchestratorId = undefined;
   }
   if (unconfirmed.length) saveAgents();
+}
+
+/** Called once by handlers/chat-handlers.ts, with the store it made. */
+export function startChatRunners(chatStore: ChatStore): void {
+  if (store) return;
+  store = chatStore;
+  confirmChatRunners();
   setSlotGate(slotGate);
   setChatLookup({
     byId: (chatId) => chatStore.get(chatId),

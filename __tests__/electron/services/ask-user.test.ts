@@ -52,6 +52,17 @@ import { hasPosixModes } from '../../setup/platform-limits';
  * 19. (the Audit's L1 on #881, before the code, 2026-12-11) An answer held for an agy orchestrator's turn (agy's
  *     dialogs are not seen, so nothing goes into its turn) is receipted "Passed to X.", as if it went in: the receipt
  *     must say it goes in when the turn ends; and it must go in then.
+ *
+ * BAC-1093, before the code (2026-12-22): an agent was told "Asked the user on Telegram" for a question Hermes had not
+ * taken, and learned it 4 hours later.
+ * 20. The route drops what askUser says (queued, and why), so the tool says the question was asked.
+ * 21. The question goes after the agent was told it had not, and the agent is never told; or is told twice, or of a
+ *     question that went at once, or in its own words; or its answer is then typed twice.
+ * 22. A question put to wait while another waiting message is being sent is wiped from the list: it never goes, however
+ *     long Hermes answers.
+ * 23. The plugin refuses a question that waited: it leaves the list, and the agent learns it 4 hours later, as if Hermes
+ *     had never answered.
+ * 24. Nothing says afterwards why a question did not go (no log), or the log carries its words or the token.
  */
 
 /** What runs in the terminals spawned next: claude's version, or `bash` at its prompt. */
@@ -167,6 +178,7 @@ beforeEach(async () => {
   for (const key of Object.keys(exits)) delete exits[key];
   foreground.value = '2.1.286';
   fake.mode = 'ok';
+  fake.onSend = undefined;
   fake.sends.length = 0;
   fake.replies.length = 0;
   fs.rmSync(path.join(os.homedir(), '.tars-private'), { recursive: true, force: true });
@@ -420,6 +432,127 @@ describe('Hermes down', () => {
     // 2.0.6, option d (the QA's F1 on #563): the question's time, UTC first.
     expect(all('a1')).toContain(`Your question asked at ${twoZones(T0)} could not reach the user`);
     expect(all('a1')).not.toContain('Which database');
+  });
+});
+
+/** ask_user as an agent calls it: the MCP server's own tool, on the real route, which nothing crossed before BAC-1093. */
+async function askThroughTheTool(agentId: string, question: string): Promise<string> {
+  let route: ((req: unknown, sendJson: (data: unknown, status?: number) => void) => Promise<void>) | undefined;
+  const { registerAskUserRoutes } = await import('../../../electron/services/api-routes/ask-user-routes');
+  registerAskUserRoutes({ post: (_path: string, handler: typeof route) => { route = handler; } } as never, {} as never);
+  vi.doMock('../../../mcp-orchestrator/src/utils/api.js', () => ({
+    getCallerIdentity: () => ({ agentId }),
+    apiRequest: async (_path: string, _method: string, body: unknown) => {
+      let answered: unknown;
+      await route!({ callerAgentId: agentId, callerTerminal: true, body }, (data) => { answered = JSON.parse(JSON.stringify(data)); });
+      return answered;
+    },
+  }));
+  let ask: ((args: { question: string }) => Promise<{ content: Array<{ text: string }> }>) | undefined;
+  const { registerMessagingTools } = await import('../../../mcp-orchestrator/src/tools/messaging.js');
+  registerMessagingTools({ tool: (name: string, _d: string, _s: unknown, run: typeof ask) => { if (name === 'ask_user') ask = run; } } as never);
+  return (await ask!({ question })).content[0].text;
+}
+
+const LOG = path.join(os.homedir(), '.tars', 'logs', 'relay.log');
+const count = (text: string, needle: string) => text.split(needle).length - 1;
+
+describe('a question Hermes does not take (BAC-1093)', () => {
+  it('20. the agent is told at once, by the tool it called, and why', async () => {
+    agent('a1', 'Asker');
+    fake.mode = 'down';
+    const said = await askThroughTheTool('a1', 'Which database?');
+    expect(said).not.toMatch(/^Asked the user/);
+    expect(said).toMatch(/^Tars could not confirm that your question \([0-9a-f-]{36}\) reached the user: Hermes did not answer\. Tars keeps trying until /);
+  });
+
+  it('20. a question Hermes takes is still said to be asked', async () => {
+    agent('a1', 'Asker');
+    expect(await askThroughTheTool('a1', 'Which database?')).toMatch(/^Asked the user on Telegram/);
+  });
+
+  it('21. told once when it goes after all, never in its words, and its answer is typed once', async () => {
+    agent('a1', 'Asker');
+    fake.mode = 'down';
+    await q.askUser({ agentId: 'a1', question: 'Which database?' }, T0);
+    fake.mode = 'ok';
+    await relay.relayTick(T0 + 60_000);
+    await relay.relayTick(T0 + 65_000);
+    await settle();
+    expect(count(all('a1'), `Your question asked at ${twoZones(T0)} has now been sent to the user.`)).toBe(1);
+    expect(all('a1')).not.toContain('Which database');
+
+    await answer('staging', T0 + 120_000);
+    await answer('production', T0 + 130_000);
+    await settle();
+    expect(count(all('a1'), 'staging')).toBe(1);
+    expect(all('a1')).not.toContain('production');
+    expect(notices().at(-1)).toMatch(/already answered/);
+  });
+
+  it('21. a question that went at once brings no notice', async () => {
+    agent('a1', 'Asker');
+    await q.askUser({ agentId: 'a1', question: 'Which database?' }, T0);
+    await relay.relayTick(T0 + 5_000);
+    await settle();
+    expect(all('a1')).toBe('');
+  });
+
+  it('22. a question put to wait while another waiting message goes is kept, and goes at the next round', async () => {
+    agent('a1', 'Asker');
+    fake.mode = 'down';
+    await relay.relaySend({ text: 'an older report', kind: 'report', ref: 'report:r-1', projectPath: PROJECT, expiresAt: T0 + 3_600_000 }, T0);
+    fake.mode = 'ok';
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let onItsWay = () => {};
+    const sending = new Promise<void>((resolve) => { onItsWay = resolve; });
+    fake.onSend = async (text) => {
+      if (text !== 'an older report') return 502;
+      onItsWay();
+      await held;
+    };
+    const round = relay.relayTick(T0 + 5_000);
+    await sending;
+    expect(await q.askUser({ agentId: 'a1', question: 'Which database?' }, T0 + 6_000)).toMatchObject({ ok: true, queued: true });
+    release();
+    await round;
+    fake.onSend = undefined;
+
+    await relay.relayTick(T0 + 10_000);
+    expect(questions()).toHaveLength(1);
+  });
+
+  it('23. one the plugin refuses once Hermes is back is said so at once, and the agent may ask again', async () => {
+    agent('a1', 'Asker');
+    fake.mode = 'down';
+    await q.askUser({ agentId: 'a1', question: 'Which database?' }, T0);
+    fake.mode = 'ok';
+    fake.onSend = () => 400;
+    await relay.relayTick(T0 + 5_000);
+    fake.onSend = undefined;
+    await settle();
+    expect(all('a1')).toContain(`Your question asked at ${twoZones(T0)} did not reach the user: The tars-relay plugin refused the message: not taken.`);
+    expect(await q.askUser({ agentId: 'a1', question: 'Again?' }, T0 + 6_000)).toMatchObject({ ok: true });
+  });
+
+  it('24. the log names the question by its id, with the try and the reason, never its words nor the token', async () => {
+    fs.rmSync(LOG, { force: true });
+    agent('a1', 'Asker');
+    fake.onSend = () => 502;
+    const r = await q.askUser({ agentId: 'a1', question: 'Which database?' }, T0) as { id: string };
+    await relay.relayTick(T0 + 5_000);
+    await relay.relayTick(T0 + 10_000);
+    fake.onSend = undefined;
+    await relay.relayTick(T0 + 15_000);
+    const log = fs.readFileSync(LOG, 'utf-8');
+    // One line when the reason changes, not one at every round.
+    expect(log.trim().split('\n').map((l) => l.replace(/^\S+ /, ''))).toEqual([
+      `[relay] question:${r.id} not sent, try 1: Hermes did not answer. (HTTP 502)`,
+      `[relay] question:${r.id} sent, try 4`,
+    ]);
+    expect(log).not.toContain('Which database');
+    expect(log).not.toContain(fake.token);
   });
 });
 

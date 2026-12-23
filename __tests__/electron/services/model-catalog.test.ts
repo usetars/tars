@@ -88,7 +88,8 @@ describe('model catalogue', () => {
     stubFetch(() => { throw new Error('offline'); });
     await catalog.loadCatalog(true);
 
-    expect(catalog.priceFor('claude-sonnet-5')).toEqual({ input: 3, output: 15, cache_read: 0.3, cache_write: 3.75 });
+    // Sonnet 5's own price, no longer the one rate every Sonnet had (BAC-1059).
+    expect(catalog.priceFor('claude-sonnet-5')).toEqual({ input: 2, output: 10, cache_read: 0.2, cache_write: 2.5 });
     expect(catalog.priceFor('some-model-nobody-knows')).toBeNull();
   });
 

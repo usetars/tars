@@ -1,4 +1,5 @@
 import { endpointLaunchForAgent } from '../services/traces-runtime';
+import { codexModelCatalog } from '../services/endpoint-harness';
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -6,7 +7,7 @@ import { execCliSync, cliFailureText, CliNotRunnableError } from './cli-exec';
 import type { AppSettings } from '../types';
 import { codexKeyConfig, keyEnvFor } from '../services/cli-keys';
 import { handedSecondaryFolder } from '../utils/handed-folder';
-import { updateSharedTextSync } from '../utils/shared-file';
+import { updateSharedTextSync, writeSharedJsonSync } from '../utils/shared-file';
 import { removeTomlTable } from '../utils/toml-tables';
 import { parse as parseToml } from 'smol-toml';
 import type {
@@ -18,8 +19,8 @@ import type {
 } from './cli-provider';
 import { readAppSettingsFromDisk, shellQuote } from './cli-provider';
 import { codexRoleArgs } from '../services/mcp-roles';
-import { CODEX_SESSION_ID, codexAccepts, codexEffortArgs, codexHome, codexPermissionArgs, codexSqliteHomeArg, readCodexFlags, readCodexModels } from './codex-cli';
-import { agentCodexDbDir } from '../services/agent-tmp';
+import { CODEX_SESSION_ID, codexAccepts, codexEffortArgs, codexHome, codexInstructionArgs, codexPermissionArgs, codexSqliteHomeArg, codexWithoutConnectors, readCodexFeatures, readCodexFlags, readCodexModels } from './codex-cli';
+import { agentCodexCatalogFile, agentCodexDbDir } from '../services/agent-tmp';
 import { cliPathDirs } from '../utils/cli-path-dirs';
 
 /**
@@ -39,6 +40,24 @@ const CODEX_MODELS_FLOOR: ProviderModel[] = [
 
 /** The folders Settings adds to the CLIs' PATH: codex is asked on the PATH its agents' terminals get (codex-cli.ts). */
 const settingsCliDirs = () => cliPathDirs((readAppSettingsFromDisk() as Partial<AppSettings>).cliPaths);
+
+/**
+ * `-c model_catalog_json=<file>`, the file written first: the endpoint's model alone, so codex's automatic review falls
+ * back to it instead of asking the endpoint for codex-auto-review (codexModelCatalog, services/endpoint-harness.ts). None
+ * when it cannot be written: the agent starts, its escalations refused as they were before the catalogue.
+ */
+function reviewCatalogArgs(agentId: string | undefined, model: string | undefined, contextWindow: number | null): string[] {
+  if (!model) return [];
+  try {
+    const file = agentCodexCatalogFile(agentId);
+    const outcome = writeSharedJsonSync(file, codexModelCatalog(model, contextWindow), { createMode: 0o600 });
+    if (outcome === 'written' || outcome === 'unchanged') return ['-c', `model_catalog_json=${JSON.stringify(file)}`];
+    console.warn(`[codex] the model catalogue of ${agentId} was not written (${outcome}): its escalations will be refused`);
+  } catch (err) {
+    console.warn(`[codex] the model catalogue of ${agentId} was not written (${(err as Error).message}): its escalations will be refused`);
+  }
+  return [];
+}
 
 export class CodexProvider implements CLIProvider {
   readonly id = 'codex' as const;
@@ -69,10 +88,12 @@ export class CodexProvider implements CLIProvider {
 
   /**
    * The installed codex's flags, read off the main thread before a launch builds its line (codex-cli.ts), in every
-   * mode since every line may carry `--no-daemon` (below); kept per binary and version, so codex is asked once.
+   * mode since every line may carry `--no-daemon` (below), and the features it knows; kept per binary and version, so
+   * codex is asked once.
    */
   async prepareLaunch(binaryPath: string): Promise<void> {
     await readCodexFlags(binaryPath, undefined, settingsCliDirs());
+    await readCodexFeatures(binaryPath, undefined, settingsCliDirs());
   }
 
   buildInteractiveCommand(params: InteractiveCommandParams): string {
@@ -106,6 +127,9 @@ export class CodexProvider implements CLIProvider {
     for (const arg of endpoint ? endpoint.args : codexKeyConfig(params.appSettings ?? (readAppSettingsFromDisk() as AppSettings))) {
       command += ` ${shellQuote(arg)}`;
     }
+    // On an endpoint, without the connectors of the user's ChatGPT account: its model would read and send their mail,
+    // and codex hands it all their tools whole, some 80,000 tokens of every first request (codexWithoutConnectors).
+    if (endpoint) command += codexWithoutConnectors(params.binaryPath, settingsCliDirs()).map(arg => ` ${shellQuote(arg)}`).join('');
 
     command += this.modelAndEffort(params.model, params.effort);
 
@@ -116,11 +140,20 @@ export class CodexProvider implements CLIProvider {
     // (buildOneShotCommand) starts no screen.
     command += ' -c check_for_update_on_startup=false';
 
+    // A project's rules in a CLAUDE.md alone, and those past 32 KiB, for this run only (codexInstructionArgs).
+    for (const arg of codexInstructionArgs(this.configDir, params.workingDir)) command += ` ${arg === '-c' ? arg : shellQuote(arg)}`;
+
     // The mode in flags the installed codex has: 0.163 refuses --full-auto, and
     // every agent in auto or bypass died at launch on it (codex-cli.ts).
     const accepts = codexAccepts(params.binaryPath, settingsCliDirs());
     const permission = codexPermissionArgs(params.permissionMode, accepts);
     if (permission.length) command += ` ${permission.join(' ')}`;
+    // On an endpoint, the catalogue that has codex's automatic review ask the endpoint's own model. Only for a launch
+    // that asks for that review: a codex too old for it refuses the catalogue, and stops there.
+    if (endpoint && permission.includes('--approve-for-me')) {
+      command += reviewCatalogArgs(params.agentId, params.model && params.model !== 'default' ? params.model : endpoint.model, endpoint.given.contextWindow)
+        .map(arg => ` ${shellQuote(arg)}`).join('');
+    }
 
     // The turns in this terminal, not in codex's shared background server, which the first codex of a CODEX_HOME
     // starts and the next ones join: a stop ended the terminal and the turn went on in that other agent's server, its

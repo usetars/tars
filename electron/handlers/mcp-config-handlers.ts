@@ -317,8 +317,15 @@ function refuseQwen(provider: string): void {
   }
 }
 
+function refuseKilo(provider: string): void {
+  if (provider.toLowerCase() === 'kilo') {
+    throw new Error("Settings > MCP does not manage Kilo's servers: Tars never writes into Kilo's own config folder (~/.config/kilo), and Tars's agents get Tars's servers in KILO_CONFIG_CONTENT at launch");
+  }
+}
+
 function listServers(provider: string): McpServer[] {
   refuseQwen(provider);
+  refuseKilo(provider);
   switch (provider) {
     case 'claude': return readClaudeMcp();
     case 'codex': return readCodexMcp();
@@ -340,6 +347,7 @@ function listServers(provider: string): McpServer[] {
 
 function updateServer(provider: string, server: McpServer): void {
   refuseQwen(provider);
+  refuseKilo(provider);
   switch (provider) {
     case 'claude': writeJsonMcp('claude', 'update', server); break;
     case 'codex': writeCodexMcp('update', server); break;
@@ -360,6 +368,7 @@ function updateServer(provider: string, server: McpServer): void {
 
 function deleteServer(provider: string, name: string): void {
   refuseQwen(provider);
+  refuseKilo(provider);
   switch (provider) {
     case 'claude': writeJsonMcp('claude', 'delete', undefined, name); break;
     case 'codex': writeCodexMcp('delete', undefined, name); break;

@@ -18,9 +18,9 @@ import { EventEmitter } from 'node:events';
  *
  * Every way it can fail, written before the code:
  *  S1. An asker the target once handed work to, whose link to the target is
- *      still up (a CLI with no hook, whose turn's end Tars never sees: amp,
- *      grok), is taken for a worker reporting back: its delegated task is
- *      typed without its task id, and its turn cannot be told apart.
+ *      still up (a CLI with no hook, whose turn's end Tars never sees: amp),
+ *      is taken for a worker reporting back: its delegated task is typed
+ *      without its task id, and its turn cannot be told apart.
  *  S2. One task typed into a live session leaves two hand-offs in the ledger
  *      (the writer's, and the route's own): the spare one, with no id, is
  *      taken by the agent's next turn that has none.

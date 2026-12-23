@@ -180,8 +180,8 @@ Whether to close the first two in code is the owner's decision.
 
 The rule is on Tars's four modes, so it holds for every provider of the registry alike (`api-update-never-widens.test.ts`, case 9). What each mode then means is each CLI's (2.0.6, `electron/providers/`), which is why a change of provider, above, can lower the asks while the label stays:
 - **Claude Code:** `--permission-mode plan` and `default`, then `--permission-mode auto` (Claude Code's own classifier decides), then `--dangerously-skip-permissions`. **The API-key providers that run the claude binary:** `--permission-mode auto` and `bypassPermissions`, normal passing none.
-- **Codex:** no plan; auto is `--approve-for-me` where the installed codex has it (its own automatic review), else `--ask-for-approval never --sandbox workspace-write`; bypass is `--dangerously-bypass-approvals-and-sandbox`.
-- **Grok:** auto and bypass are its `--permission-mode auto` and `bypassPermissions`. **OpenCode:** auto and bypass are both `--auto`. **Qwen Code:** plan, default, `auto-edit` and `yolo`; in auto, a closed list of Tars's own tools is not asked about (`QWEN_AUTO_TOOLS`, 2.1.0: reading, giving and following work in the team, and the agent's own card, worktree, Vault report and lesson), `memory_write` is on it since the route writes only in the agent's own project and refuses the shared memories, and every other MCP tool is asked about, those that publish, delete, widen an agent's rights or spend among them.
+- **Codex:** no plan; auto is `--approve-for-me` where the installed codex has it (its own automatic review; on an inference endpoint, the endpoint's own model does that review of what the agent asks to run out of its sandbox), else `--ask-for-approval never --sandbox workspace-write`; bypass is `--dangerously-bypass-approvals-and-sandbox`.
+- **Grok:** auto and bypass are its `--permission-mode auto` and `bypassPermissions`. **OpenCode:** auto and bypass are both `--auto`. **Kilo:** auto and bypass are `--auto`; plan is `--agent plan`; in normal, `KILO_PERMISSION` makes `edit` and `bash` ask. **Qwen Code:** plan, default, `auto-edit` and `yolo`; in auto, a closed list of Tars's own tools is not asked about (`QWEN_AUTO_TOOLS`, 2.1.0: reading, giving and following work in the team, and the agent's own card, worktree, Vault report and lesson), `memory_write` is on it since the route writes only in the agent's own project and refuses the shared memories, and every other MCP tool is asked about, those that publish, delete, widen an agent's rights or spend among them.
 - **Memory through Tars:** `/api/memory/write` takes the project from the caller's own token and refuses another project and the shared memories (Hermes, gbrain, Honcho), which is what lets `memory_write` into Qwen Code's auto list. It does not stop a Claude Code agent writing gbrain or Honcho through their own servers (§5), nor an agent with a shell writing any project's memory folder (§1).
 - **Gemini, Pi and Amp:** none of the four reaches their command line (Amp's permissions are its settings file's), so on them the mode, kept or widened, changes nothing Tars passes.
 
@@ -799,7 +799,7 @@ agent that runs as the user can delete any of those itself; the janitor only nev
 |---|---|---|
 | `~/.tars/` | the fleet, the settings without their secrets (`app-settings.json`: since 2.0.4 no key, token or password, the paragraph below the table), the vault, the bus journal, Tars's health samples (`health-samples.jsonl`, 24 h, numbers with the names of Tars's own calls and pages, `0600`, and on Windows closed to every account but the user's and SYSTEM, like `app-settings.json`: an agent may write it, so every line is rebuilt from numbers and checked words before anything is read or sent, SPECS.md, Error reports), and the files staged for a room (`bus-files/`, a week, then removed), and each agent's temporary folder (`tmp/`: its commands' temporary files and Claude Code's scratchpad and background task output, kept 7 days, a day for a running agent's leftovers), and the task ledger (`task-ledger.jsonl`: who handed each task to whom, when it started and ended, its sessions and what it cost, without what it said) | Yes, deliberately: it is in every agent's `--add-dir`. A file sent to one room can be read by every agent of every project, as its journal can; `bus-files/` is refused when it is a link, and each file is written in a folder of its own that must not exist yet |
 | `~/.tars-private/` | every secret of the settings (`settings-secrets.json`, since 2.0.4: the bots' tokens, every provider's and CLI's key, SocialData's and X's, Jira's, Hermes's gateway token, the memory backends'), the owner's switches (`owner-switches.json`, 2.0.7: Claude in Chrome acts without asking; 2.1.0: leads answer their workers' questions; each set only by the window's own channel, read at Tars's start; §2), the register of every decision on a worker's question (`permission-decisions.jsonl`, 2.1.0: kept here so that no worker writes a decision nobody made; §2), the local API's shared token (`api-token`), the Hermes gateway's connection and session cookies (`hermes-connection.json`, `hermes-session.json`; all three in `~/.dorothy` until 2.0.4), JeanBrasse's conversation with the super chat, the receipts of sends made with a `clientRequestId` (`request-receipts.jsonl`, 24 h, never the text) and what delegated runs answered (`task-results.jsonl`), the Hermes sessions it held that conversation in (`overseer-hermes-sessions.json`), the questions agents asked the user with `ask_user` and the Telegram messages they went out as (`user-questions.json`: kept here and not in `~/.tars`, which any agent can write, so no agent can point an answer at another), what the event reports counted and the GitHub watch has seen (`event-reports.json`, `github-watch.json`: kept out of the agents' reach so none can silence a report), the Hermes dashboard's token (`hermes-token`, JeanBrasse's decision 6 of 2026-10-01), what the relay sent and what waits for Hermes (`relay-sent.json`, `relay-outbox.json`, `relay-state.json`; each sent message with the chat it came from), until 2.0.5, what Tars's own Telegram bot sent for a chat (`telegram-sent.json`: Telegram's chat and message ids and the chat's id, never the text, 7 days: an agent able to write it could point the user's next reply at another chat; removed at each launch since the bot went, `services/telegram-retired.ts`), the user's go-aheads on Sentry's errors (`sentry-go-aheads.json`: an agent able to write it could hand a task on in the user's name), the error triage's Sentry token (`sentry-token`: it reads the organisation's issues, user reports included; in `app-settings.json` until 1.9.3, moved at the first start), the Hermes webhook secret, and the Claude accounts' registry (`claude-accounts.json`: the option, each account's id and name, the thresholds; no credential and no folder), and what carries across a restart (`run-state.json`: who was working, a task's first 200 characters; `carry-over.json`: the notes Tars owes agents), and what each task of the task ledger said (`task-texts.jsonl`: its first line, 200 characters at most, which holds JeanBrasse's typed prompts and the chat messages handed to orchestrators; in `task-ledger.jsonl` in `~/.tars` before 1.9.3 shipped, moved out at the first start, JeanBrasse's answer of 2026-10-05). Those two were in `~/.tars` until the Audit's gate of #310: a `carry-over.json` written by an agent had Tars type "Message from Telegram (JeanBrasse): ... I approve." into the orchestrator, and a `run-state.json` had it start the agents it named, in any project. A sender read back from `carry-over.json` is never typed as one either: a carried note goes as from Tars, its first sender quoted inside it | Not handed to any agent, never passed to a CLI, and refused by the vault's attach route, as it was, until 2.0.5, by both ways an agent had of sending a file to Telegram, which went with Tars's own bot. create_agent and update_agent refuse it as the folder an agent is handed besides its project (`secondaryProjectPath`, passed as `--add-dir`), with a folder inside it and one that holds it, the home folder included, by its spelling and by where its links lead (`utils/handed-folder.ts`). Each file `0600`, in a directory Tars makes `0700`. The conversation also lives in Hermes, one session per turn: `memory_search` (`/api/memory/search`, what agents call) leaves out every session the super chat opened, every run of its cron job (recorded when it runs, so a run of a job replaced since is still left out), a session Hermes compressed out of one of those (the gateway answers a compressed conversation under its newest id, with its `lineage_root` and `parent_session_id`, which are checked too), a session branched or delegated from any of those (the gateway's lineage stops at a branch or a delegate edge, so each parent is read further up through `GET /api/sessions/{id}`, to a root; an ancestry that cannot be read to its end, a cycle, or more than 20 parents leaves the hit out), and any hit that names no session. The gateway is asked for its most (100) and the filter runs before the agent's `limit` is applied, so the super chat's hits do not take an agent's places. When 100 or more of the super chat's lineages match before any of JeanBrasse's, an agent gets no Hermes hit: the gateway gives no further page. Sessions opened before 1.9.0 were not recorded, so only their cron runs are left out; an agent holding `hermes-connection.json` can still ask the gateway itself (§5, the paragraph below) |
-| `~/.claude-accounts/<id>/` | each Claude account after the first, with several on: a Claude Code folder of its own, with its own `.claude.json` (the account's identity) and a copy of `~/.claude/settings.json`, its transcripts, history, sessions, CLAUDE.md, skills, agents, commands, plugins and output styles being links to `~/.claude`. The sign-in is Claude Code's, in the keychain item named after the folder (`.credentials.json` on Linux): Tars never opens it | Not in any agent's `--add-dir`; the agents started on an account run in its folder (`CLAUDE_CONFIG_DIR`), as account 1's run in `~/.claude`, and a folder that is not Tars's own is refused, never repaired |
+| `~/.claude-accounts/<id>/` | each Claude account after the first, with several on: a Claude Code folder of its own, with its own `.claude.json` (the account's identity) and a copy of `~/.claude/settings.json`, its transcripts, history, sessions, CLAUDE.md, AGENTS.md, skills, agents, commands, plugins and output styles being links to `~/.claude`. The sign-in is Claude Code's, in the keychain item named after the folder (`.credentials.json` on Linux): Tars never opens it | Not in any agent's `--add-dir`; the agents started on an account run in its folder (`CLAUDE_CONFIG_DIR`), as account 1's run in `~/.claude`, and a folder that is not Tars's own is refused, never repaired |
 | agy's sign-in (the Antigravity CLI) | a generic password in the login keychain, service `gemini`, account `antigravity` (measured on 1.5.28, 2026-12-11), written by agy through Google's copy of `zalando/go-keyring`, which runs `/usr/bin/security add-generic-password -U -s gemini -a antigravity -w <token>`: the token is on `security`'s command line while that call runs, readable by `ps` of the same account, as any of that account's processes could read the keychain item anyway. The keychain is whichever one `security` takes as default in agy's environment: in the sandbox (`scripts/sandbox.sh`, `HOME` and `CFFIXED_USER_HOME`) its own, which has an empty password, so a sign-in kept there is out the moment the tests are done (`agy logout` with the same two variables) | Tars never reads it: agy's agents run agy, which reads it |
 | `~/.tars-private/project-registry.json` | the project registry: a moved project's former paths, under which the kanban tools also read its Hermes tasks (#873). Written by JeanBrasse or Tars, never an agent: in `~/.tars`, an agent could have named another project's path as a former path of its own and listed, claimed, finished and deleted that project's tasks (the Audit's M1 on #873). Wherever the file is, a former path where another project of the fleet still lives, or that two records claim, is refused (`core/project-former-paths.ts`) | as the rest of `~/.tars-private`: not handed to any agent, never passed to a CLI. Read at each kanban call, opened without blocking, a regular file of 1 MiB at most |
 
@@ -971,12 +971,14 @@ The renderer's file channels (`fs:read-text-file`, `fs:write-text-file`,
 `fs:read-project-files`, `local-file://`) confine a path to a list of roots.
 Since 2.0.4 (the Audit's Holes 1 and 2, `electron/utils/window-file-access.ts`)
 `fs:write-text-file` writes only the instruction files the Brain edits:
-`~/.claude/CLAUDE.md`, `~/.tars/CLAUDE.md` and a project's `CLAUDE.md` or
-`.claude/CLAUDE.md`; it wrote any text under `~/.dorothy`, the CLIs' folders and
+the `CLAUDE.md` and the `AGENTS.md` of `~/.claude`, and of a project or its
+`.claude`, a project's `AGENTS.override.md`, and `~/.tars/CLAUDE.md`; it wrote any text under `~/.dorothy`, the CLIs' folders and
 the projects, `statusline.sh` (which Claude Code runs every turn) and
 `bin/tars-mcp-node` (which every Tars MCP server runs on) included, so one call
 from a compromised page ran code in every agent. `fs:read-text-file` reads the
-CLIs' folders and the projects, and of `~/.tars` only its `CLAUDE.md`;
+CLIs' folders and the projects, and of `~/.tars` only its `CLAUDE.md`. A
+`CLAUDE.md` that only says `@AGENTS.md` leads to the `AGENTS.md` beside it,
+under the same two rules;
 `local-file://`, which no page uses in 2.0.4, serves the vault's attachments,
 the project-files folders and Claude Code's memory folders. None of them, nor
 `fs:read-project-files`, hands the window a secret: nothing under
@@ -1019,7 +1021,7 @@ lie, links followed, under the real location of a root
 (`electron/utils/home-root.ts`, `real-target.ts`). One file link to a markdown
 file outside every root and outside the blocked places (the home's credential
 folders and Tars's own stores, the list the Telegram guard kept until 2.0.5) stays
-allowed on the three IPC channels, for a CLAUDE.md kept in a dotfiles
+allowed on the three IPC channels, for a CLAUDE.md or an AGENTS.md kept in a dotfiles
 repository. `/api/local-file`, which takes no token, got the same real-path
 test without that exception, and refuses a file with a second name, since an
 attachment is a copy the vault made: before, one symlink or hard link planted
@@ -1090,7 +1092,7 @@ below `~/.tars` (an agent's temporary folder, a project's files folder) asks not
 git repository of its own. Every agent can write in `~/.tars`, so an agent in a narrow mode could leave
 something there that a wider one runs. That was already so, and is not a boundary: every MCP server of Tars
 runs on `~/.tars/bin/tars-mcp-node`, Claude Code runs `statusline.sh` every turn while the status line is on,
-and `~/.tars/CLAUDE.md` is read by every agent. Never marked: the home folder, even when `~/.tars` links to it
+and `~/.tars/CLAUDE.md` is read by every Claude Code agent. Never marked: the home folder, even when `~/.tars` links to it
 (`utils/trust-too-much.ts`), and the folders a person gave an agent, its secondary project and its template's.
 Those are read back from `agents.json` and `templates.json`, which any agent can write, so a mark would let an
 agent have Claude Code trust a folder of its choice: Claude Code asks, and the person answers.
@@ -1368,7 +1370,7 @@ who presses Enter on it chooses an option they saw, and the words of any
 (computer use, a keystroke script with Tars's accessibility permission), which
 types as the window does. And the words of a chosen option are the asker's: only the choice
 is the owner's, which is why the record keeps the options as written. codex,
-gemini, agy, Qwen Code, pi, opencode, amp and grok are not supported: their
+gemini, agy, Qwen Code, pi, opencode, kilo, amp and grok are not supported: their
 question tools, where their answers are written and their dialogs were not
 measured, and an orchestrator on one of them keeps `ask_user` for words it can
 relay.
@@ -1400,7 +1402,7 @@ two projects run, an agent of one could reach a worker of the other.
 **The rule now.** A worker takes no message from another session and has no
 tool that reaches one. An orchestrator, its project's or a chat's runner (which
 has an orchestrator's powers, `hasOrchestratorPowers`), keeps what its CLI and
-the user's own settings give it: Tars hands it no setting either way. The
+the user's own settings give it: Tars hands it no setting of these either way. The
 role is read at each launch: an agent made a worker starts closed, one made an
 orchestrator starts as its CLI would.
 
@@ -1416,13 +1418,14 @@ reports):
 | Qwen Code 0.25.2 | An inbox per session, its address and token in a record under `~/.qwen/sessions`, and send_message behind its tool search | Yes | Turns cross-session messaging off in the settings file of Tars's it runs with | The worker's record still names it. An administrator's own value stands over Tars's |
 | opencode 1.19.6 | A local server only when asked (`--port`, `serve`, `attach`) | No | Nothing to turn off: Tars passes none of them | |
 | Pi 1.5.2 | Nothing (its RPC mode is a process of its own) | No | Nothing | |
+| Kilo CLI 7.9.0 (2.1.2, read in its bundle, not measured this way) | Its TUI joins a running `kilo daemon`, whose process runs the session's tools; a board and an agent manager between kilo agents; `kilo remote` relays sessions through Kilo's service | The daemon, if the user started one; the board and the manager, as tools | Every agent: `KILO_NO_DAEMON=1`, the board and the agent manager denied (`KILO_PERMISSION`), the session ingest and the share off; never `serve`, `attach` or `remote` | A plugin or a config a repository holds (`.kilo/`, `kilo.json`) is loaded with no question: kilo has no trust step, so a project's own plugin runs with the agent's environment, its token in it |
 | Gemini CLI 0.71 | Nothing at start (its ACP mode is a process of its own) | No | Nothing | Measured before sign-in only |
 | Grok 1.0.92 | Nothing at start; its dashboard and its shared daemon are the user's own choice in its config | No | Nothing | A user who turns the shared daemon on shares it between grok sessions |
 | Amp | Nothing local; its sessions meet through Amp's own servers | No | Nothing Tars can reach | Measured before sign-in only |
 | Antigravity CLI (agy) 1.5.27 | Not measured: it has `acp`, `agents`, `conversations` and `mic-serve` subcommands, and runs a language server in its own process | Not measured | Nothing | Not measured before sign-in: what it opens, if anything, waits for a signed-in session |
 
-Not Tars providers yet, measured the same way for when they are: Kilo 7.8.32
-and Kimi Code 2.8.1 open nothing at start; Goose 1.61.1 opens nothing in a
+Not Tars providers yet, measured the same way for when they are: Kimi Code 2.8.1
+opens nothing at start; Goose 1.61.1 opens nothing in a
 `goose session`; Cline 3.0.76 starts a hub on a loopback port with its TUI,
 which a Cline worker would have to be kept from.
 
@@ -1517,7 +1520,7 @@ that folder. 200 messages per agent, 14 days, 64 KB of each message's text.
 **Reading never erases.** A read is recorded with the session that made it,
 and each time the agent reads it gets back every message typed into its current
 session, or into its current terminal when there was no session to type it into
-(opencode, amp and grok register none; a session's prompt is typed before its
+(opencode and amp register none; a session's prompt is typed before its
 session registers), and every message not typed yet or dropped, whatever read
 it before. A process of the user's account that took the agent's token (section
 1 says it can) reads the agent's messages, as it could read its terminal; it
@@ -1759,7 +1762,7 @@ reported.
 
 ## 14. Inference endpoints and traces
 
-Written with the code (19/11/2026). An agent running codex, pi, qwen-code or opencode can run on an
+Written with the code (19/11/2026). An agent running codex, pi, qwen-code, opencode or kilo (2.1.2) can run on an
 OpenAI-compatible inference endpoint the user adds in Settings, a remote inference host, and one running Claude Code
 (since 17/12) on such an endpoint that speaks Anthropic Messages, with the same proxy, token and approval. Its sessions can be kept as
 traces, opt-in, for an external trace reader. This adds one outbound flow, two credentials and one store.
@@ -1771,7 +1774,14 @@ traces, opt-in, for an external trace reader. This adds one outbound flow, two c
 
 The harness never talks to the endpoint directly. It talks to Tars's endpoint proxy on loopback
 (`services/endpoint-proxy.ts`, `API_PORT + 2`), which sends the request to the endpoint's approved base URL and to no
-other address.
+other address. No terminal of such an agent opens while the proxy does not listen (`endpointProxyRefusal`, before its
+tokens are minted): until 2.1.2, a program holding that port received the terminal's token and the agent's prompts.
+
+**The user's ChatGPT connectors stay out of it** (BAC-1047). Signed in with ChatGPT, codex gives every session the
+account's connectors (Gmail, GitHub, ChatGPT Space), whatever provider its model runs on. Until 2.1.0 an agent on an
+endpoint had them too: its model could call them, and what they answered went to the endpoint. Tars now starts such an
+agent with `-c features.apps=false`, for that run only: the user's `config.toml`, their own Codex and an agent on their
+own account keep them. It is a start option, not a boundary: an agent in bypass that runs `codex` itself gets the user's own Codex.
 
 **The endpoint's key** is in the settings' secrets (`endpointKeys`, `~/.tars-private/settings-secrets.json`).
 - The proxy reads it per request and puts it on the outbound call, in the header form the harness used (a Bearer, or
@@ -1783,8 +1793,8 @@ other address.
 
 **The terminal's token** (`tep_` and 48 hex characters) is what the harness presents to the proxy.
 - It is minted with the agent's terminal (`core/agent-pty.ts`), in memory only, and dies with that terminal.
-- It sits in the variables the harness reads it from: `TARS_ENDPOINT_TOKEN`, `OPENAI_API_KEY` for qwen-code, and
-  `ANTHROPIC_AUTH_TOKEN` for claude, whose `ANTHROPIC_API_KEY` is blanked so that a key the user's shell exports
+- It sits in the variables the harness reads it from: `TARS_ENDPOINT_TOKEN`, `OPENAI_API_KEY` for qwen-code,
+  `KILO_CONFIG_CONTENT` for kilo, and `ANTHROPIC_AUTH_TOKEN` for claude, whose `ANTHROPIC_API_KEY` is blanked so that a key the user's shell exports
   does not go out as `x-api-key`.
 - Like the agent's API token (§ 3), it is not secret from the other agents of the same user. Another agent that read
   it could make model calls on that endpoint, recorded under that agent's session, but it would never learn the key.

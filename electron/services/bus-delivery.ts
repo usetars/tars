@@ -129,8 +129,8 @@ export function targetsOf(message: BusMessage, room: BusRoom): string[] {
  *
  * A target that can be reached goes into the one queue Tars has, and is marked
  * delivered only when it actually reaches a terminal. A target that cannot is
- * recorded `not_sent` with its reason and waits for a human: amp, grok,
- * opencode and pi never leave `running` in an interactive session, so a queue
+ * recorded `not_sent` with its reason and waits for a human: amp, opencode
+ * and pi never leave `running` in an interactive session, so a queue
  * for them would never drain. Nothing here reads silence as an end of turn.
  */
 export function fanOutDeliveries(message: BusMessage, room: BusRoom): BusDelivery[] {
@@ -314,7 +314,7 @@ export function announceHeld(targetAgentId: string, messageId: string): void {
 export const INTERRUPT_CONFIRM_MS = 5_000;
 /** An interrupt recorded this long before the Esc is still counted as its own:
  *  the two clocks are the same machine's, so this only absorbs rounding. */
-const INTERRUPT_SLACK_MS = 100;
+export const INTERRUPT_SLACK_MS = 100;
 
 export interface SendNowResult {
   success: boolean;

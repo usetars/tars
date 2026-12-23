@@ -189,7 +189,7 @@ for (const how of CASES) {
           const req = process.mainModule!.require;
           const { agents } = req(`${dist}/core/agent-manager.js`);
           const dev = agents.get('dev');
-          dev.statusSince = new Date(Date.now() - 40 * 60_000).toISOString();
+          dev.statusSince = dev.restSince = new Date(Date.now() - 40 * 60_000).toISOString();
           dev.lastTurnStartedAt = undefined;
           dev.workHandedAt = undefined;
           const outcomes = await req(`${dist}/services/agent-sleep.js`).checkSleep() as Array<{ agentId: string; slept: boolean }>;

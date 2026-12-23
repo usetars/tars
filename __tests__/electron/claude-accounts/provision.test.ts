@@ -36,6 +36,11 @@
  *   "No, exit" preselected, and a project's approvals (its .mcp.json servers,
  *   CLAUDE.md imports) live in its projects[] entry. Both are copied from
  *   ~/.claude.json, the entry whole;
+ * - the same for a project reached through a link (BAC-1060; anything under macOS's /var or /tmp, a checkout linked
+ *   elsewhere): Claude Code reads and writes its projects[] entry under the folder's real path, not the one Tars saved.
+ *   With the entry of the saved path copied alone, every start on that account asks whether to trust the folder, and
+ *   about the .mcp.json servers approved in account 1. A real path account 1 has no entry for gets none here either:
+ *   Tars copies a trust, it does not make one up;
  * - a credential copied (the Audit's B3): ~/.claude/settings.json can hold
  *   apiKeyHelper or ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN,
  *   CLAUDE_CODE_OAUTH_TOKEN in its env, and a Bedrock, Vertex or Foundry
@@ -60,6 +65,8 @@ vi.mock('fs', async (importOriginal) => {
       if (watch.on && typeof args[0] === 'string') watch.touched.push({ fn, p: args[0] });
       return original(...args);
     };
+    // realpathSync.native, which the real module has too (utils/trust-too-much.ts reads it).
+    Object.assign(wrapped[fn] as object, original);
   }
   return { ...wrapped, default: wrapped };
 });
@@ -184,9 +191,10 @@ describe.skipIf(claudeAccountsNotPorted())('what is shared through links', () =>
     expect(fs.readFileSync(path.join(claudeDir, 'history.jsonl'), 'utf-8')).toBe('{"display":"kept"}\n');
   });
 
-  it('links CLAUDE.md, skills, agents, commands, plugins and output-styles when ~/.claude has them', () => {
+  it('links CLAUDE.md, the AGENTS.md it may import (BAC-1071), skills, agents, commands, plugins and output-styles when ~/.claude has them', () => {
     fs.mkdirSync(claudeDir, { recursive: true });
     fs.writeFileSync(path.join(claudeDir, 'CLAUDE.md'), 'mine');
+    fs.writeFileSync(path.join(claudeDir, 'AGENTS.md'), 'my rules');
     for (const d of ['skills', 'agents', 'commands', 'plugins', 'output-styles', 'sessions']) fs.mkdirSync(path.join(claudeDir, d), { recursive: true });
     fs.writeFileSync(path.join(claudeDir, 'history.jsonl'), '');
     provisionAccountDir(dir, home);
@@ -194,6 +202,7 @@ describe.skipIf(claudeAccountsNotPorted())('what is shared through links', () =>
       expect(fs.readlinkSync(path.join(dir, name))).toBe(path.join(claudeDir, name));
     }
     expect(fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf-8')).toBe('mine');
+    expect(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf-8')).toBe('my rules');
   });
 
   it('adds a link later, once ~/.claude has the thing', () => {
@@ -387,6 +396,32 @@ describe.skipIf(claudeAccountsNotPorted())(".claude.json, the account's own", ()
     fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ projects: { [DATA_DIR]: entry, '/work/other': entry } }));
     provisionAccountDir(dir, home);
     expect(readJson(path.join(dir, '.claude.json')).projects).toEqual({ [DATA_DIR]: entry });
+  });
+
+  describe('a project reached through a link (BAC-1060)', () => {
+    const linked = () => {
+      const real = path.join(home, `checkout-${path.basename(dir)}`);
+      const link = path.join(home, `linked-${path.basename(dir)}`);
+      fs.mkdirSync(real);
+      fs.symlinkSync(real, link);
+      return { real, link };
+    };
+    const projectsOf = () => (JSON.parse(fs.readFileSync(path.join(dir, '.claude.json'), 'utf8')) as { projects?: Record<string, unknown> }).projects ?? {};
+
+    it('gets the entry of its real path too, the one Claude Code reads, approvals included', () => {
+      const { real, link } = linked();
+      const approved = { hasTrustDialogAccepted: true, enabledMcpjsonServers: ['docs'] };
+      fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ projects: { [link]: { hasTrustDialogAccepted: true }, [real]: approved } }));
+      provisionAccountDir(dir, home, { projectPath: link });
+      expect(projectsOf()).toEqual({ [link]: { hasTrustDialogAccepted: true }, [real]: approved });
+    });
+
+    it('gets no trust for a real path account 1 does not trust', () => {
+      const { link } = linked();
+      fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ projects: { [link]: { hasTrustDialogAccepted: true } } }));
+      provisionAccountDir(dir, home, { projectPath: link });
+      expect(Object.keys(projectsOf())).toEqual([link]);
+    });
   });
 
   it("keeps every key of the account's own it does not mirror, and follows a removed server", () => {

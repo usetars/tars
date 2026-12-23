@@ -21,7 +21,8 @@ import { describeSecretFileError, writeAtomicSync } from '../utils/secret-file';
  *   gemini: `--allowed-mcp-server-names`, its other servers (codex-provider.ts, qwen-code-provider.ts,
  *   gemini-provider.ts).
  * - opencode, amp, grok and pi read their servers from their own config with no per-run switch Tars could
- *   verify (none is installed where this was written): a worker of theirs keeps all seven. So does the
+ *   verify (none is installed where this was written): a worker of theirs keeps all seven. Kilo gets its
+ *   servers by role in `KILO_CONFIG_CONTENT` (kilo-provider.ts). So does the
  *   Antigravity CLI's: agy 1.5.27 has no flag or session setting that limits the servers a session starts
  *   (measured, services/antigravity.ts).
  */

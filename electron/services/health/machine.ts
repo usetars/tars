@@ -101,10 +101,10 @@ function pageBytesOnLinux(): Promise<number> {
   return linuxPageBytes;
 }
 
-/** `sysctl -n vm.swapusage`: `total = 14336.00M  used = 13281.00M  free = ...`. */
+/** `sysctl -n vm.swapusage`: `total = 14336.00M  used = 13281.00M  free = ...`, or `13281,00M` in a French locale. */
 export function parseSwapUsage(text: string): number | null {
-  const m = /used = ([\d.]+)M/.exec(text);
-  return m ? tenth(Number(m[1])) : null;
+  const m = /used = (\d+(?:[.,]\d+)?)M/.exec(text);
+  return m ? tenth(Number(m[1].replace(',', '.'))) : null;
 }
 
 /** `memory_pressure -Q`: `System-wide memory free percentage: 42%`. */
@@ -159,23 +159,43 @@ export function treeMemory(terminals: Array<{ id: string; pid: number }>, table:
   return trees;
 }
 
+/** In the C locale: started from a terminal, Tars has the user's, whose decimals sysctl writes (BAC-1061). */
 function run(file: string, args: string[]): Promise<string | null> {
   return new Promise(resolve => {
-    execFileHeld(file, args, { timeout: 10_000, maxBuffer: 16 * MB }, (err, stdout) => resolve(err ? null : String(stdout)));
+    execFileHeld(file, args, { timeout: 10_000, maxBuffer: 16 * MB, env: { ...process.env, LC_ALL: 'C' } }, (err, stdout) => resolve(err ? null : String(stdout)));
   });
 }
 
-function diskFreeGb(home: string): number | null {
-  try {
-    const s = fs.statfsSync(home);
-    return tenth((Number(s.bavail) * Number(s.bsize)) / (1024 * MB));
-  } catch {
-    return null;
+type Statfs = (path: string) => Promise<{ bavail: number | bigint; bsize: number | bigint }>;
+
+/** The read of the disk on its way, until it settles: every caller meanwhile awaits it. */
+let diskRead: Promise<number | null> | undefined;
+const DISK_WAIT_MS = 5_000;
+
+/**
+ * Free GB on the home folder's disk, read off the event loop: a home on a network disk whose server is gone blocked
+ * statfsSync, so the main process and the window with it. At most one read at a time, so a disk that never answers
+ * holds one of libuv's threads, not one more at every pass. A caller that comes while it is on its way gets its figure;
+ * each waits `waitMs` at most, unknown then.
+ */
+function diskFreeGb(home: string, statfs: Statfs = fs.promises.statfs, waitMs = DISK_WAIT_MS): Promise<number | null> {
+  if (!diskRead) {
+    const read = Promise.resolve().then(() => statfs(home))
+      .then(s => tenth((Number(s.bavail) * Number(s.bsize)) / (1024 * MB)), () => null)
+      .finally(() => { if (diskRead === read) diskRead = undefined; });
+    diskRead = read;
   }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), waitMs); timer.unref?.(); });
+  return Promise.race([diskRead, late]).finally(() => clearTimeout(timer));
 }
 
 /** One read of the machine's memory, swap, disk and load. Never throws: a field it could not read is null. */
-export async function readMachine(opts: { platform?: NodeJS.Platform; home?: string; previous?: SwapPoint; now?: number }): Promise<MachineSample> {
+export async function readMachine(opts: {
+  platform?: NodeJS.Platform; home?: string; previous?: SwapPoint; now?: number;
+  /** Test seams: the disk's read, and how long it is waited for. */
+  statfs?: Statfs; diskWaitMs?: number;
+}): Promise<MachineSample> {
   const started = performance.now();
   const platform = opts.platform ?? process.platform;
   const now = opts.now ?? Date.now();
@@ -184,6 +204,7 @@ export async function readMachine(opts: { platform?: NodeJS.Platform; home?: str
   let compressedMb: number | null = null;
   let swapUsedMb: number | null = null;
   let swapOutBytes: number | null = null;
+  const disk = diskFreeGb(opts.home ?? os.homedir(), opts.statfs, opts.diskWaitMs);
   if (platform === 'darwin') {
     const [vm, swap, pressure] = await Promise.all([run('vm_stat', []), run('sysctl', ['-n', 'vm.swapusage']), run('memory_pressure', ['-Q'])]);
     const pages = vm === null ? null : parseVmStat(vm);
@@ -213,7 +234,7 @@ export async function readMachine(opts: { platform?: NodeJS.Platform; home?: str
     compressedMb,
     swapUsedMb,
     swapGrowthMbPerMin: swapGrowthPerMin(opts.previous, { at: now, swapUsedMb }),
-    diskFreeGb: diskFreeGb(opts.home ?? os.homedir()),
+    diskFreeGb: await disk,
     load1: platform === 'win32' ? null : tenth(os.loadavg()[0]),
     readMs: Math.max(1, Math.round(performance.now() - started)),
     swapOutBytes,

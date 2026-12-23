@@ -71,6 +71,7 @@ import {
   pluginPtyProcesses,
   endAllTerminals,
   setFieldProbe,
+  setHeldDialogAlert,
   setMessageRecorder,
   writeProgrammaticInput,
   onDialogKeys,
@@ -98,8 +99,10 @@ import { readFleetResources } from './services/fleet-resources-runtime';
 // Services
 import { startApiServer, stopApiServer, getApiServerState, apiServerEmitter } from './services/api-server';
 import { registerApiStateHandlers } from './handlers/api-state-handlers';
+import { getEndpointProxyState, endpointProxyEmitter } from './services/endpoint-proxy';
+import { registerEndpointProxyStateHandlers } from './handlers/endpoint-proxy-state-handlers';
 import { startOpenAIBridgeServer, stopOpenAIBridgeServer } from './services/openai-bridge';
-import { noteCliInterrupt, noteToolCall, startTracesRuntime, stopTracesRuntime } from './services/traces-runtime';
+import { ensureEndpointProxy, flushTraces, noteCliInterrupt, noteToolCall, startTracesRuntime, stopTracesRuntime } from './services/traces-runtime';
 import {
   initSlackBot,
   getSlackApp,
@@ -125,7 +128,8 @@ import {
 } from './services/claude-service';
 import { configureStatusHooks, removeLegacyHookLogs } from './services/hooks-manager';
 import { loadCatalog } from './services/model-catalog';
-import { flushAgents, startAgentAutosave, stopAgentAutosave, wireDialogProbe, stopStatusNotifications } from './core/agent-manager';
+import { agentsLoadFailure, flushAgents, onAgentsLoadedLate, startAgentAutosave, stopAgentAutosave, wireDialogProbe, stopStatusNotifications } from './core/agent-manager';
+import { watchAgentsLoad } from './core/agents-load-notice';
 import {
   setupMcpOrchestrator,
   setupMemoryBackends,
@@ -158,8 +162,8 @@ import { keepQueue, keptQueueRefs, restoreQueues } from './services/agent-queues
 import { oneTaskQueue } from './core/one-task';
 import { replayQueuedItem } from './services/api-routes/agent-routes';
 import { startTaskWatch, turnInterrupted } from './services/task-watch';
-import { cliRunningIn } from './core/agent-pty';
-import { beginRun, type PreviousRun } from './services/run-state';
+import { cliRunningIn, terminalIsTheCli } from './core/agent-pty';
+import { beginRun, endStep, noteSkipped, noteStep, recordHeld, startNotice, type PreviousRun } from './services/run-state';
 import { endRestartRecovery, startRestartRecovery } from './services/restart-recovery';
 import { startStallWatch, stopStallWatch, readProcesses, cliProcess, processTreeOf } from './services/stall-watch';
 import { filesOpenBy, openFilesReadable } from './platform/open-files';
@@ -185,7 +189,8 @@ import { migrateLocalTasks, setKanbanAgentDirectory } from './services/kanban-bo
 import { hermesKanban, tellAgentAsTars, tellOrchestratorAsTars } from './services/api-routes/kanban-routes';
 import { memoryFolderOwners, startMemoryGuard } from './services/memory-guard';
 import { homedir } from 'os';
-import { giveSlotBackForOwner, startHeavySlot, stopHeavySlot, slotStatus } from './services/heavy-slot-runtime';
+import { giveSlotBackForOwner, machineNow, startHeavySlot, stopHeavySlot, slotStatus } from './services/heavy-slot-runtime';
+import { machineAlertsEveryMs, machineAlertsReader, machineAlertsStatus, startMachineAlerts } from './services/machine-alerts';
 import { chatNameOf, inboxAgentOf } from './core/chat-inbox';
 import { installSlotShims } from './services/heavy-slot-cli';
 import { startErrorTriage, stopErrorTriage } from './services/error-triage';
@@ -206,7 +211,7 @@ import { describeSecretFileError, ensureSecretFileMode, narrowDataDir, closeSecr
 import { HERMES_CONNECTION_FILE, configuredHermesConnection } from './services/hermes-config';
 import { createHermesSessionWatch, setHermesSessionWatch } from './services/hermes-session-watch';
 import { probeHermes } from './services/hermes-client';
-import { restartRunnersOf } from './services/chat-runners';
+import { confirmChatRunners, restartRunnersOf } from './services/chat-runners';
 
 // Utils
 import {
@@ -251,6 +256,51 @@ function startKeepAwake(): void {
 }
 let stopTmpRetention: () => void = () => undefined;
 let previousRun: PreviousRun | null = null;
+let startupSafeMode = false;
+const startupSkipped: string[] = [];
+
+/** Whether this launch leaves a heavy startup step out: every one in safe mode, else those the last launch died in. */
+function skipsStartupStep(name: string): boolean {
+  return startupSafeMode || previousRun?.diedInSteps.includes(name) === true;
+}
+
+function markStartupStepSkipped(name: string): void {
+  noteSkipped(name);
+  if (!startupSkipped.includes(name)) startupSkipped.push(name);
+}
+
+/** Under DOROTHY_E2E only, never in a packaged build: a spec kills the process inside a named startup step. */
+function maybeKillInStartupStep(name: string): void {
+  if (process.env.DOROTHY_E2E === '1' && !app.isPackaged && process.env.DOROTHY_E2E_KILL_STEP === name) {
+    process.kill(process.pid, 'SIGKILL');
+  }
+}
+
+/**
+ * Runs one heavy startup step in the safe-start record: skipped in safe mode or after the last launch died in it,
+ * on the record while it runs (services/run-state.ts). A failure is logged, never a reason to abort the launch.
+ */
+function runStartupStep(name: string, work: () => unknown): void {
+  if (skipsStartupStep(name)) {
+    markStartupStepSkipped(name);
+    return;
+  }
+  noteStep(name);
+  maybeKillInStartupStep(name);
+  let result: unknown;
+  try {
+    result = work();
+  } catch (err) {
+    endStep(name);
+    console.error(`[startup] ${name} failed:`, err);
+    return;
+  }
+  if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+    void Promise.resolve(result)
+      .catch(err => console.error(`[startup] ${name} failed:`, err))
+      .finally(() => endStep(name));
+  } else endStep(name);
+}
 let recovery: { flush: () => void } | null = null;
 // Off unless the user turned them on; followed live (services/error-reports).
 // Every IPC handler registered from here on is timed for the health samples
@@ -340,6 +390,7 @@ function loadAppSettings(): AppSettings {
       grok: '',
       qwencode: '',
       opencode: '',
+      kilo: '',
       pi: '',
       gws: '',
       gcloud: '',
@@ -483,8 +534,9 @@ function initApiServer() {
   // See services/openai-bridge.ts for why this cannot just be another /api/*
   // route, and for the addressing scheme that lets one server serve both.
   startOpenAIBridgeServer();
-  // The endpoint proxy and the trace store (services/traces-runtime.ts): loopback, a no-op until an agent runs on
-  // an inference endpoint. Traces are written only for the projects and agents the user opted in.
+  // The endpoint proxy and the trace store (services/traces-runtime.ts): loopback, the proxy binds at launch when
+  // an approved endpoint exists and an install with no endpoint binds no port of it. Traces are written only for
+  // the projects and agents the user opted in.
   startTracesRuntime({
     getSettings: () => appSettings,
     setSettings: (settings) => { appSettings = settings; },
@@ -498,8 +550,17 @@ function initApiServer() {
     packaged: app.isPackaged,
     queue: oneTaskQueue,
     emit: (channel, payload) => { const w = getMainWindow(); if (w && !w.isDestroyed()) w.webContents.send(channel, payload); },
+    startupSweep: {
+      skip: skipsStartupStep('traces-sweep'),
+      begin: () => { noteStep('traces-sweep'); maybeKillInStartupStep('traces-sweep'); },
+      end: () => endStep('traces-sweep'),
+      skipped: () => markStartupStepSkipped('traces-sweep'),
+    },
   });
-  moveLocalKanbanToHermes();
+  ensureEndpointProxy();
+  // The names the board shows, whether or not the migration below is skipped.
+  setKanbanAgentDirectory(id => agents.get(id));
+  runStartupStep('kanban-migrate', () => moveLocalKanbanToHermes());
   // Sentry's new errors, as parked tasks on the board of the project named in
   // Settings, told to its orchestrator. Does nothing until the token, the
   // project, error reports and Hermes are all there (services/error-triage.ts).
@@ -516,19 +577,18 @@ function initApiServer() {
  * parked, on their project; ~/.tars/kanban-tasks.json stays as it is, the
  * backup. Whatever Hermes did not take is tried again at the next launch.
  */
-function moveLocalKanbanToHermes() {
-  setKanbanAgentDirectory(id => agents.get(id));
+function moveLocalKanbanToHermes(): Promise<void> {
   const hermes = hermesKanban();
-  if (!hermes) return;
+  if (!hermes) return Promise.resolve();
   if ('unusable' in hermes) {
     console.warn(`[kanban] local board not moved to Hermes: ${hermes.unusable}`);
-    return;
+    return Promise.resolve();
   }
-  void migrateLocalTasks(hermes, KANBAN_FILE, path.join(DATA_DIR, 'kanban-moved-to-hermes.json')).then(r => {
+  return migrateLocalTasks(hermes, KANBAN_FILE, path.join(DATA_DIR, 'kanban-moved-to-hermes.json')).then(r => {
     if (r.moved || r.errors.length) {
       console.log(`[kanban] local board to Hermes: ${r.moved} moved, ${r.skipped} already there${r.errors.length ? `, ${r.errors.length} left for the next launch: ${r.errors.join('; ')}` : ''}`);
     }
-  }, err => console.warn('[kanban] local board to Hermes: not attempted:', err));
+  }, err => { console.warn('[kanban] local board to Hermes: not attempted:', err); });
 }
 
 /**
@@ -667,11 +727,15 @@ app.whenReady().then(async () => {
   // Once, at this version's first launch, the reviewers named before it become their project's correctors: here,
   // before the API server answers, so no name given over it is taken for an old one (services/default-correctors.ts).
   migrateDefaultCorrectors(agents.values());
-  // And the run token folders a delegated run or a crash left behind (services/acp/run-token-file.ts).
-  sweepRunTokenFolders();
   // Whether the last run stopped abruptly, and who was working then, read
   // before this run's record replaces it (services/run-state.ts).
   previousRun = beginRun({ appVersion: app.getVersion() });
+  startupSafeMode = previousRun?.safeMode === true;
+  const holdAsked = Number(process.env.DOROTHY_E2E_START_HOLD_MS);
+  const holdMs = process.env.DOROTHY_E2E === '1' && !app.isPackaged && Number.isFinite(holdAsked) && holdAsked >= 200 ? holdAsked : 120_000;
+  setTimeout(() => recordHeld(), holdMs).unref?.();
+  // And the run token folders a delegated run or a crash left behind (services/acp/run-token-file.ts).
+  runStartupStep('run-token-sweep', () => sweepRunTokenFolders());
   // A run that did not quit is reported once, at this launch, when error
   // reports are on (services/health/abrupt-end.ts): its samples are read here,
   // before this run's first, and sent once every handler is registered, below.
@@ -707,6 +771,14 @@ app.whenReady().then(async () => {
     subscribe: (listener) => { apiServerEmitter.on('state', listener); },
     send: (channel, payload) => broadcastToAllWindows(channel, payload),
   });
+  // The endpoint proxy's state, so the window can warn while it retries its port or after it gave up
+  // (handlers/endpoint-proxy-state-handlers.ts).
+  registerEndpointProxyStateHandlers({
+    ipc: ipcMain,
+    getState: getEndpointProxyState,
+    subscribe: (listener) => { endpointProxyEmitter.on('state', listener); },
+    send: (channel, payload) => broadcastToAllWindows(channel, payload),
+  });
   // Bound how much a crash can lose: PTY-driven fields reach disk on a timer.
   startAgentAutosave();
 
@@ -726,6 +798,7 @@ app.whenReady().then(async () => {
   });
   createWindow();
   uncaught.windowOpened();
+  watchAgentsLoad(getMainWindow()!);
   // Two data folders (core/data-dir-move.ts): which one Tars runs on is said
   // where the user sees it, once per start, and the window can ask for it
   // (app:dataDir). Never from an E2E run, which must put nothing on the screen.
@@ -893,20 +966,31 @@ app.whenReady().then(async () => {
       const agent = agents.get(id);
       return agent ? dialogShown(agent, terminal) : false;
     },
+    nameOf: (id) => agents.get(id)?.name || undefined,
+    liveTerminalOf: (id) => {
+      const ptyId = agents.get(id)?.ptyId;
+      return ptyId ? ptyProcesses.get(ptyId) : undefined;
+    },
   }));
   // Requests still out from the run before: what was queued or typed into a
   // terminal that is gone never ran, and each requester is told (the Audit's
   // R3). The one in hand stays only for a worker the resume restarts (after an
   // abrupt stop); after a clean quit it is ended too (the Audit's M1).
   // What the agents' queues kept from the run before is not ended: it waits, paused (2.0.5, services/agent-queues.ts).
-  endRequestsAtLaunch(agents.values(), new Set(previousRun && !previousRun.resumedAndCrashedAgain
-    ? previousRun.working.map((w) => w.agentId) : []), keptQueueRefs());
-  saveAgents();
-  // The agents' queues back, paused, each item waiting to be handed over again, and each project's orchestrator
-  // told what waits; kept from now on at each change.
-  const restoredQueues = restoreQueues(oneTaskQueue, replayQueuedItem);
-  keepQueue(oneTaskQueue);
-  tellQueuesKept(restoredQueues);
+  const settleAgents = (resumed: string[]) => {
+    confirmChatRunners();
+    endRequestsAtLaunch(agents.values(), new Set(resumed), keptQueueRefs());
+    saveAgents();
+    // The agents' queues back, paused, each item waiting to be handed over again, and each project's orchestrator
+    // told what waits; kept from now on at each change.
+    const restoredQueues = restoreQueues(oneTaskQueue, replayQueuedItem);
+    keepQueue(oneTaskQueue);
+    tellQueuesKept(restoredQueues);
+  };
+  // Agents Tars could not read are settled once "Try again" reads them (core/agents-load-notice.ts), none resumed:
+  // with none in memory, each waiting task would be cancelled as its agent gone, and its file written without it.
+  if (agentsLoadFailure()) onAgentsLoadedLate(() => settleAgents([]));
+  else settleAgents(previousRun && !previousRun.resumedAndCrashedAgain ? previousRun.working.map((w) => w.agentId) : []);
   // And once the resume has run, the work in hand of each worker it did not
   // relaunch (deleted, stopped or whose folder is gone since, a launch that
   // failed) is ended and told: kept until then, it waited on an end that
@@ -962,6 +1046,20 @@ app.whenReady().then(async () => {
   ipcMain.handle('heavySlot:status', () => slotStatus());
   // The owner gives a lease back from the window (the Audit's M2 on #537); its holder and orchestrator are told.
   ipcMain.handle('heavySlot:giveBack', (_e, id: unknown) => typeof id === 'string' && giveSlotBackForOwner(id));
+  // The machine's disk, memory and swap, always watched: every project's orchestrator told once per level crossed,
+  // and Tars stops nothing (services/machine-alerts.ts, 3.0.0). Read from the slot's shared reading.
+  startMachineAlerts(machineAlertsEveryMs(process.env), {
+    read: machineAlertsReader(process.env, app.isPackaged, async () => {
+      const m = await machineNow();
+      return { at: Date.parse(m.at), diskFreeGb: m.diskFreeGb, memFreePct: m.memFreePct, swapUsedMb: m.swapUsedMb };
+    }),
+    projects: () => [...new Set([...agents.values()].map((a) => a.projectPath))],
+    tell: tellOrchestratorAsTars,
+    orchestratorName: (project) => inboxAgentOf(project, agents.values())?.name ?? null,
+    log: (line) => retentionLog(`[machine-alerts] ${line}`, path.join(DATA_DIR, 'logs', 'machine-alerts.log')),
+    changed: (view) => broadcastToAllWindows('machineAlerts:changed', view),
+  });
+  ipcMain.handle('machineAlerts:status', () => machineAlertsStatus());
   // codex's turns, read from its session log and posted as its terminal's hooks
   // would post them, with that terminal's own token (services/codex-sessions.ts).
   // What a CLI without Tars's hooks would have posted, posted as its terminal,
@@ -1141,6 +1239,19 @@ app.whenReady().then(async () => {
   // And nothing is typed into a dialog its CLI shows: a permission, an
   // AskUserQuestion. Its Enter would answer it (the Audit, 2026-09-24).
   wireDialogProbe();
+  // A message held behind a dialog past the limit is told once, never left
+  // silent for hours. The person is told; Tars never presses Enter on a guess.
+  setHeldDialogAlert((agentId, count, heldMs) => {
+    const agent = agents.get(agentId);
+    const name = agent?.name || `Agent ${agentId.slice(0, 6)}`;
+    const minutes = Math.max(1, Math.round(heldMs / 60_000));
+    sendNotification(
+      `${name} is waiting for your answer`,
+      `${count === 1 ? 'A message has' : `${count} messages have`} been waiting for ${minutes} minute${minutes === 1 ? '' : 's'} behind a question this agent asks. Open the agent and answer it: ${count === 1 ? 'the message goes' : 'the messages go'} in right after.`,
+      agentId,
+      appSettings,
+    );
+  });
   // And the keys the window types into a dialog witness the owner's answer to an orchestrator's AskUserQuestion,
   // which Tars then reads in the transcript and records as the owner's words (services/owner-answers.ts, BAC-625).
   const ownerAnswers = createOwnerAnswers({
@@ -1171,7 +1282,9 @@ app.whenReady().then(async () => {
       if (!agent) return false;
       return askDialogOnly({
         askFooterOnScreen: askQuestionOnScreen(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined),
-        hookWait: dialogOpen(agent) ? (agent.waitingOn?.kind === 'question' ? 'question' : 'permission') : undefined,
+        hookWait: dialogOpen(agent)
+          ? (agent.waitingOn?.kind === 'question' || agent.waitingReason === 'question' ? 'question' : 'permission')
+          : undefined,
         heldInTars: !!agent.permissionAsk,
       });
     },
@@ -1193,7 +1306,7 @@ app.whenReady().then(async () => {
   // After loadCatalog, which installs a fresh disk copy as it is called: a scan
   // started before it priced with another object, and the first minute past it
   // scanned everything again for the swap.
-  prewarmClaudeStats();
+  runStartupStep('claude-stats', () => prewarmClaudeStats());
 
   // Registration only has to finish before an agent starts, not before the
   // window paints. It used to hold the main thread through the first render.
@@ -1238,6 +1351,11 @@ app.whenReady().then(async () => {
   // `gh` while the reports go out (the relay is on), for the user's event reports.
   startGithubWatch(() => [...agents.values()].map(agent => agent.projectPath).filter(Boolean), reportsOn);
 
+  const notice = startNotice({ safeMode: startupSafeMode, shortCrashes: previousRun?.shortCrashes ?? 0, skipped: startupSkipped });
+  if (notice) {
+    console.log(`[startup] ${notice.title}. ${notice.body}`);
+    sendNotification(notice.title, notice.body, undefined, appSettings);
+  }
   console.log('App initialization complete');
 });
 
@@ -1260,6 +1378,7 @@ function remakeMainWindow(): void {
   const win = getMainWindow();
   if (win && !win.isDestroyed()) return;
   createWindow();
+  watchAgentsLoad(getMainWindow()!);
   setUtilsMainWindow(getMainWindow());
 }
 
@@ -1291,7 +1410,7 @@ app.on('before-quit', (event) => {
     // tree read and its hangup sent before endAllTerminals first yields. The
     // delegated runs' grace below is synchronous, so the two graces run at
     // once instead of one after the other.
-    const terminals = endAllTerminals();
+    const terminals = endAllTerminals(undefined, terminalIsTheCli);
     // The commands Tars started outside the terminals get SIGTERM, then SIGKILL after their grace
     // (END_GRACE_MS, core/version-probe.ts): git removes its index.lock in between. Waited on with the terminals.
     let commandsEnded: Promise<void> = Promise.resolve();
@@ -1347,6 +1466,9 @@ app.on('before-quit', (event) => {
       commandsEnded.catch(err => console.error('Failed to end the commands on quit:', err)),
       authEnded.catch(err => console.error('Failed to end the claude auth commands on quit:', err)),
     ])
+      // What the terminals' end left on its way to the trace store's thread, 3 s at most.
+      .then(() => flushTraces(3000))
+      .catch(err => console.error('Failed to finish the trace store on quit:', err))
       .finally(() => {
         terminalsEnded = true;
         app.quit();

@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 import * as http from 'node:http';
-import * as net from 'node:net';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { cannotSymlink } from '../../setup/symlink-privilege';
+import { heldPort } from '../../setup/held-port';
 
 /**
  * The vault does not copy the private directory back into the agents' one.
@@ -49,17 +49,6 @@ let privateDir = '';
 let sharedToken = '';
 let documentId = '';
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port: picked } = probe.address() as net.AddressInfo;
-      probe.close(() => resolve(picked));
-    });
-  });
-}
-
 function call(method: string, pathname: string, headers: Record<string, string>, body?: unknown): Promise<{ status: number; text: string }> {
   return new Promise((resolve, reject) => {
     const payload = body ? JSON.stringify(body) : undefined;
@@ -80,7 +69,7 @@ function call(method: string, pathname: string, headers: Record<string, string>,
 const attachments = () => fs.readdirSync(path.join(tmp, 'vault', 'attachments'));
 
 beforeAll(async () => {
-  port = await freePort();
+  port = await heldPort();
   ({ PRIVATE_DIR: privateDir } = await import('../../../electron/constants'));
   api = await import('../../../electron/services/api-server');
   (await import('../../../electron/services/vault-db')).initVaultDb();

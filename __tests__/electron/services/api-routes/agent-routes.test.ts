@@ -32,6 +32,7 @@ vi.mock('../../../../electron/core/agent-manager', () => ({
   // Exported by agent-manager and imported by agent-routes: a mock that omits
   // it makes the spawn path throw on an undefined call.
   armTaskStartWatch: vi.fn(),
+  agentsRefusal: vi.fn(() => null),
 }));
 
 vi.mock('../../../../electron/core/pty-manager', () => ({
@@ -418,6 +419,38 @@ describe('agent-routes', () => {
   });
 
   describe('POST /api/agents/:id/start', () => {
+    it('refuses Claude Code in auto mode on an endpoint, by the agent\'s mode or the session\'s, and spawns nothing (BAC-964)', async () => {
+      const pty = await import('node-pty');
+      vi.mocked(pty.spawn).mockClear();
+      agents.set('a1', makeAgent({ id: 'a1', status: 'idle', provider: 'claude', permissionMode: 'bypass', endpointId: 'ep-0b1093' }));
+      const app = makeRouteApp();
+      registerAgentRoutes(app, ctx);
+      const handler = findHandler(app, 'POST', 'start');
+      const sendJson = vi.fn();
+      await handler(makeReq({ params: { id: 'a1' }, body: { prompt: 'work', permissionMode: 'auto' } }), sendJson, ctx);
+      expect(sendJson).toHaveBeenCalledWith({ error: expect.stringMatching(/auto mode/i) }, 400);
+      expect(pty.spawn).not.toHaveBeenCalled();
+
+      agents.set('a2', makeAgent({ id: 'a2', status: 'idle', provider: 'claude', permissionMode: 'auto', endpointId: 'ep-0b1093' }));
+      const second = vi.fn();
+      await handler(makeReq({ params: { id: 'a2' }, body: { prompt: 'work' } }), second, ctx);
+      expect(second).toHaveBeenCalledWith({ error: expect.stringMatching(/auto mode/i) }, 400);
+      expect(pty.spawn).not.toHaveBeenCalled();
+    });
+
+    it('still starts bypass mode on an endpoint, and auto for another harness (BAC-964)', async () => {
+      agents.set('a1', makeAgent({ id: 'a1', status: 'idle', provider: 'claude', permissionMode: 'bypass', endpointId: 'ep-0b1093' }));
+      agents.set('a2', makeAgent({ id: 'a2', status: 'idle', provider: 'codex', permissionMode: 'auto', endpointId: 'ep-0b1093' }));
+      const app = makeRouteApp();
+      registerAgentRoutes(app, ctx);
+      const handler = findHandler(app, 'POST', 'start');
+      for (const id of ['a1', 'a2']) {
+        const sendJson = vi.fn();
+        await handler(makeReq({ params: { id }, body: { prompt: 'work' } }), sendJson, ctx);
+        expect(sendJson.mock.calls[0]?.[0], id).toMatchObject({ success: true });
+      }
+    });
+
     it('kills existing PTY before spawning a new one', async () => {
       const existingPty = { kill: vi.fn() };
       ptyProcesses.set('existing-pty', existingPty as any);
@@ -594,6 +627,19 @@ describe('agent-routes', () => {
       });
     });
 
+    it('refuses to spawn Claude Code in auto mode on an endpoint, and says why (BAC-964)', async () => {
+      const pty = await import('node-pty');
+      vi.mocked(pty.spawn).mockClear();
+      agents.set('a1', makeAgent({ id: 'a1', name: 'Worker', status: 'idle', provider: 'claude', permissionMode: 'auto', endpointId: 'ep-0b1093' }));
+      const app = makeRouteApp();
+      registerAgentRoutes(app, ctx);
+      const handler = findHandler(app, 'POST', 'dispatch');
+      const sendJson = vi.fn();
+      await handler(makeReq({ params: { id: 'a1' }, body: { message: 'do the task' } }), sendJson, ctx);
+      expect(sendJson).toHaveBeenCalledWith({ error: expect.stringMatching(/auto mode/i) }, 400);
+      expect(pty.spawn).not.toHaveBeenCalled();
+    });
+
     it('spawns fresh when status says waiting but the PTY is dead', async () => {
       // The "agent ne répond plus" scenario: status stuck at waiting with no
       // live PTY. Dispatch must NOT try to message a ghost — it respawns.
@@ -744,6 +790,41 @@ describe('agent-routes', () => {
 
       const result = sendJson.mock.calls[0][0] as { agents: { id: string }[] };
       expect(result.agents.map(a => a.id).sort()).toEqual(['a1', 'a2', 'caller-of-/proj/alpha']);
+    });
+
+    it('GET /api/agents serves sleepHeld to its own project, and never for another project with all=true', async () => {
+      const held = { why: 'recent', at: '2026-09-24T09:00:00.000Z' };
+      agents.set('a1', makeAgent({ id: 'a1', projectPath: '/proj/alpha', sleepHeld: held }));
+      agents.set('a2', makeAgent({ id: 'a2', projectPath: '/proj/beta', sleepHeld: held }));
+
+      const app = makeRouteApp();
+      registerAgentRoutes(app, ctx);
+      const handler = app.routes.find(r => r.method === 'GET' && r.pattern === '/api/agents')!.handler;
+
+      const own = vi.fn();
+      await handler(reqFromProject('/proj/alpha', { url: new URL('http://localhost/api/agents') }), own, ctx);
+      const ownList = own.mock.calls[0][0].agents as Array<{ id: string; sleepHeld?: unknown }>;
+      expect(ownList.find(a => a.id === 'a1')?.sleepHeld).toEqual(held);
+      expect(ownList.some(a => a.id === 'a2')).toBe(false);
+
+      const all = vi.fn();
+      await handler(reqFromProject('/proj/alpha', { url: new URL('http://localhost/api/agents?all=true') }), all, ctx);
+      const allList = all.mock.calls[0][0].agents as Array<{ id: string; sleepHeld?: unknown }>;
+      expect(allList.find(a => a.id === 'a1')?.sleepHeld).toEqual(held);
+      expect('sleepHeld' in allList.find(a => a.id === 'a2')!).toBe(false);
+    });
+
+    it('GET /api/agents/:id serves sleepHeld for an agent of the caller project', async () => {
+      const held = { why: 'recent', at: '2026-09-24T09:00:00.000Z' };
+      agents.set('a1', makeAgent({ id: 'a1', projectPath: '/proj/alpha', sleepHeld: held }));
+
+      const app = makeRouteApp();
+      registerAgentRoutes(app, ctx);
+      const handler = findHandler(app, 'GET', 'agents\\/([^/]+)$');
+
+      const sendJson = vi.fn();
+      await handler(reqFromProject('/proj/alpha', { params: { id: 'a1' }, url: new URL('http://localhost/api/agents/a1') }), sendJson, ctx);
+      expect(sendJson.mock.calls[0][0].agent.sleepHeld).toEqual(held);
     });
 
     it('rejects dispatch to an agent of another project with 403', async () => {

@@ -50,7 +50,7 @@ export interface SetupOutcome {
   repository?: string;
 }
 
-/** A member as it will be named on the project, for what the list writes about the team (its CLAUDE.md). */
+/** A member as it will be named on the project, for what the list writes about the team (its AGENTS.md). */
 export interface PlannedMember { name: string; role?: AgentRole; savedPrompt?: string; projectPath: string }
 
 export interface MemberProblem { member: string; reason: string }
@@ -117,7 +117,7 @@ export function deployedName(memberName: string, projectPath: string): string {
 }
 
 /**
- * The team as it will be named on the project, for what the setup list writes about it (its CLAUDE.md): the deploy's
+ * The team as it will be named on the project, for what the setup list writes about it (its AGENTS.md): the deploy's
  * own step and the offer "See it" shows both build it here, so the file shown is the file written (the Audit's
  * NO-MERGE on #888).
  */

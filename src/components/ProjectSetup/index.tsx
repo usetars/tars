@@ -26,7 +26,7 @@ const MODES: SegmentedOption<AgentPermissionMode>[] = [
 /**
  * What a project is offered so that the team's workflow runs there (2.0.7, PR 586's electronAPI.projectSetup; frame
  * `First run (2.0.7) · states`, its rows `what a project is offered`, `after yes, and what is not offered`, `see it`
- * and `a project's panel, its team there`): its CI workflow and its CLAUDE.md, each written only on the user's yes,
+ * and `a project's panel, its team there`): its CI workflow and its AGENTS.md, each written only on the user's yes,
  * and, in a project's panel once it has agents, one permission level for its whole team. Main decides what applies.
  * The first run has its own list of the same offers since 2.1.0 (FirstRun, FRO-869).
  */
@@ -77,7 +77,7 @@ export default function ProjectSetup({ projectPath, agents, tracked = true, onAd
     return (
       <div data-project-setup={projectPath} className="flex flex-col gap-2">
         <PanelCaption>Set up for your team</PanelCaption>
-        <Line data="unknown" line={{ tone: 'idle', text: 'Tars does not know this folder yet: add it to Tars, and it is offered its CI and CLAUDE.md.' }}>
+        <Line data="unknown" line={{ tone: 'idle', text: 'Tars does not know this folder yet: add it to Tars, and it is offered its CI and AGENTS.md.' }}>
           {onAddToTars && (
             <Button size="sm" className="font-mono" disabled={adding?.of === projectPath && !failed} onClick={() => { void add(); }}>add it to Tars</Button>
           )}
@@ -123,7 +123,7 @@ export default function ProjectSetup({ projectPath, agents, tracked = true, onAd
   const name = lastPathPart(projectPath) || projectPath;
   const is = known.is;
   const ci = is ? ciLine(is.ci, projectPath) : null;
-  const md = is ? claudeMdLine(is.claudeMd) : null;
+  const md = is ? claudeMdLine(is.claudeMd, projectPath) : null;
   const preview = (what: 'ci' | 'claude-md') => {
     if (!is || shown !== what) return null;
     const file = what === 'ci' ? is.ci : is.claudeMd;
@@ -143,7 +143,7 @@ export default function ProjectSetup({ projectPath, agents, tracked = true, onAd
         <Line data={what} line={after ?? line}>
           {open && (
             <>
-              <Button size="sm" className="font-mono lowercase" disabled={busy !== null} onClick={() => { void yes(what); }}>{label}</Button>
+              <Button size="sm" className="font-mono" disabled={busy !== null} onClick={() => { void yes(what); }}>{label}</Button>
               <Button size="sm" className="font-mono lowercase" onClick={() => setShown(shown === what ? null : what)}>{shown === what ? 'hide it' : 'see it'}</Button>
             </>
           )}
@@ -159,7 +159,7 @@ export default function ProjectSetup({ projectPath, agents, tracked = true, onAd
       <PanelCaption>Set up for your team</PanelCaption>
       {known.error && <Line line={{ tone: 'error', text: known.error }} />}
       {offerRow('ci', ci, answered.ci, 'add the CI workflow')}
-      {offerRow('claude-md', md, answered.claudeMd, 'write CLAUDE.md')}
+      {offerRow('claude-md', md, answered.claudeMd, `write ${is ? lastPathPart(is.claudeMd.path) : 'AGENTS.md'}`)}
       {team.length > 0 && (
         <>
           <div data-setup="permission" className="flex flex-wrap items-center gap-2">

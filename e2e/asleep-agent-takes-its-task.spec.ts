@@ -193,7 +193,7 @@ test('a task handed to an asleep agent, whose conversation was begun on another 
       const fortyMinutesAgo = new Date(Date.now() - 40 * 60_000).toISOString();
       for (const id of ['worker', 'keeper']) {
         const w = agents.get(id);
-        w.statusSince = fortyMinutesAgo;
+        w.statusSince = w.restSince = fortyMinutesAgo;
         w.lastTurnStartedAt = undefined;
         w.workHandedAt = undefined;
       }

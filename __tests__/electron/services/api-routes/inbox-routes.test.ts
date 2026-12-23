@@ -31,6 +31,7 @@ import type { AgentStatus } from '../../../../electron/types';
  *     only: the route reads by session alone, and it has none. It must read by its terminal too.
  * I8. (M1) A message its session started on reads as typed into the terminal, which it never was: the agent must be
  *     told it is the prompt its session started on.
+ * I9. (BAC-909) A dropped message's inbox entry hides when and why it ended (`endedAt`, `endedReason`).
  */
 
 let dir: string;
@@ -142,5 +143,17 @@ describe('I7, I8. the Audit\'s M1 and M2 on #713', () => {
     inbox.typed(inbox.add('woken', { sender: fromLead, header: 'h', text: 'wake up', launch: true }), undefined, 'pty-woken');
     const r = await call('/api/agents/woken/inbox', { agentId: 'woken', terminal: true });
     expect(r.data.messages).toEqual([expect.objectContaining({ text: 'wake up', state: 'typed', launch: true })]);
+  });
+
+  it('I9: a dropped message carries when and why it ended', async () => {
+    const at = Date.UTC(2026, 11, 19, 12, 0);
+    const reason = "not delivered: Worker's terminal ended at 12:00 UTC; send it again if it is still needed";
+    inbox.ended(inbox.add('w', { sender: fromLead, header: 'h', text: 'lost' }), 'dropped', reason, at);
+    const r = await call('/api/agents/w/inbox', { agentId: 'w', terminal: true });
+    const msgs = r.data.messages as Array<{ text: string; endedAt?: string; endedReason?: string }>;
+    expect(msgs.find(m => m.text === 'lost')).toMatchObject({
+      endedAt: new Date(at).toISOString(),
+      endedReason: reason,
+    });
   });
 });

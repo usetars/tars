@@ -1,5 +1,7 @@
 import { isReaderToken } from './traces-runtime';
 import { noteApiPhase } from '../core/api-listening';
+import { retryDelaysMs } from './port-retry';
+export { retryDelaysMs } from './port-retry';
 import * as http from 'http';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -50,28 +52,6 @@ export { agentStatusEmitter };
 
 let apiServer: http.Server | null = null;
 let apiToken: string | null = null;
-
-/**
- * How long the local API keeps trying to bind before it gives up.
- *
- * The usual cause of EADDRINUSE here is not a permanent squatter: it is the
- * previous Tars still shutting down and holding the port for a second or two.
- * A single attempt was enough to lose the whole local API for the life of the
- * process, so the schedule front-loads fast retries and then backs off. Eight
- * attempts spread over about ninety seconds, then a loud, final give-up.
- */
-const DEFAULT_RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 15000, 30000, 30000];
-
-/**
- * The delays between bind attempts. A test build (DOROTHY_E2E) may set them all to DOROTHY_API_RETRY_MS, 200 ms at
- * least, so an E2E of a held port gives up in seconds (e2e/api-port-held.spec.ts). It is read only with DOROTHY_E2E,
- * whatever the build, and can only make the retries shorter.
- */
-export function retryDelaysMs(env: NodeJS.ProcessEnv = process.env): number[] {
-  const asked = env.DOROTHY_E2E ? Number(env.DOROTHY_API_RETRY_MS) : NaN;
-  if (!Number.isFinite(asked) || asked <= 0) return [...DEFAULT_RETRY_DELAYS_MS];
-  return DEFAULT_RETRY_DELAYS_MS.map(() => Math.max(200, Math.round(asked)));
-}
 
 const RETRY_DELAYS_MS = retryDelaysMs();
 const MAX_ATTEMPTS = RETRY_DELAYS_MS.length + 1;

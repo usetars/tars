@@ -8,6 +8,7 @@ import { isRefusedExtraHeader, type ProxyTarget } from './endpoint-proxy';
 import { twoZones } from '../utils/two-zones';
 import { limitsError } from './endpoint-harness';
 import { isPrivateHost } from './endpoint-class';
+import { notApprovedWords } from '../core/model-servers';
 
 /**
  * Inference endpoints (native traces): OpenAI-compatible endpoints an open harness runs
@@ -87,7 +88,7 @@ export function sameExtraHeaders(a: Record<string, string> | undefined, b: Recor
 }
 
 /** The harnesses an endpoint can run, and how each measured. */
-export const ENDPOINT_HARNESSES = ['claude', 'codex', 'pi', 'qwen-code', 'opencode'] as const;
+export const ENDPOINT_HARNESSES = ['claude', 'codex', 'pi', 'qwen-code', 'opencode', 'kilo'] as const;
 export type EndpointHarness = typeof ENDPOINT_HARNESSES[number];
 export type ToolCallSupport = 'works' | 'failed' | 'unmeasured';
 
@@ -347,7 +348,7 @@ export function endpointTarget(settings: AppSettings, id: string, installId?: st
   const e = endpointsOf(settings).find(x => x.id === id);
   if (!e) return { refused: { status: 404, type: 'endpoint_not_found', message: 'This agent\'s endpoint is no longer in Tars.' } };
   if (!e.approved || !e.approvedBaseUrl || e.approvedBaseUrl !== e.baseUrl) {
-    return { refused: { status: 403, type: 'endpoint_not_approved', message: `The owner has not approved the endpoint "${e.name}" at this address yet: Settings, AI providers.` } };
+    return { refused: { status: 403, type: 'endpoint_not_approved', message: notApprovedWords(e.name) } };
   }
   const sendSessionHeaders = sharing;
   return {
@@ -391,7 +392,7 @@ export function validateEndpointChoice(
   const e = endpointsOf(settings).find(x => x.id === choice.endpointId);
   if (!e) return 'There is no such endpoint.';
   if (!e.approved || e.approvedBaseUrl !== e.baseUrl) return `The owner must approve the endpoint "${e.name}" in the window first.`;
-  if (!ENDPOINT_HARNESSES.includes(choice.provider as EndpointHarness)) return 'An endpoint runs claude, codex, pi, qwen-code or opencode.';
+  if (!ENDPOINT_HARNESSES.includes(choice.provider as EndpointHarness)) return 'An endpoint runs claude, codex, pi, qwen-code, opencode or kilo.';
   if (support[choice.provider!] === 'failed') return `${choice.provider} was measured failing tool calls on an endpoint, so it is not offered.`;
   if (!choice.model || !(e.models ?? []).includes(choice.model)) return modelsUnreadOf(e) ?? `The endpoint "${e.name}" does not list the model "${choice.model ?? ''}". Refresh its models first.`;
   return null;

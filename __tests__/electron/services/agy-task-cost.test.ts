@@ -29,6 +29,9 @@ import type { TaskRecord } from '../../../electron/services/task-ledger';
  * G6. A line that is no reply of the model (the user's prompt, a system error, a tool step), a reply with no tokens,
  *     or a line that is not JSON, is counted, or stops the reading.
  * G7. A conversation still being written is read again whole, and a reply counted twice, or a new one never.
+ * G8. A Gemini model the catalogue lacks takes the price of the `-preview` one it does list: only the pair measured on
+ *     agy (`gemini-3.1-pro` asks Google for `gemini-3.1-pro-preview`) is the same model (the Audit's refusal of #1029).
+ * G9. That pair takes the price a reseller asks for `gemini-3.1-pro`, when Google lists its own.
  */
 
 const T0 = Date.UTC(2026, 11, 10, 18, 0, 0);
@@ -88,6 +91,15 @@ afterEach(() => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
+/** The catalogue above, with these models too. */
+function alsoListed(section: string, id: string, input: number): void {
+  const file = path.join(DATA_DIR, 'model-catalog.json');
+  const catalog = JSON.parse(fs.readFileSync(file, 'utf8'));
+  (catalog[section] ??= { models: {} }).models[id] = { id, name: id, cost: { input, output: input * 2 } };
+  fs.writeFileSync(file, JSON.stringify(catalog));
+  resetCatalogCache();
+}
+
 describe('what a task given to an agy agent cost', () => {
   it('G1, G2. counted from agy\'s own transcript, its cached part and its thoughts once', async () => {
     write(CONV_A, [prompt(0, T0 + 200), reply(1, T0 + 5_000, 1_000_000, 2_000_000, 500_000)]);
@@ -146,6 +158,25 @@ describe('what a task given to an agy agent cost', () => {
     expect(costs.get('b')?.tokens?.input).toBe(1_000_000);
     expect(costs.get('b')?.costUSD).toBeNull();
     expect(costs.get('b')?.from).toBe('transcript');
+  });
+
+  it('G8. a Gemini model the catalogue lacks has no price, whatever its -preview one costs', async () => {
+    alsoListed('google', 'gemini-5-pro-preview', 7);
+    write(CONV_A, [reply(1, T0 + 5_000, 1_000_000, 0, 0, 'gemini-5-pro-high')]);
+
+    const cost = (await readTaskCosts([task({})], { homeDir: home })).get('task-a')!;
+
+    expect(cost.tokens?.input).toBe(1_000_000);
+    expect(cost.costUSD).toBeNull();
+  });
+
+  it('G9. gemini-3.1-pro at Google\'s price, not at the one a reseller asks for it', async () => {
+    alsoListed('opencode', 'gemini-3.1-pro', 7);
+    write(CONV_A, [reply(1, T0 + 5_000, 1_000_000, 0, 0, 'gemini-3.1-pro-low')]);
+
+    const cost = (await readTaskCosts([task({})], { homeDir: home })).get('task-a')!;
+
+    expect(cost.costUSD).toBeCloseTo(10, 9);
   });
 
   it('G6. only the model\'s replies with tokens, past a line that is not JSON', async () => {

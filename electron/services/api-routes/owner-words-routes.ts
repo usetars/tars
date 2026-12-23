@@ -4,6 +4,8 @@ import { hasOrchestratorPowers } from '../../core/agent-role';
 import { chatNameOf, leadOf } from '../../core/chat-inbox';
 import { ownerWords, relayedBody, type OwnerWords, type OwnerWordsParty } from '../owner-words';
 import { twoZones } from '../../utils/two-zones';
+import { tellUser } from '../hermes-relay';
+import { dropNotice } from '../agent-inbox-recorder';
 import { performDispatch } from './agent-routes';
 import type { AgentStatus } from '../../types';
 
@@ -78,7 +80,10 @@ export function registerOwnerWordsRoutes(app: RouteApp, ctx: RouteContext): void
       // Information, as Tars's own word: it waits for the receiver's rest, and is no task of the caller's.
       information: true,
       // Held, then given up (its terminal ended with it held): the receiver is freed (the Audit's I10 on #569).
-      onDropped: () => ownerWords.undelivered(words.id, target.id),
+      onDropped: (info) => {
+        ownerWords.undelivered(words.id, target.id);
+        if (info) void tellUser(dropNotice(target.name || target.id, info), target.projectPath);
+      },
     }, ctx, (data, status) => {
       if (status && status >= 300) {
         ownerWords.undelivered(words.id, target.id);

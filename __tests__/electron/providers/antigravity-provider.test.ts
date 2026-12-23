@@ -38,6 +38,10 @@ import * as path from 'node:path';
  *      folder, where agy keeps no transcript; or no answer is read at all.
  *  A10b. A reply written in the second the task began is lost (agy writes `created_at` to the second, Tars counts the
  *      task from its millisecond), or a reply of the task before, written in that same second, is taken for it.
+ *  A10c. (BAC-1072) An earlier `PLANNER_RESPONSE` longer than the last is taken for the final answer, instead of the
+ *      last reply the model wrote after its last tool step.
+ *  A10d. (BAC-1072) The next task is typed in while this one's answer is waited for: its replies, or its tool steps,
+ *      are read as this one's, in the second this one ended too.
  *  A11. The agent's identity is missing from the CLI's environment, which its MCP servers and hooks read.
  *  A12. Tars's agents read as a CLI with no end of turn (every queue behind them waits for ever).
  */
@@ -234,6 +238,42 @@ describe('the antigravity provider', () => {
     ].join('\n'));
     const task = { sessionIds: [ID], projectPath: '/nowhere/project', worktreePath: null, startedAt: Date.parse('2026-12-10T09:00:00.700Z'), endedAt: Date.parse('2026-12-10T09:00:00.900Z'), provider: 'antigravity' };
     expect(await readFinalAnswer(task, home())).toBe('Quick: no issue in parser.ts.');
+  });
+
+  it('A10c. the last reply wins over an earlier, longer PLANNER_RESPONSE (BAC-1072)', async () => {
+    const file = agyTranscriptPath(ID, home());
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const line = (o: Record<string, unknown>) => JSON.stringify({ status: 'DONE', ...o });
+    const narration = 'Let me read every file of the project before answering the review question. '.repeat(3);
+    fs.writeFileSync(file, [
+      line({ step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', created_at: '2026-12-10T09:00:00Z', content: '<USER_REQUEST>\nreview it\n</USER_REQUEST>' }),
+      line({ step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', created_at: '2026-12-10T09:00:03Z', content: narration }),
+      line({ step_index: 2, source: 'MODEL', type: 'PLANNER_RESPONSE', created_at: '2026-12-10T09:00:09Z', content: 'Fine.' }),
+    ].join('\n'));
+    const task = { sessionIds: [ID], projectPath: '/nowhere/project', worktreePath: null, startedAt: Date.parse('2026-12-10T08:59:59Z'), endedAt: Date.parse('2026-12-10T09:00:10Z'), provider: 'antigravity' };
+    expect(await readFinalAnswer(task, home())).toBe('Fine.');
+    // A tool step after the last reply: the model has not answered since, and that reply is no final answer.
+    fs.appendFileSync(file, '\n' + line({ step_index: 3, source: 'MODEL', type: 'RUN_COMMAND', created_at: '2026-12-10T09:00:09Z', content: 'npm test' }));
+    expect(await readFinalAnswer(task, home())).toBeNull();
+    // The task cut there: what it had written, as before.
+    expect(await readFinalAnswer(task, home(), true)).toContain('Fine.');
+  });
+
+  it('A10d. nothing of the next task, typed in while the answer is waited for (BAC-1072)', async () => {
+    const file = agyTranscriptPath(ID, home());
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const line = (o: Record<string, unknown>) => JSON.stringify({ status: 'DONE', ...o });
+    const prompt = (at: string, content: string) => line({ source: 'USER_EXPLICIT', type: 'USER_INPUT', created_at: at, content });
+    const says = (at: string, content: string) => line({ source: 'MODEL', type: 'PLANNER_RESPONSE', created_at: at, content });
+    const acts = (at: string) => line({ source: 'MODEL', type: 'RUN_COMMAND', created_at: at, content: 'npm test' });
+    const task = { sessionIds: [ID], projectPath: '/nowhere/project', worktreePath: null, startedAt: Date.parse('2026-12-10T08:59:59.200Z'), endedAt: Date.parse('2026-12-10T09:00:10.400Z'), provider: 'antigravity' };
+    const own = [prompt('2026-12-10T09:00:00Z', 'review it'), acts('2026-12-10T09:00:05Z')];
+    for (const next of ['2026-12-10T09:00:10Z', '2026-12-10T09:00:11Z']) {
+      fs.writeFileSync(file, [...own, says('2026-12-10T09:00:09Z', 'Fine.'), prompt(next, 'the next task'), says(next, 'The next answer.'), acts(next)].join('\n'));
+      expect(await readFinalAnswer(task, home()), next).toBe('Fine.');
+      fs.writeFileSync(file, [...own, prompt(next, 'the next task'), says(next, 'The next answer.')].join('\n'));
+      expect(await readFinalAnswer(task, home()), next).toBeNull();
+    }
   });
 
   it('A11. the agent\'s identity in the CLI\'s environment, nothing of Claude\'s updater', () => {

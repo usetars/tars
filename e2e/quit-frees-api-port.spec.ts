@@ -1,5 +1,5 @@
 import { test, expect, _electron as electron } from '@playwright/test';
-import { execFileSync } from 'child_process';
+import { execFileSync, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as http from 'http';
 import * as net from 'net';
@@ -143,14 +143,17 @@ test('Quit ends the main process in seconds and frees the local API port', async
   const willQuitFile = path.join(home, 'will-quit.json');
   let willQuit: WillQuitProbe | null = null;
 
-  const app = await launchSandboxed(electron, home, {
-    env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: String(port), DOROTHY_E2E: '1' },
-  });
-  const child = app.process();
-  const pid = child.pid!;
-  child.once('exit', () => { exitAt = Date.now(); });
-
+  let child: ChildProcess | undefined;
+  let pid: number | undefined;
   try {
+    const app = await launchSandboxed(electron, home, {
+      env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: String(port), DOROTHY_E2E: '1' },
+    });
+    const proc = app.process();
+    child = proc;
+    pid = proc.pid!;
+    proc.once('exit', () => { exitAt = Date.now(); });
+
     const page = await app.firstWindow();
     listenForErrors(page, errors);
 
@@ -224,8 +227,8 @@ test('Quit ends the main process in seconds and frees the local API port', async
       portFreeMs: portFreeAt ? portFreeAt - quitAt : null,
       keepAliveClosedMs: keepAliveClosedAt ? keepAliveClosedAt - quitAt : null,
       partialClosedMs: partialClosedAt ? partialClosedAt - quitAt : null,
-      exitCode: child.exitCode,
-      exitSignal: child.signalCode,
+      exitCode: proc.exitCode,
+      exitSignal: proc.signalCode,
       pageErrors: errors,
       willQuitAtQuit: willQuit,
     });
@@ -233,8 +236,8 @@ test('Quit ends the main process in seconds and frees the local API port', async
     // E2 and E6: the main process ends cleanly within the budget.
     expect(exitAt, 'the main process did not exit after Quit').toBeGreaterThan(0);
     expect(exitAt - quitAt, 'the main process took too long to exit after Quit').toBeLessThanOrEqual(BUDGET_MS);
-    expect(child.exitCode, 'the main process did not exit with code 0').toBe(0);
-    expect(child.signalCode, 'the main process was killed by a signal').toBeNull();
+    expect(proc.exitCode, 'the main process did not exit with code 0').toBe(0);
+    expect(proc.signalCode, 'the main process was killed by a signal').toBeNull();
 
     // E3: the local API port is free within the budget.
     expect(portFreeAt, 'the local API port stayed bound after Quit').toBeGreaterThan(0);
@@ -276,7 +279,7 @@ test('Quit ends the main process in seconds and frees the local API port', async
       await new Promise<void>((resolve) => {
         if (exitAt) { resolve(); return; }
         const timer = setTimeout(resolve, 5_000);
-        child.once('exit', () => { clearTimeout(timer); resolve(); });
+        child?.once('exit', () => { clearTimeout(timer); resolve(); });
       });
     }
     await Promise.race([closing, new Promise<void>((resolve) => setTimeout(resolve, 5_000))]);
