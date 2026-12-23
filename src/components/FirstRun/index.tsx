@@ -180,7 +180,9 @@ export default function FirstRun() {
   // Signed in: the projects found, on one screen (3.0.0, FirstProject.tsx). Back shows the steps below. A Tars without
   // the conversations' channels keeps the steps.
   const conversations = conversationsApi();
-  if (conversations && claude.done && !steps) return <FirstProject api={conversations} onBack={() => setSteps(true)} />;
+  if (conversations && claude.done && !steps) {
+    return <FirstProject api={conversations} folders={projects.filter(p => p.custom).map(p => p.path)} onBack={() => setSteps(true)} />;
+  }
 
   return (
     <section role="region" aria-label="First run" className="h-full overflow-y-auto flex flex-col items-center gap-3 px-6 py-6">

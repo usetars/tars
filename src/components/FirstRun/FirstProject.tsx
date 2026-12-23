@@ -63,10 +63,11 @@ function useRecentConversations(api: ConversationsApi) {
  * Tars reads the last 30 days of conversations on its own, shows the folders they were in, every one ticked, and one
  * click adds them. Each gets the default team's orchestrator, and one agent per conversation, asleep on it.
  *
- * Shown by the first run once Claude Code is signed in. `onBack`: the first run's own steps. The frames' left panel and
+ * Shown by the first run once Claude Code is signed in. `folders`: the projects added to Tars before, found or not.
+ * `onBack`: the first run's own steps. The frames' left panel and
  * its step count belong to the setup assistant, which does not exist yet.
  */
-export function FirstProject({ api, onBack }: { api: ConversationsApi; onBack: () => void }) {
+export function FirstProject({ api, folders, onBack }: { api: ConversationsApi; folders: readonly string[]; onBack: () => void }) {
   const { reading, sources, chips, conversations, error, again } = useRecentConversations(api);
   const { teams, error: teamError } = useElectronTeamTemplates();
   const lead = teams[0]?.members.find(m => m.role === 'orchestrator');
@@ -79,7 +80,7 @@ export function FirstProject({ api, onBack }: { api: ConversationsApi; onBack: (
   const [added, setAdded] = useState<ReturnType<typeof addedSummary> | null>(null);
   const [refused, setRefused] = useState<string[]>([]);
 
-  const projects = foundProjects(conversations, chosen);
+  const projects = foundProjects(conversations, [...chosen, ...folders]);
   const picked = projects.filter(p => !unticked.has(p.folder));
   const many = projects.length > MANY;
   const word = filter.trim().toLowerCase();
