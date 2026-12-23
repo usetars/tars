@@ -143,8 +143,8 @@ export function takeUpAccounts(conversations: readonly RecentConversation[], key
   return Object.fromEntries(conversations.filter(c => asked.has(c.key) && c.account === 'ambiguous').map(c => [c.key, 'default']));
 }
 
-/** What was made, project by project, from main's answers. */
-export function addedSummary(picked: readonly FoundProject[], results: readonly TakeUpResult[], refused: readonly Refusal[] = []) {
+/** What was made, project by project, from main's answers. `leaderless`: the ones whose orchestrator could not be made. */
+export function addedSummary(picked: readonly FoundProject[], results: readonly TakeUpResult[], refused: readonly Refusal[] = [], leaderless: readonly Refusal[] = []) {
   const by = new Map(results.map(r => [r.key, r]));
   const rows = picked.map(p => {
     const no = refused.find(r => r.folder === p.folder);
@@ -152,10 +152,11 @@ export function addedSummary(picked: readonly FoundProject[], results: readonly 
     const its = p.keys.flatMap(key => by.get(key) ?? []);
     const made = its.filter(r => r.success).length;
     const not = its.length - made;
+    const alone = leaderless.find(r => r.folder === p.folder);
     return {
-      folder: p.folder, name: p.name, refused: false, partial: not > 0,
-      word: [made ? count(made, 'agent') : '', not ? `${not} not resumed` : ''].filter(Boolean).join(' · '),
-      why: [...new Set(its.flatMap(r => r.success ? [] : [r.error]))].join('\n'),
+      folder: p.folder, name: p.name, refused: false, partial: not > 0 || !!alone,
+      word: [made ? count(made, 'agent') : '', not ? `${not} not resumed` : '', alone ? 'no orchestrator' : ''].filter(Boolean).join(' · '),
+      why: [...new Set([...its.flatMap(r => r.success ? [] : [r.error]), ...(alone ? [alone.error] : [])])].join('\n'),
     };
   });
   const agents = results.filter(r => r.success).length;
@@ -163,14 +164,9 @@ export function addedSummary(picked: readonly FoundProject[], results: readonly 
 }
 
 /** Main's sentence (`fs:add-custom-project` gives no code) in the frame's word; any other is "not added", main's own in the tooltip. */
-function refusalWord(error: string): string {
+export function refusalWord(error: string): string {
   if (error === 'Folder not found') return 'not found';
   return error.startsWith('A folder of credentials') ? 'not allowed' : 'not added';
-}
-
-/** When main refused every one, the list stays, and each is said above it. */
-export function refusedLines(refused: readonly Refusal[]): string[] {
-  return refused.map(r => `${pathName(r.folder) || r.folder} could not be added · ${refusalWord(r.error)}`);
 }
 
 /** A path cut in its middle: its two ends say where it is and which one it is. */

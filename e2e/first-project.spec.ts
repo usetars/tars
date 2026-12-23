@@ -214,6 +214,27 @@ test('with no conversation, a folder is chosen and added alone, and Back shows t
   }
 });
 
+test('with every project gone since they were listed, the list stays and each row says why', async () => {
+  test.setTimeout(6 * 60_000);
+  const { home, folder } = seed('all-refused', (h, f) => claudeConversation(h, f('shop'), SHOP_ID));
+  const { app, page } = await open(home);
+  try {
+    const screen = page.getByRole('region', { name: 'First project' });
+    await expect(screen).toContainText('1 of 1 picked', { timeout: 60_000 });
+    fs.rmdirSync(folder('shop'));
+    await screen.getByRole('button', { name: 'Add 1 project' }).click();
+    // 11. Nothing was added: no summary, no block above, the reason in the row.
+    await expect(page.locator('[data-project][data-refused]')).toContainText('not found', { timeout: 60_000 });
+    await expect(screen.getByRole('alert')).toHaveCount(0);
+    await expect(page.locator('[data-added]')).toHaveCount(0);
+    await expect(screen.getByRole('button', { name: 'Back' })).toBeEnabled();
+    expect(await agentsOf(page)).toEqual([]);
+    await shot(page, 'a8-all');
+  } finally {
+    await app.close().catch(() => {});
+  }
+});
+
 test('a project gone since it was listed stays in the list with its reason, and is not counted', async () => {
   test.setTimeout(6 * 60_000);
   const { home, folder } = seed('refused', (h, f) => { claudeConversation(h, f('shop'), SHOP_ID); codexConversation(h, f('api')); });
