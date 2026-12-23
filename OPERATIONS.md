@@ -420,7 +420,7 @@ over `e2e/__screenshots__/win32/<name>.png` for the surfaces the change was mean
 on a Windows machine, run `npm run e2e:update` (with `npx tsc -p electron/tsconfig.json` first)
 and review `git diff --stat e2e/__screenshots__/win32/` as below.
 
-The manifest is `e2e/surfaces.mjs`: **25 pages + 22 settings sections + 3 overlays = 50
+The manifest is `e2e/surfaces.mjs`: **26 pages + 22 settings sections + 3 overlays = 51
 surfaces**. `e2e/__screenshots__/` holds one PNG per surface, plus the six Chat rooms that
 their own spec photographs.
 
@@ -1409,7 +1409,7 @@ nothing, and the message goes in once that task's turn ends. If it must stop now
 **When a start or a send answers `provider_unsupported`:** the project's orchestrator runs a CLI whose conversations
 Tars cannot resume; chats other than Main wait until it is back on claude. A runner whose claude still ran when the
 orchestrator moved is left to finish (its turn, the answers of the agents it gave work to) and then sleeps by the
-usual rule; nothing its chat sends reaches it meanwhile. Stopped from its card, it ends at once, and an answer still
+usual rule; nothing its chat sends reaches it meanwhile. Stopped from its row, it ends at once, and an answer still
 owed to it is refused until the orchestrator is back on claude, since nothing can start it again before.
 
 **When a send answers `chat_limit`:** every slot the RAM allows (`system:chatLimit`, one chat per 5 GB, Main

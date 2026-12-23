@@ -15,13 +15,13 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * the window has a waking to show. The worker is put to sleep by the pass the
  * main process runs every minute, run here once, after every agent is told it
  * rested 40 minutes. Then, each time from asleep:
- * - the Agents page: its card says asleep since when, offers wake, and the
- *   chips count it under Asleep; the Projects page offers wake;
+ * - the Agents page: its row says asleep since when, offers Wake, and the
+ *   filters count it under Asleep; the Projects page offers wake;
  * - the Dashboard: its panel keeps the last screen, says since when and how
  *   to wake it, and a key typed into it wakes it, reading who and how;
- * - the card's wake wakes it, reading woken by you;
- * - its window says asleep, offers wake, and says a key wakes it; the lead's
- *   window lists it under Asleep in its rail;
+ * - the row's Wake wakes it, reading woken by you;
+ * - its detail says asleep, offers Wake, and Escape closes it and wakes
+ *   nothing; the lead's detail lists it under Asleep in its team;
  * - a message from the lead wakes it, reading a message from the lead.
  *
  * The artefact: the lines read at each step in values.json, a screenshot of
@@ -103,7 +103,7 @@ process.stdin.resume();
 const lines = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 const text = async (page: Page, selector: string) => ((await page.locator(selector).first().innerText()) || '').replace(/\s+/g, ' ').trim();
 
-test('an asleep agent reads asleep since when on its card, its panel, its window and in a rail, and wakes from each, saying who woke it', async () => {
+test('an asleep agent reads asleep since when on its row, its panel, its detail and in its lead\'s team, and wakes from each, saying who woke it', async () => {
   test.setTimeout(420_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-asleep-ui-'));
   // The real path: the CLI runs there, and Claude Code files its transcripts
@@ -184,11 +184,16 @@ test('an asleep agent reads asleep since when on its card, its panel, its window
     await sleepWorker();
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
     await expect(card).toContainText(since, { timeout: 30_000 });
-    await expect(card).toContainText('asleep');
-    await expect(card.getByRole('button', { name: 'wake', exact: true })).toBeEnabled();
-    await expect(page.getByRole('button', { name: /^Asleep \(1\)$/i })).toBeVisible();
-    seen.card = await text(page, '[data-agent-card="worker"]');
-    await stepShot(page, '01-agents-card-asleep');
+    await expect(card.locator('[data-state="asleep"]')).toHaveText('asleep');
+    await expect(card.getByRole('button', { name: 'Wake', exact: true })).toBeEnabled();
+    seen.row = await text(page, '[data-agent-card="worker"]');
+    await stepShot(page, '01-agents-row-asleep');
+    // Under 1500 wide, Asleep is one of the three filters behind one button.
+    await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: '3 more', exact: true }).click();
+    const filters = page.getByRole('menu', { name: 'More filters' });
+    await expect(filters.getByRole('menuitemradio', { name: /^Asleep\s*1$/ })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(filters).toHaveCount(0);
     await page.goto(`${DEV_URL}/projects`, { waitUntil: 'domcontentloaded' });
     await page.getByRole('heading', { name: 'demo', exact: true }).first()
       .locator('xpath=ancestor::div[.//button][1]').getByRole('button', { name: 'open', exact: true }).click({ timeout: 30_000 });
@@ -220,48 +225,50 @@ test('an asleep agent reads asleep since when on its card, its panel, its window
     await upAgain(2);
     await expect(panel).not.toContainText('Waking', { timeout: 15_000 });
 
-    // ── The card's wake ──
+    // ── The row's Wake ──
     await sleepWorker();
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
-    await card.getByRole('button', { name: 'wake', exact: true }).click();
+    await card.getByRole('button', { name: 'Wake', exact: true }).click();
     await expect(card).toContainText('Waking: woken by you', { timeout: 15_000 });
-    await expect(card).toContainText('waking');
-    seen.cardWaking = await text(page, '[data-agent-card="worker"]');
-    await stepShot(page, '05-agents-card-waking');
+    await expect(card.locator('[data-state="waking"]')).toHaveText('waking');
+    seen.rowWaking = await text(page, '[data-agent-card="worker"]');
+    await stepShot(page, '05-agents-row-waking');
     await upAgain(3);
 
-    // ── Its window, and the lead's rail ──
+    // ── Its detail, and the lead's team ──
     await sleepWorker();
     await expect(card).toContainText(since, { timeout: 30_000 });
-    await card.getByRole('button', { name: 'open', exact: true }).click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toContainText(since);
-    await expect(dialog).toContainText('Build Worker is asleep. A key typed here wakes it on its conversation.');
-    await expect(dialog.getByRole('button', { name: 'wake', exact: true })).toBeEnabled();
-    seen.window = (await dialog.innerText()).replace(/\s+/g, ' ').slice(0, 400);
-    await stepShot(page, '06-window-asleep');
-    // Escape closes the window, and wakes nothing: the window does not hand
-    // an asleep agent's terminal the focus, which would keep Escape.
+    await card.locator('[data-agent-open]').click();
+    const detail = page.locator('[data-agent-detail="worker"]');
+    await expect(detail).toContainText(since);
+    await expect(detail.locator('[data-state="asleep"]')).toHaveText('asleep');
+    await expect(detail.getByRole('button', { name: 'Wake', exact: true })).toBeEnabled();
+    seen.detail = (await detail.innerText()).replace(/\s+/g, ' ').slice(0, 400);
+    await stepShot(page, '06-detail-asleep');
+    // Escape closes the detail, and wakes nothing.
     const before = lines(launchesFile).filter((l) => l.id === 'worker').length;
     await page.waitForTimeout(600);
     await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
+    await expect(detail).toHaveCount(0);
     await page.waitForTimeout(1500);
     expect(lines(launchesFile).filter((l) => l.id === 'worker'), 'Escape woke it').toHaveLength(before);
     expect((await get('worker')).status).toBe('asleep');
-    await page.locator('[data-agent-card="lead"]').getByRole('button', { name: 'open', exact: true }).click();
-    const rail = page.getByRole('dialog');
-    await expect(rail).toContainText(/Asleep \(1\)/i);
-    await expect(rail).toContainText(since);
-    seen.rail = (await rail.innerText()).replace(/\s+/g, ' ').slice(0, 600);
-    await stepShot(page, '07-lead-rail-asleep');
+    await page.locator('[data-agent-card="lead"] [data-agent-open]').click();
+    const lead = page.locator('[data-agent-detail="lead"]');
+    const asleep = lead.getByRole('region', { name: 'Asleep', exact: true });
+    await expect(asleep.getByRole('heading', { name: 'Asleep · 1', exact: true })).toBeVisible();
+    await expect(asleep).toContainText('Build Worker');
+    await expect(asleep).toContainText(since);
+    seen.team = (await lead.innerText()).replace(/\s+/g, ' ').slice(0, 600);
+    await stepShot(page, '07-lead-team-asleep');
     await page.keyboard.press('Escape');
+    await expect(lead).toHaveCount(0);
 
     // ── A message from the lead ──
     await page.evaluate(() => (window as unknown as Api).electronAPI.agent.sendInput({ id: 'lead', input: 'TELL>> wake the worker\r' }));
     await expect(card).toContainText('Waking: a message from Project Lead', { timeout: 30_000 });
-    seen.cardWokenByMessage = await text(page, '[data-agent-card="worker"]');
-    await stepShot(page, '08-agents-card-woken-by-a-message');
+    seen.rowWokenByMessage = await text(page, '[data-agent-card="worker"]');
+    await stepShot(page, '08-agents-row-woken-by-a-message');
     await upAgain(4);
 
     recordValues({ seen, launches: lines(launchesFile).filter((l) => l.id === 'worker') });

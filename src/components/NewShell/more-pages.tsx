@@ -8,7 +8,7 @@ import type { ShellPlace } from '@/lib/new-shell';
 
 const loading = () => <LoadingPanel what="Opening the page" />;
 
-export type MorePageId = 'agents' | 'review' | 'logs' | 'vault' | 'extensions' | 'usage' | 'traces' | 'resources' | 'brain' | 'whats-new';
+export type MorePageId = 'review' | 'logs' | 'vault' | 'extensions' | 'usage' | 'traces' | 'resources' | 'brain' | 'whats-new';
 
 export interface MorePage {
   id: MorePageId;
@@ -28,7 +28,6 @@ export interface MorePage {
  * `components/LoadWindow`.
  */
 export const MORE_PAGES: MorePage[] = [
-  { id: 'agents', label: 'Agents', icon: Bot, Page: dynamic(() => import('@/app/agents/page'), { ssr: false, loading }) },
   { id: 'review', label: 'Review', icon: FileDiff, Page: dynamic(() => import('@/app/review/page'), { ssr: false, loading }) },
   { id: 'logs', label: 'Logs', icon: ScrollText, Page: dynamic(() => import('@/app/logs/page'), { ssr: false, loading }) },
   { id: 'vault', label: 'Vault', icon: Archive, Page: dynamic(() => import('@/app/vault/page'), { ssr: false, loading }) },
@@ -55,7 +54,7 @@ export const FOOT_PAGES: Array<{ place: ShellPlace; href: string; label: string;
  */
 export const PAGE_KEYS: Record<string, { href: string } | { card: MorePageId }> = {
   '1': { href: '/' },
-  '2': { card: 'agents' },
+  '2': { href: '/agents' },
   '3': { href: '/kanban' },
   '4': { href: '/crons' },
   '5': { card: 'review' },
@@ -67,18 +66,20 @@ export const PAGE_KEYS: Record<string, { href: string } | { card: MorePageId }> 
 };
 
 export interface MoreEntry {
-  /** A page's card, or Projects, a page of its own. */
-  id: MorePageId | 'projects';
+  /** A page's card, or a page of its own: Projects, Agents. */
+  id: MorePageId | 'projects' | 'agents';
   label: string;
   icon: MorePage['icon'];
-  /** The route that shows the same page: where Projects goes, and what a rest of the pointer starts reading. */
+  /** The route that shows the same page: where a page of its own goes, and what a rest of the pointer starts reading. */
   route: string;
+  /** A page of its own, navigated to: never a card. */
+  own?: boolean;
   /** Starts a group, after a rule. */
   ruled?: boolean;
 }
 
 const ROUTES: Record<MorePageId, string> = {
-  agents: '/agents', review: '/review', logs: '/logs', vault: '/vault', extensions: '/skills', usage: '/usage',
+  review: '/review', logs: '/logs', vault: '/vault', extensions: '/skills', usage: '/usage',
   traces: '/traces', resources: '/resources', brain: '/memory', 'whats-new': '/whats-new',
 };
 
@@ -87,6 +88,7 @@ const ROUTES: Record<MorePageId, string> = {
  * Projects, Lessons after Brain, Customize the sidebar last. e2e/sidebar-structure.spec.ts keeps their places.
  */
 export const MORE_MENU: MoreEntry[] = [
-  { id: 'projects', label: 'Projects', icon: Folder, route: '/projects' },
+  { id: 'projects', label: 'Projects', icon: Folder, route: '/projects', own: true },
+  { id: 'agents', label: 'Agents', icon: Bot, route: '/agents', own: true },
   ...MORE_PAGES.map(({ id, label, icon }) => ({ id, label, icon, route: ROUTES[id], ruled: id === 'whats-new' })),
 ];

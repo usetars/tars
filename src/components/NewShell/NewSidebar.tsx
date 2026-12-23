@@ -222,7 +222,7 @@ export default function NewSidebar({ onOpenPage, folded, onUnfold, onSearch, dra
           const digit = Object.keys(PAGE_KEYS).find(key => { const to = PAGE_KEYS[key]; return 'href' in to && to.href === page.href; });
           return <PageLink key={page.href} page={page} current={place === page.place} beside={folded} keys={digit && (platform === 'win32' ? `Ctrl ${digit}` : `⌘${digit}`)} />;
         })}
-        <button ref={moreButton} type="button" aria-haspopup="menu" aria-expanded={moreOpen} className={footClass(false, moreOpen)} {...more.control}>
+        <button ref={moreButton} type="button" aria-haspopup="menu" aria-expanded={moreOpen} aria-current={place === 'agents' ? 'true' : undefined} className={footClass(place === 'agents', moreOpen)} {...more.control}>
           <Ellipsis aria-hidden className="w-[18px] h-[18px]" />
           {whatsNewHasNew && <span aria-hidden className="absolute top-1 right-1 w-1.5 h-1.5 bg-primary" />}
         </button>
@@ -238,7 +238,7 @@ export default function NewSidebar({ onOpenPage, folded, onUnfold, onSearch, dra
                   onPointerLeave={hoverEnd}
                   onClick={() => {
                     setMoreOpen(false);
-                    if (entry.id === 'projects') goTo(entry.route);
+                    if (entry.id === 'projects' || entry.id === 'agents') goTo(entry.route);
                     else onOpenPage(entry.id);
                   }}
                   trailing={entry.id === 'vault' && vaultUnreadCount > 0

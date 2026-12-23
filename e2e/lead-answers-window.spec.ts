@@ -16,10 +16,10 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * decision it is handed to its file. The lead, the project's orchestrator, reads its workers' questions with its own
  * token (GET /api/worker-questions) and allows the one whose command is `npm test`, and that one only.
  *
- * 1. `echo one`: the panel line, the card and the window name the lead; the person takes it back from the window, the
- *    window says so, and allows it;
- * 2. `npm test`: the lead allows it, by its own route; the window's Decisions tab lists both, newest first, who decided
- *    each, and that each reached claude by its hook;
+ * 1. `echo one`: the panel line, the agent's row in Agents and Home's card name the lead; the person takes it back from
+ *    Home, whose card says so, and allows it;
+ * 2. `npm test`: the lead allows it, by its own route; Approvals, in the agent's detail in Agents, lists both, newest
+ *    first, who decided each, and that each reached claude by its hook;
  * 3. the person turns the switch off in Settings, Permissions; `echo three` is asked then, names no lead, and the
  *    person denies it from the panel.
  *
@@ -103,7 +103,7 @@ const answersOf = (home: string) => {
 const flatText = async (page: Page, selector: string) => (await page.locator(selector).first().innerText()).replace(/\s+/g, ' ');
 const ask = (page: Page) => page.locator(`[data-permission-ask="${WORKER.id}"]`);
 
-test('a worker\'s question names its lead, is taken back from the window, every decision is listed, and the owner\'s switch turns it off', async () => {
+test('a worker\'s question names its lead, is taken back from Home, every decision is listed, and the owner\'s switch turns it off', async () => {
   test.setTimeout(300_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-lead-answers-'));
   seedSandbox(home);
@@ -134,28 +134,33 @@ test('a worker\'s question names its lead, is taken back from the window, every 
     seen.panel = await flatText(page, `[data-permission-ask="${WORKER.id}"]`);
     await stepShot(page, '01-panel-lead-answers');
 
-    // The card says who answers it.
+    // Its row in Agents says who answers it.
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
     const card = page.locator(`[data-agent-card="${WORKER.id}"]`);
     await expect(card.locator('[data-ask-lead]')).toHaveText(`${LEAD.name} answers it`, { timeout: 30_000 });
-    seen.card = (await card.innerText()).replace(/\s+/g, ' ');
-    await stepShot(page, '02-card-lead');
+    seen.row = (await card.innerText()).replace(/\s+/g, ' ');
+    await stepShot(page, '02-row-lead');
 
-    // The window: the lead under why and rule; take it back, then allow.
-    await card.getByRole('button', { name: 'open', exact: true }).click();
-    await expect(ask(page).locator('dd[data-ask-lead]')).toHaveText(`${LEAD.name} answers it`);
-    await stepShot(page, '03-window-lead');
-    await ask(page).getByRole('button', { name: 'take it back', exact: true }).click();
-    await expect(ask(page).locator('dd[data-ask-lead]')).toHaveText(`taken back from ${LEAD.name}`, { timeout: 15_000 });
-    await expect(ask(page).getByRole('button', { name: 'take it back', exact: true })).toHaveCount(0);
-    seen.windowTakenBack = await flatText(page, `[data-permission-ask="${WORKER.id}"]`);
-    await stepShot(page, '04-window-taken-back');
-    await ask(page).getByRole('button', { name: 'allow', exact: true }).click();
+    // Home's card: the lead under the call; take it back, then allow.
+    await page.goto(`${DEV_URL}/home?path=${encodeURIComponent(project)}`, { waitUntil: 'domcontentloaded' });
+    const asked = page.locator(`[data-home-ask="${WORKER.id}"]`);
+    await expect(asked.locator('[data-ask-call]')).toHaveText('echo one', { timeout: 30_000 });
+    await expect(asked.getByText(`${LEAD.name} may answer it`, { exact: true })).toBeVisible();
+    await stepShot(page, '03-home-lead');
+    await asked.getByRole('button', { name: 'Take it back', exact: true }).click();
+    await expect(asked.getByText(`Taken back from ${LEAD.name}`, { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(asked.getByText(`${LEAD.name} may answer it`, { exact: true })).toHaveCount(0);
+    await expect(asked.getByRole('button', { name: 'Take it back', exact: true })).toHaveCount(0);
+    seen.homeTakenBack = await flatText(page, `[data-home-ask="${WORKER.id}"]`);
+    await stepShot(page, '04-home-taken-back');
+    await asked.getByRole('button', { name: 'Allow once', exact: true }).click();
     await expect.poll(() => answersOf(home).length, { timeout: 15_000 }).toBe(1);
 
     // 2. npm test: the lead allows it by its own route, nothing clicked here.
     await expect.poll(() => answersOf(home).length, { timeout: 60_000 }).toBe(2);
-    await page.getByRole('radio', { name: 'Decisions', exact: true }).click();
+    await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
+    await card.locator('[data-agent-open]').click({ timeout: 30_000 });
+    await page.locator(`[data-agent-detail="${WORKER.id}"]`).getByRole('tab', { name: 'Approvals', exact: true }).click();
     const rows = page.locator('[data-permission-decision]');
     await expect(rows).toHaveCount(2, { timeout: 15_000 });
     await expect(rows.nth(0)).toContainText('allowed');
@@ -165,8 +170,8 @@ test('a worker\'s question names its lead, is taken back from the window, every 
     await expect(rows.nth(0)).toContainText('reached claude by its hook');
     await expect(rows.nth(1)).toContainText('Bash · echo one');
     await expect(rows.nth(1)).toContainText('by you');
-    seen.decisionsTab = await rows.allInnerTexts();
-    await stepShot(page, '05-window-decisions');
+    seen.approvalsTab = await rows.allInnerTexts();
+    await stepShot(page, '05-detail-approvals');
     await page.keyboard.press('Escape');
 
     // 3. The owner's switch, off from Settings, Permissions: the next question names no lead.

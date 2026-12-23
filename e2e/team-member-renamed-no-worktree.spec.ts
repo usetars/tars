@@ -77,7 +77,7 @@ test('members added and renamed in new team deploy without a worktree or a word 
     listenForErrors(page, errors);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: '+ Team', exact: true }).click({ timeout: 90_000 });
+    await page.getByRole('button', { name: 'New team', exact: true }).click({ timeout: 90_000 });
     const modal = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'New team', exact: true }) });
     await modal.getByRole('button', { name: 'Start from', exact: true }).click();
     await page.getByRole('option').filter({ hasText: 'Two with roles' }).first().click();

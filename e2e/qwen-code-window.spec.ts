@@ -12,12 +12,12 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * Asserted:
  * 1. Settings > Providers > Qwen Code lists the models of Qwen Code's own settings, read from the CLI (models.ofCli),
  *    not a list kept in the window;
- * 2. the agent's card names its CLI Qwen Code, never `qwen-code`.
+ * 2. the agent's row in Agents names its CLI Qwen Code, never `qwen-code`.
  * Red on d8cb31e1 (PR 461 with PR 460 merged): no Qwen Code entry in the window, so no models and a raw id.
- * The artefact: values.json (the panel and the card as read), the screenshots.
+ * The artefact: values.json (the panel and the row as read), the screenshots.
  */
 
-test(`qwen code in the window: its models from the cli, its name on the card`, async () => {
+test(`qwen code in the window: its models from the cli, its name on the agent's row`, async () => {
   test.setTimeout(150_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-qwen-window-'));
   const project = path.join(home, 'projects', 'demo');
@@ -68,16 +68,16 @@ test(`qwen code in the window: its models from the cli, its name on the card`, a
     expect.soft(listed).toContain('DeepSeek V4 Flash');
     await stepShot(page, '01-qwen-code-panel');
 
-    // 2. Its name on the card.
+    // 2. Its name on the row.
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
     // In the page: the sidebar names every agent too.
     const card = page.getByRole('main').getByText('Qwen Worker', { exact: true }).first();
     await expect(card).toBeVisible({ timeout: 30_000 });
     const text = await page.locator('main').innerText();
     keep({ agentsPage: text.slice(0, 2000), pageErrors });
-    expect.soft(text, 'the card says Qwen Code').toContain('Qwen Code');
+    expect.soft(text, 'the row says Qwen Code').toContain('Qwen Code');
     expect.soft(text, 'never the raw id').not.toContain('qwen-code');
-    await stepShot(page, '02-qwen-code-card');
+    await stepShot(page, '02-qwen-code-row');
     expect.soft(pageErrors, 'no page error').toEqual([]);
   } finally {
     await app.close();

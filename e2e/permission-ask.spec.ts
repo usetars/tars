@@ -25,17 +25,21 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * Audit's Low at this PR's gate: the line offered allow on a call it cut),
  * why Claude Code asks and the rule that asked shown under it (the Audit's
  * Low at the recheck of #318 and #320); the third, a file read outside the
- * project, seen on the Agents page card, from the agent window, its reason
- * under it and no rule (deny, with a reason typed in its field); the fourth
- * from the window again (ask in terminal), after which the question is gone
- * from the window and the agent still reads waiting, at its terminal's
- * dialog.
+ * project, seen on the agent's row in Agents, from its chat's page, which
+ * shows the question whole, its reason under it and no rule (deny, with a
+ * reason typed in its field); the fourth from there again (ask in terminal),
+ * which opens the agent's window on Claude Code's own dialog, after which the
+ * question is gone and the agent still reads waiting. The asker is its
+ * project's orchestrator and runs the chat Main: since 3.0.0 a chat's page
+ * alone opens that window.
  *
  * The artefact: the decisions the stand-in was handed and what the page
  * showed for each question, in values.json, and a screenshot of each step.
  */
 
 const AGENT = { id: 'asker', name: 'Frontend Engineer' };
+/** The chat Main, which the asker runs. */
+const CHAT = 'c0ffee00-0000-4000-8000-0000000000b5';
 const LONG = `rm -rf build && ${'npm run build && '.repeat(12)}npm test`;
 const RULE_LONG = 'Bash(rm:*)';
 const WHY_LONG = `Permission rule ${RULE_LONG} requires confirmation`;
@@ -96,7 +100,7 @@ const answersOf = (home: string) => {
 
 const line = (page: Page) => page.locator(`[data-permission-ask="${AGENT.id}"]`);
 
-test('a permission question Tars holds is answered from the panel and the window: allow, deny with a reason, ask in terminal', async () => {
+test('a permission question Tars holds is answered from the panel and its chat\'s page: allow, deny with a reason, ask in terminal', async () => {
   test.setTimeout(240_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-permission-ask-'));
   seedSandbox(home);
@@ -106,10 +110,15 @@ test('a permission question Tars holds is answered from the panel and the window
   // The asker alone, idle and without a terminal: the board's auto start runs
   // it through its own CLI path.
   fs.writeFileSync(path.join(home, '.tars', 'agents.json'), JSON.stringify([{
-    id: AGENT.id, name: AGENT.name, character: 'robot', provider: 'claude', status: 'idle', role: 'worker',
-    projectPath: project, skills: [], cliPath: cli,
+    id: AGENT.id, name: AGENT.name, character: 'robot', provider: 'claude', status: 'idle', role: 'orchestrator',
+    orchestratorMode: true, projectPath: project, skills: [], cliPath: cli,
     createdAt: '2026-10-05T08:00:00.000Z', lastActivity: '2026-10-05T08:00:00.000Z',
   }], null, 2));
+  const at = '2026-10-05T08:00:00.000Z';
+  fs.writeFileSync(path.join(home, '.tars', 'chats.json'), JSON.stringify({ version: 1, numbers: { [project]: 1 }, chats: [{
+    id: CHAT, projectPath: project, number: 1, title: 'Main', titleSource: 'user', runnerId: AGENT.id,
+    sessionIds: [], pinned: false, snoozedUntil: null, settledAt: null, inbox: true, createdAt: at, updatedAt: at, lastActivityAt: at,
+  }] }, null, 2));
 
   const app = await launchSandboxed(electron, home, {
     env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31462), DOROTHY_E2E: '1' },
@@ -144,45 +153,48 @@ test('a permission question Tars holds is answered from the panel and the window
     await line(page).getByRole('button', { name: 'allow', exact: true }).click();
     await expect.poll(() => answersOf(home).length, { timeout: 15_000 }).toBe(2);
 
-    // 2. The Read of a file outside the project: its file by its path on the card.
+    // 2. The Read of a file outside the project: its file by its path on the row.
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
-    const card = page.locator('div.cursor-pointer', { hasText: AGENT.name }).filter({ has: page.getByRole('button', { name: 'open', exact: true }) }).first();
-    await expect(card).toContainText('Asks to use Read:', { timeout: 30_000 });
-    seen.card = (await card.innerText()).replace(/\s+/g, ' ');
-    await stepShot(page, '02-card-asks');
+    const row = page.locator(`[data-agent-card="${AGENT.id}"]`);
+    await expect(row.locator('[data-agent-says]')).toContainText('Asks to read outside tars:', { timeout: 60_000 });
+    await expect(row.locator('[data-agent-says]')).toContainText('README.md');
+    await expect(row.locator('[data-state="asks"]')).toHaveText('asks you');
+    seen.row = (await row.innerText()).replace(/\s+/g, ' ');
+    await stepShot(page, '02-row-asks');
 
-    // 3. The window: the question in full, Claude Code's reason under it and
-    // no rule, which it did not give; deny, with a reason typed in.
-    await card.getByRole('button', { name: 'open', exact: true }).click();
-    await expect(line(page)).toContainText('Asks to use Read');
+    // 3. Its chat's page: the question in full, Claude Code's reason under it
+    // and no rule, which it did not give; deny, with a reason typed in.
+    await page.goto(`${DEV_URL}/chats/?chat=${CHAT}`, { waitUntil: 'domcontentloaded' });
+    await expect(line(page)).toContainText('Asks to use Read', { timeout: 60_000 });
     await expect(line(page)).toContainText(read);
     await expect(line(page)).toContainText(/asked at \d\d:\d\d/);
     await expect(line(page).getByRole('term')).toHaveText(['why']);
     await expect(line(page).getByRole('definition')).toHaveText([whyReadOf(read)]);
-    seen.window = (await line(page).innerText()).replace(/\s+/g, ' ');
-    await stepShot(page, '03-window-asks');
-    // Esc in the field goes back to the three answers, and leaves the window
-    // open: the window closes on Esc, and the field keeps it.
+    seen.chatPage = (await line(page).innerText()).replace(/\s+/g, ' ');
+    await stepShot(page, '03-chat-asks');
+    // Esc in the field goes back to the three answers, and leaves the chat's
+    // page where it is.
     await line(page).getByRole('button', { name: 'deny', exact: true }).click();
     await line(page).getByRole('textbox').press('Escape');
     await expect(line(page).getByRole('textbox')).toHaveCount(0);
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(line(page).getByRole('button', { name: 'ask in terminal', exact: true })).toBeVisible();
+    expect(page.url(), 'Esc leaves the page where it is').toContain(`chat=${CHAT}`);
     expect(answersOf(home), 'Esc answers nothing').toHaveLength(2);
     await line(page).getByRole('button', { name: 'deny', exact: true }).click();
     const why = line(page).getByRole('textbox');
     await why.fill(DENY_REASON);
-    await stepShot(page, '04-window-deny-reason');
+    await stepShot(page, '04-chat-deny-reason');
     await why.press('Enter');
     await expect.poll(() => answersOf(home).length, { timeout: 15_000 }).toBe(3);
-    await expect(page.getByRole('dialog'), 'Enter in the field leaves the window open').toBeVisible();
+    expect(page.url(), 'Enter in the field leaves the page where it is').toContain(`chat=${CHAT}`);
 
-    // 4. The WebSearch, in the same window: ask in terminal. No reason given, no row.
+    // 4. The WebSearch, on the same page: ask in terminal opens the agent's window. No reason given, no row.
     await expect(line(page)).toContainText(SEARCH, { timeout: 30_000 });
     await expect(line(page).getByRole('term')).toHaveCount(0);
     await line(page).getByRole('button', { name: 'ask in terminal', exact: true }).click();
     await expect.poll(() => answersOf(home).length, { timeout: 15_000 }).toBe(4);
     await expect(line(page)).toHaveCount(0, { timeout: 15_000 });
-    await expect(page.getByText('Do you want to proceed?').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('dialog').getByText('Do you want to proceed?').first()).toBeVisible({ timeout: 15_000 });
     const status = await page.evaluate(async (id) => {
       const list = await (window as unknown as { electronAPI: { agent: { list: () => Promise<Array<{ id: string; status: string; permissionAsk?: unknown }>> } } }).electronAPI.agent.list();
       const a = list.find(x => x.id === id);

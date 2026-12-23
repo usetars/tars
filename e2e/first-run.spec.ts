@@ -104,7 +104,7 @@ for (const onChat of [true, false]) {
         // 2, 7. New agent: Claude signed out, not ready; a new agent in auto.
         await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
         await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 90_000 });
-        await page.getByRole('button', { name: '+ Agent' }).click();
+        await page.getByRole('button', { name: 'New agent', exact: true }).click();
         const modal = page.getByRole('dialog');
         // Series 2 (#974; QA's port of 18/12): no provider tiles any more; Claude Code signed out is said under "What it
         // runs", with its sign in.

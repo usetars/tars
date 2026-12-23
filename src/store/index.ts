@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { ReviewAsked } from '@/lib/review-repositories';
 
 /**
  * The small amount of UI state that is genuinely global.
@@ -29,11 +30,16 @@ interface UiState {
   /** A page of More asked to open from outside the sidebar (a project page's Load agents card), or null for the card open
    *  to go: NewShell does it. */
   moreRequest: { page: string | null; at: number } | null;
+  /** What Review was asked to open on (an agent's folder), until it has. */
+  reviewAsked: ReviewAsked | null;
 
   setDarkMode: (dark: boolean) => void;
   setVaultUnreadCount: (count: number) => void;
   setLoadView: (view: 'window' | 'projects') => void;
   requestMore: (page: string | null) => void;
+  /** Opens Review on a folder. */
+  requestReview: (asked: ReviewAsked) => void;
+  clearReviewAsked: () => void;
 }
 
 export const useStore = create<UiState>((set) => ({
@@ -41,9 +47,12 @@ export const useStore = create<UiState>((set) => ({
   vaultUnreadCount: 0,
   loadView: 'window',
   moreRequest: null,
+  reviewAsked: null,
 
   setDarkMode: (dark) => set({ darkMode: dark }),
   setVaultUnreadCount: (count) => set({ vaultUnreadCount: count }),
   setLoadView: (view) => set({ loadView: view }),
   requestMore: (page) => set({ moreRequest: { page, at: Date.now() } }),
+  requestReview: (asked) => set({ reviewAsked: asked, moreRequest: { page: 'review', at: Date.now() } }),
+  clearReviewAsked: () => set({ reviewAsked: null }),
 }));

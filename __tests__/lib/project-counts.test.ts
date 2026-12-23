@@ -12,7 +12,9 @@ import type { AgentStatus } from '../../src/types/electron';
  * 4. the orchestrator, or the agent that runs a chat, pinned, snoozed or settled as it may be, is left out;
  * 5. what asks is not first;
  * 6. those at rest are counted while somebody works or asks, or are not when nobody does;
- * 7. a project whose folder was saved with a slash at its end counts nobody.
+ * 7. a project whose folder was saved with a slash at its end counts nobody;
+ * 8. an agent whose CLI says it is blocked (OSC 7501), and whose turns Tars reads elsewhere, is running all the same: it
+ *    reads as working, and nobody learns that it asks. The word of one stopped or asleep since still counts for nothing.
  */
 
 const agent = (o: Partial<AgentStatus>): AgentStatus => ({
@@ -31,6 +33,22 @@ describe('stateOf', () => {
 
   it('is at rest at its prompt (1)', () => {
     expect(stateOf(agent({ status: 'waiting' }))).toBe('rest');
+  });
+});
+
+describe('stateOf, on a CLI that says it is blocked (8)', () => {
+  const blocked = { state: 'blocked', kind: 'question', msg: 'Which branch?', at: '2026-12-22T09:00:00.000Z' } as AgentStatus['programStatus'];
+  const done = { state: 'done', at: '2026-12-22T09:00:00.000Z' } as AgentStatus['programStatus'];
+
+  it('is asking, running or at its prompt as its turns say it is', () => {
+    expect(stateOf(agent({ status: 'running', programStatus: blocked }))).toBe('asks');
+    expect(stateOf(agent({ status: 'waiting', programStatus: blocked }))).toBe('asks');
+  });
+
+  it('is what its turns say once it is not blocked, and nothing asks from a stopped or an asleep one', () => {
+    expect(stateOf(agent({ status: 'running', programStatus: done }))).toBe('working');
+    expect(stateOf(agent({ status: 'stopped', programStatus: blocked }))).toBe('stopped');
+    expect(stateOf(agent({ status: 'asleep', programStatus: blocked }))).toBe('asleep');
   });
 });
 

@@ -161,7 +161,7 @@ npm run lint:design                      # radius / shadows / gradients / raw pa
 npm run check:names                      # no private name, from the list outside the repo; without it, it fails (--no-list where none can be)
 npm run check:changelog                  # pending changelog/next/ lines: plain, short, no dash, no hidden character
 npm run e2e:guard                        # every inventory page is covered by the manifest
-npm run e2e                              # Playwright drives the real Electron app, 50 surfaces
+npm run e2e                              # Playwright drives the real Electron app, 51 surfaces
 ```
 
 `npm run e2e` boots Electron in a sandbox through `launchSandboxed` (`e2e/fixture.mjs`). `HOME` pointed at a temp dir moves `~/.tars` and `~/.claude` and nothing else: Electron finds its profile through macOS, so until 2026-09-16 every run opened `~/Library/Application Support/tars`, the installed Tars's own profile. `--user-data-dir` and `CFFIXED_USER_HOME` move it now, and the launch fails if the app reports any of its folders outside the sandbox. It asserts zero uncaught page errors per surface as well as the screenshot. Re-run `tsc -p electron/tsconfig.json` before it or you test a stale main process. `npm test` runs in a throwaway `HOME` too (`__tests__/setup/home-isolation.ts`), and fails a file that writes into the real one.
@@ -313,7 +313,7 @@ This block is kept as plain text, with no Next.js markers: `agentRules: false` i
 | `design/b/components.pen` | Direction B's component library: every shared piece of `src/components/ui/` in every state (rest, hover, focus, pressed, chosen, disabled, busy, error), 36 rows on four frames, dark and light. It decides for a shared piece where another document draws it differently |
 | `design/landing.pen` | The site in `landing/`: its page, its 404, its privacy and terms pages, and the picture link previews show. Forked from `tars-redesign.pen` on 2026-09-23, which no longer carries the landing |
 | `design/UI-INVENTORY.md` | Every surface the app can render. The E2E guard reads it. Its header names both Pencil documents and says which one owns what |
-| `e2e/surfaces.mjs` | Executable manifest: 25 pages, 22 settings sections, 3 overlays = 50 surfaces |
+| `e2e/surfaces.mjs` | Executable manifest: 26 pages, 22 settings sections, 3 overlays = 51 surfaces |
 | `scripts/design-lint.mjs` | The design guardrail. Bans inline `borderRadius`, `shadow-*`, `bg-gradient`, `animate-ping`, the raw Tailwind palette and hardcoded hex colours outside `src/components/ui/`, in the `.ts`, `.tsx` and `.css` files under `src/`. A file it could not read or a pattern it could not parse fails it |
 | `scripts/sandbox.sh` | A second Tars beside your real one: `HOME=~/Tars-sandbox`, API port 31499 |
 | `mods/tars-state/` | The state mod: a Claude Code hooks module that reports an agent's sessions, turns, failures and a heartbeat to Tars from inside the CLI (`electron/services/state-mod.ts`), and asks Tars instead of showing a permission dialog, the window deciding it (`electron/services/permission-asks.ts`); a session without it keeps the shell hooks and the dialog |

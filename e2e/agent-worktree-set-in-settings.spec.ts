@@ -17,7 +17,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * in New and Edit agent): the window has no worktree control at all, and an agent's worktree is set by an
  * orchestrator's update_agent (e2e/agent-worktree-update.spec.ts) or comes with a new agent's creation.
  *
- * What this keeps proving of the window (QA's port of 18/12): a save from Edit agent never takes away, moves
+ * What this keeps proving of the window (QA's port of 18/12): a save from Edit agent, opened from an agent's row, never takes away, moves
  * or makes a worktree. An agent whose worktree update_agent set (a clone the owner made, taken as it was,
  * `worktreeTaken`) keeps it through a save of other settings, its clone untouched, and its next launch runs
  * in it; an agent with none gets none, and the project gets no folder, branch or worktree.
@@ -120,7 +120,8 @@ test('a save in Edit agent keeps the worktree update_agent set, offers none, and
     const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Edit agent', exact: true }) });
     /** Edit agent, its options unfolded, and what it says of a worktree: nothing, since series 2. */
     const openSettings = async (id: string) => {
-      await card(id).getByRole('button', { name: 'edit', exact: true }).click();
+      await card(id).getByRole('button', { name: /^Actions for / }).click();
+      await page.getByRole('menu', { name: /^Actions for / }).getByRole('menuitem', { name: 'Edit', exact: true }).click();
       await expect(dialog).toBeVisible({ timeout: 30_000 });
       const options = dialog.getByRole('button', { name: 'Options' });
       if (await options.count()) await options.first().click();
@@ -155,7 +156,7 @@ test('a save in Edit agent keeps the worktree update_agent set, offers none, and
     seen.feSent = feSent.map(u => u.sent);
     expect(feSent.length, 'the save reached agent:update').toBeGreaterThan(0);
     expect(feSent.every(u => !u.sent || !('worktree' in u.sent)), 'the save sends no worktree').toBe(true);
-    await card('fe').getByRole('button', { name: 'start', exact: true }).click();
+    await card('fe').getByRole('button', { name: 'Start', exact: true }).click();
     await expect.poll(() => (fs.existsSync(launches) ? fs.readFileSync(launches, 'utf8') : ''), { timeout: 60_000 }).toContain('"id":"fe"');
     const launch = fs.readFileSync(launches, 'utf8').trim().split('\n').map(l => JSON.parse(l)).find(l => l.id === 'fe');
     seen.launchCwd = launch.cwd;
