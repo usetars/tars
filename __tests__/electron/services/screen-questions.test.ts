@@ -379,6 +379,7 @@ describe("Tars types only one of the question's own choices", () => {
     ['its top is off the screen, rows of it above', ['  make ship', ...asks(['  $ ls']).slice(HEAD.length)], `true\nmake ship\n${TITLE}\n\nEnvironment: local\n\n$ ls`],
     ['a row is missing', asks(notes('  1. build')), HEREDOC],
     ['codex shortened it', asks(["  $ cat > notes.txt <<'EOF'", '  [… 9 lines] ctrl + a view all']), HEREDOC],
+    ['its end is missing', asks(['  $ ls']), 'ls; rm notes.txt'],
     ['another command', asks(['  $ ls -la']), 'ls -l'],
     ['a space more', asks(['  $ rm -r ./a b']), 'rm -r ./ab'],
     ['more than the command', asks(['  $ ls', '  rm notes.txt']), 'ls'],
