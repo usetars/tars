@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ComponentType, KeyboardEvent } from 'react';
 import { Bot, FileText, LayoutGrid, MessageSquare, Search, Settings, SquarePen } from 'lucide-react';
 import { SegmentedControl } from '@/components/ui';
@@ -44,7 +44,8 @@ const pagesFor = (mac: boolean) => {
 
 /**
  * The search over the app (4.43 to 4.45 of design/b/shell-home.pen, the tabs of 4.75), opened by Cmd+K: what was typed
- * keeps the focus, the arrows choose, Enter opens. `onOpen` answers why a result did not open, or null.
+ * keeps the focus wherever the window is pressed, the arrows choose, Enter opens. `onOpen` answers why a result did not
+ * open, or null.
  */
 export function SearchWindow({ onOpen, onClose }: { onOpen: (open: PaletteOpen) => Promise<string | null>; onClose: () => void }) {
   const [query, setQuery] = useState('');
@@ -54,6 +55,8 @@ export function SearchWindow({ onOpen, onClose }: { onOpen: (open: PaletteOpen) 
   const [opened] = useState(() => Date.now());
   const [mac] = useState(() => rendererPlatform() === 'darwin');
   const listId = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const { chats, at } = useChats();
   const { agents } = useElectronAgents();
   const { projects } = useElectronFS();
@@ -78,6 +81,9 @@ export function SearchWindow({ onOpen, onClose }: { onOpen: (open: PaletteOpen) 
   const all = groups.flatMap(group => group.found);
   const ids = all.map(found => found.id);
   const active = ids.includes(chosen ?? '') ? chosen : ids[0] ?? null;
+  // By its place: a file's own id is its path, and an element's id holds no space.
+  const rowId = (id: string) => `${listId}${ids.indexOf(id)}`;
+  const activeRow = active === null ? undefined : rowId(active);
 
   // Closed, the focus goes back where it was, unless what was opened took it.
   useEffect(() => {
@@ -86,9 +92,15 @@ export function SearchWindow({ onOpen, onClose }: { onOpen: (open: PaletteOpen) 
       if (before instanceof HTMLElement && before.isConnected && (!document.activeElement || document.activeElement === document.body)) before.focus();
     };
   }, []);
+  // Open, it has the keys: a page behind that takes the focus gives it back.
   useEffect(() => {
-    if (active) document.getElementById(`${listId}${active}`)?.scrollIntoView({ block: 'nearest' });
-  }, [active, listId]);
+    const onFocus = (event: FocusEvent) => { if (!box.current?.contains(event.target as Node)) field.current?.focus(); };
+    document.addEventListener('focusin', onFocus);
+    return () => document.removeEventListener('focusin', onFocus);
+  }, []);
+  useEffect(() => {
+    if (activeRow) document.getElementById(activeRow)?.scrollIntoView({ block: 'nearest' });
+  }, [active, activeRow]);
 
   const open = async (found: PaletteFound | undefined) => {
     if (!found) return;
@@ -129,23 +141,29 @@ export function SearchWindow({ onOpen, onClose }: { onOpen: (open: PaletteOpen) 
   return (
     <div className="fixed inset-0 z-[90] bg-scrim motion-safe:animate-[fade-in_120ms_ease-out]" onMouseDown={onClose}>
       <div
+        ref={box}
         role="dialog"
         data-search
         aria-modal="true"
         aria-label="Search"
-        onMouseDown={event => event.stopPropagation()}
+        onMouseDown={event => {
+          event.stopPropagation();
+          // A press on anything but the field would take the focus from it, and the keys with it.
+          if (event.target !== field.current) event.preventDefault();
+        }}
         onKeyDown={onKeyDown}
         className="absolute top-[min(110px,8vh)] left-1/2 -translate-x-1/2 w-[720px] max-w-[calc(100vw-48px)] max-h-[calc(100vh-min(110px,8vh)-24px)] flex flex-col bg-card border border-border-accent"
       >
         <div className="shrink-0 h-14 px-[18px] flex items-center gap-3 border-b border-primary">
           <Search aria-hidden className="w-[18px] h-[18px] shrink-0 text-text-secondary" />
           <input
+            ref={field}
             autoFocus
             role="combobox"
             aria-label="Search chats, agents, pages and files"
             aria-expanded={all.length > 0}
             aria-controls={listId}
-            aria-activedescendant={active ? `${listId}${active}` : undefined}
+            aria-activedescendant={activeRow}
             aria-autocomplete="list"
             placeholder="Search chats, agents, pages, files"
             value={query}
@@ -171,10 +189,9 @@ export function SearchWindow({ onOpen, onClose }: { onOpen: (open: PaletteOpen) 
                 return (
                   <div
                     key={found.id}
-                    id={`${listId}${found.id}`}
+                    id={rowId(found.id)}
                     role="option"
                     aria-selected={on}
-                    onMouseDown={event => event.preventDefault()}
                     // The pointer's move, not its place: rows that scroll or change under it choose nothing.
                     onMouseMove={() => { if (!on) setChosen(found.id); }}
                     onClick={() => void open(found)}

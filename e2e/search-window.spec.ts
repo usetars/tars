@@ -10,13 +10,16 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * How it can fail:
  * 1. the keys do not open it, from a page, a text field or over a page's card, or open two; the keys again, esc, or a
  *    press outside leave it open; esc also closes the card under it; the focus does not go back where it was;
+ *    a press on its icon, a heading, its count, its foot or a tab, or a page behind that takes the focus, leaves the
+ *    letters, the arrows and esc to the page;
  * 2. it opens over a dialog that is being filled in;
  * 3. an agent, an orchestrator's chat, a page, a page of More or an action opens elsewhere than its own way in;
  * 4. the arrows, Enter or a click open another result than the one marked, or the marked one is out of sight;
  * 5. Files misses a file, does not name its project and its folder, or stays on "searching";
  * 6. a very long name or query widens the window past the narrowest (1200), or covers the project;
  * 7. nothing found says nothing, or New agent opens under a card.
- * Red on the build before (feat/v3-home): the keys open nothing.
+ *    a file whose path holds a space gives the field an id no reader follows;
+ * Red on the build before (feat/v3-home): the keys open nothing. The keys kept: red on f1e5b10301.
  * The artefact: values.json (what each search found, where each result went) and a screenshot per step.
  * Reproduce: npx playwright test e2e/search-window.spec.ts --retries=0
  */
@@ -35,6 +38,8 @@ test('the search window: opened by its keys, it finds chats, agents, pages, acti
   fs.mkdirSync(pier, { recursive: true });
   fs.writeFileSync(path.join(atlas, 'src', 'inbox', 'InboxPanel.tsx'), 'export {};\n');
   fs.writeFileSync(path.join(pier, 'inbox-notes.md'), '# notes\n');
+  fs.mkdirSync(path.join(pier, 'my papers'));
+  fs.writeFileSync(path.join(pier, 'my papers', 'ledger 2026.md'), '# ledger\n');
   const dir = path.join(home, '.tars');
   fs.mkdirSync(dir, { recursive: true });
   const T0 = '2026-12-10T08:00:00.000Z';
@@ -111,6 +116,40 @@ test('the search window: opened by its keys, it finds chats, agents, pages, acti
     await page.keyboard.press('Escape');
     await expect(search).toHaveCount(0);
     await expect(card).toBeVisible();
+
+    // 1. Pressed anywhere in it, it keeps the keys: the letters go in the field, and esc closes the search alone.
+    const foot = async () => { const b = (await search.boundingBox())!; return page.mouse.click(b.x + b.width / 2, b.y + b.height - 20); };
+    const presses: Array<[string, () => Promise<unknown>]> = [
+      ['its icon', () => search.locator('svg').first().click()],
+      ['a heading', () => search.getByText('Pages', { exact: true }).last().click()],
+      ['its foot', foot],
+      ['a tab', () => search.getByRole('radio', { name: 'Pages' }).click()],
+      ['the page behind, that takes the focus', () => card.evaluate(el => (el as HTMLElement).focus())],
+    ];
+    const kept: Record<string, { typed: string; search: number; card: number }> = {};
+    for (const [where, press] of presses) {
+      await open();
+      await press();
+      await page.keyboard.type('kan');
+      const typed = await field.inputValue();
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(300);
+      kept[where] = { typed, search: await search.count(), card: await card.count() };
+      expect.soft(kept[where], where).toEqual({ typed: 'kan', search: 0, card: 1 });
+      // Left open, or the card closed under it: put back, so that each press is judged on its own.
+      if (await search.count()) await page.keyboard.press(KEYS);
+      await expect(search).toHaveCount(0);
+      if (!(await card.count())) await enter('resources', 'Resources');
+      await expect(card).toBeVisible();
+    }
+    seen.kept = kept;
+    // The same from a tab reached by the keyboard.
+    await open();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Escape');
+    await expect(search).toHaveCount(0);
+    await expect(card).toBeVisible();
     await enter('usage', 'Usage');
     await expect(page.getByRole('dialog', { name: 'Usage', exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(card).toHaveCount(0);
@@ -161,6 +200,11 @@ test('the search window: opened by its keys, it finds chats, agents, pages, acti
     expect((seen.files as string[]).sort()).toEqual(['InboxPanel.tsx atlas-demo · src/inbox', 'inbox-notes.md pier-demo']);
     await expect(search.getByRole('status')).toHaveText('2 results');
     await stepShot(page, '05-files');
+    await field.fill('ledger');
+    await expect(options).toHaveCount(1, { timeout: 30_000 });
+    const pointed = await field.getAttribute('aria-activedescendant');
+    expect(pointed).toBe(await options.first().getAttribute('id'));
+    expect(pointed).not.toMatch(/\s/);
     await search.getByRole('radio', { name: 'Chats' }).click();
     await field.fill('docs');
     await options.filter({ hasText: 'Docs' }).click();
