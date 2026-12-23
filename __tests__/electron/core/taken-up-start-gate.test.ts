@@ -3,8 +3,9 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 /**
  * A conversation of the user's taken up as an agent is checked again at its first start, whoever starts it (the
  * Audit's B.6 and E.1 on #903, 3.0.0's 30-day take-up): the gate in electron/core/agent-launch.ts, which
- * handlers/conversations-handlers.ts sets, and which launchAgent (the window's start, a team, a wake) and
- * spawnAgentSession (delegate_task, /run-task, start_agent, /start) both consult. Written before the code.
+ * handlers/conversations-handlers.ts sets, and which launchAgent (the window's start, a team, a wake),
+ * spawnAgentSession (delegate_task, /run-task, start_agent, /start) and initAgentPty (Slack and Discord bot
+ * starts) all consult. Written before the code.
  *
  * How it fails:
  * 1. Started by the window, a taken-up agent whose conversation is open in another terminal gets a second writer:

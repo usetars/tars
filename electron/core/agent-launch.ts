@@ -101,7 +101,8 @@ export function takeSlot(agentId: string): ReturnType<SlotGate> {
 /**
  * Whether an agent may start now on another ground than its slot: null, or why not. Set by
  * handlers/conversations-handlers.ts for a conversation of the user's taken up as an agent, checked again at its first
- * start (the Audit's B.6 and E.1 on #903): every start consults it, launchAgent's and spawnAgentSession's.
+ * start (the Audit's B.6 and E.1 on #903): every start consults it: launchAgent's, spawnAgentSession's and
+ * initAgentPty's (Slack and Discord bot starts).
  */
 export type StartGate = (agentId: string) => Promise<string | null>;
 let startGate: StartGate | undefined;

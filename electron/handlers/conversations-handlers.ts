@@ -207,7 +207,7 @@ export function registerConversationsHandlers(deps: ConversationsDeps): {
     deps.saveAgents();
     return null;
   };
-  // Every start consults it, the window's and a task's (core/agent-launch.ts; the Audit's E.1 on #903).
+  // Every start consults it: the window's, a task's and a bot's (core/agent-launch.ts; the Audit's E.1 on #903).
   setStartGate(async agentId => {
     const agent = deps.agents.get(agentId);
     return agent ? firstStartRefusal(agent) : null;
