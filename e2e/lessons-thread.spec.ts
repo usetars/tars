@@ -121,7 +121,7 @@ test("the owner is told of the lessons in the project's inbox chat, a week at a 
   }] }, null, 2));
   fs.writeFileSync(path.join(priv, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }), { mode: 0o600 });
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
-    autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface: true, hermesRelayEnabled: true,
+    autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', hermesRelayEnabled: true,
   }));
   const outbox = () => {
     try { return fs.readFileSync(path.join(priv, 'relay-outbox.json'), 'utf8'); } catch { return '[]'; }

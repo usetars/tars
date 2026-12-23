@@ -9,11 +9,11 @@
  * which can hold a token.
  *
  * Every way out goes through here: the window's channel (app:openExternal, handlers/ipc-handlers.ts), and a link the
- * window follows or a window it opens (core/window-manager.ts hardenWindow). No other file of the main process names
- * shell's openExternal (__tests__/electron/utils/external-url-one-way.test.ts).
+ * window follows or a window it opens (core/window-manager.ts hardenWindow). No other file of the main process asks
+ * the host for it, and the host's Electron side alone calls shell's openExternal (__tests__/electron/utils/external-url-one-way.test.ts).
  */
 
-import { shell } from 'electron';
+import { host } from '../host/host';
 
 export type WebScheme = 'https:' | 'http:' | 'mailto:';
 
@@ -55,7 +55,7 @@ export function openExternalUrl(raw: unknown, schemes: readonly WebScheme[], fro
     return false;
   }
   const href = url.href;
-  void (async () => { await shell.openExternal(href); })().catch((err: unknown) => {
+  void (async () => { await host().openInBrowser(href); })().catch((err: unknown) => {
     console.warn(`[external-url] ${from}: the system did not open it: ${err instanceof Error ? err.name : 'error'}`);
   });
   return true;

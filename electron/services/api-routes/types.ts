@@ -1,11 +1,11 @@
 import * as http from 'http';
-import { BrowserWindow } from 'electron';
 import { App as SlackApp } from '@slack/bolt';
 import { EventEmitter } from 'events';
 import { AgentStatus, AppSettings } from '../../types';
 
 export interface RouteContext {
-  mainWindow: BrowserWindow | null;
+  /** Where the vault's routes say what changed, in the shape of a window: api-server.ts announces it (host/events.ts). */
+  mainWindow: { isDestroyed(): boolean; webContents: { send(channel: string, ...args: unknown[]): void } } | null;
   appSettings: AppSettings;          // Initial snapshot, prefer getAppSettings() for live values
   getAppSettings: () => AppSettings; // Always returns the current appSettings
   getSlackApp: () => SlackApp | null;

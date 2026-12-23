@@ -97,7 +97,7 @@ export function AgentOptionsBody(props: {
           className="font-mono"
           ariaLabel="Permission mode"
           options={PERMISSION_OPTIONS.map(option => (option.value === 'plan' && !hasPlanMode(props.provider)
-            ? { ...option, disabled: true, title: noPlanReason(props.provider) }
+            ? { ...option, disabled: true, disabledReason: noPlanReason(props.provider) }
             : option))}
           value={props.permissionMode}
           onChange={props.onPermissionModeChange}

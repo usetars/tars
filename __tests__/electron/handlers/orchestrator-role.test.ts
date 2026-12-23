@@ -112,7 +112,7 @@ afterAll(() => { Object.defineProperty(process, 'platform', hostPlatform); });
 
 
 const project = path.join(tmpHome, 'tars');
-const otherProject = path.join(tmpHome, 'sakartvelo');
+const otherProject = path.join(tmpHome, 'maple-creek');
 const TOOL_BLOCK = '--disallowed-tools "Edit" "Write" "NotebookEdit" "Task"';
 let settings: AppSettings = {} as AppSettings;
 
@@ -122,7 +122,7 @@ function deps(): IpcHandlerDependencies {
     ptyProcesses,
     saveAgents: vi.fn(),
     getAppSettings: () => settings,
-    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, null, vi.fn(), vi.fn()),
+    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, vi.fn(), vi.fn()),
     // As main.ts hands it over.
     isSuperAgent,
   };

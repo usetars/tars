@@ -93,7 +93,7 @@ function FilePane({
             className="font-mono"
             onClick={onDelete}
             disabled={file.isEntrypoint || deleting}
-            title={file.isEntrypoint ? 'The entrypoint file cannot be deleted' : undefined}
+            disabledReason={file.isEntrypoint ? 'The entrypoint file cannot be deleted' : undefined}
           >
             delete
           </Button>
@@ -541,7 +541,7 @@ export default function MemoryPage() {
   );
 
   return (
-    <div className={`flex flex-col ${inCard ? 'h-full' : 'h-[calc(100vh-7rem)] lg:h-[calc(100vh-44px)]'} overflow-hidden`}>
+    <div className={`flex flex-col ${inCard ? 'h-full' : 'h-[calc(100vh-7rem-var(--band,0px))] lg:h-[calc(100vh-44px-var(--band,0px))]'} overflow-hidden`}>
 
       <PageHeader
         title="Brain"

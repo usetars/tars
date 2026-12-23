@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, ofType, textOf, elements, type Mount } from './hook-runtime';
 import { ClaudeAccountRow, UsageMeter, ThresholdFields } from '../../src/components/Settings/ClaudeAccountRow';
-import { Toggle } from '../../src/components/Settings/Toggle';
+import { Toggle } from '../../src/components/ui/Toggle';
 import { Button, Input } from '../../src/components/ui';
 import type { ClaudeAccountState } from '../../src/types/electron';
 import type { AccountNote } from '../../src/lib/claude-accounts';

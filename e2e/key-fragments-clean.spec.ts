@@ -18,7 +18,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * ~/.claude.json); a run token folder of a Tars that is gone, and one of a Tars still running. Then Tars starts on
  * that home.
  *
- * Asserted, both shells: no file of the home holds the key's 20 characters but the settings' secrets, where the key
+ * Asserted: no file of the home holds the key's 20 characters but the settings' secrets, where the key
  * is (~/.tars-private/settings-secrets.json, where the first start of 2.0.4 moves it since #466);
  * the agent's kept output keeps everything else, in its own file (~/.tars/agent-output/<id>.json, BAC-929), and so
  * does the backup's when it still holds the seeded generation, and agents.json holds none; ~/.claude.json keeps the user's own entry and its other fields, in
@@ -55,106 +55,104 @@ function holding(root: string, needle: string): string[] {
   return found.sort();
 }
 
-for (const newInterface of [false, true]) {
-  test(`the first start of 2.0.4 removes what 2.0.3 left of a key provider's key${newInterface ? ' (new interface)' : ''}`, async () => {
-    test.setTimeout(2 * 60_000);
-    const home = fs.mkdtempSync('/tmp/dorothy-e2e-key-fragments-');
-    const project = path.join(home, 'projects', 'demo');
-    const dir = path.join(home, '.tars');
-    for (const d of [project, dir, path.join(home, '.tars-private')]) fs.mkdirSync(d, { recursive: true });
-    const key = `sk-${randomBytes(16).toString('hex')}`;
-    const users = `sk-ant-api03-${randomBytes(20).toString('hex')}`;
+test(`the first start of 2.0.4 removes what 2.0.3 left of a key provider's key`, async () => {
+  test.setTimeout(2 * 60_000);
+  const home = fs.mkdtempSync('/tmp/dorothy-e2e-key-fragments-');
+  const project = path.join(home, 'projects', 'demo');
+  const dir = path.join(home, '.tars');
+  for (const d of [project, dir, path.join(home, '.tars-private')]) fs.mkdirSync(d, { recursive: true });
+  const key = `sk-${randomBytes(16).toString('hex')}`;
+  const users = `sk-ant-api03-${randomBytes(20).toString('hex')}`;
 
-    const output = ['the session began\r\n', question(key), 'and went on\r\n'];
-    const agents = [{ id: 'dddd1111-0000-4000-8000-0000000000d1', name: 'Dee', character: 'robot', provider: 'deepseek', status: 'idle', role: 'worker',
-      permissionMode: 'normal', projectPath: project, skills: [], output, createdAt: '2026-10-17T08:00:00.000Z', lastActivity: '2026-10-17T08:00:00.000Z' }];
-    for (const file of ['agents.json', 'agents.backup.json']) {
-      fs.writeFileSync(path.join(dir, file), JSON.stringify({ version: 3, savedAt: '2026-10-17T08:00:00.000Z', agents }, null, 2));
-    }
-    fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
-    fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
-    fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', deepSeekApiKey: key, newInterface }, null, 2));
-    const claudeJson = path.join(home, '.claude.json');
-    fs.writeFileSync(claudeJson, JSON.stringify({ numStartups: 3, theme: 'light', customApiKeyResponses: { approved: [], rejected: [tail(key), tail(users)] } }, null, 2), { mode: 0o600 });
-    fs.writeFileSync(path.join(home, '.tars-private', 'claude-accounts.json'), JSON.stringify({ enabled: true, accounts: [{ id: 'default' }, { id: 'acct-0a1b2c', label: 'Account 2' }] }));
-    const accountJson = path.join(home, '.claude-accounts', 'acct-0a1b2c', '.claude.json');
-    fs.mkdirSync(path.dirname(accountJson), { recursive: true });
-    fs.writeFileSync(accountJson, JSON.stringify({ numStartups: 5, customApiKeyResponses: { approved: [], rejected: [tail(key)] } }, null, 2), { mode: 0o600 });
-    // Claude Code's copies, named as it names them (2.1.302): a backup in each config home's backups/, and a leftover.
-    const homeBackup = path.join(home, '.claude', 'backups', '.claude.json.backup.1792350644690');
-    const copies: Array<[string, string[]]> = [[homeBackup, [tail(key), tail(users)]], [path.join(home, '.claude.json.tmp.78791.84efb0c4c9ae'), [tail(key)]],
-      [path.join(path.dirname(accountJson), 'backups', '.claude.json.backup.1792350644614'), [tail(key)]]];
-    for (const [file, rejected] of copies) {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, JSON.stringify({ numStartups: 2, customApiKeyResponses: { approved: [], rejected } }, null, 2), { mode: 0o600 });
-    }
+  const output = ['the session began\r\n', question(key), 'and went on\r\n'];
+  const agents = [{ id: 'dddd1111-0000-4000-8000-0000000000d1', name: 'Dee', character: 'robot', provider: 'deepseek', status: 'idle', role: 'worker',
+    permissionMode: 'normal', projectPath: project, skills: [], output, createdAt: '2026-10-17T08:00:00.000Z', lastActivity: '2026-10-17T08:00:00.000Z' }];
+  for (const file of ['agents.json', 'agents.backup.json']) {
+    fs.writeFileSync(path.join(dir, file), JSON.stringify({ version: 3, savedAt: '2026-10-17T08:00:00.000Z', agents }, null, 2));
+  }
+  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
+  fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', deepSeekApiKey: key }, null, 2));
+  const claudeJson = path.join(home, '.claude.json');
+  fs.writeFileSync(claudeJson, JSON.stringify({ numStartups: 3, theme: 'light', customApiKeyResponses: { approved: [], rejected: [tail(key), tail(users)] } }, null, 2), { mode: 0o600 });
+  fs.writeFileSync(path.join(home, '.tars-private', 'claude-accounts.json'), JSON.stringify({ enabled: true, accounts: [{ id: 'default' }, { id: 'acct-0a1b2c', label: 'Account 2' }] }));
+  const accountJson = path.join(home, '.claude-accounts', 'acct-0a1b2c', '.claude.json');
+  fs.mkdirSync(path.dirname(accountJson), { recursive: true });
+  fs.writeFileSync(accountJson, JSON.stringify({ numStartups: 5, customApiKeyResponses: { approved: [], rejected: [tail(key)] } }, null, 2), { mode: 0o600 });
+  // Claude Code's copies, named as it names them (2.1.302): a backup in each config home's backups/, and a leftover.
+  const homeBackup = path.join(home, '.claude', 'backups', '.claude.json.backup.1792350644690');
+  const copies: Array<[string, string[]]> = [[homeBackup, [tail(key), tail(users)]], [path.join(home, '.claude.json.tmp.78791.84efb0c4c9ae'), [tail(key)]],
+    [path.join(path.dirname(accountJson), 'backups', '.claude.json.backup.1792350644614'), [tail(key)]]];
+  for (const [file, rejected] of copies) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ numStartups: 2, customApiKeyResponses: { approved: [], rejected } }, null, 2), { mode: 0o600 });
+  }
 
-    // Run token folders where the app makes them, its temporary folder, which it inherits from here.
-    const deadPid = spawnSync(process.execPath, ['-e', '0']).pid!;
-    const runner: ChildProcess = spawn('/bin/sleep', ['120']);
-    const gone = path.join(os.tmpdir(), `tars-run-${deadPid}-${randomBytes(3).toString('hex')}`);
-    const running = path.join(os.tmpdir(), `tars-run-${runner.pid}-${randomBytes(3).toString('hex')}`);
-    for (const d of [gone, running]) {
-      fs.mkdirSync(d, { mode: 0o700 });
-      fs.writeFileSync(path.join(d, 'token'), 'a dead run token', { mode: 0o600 });
-    }
+  // Run token folders where the app makes them, its temporary folder, which it inherits from here.
+  const deadPid = spawnSync(process.execPath, ['-e', '0']).pid!;
+  const runner: ChildProcess = spawn('/bin/sleep', ['120']);
+  const gone = path.join(os.tmpdir(), `tars-run-${deadPid}-${randomBytes(3).toString('hex')}`);
+  const running = path.join(os.tmpdir(), `tars-run-${runner.pid}-${randomBytes(3).toString('hex')}`);
+  for (const d of [gone, running]) {
+    fs.mkdirSync(d, { mode: 0o700 });
+    fs.writeFileSync(path.join(d, 'token'), 'a dead run token', { mode: 0o600 });
+  }
 
-    const values: Record<string, unknown> = { newInterface, before: holding(home, tail(key)) };
-    const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
-    keep({});
-    let app: ElectronApplication | undefined;
-    try {
-      app = await launchSandboxed(electron, home, { env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(newInterface ? 31325 : 31324), DOROTHY_E2E: '1' } });
-      const appLog = test.info().outputPath('app.log');
-      app.process().stdout?.on('data', (d) => fs.appendFileSync(appLog, d));
-      app.process().stderr?.on('data', (d) => fs.appendFileSync(appLog, d));
-      const page = await app.firstWindow();
-      // The cleaning's end, which a build without it never reaches: soft, so that its values.json says what was left.
-      await expect.soft.poll(() => holding(home, tail(key)), { message: 'the key\'s 20 characters, left anywhere but in the settings', timeout: 30_000 })
-        .toEqual(['.tars-private/settings-secrets.json']);
-      await stepShot(page, newInterface ? 'cleaned-new-interface' : 'cleaned');
+  const values: Record<string, unknown> = { before: holding(home, tail(key)) };
+  const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
+  keep({});
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launchSandboxed(electron, home, { env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31325), DOROTHY_E2E: '1' } });
+    const appLog = test.info().outputPath('app.log');
+    app.process().stdout?.on('data', (d) => fs.appendFileSync(appLog, d));
+    app.process().stderr?.on('data', (d) => fs.appendFileSync(appLog, d));
+    const page = await app.firstWindow();
+    // The cleaning's end, which a build without it never reaches: soft, so that its values.json says what was left.
+    await expect.soft.poll(() => holding(home, tail(key)), { message: 'the key\'s 20 characters, left anywhere but in the settings', timeout: 30_000 })
+      .toEqual(['.tars-private/settings-secrets.json']);
+    await stepShot(page, 'cleaned-new-interface');
 
-      // The kept output: in the agent's own file since BAC-929 (agents.json holds none). The backup is the generation
-      // before the last save: the seeded one, output and all, until a second save of the start replaces it with one
-      // that holds none. Either way the key's tail is in neither (holding, above).
-      const keptFile = path.join(dir, 'agent-output', `${agents[0].id}.json`);
-      const backupOutput = (JSON.parse(fs.readFileSync(path.join(dir, 'agents.backup.json'), 'utf8')).agents as Array<{ output?: unknown }>)[0].output;
-      const saved = (file: string) => (file === keptFile
-        ? JSON.parse(fs.readFileSync(keptFile, 'utf8')) as string[]
-        : backupOutput as string[]).join('');
-      const recordOutput = (JSON.parse(fs.readFileSync(path.join(dir, 'agents.json'), 'utf8')).agents as Array<{ output?: unknown }>)[0].output;
-      const config = JSON.parse(fs.readFileSync(claudeJson, 'utf8'));
-      const account = JSON.parse(fs.readFileSync(accountJson, 'utf8'));
-      const agentsVersion = JSON.parse(fs.readFileSync(path.join(dir, 'agents.json'), 'utf8')).version;
-      keep({
-        after: holding(home, tail(key)), agentsVersion,
-        rejected: (config.customApiKeyResponses?.rejected ?? []).map((t: string) => (t === tail(users) ? 'the user\'s own' : 'another')),
-        claudeJsonMode: (fs.statSync(claudeJson).mode & 0o777).toString(8), goneFolder: fs.existsSync(gone), runningFolder: fs.existsSync(running),
-      });
-      expect(values.before, 'the seed').toEqual(expect.arrayContaining(['.tars/agents.json', '.tars/agents.backup.json', '.claude.json',
-        '.claude/backups/.claude.json.backup.1792350644690', '.claude.json.tmp.78791.84efb0c4c9ae', '.claude-accounts/acct-0a1b2c/backups/.claude.json.backup.1792350644614']));
-      expect.soft(JSON.parse(fs.readFileSync(homeBackup, 'utf8')).customApiKeyResponses?.rejected, "Claude Code's backup: the user's own entry").toEqual([tail(users)]);
-      expect.soft(agentsVersion, 'agents.json').toBe(4);
-      expect.soft(recordOutput, "agents.json: the agent's record holds no output").toBeUndefined();
-      keep({ backupHoldsOutput: Array.isArray(backupOutput) });
-      for (const file of [keptFile, ...(Array.isArray(backupOutput) ? ['agents.backup.json'] : [])]) {
-        expect.soft(saved(file), `${file}: the rest of the output`).toContain('the session began');
-        expect.soft(saved(file), file).toContain('and went on');
-        expect.soft(saved(file), file).toContain('\x1b[1mDetected\x1b[12Ga');
-      }
-      expect.soft(config.customApiKeyResponses?.rejected, "~/.claude.json: the user's own entry").toEqual([tail(users)]);
-      expect.soft(config, '~/.claude.json: its other fields').toMatchObject({ numStartups: 3, theme: 'light' });
-      expect.soft(fs.statSync(claudeJson).mode & 0o777).toBe(0o600);
-      // Emptied, the list is Claude Code's default, which its next save of the file leaves out.
-      expect.soft(account.customApiKeyResponses?.rejected ?? [], "the account folder's").toEqual([]);
-      expect.soft(account, "the account folder's other fields").toMatchObject({ numStartups: 5 });
-      expect.soft(fs.existsSync(gone), 'the run token folder of a Tars gone').toBe(false);
-      expect.soft(fs.existsSync(path.join(running, 'token')), 'the run token folder of a Tars running').toBe(true);
-    } finally {
-      runner.kill();
-      await app?.close();
-      for (const d of [gone, running]) fs.rmSync(d, { recursive: true, force: true });
-      await removeHome(home);
+    // The kept output: in the agent's own file since BAC-929 (agents.json holds none). The backup is the generation
+    // before the last save: the seeded one, output and all, until a second save of the start replaces it with one
+    // that holds none. Either way the key's tail is in neither (holding, above).
+    const keptFile = path.join(dir, 'agent-output', `${agents[0].id}.json`);
+    const backupOutput = (JSON.parse(fs.readFileSync(path.join(dir, 'agents.backup.json'), 'utf8')).agents as Array<{ output?: unknown }>)[0].output;
+    const saved = (file: string) => (file === keptFile
+      ? JSON.parse(fs.readFileSync(keptFile, 'utf8')) as string[]
+      : backupOutput as string[]).join('');
+    const recordOutput = (JSON.parse(fs.readFileSync(path.join(dir, 'agents.json'), 'utf8')).agents as Array<{ output?: unknown }>)[0].output;
+    const config = JSON.parse(fs.readFileSync(claudeJson, 'utf8'));
+    const account = JSON.parse(fs.readFileSync(accountJson, 'utf8'));
+    const agentsVersion = JSON.parse(fs.readFileSync(path.join(dir, 'agents.json'), 'utf8')).version;
+    keep({
+      after: holding(home, tail(key)), agentsVersion,
+      rejected: (config.customApiKeyResponses?.rejected ?? []).map((t: string) => (t === tail(users) ? 'the user\'s own' : 'another')),
+      claudeJsonMode: (fs.statSync(claudeJson).mode & 0o777).toString(8), goneFolder: fs.existsSync(gone), runningFolder: fs.existsSync(running),
+    });
+    expect(values.before, 'the seed').toEqual(expect.arrayContaining(['.tars/agents.json', '.tars/agents.backup.json', '.claude.json',
+      '.claude/backups/.claude.json.backup.1792350644690', '.claude.json.tmp.78791.84efb0c4c9ae', '.claude-accounts/acct-0a1b2c/backups/.claude.json.backup.1792350644614']));
+    expect.soft(JSON.parse(fs.readFileSync(homeBackup, 'utf8')).customApiKeyResponses?.rejected, "Claude Code's backup: the user's own entry").toEqual([tail(users)]);
+    expect.soft(agentsVersion, 'agents.json').toBe(4);
+    expect.soft(recordOutput, "agents.json: the agent's record holds no output").toBeUndefined();
+    keep({ backupHoldsOutput: Array.isArray(backupOutput) });
+    for (const file of [keptFile, ...(Array.isArray(backupOutput) ? ['agents.backup.json'] : [])]) {
+      expect.soft(saved(file), `${file}: the rest of the output`).toContain('the session began');
+      expect.soft(saved(file), file).toContain('and went on');
+      expect.soft(saved(file), file).toContain('\x1b[1mDetected\x1b[12Ga');
     }
-  });
-}
+    expect.soft(config.customApiKeyResponses?.rejected, "~/.claude.json: the user's own entry").toEqual([tail(users)]);
+    expect.soft(config, '~/.claude.json: its other fields').toMatchObject({ numStartups: 3, theme: 'light' });
+    expect.soft(fs.statSync(claudeJson).mode & 0o777).toBe(0o600);
+    // Emptied, the list is Claude Code's default, which its next save of the file leaves out.
+    expect.soft(account.customApiKeyResponses?.rejected ?? [], "the account folder's").toEqual([]);
+    expect.soft(account, "the account folder's other fields").toMatchObject({ numStartups: 5 });
+    expect.soft(fs.existsSync(gone), 'the run token folder of a Tars gone').toBe(false);
+    expect.soft(fs.existsSync(path.join(running, 'token')), 'the run token folder of a Tars running').toBe(true);
+  } finally {
+    runner.kill();
+    await app?.close();
+    for (const d of [gone, running]) fs.rmSync(d, { recursive: true, force: true });
+    await removeHome(home);
+  }
+});

@@ -53,7 +53,7 @@ function createServer(): McpServer {
           .optional()
           .describe("Restrict to specific sources (default: all configured)"),
         limit: z.number().min(1).max(50).optional(),
-        project_path: z.string().optional().describe("Defaults to this agent's project"),
+        project_path: z.string().optional().describe("Always this agent's own project; another one named here is not read"),
       },
     },
     async ({ query, sources, limit, project_path }) => {
@@ -93,7 +93,7 @@ function createServer(): McpServer {
         "other sessions, and the Hermes gateway's memory. Read it when you join a project " +
         "or when you are unsure what has already been established.",
       inputSchema: {
-        project_path: z.string().optional().describe("Defaults to this agent's project"),
+        project_path: z.string().optional().describe("Always this agent's own project; another one named here is not read"),
       },
     },
     async ({ project_path }) => {

@@ -278,7 +278,7 @@ function SettingsPageInner() {
   const extensionsHead = page.id === 'extensions' ? extensionsHeading(extensionsTab, toolEditing) : null;
 
   return (
-    <div className="flex flex-col h-[calc(100vh-7rem)] lg:h-[calc(100vh-3rem)] overflow-hidden">
+    <div className="flex flex-col h-[calc(100vh-7rem-var(--band,0px))] lg:h-[calc(100vh-3rem-var(--band,0px))] overflow-hidden">
       {/* The page type of 18 December: the title alone, no sentence under it, no Save for the page. A search titles
           the page with what it found; AI providers draws its own head: the list's, or a provider's with the way back
           (frames 2.18, 2.19). */}

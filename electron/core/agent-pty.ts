@@ -9,7 +9,8 @@ import { chromeLaunchEnv } from '../services/chrome-without-asking';
 import { mintAgentToken, revokeTerminalToken, tarsInstanceId } from './agent-tokens';
 import { API_PORT } from '../constants';
 import { rememberTerminalOwner, terminalExited } from './pty-manager';
-import { attachTerminalMirror, panelSizeOf } from './terminal-mirror';
+import { attachTerminalMirror, noteLaunchLine, panelSizeOf } from './terminal-mirror';
+import { heardInTerminal, listenForDrawing } from './cli-ready';
 import { accountEnvFor, withAccountEnv, type AccountEnv } from './account-env';
 import { refuseWhileQuitting } from './quit-state';
 import { childEnv, currentFolderLookupsOff, type Env } from '../platform';
@@ -20,9 +21,13 @@ import { chatsReadEnv } from './chat-inbox';
 import { cliLaunchExit, reportHandledError } from '../services/error-reports/handled';
 import { noteCodexLaunch } from '../services/codex-sessions';
 import { piSessionWatch } from '../services/pi-sessions';
+import { opencodeSessionWatch } from '../services/opencode-sessions';
+import { opencodeLaunchOf } from '../providers/opencode-cli';
+import { getAllProviders } from '../providers';
 import { ensureCodexProjectTrusted } from '../providers/codex-cli';
 import { ensureAgyProjectTrusted } from '../providers/agy-trust';
 import { slotEnv } from '../services/heavy-slot-cli';
+import { forgetPrepFile, remoteTerminal, type RemoteLaunch } from '../services/remote-agents';
 
 export { setAccountEnvResolver } from './account-env';
 /** Moved to electron/platform/shell.ts; re-exported for the callers that import it from here. */
@@ -136,6 +141,12 @@ export function spawnAgentPty(opts: {
    * launch resumes against it (spawnAgentSession, B2): chosen once, since a choice takes a move Tars asked for.
    */
   account?: AccountEnv | null;
+  /**
+   * The CLI runs on one of the owner's remote hosts (2.0.7, services/remote-agents.ts): the terminal is then ssh's,
+   * and the environment composed here goes to the host, never to the ssh of this computer. `shell` and `args` are not
+   * used.
+   */
+  remote?: { launch: RemoteLaunch; cliCommand: string };
 }): pty.IPty {
   // Once the quit has begun, a terminal spawned here would be in no map the
   // quit ends: every caller (the API, the IPC, the bots, main.ts) is refused,
@@ -185,14 +196,9 @@ export function spawnAgentPty(opts: {
   // What Tars could not set for this CLI, said in its terminal once it is up (below).
   const notes: string[] = [];
   const spawnedAt = Date.now();
-  const spawned = spawnPty(opts.shell, opts.args, {
-    name: TERMINAL_NAME,
-    cols: size.cols,
-    rows: size.rows,
-    cwd: opts.cwd,
-    // Windows PowerShell, which an agent's terminal waits in there, gets no
-    // PSModulePath (platform/child-env.ts); any other program all of it.
-    env: childEnv(opts.shell, {
+  // Windows PowerShell, which an agent's terminal waits in there, gets no
+  // PSModulePath (platform/child-env.ts); any other program all of it.
+  const composed = childEnv(opts.shell, {
       ...env,
       // Which Tars this CLI answers to: its hooks, its bundled MCP servers and
       // anything else that calls back. It is set here, after the caller's env,
@@ -246,14 +252,27 @@ export function spawnAgentPty(opts: {
       // Last, so a key the user set for the harness's own provider (OPENAI_API_KEY for qwen-code) is replaced by the
       // proxy token on an endpoint: the harness talks to Tars's proxy, which holds the real key.
       ...endpointSession.env,
-    }) as { [key: string]: string },
+    }) as { [key: string]: string };
+  // On a remote host: ssh prepares it, then starts the CLI there with this environment (services/remote-agents.ts).
+  const remote = opts.remote ? remoteTerminal(opts.remote.launch, opts.remote.cliCommand, composed) : undefined;
+  const spawned = spawnPty(remote?.shell ?? opts.shell, remote?.args ?? opts.args, {
+    name: TERMINAL_NAME,
+    cols: size.cols,
+    rows: size.rows,
+    cwd: opts.cwd,
+    env: remote?.env ?? composed,
   });
-  spawnedAs.set(spawned, { shell: opts.shell, runsCommand: opts.runsCommand, env: opts.env });
+  spawnedAs.set(spawned, { shell: remote?.shell ?? opts.shell, runsCommand: opts.runsCommand, env: opts.env });
   // Whose terminal this is, so a message that has to wait for a draft in it
   // can name the agent whose panel should say so. Here because this is the
   // one function that spawns an agent's terminal, and a caller that has to
   // remember is a caller that will not.
   if (agentId) rememberTerminalOwner(spawned, agentId);
+  // The line this CLI was launched with, and, for opencode, its session and starting prompt (services/opencode-sessions.ts).
+  noteLaunchLine(spawned, opts.args);
+  if (agentId && opts.binaryName === 'opencode') {
+    opencodeSessionWatch.noteLaunch(agentId, opts.cwd, { ...opencodeLaunchOf(opts.args), terminal: spawned });
+  }
   // codex reports no turn through a hook: its session log does, and the one
   // this terminal's codex begins is the agent's (services/codex-sessions.ts).
   if (agentId && opts.binaryName === 'codex') codexLaunching(agentId, opts.cwd);
@@ -265,6 +284,10 @@ export function spawnAgentPty(opts: {
   // CLI has exited would be probed for, and later typed into nothing.
   spawned.onExit(({ exitCode, signal }: { exitCode?: number; signal?: number } = {}) => {
     terminalExited(spawned);
+    // And the session reader's launch in it, which is no longer read (services/opencode-sessions.ts).
+    opencodeSessionWatch.forgetTerminal(spawned);
+    // The file that prepares a host holds the agent's token: gone with a terminal that ended before it removed it.
+    if (remote) forgetPrepFile(remote.prepFile);
     // And what it was spawned as: gone, node-pty on Linux still names the
     // shell it spawned, and a terminal handed a command read as a running CLI.
     spawnedAs.delete(spawned);
@@ -285,11 +308,19 @@ export function spawnAgentPty(opts: {
   // left-fullscreen watch only for the claude binary, whose two renderers it
   // was measured on.
   if (agentId) {
-    attachTerminalMirror(spawned, { ...size, watchRepaint: opts.binaryName === 'claude', label: agentId, cli: opts.binaryName });
+    // A launch log only for a CLI that reads as up from its screen (CLIProvider.upOnScreen): no other terminal keeps one.
+    const logLaunch = getAllProviders().some((p) => p.binaryName === opts.binaryName && p.upOnScreen);
+    attachTerminalMirror(spawned, { ...size, watchRepaint: opts.binaryName === 'claude', label: agentId, cli: opts.binaryName, logLaunch });
     // What shellReady waits on: a launch typed before the shell has printed its
     // prompt goes through the terminal's canonical mode (see shellReady).
     listening.add(spawned);
-    spawned.onData(() => { if (!tarsPrinting.has(spawned)) heardFrom.set(spawned, { lastAt: Date.now() }); });
+    // And what a message to a CLI still starting waits on: its first drawing (cli-ready.ts).
+    listenForDrawing(spawned);
+    spawned.onData((data) => {
+      if (tarsPrinting.has(spawned)) return;
+      heardFrom.set(spawned, { lastAt: Date.now() });
+      heardInTerminal(spawned, data, () => holderOf(spawned));
+    });
   }
   // Said where the user sees the agent start: in its terminal, as its output, once the caller has subscribed to it.
   if (notes.length) setImmediate(() => { for (const note of notes) printInTerminal(spawned, note); });
@@ -397,6 +428,18 @@ export function cliRunningIn(ptyProcess: pty.IPty | undefined, platform: NodeJS.
   return foreground !== path.basename(spawned.shell)
     && foreground !== spawned.shell
     && foreground !== NODE_PTY_HELPER;
+}
+
+/**
+ * Who prints in a terminal: its CLI, the shell it was opened with on its way to that CLI (it reads the login files), or
+ * null, a shell at its prompt. A CLI that is a script of that same shell reads as the shell for its whole life.
+ */
+function holderOf(ptyProcess: pty.IPty): 'cli' | 'shell' | null {
+  if (!cliRunningIn(ptyProcess)) return null;
+  const spawned = spawnedAs.get(ptyProcess);
+  if (!spawned?.runsCommand || process.platform === 'win32') return 'cli';
+  const foreground = ptyProcess.process;
+  return foreground === path.basename(spawned.shell) || foreground === spawned.shell || foreground === NODE_PTY_HELPER ? 'shell' : 'cli';
 }
 
 /**

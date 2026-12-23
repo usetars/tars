@@ -291,7 +291,7 @@ export default function AgentsPage() {
   }
 
   return (
-    <div className="h-[calc(100vh-7rem)] lg:h-[calc(100vh-44px)] flex flex-col">
+    <div className="h-[calc(100vh-7rem-var(--band,0px))] lg:h-[calc(100vh-44px-var(--band,0px))] flex flex-col">
       <AgentListHeader
         onNewAgentClick={() => { setNewChatMode('agent'); setShowNewChatModal(true); }}
         onDeployTeamClick={() => { setNewChatMode('team'); setShowNewChatModal(true); }}

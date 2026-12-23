@@ -1,31 +1,11 @@
-import { ipcMain, type BrowserWindow } from 'electron';
+import { host } from '../host/host';
 import { detectShells } from '../platform/shell-choices';
-import { isWindowsShell, parseTitleBarOverlay, TITLE_BAR_OVERLAY_HEIGHT } from '../platform/desktop-shell';
 
 /**
- * The renderer's two calls into the Windows desktop shell:
- *
- * - `desktop:detectShells`: the shells Settings > Terminal offers, and
- *   the one a terminal gets with no setting. Null on darwin and linux.
- * - `desktop:setTitleBarOverlay`: the caption buttons' colours, pushed by the
- *   shell when the theme changes. Honoured for the main window only, on
- *   Windows only, and only for two `#rrggbb` colours.
+ * `desktop:detectShells`: the shells Settings > Terminal offers, and the one a terminal gets with no setting. Null on
+ * darwin and linux. The title bar's colours are the window's own (host/desktop-requests.ts).
  */
-export function registerDesktopShellHandlers(deps: {
-  getMainWindow: () => BrowserWindow | null;
-  platform?: NodeJS.Platform;
-}): void {
+export function registerDesktopShellHandlers(deps: { platform?: NodeJS.Platform } = {}): void {
   const platform = deps.platform ?? process.platform;
-  ipcMain.handle('desktop:detectShells', () => detectShells({ platform }));
-
-  ipcMain.handle('desktop:setTitleBarOverlay', (event, colours: unknown) => {
-    const win = deps.getMainWindow();
-    if (!isWindowsShell(platform) || !win || win.isDestroyed() || win.webContents !== event.sender) {
-      return { success: false, error: 'no title bar overlay here' };
-    }
-    const parsed = parseTitleBarOverlay(colours);
-    if (!parsed) return { success: false, error: 'expected two #rrggbb colours' };
-    win.setTitleBarOverlay({ ...parsed, height: TITLE_BAR_OVERLAY_HEIGHT });
-    return { success: true };
-  });
+  host().handle('desktop:detectShells', () => detectShells({ platform }));
 }

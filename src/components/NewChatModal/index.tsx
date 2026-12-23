@@ -569,12 +569,12 @@ export default function NewChatModal({
           <>
             <Button variant="ghost" onClick={onClose}>Cancel</Button>
             {mode === 'team' && !isEditMode ? (
-              <Button variant="primary" onClick={handleDeployTeam} disabled={!canDeployTeam}>
-                {deploying ? 'Deploying…' : deployButtonLabel(selectedMembers.length)}
+              <Button variant="primary" onClick={handleDeployTeam} disabled={!canDeployTeam} busy={deploying} busyLabel="Deploying">
+                {deployButtonLabel(selectedMembers.length)}
               </Button>
             ) : (
-              <Button variant="primary" onClick={handleSubmitAgent} disabled={!canStartAgent || isSubmitting}>
-                {isSubmitting ? 'Working...' : isEditMode ? 'Save changes' : 'Create and start'}
+              <Button variant="primary" onClick={handleSubmitAgent} disabled={!canStartAgent} busy={isSubmitting} busyLabel={isEditMode ? 'Saving' : 'Creating'}>
+                {isEditMode ? 'Save changes' : 'Create and start'}
               </Button>
             )}
           </>

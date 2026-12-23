@@ -79,6 +79,10 @@ import type { AddressInfo } from 'node:net';
  *      asked again, while the new Tars keeps it, paused, and gives it once the
  *      queue is resumed: the asker that follows the answer sends it twice, and
  *      it runs twice. Or Tars out of reach is said to drop a queued task.
+ *
+ * Added for an unknown price (BAC-906 line 9), before the code:
+ *  F22. A run whose price is unknown is answered without its cost, or with $0.0000, instead of "cost unknown".
+ *  F23. A run whose price is a known zero is answered as unknown instead of $0.0000.
  */
 
 vi.mock('../../mcp-orchestrator/src/utils/api.js', () => ({
@@ -156,6 +160,34 @@ describe('delegate_task never types a task after a run may have started', () => 
     expect(result.content[0].text).toContain('120 tokens');
     expect(result.content[0].text).toContain('$0.5000');
     expect(result.content[0].text).toContain('task t-1');
+  });
+
+  it('1b. (F22) a run whose price is unknown: tokens and cost unknown, never 0', async () => {
+    mockApiRequest.mockImplementation(async (endpoint: string) => {
+      if (endpoint.includes('/run-task')) return { started: true, outcome: 'running', taskId: 't-1' };
+      if (endpoint.startsWith('/api/tasks/t-1')) return { task: { ...ENDED, usage: { inputTokens: 100, outputTokens: 20, costUSD: null } } };
+      throw new Error(`unexpected ${endpoint}`);
+    });
+    const result = await (await loadDelegateTask())({ id: 'a1', prompt: 'do it', timeoutSeconds: 600 }) as Result;
+
+    const said = result.content[0].text;
+    expect(said).toContain('the real answer');
+    expect(said).toContain('ended: end_turn');
+    expect(said).toContain('120 tokens');
+    expect(said).toContain('cost unknown');
+    expect(said).not.toContain('$0.0000');
+  });
+
+  it('1c. (F23) a run whose price is a known zero: $0.0000, not unknown', async () => {
+    mockApiRequest.mockImplementation(async (endpoint: string) => {
+      if (endpoint.includes('/run-task')) return { started: true, outcome: 'running', taskId: 't-1' };
+      if (endpoint.startsWith('/api/tasks/t-1')) return { task: { ...ENDED, usage: { inputTokens: 100, outputTokens: 20, costUSD: 0 } } };
+      throw new Error(`unexpected ${endpoint}`);
+    });
+    const result = await (await loadDelegateTask())({ id: 'a1', prompt: 'do it', timeoutSeconds: 600 }) as Result;
+
+    expect(result.content[0].text).toContain('$0.0000');
+    expect(result.content[0].text).not.toContain('cost unknown');
   });
 
   it('2. (F2) no request waits longer than a segment well under 300 s, whatever the timeout asked', async () => {

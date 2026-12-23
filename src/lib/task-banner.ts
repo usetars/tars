@@ -40,13 +40,20 @@ export function clockOf(iso: string): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+const sendersOnce = (waiting: Array<{ from: string }>): string[] => [...new Set(waiting.map((w) => cleanLine(w.from, 40)).filter(Boolean))];
+
 /** Who gave the waiting tasks, each once, in the order they run: two names, then how many more. */
 export function sendersOf(waiting: AgentTaskBanner['waiting']): string {
-  const names: string[] = [];
-  for (const w of waiting) {
-    const name = cleanLine(w.from, 40);
-    if (name && !names.includes(name)) names.push(name);
-  }
+  const names = sendersOnce(waiting);
   if (names.length <= 2) return names.join(', ');
   return `${names[0]}, ${names[1]} and ${names.length - 2} more`;
+}
+
+/** Who will be told that waiting tasks go, for the question before: "QA is told", "Orion, QA and you are told". */
+export function toldOf(waiting: Array<{ from: string }>): string {
+  const all = sendersOnce(waiting);
+  const names = [...all.filter((name) => name !== 'you'), ...all.filter((name) => name === 'you')];
+  if (names.length === 1) return names[0] === 'you' ? 'You are told' : `${names[0]} is told`;
+  if (names.length > 3) return `${names[0]}, ${names[1]} and ${names.length - 2} more are told`;
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} are told`;
 }

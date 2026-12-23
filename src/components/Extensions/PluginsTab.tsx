@@ -27,7 +27,7 @@ import { isElectron } from '@/hooks/useElectron';
 import { usePluginsDatabase, type Plugin, type Marketplace } from '@/lib/plugins-database';
 import { createXtermOptions, useTerminalTheme, TERMINAL_SURFACE_CLASS } from '@/lib/terminal-theme';
 import { disposeTerminalSafely, stopWheelTyping, stripTerminalReplies } from '@/lib/terminal';
-import { BrandSpinner, Button, DialogShell, ErrorState, FloatingPanel, LoadingPanel } from '@/components/ui';
+import { Button, DialogShell, ErrorState, FloatingPanel, LoadingPanel } from '@/components/ui';
 // Import xterm CSS
 import 'xterm/css/xterm.css';
 
@@ -150,19 +150,11 @@ const PluginCard = React.memo(function PluginCard({
               variant="primary"
               size="sm"
               onClick={() => onInstall(plugin)}
-              disabled={isInstalling}
+              busy={isInstalling}
+              busyLabel="Installing"
               className="flex-1"
             >
-              {isInstalling ? (
-                <>
-                  <BrandSpinner size={14} />
-                  Installing
-                </>
-              ) : hasElectron ? (
-                'Install'
-              ) : (
-                'Copy Command'
-              )}
+              {hasElectron ? 'Install' : 'Copy Command'}
             </Button>
             {/* The word, not a clipboard glyph - the two states read out loud. */}
             <Button

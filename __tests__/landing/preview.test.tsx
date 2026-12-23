@@ -3,28 +3,37 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PreviewSection } from '../../landing/src/components/PreviewSection';
+import { CHANGELOG } from '../../src/data/changelog';
 import { DEFAULT_APP_SETTINGS, SETTINGS_PAGES } from '../../src/components/Settings/constants';
 
 /**
- * The landing's section on the preview of 2.0.0 (landing/src/components/
+ * The landing's section on projects and chats (landing/src/components/
  * PreviewSection.tsx), as `Landing · desktop` draws it in design/landing.pen,
- * its Preview section: projects and chats, off until Settings turns it on.
+ * its Preview section: the preview of 2.0.0, Tars's only interface since 3.0.0.
  * Written before the code, as the ways it can fail:
  * 1. a word of the frame's section is dropped, changed or moved on its way to
  *    the page;
- * 2. it says the new interface is on, or not that it is off until turned on,
- *    while the app's default is off (src/components/Settings/constants.ts);
- * 3. it names a switch the app does not have, or puts it somewhere else: the
- *    row's label in GeneralSection.tsx, in the section Settings lists as
- *    Preferences; since the settings redesign of 18 December (chapter c5, #955 then the owner's series 2, #966), in
- *    GeneralAppearance, a block of the General page (src/app/settings/page.tsx), which the landing names by its page
- *    alone: "Settings, General, New interface.";
  * 4. the home page does not show it, shows it twice, or elsewhere than
  *    between What it does and How it works, where the frame has it.
  *
+ * 2 and 3 said, until 3.0.0, that the section must call the new interface
+ * off until turned on, and name the switch as the app had it. With the switch
+ * gone (the owner's decision of 26/11), QA rewrote them as the Frontend
+ * proposed, after the landing's own change (92e3baebe), their bite shown on
+ * mutants:
+ * 2. the app still has a newInterface setting, or the section still says it
+ *    is off until turned on or names the New interface switch; or its eyebrow
+ *    does not name the version that ships it, 3.0.0, one the changelog has
+ *    or a later one it has not written yet;
+ * 3. it puts the theme somewhere the app does not: the Window colors row of
+ *    GeneralSection.tsx, Dark and Light, in the block Settings lists as
+ *    Appearance, on its page General; or it promises a digit for every page while the
+ *    shell's PAGE_KEYS do not hold all ten, 0 to 9.
+ *
  * Added after the code, for a mutant of its bench that survived (A2):
  * 5. the row is renamed while its switch keeps the name, and the landing
- *    names a row Settings no longer shows (case 3 reads both).
+ *    names a row Settings no longer shows (case 3 read both until 3.0.0; it
+ *    reads the Window colors row's label and its control's since).
  *
  * Added with the pictures of 2.0.0, before them:
  * 6. the frame's picture is not on the page, or another one is: the image its
@@ -82,30 +91,41 @@ describe('the landing\'s preview of 2.0.0', () => {
     expect(shown).toBe(words.join(' ').replace(/\s+/g, ' ').trim());
   });
 
-  it('says it is off until turned on, as the app\'s default is (2)', () => {
-    expect(DEFAULT_APP_SETTINGS.newInterface).toBe(false);
-    expect(shown).toContain('off until you turn it on');
-    expect(shown).not.toMatch(/\bon by default\b/i);
+  it('says it is the interface since 3.0.0, with no switch left to turn it on (2)', () => {
+    expect('newInterface' in DEFAULT_APP_SETTINGS, 'no newInterface setting').toBe(false);
+    expect(shown).not.toContain('off until you turn it on');
+    expect(shown).not.toContain('New interface');
+    // The eyebrow, the section's first words: the version that ships it, one the changelog has or the next it will.
+    const eyebrow = /^New in (\d+\.\d+\.\d+) /.exec(shown)?.[1];
+    expect(eyebrow).toBe('3.0.0');
+    const order = (v: string) => v.split('.').map(Number).reduce((n, x) => n * 1000 + x, 0);
+    const versions = CHANGELOG.map(r => r.version);
+    expect(versions.includes(eyebrow!) || versions.every(v => order(v) < order(eyebrow!)), `${eyebrow} is in the changelog, or after it`).toBe(true);
   });
 
-  it('names the switch the app has, where the app has it (3)', () => {
+  it('puts the theme where the app has it, and promises a digit only for the pages that have one (3)', () => {
     const general = read('src/components/Settings/GeneralSection.tsx');
-    const at = general.indexOf('newInterface: ');
-    // The row that sets it: the name it shows, and its switch's.
-    const row = general.slice(general.lastIndexOf('<SettingsRow', at), at);
-    const labels = [...row.matchAll(/label="([^"]+)"/g)].map(m => m[1]);
-    expect(labels.length).toBeGreaterThan(1);
-    expect(new Set(labels).size, 'the row and its switch say the same').toBe(1);
-    const label = labels[0];
-    expect(label).toBe('New interface');
-    // The block the row is in: the component that holds it, the block id the settings page draws it for, and that
-    // block's page, as Settings lists it: General (the landing names the page; the row is in its Appearance block).
-    const component = general.slice(0, at).match(/export const (\w+) = [^\n]*$(?![\s\S]*export const )/m)?.[1];
+    const at = general.indexOf('label="Window colors"');
+    expect(at, 'GeneralSection has a Window colors row').toBeGreaterThan(-1);
+    // The row and its control: the name it shows, the control's, and its two choices.
+    const row = general.slice(general.lastIndexOf('<SettingsRow', at), general.indexOf('\n};', at));
+    expect([...row.matchAll(/(?:label|ariaLabel)="([^"]+)"/g)].map(m => m[1])).toEqual(['Window colors', 'Window colors']);
+    expect([...row.matchAll(/\{ value: '(\w+)', label: '(\w+)' \}/g)].map(m => [m[1], m[2]])).toEqual([['dark', 'Dark'], ['light', 'Light']]);
+    // The block that shows the row: the component that holds it, the block id the settings page draws it for, and that
+    // block's page and title, as Settings lists them: General, Appearance.
+    const component = general.slice(0, general.indexOf('<WindowColors />')).match(/export const (\w+) = [^\n]*$(?![\s\S]*export const )/m)?.[1];
     expect(component).toBe('GeneralAppearance');
     const drawn = read('src/app/settings/page.tsx').match(new RegExp(`case '([\\w-]+)':\\s*return <${component}\\b`))?.[1];
     const page = SETTINGS_PAGES.find(p => p.blocks.some(b => b.id === drawn));
-    expect(page?.label).toBe('General');
-    expect(shown).toContain(`Settings, ${page!.label}, ${label}.`);
+    const block = page?.blocks.find(b => b.id === drawn);
+    expect([page?.label, block?.title]).toEqual(['General', 'Appearance']);
+    expect(shown).toContain(`Settings, ${page!.label}, ${block!.title}.`);
+    // A digit for every page: the shell's PAGE_KEYS hold all ten.
+    const shell = read('src/components/NewShell/more-pages.tsx');
+    const from = shell.indexOf('const PAGE_KEYS');
+    const table = shell.slice(from, shell.indexOf('\n};', from));
+    expect([...table.matchAll(/^ {2}'(\d)': \{/gm)].map(m => m[1]).sort()).toEqual(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
+    expect(shown).toContain('Cmd and a digit (Ctrl on Windows) opens a page');
   });
 
   it('shows the picture its frame names, from the app, between its head and its points (6)', () => {

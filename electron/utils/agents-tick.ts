@@ -48,6 +48,8 @@ export interface AgentTickItem {
   asleepSince?: string;
   /** Who woke it and how, while its CLI comes back. See AgentStatus.waking. */
   waking?: AgentWaking;
+  /** For an agent on a remote host, whether Tars's terminal is attached to it. See AgentStatus.remoteLink. */
+  remoteLink?: 'up' | 'down';
 }
 
 let tickTimer: ReturnType<typeof setTimeout> | null = null;
@@ -124,6 +126,7 @@ export function buildTickPayload(): AgentTickItem[] {
         asleepSince: a.asleepSince,
         waking,
         leftFullscreen: leftFullscreenIn(a.ptyId ? ptyProcesses.get(a.ptyId) : undefined),
+        remoteLink: a.remoteLink,
       };
     })
     .sort((a, b) => new Date(b.lastActivity).getTime() - new Date(a.lastActivity).getTime());

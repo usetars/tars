@@ -40,7 +40,7 @@ import { EventEmitter } from 'node:events';
  *      for ever as `starting`, and the queue stays held.
  *  D11. A model asked for one task is said taken while the agent's session was
  *      already open, which a model cannot change.
- *  D12. A CLI whose turns Tars cannot see (no hook: opencode, amp, pi)
+ *  D12. A CLI whose turns Tars cannot see (no hook: amp)
  *      is followed for ever, or said to have answered what it did not.
  *
  * Added with codex's session log (fix/codex-works, 2026-10-18), before the code:
@@ -136,6 +136,13 @@ import { EventEmitter } from 'node:events';
  *  Q4. The agent stops while the user's reply is put off: they are told it was
  *      passed on, and the question closes on an answer nobody read.
  *  Q5. A notice in the middle of a turn, with no answer to wait for, waits too.
+ *
+ * Added for a task read by its id just after its end, with no `wait` (task_status, get_agent_output), before the code:
+ *  W1. Its answer is still being read: it is said completed with no answer, which its asker takes for a missing one.
+ *  W2. The answer never comes: the read is held for ever, or the task is not said completed without one.
+ *  W3. A task still at work is held too, by a read that asked for no wait.
+ *  W4. A `wait` that runs out while the answer is being read is answered completed with no answer.
+ *  W5. The reading itself never ends: every read of the task is held with it, or the task goes back to running.
  */
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-run-task-terminal-'));
@@ -146,6 +153,19 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
 }));
 vi.mock('../../../../electron/utils/broadcast', () => ({ broadcastToAllWindows: vi.fn() }));
+
+/** Set by a test: a final answer is read only once this settles (W5). */
+let readingHeld: Promise<void> | undefined;
+vi.mock('../../../../electron/services/terminal-answer', async (original) => {
+  const real = await original<typeof import('../../../../electron/services/terminal-answer')>();
+  return {
+    ...real,
+    readFinalAnswerWhenReady: async (...args: Parameters<typeof real.readFinalAnswerWhenReady>) => {
+      await readingHeld;
+      return real.readFinalAnswerWhenReady(...args);
+    },
+  };
+});
 
 type Typed = { ptyId: string; data: string; taskRef?: string; sender?: { kind: string; id?: string } };
 const typed: Typed[] = [];
@@ -189,6 +209,7 @@ vi.mock('../../../../electron/services/memory-hub', () => ({
 }));
 
 import { registerAgentRoutes, replayQueuedItem } from '../../../../electron/services/api-routes/agent-routes';
+import { registerHooksRoutes } from '../../../../electron/services/api-routes/hooks-routes';
 import { agents } from '../../../../electron/core/agent-manager';
 import { ptyProcesses } from '../../../../electron/core/pty-manager';
 import { noteTurn, liveTaskLedger } from '../../../../electron/services/task-ledger';
@@ -198,6 +219,7 @@ import { oneTaskQueue } from '../../../../electron/core/one-task';
 import { endInterruptedTurnsNow } from '../../../../electron/services/agent-watch';
 import { transcriptPath } from '../../../../electron/utils/resume-session';
 import { FINAL_ANSWER_WAIT_MS, grokTranscriptPath } from '../../../../electron/services/terminal-answer';
+import { checkStalls } from '../../../../electron/services/stall-watch';
 import { askUser, openQuestionOf, startUserQuestions } from '../../../../electron/services/user-questions';
 import { relayTick, startHermesRelay, stopHermesRelay } from '../../../../electron/services/hermes-relay';
 import { writeHermesConnection } from '../../../../electron/services/hermes-config';
@@ -207,6 +229,7 @@ import type { AgentStatus, AppSettings } from '../../../../electron/types';
 
 let routes: RouteApp;
 let ledgerDir: string;
+let routeCtx: RouteContext;
 
 beforeEach(() => {
   typed.length = 0;
@@ -225,7 +248,7 @@ beforeEach(() => {
     put(pattern, handler) { this.add('PUT', pattern, handler); },
     delete(pattern, handler) { this.add('DELETE', pattern, handler); },
   };
-  registerAgentRoutes(routes, {
+  routeCtx = {
     mainWindow: null,
     appSettings: {} as AppSettings,
     getAppSettings: () => ({}) as AppSettings,
@@ -237,7 +260,9 @@ beforeEach(() => {
     sendNotificationCallback: vi.fn(),
     initAgentPtyCallback: vi.fn(async () => 'unused'),
     agentStatusEmitter: new EventEmitter(),
-  } as RouteContext);
+  } as RouteContext;
+  registerAgentRoutes(routes, routeCtx);
+  registerHooksRoutes(routes, routeCtx);
 });
 
 afterEach(async () => {
@@ -265,6 +290,15 @@ function call(method: 'GET' | 'POST', url: string, callerAgentId: string | undef
     settle(got);
   }, {} as RouteContext);
   return { answer, answered: () => got };
+}
+
+async function postHook(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const route = routes.routes.find(r => r.method === 'POST' && r.pattern === '/api/hooks/status')!;
+  let answer: Record<string, unknown> = {};
+  await route.handler({ body, params: {}, raw: { headers: {} } } as unknown as RouteRequest, (data: unknown) => {
+    answer = data as Record<string, unknown>;
+  }, routeCtx);
+  return answer;
 }
 
 const project = () => {
@@ -450,12 +484,12 @@ describe('a task delegated into the agent\'s own terminal', () => {
 
   it('(D12) a CLI whose turns Tars cannot see: typed in, then said delivered, with what is not read', async () => {
     orchestrator();
-    liveAgent('oc', { provider: 'opencode' });
-    const { data } = await call('POST', '/api/agents/oc/run-task', 'lead', { task: 'a job', answer: 'started' }).answer;
+    liveAgent('am', { provider: 'amp' });
+    const { data } = await call('POST', '/api/agents/am/run-task', 'lead', { task: 'a job', answer: 'started' }).answer;
     await until(() => typed.length === 1);
     const task = (await call('GET', `/api/tasks/${data.taskId}?wait=5`, 'lead').answer).data.task as Record<string, unknown>;
     expect(task.outcome).toBe('delivered');
-    expect(String(task.error)).toMatch(/opencode/);
+    expect(String(task.error)).toMatch(/amp/);
     expect(String(task.error)).toMatch(/cannot see when its turn ends/);
   });
 
@@ -608,6 +642,7 @@ describe('a task delegated to a grok agent', () => {
     process.env.GROK_HOME = grokHome;
     orchestrator();
     const dev = liveAgent('dev', { provider: 'grok', currentSessionId: SESSION });
+    await postHook({ agent_id: 'dev', session_id: SESSION, status: 'waiting', source: 'startup', waiting_reason: 'idle' });
     const { data } = await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'review the notes', answer: 'started' }).answer;
     await until(() => typed.length === 1);
     const userPrompt = promptOf(typed[0]);
@@ -628,6 +663,41 @@ describe('a task delegated to a grok agent', () => {
     expect(ended).toMatchObject({ outcome: 'completed', stopReason: 'end_turn', result: long });
     expect(ended.outcome).not.toBe('delivered');
     expect(ended.result).not.toBe(dev.lastCleanOutput);
+  });
+
+  it('(BAC-1121) no hook ever: the task is delivered at once, not followed for a turn that never comes', async () => {
+    orchestrator();
+    const dev = liveAgent('dev', { provider: 'grok', currentSessionId: SESSION, status: 'waiting', waitingReason: 'idle' });
+    const { data } = await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'review the notes', answer: 'started' }).answer;
+    expect(data).toMatchObject({ ok: true, started: true, outcome: 'delivered' });
+    expect(String(data.error)).toMatch(/gives Tars no hook/);
+    await until(() => typed.length === 1);
+    expect(dev.status).toBe('running');
+  });
+
+  it('(BAC-1121) a turn with no end hook: the stall watch delivers it, and the caller stops waiting', async () => {
+    orchestrator();
+    const dev = liveAgent('dev', { provider: 'grok', currentSessionId: SESSION, status: 'waiting', waitingReason: 'idle' });
+    await postHook({ agent_id: 'dev', session_id: SESSION, status: 'waiting', source: 'startup', waiting_reason: 'idle' });
+    const run = call('POST', '/api/agents/dev/run-task', 'lead', { task: 'a long job' });
+    await until(() => typed.length === 1);
+    turnBegins(dev, promptOf(typed[0]));
+    await new Promise((r) => setTimeout(r, 30));
+    const file = grokTranscriptPath(dev.projectPath, SESSION, os.homedir())!;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{}\n');
+    const old = new Date(Date.UTC(2026, 11, 23, 4, 0, 0) - 31 * 60_000);
+    fs.utimesSync(file, old, old);
+    await checkStalls(Date.UTC(2026, 11, 23, 4, 0, 0), {
+      procs: async () => [
+        { pid: 4242, ppid: 1, stat: 'S+', age: 3600, command: '/bin/zsh -l' },
+        { pid: 4243, ppid: 4242, stat: 'S+', age: 3600, command: '/Users/x/.local/bin/grok --trust' },
+      ],
+      mcpServers: () => [],
+    });
+    expect(dev.stalledSince).toBeTruthy();
+    const { data } = await run.answer;
+    expect(data).toMatchObject({ ok: true, started: true, outcome: 'delivered' });
   });
 });
 
@@ -702,6 +772,77 @@ describe('a task\'s final answer after the last action (BAC-1072)', () => {
     const ended = (await call('GET', `/api/tasks/${data.taskId}?wait=10`, 'lead').answer).data.task as Record<string, unknown>;
     expect(ended).toMatchObject({ outcome: 'completed', result: 'What the Stop hook gave.' });
   });
+});
+
+describe('a task read by its id just after its end', () => {
+  /** A task whose turn just ended, its last words beside an action: the ledger has its end, its answer is still to come. */
+  async function justEnded(): Promise<{ dev: AgentStatus; ref: string; ledgerId: string }> {
+    orchestrator();
+    const dev = liveAgent('dev');
+    const { data } = await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'review the notes', answer: 'started' }).answer;
+    const ref = String(data.taskId);
+    await until(() => typed.length === 1);
+    turnBegins(dev, promptOf(typed[0]));
+    claudeSays(dev, [{ type: 'text', text: 'Let me read the notes before I answer.' }, { type: 'tool_use', id: 'tu1', name: 'Read', input: {} }], 'tool_use');
+    await new Promise((r) => setTimeout(r, 30));
+    const asked = Date.now();
+    const running = (await call('GET', `/api/tasks/${ref}`, 'lead').answer).data.task as Record<string, unknown>;
+    expect(running.outcome).toBe('running');
+    expect(Date.now() - asked, '(W3) a task at work is not held').toBeLessThan(400);
+    rests(dev);
+    const ledgerId = String(running.id);
+    expect(liveTaskLedger()!.task(ledgerId)).toMatchObject({ outcome: 'completed' });
+    return { dev, ref, ledgerId };
+  }
+  const read = async (id: string, wait = '') => (await call('GET', `/api/tasks/${id}${wait}`, 'lead').answer).data.task as Record<string, unknown>;
+  let later: ReturnType<typeof setTimeout> | undefined;
+  /** Its final line, written that long after its end (under the 2 s the reader takes a line within), and never once the case is over: the next one has the same transcript. */
+  const answersIn = (dev: AgentStatus, ms: number) => { later = setTimeout(() => claudeSays(dev, [{ type: 'text', text: 'The notes are fine.' }], 'end_turn'), ms); };
+  afterEach(() => clearTimeout(later));
+
+  it('(W1, W3) is given with its answer, by either of its ids', async () => {
+    const { dev, ref, ledgerId } = await justEnded();
+    answersIn(dev, 1_200);
+    const both = await Promise.all([read(ref), read(ledgerId)]);
+    for (const task of both) expect(task).toMatchObject({ outcome: 'completed', stopReason: 'end_turn', result: 'The notes are fine.' });
+  });
+
+  it('(W2) is said completed without an answer when none comes, within seconds', async () => {
+    const { ref } = await justEnded();
+    const asked = Date.now();
+    const task = await read(ref);
+    expect(task.outcome).toBe('completed');
+    expect(task.result).toBeUndefined();
+    expect(Date.now() - asked).toBeGreaterThan(FINAL_ANSWER_WAIT_MS - 500);
+    expect(Date.now() - asked).toBeLessThan(FINAL_ANSWER_WAIT_MS + 3_000);
+    const again = Date.now();
+    expect((await read(ref)).result).toBeUndefined();
+    expect(Date.now() - again, 'held a second time').toBeLessThan(400);
+  }, 30_000);
+
+  it('(W4) a wait that runs out while its answer is being read still gives it', async () => {
+    const { dev, ref } = await justEnded();
+    answersIn(dev, 1_500);
+    expect(await read(ref, '?wait=1')).toMatchObject({ outcome: 'completed', result: 'The notes are fine.' });
+  }, 30_000);
+
+  it('(W5) is not held with a reading that does not end, and has its answer once it does', async () => {
+    let release!: () => void;
+    readingHeld = new Promise((resolve) => { release = resolve; });
+    try {
+      const { dev, ref } = await justEnded();
+      claudeSays(dev, [{ type: 'text', text: 'The notes are fine.' }], 'end_turn');
+      const task = await Promise.race([read(ref), new Promise<null>((r) => setTimeout(() => r(null), 13_000))]);
+      expect(task, 'still held 13 s after its end').not.toBeNull();
+      expect(task!.outcome).toBe('completed');
+      expect(task!.result).toBeUndefined();
+      release();
+      await vi.waitFor(async () => expect(await read(ref)).toMatchObject({ outcome: 'completed', result: 'The notes are fine.' }), { timeout: 5_000 });
+    } finally {
+      release();
+      readingHeld = undefined;
+    }
+  }, 30_000);
 });
 
 describe('the next task while an answer is waited for (BAC-1072)', () => {

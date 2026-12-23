@@ -10,7 +10,7 @@ import { useUnsavedNote } from '@/components/Traces/hooks';
 import { clauseOf, clockOf, clockSecondsOf, healthOf, modelsLineOf, reasonOf, usedByOf } from '@/lib/traces-format';
 import { SettingsCard } from './SettingsCard';
 import { SettingsRow } from './SettingsRow';
-import { Toggle } from './Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 
 const DEFAULT_HOLD = 120;
 /** main's ceiling on a model server's extra headers (services/inference-endpoints.ts, cleanExtraHeaders). */

@@ -6,8 +6,7 @@ import { launchSandboxed, recordValues, stepShot } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
- * The chats' places in the new shell, on the chats' records (#361's channels),
- * with Settings, Preferences, "New interface" on. Frames: `Shell · chats ·
+ * The chats' places in the shell, on the chats' records (#361's channels). Frames: `Shell · chats ·
  * list, a chat open`, `· new chat, its record`, `· project page, from the
  * records`, `· a chat's actions · states`, and `Chats · the list from the
  * records · notes`.
@@ -18,8 +17,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * orchestrator. The launch makes each orchestrator's conversation its
  * project's chat #1, Main.
  *
- * The person reads the list: both Mains, under Active, the more recent first,
- * each with its project and number; tars-demo's Main, which has a runner,
+ * The person reads the list, by project: tars-demo's Main under the name of its
+ * orchestrator, Lead, then Backend; Lead two; Writer. Lead's chat, which has a runner,
  * opens on its conversation (e2e/new-interface-chat-page.spec.ts reads one).
  * New chat: docs-demo cannot be chosen, it has no orchestrator; a chat
  * "Release notes" made in tars-demo is #2, opens, and its page, with no runner
@@ -30,8 +29,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * then, cannot be deleted while Backend holds Lead's request, and the row says
  * why and names Backend; Triage cannot be deleted, being the inbox. Release
  * notes is deleted: asked first, kept on cancel, gone on delete, and from the
- * file. The filter keeps tars-demo's chats; Projects opens tars-demo's page:
- * its chats by number, its team.
+ * file. The search finds a settled chat by its project; tars-demo's name in the
+ * list opens its page: its chats by number, its team.
  *
  * The artefact: a screenshot per state and values.json with what each read.
  */
@@ -44,7 +43,7 @@ const agent = (o: Record<string, unknown>) => ({
   character: 'robot', provider: 'claude', status: 'idle', skills: [], createdAt: iso(0), lastActivity: iso(0), ...o,
 });
 
-test('the chat list from the records: sections, a new chat, rename, pin, snooze, settle, the inbox, deletes refused and done, the filter, and a project\'s page', async () => {
+test('the chat list from the records: sections, a new chat, rename, pin, snooze, settle, the inbox, deletes refused and done, the search, and a project\'s page', async () => {
   test.setTimeout(300_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-chat-list-'));
   const real = fs.realpathSync(home);
@@ -63,7 +62,7 @@ test('the chat list from the records: sections, a new chat, rename, pin, snooze,
   ], null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([tars, harbor, docs]));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
-  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface: true }));
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
   const chatsFile = path.join(dir, 'chats.json');
   const onDisk = () => JSON.parse(fs.readFileSync(chatsFile, 'utf8')).chats as Array<Record<string, unknown>>;
 
@@ -84,12 +83,13 @@ test('the chat list from the records: sections, a new chat, rename, pin, snooze,
     const section = (name: string) => sidebar.getByRole('region', { name, exact: true });
     const rows = (name: string) => section(name).locator('[data-chat-row]');
     const texts = async (where: Locator) => (await where.allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim());
-    /** A row's actions; `which` picks the row when two share a title (two projects' Main). */
-    const actions = async (title: string, which = title) => {
-      const row = sidebar.locator('[data-chat-row]', { hasText: which });
+    const names = async (where: Locator) => (await where.allInnerTexts()).map(t => t.trim().split('\n')[0].trim());
+    const actions = async (title: string) => {
+      const button = sidebar.getByRole('button', { name: `Actions for ${title}`, exact: true });
+      const row = sidebar.locator('[data-chat-row]').filter({ has: page.getByRole('button', { name: `Actions for ${title}`, exact: true }) });
       await expect(row).toHaveCount(1);
       await row.hover();
-      await row.getByRole('button', { name: `Actions for ${title}`, exact: true }).click();
+      await button.click();
       return page.getByRole('menu', { name: `Actions for ${title}`, exact: true });
     };
     const newChat = async (name: string, title: string) => {
@@ -101,10 +101,13 @@ test('the chat list from the records: sections, a new chat, rename, pin, snooze,
       await expect(main.getByRole('heading', { name: title, exact: true })).toBeVisible({ timeout: 15_000 });
     };
 
-    // The list, from the records: both Mains under Active, the more recent first.
-    await expect(rows('Active')).toHaveCount(2, { timeout: 90_000 });
-    seen.list = await texts(rows('Active'));
-    expect(seen.list).toEqual(['Main tars-demo #1', 'Main harbor-demo #1']);
+    // The list, from the records and the fleet: each project's Main under its orchestrator's name, then its agents.
+    await expect(rows('tars-demo')).toHaveCount(2, { timeout: 90_000 });
+    const listed: Record<string, string[]> = {};
+    for (const name of ['tars-demo', 'harbor-demo', 'docs-demo']) listed[name] = await names(rows(name));
+    seen.list = listed;
+    expect(listed).toEqual({ 'tars-demo': ['Lead', 'Backend'], 'harbor-demo': ['Lead two'], 'docs-demo': ['Writer'] });
+    await expect(rows('tars-demo').first().getByRole('link')).toHaveAttribute('href', /\/chats\/?\?chat=/);
     // Main has a runner, Lead: it opens on its conversation (empty here, Lead
     // has written none), its composer open (e2e/new-interface-chat-send.spec.ts sends from it).
     await expect(main.getByRole('heading', { name: 'Main', exact: true })).toBeVisible();
@@ -123,8 +126,8 @@ test('the chat list from the records: sections, a new chat, rename, pin, snooze,
     await main.getByRole('button', { name: 'Create chat', exact: true }).click();
     await expect(main.getByRole('heading', { name: 'Release notes', exact: true })).toBeVisible({ timeout: 15_000 });
     await expect(main.getByText('Its conversation starts with your first message')).toBeVisible();
-    const made = sidebar.locator('[data-chat-row]', { hasText: 'Release notes' });
-    await expect(made).toContainText('tars-demo #2');
+    const made = rows('tars-demo').filter({ hasText: 'Release notes' });
+    await expect(made).toHaveCount(1);
     await expect(made.getByRole('link')).toHaveAttribute('aria-current', 'page');
     seen.created = onDisk().find(c => c.title === 'Release notes');
     expect(seen.created).toMatchObject({ number: 2, projectPath: tars, titleSource: 'user' });
@@ -146,13 +149,15 @@ test('the chat list from the records: sections, a new chat, rename, pin, snooze,
     await (await actions('Release notes for 1.9.6')).getByRole('menuitem', { name: 'Pin', exact: true }).click();
     await expect(rows('Pinned')).toHaveCount(1);
     seen.pinned = await texts(rows('Pinned'));
+    await expect(rows('Pinned')).toContainText('tars-demo #2');
+    expect(await names(rows('tars-demo')), 'a pinned chat is in one place').toEqual(['Lead', 'Backend']);
     await stepShot(page, '04-pinned');
 
     // Snooze for an hour: folded under Snoozed, unfolded with its time.
     const menu = await actions('Release notes for 1.9.6');
     await menu.getByRole('menuitem', { name: 'Snooze', exact: true }).click();
     await page.getByRole('menu', { name: 'Snooze until', exact: true }).getByRole('menuitem', { name: 'For an hour', exact: true }).click();
-    await expect(section('Pinned')).toHaveCount(0);
+    await expect(rows('Pinned')).toHaveCount(0);
     const snoozedHead = section('Snoozed').getByRole('button', { name: /Snoozed/ });
     await expect(snoozedHead).toHaveAttribute('aria-expanded', 'false');
     await expect(rows('Snoozed')).toHaveCount(0);
@@ -165,16 +170,18 @@ test('the chat list from the records: sections, a new chat, rename, pin, snooze,
     await stepShot(page, '05-snoozed');
 
     // Settle harbor-demo's Main.
-    await (await actions('Main', 'harbor-demo #1')).getByRole('menuitem', { name: 'Settle', exact: true }).click();
+    await (await actions('Lead two')).getByRole('menuitem', { name: 'Settle', exact: true }).click();
     await expect(section('Settled').getByRole('button', { name: /Settled/ })).toContainText('1');
     seen.settled = onDisk().filter(c => c.settledAt).map(c => `${path.basename(String(c.projectPath))} #${c.number}`);
 
+    /** What Delete asks first, over the page. */
+    const question = page.getByRole('dialog', { name: /^Delete / });
     // Triage becomes tars-demo's inbox; Main, then, is refused for the work out.
     await newChat('tars-demo', 'Triage');
     await (await actions('Triage')).getByRole('menuitem', { name: 'Make it the inbox', exact: true }).click();
     await expect.poll(() => onDisk().find(c => c.title === 'Triage')?.inbox).toBe(true);
-    await (await actions('Main', 'tars-demo #1')).getByRole('menuitem', { name: 'Delete', exact: true }).click();
-    await sidebar.getByRole('alertdialog').getByRole('button', { name: 'delete', exact: true }).click();
+    await (await actions('Lead')).getByRole('menuitem', { name: 'Delete', exact: true }).click();
+    await question.getByRole('button', { name: 'Delete', exact: true }).click();
     const refusedWork = sidebar.getByRole('alert');
     await expect(refusedWork).toContainText('This chat has work out at the team');
     await expect(refusedWork).toContainText('Backend');
@@ -186,33 +193,34 @@ test('the chat list from the records: sections, a new chat, rename, pin, snooze,
 
     // Triage, the inbox, is refused too, in the store's words.
     await (await actions('Triage')).getByRole('menuitem', { name: 'Delete', exact: true }).click();
-    await sidebar.getByRole('alertdialog').getByRole('button', { name: 'delete', exact: true }).click();
+    await question.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(sidebar.getByRole('alert')).toContainText("This chat is the project's inbox");
     seen.refusedInbox = (await sidebar.getByRole('alert').innerText()).replace(/\s+/g, ' ').trim();
     await stepShot(page, '07-refused-inbox');
 
     // Release notes, deleted: asked first, kept on cancel, gone on delete.
     await (await actions('Release notes for 1.9.6')).getByRole('menuitem', { name: 'Delete', exact: true }).click();
-    const ask = sidebar.getByRole('alertdialog');
+    const ask = question;
     await expect(ask).toContainText('Delete tars-demo #2, Release notes for 1.9.6?');
     seen.deleteAsks = (await ask.innerText()).replace(/\s+/g, ' ').trim();
     await stepShot(page, '08-delete-asks');
-    await ask.getByRole('button', { name: 'cancel', exact: true }).click();
+    await ask.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(sidebar.locator('[data-chat-row]', { hasText: 'Release notes for 1.9.6' })).toHaveCount(1);
     await (await actions('Release notes for 1.9.6')).getByRole('menuitem', { name: 'Delete', exact: true }).click();
-    await sidebar.getByRole('alertdialog').getByRole('button', { name: 'delete', exact: true }).click();
+    await question.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(sidebar.locator('[data-chat-row]', { hasText: 'Release notes for 1.9.6' })).toHaveCount(0);
     expect(onDisk().some(c => String(c.title).startsWith('Release notes'))).toBe(false);
 
-    // The filter keeps tars-demo's chats.
-    await sidebar.getByRole('button', { name: 'Project filter', exact: true }).click();
-    await page.getByRole('menu', { name: 'Project filter', exact: true }).getByRole('menuitem', { name: 'tars-demo', exact: true }).click();
-    seen.filtered = await texts(sidebar.locator('[data-chat-row]'));
-    for (const text of seen.filtered as string[]) expect(text).toContain('tars-demo');
-    await stepShot(page, '09-filter');
+    // The search keeps one project's rows, those put away included.
+    const search = sidebar.getByRole('searchbox', { name: 'Search chats' });
+    await search.fill('harbor-demo');
+    seen.found = await names(sidebar.locator('[data-chat-row]'));
+    expect(seen.found, 'settled, and still found').toEqual(['Lead two']);
+    await stepShot(page, '09-search');
+    await search.press('Escape');
 
-    // Projects: tars-demo's page, its chats by number, its team.
-    await sidebar.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Projects', exact: true }).click();
+    // tars-demo's page, from its name in the sidebar: its chats by number, its team.
+    await section('tars-demo').getByRole('link', { name: 'tars-demo', exact: true }).click();
     await expect(page).toHaveURL(/\/project\/?\?path=/);
     await expect(main.getByRole('heading', { name: 'tars-demo', exact: true })).toBeVisible({ timeout: 30_000 });
     const chatsPanel = main.getByRole('region', { name: 'Chats in tars-demo', exact: true });

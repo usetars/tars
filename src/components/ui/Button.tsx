@@ -1,10 +1,12 @@
 'use client';
 
 import { forwardRef } from 'react';
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from 'react';
+import { BusyMark } from './Loading';
+import { useDisabledReason, type DisabledReason } from './Tooltip';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
-type Size = 'sm' | 'md' | 'icon';
+type Size = 'sm' | 'md' | 'lg' | 'icon';
 
 // Every variant carries a border, transparent where it should not show. The
 // filled ones used to have none, so a primary rendered 2px shorter than the
@@ -12,29 +14,40 @@ type Size = 'sm' | 'md' | 'icon';
 // In this codebase `--accent` is the brand orange, not shadcn's subtle hover
 // surface, so `hover:bg-accent/50` washes a bordered button half-orange. Every
 // neutral hover here is `bg-secondary`.
+// Direction B (`B · pieces` in design/modern-a.pen): primary is the accent
+// fill, secondary is an outline in the strong line, ghost is text alone, danger
+// is an outline and text in the error colour. The filled one keeps a border of
+// its own colour so it stays the height of the outline beside it.
 const VARIANTS: Record<Variant, string> = {
   primary: 'border border-primary bg-primary text-primary-foreground hover:bg-primary/90',
-  secondary: 'border border-border bg-card text-foreground hover:bg-secondary',
+  secondary: 'border border-border-accent text-foreground hover:bg-secondary',
   ghost: 'border border-transparent text-muted-foreground hover:text-foreground hover:bg-secondary',
-  danger: 'border border-danger/40 text-danger hover:bg-danger/10',
+  danger: 'border border-danger text-danger hover:bg-danger/10',
 };
 
-// Selected is a box, never an inverted fill and never an accent fill: the
-// border darkens and the surface lifts one step. Tabs, filter chips and
-// segmented controls all read the same because they all come through here.
-const ACTIVE = 'border border-border-accent bg-secondary text-foreground';
+// Selected is a box, the accent's tint with its ink (the owner's 29-A): never
+// an accent rule, never the raised surface, which is what a hover looks like.
+// Tabs, filters, chips and segments all read the same.
+const ACTIVE = 'border border-transparent bg-accent-dim text-accent-ink';
 
-// Two heights, fixed. Padding-driven heights drifted with the content: an icon
-// made a button taller than the one beside it holding only a word. Callers may
-// not pass a `py-*` or `h-*` override in `className` - pick a size instead.
+// Three heights, fixed: 32 small, 40 standard, 44 for the answer to an ask.
+// Padding-driven heights drifted with the content: an icon made a button taller
+// than the one beside it holding only a word. Callers may not pass a `py-*` or
+// `h-*` override in `className`: pick a size instead.
 const SIZES: Record<Size, string> = {
-  sm: 'h-[26px] px-2.5 text-xs gap-1.5',
-  md: 'h-8 px-3 text-sm gap-2',
+  sm: 'h-8 px-3 text-[13px] gap-1.5',
+  md: 'h-10 px-4 text-[13.5px] gap-2',
+  lg: 'h-11 px-5 text-[13.5px] gap-2',
   // The small height, square: a glyph or a figure alone, as a pager's arrows and
-  // pages. A `px-0` passed with `sm` loses to its `px-2.5`, and an icon was
-  // squeezed into the 4px left between the two.
-  icon: 'h-[26px] w-[26px] text-xs',
+  // pages. A `px-0` passed with `sm` loses to its `px-3`, and an icon was
+  // squeezed into what was left between the two.
+  icon: 'h-8 w-8 text-[13px]',
 };
+
+const GREYED = 'disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:cursor-not-allowed';
+
+// Both words of a button that works take the one place, so its width is the wider one's in either state.
+const WORD = 'col-start-1 row-start-1 inline-flex items-center justify-center gap-[inherit]';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
@@ -42,8 +55,23 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Selected state for tabs, chips and segmented controls. Replaces the
    *  variant's fill and border - it does not stack on top of them. */
   active?: boolean;
+  /** Why it is greyed, said in a tooltip on hover and on keyboard focus. Greys it by itself, `disabled` or not. */
+  disabledReason?: DisabledReason;
+  /** What it asked for is under way: it shows `busyLabel` and the mark, keeps the focus, and ignores a press. */
+  busy?: boolean;
+  /** The word it shows then, "Saving" for "Save". Pass it at rest too: it holds the button's width. */
+  busyLabel?: string;
   children?: ReactNode;
 }
+
+// Not `disabled` while it works: a disabled button drops the focus, and the keyboard user is back at the top of the page.
+const atWork = <P extends ButtonHTMLAttributes<HTMLButtonElement>>(props: P): P => ({
+  ...props,
+  disabled: undefined,
+  'aria-busy': true,
+  'aria-disabled': true,
+  onClick: (e: MouseEvent<HTMLButtonElement>) => { e.preventDefault(); e.stopPropagation(); },
+});
 
 /**
  * The one button. No inline styles, no shadows, no radius overrides - the
@@ -51,8 +79,9 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
  * component files.
  */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'secondary', size = 'md', active = false, className = '', children, ...rest }, ref,
+  { variant = 'secondary', size = 'md', active = false, disabledReason, busy = false, busyLabel, className = '', children, ...rest }, ref,
 ) {
+  const { control, tip } = useDisabledReason<HTMLButtonElement, typeof rest>(busy ? atWork(rest) : rest, !busy && disabledReason);
   // `active` painted the box and told a screen reader nothing, so a selected
   // tab and an unselected one read identically. `aria-pressed` is the right
   // default because a button that carries a selected state is usually a toggle,
@@ -64,14 +93,25 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     'aria-expanded' in rest || 'aria-current' in rest;
 
   return (
+    <>
     <button
       ref={ref}
       data-active={active || undefined}
       {...(saysItsOwnState ? {} : { 'aria-pressed': active })}
-      className={`inline-flex items-center justify-center font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${active ? ACTIVE : VARIANTS[variant]} ${SIZES[size]} ${className}`}
-      {...rest}
+      className={`inline-flex items-center justify-center font-medium transition-colors cursor-pointer ${busy ? '' : GREYED} ${active ? ACTIVE : VARIANTS[variant]} ${SIZES[size]} ${className}`}
+      {...control}
     >
-      {children}
+      {busyLabel === undefined ? children : (
+        <span className="inline-grid gap-[inherit]">
+          <span data-word className={`${WORD} ${busy ? 'invisible' : ''}`} aria-hidden={busy || undefined}>{children}</span>
+          <span data-word className={`${WORD} ${busy ? '' : 'invisible'}`} aria-hidden={!busy || undefined}>
+            {busy ? <BusyMark /> : <span className="w-[11px] shrink-0" />}
+            {busyLabel}
+          </span>
+        </span>
+      )}
     </button>
+    {tip}
+    </>
   );
 });

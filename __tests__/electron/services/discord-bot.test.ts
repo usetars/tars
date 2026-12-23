@@ -238,7 +238,7 @@ beforeEach(() => {
   settings = baseSettings();
   saves = 0;
   seedFleet();
-  initDiscordBot(() => settings, () => { saves++; }, null);
+  initDiscordBot(() => settings, () => { saves++; });
 });
 
 afterEach(() => {
@@ -536,8 +536,8 @@ describe('starting and stopping the bot', () => {
   it('starts nothing while it is off or has no token', () => {
     stopDiscordBot();
     dc.logins.length = 0;
-    initDiscordBot(() => ({ ...settings, discordEnabled: false }), () => {}, null);
-    initDiscordBot(() => ({ ...settings, discordBotToken: '' }), () => {}, null);
+    initDiscordBot(() => ({ ...settings, discordEnabled: false }), () => {});
+    initDiscordBot(() => ({ ...settings, discordBotToken: '' }), () => {});
     expect(dc.logins).toEqual([]);
     expect(getDiscordClient()).toBeNull();
   });
@@ -545,13 +545,13 @@ describe('starting and stopping the bot', () => {
   it('keeps no client when Discord refuses the token', async () => {
     stopDiscordBot();
     dc.loginFails = true;
-    initDiscordBot(() => settings, () => {}, null);
+    initDiscordBot(() => settings, () => {});
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(getDiscordClient()).toBeNull();
   });
 
   it('closes the old client when it starts again', () => {
-    initDiscordBot(() => settings, () => {}, null);
+    initDiscordBot(() => settings, () => {});
     expect(dc.destroyed).toBe(1);
   });
 });
@@ -605,7 +605,7 @@ describe('QA, gate of #193: the guards the tests above did not hold', () => {
     await discord({ content: mention('help'), channelId: 'C-TEAM', replies: 1 });
     expect(await sendDiscordMessage('before', settings, 'C-OTHER')).toEqual({ ok: true });
     settings.discordBotToken = 'dc-bot-token-2';
-    initDiscordBot(() => settings, () => { saves++; }, null);
+    initDiscordBot(() => settings, () => { saves++; });
     expect(await sendDiscordMessage('after', settings, 'C-OTHER')).toMatchObject({ ok: false, status: 403 });
   });
 });

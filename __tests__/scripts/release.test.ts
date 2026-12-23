@@ -406,6 +406,18 @@ describe('npm run release, before anything is built', { timeout: 30_000 }, () =>
     expect(out).toContain(`the top entry of src/data/changelog.ts is 2.0.2, and package.json says ${VERSION}`);
   });
 
+  it('refuses while changelog/next/ still holds a line file', async () => {
+    const { dir } = checkout();
+    fs.mkdirSync(path.join(dir, 'changelog', 'next'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'changelog', 'next', 'bac-1064-left.md'), 'A line left for the release.\n');
+
+    const { code, out } = await release(dir, '--dry-run');
+
+    expect(code).toBe(1);
+    expect(out).toContain('changelog/next/ still holds');
+    expect(out).toContain('bac-1064-left.md');
+  });
+
   it('refuses when a newer version is already published', async () => {
     const { dir } = checkout();
     gh.setState({ ...BEFORE, releases: { ...BEFORE.releases, 'v2.1.0': { assets: publishedAssets('2.1.0') } } });

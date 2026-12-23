@@ -30,7 +30,7 @@ export function useAgentQueue(agentId: string) {
       if (res.success && res.view) setQueue(res.view);
       if (!res.success) {
         setError(res.code === 'already_started'
-          ? 'That task has started: stop it from the banner with stop task.'
+          ? 'That task has started: stop it from the band with Stop task.'
           : res.error ?? 'The queue did not change.');
       }
     } catch (e) {

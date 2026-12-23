@@ -3,6 +3,7 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { startSource } from '../../setup/start-source';
 import { heldPort } from '../../setup/held-port';
 
 /**
@@ -81,7 +82,6 @@ function releasePort(): Promise<void> {
 
 function start(): void {
   api.startApiServer(
-    null,
     { notificationsEnabled: true } as never,
     () => null,
     null,
@@ -317,7 +317,7 @@ describe('the local API when it has given up', () => {
   });
 
   it('G4. the app marks its API starting before its window and its IPC, so no start runs before Tars listens', async () => {
-    const main = fs.readFileSync(path.resolve('electron/main.ts'), 'utf8');
+    const main = startSource();
     const ready = main.indexOf('app.whenReady().then(');
     const starting = main.indexOf("noteApiPhase('starting')", ready);
     expect(starting).toBeGreaterThan(ready);

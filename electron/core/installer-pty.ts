@@ -1,7 +1,7 @@
 import * as os from 'os';
 import * as pty from 'node-pty';
 import { spawnPty } from './pty-spawn';
-import type { BrowserWindow } from 'electron';
+import { emit } from '../host/events';
 import { toLaunch, LaunchError, type DirectLaunch, type Env } from '../platform';
 import { refuseWhileQuitting } from './quit-state';
 
@@ -62,7 +62,6 @@ export function startPluginInstallOnWindows(
   size: Size,
   env: Env,
   terminals: Map<string, pty.IPty>,
-  getMainWindow: () => BrowserWindow | null,
 ): { id: string } | { error: string } | undefined {
   const steps = command.startsWith('/') ? [`claude ${posixQuote(command)}`] : command.split(' && ');
   let starts;
@@ -73,7 +72,7 @@ export function startPluginInstallOnWindows(
     return { error: err.message };
   }
   if (starts[0].platform !== 'win32') return undefined;
-  runSteps(id, starts as DirectLaunch[], 0, size, terminals, getMainWindow);
+  runSteps(id, starts as DirectLaunch[], 0, size, terminals);
   return { id };
 }
 
@@ -83,13 +82,12 @@ function runSteps(
   at: number,
   size: Size,
   terminals: Map<string, pty.IPty>,
-  getMainWindow: () => BrowserWindow | null,
 ): void {
   const ptyProcess = spawnStep(steps[at], size);
   terminals.set(id, ptyProcess);
 
   ptyProcess.onData((data) => {
-    getMainWindow()?.webContents.send('plugin:pty-data', { id, data });
+    emit('plugin:pty-data', [{ id, data }], 'main');
   });
 
   ptyProcess.onExit(({ exitCode }) => {
@@ -97,19 +95,19 @@ function runSteps(
     const current = terminals.get(id) === ptyProcess;
     if (current && exitCode === 0 && at + 1 < steps.length) {
       try {
-        runSteps(id, steps, at + 1, size, terminals, getMainWindow);
+        runSteps(id, steps, at + 1, size, terminals);
         return;
       } catch (err) {
         // The quit has begun, or ConPTY refused the spawn: the install ends
         // here, as a step that failed, and nothing is thrown out of node-pty's
         // exit callback, where no caller would catch it.
         console.warn(`[installer] ${id}: step ${at + 2} of ${steps.length} not started:`, err);
-        getMainWindow()?.webContents.send('plugin:pty-exit', { id, exitCode: 1 });
+        emit('plugin:pty-exit', [{ id, exitCode: 1 }], 'main');
         terminals.delete(id);
         return;
       }
     }
-    getMainWindow()?.webContents.send('plugin:pty-exit', { id, exitCode });
+    emit('plugin:pty-exit', [{ id, exitCode }], 'main');
     if (current) terminals.delete(id);
   });
 }
