@@ -123,6 +123,11 @@ test('plan, a permission mode: chosen for Claude Code in New agent and passed to
     await modal.getByRole('button', { name: 'Project', exact: true }).click();
     await page.getByRole('option').filter({ hasText: 'demo' }).first().click();
     await modal.getByRole('button', { name: /Options/ }).first().click();
+    // It opens on codex, the program that is ready here (this claude never says it is signed in, BAC-1174): claude is picked.
+    const runs = modal.getByRole('button', { name: 'What it runs', exact: true });
+    await expect(runs).toHaveText(/Codex/, { timeout: 30_000 });
+    await runs.click();
+    await page.locator('[role="option"][data-value="claude"]').click();
     const group = modes(modal);
     seen.newAgentModes = await group.getByRole('radio').allInnerTexts();
     expect(seen.newAgentModes).toEqual(['plan', 'manual', 'auto', 'bypass']);
@@ -133,7 +138,6 @@ test('plan, a permission mode: chosen for Claude Code in New agent and passed to
     // OpenRouter: plan dimmed with its reason, and the choice falls back to manual.
     // Series 2 (#974; QA's port of 18/12): the provider is picked in "What it runs", where the tiles and "Another
     // provider" were.
-    const runs = modal.getByRole('button', { name: 'What it runs', exact: true });
     await runs.click();
     await page.locator('[role="option"][data-value="openrouter"]').click();
     const dimmed = group.getByRole('radio', { name: 'plan', exact: true });
