@@ -12,7 +12,8 @@
 // 3. Opening the page asks for more than the list: a download nobody clicked for.
 // 4. Download shows nothing until the end; the figures or the bar do not follow the engine; the other models lose their
 //    Download.
-// 5. A second download refused says nothing, says it on the wrong model, or stops the first.
+// 5. A second download refused says nothing, says it on the wrong model, stops the first, or its reason goes at the first
+//    one's next step.
 // 6. Cancel does not bring Download back; the answer of the download it stopped comes later and reads as a refusal.
 // 7. An interrupted download does not say how far it went, or cannot be taken up again or given up.
 // 8. While the files are checked something can be clicked; once installed the model still offers Download, or no Remove.
@@ -134,6 +135,12 @@ test('dictation in Settings: the models, their download, and what each refusal s
     await expect(section(page)).toHaveCount(0);
     await page.getByTestId('settings-nav').locator('[data-settings-page="integrations"]').click();
     await row(PARAKEET).toMatchObject({ state: 'downloading', progress: '312 of 670 MB', buttons: ['Cancel'] });
+    // 5, on a page that has heard nothing yet of the download that runs.
+    await press(BASE, 'Download');
+    await row(BASE).toMatchObject({ said: 'Parakeet v3 is downloading. One model downloads at a time.' });
+    await engineSays(tars, PARAKEET, { kind: 'downloading', received: 400_000_000, total: 670_576_784 });
+    await row(PARAKEET).toMatchObject({ progress: '400 of 670 MB' });
+    expect(await reads(page, BASE)).toMatchObject({ said: 'Parakeet v3 is downloading. One model downloads at a time.' });
 
     // 6.
     await press(PARAKEET, 'Cancel');

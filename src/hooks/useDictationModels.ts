@@ -48,6 +48,7 @@ export function useDictationModels() {
     said.current.clear();
     try {
       const list = await api.catalog();
+      for (const m of list) if (!said.current.has(m.id)) said.current.set(m.id, m.state);
       setModels(list.map(m => ({ ...m, state: said.current.get(m.id) ?? m.state })));
       setError(null);
     } catch (thrown) {
