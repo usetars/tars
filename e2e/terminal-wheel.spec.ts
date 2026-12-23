@@ -2,8 +2,9 @@ import { test, expect, _electron as electron, type CDPSession } from '@playwrigh
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { launchSandboxed, removeHome, seedSandbox, splashGone } from './fixture.mjs';
+import { launchSandboxed, removeHome, seedSandbox, splashGone, writeNodeCli } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
+import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
  * The wheel over a terminal never types into the program running in it.
@@ -23,23 +24,37 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * test takes the guard away at the end to watch the arrows arrive, which is what
  * makes every "nothing was sent" above it mean something.
  *
- * The terminal is the Projects page's shell, `Terminal.tsx`: a login zsh in the
- * sandbox's HOME, whose .zshrc hands the terminal to the recorder. Windows has
- * no zsh, and its PowerShell reads a profile from the account's Documents,
- * which no variable moves into the sandbox: there the shell is Git for
- * Windows' bash, chosen the way a user chooses it (the terminalShell setting),
- * whose .bash_profile in the sandbox's HOME does the same.
+ * What this spec guards is `stopWheelTyping` (src/lib/terminal.ts), and no agent's terminal can stand in for it: those
+ * take `passWheelToProgram`, another function, which e2e/terminal-wheel-to-program.spec.ts drives. What depends on it:
+ * - the sign-in to a Claude account (Settings/ClaudeAccountLoginModal.tsx);
+ * - the sign-in to GitHub (FirstRun/GitHubSignInModal.tsx);
+ * - the install of a tool from Settings (Settings/InstallTerminalModal.tsx);
+ * - the install of a skill, from the New agent dialog (NewChatModal/hooks/useSkillInstall.ts) and, with the Google
+ *   Workspace set-up, in TerminalDialog.tsx;
+ * - the install of a plugin (Extensions/PluginsTab.tsx).
+ *
+ * The door is the first one: Settings > Claude accounts > Add an account, whose terminal runs `claude auth login`, here
+ * the recorder, set as the claude of Settings. No real account, no sign-in, no network. Until 3.0.0 it was the shell of
+ * the Projects page's Terminal button. Whoever takes this window away gives the spec another of the windows above: with
+ * none of them open, nothing proves this function in the real app. On Windows several Claude accounts are off, so is
+ * this window, and the spec is skipped there.
  */
-
 
 /**
  * Raw mode, no echo, every byte appended to the log. `n` leaves for the main
  * buffer with four hundred lines of history, `a` goes back to the alternate
  * screen, `k` and `K` turn application cursor keys on and off.
  */
-const RECORDER = `#!${process.execPath}
+const recorder = (log: string) => `
 const fs = require('fs');
-const log = process.env.TARS_TERMINAL_LOG;
+const log = ${JSON.stringify(log)};
+const [cmd, sub] = process.argv.slice(2);
+if (cmd !== 'auth' || sub !== 'login') {
+  // Account 1 reads signed in; the one being added, in a folder of its own, does not.
+  const first = !process.env.CLAUDE_CONFIG_DIR || /[\\\\/]\\.claude$/.test(process.env.CLAUDE_CONFIG_DIR);
+  if (cmd === 'auth' && sub === 'status') console.log(JSON.stringify(first ? { loggedIn: true, authMethod: 'claude.ai', email: 'one@example.com', subscriptionType: 'max' } : { loggedIn: false, authMethod: 'none' }));
+  process.exit(cmd === 'auth' && sub === 'status' && !first ? 1 : 0);
+}
 const say = text => process.stdout.write(text);
 process.stdin.setRawMode(true);
 process.stdin.resume();
@@ -61,21 +76,6 @@ process.stdin.on('data', chunk => {
 });
 `;
 
-/** Only the interactive shell of a terminal: a zsh started without a tty reads no .zshrc anyway. */
-const ZSHRC = `if [[ -o interactive && -t 0 && -n "$TARS_TERMINAL_RECORDER" ]]; then
-  exec "$TARS_TERMINAL_RECORDER"
-fi
-`;
-
-/** The same, for Git Bash's login shell on Windows, which runs the recorder through node. */
-const BASH_PROFILE = `if [[ $- == *i* && -t 0 && -n "$TARS_TERMINAL_RECORDER" ]]; then
-  exec "$TARS_TERMINAL_NODE" "$TARS_TERMINAL_RECORDER"
-fi
-`;
-
-const onWindows = process.platform === 'win32';
-const GIT_BASH = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'bin', 'bash.exe');
-
 /** One notch of a mouse wheel, as Chromium reports it. */
 const NOTCH = 100;
 
@@ -91,25 +91,16 @@ const APPLICATION_ARROWS = /^(\x1bOA)+$/;
 
 test('the wheel types nothing into a full-screen program, and the keys still do', async () => {
   test.setTimeout(120_000);
-  test.skip(onWindows && !fs.existsSync(GIT_BASH), `Windows runs the recorder through Git for Windows' bash, and there is none at ${GIT_BASH}`);
+  test.skip(process.platform === 'win32', 'several Claude accounts are off on a Windows build, and this window with them');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-wheel-'));
   seedSandbox(home);
-  // Nothing else starts: the recorder is the only program in a terminal.
-  fs.writeFileSync(path.join(home, '.tars', 'app-settings.json'), JSON.stringify({
-    autoStartAgentsOnLaunch: false,
-    ...(onWindows ? { terminalShell: GIT_BASH } : {}),
-  }, null, 2));
-  // The app keeps the folders added by hand as a list of paths and drops any
-  // entry that is not a string, so the objects the shared seed writes there
-  // leave the Projects page empty. This sandbox lists its project the way the
-  // app writes it.
-  const project = path.join(home, 'projects', 'tars');
-  fs.writeFileSync(path.join(home, '.tars', 'projects.json'), JSON.stringify([project], null, 2));
-  const recorder = path.join(home, 'recorder.cjs');
-  fs.writeFileSync(recorder, RECORDER, { mode: 0o755 });
   const log = path.join(home, 'received.bin');
   fs.writeFileSync(log, '');
-  fs.writeFileSync(path.join(home, onWindows ? '.bash_profile' : '.zshrc'), onWindows ? BASH_PROFILE : ZSHRC);
+  // Nothing else starts: the recorder is the only program in a terminal.
+  fs.writeFileSync(path.join(home, '.tars', 'app-settings.json'), JSON.stringify({
+    autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9',
+    cliPaths: { claude: writeNodeCli(path.join(home, 'recorder.cjs'), recorder(log)) },
+  }, null, 2));
 
   const app = await launchSandboxed(electron, home, {
     env: {
@@ -117,10 +108,6 @@ test('the wheel types nothing into a full-screen program, and the keys still do'
       DOROTHY_DEV_URL: DEV_URL,
       DOROTHY_API_PORT: apiPort(31493),
       DOROTHY_E2E: '1',
-      // SHELL names the shell on macOS and Linux; Windows reads the setting above.
-      ...(onWindows ? { TARS_TERMINAL_NODE: process.execPath } : { SHELL: '/bin/zsh' }),
-      TARS_TERMINAL_RECORDER: recorder,
-      TARS_TERMINAL_LOG: log,
     },
   });
 
@@ -128,19 +115,16 @@ test('the wheel types nothing into a full-screen program, and the keys still do'
     const page = await app.firstWindow();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForLoadState('domcontentloaded');
-    await page.goto(`${DEV_URL}/projects`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
     // Hydrated first: until React holds the page, nothing the checks below wait
     // for can render, and on a runner slow to hydrate their bounds ran out on an
     // empty page on a slow runner. splashGone waits as long as the
     // spec allows for that, then holds the splash to its own cap.
     await splashGone(page);
 
-    // Escaped for the CSS string: a Windows path's `\` would read as escapes.
-    await page.locator(`p[title="${project.replace(/["\\]/g, '\\$&')}"]`)
-      .locator('xpath=ancestor::div[.//button[normalize-space()="open"]][1]')
-      .getByRole('button', { name: 'open', exact: true })
-      .click({ timeout: 20_000 });
-    await page.getByTitle('Open a terminal in this folder').click();
+    await openSettingsBlock(page, 'claude-accounts');
+    await page.getByRole('button', { name: 'Add an account' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Add and sign in' }).click();
 
     const rows = page.locator('.xterm-rows');
     await expect(rows).toContainText('the recorder holds the alternate screen', { timeout: 20_000 });
