@@ -255,7 +255,7 @@ test('Gemini CLI is offered to no new agent, and an agent already on it is kept'
     keep({ geminiKey: { before, after }, left, providersListed, errors });
     expect.soft({ before, after }).toEqual({ before: false, after: false });
     expect.soft(left).toEqual(['lead', 'w']);
-    expect.soft(providersListed).toContain('Antigravity CLI');
+    expect.soft(providersListed).toContain('Antigravity');
     expect.soft(providersListed).not.toContain('Gemini CLI');
 
     // 8.

@@ -10,13 +10,13 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * CLI · Codex`, design PR #457), on PR 459's key per CLI (cliKeys.list and cliKeys.set).
  *
  * The real app on a sandbox HOME. Asserted:
- * 1. the page lists the CLIs from the one list every page reads: those a new agent may run, Grok CLI among them (it was
+ * 1. the page lists the CLIs from the one list every page reads: those a new agent may run, Grok among them (it was
  *    missing from Providers); never Gemini CLI, which takes no new agent since 2.1.0 (gemini-not-offered.spec.ts), and
  *    never the id `qwen-code` for Qwen Code;
  * 2. Codex's panel has an API key row: with no key it asks for one; a key pasted and set is saved for Codex
  *    (cliKeys.list says it is set) and never shown back, in the page or its fields;
  * 3. clear asks once, then the key is gone (cliKeys.list says so);
- * 4. each CLI's panel says where its program is (Program location), Grok CLI's and Antigravity CLI's included;
+ * 4. each CLI's panel says where its program is (Program location), Grok's and Antigravity's included;
  * 5. Claude Code's panel has no key field: an Anthropic key an earlier version saved in app-settings.json (nothing in
  *    the main process reads it) is never shown back, in the page or its fields.
  * Red on 24469620 (PR 459's head): Providers has a row per CLI and a panel for Claude Code only, no key for Codex.
@@ -79,9 +79,10 @@ test(`providers: one panel per CLI from one list, a key set and cleared and neve
     await expect.soft(agents, 'the CLIs, in one group').toBeVisible({ timeout: 20_000 });
     const listed = (await agents.count()) ? await agents.innerText() : '';
     keep({ listed, before: await keys() });
-    for (const name of ['Claude Code', 'Codex', 'Qwen Code', 'Antigravity CLI', 'Grok CLI', 'OpenCode', 'Kilo', 'Pi', 'Amp']) expect.soft(listed, `${name} is listed`).toContain(name);
+    for (const name of ['Claude Code', 'Codex', 'Qwen Code', 'Antigravity', 'Grok', 'OpenCode', 'Kilo', 'Pi', 'Amp']) expect.soft(listed, `${name} is listed`).toContain(name);
     expect.soft(listed, 'Gemini CLI is not listed').not.toContain('Gemini');
     expect.soft(listed, 'never qwen-code').not.toContain('qwen-code');
+    for (const name of ['Antigravity CLI', 'Grok CLI']) expect.soft(listed, `one name in the window, not ${name}`).not.toContain(name);
     await stepShot(page, '01-providers-list');
 
     // 5. Claude Code: no key field, and the key saved by an earlier version never shown back.

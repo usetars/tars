@@ -21,7 +21,7 @@ describe('one list of CLIs (1, 2, 3)', () => {
   it('names the ten CLIs Tars drives, then the six to come, each under its own command', () => {
     expect(CLIS.map((c) => [c.name, c.command, !!c.soon])).toEqual([
       ['Claude Code', 'claude', false], ['Codex', 'codex', false], ['Qwen Code', 'qwen', false], ['Gemini CLI', 'gemini', false],
-      ['Antigravity CLI', 'agy', false], ['Grok CLI', 'grok', false], ['OpenCode', 'opencode', false], ['Kilo', 'kilo', false],
+      ['Antigravity', 'agy', false], ['Grok', 'grok', false], ['OpenCode', 'opencode', false], ['Kilo', 'kilo', false],
       ['Pi', 'pi', false], ['Amp', 'amp', false],
       ['Cursor', 'cursor-agent', true], ['GitHub Copilot', 'copilot', true], ['Devin', 'devin', true], ['Mistral Vibe', 'vibe', true],
       ['oh-my-pi', 'omp', true], ['Cline CLI', 'cline', true],
@@ -53,7 +53,7 @@ describe('nothing shared (5)', () => {
 describe('lookups (6)', () => {
   it('finds a CLI by its id and by its provider, and nothing for a provider that is not a CLI', () => {
     expect(cliById('qwen-code')?.command).toBe('qwen');
-    expect(cliForProvider('grok')?.name).toBe('Grok CLI');
+    expect(cliForProvider('grok')?.name).toBe('Grok');
     expect(cliForProvider('kilo')).toEqual({ id: 'kilo', name: 'Kilo', command: 'kilo', provider: 'kilo', keyId: 'kilo', pathKey: 'kilo' });
     expect(cliForProvider('openrouter')).toBeUndefined();
     expect(cliById('nope')).toBeUndefined();
