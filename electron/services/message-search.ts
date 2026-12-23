@@ -18,13 +18,15 @@ export interface MessageSearchHit {
   n: number;
   kind: string;
   at: string | null;
+  speaker: string;
   text: string;
 }
 
 export interface MessageSearchOptions {
   dbFile?: string;
   homeDir?: string;
-  scrub?: Partial<ScrubContext>;
+  /** The secrets to mask, or a getter read at each sync so settings changed since the last one are masked too. */
+  scrub?: Partial<ScrubContext> | (() => Partial<ScrubContext>);
   sliceMs?: number;
 }
 
@@ -59,6 +61,7 @@ interface MessageRow {
   n: number;
   kind: string;
   at: string | null;
+  speaker: string;
   text: string;
 }
 
@@ -76,6 +79,7 @@ const SCHEMA = `
     n INTEGER NOT NULL,
     kind TEXT NOT NULL,
     at TEXT,
+    speaker TEXT NOT NULL DEFAULT '',
     text TEXT NOT NULL,
     UNIQUE(chat_id, item_id)
   );
@@ -141,11 +145,27 @@ function ftsQuery(query: string): string {
   return tokens.map((token) => `"${token.replace(/"/g, '""')}"`).join(' ');
 }
 
+/** Who said an item, as the chat page names them. */
+function speakerOf(item: NumberedItem, runnerName: string | undefined): string {
+  switch (item.kind) {
+    case 'user': return 'You';
+    case 'message': return item.from || 'Agent';
+    case 'note': return item.from || 'Tars';
+    case 'text':
+    case 'tool': return runnerName || 'Agent';
+    case 'raw': return runnerName || 'Tars';
+    default: return '';
+  }
+}
+
 export function openMessageSearch(options: MessageSearchOptions = {}): MessageSearch {
   const dbFile = options.dbFile ?? MESSAGE_SEARCH_DB_FILE;
   const homeDir = options.homeDir ?? os.homedir();
   const sliceMs = Math.max(1, Math.min(50, options.sliceMs ?? 35));
-  const scrub = secretScrubber(options.scrub);
+  const scrubNow = (): ((text: string) => string) => {
+    const scrub = typeof options.scrub === 'function' ? options.scrub() : options.scrub;
+    return secretScrubber(scrub);
+  };
 
   prepareIndexFile(dbFile);
   const db = new Database(dbFile);
@@ -161,10 +181,15 @@ export function openMessageSearch(options: MessageSearchOptions = {}): MessageSe
 
   db.pragma('journal_mode = WAL');
   db.pragma('synchronous = NORMAL');
-  db.pragma('wal_autocheckpoint = 1000');
+  // A checkpoint runs inside a commit: small enough (about 1 MB) that it never holds the main thread for long.
+  db.pragma('wal_autocheckpoint = 250');
   db.pragma('journal_size_limit = 16777216');
   db.pragma('busy_timeout = 2000');
   db.exec(SCHEMA);
+  const messageColumns = db.prepare('PRAGMA table_info(messages)').all() as Array<{ name: string }>;
+  if (messageColumns.length && !messageColumns.some((column) => column.name === 'speaker')) {
+    db.exec("ALTER TABLE messages ADD COLUMN speaker TEXT NOT NULL DEFAULT ''");
+  }
   restrictIndexFiles(dbFile);
 
   const getChat = db.prepare('SELECT chat_id, title, indexed_count, last_item_id FROM chats WHERE chat_id = ?');
@@ -172,19 +197,20 @@ export function openMessageSearch(options: MessageSearchOptions = {}): MessageSe
   const updateTitle = db.prepare('UPDATE chats SET title = ? WHERE chat_id = ?');
   const updateState = db.prepare('UPDATE chats SET indexed_count = ?, last_item_id = ? WHERE chat_id = ?');
   const deleteMessages = db.prepare('DELETE FROM messages WHERE chat_id = ?');
+  const deleteMessageBatch = db.prepare('DELETE FROM messages WHERE rowid IN (SELECT rowid FROM messages WHERE chat_id = ? LIMIT 256)');
   const deleteChat = db.prepare('DELETE FROM chats WHERE chat_id = ?');
   const listChatIds = db.prepare('SELECT chat_id FROM chats');
   const insertMessage = db.prepare(
-    'INSERT OR IGNORE INTO messages (chat_id, item_id, n, kind, at, text) VALUES (?, ?, ?, ?, ?, ?)'
+    'INSERT OR IGNORE INTO messages (chat_id, item_id, n, kind, at, speaker, text) VALUES (?, ?, ?, ?, ?, ?, ?)'
   );
   const insertBatch = db.transaction((rows: MessageRow[]) => {
     for (const row of rows) {
-      insertMessage.run(row.chatId, row.itemId, row.n, row.kind, row.at, row.text);
+      insertMessage.run(row.chatId, row.itemId, row.n, row.kind, row.at, row.speaker, row.text);
     }
   });
   const searchStmt = db.prepare(`
     SELECT m.chat_id AS chatId, c.title AS chatTitle, m.item_id AS itemId,
-           m.n AS n, m.kind AS kind, m.at AS at, m.text AS text
+           m.n AS n, m.kind AS kind, m.at AS at, m.speaker AS speaker, m.text AS text
     FROM messages_fts
     JOIN messages m ON m.rowid = messages_fts.rowid
     JOIN chats c ON c.chat_id = m.chat_id
@@ -198,6 +224,7 @@ export function openMessageSearch(options: MessageSearchOptions = {}): MessageSe
 
   async function runSync(chats: Chat[], deps: MessageSearchSyncDeps): Promise<MessageSearchSyncResult> {
     if (closed) throw new Error('message search is closed');
+    const scrub = scrubNow();
     let indexed = 0;
     let removed = 0;
     let sliceStart = Date.now();
@@ -211,7 +238,9 @@ export function openMessageSearch(options: MessageSearchOptions = {}): MessageSe
     const known = listChatIds.all() as Array<{ chat_id: string }>;
     for (const row of known) {
       if (present.has(row.chat_id)) continue;
-      deleteMessages.run(row.chat_id);
+      while (deleteMessageBatch.run(row.chat_id).changes > 0) {
+        await yieldIfDue();
+      }
       deleteChat.run(row.chat_id);
       removed += 1;
       await yieldIfDue();
@@ -239,6 +268,9 @@ export function openMessageSearch(options: MessageSearchOptions = {}): MessageSe
       if (start < items.length) {
         let batch: MessageRow[] = [];
         let bytes = 0;
+        const runnerName = (deps.runnerOf?.(chat) ?? deps.runners?.get(chat.id))?.name
+          || (chat.runnerId ? deps.nameOf?.(chat.runnerId) : undefined)
+          || undefined;
         const flush = (): void => {
           if (!batch.length) return;
           insertBatch(batch);
@@ -250,10 +282,10 @@ export function openMessageSearch(options: MessageSearchOptions = {}): MessageSe
           const item = items[i];
           const text = scrub(item.text);
           if (text) {
-            batch.push({ chatId: chat.id, itemId: item.id, n: item.n, kind: item.kind, at: item.at, text });
+            batch.push({ chatId: chat.id, itemId: item.id, n: item.n, kind: item.kind, at: item.at, speaker: speakerOf(item, runnerName), text });
             bytes += Buffer.byteLength(text, 'utf8');
           }
-          if (batch.length >= 32 || bytes >= 131072) {
+          if (batch.length >= 32 || bytes >= 131072 || Date.now() - sliceStart >= sliceMs) {
             flush();
             await yieldIfDue();
           }

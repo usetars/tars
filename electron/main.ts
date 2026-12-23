@@ -144,6 +144,7 @@ import { noteApiPhase } from './core/api-listening';
 import { registerCLIPathsHandlers } from './handlers/cli-paths-handlers';
 import { registerBusHandlers } from './handlers/bus-handlers';
 import { registerChatHandlers } from './handlers/chat-handlers';
+import { registerMessageSearchHandlers } from './handlers/message-search-handlers';
 import { flushBus } from './services/bus-store';
 import { registerVaultHandlers } from './handlers/vault-handlers';
 import { registerVaultProjectFilesHandlers } from './handlers/vault-project-files-handlers';
@@ -879,6 +880,7 @@ app.whenReady().then(async () => {
   // The chats' records, and the migration that makes each project's
   // orchestrator's conversation its chat #1, Main (handlers/chat-handlers.ts).
   registerChatHandlers({ agents, chatsShown: () => appSettings.newInterface === true });
+  registerMessageSearchHandlers({ nameOf: (agentId) => agents.get(agentId)?.name });
 
   // The overseer's watch timer: an unprompted briefing reaches the Chat page
   // through the same broadcast channel every other live update uses.
