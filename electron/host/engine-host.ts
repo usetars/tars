@@ -27,6 +27,22 @@ export interface PowerSource {
   isOnBatteryPower(): boolean;
 }
 
+/** How a file is asked for on the web. */
+export interface DownloadAsk {
+  readonly headers: Readonly<Record<string, string>>;
+  /** Told of each redirect before it is followed: where to, and what came with it. It throws to stop there. */
+  follow(to: string, headers: Readonly<Record<string, string>>): void;
+  /** Ends the request, and the body being read. The caller aborts it once done with a body it did not read whole. */
+  readonly signal: AbortSignal;
+}
+
+/** The answer: its headers by their names in lower case, and its bytes as they come. */
+export interface Download {
+  readonly status: number;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: AsyncIterable<Uint8Array>;
+}
+
 /** What Tars uses of Sentry's SDK (services/error-reports/index.ts), whichever one the host runs on. */
 export interface ErrorReportsSdk {
   init(options: never): void;
@@ -123,6 +139,12 @@ export interface EngineHost {
   showInFolder(path: string): Promise<string>;
   /** Moves it to the Trash. Rejects when it is not there. */
   trash(path: string): Promise<void>;
+
+  /**
+   * Asks for a file on the web, through the system's own proxy, with no cookie and no saved sign-in, and nothing kept.
+   * Rejects when nothing answers, and with what `follow` threw.
+   */
+  download(url: string, ask: DownloadAsk): Promise<Download>;
 
   /** Sentry's SDK for this program, loaded when asked; undefined where error reports have none. */
   errorReportsSdk(): Promise<ErrorReportsSdk | undefined>;

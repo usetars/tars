@@ -19,11 +19,11 @@ export function setFreeSpaceReader(fn: (() => number | null) | undefined): void 
   reader = fn;
 }
 
-/** Bytes free to the user on the disk the home is on, or null when it cannot be read. */
-export function freeSpace(): number | null {
+/** Bytes free to the user on the disk `at` is on, the home's unless said, or null when it cannot be read. */
+export function freeSpace(at = os.homedir()): number | null {
   if (reader) return reader();
   try {
-    const stat = fs.statfsSync(os.homedir());
+    const stat = fs.statfsSync(at);
     return Number(stat.bavail) * Number(stat.bsize);
   } catch {
     return null;

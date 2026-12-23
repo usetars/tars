@@ -1,6 +1,8 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -21,6 +23,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  *  6b. A host with no store to seal with writes the key in clear, or makes one it cannot keep.
  *  8.  host() read before setHost answers undefined, and the engine goes on with it.
  *  9.  A Windows path keeps `app.asar` where a program outside the app reads it.
+ * 10a. A file is asked for on the web with the window's cookies or a saved sign-in, or is kept in the browser's cache.
+ * 10b. A redirect is followed before the engine saw it, or although it refused; or the refusal's own error is lost.
+ * 10c. Stopped, the request goes on, or the body being read waits for ever; or a body nobody reads ends the app.
+ * 10d. No answer at all: the promise never settles.
  */
 
 const fake = vi.hoisted(() => ({
@@ -31,6 +37,8 @@ const fake = vi.hoisted(() => ({
   exits: [] as number[],
   quits: 0,
   store: { refuses: false, rotate: false, sealed: [] as string[] },
+  /** What `net.request` answers. */
+  net: { request: undefined as unknown as (options: Record<string, unknown>) => unknown },
 }));
 
 vi.mock('electron', () => ({
@@ -47,6 +55,7 @@ vi.mock('electron', () => ({
   },
   BrowserWindow: { getAllWindows: () => [] },
   Notification: class {},
+  net: { request: (options: Record<string, unknown>) => fake.net.request(options) },
   safeStorage: {
     isAsyncEncryptionAvailable: async () => !fake.store.refuses,
     encryptStringAsync: async (text: string) => {
@@ -222,5 +231,94 @@ describe('the secrets', () => {
     expect(fs.readFileSync(file, 'utf8')).not.toContain(key!.toString('hex'));
     expect((await loadLessonsKey(file))?.equals(key!)).toBe(true);
     expect(fake.store.sealed, "the desktop's store was used").toEqual([]);
+  });
+});
+
+describe('a file asked for on the web', () => {
+  /** Electron's request: it goes on past a redirect only when told to, inside the event. */
+  class Request extends EventEmitter {
+    followed: string[] = [];
+    aborted = false;
+    private going = '';
+    end = vi.fn();
+    followRedirect() { this.followed.push(this.going); }
+    abort() { this.aborted = true; this.emit('close'); }
+    redirect(to: string, headers: Record<string, string[]>) { this.going = to; this.emit('redirect', 302, 'GET', to, headers); }
+    answer(statusCode: number, headers: Record<string, string | string[]>) {
+      const body = Object.assign(new PassThrough(), { statusCode, headers });
+      this.emit('response', body);
+      return body;
+    }
+  }
+  let request: Request;
+  let given: Record<string, unknown>;
+  let stop: AbortController;
+  const ask = (follow: (to: string, headers: Readonly<Record<string, string>>) => void = () => {}) =>
+    electronHost.download('https://example.com/model', { headers: { range: 'bytes=5-' }, follow, signal: stop.signal });
+
+  beforeEach(() => {
+    request = new Request();
+    stop = new AbortController();
+    fake.net.request = (options) => { given = options; return request; };
+  });
+
+  it('10a: with nothing of the user\'s, and nothing kept', async () => {
+    const asked = ask();
+    expect(given).toEqual({ url: 'https://example.com/model', redirect: 'manual', credentials: 'omit', cache: 'no-store', headers: { range: 'bytes=5-' } });
+    expect(request.end).toHaveBeenCalledOnce();
+    request.answer(206, { 'Content-Range': 'bytes 5-9/10', 'X-Two': ['a', 'b'] }).end('hello');
+    const { status, headers, body } = await asked;
+    expect([status, headers]).toEqual([206, { 'content-range': 'bytes 5-9/10', 'x-two': 'a, b' }]);
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of body) chunks.push(chunk);
+    expect(Buffer.concat(chunks).toString()).toBe('hello');
+  });
+
+  it('10b: each redirect is shown first, and one refused is not followed', async () => {
+    const seen: unknown[] = [];
+    const refusal = new Error('not there');
+    const asked = ask((to, headers) => { seen.push([to, headers]); if (to.startsWith('http:')) throw refusal; });
+    request.redirect('https://cdn.example.com/x', { 'X-Linked-Etag': ['"abc"'] });
+    expect(request.followed).toEqual(['https://cdn.example.com/x']);
+    request.redirect('http://example.com/x', {});
+    await expect(asked).rejects.toBe(refusal);
+    expect(seen).toEqual([['https://cdn.example.com/x', { 'x-linked-etag': '"abc"' }], ['http://example.com/x', {}]]);
+    expect(request.followed).toHaveLength(1);
+    expect(request.aborted).toBe(true);
+  });
+
+  it('10c: stopped, before the answer or in its body', async () => {
+    const early = ask();
+    stop.abort();
+    await expect(early).rejects.toThrow(/stopped/);
+    expect(request.aborted).toBe(true);
+
+    request = new Request();
+    stop = new AbortController();
+    const asked = ask();
+    const sent = request.answer(200, {});
+    sent.write('he');
+    const { body } = await asked;
+    const reading = (async () => { for await (const chunk of body) if (chunk) stop.abort(); })();
+    await expect(reading).rejects.toThrow(/stopped/);
+    expect(request.aborted).toBe(true);
+
+    request = new Request();
+    stop = new AbortController();
+    const unread = ask();
+    request.answer(404, {});
+    await unread;
+    // Nobody reads it: an error of its own must not be one nobody hears, which vitest reports as uncaught.
+    stop.abort();
+    await new Promise(done => setImmediate(done));
+  });
+
+  it('10c, 10d: already stopped, or with no answer, it rejects', async () => {
+    stop.abort();
+    await expect(ask()).rejects.toThrow();
+    stop = new AbortController();
+    const asked = ask();
+    request.emit('error', new Error('net::ERR_INTERNET_DISCONNECTED'));
+    await expect(asked).rejects.toThrow(/DISCONNECTED/);
   });
 });

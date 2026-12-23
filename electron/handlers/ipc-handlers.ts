@@ -68,6 +68,7 @@ import { notePromptInjection } from '../services/start-context';
 import { usableHermesConnection } from '../services/hermes-config';
 import { reviewDiff, fileDiff, repoSummary } from '../services/git-review';
 import { knownProjects, refuseUnknownRepository } from './review-handlers';
+import { registerDictationHandlers } from './dictation-handlers';
 import { registerLoadHandlers } from './load-handlers';
 import { searchLogs, agentTail, fleetSummary } from '../services/log-search';
 import { tasksReport, usageWithTerminalTasks } from '../services/task-watch';
@@ -208,6 +209,8 @@ export function registerIpcHandlers(deps: IpcHandlerDependencies): void {
   registerTracesHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, writeAppSettings: deps.writeAppSettings, bindEndpointProxy: ensureEndpointProxy });
   // The load window (trace feature C3): its approval and the owner's grants, reached from the window alone.
   registerLoadHandlers({ getAppSettings: deps.getAppSettings, agents: deps.agents, projects: knownProjects });
+  // The dictation models (FRO-851): what is fetched or removed is the window's click alone.
+  registerDictationHandlers();
 }
 
 // ============== Tray Panel IPC Handlers ==============

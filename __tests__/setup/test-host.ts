@@ -35,6 +35,11 @@ export class TestHost implements EngineHost {
     Object.assign(this, values);
   }
 
+  /** Nothing leaves a test: one that fetches gives the engine its own. */
+  download: EngineHost['download'] = async () => {
+    throw new Error('this host has no network');
+  };
+
   async canSeal(): Promise<boolean> {
     return this.seals;
   }

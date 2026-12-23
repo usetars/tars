@@ -3675,6 +3675,9 @@ export interface ElectronAPI {
     onChanged: (cb: (state: LoadWindowState) => void) => () => void;
   };
 
+  /** The built-in dictation models (electron/services/dictation/models-store.ts). */
+  dictation?: DictationApi;
+
   /** Native traces (services/trace-store.ts), the back-office page. */
   traces?: {
     settings: () => Promise<TraceSettingsView>;
@@ -4202,6 +4205,54 @@ export interface TraceMessageView {
   hash: string;
   role: string;
   parts: Array<{ kind: 'text' | 'thinking' | 'tool_call' | 'tool_result' | 'image'; text?: string; toolName?: string; toolCallId?: string; isError?: boolean; size: number }>;
+}
+
+/** services/dictation/models-store.ts, as the window reads it. */
+export type DictationModelState =
+  | { kind: 'absent' }
+  | { kind: 'downloading'; received: number; total: number }
+  /** Interrupted, by the network or a quit: what came is kept, and `download` takes it up again. */
+  | { kind: 'paused'; received: number; total: number }
+  /** The files are being checked. */
+  | { kind: 'verifying' }
+  | { kind: 'installed' }
+  /** A file is missing or was changed, or a repair failed. `why` is a sentence of Tars's. */
+  | { kind: 'damaged'; why: string }
+  /** How the last download failed, in a sentence of Tars's. It stays until something else is done with the model. */
+  | { kind: 'failed'; reason: string };
+
+export interface DictationModelView {
+  id: string;
+  name: string;
+  /** The model's own language codes. */
+  languages: readonly string[];
+  license: string;
+  /** Who made it, which its licence may ask to be shown. */
+  attribution: string;
+  sizeBytes: number;
+  state: DictationModelState;
+  /**
+   * The room for it, in bytes: `needed` is what is left to fetch, the voice detector every model works with included, and
+   * `kept` what Tars keeps free beyond that. `free` is null when the disk cannot be read, which refuses nothing. When it
+   * is not `enough`, `download` is refused.
+   */
+  disk: { needed: number; kept: number; free: number | null; enough: boolean };
+}
+
+export type DictationAnswer = { ok: true } | { ok: false; reason: string };
+
+export interface DictationApi {
+  catalog: () => Promise<DictationModelView[]>;
+  /** `ok` once it has started. How far it is, and how it ends, comes through onState. */
+  download: (id: string) => Promise<DictationAnswer>;
+  /** Stops a download or a repair, or gives a paused one up, and removes what came. `ok: false`: there was nothing to stop. */
+  cancel: (id: string) => Promise<{ ok: boolean }>;
+  /** Removes the files Tars downloaded, and no other. */
+  remove: (id: string) => Promise<DictationAnswer>;
+  /** Checks each file, and fetches again those that are not right. Answers as `download` does. */
+  repair: (id: string) => Promise<DictationAnswer>;
+  /** Every change of a model's state, those of cancel and remove included. */
+  onState: (cb: (said: { id: string; state: DictationModelState }) => void) => () => void;
 }
 
 /** services/api-server.ts ApiServerState, as the window reads it. */
