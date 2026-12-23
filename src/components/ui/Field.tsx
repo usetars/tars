@@ -4,10 +4,17 @@ import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes, ReactNode } from 'react';
 
-// Direction B: a field is the page's own background in a line of its own token,
-// 3:1 against whatever it sits on, its value at 15 (rows 11 and 12 of `C · The
+// Direction B: a field is a line under its value, in a token of its own, 3:1
+// against whatever it sits on, its value at 15 (rows 11 and 12 of `C · The
 // pieces, every state`, design/b/components.pen).
-const BASE = 'px-3.5 bg-background border text-[15px] text-foreground placeholder:text-muted-foreground outline-none transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
+const BASE = 'px-3.5 text-[15px] text-foreground placeholder:text-muted-foreground outline-none transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
+/**
+ * The line under a field: 1px, 2 in the accent on focus. The pixel of padding
+ * is the second one's room, so the value does not move when it comes.
+ */
+const UNDERLINE = 'bg-transparent border-0 border-b pb-px focus:border-b-2 focus:pb-0';
+/** A textarea stays a box: its value runs over several lines (row 12). */
+const BOX = 'bg-background border';
 /** Same 40px as a md Button, so a field and the button beside it share edges. */
 const CONTROL_HEIGHT = 'h-10';
 /** The 32px row used in dense tables, e.g. a team's member grid. */
@@ -34,7 +41,7 @@ interface FieldProps {
 
 /**
  * Read-only reads as read-only (frame XFApe, rows kjeqD and B85KKr): the
- * panel's `surface` fill instead of a field's `surface-raised`, the value in
+ * panel's `surface` fill where a field has none, the value in
  * `text-secondary` and the default cursor. On focus it takes the accent border
  * every field takes, the only sign a field holds the focus (state RKPfa).
  * The text stays selectable. `enabled:` leaves a disabled field alone, which
@@ -59,7 +66,7 @@ export function FieldError({ children }: { children: ReactNode }) {
 }
 
 export function Input({ className = '', mono, width = 'full', error, compact, ...rest }: InputHTMLAttributes<HTMLInputElement> & FieldProps & { mono?: boolean }) {
-  return <input className={`${BASE} ${READ_ONLY} ${compact ? CONTROL_HEIGHT_SM : CONTROL_HEIGHT} ${WIDTHS[width]} ${border(error)} ${mono ? 'font-mono' : ''} ${className}`} {...rest} />;
+  return <input className={`${BASE} ${UNDERLINE} ${READ_ONLY} ${compact ? CONTROL_HEIGHT_SM : CONTROL_HEIGHT} ${WIDTHS[width]} ${border(error)} ${mono ? 'font-mono' : ''} ${className}`} {...rest} />;
 }
 
 /**
@@ -73,7 +80,7 @@ export function PasswordInput({ className = '', width = 'full', error, disabled,
       <input
         type={shown ? 'text' : 'password'}
         disabled={disabled}
-        className={`${BASE} ${READ_ONLY} ${CONTROL_HEIGHT} w-full ${border(error)} font-mono pr-14`}
+        className={`${BASE} ${UNDERLINE} ${READ_ONLY} ${CONTROL_HEIGHT} w-full ${border(error)} font-mono pr-14`}
         {...rest}
       />
       <button
@@ -96,12 +103,12 @@ export function PasswordInput({ className = '', width = 'full', error, disabled,
 export function Select({ className = '', children, width = 'full', error, compact, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & FieldProps) {
   return (
     <span className={`relative block ${WIDTHS[width]} ${className}`}>
-      <select className={`${BASE} ${compact ? CONTROL_HEIGHT_SM : CONTROL_HEIGHT} w-full ${border(error)} appearance-none pr-10`} {...rest}>{children}</select>
+      <select className={`${BASE} ${UNDERLINE} ${compact ? CONTROL_HEIGHT_SM : CONTROL_HEIGHT} w-full ${border(error)} appearance-none pr-10`} {...rest}>{children}</select>
       <ChevronDown className="w-4 h-4 text-muted-foreground absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
     </span>
   );
 }
 
 export function Textarea({ className = '', width = 'full', error, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & FieldProps) {
-  return <textarea className={`${BASE} ${READ_ONLY} ${WIDTHS[width]} ${border(error)} py-2.5 resize-y ${className}`} {...rest} />;
+  return <textarea className={`${BASE} ${BOX} ${READ_ONLY} ${WIDTHS[width]} ${border(error)} py-2.5 resize-y ${className}`} {...rest} />;
 }
