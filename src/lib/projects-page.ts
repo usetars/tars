@@ -37,6 +37,8 @@ export interface ProjectLine {
   added: boolean;
   hidden: boolean;
   isDefault: boolean;
+  /** Its folder is gone from the disk, as one of its agents says. */
+  missing: boolean;
   /** Its agents, the orchestrator first, those that only run a chat left out. */
   team: AgentStatus[];
   /** What the sidebar lists of it, its pinned chats included. */
@@ -71,6 +73,7 @@ export function projectLines({ known, seen, agents, chats, prefs, now }: Project
       added: added.has(path),
       hidden: hidden.has(path),
       isDefault: !!prefs.defaultPath && pathOf(prefs.defaultPath) === path,
+      missing: here.some(agent => agent.pathMissing),
       team: here.filter(agent => agent.kind !== 'chat').sort((a, b) => Number(b.role === 'orchestrator') - Number(a.role === 'orchestrator')),
       chats: list.projects[0]?.rows ?? [],
       snoozed: list.snoozed.length,

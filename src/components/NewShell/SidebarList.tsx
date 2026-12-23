@@ -10,6 +10,7 @@ import { workingLine } from '@/lib/chat-send';
 import type { DeletedNotice } from '@/lib/chat-deleted';
 import { searchRows, sidebarList, type ChatRowData, type SidebarProject, type SidebarRow } from '@/lib/sidebar-rows';
 import { useChats } from '@/hooks/useChats';
+import { useProjectPrefs } from '@/hooks/useProjectPrefs';
 import { agentHref } from '@/lib/open-agent';
 import { AgentRow, ChatRow, RowDot, TarsRow, chatHref } from './SidebarRow';
 
@@ -73,8 +74,9 @@ export function SidebarList({ folded, agents, added, query, tarsCurrent, selecte
   selectedProject: string | null;
 }) {
   const { chats, at, limit } = useChats();
+  const { hidden, removed } = useProjectPrefs();
   const [deleted, setDeleted] = useState<DeletedNotice | null>(null);
-  const list = useMemo(() => (chats === null ? null : sidebarList({ chats, agents, added, now: at })), [chats, agents, added, at]);
+  const list = useMemo(() => (chats === null ? null : sidebarList({ chats, agents, added, without: [...hidden, ...removed], now: at })), [chats, agents, added, hidden, removed, at]);
   const found = useMemo(() => (list && query.trim() ? searchRows(list, query) : null), [list, query]);
   const working = chats?.length ? workingLine(limit) : null;
 
