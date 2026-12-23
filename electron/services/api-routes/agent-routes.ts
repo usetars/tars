@@ -28,7 +28,7 @@ import { diskRefusal, freeSpace } from '../../core/disk-space';
 import { noteWaker, wakeFromSleep } from '../../core/agent-asleep';
 import { VIA_OF_CHANNEL, clearSessionStart, noteSessionStart, type StartNote } from '../../core/session-start';
 import type { AgentWakeVia } from '../../types';
-import { sessionStarted, sessionStarting, SENDER_WAIT_MS, launchBegins, launchAbandoned, dialogShown, takeSlot, registerRemoteStarter } from '../../core/agent-launch';
+import { sessionStarted, sessionStarting, SENDER_WAIT_MS, launchBegins, launchAbandoned, dialogShown, takeSlot, registerRemoteStarter, startRefusal } from '../../core/agent-launch';
 import { getAllProviders, getProvider, isValidProvider } from '../../providers';
 import { planModeRefusal } from '../../providers/plan-mode';
 import { endpointAutoRefusal } from '../../providers/endpoint-auto';
@@ -230,6 +230,13 @@ async function spawnAgentSession(
   const noAuto = endpointAutoRefusal(getProvider(agent.provider).id, opts.permissionMode ?? levelOf(agent), agent.endpointId);
   if (noAuto) {
     sendJson({ error: noAuto }, 400);
+    return false;
+  }
+  // A conversation of the user's taken up as this agent: checked again at its first start, whoever starts it
+  // (core/agent-launch.ts startRefusal; the Audit's E.1 on #903).
+  const takenUp = await startRefusal(agent.id);
+  if (takenUp) {
+    sendJson({ error: takenUp, takenUp: true }, 409);
     return false;
   }
   // A session started while the quit ends the others would be in no map the

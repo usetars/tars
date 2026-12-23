@@ -20,7 +20,7 @@ import { holdsMessages } from './one-task';
 import { deliveryVerdict, sessionTail, taskOnRecord } from './delivery-proof';
 import { oweToFirstMessage, ptyProcesses, setDialogProbe, setCliProbe, setTurnProbe, setTurnInProgressProbe, setRestOnlyProbe, writeProgrammaticInput, type MessageSender } from './pty-manager';
 import { keptSender } from '../services/agent-queues';
-import { dialogOpen, dialogShown } from './agent-launch';
+import { dialogOpen, dialogShown, startRefusal } from './agent-launch';
 import { markCliLaunch, noteLaunchLine } from './terminal-mirror';
 import { opencodeSessionWatch } from '../services/opencode-sessions';
 import { opencodeLaunchOf } from '../providers/opencode-cli';
@@ -1447,6 +1447,8 @@ export async function initAgentPty(
   handleStatusChangeNotificationCallback: (agent: AgentStatus, newStatus: string) => void,
   saveAgentsCallback: () => void
 ): Promise<string> {
+  const refused = await startRefusal(agent.id);
+  if (refused) throw new Error(refused);
   const inFlight = ptyInitLocks.get(agent.id);
   if (inFlight && !inFlight.ended()) return inFlight.run;
 
