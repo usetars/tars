@@ -279,6 +279,8 @@ both in `e2e/status-from-events.spec.ts`). `DOROTHY_TELEGRAM_API_URL`, a stand-i
 bot read, is read by nothing since the bot went in 2.0.5: `e2e/telegram-through-hermes.spec.ts` still sets it, to show
 that nothing asks the stand-in anything. `DOROTHY_E2E_GH`, an absolute path to a stand-in of gh (never read by a
 packaged Tars), answers the load window's question whether a repository is public (`e2e/load-window-approval.spec.ts`).
+`DOROTHY_DICTATION_CATALOG`, a JSON file (never read by a packaged Tars), adds the test's own dictation models beside
+Tars's, served from `http://127.0.0.1` alone, so no test downloads a real one (`e2e/dictation.spec.ts`).
 And one read by any development run,
 never by a packaged Tars (`app.isPackaged`): `DOROTHY_ERROR_REPORTS_DSN`, where error reports go, a
 stand-in of Sentry that records the envelopes (`e2e/health-reports.spec.ts`,
