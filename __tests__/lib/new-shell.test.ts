@@ -17,6 +17,7 @@ import { shellPlaceFor } from '../../src/lib/new-shell';
  * 6. a page of More reached by its address (/usage, /settings), or a path no
  *    entry owns, lights a main entry;
  * 7. a path that only starts like an entry's (/chatter, /projectsX) lights it;
+ * 9. the Agents page, a page of its own under More since 3.0.0, lights nothing (7.35 of design/b/agents.pen);
  * 8. a project's page, /project (the chat list's PR), lights nothing, where
  *    the frame keeps Projects lit under it. Added before that code.
  */
@@ -51,9 +52,13 @@ describe('shellPlaceFor', () => {
   });
 
   it('lights no main entry for a page of More or a path no entry owns (6)', () => {
-    for (const path of ['/usage', '/settings', '/agents', '/skills', '/whats-new', '/nowhere']) {
+    for (const path of ['/usage', '/settings', '/skills', '/whats-new', '/nowhere']) {
       expect(shellPlaceFor(path)).toBeNull();
     }
+  });
+
+  it('gives the Agents page its own place, which lights More (9)', () => {
+    expect(shellPlaceFor('/agents/')).toBe('agents');
   });
 
   it('gives a project\'s page, /project, to Projects as well (8, added with the chat list)', () => {

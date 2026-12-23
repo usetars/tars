@@ -235,8 +235,8 @@ export default function FirstRun() {
           action={deployed
             ? <Button variant="primary" onClick={() => hold(false)}>Continue</Button>
             : (
-              <Button variant={folder && team ? 'primary' : undefined} disabled={!folder || !team || deploying} onClick={() => { void deploy(); }}>
-                {deploying ? 'Deploying…' : buttons.deploy}
+              <Button variant={folder && team ? 'primary' : undefined} disabled={!folder || !team} busy={deploying} busyLabel="Deploying" onClick={() => { void deploy(); }}>
+                {buttons.deploy}
               </Button>
             )}
         >

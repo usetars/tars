@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Gauge } from 'lucide-react';
 import { StatusSquare } from '@/components/ui';
-import { Toggle } from '@/components/Settings/Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import { clockOf } from '@/lib/traces-format';
 import type { LoadRunView, LoadTestResult } from '@/types/electron';
 import {

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Button, Select, StatusSquare } from '@/components/ui';
 import type { StatusTone } from '@/components/ui';
-import { Toggle } from '@/components/Settings/Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import { useStore } from '@/store';
 import type { LoadGrant, LoadHarness, LoadProjectState, LoadProjectView } from '@/types/electron';
 import { useLoadProjects, loadApi } from '@/hooks/useLoadWindow';

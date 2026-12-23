@@ -1,7 +1,9 @@
-import { app, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { execFileHeld } from '../core/held-exec';
 import * as path from 'path';
 import { DATA_DIR, privatePath } from '../constants';
+import { emit } from '../host/events';
+import { host } from '../host/host';
+import type { Caller } from '../host/engine-host';
 import type { AgentStatus, AppSettings } from '../types';
 import { safeGit } from '../utils/safe-git';
 import { buildFullPath } from '../utils/path-builder';
@@ -21,7 +23,6 @@ import { checkGrant, readGrants, writeGrant, LOAD_GRANTS_FILE } from '../service
 export interface LoadHandlerDeps {
   getAppSettings(): AppSettings;
   agents: Map<string, AgentStatus>;
-  getMainWindow(): BrowserWindow | null;
   /** Tars's projects (review-handlers.ts knownProjects). */
   projects(): string[];
   /** Tests only: where the pools, runs, grants and approvals live, and the clock. */
@@ -32,7 +33,7 @@ export interface LoadHandlerDeps {
 /** gh, read-only: an E2E's stand-in under DOROTHY_E2E in a build that is not packaged, else gh where a shell finds it. */
 function ghCommand(): string {
   const asked = process.env.DOROTHY_E2E_GH;
-  return process.env.DOROTHY_E2E === '1' && !app.isPackaged && asked && path.isAbsolute(asked) ? asked : 'gh';
+  return process.env.DOROTHY_E2E === '1' && !host().isPackaged && asked && path.isAbsolute(asked) ? asked : 'gh';
 }
 
 function gh(args: string[]): Promise<string> {
@@ -67,8 +68,7 @@ export function registerLoadHandlers(deps: LoadHandlerDeps): { window: LoadWindo
     const text = JSON.stringify(state);
     if (text === lastSent) return;
     lastSent = text;
-    const win = deps.getMainWindow();
-    if (win && !win.isDestroyed()) win.webContents.send('load:changed', state);
+    emit('load:changed', [state], 'main');
   };
   const tell = () => { void window.refresh().then(send, err => console.error(`[load] the state not read: ${(err as Error).message}`)); };
   const windowDeps: LoadWindowDeps = {
@@ -92,21 +92,17 @@ export function registerLoadHandlers(deps: LoadHandlerDeps): { window: LoadWindo
   const window = createLoadWindow(windowDeps);
 
   /** The owner's click: the main window's own frame, nothing else. */
-  const fromWindow = (e: IpcMainInvokeEvent): boolean => {
-    const win = deps.getMainWindow();
-    // Its top frame too: a subframe shares the window's web contents (the Audit's I-1 at fdd82ca3d).
-    return !!win && !win.isDestroyed() && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame;
-  };
+  const fromWindow = (e: Caller): boolean => host().fromOwner(e);
   const refused = { ok: false as const, error: 'only your click in Tars\'s window does this' };
 
-  ipcMain.handle('load:state', () => window.refresh());
-  ipcMain.handle('load:approve', (e, input: unknown) => (fromWindow(e) ? window.approve((input ?? {}) as Record<string, unknown>) : refused));
-  ipcMain.handle('load:notNow', (e, input: unknown) => (fromWindow(e) ? window.notNow((input ?? {}) as Record<string, unknown>) : refused));
-  ipcMain.handle('load:stop', (e, runId: unknown) => (fromWindow(e) ? window.stop(runId) : refused));
-  ipcMain.handle('load:projects', () => window.projects());
+  host().handle('load:state', () => window.refresh());
+  host().handle('load:approve', (e, input: unknown) => (fromWindow(e) ? window.approve((input ?? {}) as Record<string, unknown>) : refused));
+  host().handle('load:notNow', (e, input: unknown) => (fromWindow(e) ? window.notNow((input ?? {}) as Record<string, unknown>) : refused));
+  host().handle('load:stop', (e, runId: unknown) => (fromWindow(e) ? window.stop(runId) : refused));
+  host().handle('load:projects', () => window.projects());
   // A project's settings as the Projects view sets them, kept whether its switch is on or off; the switch kept on only
   // when the project can then run. Answered with the project as the view now shows it.
-  ipcMain.handle('load:grant', async (e, input: unknown) => {
+  host().handle('load:grant', async (e, input: unknown) => {
     if (!fromWindow(e)) return refused;
     const asked = (input ?? {}) as { path?: unknown; remove?: unknown };
     try {
@@ -129,7 +125,6 @@ export function registerLoadHandlers(deps: LoadHandlerDeps): { window: LoadWindo
     window,
     dispose: () => {
       if (tellWindow === tell) tellWindow = undefined;
-      for (const channel of ['load:state', 'load:approve', 'load:notNow', 'load:stop', 'load:projects', 'load:grant']) ipcMain.removeHandler(channel);
     },
   };
 }

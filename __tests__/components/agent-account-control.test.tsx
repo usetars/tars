@@ -8,8 +8,9 @@ vi.mock('react', async (importOriginal) => ({
 }));
 
 /**
- * The Claude account an agent runs on, and the menu that pins it to one: on
- * its card in Agents, its pane header on the Dashboard and its window. Frames:
+ * The Claude account an agent runs on, and the menu that pins it to one: on its
+ * pane header on the Dashboard and its window. In Agents it is a menu of the
+ * row's own, which e2e/claude-accounts-settings.spec.ts drives. Frames:
  * `Agent · Claude account` and its light copy, in design/tars-redesign.pen.
  * On #263's contract: AgentStatus.claudeAccountId and claudeAccountPin, and
  * claudeAccounts.setAgentAccount. Written before the code, as the ways it can
@@ -20,7 +21,7 @@ vi.mock('react', async (importOriginal) => ({
  *    it is pinned, or its title says something else than the frames;
  * 3. the menu picks the wrong entry as current, or a pick sends another agent,
  *    another account, or an account id for Automatic instead of null;
- * 4. one of the three places the frames draw it does not carry it, or carries
+ * 4. one of the two places that show this control does not carry it, or carries
  *    it for another agent;
  * 5. the menu's panel loses what the frames draw around the rows: its
  *    caption, the rule under Automatic, the hint in its tone, the note at its
@@ -149,18 +150,13 @@ describe('the menu (3, 5)', () => {
   });
 });
 
-describe('the three places (4)', () => {
-  it('sits on the agent card, the pane header and the agent window, each for its own agent', async () => {
+describe('the two places that carry it (4)', () => {
+  it('sits on the pane header and the agent window, each for its own agent', async () => {
     const a = agent({ id: 'agent-7' });
-    const { AgentManagementCard } = await import('../../src/components/AgentList/AgentManagementCard');
     const TerminalPanelHeader = (await import('../../src/components/TerminalsView/components/TerminalPanelHeader')).default;
     const { AgentDialogHeader } = await import('../../src/components/AgentWorld/AgentDialogHeader');
     const noop = () => {};
     const found = (tree: unknown) => (ofType(tree, mods.Control.AgentAccountControl) as unknown as El[]).map(e => (e.props.agent as AgentStatus).id);
-
-    mounted = mount(() => AgentManagementCard({ agent: a, onClick: noop, onEdit: noop, onStart: noop, onStop: noop, onDelete: noop }));
-    expect(found(mounted.result)).toEqual(['agent-7']);
-    mounted.unmount();
 
     g.window = { electronAPI: {} };
     mounted = mount(() => TerminalPanelHeader({ agent: a, view: 'live', onViewChange: noop, isFullscreen: false, isBroadcasting: false, tabType: 'project', onStart: noop, onStop: noop, onFullscreen: noop, onExitFullscreen: noop, onClear: noop, onRemove: noop, onContextMenu: noop }));

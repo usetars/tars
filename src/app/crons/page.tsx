@@ -197,7 +197,7 @@ export default function CronsPage() {
   }
 
   return (
-    <div className="h-[calc(100vh-7rem)] lg:h-[calc(100vh-44px)] flex flex-col">
+    <div className="h-[calc(100vh-7rem-var(--band,0px))] lg:h-[calc(100vh-44px-var(--band,0px))] flex flex-col">
       <PageHeader
         title="Schedules"
         subtitle="Recurring jobs running in your Hermes gateway."
@@ -315,8 +315,8 @@ export default function CronsPage() {
           footerRight={
             <>
               <Button size="md" onClick={() => setDraft(null)} disabled={saving}>Cancel</Button>
-              <Button size="md" variant="primary" onClick={save} disabled={saving}>
-                {saving ? 'Saving…' : 'Save'}
+              <Button size="md" variant="primary" onClick={save} busy={saving} busyLabel="Saving">
+                Save
               </Button>
             </>
           }

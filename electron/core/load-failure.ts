@@ -11,8 +11,8 @@
  *   Reload. The owner chose one line and Reload; the frame's Quit is left out, Quit Tars stays in the menu and the tray.
  * - How: a data: URL, since app:// is what failed. No script at all (its policy is `default-src 'none'`), so the preload
  *   bridge the window carries has nothing to answer, and nothing needs Node or a webview. Reload is a plain link to
- *   the app's own address (window-manager.ts appStartUrl), whatever address failed: the window's will-navigate guard
- *   lets it through as it lets the app's own pages.
+ *   the address that failed (`failure.url`), whatever page it was, never the start page: the window's will-navigate
+ *   guard lets it through as it lets the app's own pages.
  * - Its colours are direction B's dark tokens (`b-bg`, `b-text`, `b-text-3`, `b-accent`, `b-on-accent`, the values of
  *   the chapter 1 board's variables), written here as custom properties: this page cannot reach globals.css or
  *   src/components/ui, which live behind the app:// that failed. Dark always: the window's theme is a choice the
@@ -69,15 +69,15 @@ const STYLE = [
   'a:focus-visible{outline:2px solid var(--b-text);outline-offset:2px}',
 ].join('');
 
-/** The page itself, as a data: URL the window loads. Reload goes to `appUrl`. */
-export function loadFailurePage(failure: LoadFailure, appUrl: string): string {
+/** The page itself, as a data: URL the window loads. Reload goes to the address that failed. */
+export function loadFailurePage(failure: LoadFailure): string {
   const html = '<!doctype html><html lang="en"><head><meta charset="utf-8">'
     + `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">`
     + `<title>Tars</title><style>${STYLE}</style></head><body><main>`
     + MARK
     + '<h1>Tars could not open its window.</h1>'
     + `<p>${escapeHtml(failure.url)} · ${escapeHtml(failure.error)}</p>`
-    + `<a href="${escapeHtml(appUrl)}">${ROTATE_CCW}Reload</a>`
+    + `<a href="${escapeHtml(failure.url)}">${ROTATE_CCW}Reload</a>`
     + '</main></body></html>';
   return DATA_PAGE + encodeURIComponent(html);
 }
@@ -90,13 +90,13 @@ export interface LoadFailureContents {
 }
 
 /** Puts the page in the window whenever its page does not load (window-manager.ts createWindow). */
-export function showLoadFailures(contents: LoadFailureContents, appUrl: string): void {
+export function showLoadFailures(contents: LoadFailureContents): void {
   const show = (failure: LoadFailure | null): void => {
     if (!failure) return;
     console.error(`[window] its page did not load: ${failure.url} · ${failure.error}`);
     // Once the failed navigation is over: loaded in the same tick, Chromium can abort it with the one it is ending.
     setTimeout(() => {
-      contents.loadURL(loadFailurePage(failure, appUrl)).catch((err: unknown) => {
+      contents.loadURL(loadFailurePage(failure)).catch((err: unknown) => {
         console.error(`[window] the page saying so did not load either: ${err instanceof Error ? err.message : String(err)}`);
       });
     }, 0);

@@ -23,7 +23,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 6. an uncaught error in the page;
  * 7. a Write that empties a file (its content empty, left out of main's line) is allowed from a panel's line that
  *    shows its path alone (the Audit's M1 on #589), or the block does not say the content is empty.
- * Once on a chat's page (the new interface, its card) and once on the Dashboard's panel (the classic shell).
+ * Once on a chat's page (its card) and once on the Dashboard's panel.
  * Red on the frames' commit (ee515fda4, PR 588 and 578 with no window change): allow is offered on the cut view, and
  * sent with no fingerprint.
  * The artefact: values.json (the answers the stand-in read, the block's lines), screenshots.
@@ -60,8 +60,8 @@ function standIn(home: string): string {
   ].join('\n'));
 }
 
-for (const newInterface of [true, false]) {
-  const where = newInterface ? 'a chat\'s page (new interface)' : 'the Dashboard\'s panel';
+for (const onChat of [true, false]) {
+  const where = onChat ? 'a chat\'s page' : 'the Dashboard\'s panel';
   test(`a cut file question is read whole and allowed with its fingerprint, a short one too, from ${where}`, async () => {
     test.setTimeout(240_000);
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-approve-'));
@@ -81,30 +81,30 @@ for (const newInterface of [true, false]) {
       sessionIds: [], pinned: false, snoozedUntil: null, settledAt: null, inbox: true, createdAt: at, updatedAt: at, lastActivityAt: at,
     }] }, null, 2));
     fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
-    fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface }));
-    const seen: Record<string, unknown> = { newInterface };
-    const tag = newInterface ? 'new-chat-' : 'dashboard-';
+    fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
+    const seen: Record<string, unknown> = { onChat };
+    const tag = onChat ? 'new-chat-' : 'dashboard-';
     const errors: string[] = [];
     const read = (name: string) => (fs.existsSync(path.join(home, `${name}.json`)) ? JSON.parse(fs.readFileSync(path.join(home, `${name}.json`), 'utf8')) : null);
 
     const app = await launchSandboxed(electron, home, {
-      env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(newInterface ? 31525 : 31526), DOROTHY_E2E: '1' },
+      env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(onChat ? 31525 : 31526), DOROTHY_E2E: '1' },
     });
     try {
       const page = await app.firstWindow();
       listenForErrors(page, errors);
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(newInterface ? `${DEV_URL}/chats/?chat=${CHAT}` : `${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
+      await page.goto(onChat ? `${DEV_URL}/chats/?chat=${CHAT}` : `${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
       await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 90_000 });
       await page.waitForFunction(() => !!window.electronAPI);
       await page.evaluate(() => window.electronAPI!.agent!.start({ id: 'lead', prompt: '' } as never));
 
-      const ask = (newInterface ? page.getByRole('main') : page).locator('[data-permission-ask="lead"]').first();
+      const ask = page.getByRole('main').locator('[data-permission-ask="lead"]').first();
       await expect(ask).toBeVisible({ timeout: 60_000 });
       await expect(ask).toContainText('Write');
 
       // 1. The cut view: no allow on what it shows. A panel opens it whole first.
-      if (!newInterface) {
+      if (!onChat) {
         await expect(ask.getByRole('button', { name: 'allow', exact: true })).toHaveCount(0);
         await expect(ask.getByRole('button', { name: 'show all', exact: true })).toBeVisible();
         await stepShot(page, `${tag}1-cut-line`);
@@ -141,7 +141,7 @@ for (const newInterface of [true, false]) {
 
       // 7. The Write that empties a file: never from the line; the block says the content is empty.
       await expect(ask).toContainText('harbor-main.ts', { timeout: 30_000 });
-      if (!newInterface) {
+      if (!onChat) {
         await expect(ask.getByRole('button', { name: 'allow', exact: true })).toHaveCount(0);
         await stepShot(page, `${tag}4-empty-line`);
         await ask.getByRole('button', { name: 'show all', exact: true }).click();

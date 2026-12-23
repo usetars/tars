@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomBytes, timingSafeEqual } from 'crypto';
 import { API_TOKEN_FILE, BRIDGE_TOKEN_FILE, DATA_DIR, ENDPOINT_PROXY_PORT, TRACES_UPLOAD_URL, privatePath } from '../constants';
+import type { PowerSource } from '../host/engine-host';
 import type { AgentStatus, AppSettings, InferenceEndpoint, TraceSettings } from '../types';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
 import { hasOrchestratorPowers } from '../core/agent-role';
@@ -74,7 +75,7 @@ export interface TracesDeps {
   getSettings(): AppSettings;
   /** Holds the settings in memory, where the uploader, the proxy and the window read them. */
   setSettings(settings: AppSettings): void;
-  /** Writes the settings to disk, or throws saying why (main.ts writeAppSettingsFile). */
+  /** Writes the settings to disk, or throws saying why (app-settings.ts writeAppSettings). */
   writeSettings(settings: AppSettings): void;
   getAgent(id: string): AgentStatus | undefined;
   /** Tells the window: 'traces:changed', 'endpoints:waiting', 'endpoints:changed'. */
@@ -86,7 +87,7 @@ export interface TracesDeps {
    * traced session keeps (harness-version.ts). From main.ts, since the providers import this module.
    */
   launchedBinary?(agent: AgentStatus): string;
-  /** Electron's powerMonitor: sleep, wake, battery and mains power, stamped on every traced session open then. */
+  /** The host's: sleep, wake, battery and mains power, stamped on every traced session open then. */
   power?: PowerSource;
   /** The system's own version (Electron's process.getSystemVersion: macOS 15.7.2, not Darwin's 24.6.0). */
   systemVersion?(): string;
@@ -105,12 +106,6 @@ export interface TracesDeps {
    * and each sweep's begin and end, the hourly ones too.
    */
   startupSweep?: { skip: boolean; begin: () => void; end: () => void; skipped: () => void };
-}
-
-export interface PowerSource {
-  on(event: string, listener: () => void): unknown;
-  removeListener(event: string, listener: () => void): unknown;
-  isOnBatteryPower(): boolean;
 }
 
 let deps: TracesDeps | null = null;

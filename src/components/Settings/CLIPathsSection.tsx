@@ -98,9 +98,10 @@ export const CLIPathsSection = ({ appSettings, onSaveAppSettings }: CLIPathsSect
             variant="ghost"
             className={ROW_ACTION}
             onClick={handleDetectPaths}
-            disabled={detecting}
+            busy={detecting}
+            busyLabel="Looking"
           >
-            {detecting ? 'Looking' : 'Find installed apps'}
+            Find installed apps
           </Button>
         }
       />

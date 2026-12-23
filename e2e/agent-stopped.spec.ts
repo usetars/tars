@@ -16,11 +16,11 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *   the API with its own token and a reason, as stop_agent does; Writer is
  *   stopped from the window, which gives no reason;
  * - the Agents page draws them without an error (it threw on `stopped`), each
- *   card says stopped and, in place of the task, who stopped it, when and why;
- *   a Stopped chip counts them and shows them alone;
- * - the agent window says stopped, carries the line on its second row, and
- *   offers no second stop, which would replace who and why;
- * - the orchestrator's window lists them in a stopped group of its rail;
+ *   row says stopped and, in place of the task, who stopped it, when and why;
+ *   a Stopped filter counts them and shows them alone;
+ * - the agent's detail says stopped, carries the line whole, and offers no
+ *   second stop, which would replace who and why;
+ * - the orchestrator's detail lists them in a Stopped group of its team;
  * - the Dashboard pane says stopped, with the line in the branch's place, and
  *   its terminal says the session is stopped: in the equal grid, picked in the
  *   header, since in the orchestrator layout (2.0.4) Frontend Engineer's pane is
@@ -106,12 +106,9 @@ test.afterAll(async ({}, testInfo) => {
 const list = () => page.evaluate(() => (window as unknown as Api).electronAPI.agent.list());
 const byId = async (id: string) => (await list()).find(a => a.id === id);
 
-/** An Agents card: the smallest block holding the name and its row of actions. */
+/** An agent's row in the Agents page. The sidebar names the agents too. */
 function card(name: string): Locator {
-  return page.locator('div')
-    .filter({ has: page.getByText(name, { exact: true }) })
-    .filter({ has: page.getByRole('button', { name: 'edit', exact: true }) })
-    .last();
+  return page.locator('[data-agent-card]').filter({ has: page.getByText(name, { exact: true }) });
 }
 
 /** A Dashboard pane's header: the smallest block holding the name and its menu button. */
@@ -166,51 +163,52 @@ test('a stopped agent says stopped, who stopped it, when and why, and still does
   const byLead = `Stopped by Project Lead at ${clock(w1.stoppedAt!)}: ${REASON}`;
   const byYou = `Stopped by you at ${clock(y1.stoppedAt!)}`;
 
-  // The Agents page: each card says stopped, and who, when and why in place of the task.
+  // The Agents page: each row says stopped, and who, when and why in place of the task.
   const seen: Record<string, unknown> = {};
   await expect(card('Frontend Engineer').getByText('stopped', { exact: true })).toBeVisible();
   seen.cardLead = await lineIn(card('Frontend Engineer'), byLead);
   seen.cardYou = await lineIn(card('Writer'), byYou);
   await expect(card('Writer').getByText('stopped', { exact: true })).toBeVisible();
-  await expect(card('Frontend Engineer').getByRole('button', { name: 'start', exact: true })).toBeVisible();
-  // Its own chip, which shows the stopped agents alone.
-  // The chips write their word in lower case and capitalise it in CSS.
-  const chip = page.getByRole('button', { name: /^stopped \(2\)$/i });
-  await expect(chip).toBeVisible();
-  await expect(page.getByRole('button', { name: /^idle \(1\)$/i })).toBeVisible();
+  await expect(card('Frontend Engineer').getByRole('button', { name: 'Start', exact: true })).toBeVisible();
+  // Its own filter, which shows the stopped agents alone. Under 1500 wide it is
+  // one of three behind one button, which reads the one chosen.
+  const filters = page.getByRole('group', { name: 'Show' });
+  const chosen = page.getByRole('menu', { name: 'More filters' }).getByRole('menuitemradio', { name: /^Stopped\s*2$/ });
+  await expect(filters.getByRole('button', { name: /^Idle\s*1$/ })).toBeVisible();
   await stepShot(page, '01-agents-page');
-  await chip.click();
+  await filters.getByRole('button', { name: '3 more', exact: true }).click();
+  await chosen.click();
+  await expect(filters.getByRole('button', { name: /^Stopped\s*2$/ })).toBeVisible();
   await expect(card('Project Lead')).toHaveCount(0);
   await expect(card('Frontend Engineer')).toBeVisible();
   await expect(card('Writer')).toBeVisible();
-  await stepShot(page, '02-stopped-chip');
-  await chip.click();
+  await stepShot(page, '02-stopped-filter');
+  await filters.getByRole('button', { name: /^Stopped\s*2$/ }).click();
+  await chosen.click();
+  await expect(card('Project Lead')).toBeVisible();
 
-  // The agent window: stopped, the line on its second row, no second stop.
-  await card('Frontend Engineer').getByRole('button', { name: 'open', exact: true }).click();
-  const win = page.getByRole('dialog');
-  await expect(win).toBeVisible();
-  await expect(win.getByText('stopped', { exact: true })).toBeVisible();
-  seen.window = await lineIn(win, byLead);
-  await expect(win.getByRole('button', { name: 'stop', exact: true })).toBeDisabled();
-  // Its terminal says it is not running, as for any agent with no terminal.
-  // Waited for before the window closes: closing it while xterm is still
-  // loading makes the window's terminal hook log an error of its own.
-  await expect(win.locator('.xterm-rows')).toContainText('Frontend Engineer is not running', { timeout: 30_000 });
-  await stepShot(page, '03-agent-window');
-  await win.getByRole('button', { name: 'close', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // The agent's detail: stopped, the line whole, no second stop.
+  await card('Frontend Engineer').locator('[data-agent-open]').click();
+  const detail = page.locator('[data-agent-detail="w1"]');
+  await expect(detail).toBeVisible();
+  await expect(detail.locator('[data-state="stopped"]')).toHaveText('stopped');
+  seen.detail = await lineIn(detail, byLead);
+  await expect(detail.getByRole('button', { name: 'Start', exact: true })).toBeEnabled();
+  await expect(detail.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
+  await stepShot(page, '03-agent-detail');
+  await detail.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(detail).toHaveCount(0);
 
-  // The orchestrator's window: a stopped group in its rail.
-  await card('Project Lead').getByRole('button', { name: 'open', exact: true }).click();
-  const lead = page.getByRole('dialog');
-  await expect(lead.getByText('Stopped (2)', { exact: true })).toBeVisible();
-  seen.railLead = await lineIn(lead, byLead);
-  seen.railYou = await lineIn(lead, byYou);
-  await expect(lead.locator('.xterm-rows')).toContainText('Project Lead is not running', { timeout: 30_000 });
-  await stepShot(page, '04-orchestrator-rail');
-  await lead.getByRole('button', { name: 'close', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // The orchestrator's detail: a Stopped group in its team.
+  await card('Project Lead').locator('[data-agent-open]').click();
+  const lead = page.locator('[data-agent-detail="o1"]');
+  const team = lead.getByRole('region', { name: 'Stopped', exact: true });
+  await expect(team.getByRole('heading', { name: 'Stopped · 2', exact: true })).toBeVisible();
+  seen.teamLead = await lineIn(team, byLead);
+  seen.teamYou = await lineIn(team, byYou);
+  await stepShot(page, '04-orchestrator-team');
+  await lead.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(lead).toHaveCount(0);
 
   // The Dashboard: the pane says stopped, the line where the branch was. In the
   // equal grid, where a pane of this board of three is half its width: the

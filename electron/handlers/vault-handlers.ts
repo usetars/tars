@@ -1,9 +1,10 @@
-import { ipcMain, BrowserWindow } from 'electron';
+import { host } from '../host/host';
 import * as fs from 'fs';
 import * as path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { getVaultDb, ftsSearch } from '../services/vault-db';
 import { VAULT_DIR } from '../constants';
+import { emit } from '../host/events';
 import { unlinkRetryingSync } from '../platform/rename-replacing';
 import { deleteVaultFolder } from '../services/vault-folder-delete';
 
@@ -38,21 +39,9 @@ export interface VaultAttachment {
   created_at: string;
 }
 
-export interface VaultHandlerDependencies {
-  getMainWindow: () => BrowserWindow | null;
-}
-
-function emitVaultEvent(mainWindow: BrowserWindow | null, event: string, data: unknown) {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send(event, data);
-  }
-}
-
-export function registerVaultHandlers(deps: VaultHandlerDependencies): void {
-  const { getMainWindow } = deps;
-
+export function registerVaultHandlers(): void {
   // List documents
-  ipcMain.handle('vault:listDocuments', async (_event, params?: { folder_id?: string; tags?: string[] }) => {
+  host().handle('vault:listDocuments', async (_event, params?: { folder_id?: string; tags?: string[] }) => {
     try {
       const db = getVaultDb();
       let query = 'SELECT * FROM documents';
@@ -86,7 +75,7 @@ export function registerVaultHandlers(deps: VaultHandlerDependencies): void {
   });
 
   // Get document
-  ipcMain.handle('vault:getDocument', async (_event, id: string) => {
+  host().handle('vault:getDocument', async (_event, id: string) => {
     try {
       const db = getVaultDb();
       const document = db.prepare('SELECT * FROM documents WHERE id = ?').get(id) as VaultDocument | undefined;
@@ -102,7 +91,7 @@ export function registerVaultHandlers(deps: VaultHandlerDependencies): void {
   });
 
   // Create document
-  ipcMain.handle('vault:createDocument', async (_event, params: {
+  host().handle('vault:createDocument', async (_event, params: {
     title: string;
     content: string;
     folder_id?: string;
@@ -122,7 +111,7 @@ export function registerVaultHandlers(deps: VaultHandlerDependencies): void {
       `).run(id, params.title, params.content, params.folder_id || null, params.author, params.agent_id || null, tags, now, now);
 
       const document = db.prepare('SELECT * FROM documents WHERE id = ?').get(id) as VaultDocument;
-      emitVaultEvent(getMainWindow(), 'vault:document-created', document);
+      emit('vault:document-created', [document], 'main');
       return { success: true, document };
     } catch (err) {
       console.error('Failed to create vault document:', err);
@@ -131,7 +120,7 @@ export function registerVaultHandlers(deps: VaultHandlerDependencies): void {
   });
 
   // Update document
-  ipcMain.handle('vault:updateDocument', async (_event, params: {
+  host().handle('vault:updateDocument', async (_event, params: {
     id: string;
     title?: string;
     content?: string;
@@ -170,7 +159,7 @@ export function registerVaultHandlers(deps: VaultHandlerDependencies): void {
       db.prepare(`UPDATE documents SET ${updates.join(', ')} WHERE id = ?`).run(...values);
 
       const document = db.prepare('SELECT * FROM documents WHERE id = ?').get(params.id) as VaultDocument;
-      emitVaultEvent(getMainWindow(), 'vault:document-updated', document);
+      emit('vault:document-updated', [document], 'main');
       return { success: true, document };
     } catch (err) {
       console.error('Failed to update vault document:', err);
@@ -179,7 +168,7 @@ export function registerVaultHandlers(deps: VaultHandlerDependencies): void {
   });
 
   // Delete document
-  ipcMain.handle('vault:deleteDocument', async (_event, id: string) => {
+  host().handle('vault:deleteDocument', async (_event, id: string) => {
     try {
       const db = getVaultDb();
 
@@ -196,7 +185,7 @@ export function registerVaultHandlers(deps: VaultHandlerDependencies): void {
       }
 
       db.prepare('DELETE FROM documents WHERE id = ?').run(id);
-      emitVaultEvent(getMainWindow(), 'vault:document-deleted', { id });
+      emit('vault:document-deleted', [{ id }], 'main');
       return { success: true };
     } catch (err) {
       console.error('Failed to delete vault document:', err);
@@ -205,7 +194,7 @@ export function registerVaultHandlers(deps: VaultHandlerDependencies): void {
   });
 
   // Search documents
-  ipcMain.handle('vault:search', async (_event, params: { query: string; limit?: number }) => {
+  host().handle('vault:search', async (_event, params: { query: string; limit?: number }) => {
     try {
       const db = getVaultDb();
       const limit = params.limit || 20;
@@ -218,7 +207,7 @@ export function registerVaultHandlers(deps: VaultHandlerDependencies): void {
   });
 
   // List folders
-  ipcMain.handle('vault:listFolders', async () => {
+  host().handle('vault:listFolders', async () => {
     try {
       const db = getVaultDb();
       const folders = db.prepare('SELECT * FROM folders ORDER BY name').all() as VaultFolder[];
@@ -230,7 +219,7 @@ export function registerVaultHandlers(deps: VaultHandlerDependencies): void {
   });
 
   // Create folder
-  ipcMain.handle('vault:createFolder', async (_event, params: { name: string; parent_id?: string }) => {
+  host().handle('vault:createFolder', async (_event, params: { name: string; parent_id?: string }) => {
     try {
       const db = getVaultDb();
       const id = uuidv4();
@@ -250,7 +239,7 @@ export function registerVaultHandlers(deps: VaultHandlerDependencies): void {
   });
 
   // Delete folder
-  ipcMain.handle('vault:deleteFolder', async (_event, params: { id: string; recursive?: boolean }) => {
+  host().handle('vault:deleteFolder', async (_event, params: { id: string; recursive?: boolean }) => {
     try {
       // The one delete the API makes too (vault-folder-delete.ts).
       deleteVaultFolder(getVaultDb(), params.id, params.recursive === true);
@@ -262,7 +251,7 @@ export function registerVaultHandlers(deps: VaultHandlerDependencies): void {
   });
 
   // Attach file
-  ipcMain.handle('vault:attachFile', async (_event, params: { document_id: string; file_path: string }) => {
+  host().handle('vault:attachFile', async (_event, params: { document_id: string; file_path: string }) => {
     try {
       const db = getVaultDb();
 

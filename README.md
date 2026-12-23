@@ -22,7 +22,7 @@ CLIs run on your machine and Tars is the room they work in.
 - [Memory](#memory)
 - [Hermes](#hermes)
 - [The surfaces](#the-surfaces)
-- [A preview: projects and chats](#a-preview-projects-and-chats)
+- [Projects and chats](#projects-and-chats)
 - [Where your data lives](#where-your-data-lives)
 - [Development](#development)
 - [Further reading](#further-reading)
@@ -132,7 +132,7 @@ gave it the work, or its project's orchestrator, is told.
 **A permission asked in Tars, not in a terminal.** On Claude Code 2.1.289 or newer,
 a Claude agent asks Tars before a command or another call Claude Code would ask you
 about, and nothing is typed into its terminal. The question shows where you look:
-under its Dashboard panel's header, at the top of its window and on its card, with
+under its Workspace panel's header, on Home, and on its row in Agents, with
 what it would run, read or open, never what a file holds, and the window says why
 Claude Code asks and which of your rules asked, when Claude Code says. Allow it,
 deny it with a reason the agent reads, or answer it in the terminal's dialog, as
@@ -158,7 +158,7 @@ endpoint of your own. Model lists and prices come from a
 live catalogue, so a model released this morning is selectable this morning,
 and its real price is used, not one baked into the last release.
 
-![The agent list, with provider, model and worktree branch on every card](screenshots/agents.png)
+![The agents by project, with provider, model and branch on every row](screenshots/agents.png)
 
 **One memory, six sources.** Project files, the session ledger, your Obsidian vault, your Hermes
 gateway, gbrain and Honcho behind a single interface, reachable by every CLI,
@@ -235,12 +235,14 @@ is required; Node 18 fails at startup.
 
 The distinction matters. The agent that does the work is the one you see,
 with everything it already knows, and it is still there after the task.
-For claude agents, the API-key providers, Qwen Code, the Antigravity CLI and Kilo the
-orchestrator learns how the task ended and what it cost; for codex, pi and
-gemini, how it ended without the cost; for grok, how it ended and its final
-answer, without the cost; for opencode and amp, which tell Tars nothing of their
-turns, it learns the task was delivered, and Tars says so rather than
-inventing an answer.
+For claude agents, the API-key providers, Qwen Code, the Antigravity CLI and
+Kilo the orchestrator learns how the task ended, its final answer, and what it
+cost; for codex and opencode, its answer, how it ended, its tokens and its cost
+(unknown, never 0, when its model has no price); for pi and gemini, its answer
+and how it ended, without the cost; for grok, how it ended and its final
+answer, without the cost; for amp, which tells Tars nothing of its turns, it
+learns the task was delivered, and Tars says so rather than inventing an
+answer.
 
 ---
 
@@ -295,11 +297,16 @@ without leaving Tars. Without a gateway the rest of Tars works fine.
 
 ## The surfaces
 
+The sidebar lists your projects, with the agents and the chats of each, under a
+search. Its Tars, all projects row opens the Chat below. Workspace, Kanban and
+Schedules are the icons at its foot, beside More and Settings; the pages of More
+open as a card above the page you were on, Projects as a page of its own.
+
 | Screen | What it is for |
 |---|---|
-| **Dashboard** | The terminal grid. Every agent, live, grouped by project; each panel shows its session and opens fullscreen in one press. A project with an orchestrator opens with it on two thirds of the board and its team in a column beside it, the keys going to the orchestrator; Equal grid in the header gives the grid back. An asleep agent's panel keeps its last screen, and a key typed there wakes it |
+| **Workspace** | The terminal grid. Every agent, live, grouped by project; each panel shows its session and opens fullscreen in one press. A project with an orchestrator opens with it on two thirds of the board and its team in a column beside it, the keys going to the orchestrator; Equal grid in the header gives the grid back. An asleep agent's panel keeps its last screen, and a key typed there wakes it |
 | **Chat** | Hermes and a room per project, in one list. Hermes watches every project and asks before it acts; in a room, that project's agents talk to each other and to you, the thread first, the team listed under the rooms, and what needs you above the thread |
-| **Agents** | Create, configure, start and stop, grouped by project or one project at a time. A stopped agent says who stopped it and when, and why when an orchestrator did; an asleep one says since when, under its own filter, and wakes from its card. Templates and whole teams |
+| **Agents** | Create, configure, start and stop, grouped by project or one project at a time. A stopped agent says who stopped it and when, and why when an orchestrator did; an asleep one says since when, under its own filter, and wakes from its row. A click opens an agent's detail beside the list. Templates and whole teams |
 | **Kanban** | The Hermes task board |
 | **Schedules** | Your Hermes cron jobs: run now, pause, resume, edit, delete |
 | **Review** | What each agent changed, as a diff against its base branch, in every project you added |
@@ -314,25 +321,21 @@ without leaving Tars. Without a gateway the rest of Tars works fine.
 
 ---
 
-## A preview: projects and chats
+## Projects and chats
 
-Tars 2.0.0 carries a new interface as a preview, off by default: Settings,
-General, **New interface**. Until you turn it on, Tars looks and works
-exactly as before, and turning it off brings that back at once.
-
-![Settings, Preferences: the New interface row, on, in Settings as a card above the app](screenshots/new-interface-settings.png)
-
-A project keeps its team, and you open several chats in it, each its own
+Since 3.0.0 this is Tars's only interface (it was a preview before, behind a
+switch). A project keeps its team, and you open several chats in it, each its own
 conversation with the project's orchestrator on one topic.
 
 ![A chat's page: its orchestrator hands the test to QA and the fix to the Frontend Engineer, reads their answers and runs the tests, your next words wait in the composer, and the list says 2 of 3 chats are working](screenshots/new-interface-chat.png)
 
-- **The chat list.** The sidebar lists your projects' chats under Pinned,
-  Active, Working, Snoozed and Settled, each with its state, and filters them by
-  project; above it, how many chats work of the most your Mac runs at once, a
-  limit its memory sets. Main is the conversation your orchestrator already had.
-  A chat can be renamed, pinned, snoozed, settled, made the project's inbox or
-  deleted.
+- **The chat list.** The sidebar lists each project's chats with its agents, each
+  with its state, the pinned ones above and the snoozed and settled ones below,
+  and its search finds one by its name or its project; above it, how many chats
+  work of the most your Mac runs at once, a limit its memory sets. The
+  orchestrator's own row is the conversation it already had. A press on an agent
+  opens Workspace on it. A chat can be renamed, pinned, snoozed, settled, made the
+  project's inbox or deleted.
 - **A chat's page.** You write to its orchestrator there: the words go in when
   it runs, after its turn if it is working, and start it when it does not; a new
   chat's first message starts its own orchestrator and names the chat. Its
@@ -342,9 +345,17 @@ conversation with the project's orchestrator on one topic.
   once is working, a send says which, each with its Stop.
 - **A project's page.** Its chats, its team and what each agent is on, its
   terminals and its room.
-- **More.** Agents, Review, Logs, Vault, Extensions, Usage, Brain, Settings and
-  What's New open as cards above the app. Tars, all projects is today's Chat,
-  unchanged.
+- **Agents.** Every agent by project, what it does and what it asks. A click opens
+  its detail beside the list: its changes and commits, the files it reads, its
+  skills and permissions, what was approved for it, and an orchestrator's team.
+- **More.** Projects and Agents open their page; Review, Logs, Vault, Extensions, Usage,
+  Traces, Resources, Brain and What's New open as cards above the app, as Settings
+  does from its own icon. Tars, all projects is the
+  Chat: Hermes and a room per project.
+- **The theme.** Settings, Preferences, Appearance: Dark or Light.
+- **The keys.** Cmd and a digit (Ctrl on Windows): 1 Workspace, 2 Agents,
+  3 Kanban, 4 Schedules and 8 Projects open their page; 5 Review, 6 Logs,
+  7 Vault, 9 Extensions and 0 Usage open their card.
 
 ![A project's page: its chats by number, its team and what each agent is on, its terminals and its room](screenshots/new-interface-project.png)
 

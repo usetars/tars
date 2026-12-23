@@ -8,14 +8,14 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
  * Every hand-made menu drawn by FloatingPanel works from the keyboard alone, though it is drawn at the end of the body,
- * far from its button for Tab (the QA's gate of #989). For each of the nine, opened with Enter on its button:
+ * far from its button for Tab (the QA's gate of #989). For each of the eight, opened with Enter on its button:
  * 1. the focus goes in the menu;
  * 2. Down goes to its second stop, End to its last (the plugin categories may hold one row, what GitHub answers);
  * 3. Tab past its last stop closes it, and the focus is neither in it nor lost to the page;
  * 4. Shift+Tab on its first stop closes it, back on its button;
  * 5. Escape closes it, back on its button.
- * Then: Snooze, opened from the chat's actions, has the focus; a project chosen with Enter filters the list, back on the
- * button; and with the task queue open, an Escape typed elsewhere is not the queue's.
+ * Then: Snooze, opened from the chat's actions, has the focus, and Escape closes it alone, back on its row, then the actions;
+ * and with the task queue open, an Escape typed elsewhere is not the queue's.
  *
  * Main is real but for what a gateway or a worker would have to be there for: the models Hermes lists, and a queue kept
  * paused, answered by stand-ins of three channels.
@@ -33,8 +33,8 @@ const more: Record<string, unknown> = {};
 const pageErrors: string[] = [];
 
 const at = '2026-12-18T10:00:00.000Z';
-/** The one menu open: only a placed FloatingPanel carries data-side. */
-const menu = () => page.locator('[data-side]');
+/** The one menu open: only a placed FloatingPanel carries data-side, a control's tip among them. */
+const menu = () => page.locator('[data-side]:not([role="tooltip"])');
 const becomes = (read: () => Promise<boolean>) => expect.poll(read, { timeout: 3_000 }).toBe(true).then(() => true, () => false);
 const focused = (el: Locator) => el.evaluate(n => n === document.activeElement);
 const closed = async () => (await menu().count()) === 0;
@@ -92,7 +92,7 @@ test.beforeAll(async () => {
   write('agents.json', [agent('lead', 'Lead', 'orchestrator'), agent('w1', 'Worker 1', 'worker')]);
   write('projects.json', [project]);
   write('hermes-connection.json', { mode: 'local', localPort: 9, authMode: 'token' });
-  write('app-settings.json', { autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface: true });
+  write('app-settings.json', { autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' });
   write('chats.json', { version: 1, numbers: { [project]: 1 }, chats: [{
     id: 'chat-01', projectPath: project, number: 1, title: 'Chat 01', titleSource: 'user', runnerId: null, sessionIds: [], pinned: false,
     snoozedUntil: null, settledAt: null, inbox: false, createdAt: at, updatedAt: at, lastActivityAt: at,
@@ -140,14 +140,9 @@ test('every hand-made menu opens, moves and closes from the keyboard, back on it
   await expect(snooze).toBeVisible();
   more.snoozeFocused = await becomes(() => focused(snooze.getByRole('menuitem').first()));
   await page.keyboard.press('Escape');
-  more.snoozeEscapeReturns = await becomes(async () => await closed() && await focused(actions));
-
-  const filter = sidebar.getByRole('button', { name: 'Project filter', exact: true });
-  await drive('project-filter', filter);
-  await open(filter);
-  await page.keyboard.press('End');
-  await page.keyboard.press('Enter');
-  more.filterChosen = await becomes(async () => await closed() && await focused(filter) && /menus-demo/.test(await filter.innerText()));
+  more.snoozeEscapeReturns = await becomes(async () => await snooze.count() === 0 && await focused(menu().getByRole('menuitem', { name: 'Snooze', exact: true })));
+  await page.keyboard.press('Escape');
+  more.thenTheActionsClose = await becomes(async () => await closed() && await focused(actions));
 
   await drive('more', sidebar.getByRole('button', { name: 'More', exact: true }));
 
@@ -173,9 +168,9 @@ test('every hand-made menu opens, moves and closes from the keyboard, back on it
   await drive('model', page.getByRole('button', { name: 'Overseer model and reasoning effort', exact: true }));
 
   recordValues({ menus: seen, more, pageErrors });
-  expect(seen.map(s => s.menu)).toEqual(['chat-actions', 'project-filter', 'more', 'panel-actions', 'task-queue', 'plugin-category', 'plugin-source', 'plugin-author', 'model']);
+  expect(seen.map(s => s.menu)).toEqual(['chat-actions', 'more', 'panel-actions', 'task-queue', 'plugin-category', 'plugin-source', 'plugin-author', 'model']);
   const failing = seen.flatMap(s => (['opensIn', 'arrows', 'tabLeaves', 'shiftTabReturns', 'escapeReturns'] as const).filter(k => !s[k]).map(k => `${s.menu}: ${k}`));
   expect(failing, 'what the keyboard does not do').toEqual([]);
-  expect(more).toEqual({ snoozeFocused: true, snoozeEscapeReturns: true, filterChosen: true, escapeElsewhereLeavesTheQueue: true });
+  expect(more).toEqual({ snoozeFocused: true, snoozeEscapeReturns: true, thenTheActionsClose: true, escapeElsewhereLeavesTheQueue: true });
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });

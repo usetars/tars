@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Toggle } from '@/components/Settings/Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import { isElectron } from '@/hooks/useElectron';
 import { OPTION_ROW } from './OptionsRow';
 
@@ -69,7 +69,7 @@ export default function OrchestratorModeToggle({
         <p className="text-[13px] text-foreground" title={hint}>Orchestrator</p>
       </div>
       <div className="shrink-0">
-        <Toggle enabled={isOrchestrator} onChange={() => onToggle(!isOrchestrator)} />
+        <Toggle label="Orchestrator" enabled={isOrchestrator} onChange={() => onToggle(!isOrchestrator)} />
       </div>
     </div>
   );

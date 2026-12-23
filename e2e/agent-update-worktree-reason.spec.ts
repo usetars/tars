@@ -212,7 +212,7 @@ test('a worktree git cannot make is not saved, and the answer is git\'s own reas
     values.createTaken = await create({ projectPath: repo, name: 'n-new', skills: [], worktree: { enabled: true, branchName: 'feat/new' } });
     // 7. New team lists the member it could not make: a saved team whose member is on a branch checked out in the
     // project. Since #977, « Builder not made » on screen, git's reason in its tooltip.
-    await page.getByRole('button', { name: '+ Team', exact: true }).click();
+    await page.getByRole('button', { name: 'New team', exact: true }).click();
     const modal = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'New team', exact: true }) });
     await modal.getByRole('button', { name: 'Start from', exact: true }).click();
     await page.getByRole('option').filter({ hasText: 'Checked out' }).first().click();

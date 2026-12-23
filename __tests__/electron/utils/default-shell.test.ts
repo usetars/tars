@@ -44,7 +44,7 @@ describe('the shell a terminal runs when SHELL is not set', () => {
     Object.defineProperty(process, 'platform', { ...platform, value: 'linux' });
     delete process.env.SHELL;
 
-    createQuickPty('/', 80, 24, null);
+    createQuickPty('/', 80, 24);
 
     expect(spawned.at(-1)).toBe('/bin/bash');
   });

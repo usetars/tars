@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { subscribe } from '../../../electron/host/events';
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -48,7 +49,9 @@ function invokeHandler(channel: string, ...args: unknown[]): Promise<unknown> {
 
 // ── Setup ────────────────────────────────────────────────────────────────────
 
-const mockMainWindow = { webContents: { send: vi.fn() }, isDestroyed: vi.fn(() => false) };
+/** What the handlers announce, as the main window receives it (electron/host/events.ts). */
+const toMainWindow = vi.fn();
+subscribe((e) => { if (e.kind === 'event' && e.to === 'main') toMainWindow(e.channel, ...e.args); });
 
 beforeEach(() => {
   handlers = new Map();
@@ -62,9 +65,7 @@ beforeEach(() => {
 describe('vault-handlers', () => {
   async function registerHandlers() {
     const { registerVaultHandlers } = await import('../../../electron/handlers/vault-handlers');
-    registerVaultHandlers({
-      getMainWindow: () => mockMainWindow as any,
-    });
+    registerVaultHandlers();
   }
 
   it('registers all handlers', async () => {
@@ -165,7 +166,7 @@ describe('vault-handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.document).toEqual(createdDoc);
-      expect(mockMainWindow.webContents.send).toHaveBeenCalledWith('vault:document-created', createdDoc);
+      expect(toMainWindow).toHaveBeenCalledWith('vault:document-created', createdDoc);
     });
 
     it('returns error on failure', async () => {
@@ -199,7 +200,7 @@ describe('vault-handlers', () => {
 
       expect(result.success).toBe(true);
       expect(result.document).toEqual(updated);
-      expect(mockMainWindow.webContents.send).toHaveBeenCalledWith('vault:document-updated', updated);
+      expect(toMainWindow).toHaveBeenCalledWith('vault:document-updated', updated);
     });
 
     it('returns error for non-existent document', async () => {
@@ -224,7 +225,7 @@ describe('vault-handlers', () => {
       const result = await invokeHandler('vault:deleteDocument', 'del-1') as { success: boolean };
 
       expect(result.success).toBe(true);
-      expect(mockMainWindow.webContents.send).toHaveBeenCalledWith('vault:document-deleted', { id: 'del-1' });
+      expect(toMainWindow).toHaveBeenCalledWith('vault:document-deleted', { id: 'del-1' });
     });
   });
 

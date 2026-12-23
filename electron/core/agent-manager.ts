@@ -1,5 +1,5 @@
 import { apiListening, notListening } from './api-listening';
-import { hasClaudeHooks, typedOnlyAtRest } from './end-of-turn';
+import { hasClaudeHooks, resetHooksHeard, typedOnlyAtRest } from './end-of-turn';
 import { keyPrintOf } from '../services/cli-keys';
 import { readAppSettingsFromDisk } from '../providers/cli-provider';
 import { agentRecovered, reportEvent } from '../services/event-reports';
@@ -7,7 +7,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { v4 as uuidv4 } from 'uuid';
-import { BrowserWindow, Notification } from 'electron';
 import { AgentStatus, AppSettings } from '../types';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { AGENTS_FILE, API_TOKEN_FILE, DATA_DIR, dataPath } from '../constants';
@@ -22,6 +21,9 @@ import { deliveryVerdict, sessionTail, taskOnRecord } from './delivery-proof';
 import { oweToFirstMessage, ptyProcesses, setDialogProbe, setCliProbe, setTurnProbe, setTurnInProgressProbe, setRestOnlyProbe, writeProgrammaticInput, type MessageSender } from './pty-manager';
 import { keptSender } from '../services/agent-queues';
 import { dialogOpen, dialogShown } from './agent-launch';
+import { markCliLaunch, noteLaunchLine } from './terminal-mirror';
+import { opencodeSessionWatch } from '../services/opencode-sessions';
+import { opencodeLaunchOf } from '../providers/opencode-cli';
 import type * as pty from 'node-pty';
 import { cliStoppedIn, spawnAgentPty, agentShell, codexLaunching } from './agent-pty';
 import { ensureAgyProjectTrusted } from '../providers/agy-trust';
@@ -50,6 +52,7 @@ import { reportAgentToolError, reportHandledError, taskNeverStarted } from '../s
 import { UNKNOWN_TOOL } from '../services/error-reports/report';
 import { trustSpellings, trustsTooMuch } from '../utils/trust-too-much';
 import { readProgramStatus, forgetProgramStatus } from '../services/program-status';
+import { readRemoteLink, forgetRemoteLink } from '../services/remote-link';
 
 /**
  * When each agent's current status began (`statusSince`), stamped where the
@@ -298,6 +301,7 @@ export function killStalePty(agent: AgentStatus): boolean {
     ? `Killed stale PTY for agent ${agent.id}: its CLI's key changed since it was spawned`
     : `Killed stale PTY for agent ${agent.id}: ptyCwd=${agent.ptyCwd} expected=${expectedCwd}`);
   agent.ptyId = undefined;
+  agent.remoteLink = undefined;
   agent.ptyCwd = undefined;
   return true;
 }
@@ -585,6 +589,9 @@ function persistable(agent: AgentStatus): AgentStatus {
     permissionAsk: undefined,
     // A wake belongs to its launch, which a restart of Tars does not carry.
     waking: undefined,
+    hooksHeard: undefined,
+    // The link is read from the live terminal (services/remote-link.ts), not carried over a restart.
+    remoteLink: undefined,
     // Typed as an agent for the file's shape, its output left out (the loader gives every agent one back).
   } as unknown as AgentStatus;
 }
@@ -643,6 +650,7 @@ function durableText(list: AgentStatus[]): string {
     ptyCwd: undefined,
     pendingDelivery: undefined,
     stalledSince: undefined,
+    hooksHeard: undefined,
     restPending: undefined,
   })));
 }
@@ -950,12 +958,14 @@ export function loadAgents() {
       // and the first message wakes it on it (core/agent-asleep.ts).
       if (agent.status !== 'stopped' && agent.status !== 'asleep') agent.status = 'idle';
       agent.waking = undefined;
+      agent.remoteLink = undefined;
       agent.ptyId = undefined;
       agent.ptyCwd = undefined;
       agent.pendingDelivery = undefined;
       // Runtime only: a stall is measured on a live CLI (services/stall-watch.ts),
       // and what a Stop hook counted inside one died with it.
       agent.stalledSince = undefined;
+      agent.hooksHeard = false;
       // Nor is why the sleep pass left it awake true of an agent with no terminal: off the file too.
       if (agent.sleepHeld) markAgentsDirty();
       agent.sleepHeld = undefined;
@@ -1240,6 +1250,21 @@ export function armTaskStartWatch(agent: AgentStatus, ptyId: string | undefined,
 }
 
 /**
+ * The task of a CLI that takes it typed in, amp, could not be typed (core/typed-task.ts): the agent says so, and whoever sent it is told by its end, instead of an agent `running` on
+ * nothing. Nothing for a terminal it has left, or an agent stopped or moved on since.
+ */
+export function taskNeverTyped(agent: AgentStatus, ptyId: string | undefined): void {
+  const live = agents.get(agent.id);
+  if (!live || !ptyId || live.ptyId !== ptyId || !ptyProcesses.has(ptyId) || live.status !== 'running') return;
+  live.status = 'error';
+  live.error = 'The CLI started but never took keys, so its task was not typed in and nothing was run. Send the task again.';
+  live.lastActivity = new Date().toISOString();
+  saveAgents();
+  scheduleTick();
+  emitAgentStatus(live.id);
+}
+
+/**
  * How long a registered session has to begin its turn before the task is taken
  * to have been lost on the way in.
  *
@@ -1419,7 +1444,6 @@ function scheduleDeliveryCheck(agentId: string, ptyId: string): void {
 
 export async function initAgentPty(
   agent: AgentStatus,
-  mainWindow: BrowserWindow | null,
   handleStatusChangeNotificationCallback: (agent: AgentStatus, newStatus: string) => void,
   saveAgentsCallback: () => void
 ): Promise<string> {
@@ -1427,7 +1451,7 @@ export async function initAgentPty(
   if (inFlight && !inFlight.ended()) return inFlight.run;
 
   const ended = watchEnds(agent);
-  const open = () => initAgentPtyLocked(agent, mainWindow, handleStatusChangeNotificationCallback, saveAgentsCallback, ended);
+  const open = () => initAgentPtyLocked(agent, handleStatusChangeNotificationCallback, saveAgentsCallback, ended);
   // Asked after a stop that ended the one in flight, a start is not refused with it: it opens its own once that one is
   // over, or takes the terminal it opened all the same (the Audit's B2 on #995).
   const run = inFlight
@@ -1519,6 +1543,7 @@ export async function startCliInTerminal(
   const shell = shellId ? deps.ptyProcesses.get(shellId) : undefined;
   if (shellId) deps.ptyProcesses.delete(shellId);
   agent.ptyId = undefined;
+  agent.remoteLink = undefined;
   if (shell) killPty(shell);
 
   cliToStart.set(agent, launch);
@@ -1562,18 +1587,32 @@ export async function launchIntoTerminal(
   // Nor its rest: the 30 minutes before a sleep (services/agent-sleep.ts) count from this CLI's start, or an agent
   // resumed as Tars opens, at rest since the day before, would be put to sleep within the minute.
   if (isRest(agent.status, agent.waitingReason)) agent.restSince = new Date().toISOString();
-  if (start.platform === 'win32') return startCliInTerminal(agent, start, opts);
+  if (start.platform === 'win32') {
+    resetHooksHeard(agent);
+    return startCliInTerminal(agent, start, opts);
+  }
   if (opts.ready) await opts.ready(ptyProcess);
   // codex typed into a shell already there, one reused too: noted as it starts (core/agent-pty.ts).
   if (getProvider(agent.provider).binaryName === 'codex') codexLaunching(agent.id, start.cwd);
   // agy typed into a shell already there: its folder trusted first, as at a spawn (providers/agy-trust.ts).
   if (getProvider(agent.provider).binaryName === 'agy') ensureAgyProjectTrusted(start.cwd);
+  // opencode typed into a shell already there: noted now, with the session its line resumes or forks (a restart's) and
+  // the prompt it starts on, in this terminal (services/opencode-sessions.ts).
+  if (getProvider(agent.provider).binaryName === 'opencode') {
+    opencodeSessionWatch.noteLaunch(agent.id, start.cwd, { ...opencodeLaunchOf(start.typedLine), terminal: ptyProcess });
+  }
+  // What the terminal shows from its line on is the new CLI's: a box an earlier one left above never reads as this one
+  // up (terminal-mirror.ts, rowsSinceLaunch; the Audit's L1 on #601).
+  markCliLaunch(ptyProcess, !!getProvider(agent.provider).upOnScreen);
+  // And the line it was launched with, which a provider's upOnScreen may read (opencode on a session it forks).
+  noteLaunchLine(ptyProcess, start.typedLine);
   // A claude typed into a shell already there: its folder trusted again at the moment the command goes in (BAC-903).
   // The trust was written when the shell opened (spawnShell), but any claude rewrites ~/.claude.json as it read it,
   // `claude auth status` as Tars opens among them: the flag was gone by the time this claude read the file, and the
   // agent stopped on the trust question, "No, exit" selected. Nothing is written when the trust is still there.
   const claudeBinary = getProvider(agent.provider).binaryName === 'claude';
   const type = () => {
+    resetHooksHeard(agent);
     if (claudeBinary) {
       ensureProjectTrusted(start.cwd);
       // And in the folder of the account its terminal started on, which its claude reads instead (the Audit's M1).
@@ -1596,7 +1635,6 @@ export async function launchIntoTerminal(
 
 async function initAgentPtyLocked(
   agent: AgentStatus,
-  mainWindow: BrowserWindow | null,
   handleStatusChangeNotificationCallback: (agent: AgentStatus, newStatus: string) => void,
   saveAgentsCallback: () => void,
   endedMeanwhile: () => string | undefined,
@@ -1610,6 +1648,11 @@ async function initAgentPtyLocked(
   // Re-check under the lock: the caller's check happened before it queued here,
   // and the call it was queued behind may have just created the PTY it wanted.
   if (agent.ptyId && ptyProcesses.has(agent.ptyId)) return agent.ptyId;
+  // A worker placed on a remote host (2.0.7, services/remote-agents.ts) starts there, through spawnAgentSession,
+  // never in a shell of this computer, where a typed launch would run its CLI on the wrong machine.
+  if (agent.remote) {
+    throw new Error(`${agent.name || agent.id} runs on a remote host: Tars starts its CLI there with a task (start_agent, a message, its queue), never in a terminal of this computer.`);
+  }
 
   const cli = cliToStart.get(agent);
   cliToStart.delete(agent);
@@ -1747,6 +1790,20 @@ function attachAgentTerminal(
       emitAgentStatus(agentData.id);
       broadcastToAllWindows('agent:status', { agentId: agentData.id, status: agentData.status, waitingReason: agentData.waitingReason });
     }
+    // OSC 7502: the remote supervisor says the link went down or came back (services/remote-link.ts).
+    const link = readRemoteLink(ptyId, data);
+    if (link && agentData?.remote && agentData.remoteLink !== link) {
+      agentData.remoteLink = link;
+      emitAgentStatus(agentData.id);
+      broadcastToAllWindows('agent:status', {
+        type: 'status',
+        agentId: agentData.id,
+        status: agentData.status,
+        timestamp: agentData.lastActivity,
+        waitingReason: agentData.waitingReason,
+        remoteLink: link,
+      });
+    }
     broadcastToAllWindows('agent:output', {
       type: 'output',
       agentId: agent.id,
@@ -1761,6 +1818,7 @@ function attachAgentTerminal(
     console.log(`Agent ${agent.id} PTY exited with code ${exitCode}`);
     ptyProcesses.delete(ptyId);
     forgetProgramStatus(ptyId);
+    forgetRemoteLink(ptyId);
     // Ended by the quit: neither the agent's completion nor its error, and
     // the closing window is not told it was (the Audit's gate of #235).
     const newStatus = agentStatusOnExit(exitCode);
@@ -1773,6 +1831,7 @@ function attachAgentTerminal(
     // window reads who stopped an agent on the stop's own status event (#329).
     if (!agentData || agentData.ptyId !== ptyId) return;
     agentData.status = newStatus;
+    agentData.remoteLink = undefined;
     agentData.lastActivity = new Date().toISOString();
     handleStatusChangeNotificationCallback(agentData, newStatus);
     saveAgentsCallback();

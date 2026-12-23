@@ -655,6 +655,10 @@ export function recordSeededApprovals(sandboxHome) {
  * in app-settings.json stands for one the owner approved before, so its approval
  * is written where Tars keeps the owner's (recordSeededApprovals). A spec that
  * tests an approval only the settings file holds passes false.
+ *
+ * `switches` are Chromium switches added after the fixture's own, such as
+ * `--force-device-scale-factor=1.25` for a display of that pixel ratio
+ * (terminal-scroll-dpr.spec.ts). None unless given.
  */
 /**
  * Where a program that follows XDG keeps its cache, configuration and data: the sandbox's, whatever the runner's
@@ -710,18 +714,30 @@ function markHiddenSettingsReset(home) {
   fs.writeFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), by: 'e2e fixture' })}\n`, { mode: 0o600 });
 }
 
-export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, hiddenSettingsReset = false, onLaunch, ...options } = {}) {
+/**
+ * `next dev` draws its badge in the bottom left corner, over the sidebar's first icon, and takes the presses meant for
+ * it (v3-ui-1, 23/12: two specs and four witnesses). A packaged app has no badge. Runs in the page, before anything
+ * else of it; `devIndicators: false` would not do, Next still draws a pill there once a page has logged an error.
+ */
+function hideNextBadge() {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync('nextjs-portal { display: none !important; }');
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+}
+
+export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, hiddenSettingsReset = false, switches = [], onLaunch, ...options } = {}) {
   writeSandboxGitIdentity(sandboxHome);
   if (!hiddenSettingsReset) markHiddenSettingsReset(sandboxHome);
   if (ownerApprovedSeed) recordSeededApprovals(sandboxHome);
   const app = await electron.launch({
     ...options,
     // A packed app (executablePath, e2e/sandbox-build.packed.spec.ts) runs its own code: no '.' to name it.
-    args: [...(options.executablePath ? [] : [appDir]), `--user-data-dir=${path.join(sandboxHome, profile)}`, ...KEYCHAIN_ARGS, ...RENDERING_ARGS],
+    args: [...(options.executablePath ? [] : [appDir]), `--user-data-dir=${path.join(sandboxHome, profile)}`, ...KEYCHAIN_ARGS, ...RENDERING_ARGS, ...switches],
     env: withSandboxPath({ ...inheritable(process.env), ...sandboxXdg(sandboxHome), PATH: sandboxPath(sandboxHome), DOROTHY_TAILSCALE_BIN: writeFakeTailscale(sandboxHome), ...env, ...windowsHome(sandboxHome), HOME: sandboxHome, CFFIXED_USER_HOME: sandboxHome }, env),
   });
   // A spec that listens to the app from its first moment: its start does not wait for the questions below.
   onLaunch?.(app);
+  await app.context().addInitScript(hideNextBadge);
   // What the app inherited, checked the way its folders are below: a run
   // started by an agent inside Tars carries that agent's CLAUDE_MGR_API_URL
   // (the live Tars, 31415) and its token, and handed them to the app until

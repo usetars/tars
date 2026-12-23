@@ -16,10 +16,10 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *
  * In the real app, in a sandbox: Writer has no terminal, and Project Lead, the
  * orchestrator, stops it through the API with its own token and a reason, as
- * stop_agent does, while the Agents page is open. Its card says who stopped it,
+ * stop_agent does, while the Agents page is open. Its row says who stopped it,
  * when and why, with no reload.
  *
- * The artefact: a screenshot of the card and values.json with the line read.
+ * The artefact: a screenshot of the row and values.json with the line read.
  */
 
 type Agent = { id: string; status: string; stoppedAt?: string };
@@ -73,19 +73,16 @@ test.afterAll(async ({}, testInfo) => {
   if (home) await removeHome(home);
 });
 
-/** An Agents card: the smallest block holding the name and its row of actions. */
-function card(name: string): Locator {
-  return page.locator('div')
-    .filter({ has: page.getByText(name, { exact: true }) })
-    .filter({ has: page.getByRole('button', { name: 'edit', exact: true }) })
-    .last();
+/** An agent's row in Agents. */
+function row(name: string): Locator {
+  return page.locator('[data-agent-card]').filter({ has: page.getByText(name, { exact: true }) });
 }
 
 test('an agent stopped with no terminal says who stopped it, when and why, with no reload', async () => {
   test.setTimeout(240_000);
   await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI);
-  await expect(card('Writer')).toBeVisible({ timeout: 60_000 });
+  await expect(row('Writer')).toBeVisible({ timeout: 60_000 });
 
   // Project Lead's stop, through the API with its own token, as stop_agent does.
   const dist = path.resolve('electron', 'dist');
@@ -104,9 +101,9 @@ test('an agent stopped with no terminal says who stopped it, when and why, with 
   const y1 = (await page.evaluate(() => (window as unknown as Api).electronAPI.agent.list())).find(a => a.id === 'y1')!;
   expect(y1.status).toBe('stopped');
   const line = `Stopped by Project Lead at ${clock(y1.stoppedAt!)}: ${REASON}`;
-  await expect(card('Writer').getByText(line, { exact: true })).toBeVisible({ timeout: 15_000 });
-  await expect(card('Writer').getByText('stopped', { exact: true })).toBeVisible();
+  await expect(row('Writer').getByText(line, { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(row('Writer').locator('[data-state="stopped"]')).toHaveText('stopped');
   await stepShot(page, '01-agents-writer-stopped');
-  recordValues({ writerCard: await card('Writer').getByText(line, { exact: true }).textContent() });
+  recordValues({ writerRow: await row('Writer').getByText(line, { exact: true }).textContent() });
   expect(errors, 'no page error').toEqual([]);
 });

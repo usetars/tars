@@ -11,8 +11,9 @@
  * that is not as it should be:
  *
  *   1. refuse unless HEAD is origin/main after a fetch, the tracked tree is
- *      clean, the electron installed is the one package.json and the lockfile
- *      ask for (package and binary), v<version> exists on GitHub neither as a release nor as a tag,
+ *      clean, no line file remains under changelog/next/, the electron
+ *      installed is the one package.json and the lockfile ask for (package and
+ *      binary), v<version> exists on GitHub neither as a release nor as a tag,
  *      the top entry of src/data/changelog.ts is that version, and no newer
  *      version is already published; then the mac signing preflight
  *      (scripts/mac-signing.mjs): a Developer ID Application identity and
@@ -74,6 +75,7 @@ import {
 } from './prune-releases.mjs';
 import { finishDmg, preflight as macPreflight, Refusal, verifyQuarantined } from './mac-signing.mjs';
 import { verifyHardening } from './packaged-hardening.mjs';
+import { assertNoPendingChangelog, ChangelogError } from './changelog-lines.mjs';
 
 /** A reason to stop (scripts/mac-signing.mjs). Everything else thrown is a bug and is left to crash. */
 export { Refusal };
@@ -224,6 +226,13 @@ export async function checkPreconditions({ root, repo, version, building = true 
 
   const dirty = (await git(root, ['status', '--porcelain', '--untracked-files=no'])).trim();
   if (dirty) throw new Refusal(`tracked files differ from HEAD, so the build would not be the commit:\n${dirty}`);
+
+  try {
+    assertNoPendingChangelog(root);
+  } catch (err) {
+    if (err instanceof ChangelogError) throw new Refusal(err.message);
+    throw err;
+  }
 
   const electron = building ? checkElectron(root) : undefined;
 

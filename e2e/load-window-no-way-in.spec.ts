@@ -20,7 +20,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 6. A window that starts to wait while the page is open makes the row appear (load:changed).
  * 7. Its address still answers: /load-window opens the page, from a link or an address kept, instead of the Dashboard.
  *
- * The real app, the new interface on, one project with a worker and a load agent, its pool written by the spec. The
+ * The real app, one project with a worker and a load agent, its pool written by the spec. The
  * states are reached through the window's own channel, as e2e/load-window-approval.spec.ts does. No gh: the project is
  * allowed by name, which asks it nothing, and the stand-in's path names no file.
  * Red on decf4be54f: 1, 3, 4 and 5 in every state, 2 while one waits or runs, 6, 7.
@@ -29,7 +29,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 /** The launch splash, over the page on every document load until its checks answer (4 s at most). */
 const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
-const MORE = ['Agents', 'Review', 'Logs', 'Vault', 'Extensions', 'Usage', 'Traces', 'Resources', 'Brain', 'Settings', "What's New"];
+const MORE = ['Projects', 'Agents', 'Review', 'Logs', 'Vault', 'Extensions', 'Usage', 'Traces', 'Resources', 'Brain', "What's New"];
 const EP = 'ep-0e2e10';
 
 type Row = Record<string, unknown>;
@@ -65,7 +65,7 @@ test('nothing in the window leads to the Load window, whether none is there, one
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
-    autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface: true,
+    autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9',
     inferenceEndpoints: [{ id: EP, name: 'Remote host', baseUrl: 'http://127.0.0.1:9/v1', allowTraces: true, models: ['open-coder-1'], approved: true, approvedBaseUrl: 'http://127.0.0.1:9/v1' }],
     traces: { record: true, projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: '*', models: '*' }] },
   }, null, 2));
@@ -133,7 +133,7 @@ test('nothing in the window leads to the Load window, whether none is there, one
       states[name] = seen;
       keep({ states });
       expect.soft(seen.more, `${name}: the pages of More`).toEqual(MORE);
-      // Eleven rows of 32, the rule above Settings (9), a gap of 1 between each, the padding and the border.
+      // Eleven rows of 32, the rule above What's New (9), a gap of 1 between each, the padding and the border.
       expect.soft(seen.moreHeight, `${name}: no empty place left in More`).toBeLessThan(MORE.length * 33 + 9 + 1 + 10 + 2);
       expect.soft(seen.sidebarRow, `${name}: no row above More`).toBe(0);
       expect.soft(seen.agentsCard, `${name}: no Load agents card on the project's page`).toBe(0);

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { SettingsRow } from './SettingsRow';
-import { Toggle } from './Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import { Download } from 'lucide-react';
 import { Button } from '@/components/ui';
 import type { StatusTone } from '@/components/ui';
@@ -244,7 +244,7 @@ export const GoogleWorkspaceSection = ({ appSettings, onSaveAppSettings }: Googl
             variant={next === 2 ? 'primary' : 'secondary'}
             onClick={signIn}
             disabled={!toolsReady}
-            title={toolsReady ? undefined : 'Install the Google tools first.'}
+            disabledReason={toolsReady ? undefined : 'Install the Google tools first.'}
           >
             {authenticated ? 'Switch account' : 'Sign in with Google'}
           </Button>

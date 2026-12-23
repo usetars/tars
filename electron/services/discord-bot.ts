@@ -11,7 +11,7 @@ import { dropNotice } from './agent-inbox-recorder';
 import { agents, saveAgents, initAgentPty } from '../core/agent-manager';
 import { ptyProcesses } from '../core/pty-manager';
 import { projectName } from '../platform';
-import { getMainWindow } from '../core/window-manager';
+import { emit } from '../host/events';
 import { getClaudeStats } from './claude-service';
 import {
   findAgent, forwardToOrchestrator, listedAgents, priceUsage, projectsReport, startWithTask, statusDot, statusReport, stopNow,
@@ -46,7 +46,6 @@ export function getDiscordResponseChannel(): string | null {
 async function initAgentPtyWithCallbacks(agent: AgentStatus): Promise<string> {
   return initAgentPty(
     agent,
-    getMainWindow(),
     (agent: AgentStatus, newStatus: string) => {
       agent.status = newStatus as AgentStatus['status'];
     },
@@ -90,8 +89,7 @@ type Sendable = { send(options: MessageCreateOptions): Promise<unknown> };
 
 export function initDiscordBot(
   getSettings: () => AppSettings,
-  onSettingsChanged: (settings: AppSettings) => void,
-  mainWindow?: Electron.BrowserWindow | null
+  onSettingsChanged: (settings: AppSettings) => void
 ): void {
   stopDiscordBot();
   // A new token can be another bot, in other servers: where the last one was
@@ -121,7 +119,7 @@ export function initDiscordBot(
     console.error('Discord bot error:', err);
   });
   client.on(Events.MessageCreate, message => {
-    void onMessage(client, message, getSettings, onSettingsChanged, mainWindow).catch(err => {
+    void onMessage(client, message, getSettings, onSettingsChanged).catch(err => {
       console.error('Discord bot failed on a message:', err);
     });
   });
@@ -137,7 +135,6 @@ async function onMessage(
   message: Message,
   getSettings: () => AppSettings,
   onSettingsChanged: (settings: AppSettings) => void,
-  mainWindow?: Electron.BrowserWindow | null,
 ): Promise<void> {
   if (message.author.bot) return;
   const settings = getSettings();
@@ -164,7 +161,7 @@ async function onMessage(
   if (settings.discordChannelId !== message.channelId) {
     settings.discordChannelId = message.channelId;
     onSettingsChanged(settings);
-    mainWindow?.webContents.send('settings:updated', settingsForWindow(settings));
+    emit('settings:updated', [settingsForWindow(settings)], 'main');
   }
   await handleDiscordCommand(text, message.channelId, say, settings);
 }

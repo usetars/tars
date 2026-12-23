@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cleanLine, clockOf, elapsedSince, sendersOf } from '../../src/lib/task-banner';
+import { cleanLine, clockOf, elapsedSince, sendersOf, toldOf } from '../../src/lib/task-banner';
 
 /**
  * The banner above an agent's terminal (design PR #451, on #453's contract): who gave the task in hand,
@@ -16,6 +16,8 @@ import { cleanLine, clockOf, elapsedSince, sendersOf } from '../../src/lib/task-
  * 4. A start time that does not parse draws "NaN min".
  * 5. The waiting tasks' senders repeat a name once per task ("Tars, Tars, Telegram"), or lose their order.
  * 6. Past two senders, the line grows with every task instead of saying how many more.
+ * 7. The question before waiting tasks go (3.0.0) names nobody, a sender twice, or says "you is told" and "QA are told";
+ *    past three it grows without end; a name with a line break or an override in it turns the sentence around.
  */
 
 describe('cleanLine (1, 2)', () => {
@@ -62,5 +64,19 @@ describe('sendersOf (5, 6)', () => {
   it('names two, then says how many more', () => {
     expect(sendersOf([w('Tars'), w('Telegram'), w('QA'), w('Lead')])).toBe('Tars, Telegram and 2 more');
     expect(sendersOf([])).toBe('');
+  });
+});
+
+describe('toldOf (7)', () => {
+  const from = (...names: string[]) => names.map((name, i) => ({ ref: `t-${i}`, from: name }));
+  it('says who will be told, each once, the person last', () => {
+    expect(toldOf(from('QA'))).toBe('QA is told');
+    expect(toldOf(from('you'))).toBe('You are told');
+    expect(toldOf(from('Orion', 'you', 'QA', 'Orion'))).toBe('Orion, QA and you are told');
+    expect(toldOf(from('Orion', 'QA'))).toBe('Orion and QA are told');
+  });
+  it('stops at three, on one line', () => {
+    expect(toldOf(from('A', 'B', 'C', 'D', 'E'))).toBe('A, B and 3 more are told');
+    expect(toldOf(from('Q\u202EA\nx'))).toBe('Q A x is told');
   });
 });

@@ -132,12 +132,12 @@ describe('stripOf', () => {
 describe('workingLine', () => {
   it('shows nothing before the limit is read, and N of M after (9)', () => {
     expect(workingLine(null)).toBeNull();
-    expect(workingLine({ limit: 2, working: 1 })).toEqual({ text: '1 of 2 working', tone: 'running' });
-    expect(workingLine({ limit: 3, working: 3 })).toEqual({ text: '3 of 3 working', tone: 'running' });
+    expect(workingLine({ limit: 2, working: 1 })).toEqual({ text: '1 of 2 chats working', tone: 'running' });
+    expect(workingLine({ limit: 3, working: 3 })).toEqual({ text: '3 of 3 chats working', tone: 'running' });
   });
 
   it('keeps its square idle at 0 (9)', () => {
-    expect(workingLine({ limit: 2, working: 0 })).toEqual({ text: '0 of 2 working', tone: 'idle' });
+    expect(workingLine({ limit: 2, working: 0 })).toEqual({ text: '0 of 2 chats working', tone: 'idle' });
   });
 });
 

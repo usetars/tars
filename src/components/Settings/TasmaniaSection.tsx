@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Button, Input, Select, Dropdown } from '@/components/ui';
 import { SettingsRow } from './SettingsRow';
-import { Toggle } from './Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import type { AppSettings } from './types';
 
 interface TasmaniaSectionProps {
@@ -205,6 +205,7 @@ export const TasmaniaSection = ({ appSettings, onSaveAppSettings, onUpdateLocalS
         label="Enable Tasmania"
         control={
           <Toggle
+            label="Enable Tasmania"
             enabled={appSettings.tasmaniaEnabled}
             onChange={handleToggleEnabled}
           />

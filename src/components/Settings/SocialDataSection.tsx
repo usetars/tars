@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui';
 import type { StatusTone } from '@/components/ui';
 import { secretIsSet } from '@/lib/secret-settings';
-import { Toggle } from './Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import { SettingsRow } from './SettingsRow';
 import { SecretRow } from './SecretRow';
 import { GroupCaption, SectionState, StateBlock } from './IntegrationParts';
@@ -104,7 +104,7 @@ export const SocialDataSection = ({ appSettings, onSaveAppSettings, onSecretChan
       <GroupCaption>Search X</GroupCaption>
       <SettingsRow
         label="Search and read"
-        control={<Button size="sm" onClick={handleTestConnection} disabled={!canEnable || testing} title={canEnable ? undefined : 'Set the SocialData key first.'}>Check</Button>}
+        control={<Button size="sm" onClick={handleTestConnection} disabled={!canEnable || testing} disabledReason={canEnable ? undefined : 'Set the SocialData key first.'}>Check</Button>}
         secondaryControl={
           <Toggle
             enabled={reading}

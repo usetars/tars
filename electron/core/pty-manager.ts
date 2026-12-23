@@ -11,13 +11,15 @@ import { holdExitUntilTerminalsExit, killPty as endTerminal, onBeforeKill, shell
 import { killTree } from '../platform/kill-tree';
 import { v4 as uuidv4 } from 'uuid';
 import * as os from 'os';
-import { app, BrowserWindow } from 'electron';
+import { emit } from '../host/events';
+import { host } from '../host/host';
 import { Draft, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, feedDraftSubmitting, isKeystroke, messageEnter, typesText } from './input-draft';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { envelopeValue } from '../utils/envelope-value';
 import { twoZones } from '../utils/two-zones';
 import { AgentMessageWaiting } from '../types';
 import { handOffFrom, noteHandOff } from '../services/task-ledger';
+import { opencodeSessionWatch } from '../services/opencode-sessions';
 
 export const ptyProcesses: Map<string, pty.IPty> = new Map();
 export const quickPtyProcesses: Map<string, pty.IPty> = new Map();
@@ -92,11 +94,8 @@ export async function endAllTerminals(graceMs: number = TERMINAL_GRACE_MS, rootI
   if (count === 0) return;
   // win32: the app's exit then waits for each ConPTY terminal to report its
   // own, past this grace if it must (pty-kill.ts). Nothing elsewhere, where
-  // `app` is not even read.
-  holdExitUntilTerminalsExit([...trees, ...shells], {
-    once: (event, listener) => app.once(event, listener),
-    exit: code => app.exit(code),
-  });
+  // the host is not even asked.
+  holdExitUntilTerminalsExit([...trees, ...shells], { onQuit: fn => host().onQuit(fn) });
   // Skill and plugin runners (npx, a shell -c) have no interactive shell to
   // relay a second hangup either: only an agent terminal's shell root waits
   // for its jobs.
@@ -1747,6 +1746,9 @@ export function writeProgrammaticInput(
   data = asTypedText(data);
   // Who this is from, for a traced agent's session (services/traces-runtime.ts): the turn it opens is theirs.
   noteTypedForTraces(origin, data);
+  // And for opencode's session reader: a session whose first prompt holds it is this agent's (services/opencode-sessions.ts).
+  const owner = terminalOwner.get(ptyProcess) ?? origin?.agentId;
+  if (owner) opencodeSessionWatch.noteTyped(owner, data);
   if (!bracketPaste) {
     // Plain shell command for a raw bash/zsh prompt: send directly, or through
     // a file when it holds a tab or a newline (shellLine). Nothing
@@ -1902,8 +1904,7 @@ export function resizePty(ptyId: string, cols: number, rows: number, isQuick = f
 export function createQuickPty(
   cwd: string | undefined,
   cols: number | undefined,
-  rows: number | undefined,
-  mainWindow: BrowserWindow | null
+  rows: number | undefined
 ): string {
   refuseWhileQuitting('terminal');
   const shell = resolveShell();
@@ -1920,15 +1921,11 @@ export function createQuickPty(
   quickPtyProcesses.set(id, ptyProcess);
 
   ptyProcess.onData((data) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('shell:ptyOutput', { ptyId: id, data });
-    }
+    emit('shell:ptyOutput', [{ ptyId: id, data }], 'main');
   });
 
   ptyProcess.onExit(({ exitCode }) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('shell:ptyExit', { ptyId: id, exitCode });
-    }
+    emit('shell:ptyExit', [{ ptyId: id, exitCode }], 'main');
     quickPtyProcesses.delete(id);
   });
 

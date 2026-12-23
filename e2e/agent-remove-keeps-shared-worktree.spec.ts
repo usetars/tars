@@ -74,13 +74,17 @@ test('deleting an agent keeps a worktree a project added through a link still us
     await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 30_000 });
     page.on('dialog', dialog => { void dialog.accept(); });
     const card = (id: string) => page.locator(`[data-agent-card="${id}"]`);
+    const remove = async (id: string) => {
+      await card(id).getByRole('button', { name: /^Actions for / }).click();
+      await page.getByRole('menu', { name: /^Actions for / }).getByRole('menuitem', { name: 'Delete', exact: true }).click();
+    };
     const deleted = page.locator('[data-agent-deleted]');
     await expect(card('be')).toBeVisible({ timeout: 60_000 });
     await expect(card('nw')).toBeVisible();
     await stepShot(page, '01-agents');
 
     // 1. Backend Engineer: kept for the linked project, which is named.
-    await card('be').getByRole('button', { name: 'delete', exact: true }).click();
+    await remove('be');
     await expect(card('be')).toHaveCount(0, { timeout: 60_000 });
     await expect(deleted).toBeVisible({ timeout: 30_000 });
     seen.notice = (await deleted.innerText()).replace(/\s+/g, ' ').trim();
@@ -92,7 +96,7 @@ test('deleting an agent keeps a worktree a project added through a link still us
     await expect(deleted).toHaveCount(0);
 
     // 2. Night Worker: nothing uses its worktree, which goes.
-    await card('nw').getByRole('button', { name: 'delete', exact: true }).click();
+    await remove('nw');
     await expect(card('nw')).toHaveCount(0, { timeout: 60_000 });
     await expect.poll(() => fs.existsSync(other), { timeout: 30_000 }).toBe(false);
     await page.waitForTimeout(1000);

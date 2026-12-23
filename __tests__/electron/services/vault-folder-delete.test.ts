@@ -88,7 +88,7 @@ function seed() {
 beforeAll(() => {
   initVaultDb();
   registerVaultRoutes(app, ctx);
-  registerVaultHandlers({ getMainWindow: () => null } as never);
+  registerVaultHandlers();
 });
 
 let files: Record<string, string>;

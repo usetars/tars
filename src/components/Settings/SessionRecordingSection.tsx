@@ -9,7 +9,7 @@ import { runningWord } from '@/lib/upload-words';
 import { tracesApi } from '@/components/Traces/hooks';
 import { stateWord } from '@/components/Traces/UploadView';
 import { SettingsRow } from './SettingsRow';
-import { Toggle } from './Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 
 type Tone = 'idle' | 'running' | 'waiting' | 'error';
 const INK: Record<Tone, string> = { idle: 'text-muted-foreground', running: 'text-status-running', waiting: 'text-status-waiting', error: 'text-status-error' };
@@ -189,14 +189,13 @@ export const SessionRecordingSection = () => {
         : owed ? { text: SHARE_OWED, tone: 'waiting', sentence: true }
           : { text: SHARE_OFF, tone: 'idle', sentence: true };
   const shareToggle = (
-    <span title={!shared ? whyNot : undefined} className="inline-flex">
-      <Toggle
-        label="Share recordings"
-        enabled={shared}
-        disabled={!upload || shareBusy || (!shared && (!address || !!whyNot))}
-        onChange={() => { if (shared) void share(false); else setAsking(true); }}
-      />
-    </span>
+    <Toggle
+      label="Share recordings"
+      enabled={shared}
+      disabled={!upload || shareBusy || (!shared && (!address || !!whyNot))}
+      disabledReason={!shared && whyNot}
+      onChange={() => { if (shared) void share(false); else setAsking(true); }}
+    />
   );
 
   return (

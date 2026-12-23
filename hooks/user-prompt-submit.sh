@@ -46,14 +46,11 @@ else
   CURRENT_TASK=$(echo "$PROMPT" | head -c 200 | jq -Rs .)
 fi
 PAYLOAD="{\"agent_id\": \"$AGENT_ID\", \"session_id\": \"$SESSION_ID\", \"status\": \"running\", \"event\": \"UserPromptSubmit\", \"hook\": \"UserPromptSubmit\", \"current_task\": $CURRENT_TASK}"
-RESULT=$(curl -s --max-time 3 -X POST "$API_URL/api/hooks/status" -H @<(tars_auth) \
-  -H "Content-Type: application/json" \
-  -d "$PAYLOAD" 2>&1)
+RESULT=$(tars_post_raw /api/hooks/status "$PAYLOAD")
 if [ -z "$RESULT" ]; then
   sleep 1
-  RESULT=$(curl -s --max-time 3 -X POST "$API_URL/api/hooks/status" -H @<(tars_auth) \
-    -H "Content-Type: application/json" \
-    -d "$PAYLOAD" 2>&1)
+  RESULT=$(tars_post_raw /api/hooks/status "$PAYLOAD")
+  if [ -z "$RESULT" ]; then tars_spool /api/hooks/status "$PAYLOAD"; fi
 fi
 echo "[$(date)] USER_PROMPT_SUBMIT curl result: $RESULT" >> "$HOOK_LOG"
 

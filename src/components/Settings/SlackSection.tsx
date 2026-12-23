@@ -112,13 +112,13 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
         tone={tone}
         actions={on ? (
           <>
-            <Button size="sm" onClick={handleSendTest} disabled={!channel || testingSlack} title={channel ? undefined : 'Write to the bot in Slack first: its channel is found then.'}>
+            <Button size="sm" onClick={handleSendTest} disabled={!channel || testingSlack} disabledReason={channel ? undefined : 'Write to the bot in Slack first: its channel is found then.'}>
               <Send className="w-3.5 h-3.5" />Send a test message
             </Button>
             <Button size="sm" onClick={() => onSaveAppSettings({ slackEnabled: false })}>Disconnect</Button>
           </>
         ) : (
-          <Button variant={tokens ? 'primary' : 'secondary'} onClick={() => void connect()} disabled={!tokens || testingSlack} title={tokens ? undefined : 'Set both tokens of your Slack app first.'}>
+          <Button variant={tokens ? 'primary' : 'secondary'} onClick={() => void connect()} disabled={!tokens || testingSlack} disabledReason={tokens ? undefined : 'Set both tokens of your Slack app first.'}>
             Connect
           </Button>
         )}

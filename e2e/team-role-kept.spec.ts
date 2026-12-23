@@ -24,7 +24,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    orchestrator (series 2, #974: its caption says it is the orchestrator's first task, and nothing is said under it;
  *    the rest is what 1 to 3 read on disk);
  * 5. an uncaught error in the page.
- * Once with the classic shell and once with the new interface (New team from the Agents page, or its dialog).
+ * New team from the Agents page, a card of More.
  * Red on main (58f2863b4): each role is the brief and the role. Red on a mutant of the train that saves the brief and
  * the role together as the role (team-deploy.ts).
  * The artefact: values.json (each member's saved role and first task), screenshots.
@@ -47,93 +47,86 @@ function signedInClaude(home: string): string {
   ].join('\n'));
 }
 
-for (const newInterface of [false, true]) {
-  test(`a team created idle keeps each member's role, without the brief${newInterface ? ' (new interface)' : ''}`, async () => {
-    test.setTimeout(240_000);
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-team-role-'));
-    const project = path.join(home, 'projects', 'harbor');
-    fs.mkdirSync(project, { recursive: true });
-    const dir = path.join(home, '.tars');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'agents.json'), '[]');
-    fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
-    fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
-    fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
-      autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface, cliPaths: { claude: signedInClaude(home) },
-    }));
-    const at = '2026-11-10T08:00:00.000Z';
-    fs.writeFileSync(path.join(dir, 'team-templates.json'), JSON.stringify({ user: [{
-      id: 'two', name: 'Two with roles', description: '', icon: '', createdAt: at, updatedAt: at,
-      members: Object.entries(ROLES).map(([name, savedPrompt]) => ({ name, character: 'robot', provider: 'claude', permissionMode: 'auto', skills: [], savedPrompt })),
-    }] }));
-    const seen: Record<string, unknown> = { newInterface };
-    const tag = newInterface ? 'new-' : '';
-    const errors: string[] = [];
+test("a team created idle keeps each member's role, without the brief", async () => {
+  test.setTimeout(240_000);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-team-role-'));
+  const project = path.join(home, 'projects', 'harbor');
+  fs.mkdirSync(project, { recursive: true });
+  const dir = path.join(home, '.tars');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'agents.json'), '[]');
+  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
+  fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
+    autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { claude: signedInClaude(home) },
+  }));
+  const at = '2026-11-10T08:00:00.000Z';
+  fs.writeFileSync(path.join(dir, 'team-templates.json'), JSON.stringify({ user: [{
+    id: 'two', name: 'Two with roles', description: '', icon: '', createdAt: at, updatedAt: at,
+    members: Object.entries(ROLES).map(([name, savedPrompt]) => ({ name, character: 'robot', provider: 'claude', permissionMode: 'auto', skills: [], savedPrompt })),
+  }] }));
+  const seen: Record<string, unknown> = {};
+  const errors: string[] = [];
 
-    const app = await launchSandboxed(electron, home, {
-      env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(newInterface ? 31601 : 31600), DOROTHY_E2E: '1' },
-    });
-    try {
-      const page = await app.firstWindow();
-      listenForErrors(page, errors);
-      await page.setViewportSize({ width: 1440, height: 900 });
-      if (!newInterface) {
-        await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
-      } else {
-        await page.goto(`${DEV_URL}/chats`, { waitUntil: 'domcontentloaded' });
-        const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
-        await expect(sidebar.getByRole('navigation', { name: 'Main menu' })).toBeVisible({ timeout: 90_000 });
-        await sidebar.getByRole('button', { name: 'More' }).click();
-        await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Agents' }).click();
-      }
-      await page.getByRole('button', { name: '+ Team', exact: true }).click({ timeout: 90_000 });
-      const modal = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'New team', exact: true }) });
-      await modal.getByRole('button', { name: 'Start from', exact: true }).click();
-      await page.getByRole('option').filter({ hasText: 'Two with roles' }).first().click();
-      await modal.getByRole('button', { name: 'Project', exact: true }).click();
-      await page.getByRole('option').filter({ hasText: 'projects/harbor' }).first().click();
-      await modal.getByPlaceholder('What should this team ship? The orchestrator starts on it and splits the work.').fill(BRIEF);
-
-      // 4. The brief is a first task: its caption says it. Series 2 (#974, one label and nothing under it; QA's port of
-      // 18/12): the two lines under it ("never kept as its role", "A team with no orchestrator: every member gets it.")
-      // are gone, and what they said is what 1 to 3 check on disk. Soft, so the run still reaches the roles.
-      seen.briefCaption = await modal.getByText('The orchestrator\'s first task', { exact: true }).count();
-      expect.soft(seen.briefCaption, 'the brief is said to be the orchestrator\'s first task').toBe(1);
-      seen.briefNote = await modal.getByText('never kept as its role', { exact: false }).count();
-      expect.soft(seen.briefNote, 'one label and nothing under it').toBe(0);
-      await modal.getByRole('button', { name: /skills per role/ }).click();
-      const start = modal.getByText('Start on deploy', { exact: true }).locator('xpath=../..').getByRole('switch');
-      await start.click();
-      await expect(start).toHaveAttribute('aria-checked', 'false');
-      await stepShot(page, `${tag}1-created-idle`);
-      await modal.getByRole('button', { name: 'Deploy 2 agents', exact: true }).click();
-      await expect(modal).toHaveCount(0, { timeout: 60_000 });
-
-      // 1 to 3. Each member's role is its role, and the brief its first task: both as main keeps them on disk.
-      // agents.json as main writes it: { version, savedAt, agents } (core/agent-manager.ts saveAgents).
-      type Stored = { name?: string; savedPrompt?: string; firstTask?: { text?: string } };
-      const stored = (): Stored[] => {
-        const raw = JSON.parse(fs.readFileSync(path.join(dir, 'agents.json'), 'utf8')) as Stored[] | { agents?: Stored[] };
-        return Array.isArray(raw) ? raw : raw.agents ?? [];
-      };
-      await expect.poll(() => stored().length, { timeout: 30_000, message: 'both members saved' }).toBe(2);
-      const made = stored();
-      seen.members = made.map(a => ({ name: a.name, savedPrompt: a.savedPrompt ?? null, firstTask: a.firstTask?.text ?? null }));
-      for (const [name, role] of Object.entries(ROLES)) {
-        const agent = made.find(a => (a.name ?? '').includes(name));
-        expect(agent, `${name} was made`).toBeTruthy();
-        expect.soft(agent!.savedPrompt, `${name}'s role is its role alone`).toBe(role);
-        expect.soft(agent!.firstTask?.text, `${name} keeps the brief as its first task`).toBe(BRIEF);
-      }
-      await stepShot(page, `${tag}2-deployed`);
-
-      // 5.
-      seen.errors = errors;
-      expect(errors).toEqual([]);
-    } finally {
-      recordValues(seen);
-      await app.close().catch(() => {});
-      removeHome(home);
-    }
+  const app = await launchSandboxed(electron, home, {
+    env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31601), DOROTHY_E2E: '1' },
   });
-}
+  try {
+    const page = await app.firstWindow();
+    listenForErrors(page, errors);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${DEV_URL}/chats`, { waitUntil: 'domcontentloaded' });
+    const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
+    await expect(sidebar.getByRole('navigation', { name: 'Main menu' })).toBeVisible({ timeout: 90_000 });
+    await sidebar.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Agents' }).click();
+    await page.getByRole('button', { name: 'New team', exact: true }).click({ timeout: 90_000 });
+    const modal = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'New team', exact: true }) });
+    await modal.getByRole('button', { name: 'Start from', exact: true }).click();
+    await page.getByRole('option').filter({ hasText: 'Two with roles' }).first().click();
+    await modal.getByRole('button', { name: 'Project', exact: true }).click();
+    await page.getByRole('option').filter({ hasText: 'projects/harbor' }).first().click();
+    await modal.getByPlaceholder('What should this team ship? The orchestrator starts on it and splits the work.').fill(BRIEF);
+
+    // 4. The brief is a first task: its caption says it. Series 2 (#974, one label and nothing under it; QA's port of
+    // 18/12): the two lines under it ("never kept as its role", "A team with no orchestrator: every member gets it.")
+    // are gone, and what they said is what 1 to 3 check on disk. Soft, so the run still reaches the roles.
+    seen.briefCaption = await modal.getByText('The orchestrator\'s first task', { exact: true }).count();
+    expect.soft(seen.briefCaption, 'the brief is said to be the orchestrator\'s first task').toBe(1);
+    seen.briefNote = await modal.getByText('never kept as its role', { exact: false }).count();
+    expect.soft(seen.briefNote, 'one label and nothing under it').toBe(0);
+    await modal.getByRole('button', { name: /skills per role/ }).click();
+    const start = modal.getByText('Start on deploy', { exact: true }).locator('xpath=../..').getByRole('switch');
+    await start.click();
+    await expect(start).toHaveAttribute('aria-checked', 'false');
+    await stepShot(page, '1-created-idle');
+    await modal.getByRole('button', { name: 'Deploy 2 agents', exact: true }).click();
+    await expect(modal).toHaveCount(0, { timeout: 60_000 });
+
+    // 1 to 3. Each member's role is its role, and the brief its first task: both as main keeps them on disk.
+    // agents.json as main writes it: { version, savedAt, agents } (core/agent-manager.ts saveAgents).
+    type Stored = { name?: string; savedPrompt?: string; firstTask?: { text?: string } };
+    const stored = (): Stored[] => {
+      const raw = JSON.parse(fs.readFileSync(path.join(dir, 'agents.json'), 'utf8')) as Stored[] | { agents?: Stored[] };
+      return Array.isArray(raw) ? raw : raw.agents ?? [];
+    };
+    await expect.poll(() => stored().length, { timeout: 30_000, message: 'both members saved' }).toBe(2);
+    const made = stored();
+    seen.members = made.map(a => ({ name: a.name, savedPrompt: a.savedPrompt ?? null, firstTask: a.firstTask?.text ?? null }));
+    for (const [name, role] of Object.entries(ROLES)) {
+      const agent = made.find(a => (a.name ?? '').includes(name));
+      expect(agent, `${name} was made`).toBeTruthy();
+      expect.soft(agent!.savedPrompt, `${name}'s role is its role alone`).toBe(role);
+      expect.soft(agent!.firstTask?.text, `${name} keeps the brief as its first task`).toBe(BRIEF);
+    }
+    await stepShot(page, '2-deployed');
+
+    // 5.
+    seen.errors = errors;
+    expect(errors).toEqual([]);
+  } finally {
+    recordValues(seen);
+    await app.close().catch(() => {});
+    removeHome(home);
+  }
+});

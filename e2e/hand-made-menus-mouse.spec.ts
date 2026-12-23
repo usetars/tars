@@ -33,8 +33,8 @@ let typedFile: string;
 const pageErrors: string[] = [];
 
 const at = '2026-12-22T10:00:00.000Z';
-/** The one menu open: only a placed FloatingPanel carries data-side. */
-const menu = () => page.locator('[data-side]');
+/** The one menu open: only a placed FloatingPanel carries data-side, a control's tip among them. */
+const menu = () => page.locator('[data-side]:not([role="tooltip"])');
 const becomes = (read: () => Promise<boolean>) => expect.poll(read, { timeout: 3_000 }).toBe(true).then(() => true, () => false);
 const focused = (el: Locator) => el.evaluate(n => n === document.activeElement);
 const closed = async () => (await menu().count()) === 0;
@@ -68,7 +68,7 @@ test.beforeAll(async () => {
   write('agents.json', [agent('lead', 'Lead', 'orchestrator'), agent('w1', 'Worker 1', 'worker')]);
   write('projects.json', [project]);
   write('hermes-connection.json', { mode: 'local', localPort: 9, authMode: 'token' });
-  write('app-settings.json', { autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface: true });
+  write('app-settings.json', { autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' });
   write('chats.json', { version: 1, numbers: { [project]: 1 }, chats: [{
     id: 'chat-01', projectPath: project, number: 1, title: 'Chat 01', titleSource: 'user', runnerId: null, sessionIds: [], pinned: false,
     snoozedUntil: null, settledAt: null, inbox: false, createdAt: at, updatedAt: at, lastActivityAt: at,
@@ -197,7 +197,6 @@ test('every other hand-made menu opened with the mouse leaves the focus on its b
   await visit('/chats');
   const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
   await drive('chat-actions', sidebar.getByRole('button', { name: 'Actions for Chat 01', exact: true }));
-  await drive('project-filter', sidebar.getByRole('button', { name: 'Project filter', exact: true }));
   await drive('more', sidebar.getByRole('button', { name: 'More', exact: true }));
   await visit('/skills');
   await page.getByText('Plugins', { exact: true }).first().click();
@@ -208,7 +207,7 @@ test('every other hand-made menu opened with the mouse leaves the focus on its b
   await visit('/chat');
   await drive('model', page.getByRole('button', { name: 'Overseer model and reasoning effort', exact: true }));
 
-  expect(seen).toEqual(['chat-actions', 'project-filter', 'more', 'plugin-category', 'plugin-source', 'plugin-author', 'model']
+  expect(seen).toEqual(['chat-actions', 'more', 'plugin-category', 'plugin-source', 'plugin-author', 'model']
     .map(name => ({ menu: name, onButton: true, escapeReturns: true, downGoesIn: true, tabGoesIn: true })));
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });

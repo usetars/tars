@@ -308,7 +308,7 @@ describe('gemini: the file is Tars\'s alone, whatever an agent did to it (13)', 
 describe('it reaches the process, whoever starts it and whatever the shell says (3, 4)', () => {
   it('the window\'s and a restore\'s path: an opencode, a pi, a grok and an agy agent start with their switches', async () => {
     for (const provider of ['opencode', 'pi', 'grok', 'antigravity'] as const) {
-      await initAgentPty(agent({ id: `w-${provider}`, provider }), null, vi.fn(), vi.fn());
+      await initAgentPty(agent({ id: `w-${provider}`, provider }), vi.fn(), vi.fn());
     }
     expect(spawnCalls.length).toBe(4);
     expect(READS.opencode(spawnCalls[0].env)).toBe(true);
@@ -321,16 +321,16 @@ describe('it reaches the process, whoever starts it and whatever the shell says 
     process.env.OPENCODE_DISABLE_AUTOUPDATE = '0';
     process.env.GROK_DISABLE_AUTOUPDATER = 'off';
     process.env.AGY_CLI_DISABLE_AUTO_UPDATE = '1';
-    await initAgentPty(agent({ id: 'w-oc', provider: 'opencode' }), null, vi.fn(), vi.fn());
-    await initAgentPty(agent({ id: 'w-grok', provider: 'grok' }), null, vi.fn(), vi.fn());
-    await initAgentPty(agent({ id: 'w-agy', provider: 'antigravity' }), null, vi.fn(), vi.fn());
+    await initAgentPty(agent({ id: 'w-oc', provider: 'opencode' }), vi.fn(), vi.fn());
+    await initAgentPty(agent({ id: 'w-grok', provider: 'grok' }), vi.fn(), vi.fn());
+    await initAgentPty(agent({ id: 'w-agy', provider: 'antigravity' }), vi.fn(), vi.fn());
     expect(READS.opencode(spawnCalls[0].env), spawnCalls[0].env.OPENCODE_DISABLE_AUTOUPDATE).toBe(true);
     expect(READS.grok(spawnCalls[1].env), spawnCalls[1].env.GROK_DISABLE_AUTOUPDATER).toBe(true);
     expect(READS.agy(spawnCalls[2].env), spawnCalls[2].env.AGY_CLI_DISABLE_AUTO_UPDATE).toBe(true);
   });
 
   it('a gemini agent starts with Tars\'s system settings file, or its administrator\'s', async () => {
-    await initAgentPty(agent({ id: 'w-gemini', provider: 'gemini' }), null, vi.fn(), vi.fn());
+    await initAgentPty(agent({ id: 'w-gemini', provider: 'gemini' }), vi.fn(), vi.fn());
     expect(spawnCalls.length).toBe(1);
     const named = spawnCalls[0].env.GEMINI_CLI_SYSTEM_SETTINGS_PATH;
     if (!fs.existsSync(process.platform === 'darwin' ? '/Library/Application Support/GeminiCli/settings.json' : '/etc/gemini-cli/settings.json')) {
@@ -398,7 +398,7 @@ describe('gemini: a file Tars cannot write never stops the agent, and the user i
     appPaths.userData = path.dirname(blocked());
     const a = agent({ id: 'w-gemini-blocked', provider: 'gemini' });
     agents.set(a.id, a);
-    await initAgentPty(a, null, vi.fn(), vi.fn());
+    await initAgentPty(a, vi.fn(), vi.fn());
     expect(spawnCalls.length, 'the agent did not start').toBe(1);
     expect(spawnCalls[0].env.GEMINI_CLI_SYSTEM_SETTINGS_PATH).toBeUndefined();
     await new Promise((resolve) => setImmediate(resolve));
@@ -414,7 +414,7 @@ describe('gemini: a file Tars cannot write never stops the agent, and the user i
     appPaths.userData = path.dirname(blocked());
     const a = agent({ id: 'w-gemini-quiet', provider: 'gemini' });
     agents.set(a.id, a);
-    await initAgentPty(a, null, vi.fn(), vi.fn());
+    await initAgentPty(a, vi.fn(), vi.fn());
     await new Promise((resolve) => setImmediate(resolve));
     if (adminHere()) return;
     expect(agents.get(a.id)!.output.join('')).toContain('[Tars] ');

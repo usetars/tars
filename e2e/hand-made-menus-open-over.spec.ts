@@ -20,8 +20,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
 const SLACK = 1;
 /** The width each menu is drawn at: at least that for the two sized by their rows, exactly for the others. */
 const WIDTHS: Record<string, { least: number; most?: number }> = {
-  'chat-actions': { least: 196, most: 196 }, 'chat-snooze': { least: 180, most: 180 }, 'project-filter': { least: 160 },
-  more: { least: 224, most: 224 }, 'panel-actions': { least: 190 },
+  'chat-actions': { least: 260, most: 260 }, 'chat-snooze': { least: 230, most: 230 },
+  more: { least: 248, most: 248 }, 'panel-actions': { least: 190 },
 };
 type Box = { name: string; scrolls: boolean; h: number; w: number; sh: number; sw: number };
 type Seen = {
@@ -115,7 +115,7 @@ test.beforeAll(async () => {
   ], null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
-  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface: true }));
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
   const chats = Array.from({ length: 12 }, (_, i) => {
     const n = i + 1;
     const at = iso(n);
@@ -164,14 +164,6 @@ test('the hand-made menus open over the page and change no box behind them', asy
   await actionsTrigger.click();
   await expect(snoozeMenu).toHaveCount(0);
 
-  const filterButton = sidebar.getByRole('button', { name: 'Project filter', exact: true });
-  const filterBaseline = await boxesOf(filterButton);
-  await filterButton.click();
-  const filterMenu = page.getByRole('menu', { name: 'Project filter', exact: true });
-  await inspect('project-filter', filterButton, filterMenu, filterBaseline);
-  await filterButton.click();
-  await expect(filterMenu).toHaveCount(0);
-
   const moreButton = sidebar.getByRole('button', { name: 'More', exact: true });
   const moreBaseline = await boxesOf(moreButton);
   await moreButton.click();
@@ -197,7 +189,7 @@ test('the hand-made menus open over the page and change no box behind them', asy
   await expect(clear).toHaveCount(0);
 
   recordValues({ menus: seen, pageErrors });
-  expect(seen.map(s => s.menu)).toEqual(['chat-actions', 'chat-snooze', 'project-filter', 'more', 'panel-actions']);
+  expect(seen.map(s => s.menu)).toEqual(['chat-actions', 'chat-snooze', 'more', 'panel-actions']);
   expect(seen.filter(s => s.moved.length).map(s => `${s.menu}: ${s.moved.join('; ')}`), 'boxes behind a menu that changed size').toEqual([]);
   expect(seen.filter(s => s.outside).map(s => `${s.menu}: ${JSON.stringify(s.box)}`), 'menus outside the window').toEqual([]);
   expect(seen.filter(s => s.covered.length).map(s => `${s.menu}: ${s.covered.join(', ')}`), 'menus not on top').toEqual([]);

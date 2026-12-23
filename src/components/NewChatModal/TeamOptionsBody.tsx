@@ -3,7 +3,7 @@
 import type { TeamPermissionMode } from '@/types/agent';
 import { SegmentedControl } from '@/components/ui';
 import type { SegmentedOption } from '@/components/ui';
-import { Toggle } from '@/components/Settings/Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import { OptionRow } from './OptionsRow';
 
 const PERMISSION_OPTIONS: SegmentedOption<TeamPermissionMode>[] = [
@@ -42,7 +42,7 @@ export function TeamOptionsBody({
       </OptionRow>
       <OptionRow label="Start on deploy" hint="Start every member now, the orchestrator last with its first task, instead of leaving them idle until their first start.">
         <div className="flex justify-end">
-          <Toggle enabled={startOnDeploy} onChange={onToggleStartOnDeploy} />
+          <Toggle label="Start on deploy" enabled={startOnDeploy} onChange={onToggleStartOnDeploy} />
         </div>
       </OptionRow>
     </>

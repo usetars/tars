@@ -297,7 +297,8 @@ test('the real codex works on its own address and key: tasks, a resume, a stop, 
     expect.soft(moved.error ?? '', '8: the refusal says why').toContain('The models of endpoint-c could not be read (HTTP 404).');
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI);
-    await page.locator(`[data-agent-card="${CLEO}"]`).getByRole('button', { name: 'edit', exact: true }).click({ timeout: 60_000 });
+    await page.locator(`[data-agent-card="${CLEO}"]`).getByRole('button', { name: /^Actions for / }).click({ timeout: 60_000 });
+    await page.getByRole('menu', { name: /^Actions for / }).getByRole('menuitem', { name: 'Edit', exact: true }).click();
     const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Edit agent', exact: true }) });
     // Series 2 (#961, #974, frame 2.10; QA's port of 18/12): the model server's model is picked in the Model list, and
     // why a save would be refused is the one line under it ([data-endpoint-blocked]), "Runs on" and "Model server" gone.

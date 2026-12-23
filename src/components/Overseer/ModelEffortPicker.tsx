@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Check, Search } from 'lucide-react';
-import { FloatingPanel, pickerTriggerClass } from '@/components/ui';
+import { FloatingPanel, pickerTriggerClass, useDisabledReason } from '@/components/ui';
 import type { OverseerModelProvider } from '@/types/electron';
 
 /**
@@ -74,15 +74,17 @@ export function ModelEffortPicker({
     : models;
 
   const off = !!disabledReason;
+  const { control, tip } = useDisabledReason<HTMLButtonElement, { title?: string; onClick: () => void }>({
+    title: 'Sets the model and the reasoning effort your Hermes gateway runs at, for everything that uses it, not only this chat',
+    onClick: () => setOpen(o => !o),
+  }, disabledReason);
 
   return (
     <div ref={root} className="relative shrink-0">
       <button
         type="button"
-        disabled={off}
-        onClick={() => { if (!off) setOpen(o => !o); }}
         aria-label="Overseer model and reasoning effort"
-        title={disabledReason ?? 'Sets the model and the reasoning effort your Hermes gateway runs at, for everything that uses it, not only this chat'}
+        {...control}
         // The composer's picker trigger, as the recipient picker beside it in
         // the room: borderless at rest, a box when open, never the accent.
         className={pickerTriggerClass(open)}
@@ -93,6 +95,7 @@ export function ModelEffortPicker({
           className={`w-3.5 h-3.5 text-muted-foreground shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
         />
       </button>
+      {tip}
 
       {open && !off && (
         <FloatingPanel anchor={root} panelRef={panel} drop="up" gap={4} fitAnchor={false} takeFocus onLeave={() => setOpen(false)} className="w-[248px] bg-card border border-border overflow-y-auto">

@@ -88,7 +88,7 @@ function deps(overrides: Record<string, unknown> = {}): IpcHandlerDependencies {
     ptyProcesses,
     saveAgents: vi.fn(),
     getAppSettings: () => ({} as AppSettings),
-    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, null, vi.fn(), vi.fn()),
+    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, vi.fn(), vi.fn()),
     ...overrides,
   };
   return new Proxy(fixed, {
@@ -279,7 +279,7 @@ describe('agent:resize', () => {
     // a start then opens, through initAgentPty, is spawned at that size.
     expect(await resize('agent-unsized', 179, 41)).toMatchObject({ success: false, error: 'PTY not found' });
     const agent = agents.get('agent-unsized')!;
-    agent.ptyId = await initAgentPty(agent, null, vi.fn(), vi.fn());
+    agent.ptyId = await initAgentPty(agent, vi.fn(), vi.fn());
 
     const terminal = ptyProcesses.get(agent.ptyId) as unknown as FakePty;
     expect([terminal.cols, terminal.rows]).toEqual([179, 41]);
@@ -307,7 +307,7 @@ describe('agent:resize', () => {
     expect(await resize(agent.id, 80.5, 20)).toMatchObject({ success: false, error: 'Invalid size' });
     expect(terminal.resize).not.toHaveBeenCalled();
     ptyProcesses.delete(agent.ptyId!);
-    agent.ptyId = await initAgentPty(agent, null, vi.fn(), vi.fn());
+    agent.ptyId = await initAgentPty(agent, vi.fn(), vi.fn());
     const respawned = ptyProcesses.get(agent.ptyId) as unknown as FakePty;
     expect([respawned.cols, respawned.rows]).toEqual([120, 30]);
   });

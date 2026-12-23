@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { initialIndex, stepIndex } from './dropdown-logic';
 import { FloatingPanel } from './FloatingPanel';
+import { useDisabledReason, type DisabledReason } from './Tooltip';
 
 export interface MenuPickerOption<T extends string = string> {
   value: T;
@@ -30,12 +31,13 @@ export interface MenuPickerOption<T extends string = string> {
  *
  * Borderless at rest, like the model picker in Claude's composer: it names a
  * property of the message rather than acting on it, so it does not carry the
- * weight of the button beside it. Open is a box, a lifted surface with a
- * darker border, and never the accent: in the composer, orange is send.
+ * weight of the button beside it. Open is a box, the raised surface with no
+ * line, and never the accent: in the composer, orange is send. (Row 14 of `C ·
+ * The pieces, every state`, design/b/components.pen.)
  */
 export function pickerTriggerClass(open: boolean): string {
-  return `inline-flex items-center gap-1.5 h-8 px-2 max-w-[260px] shrink-0 border text-xs font-medium text-foreground transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-    open ? 'bg-secondary border-border-accent' : 'border-transparent hover:bg-secondary'
+  return `inline-flex items-center gap-1.5 h-8 px-2 max-w-[260px] shrink-0 border border-transparent text-[13px] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:cursor-not-allowed ${
+    open ? 'bg-secondary text-foreground' : 'text-text-secondary hover:text-foreground hover:bg-secondary'
   }`;
 }
 
@@ -45,9 +47,8 @@ export function pickerTriggerClass(open: boolean): string {
  * not fit above), with the current choice checked. It never makes the box
  * behind it taller.
  *
- * Not `Dropdown`, whose selection is an accent square on an accent tint, which
- * is right for a form and wrong beside a send button that is the only orange
- * thing in its card. The keyboard is the same one: Up/Down move, Enter or
+ * Not `Dropdown`, whose trigger is a field with its line: right for a form, too
+ * heavy in a row of controls. The list is the same one. The keyboard is the same one: Up/Down move, Enter or
  * Space pick, Escape closes, Home/End jump, and the trigger keeps focus.
  * Frames: `Chat · A · Composer · states` > `RECIPIENT PICKER OPEN`.
  */
@@ -58,6 +59,7 @@ export function MenuPicker<T extends string = string>({
   ariaLabel,
   title,
   disabled = false,
+  disabledReason,
   leading,
   label,
   mono = false,
@@ -68,6 +70,8 @@ export function MenuPicker<T extends string = string>({
   ariaLabel: string;
   title?: string;
   disabled?: boolean;
+  /** Why it is greyed, said in a tooltip (ui/Tooltip). Its list then stays shut. */
+  disabledReason?: DisabledReason;
   /** On the trigger, before its label. The current option's own when absent. */
   leading?: ReactNode;
   /** The trigger's words. The current option's label when absent. */
@@ -129,9 +133,23 @@ export function MenuPicker<T extends string = string>({
   }, [open, close]);
 
   // A picker that turns disabled while open (the room stopped under it) closes.
-  useEffect(() => { if (disabled) close(); }, [disabled, close]);
+  const off = disabled || !!disabledReason;
+  useEffect(() => { if (off) close(); }, [off, close]);
+
+  const { control, tip } = useDisabledReason<HTMLButtonElement, { title?: string; disabled?: boolean; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void }>({
+    title,
+    disabled,
+    onClick: e => {
+      // Take the caret out of the message box: typing after opening the
+      // picker would otherwise go into the message.
+      if (open) { close(); return; }
+      e.currentTarget.focus();
+      openMenu();
+    },
+  }, disabledReason);
 
   function onKeyDown(e: React.KeyboardEvent) {
+    if (off) return;
     if (!open) {
       if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -184,15 +202,7 @@ export function MenuPicker<T extends string = string>({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={ariaLabel}
-        title={title}
-        disabled={disabled}
-        onClick={e => {
-          // Take the caret out of the message box: typing after opening the
-          // picker would otherwise go into the message.
-          if (open) { close(); return; }
-          (e.currentTarget as HTMLButtonElement).focus();
-          openMenu();
-        }}
+        {...control}
         className={`${pickerTriggerClass(open)} ${mono ? 'font-mono' : ''}`}
       >
         {(leading ?? current?.leading) && (
@@ -203,6 +213,7 @@ export function MenuPicker<T extends string = string>({
           className={`w-3.5 h-3.5 text-muted-foreground shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
         />
       </button>
+      {tip}
 
       {open && (
         <FloatingPanel
@@ -230,23 +241,23 @@ export function MenuPicker<T extends string = string>({
                 onMouseEnter={e => { if (!pointer.current) pointer.current = { x: e.screenX, y: e.screenY }; }}
                 onMouseMove={e => { if (pointerMoved(e) && !o.disabled && i !== active) setActive(i); }}
                 onClick={() => commit(o)}
-                // One fill, the row Enter picks. The current choice is marked by
-                // its check, as the frame draws it: when both carried the fill,
-                // two rows looked highlighted and the keys could not tell which
-                // one Enter would take.
+                // Two fills that never look alike: the raised one is the row
+                // Enter picks, the tint with its ink and its check the current
+                // choice (row 14).
+                data-active={i === active || undefined}
                 className={`w-full h-8 pl-2.5 pr-2 flex items-center gap-2 text-left transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                  i === active ? 'bg-secondary' : ''
+                  o.value === value ? 'bg-accent-dim text-accent-ink' : i === active ? 'bg-secondary' : ''
                 }`}
               >
                 <span className="w-3.5 h-3.5 shrink-0 flex items-center justify-center">{o.leading}</span>
-                <span className={`text-xs font-medium truncate ${o.dim ? 'text-text-muted' : 'text-foreground'} ${mono ? 'font-mono' : ''}`}>
+                <span className={`text-[13px] truncate ${o.value === value ? '' : o.dim ? 'text-text-muted' : 'text-foreground'} ${mono ? 'font-mono' : ''}`}>
                   {o.label}
                 </span>
                 {o.detail && <span className="font-mono text-[10.5px] text-text-muted truncate">{o.detail}</span>}
                 <span className="flex-1 min-w-3" />
                 {o.state && <span className={`text-[11px] shrink-0 ${o.stateClass ?? 'text-text-muted'}`}>{o.state}</span>}
                 <span className="w-3.5 h-3.5 shrink-0 flex items-center justify-center">
-                  {o.value === value && <Check className="w-3.5 h-3.5 text-foreground" />}
+                  {o.value === value && <Check className="w-3.5 h-3.5" />}
                 </span>
               </button>
             </Fragment>

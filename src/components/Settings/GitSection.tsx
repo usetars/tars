@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { SettingsRow } from './SettingsRow';
-import { Toggle } from './Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import type { ClaudeInfo, ClaudeSettings } from './types';
 
 interface GitSectionProps {
@@ -65,14 +65,13 @@ export const GitSection = ({ settings, info }: GitSectionProps) => {
             {missing && <span data-settings-state className="font-mono text-[11px] whitespace-nowrap text-muted-foreground">Not installed</span>}
             {error && !missing && <span data-settings-error title={error} className="font-mono text-[11px] whitespace-nowrap text-danger">Not saved</span>}
             {error && !missing && <Button size="sm" onClick={() => void save(on)} disabled={saving}><RotateCw className="mr-1.5 h-3.5 w-3.5" />Retry</Button>}
-            <span title={missing ? 'Install Claude Code first' : undefined}>
-              <Toggle
-                enabled={on && !missing}
-                disabled={missing || saving}
-                label="Add Claude as co-author"
-                onChange={() => void save(!on)}
-              />
-            </span>
+            <Toggle
+              enabled={on && !missing}
+              disabled={missing || saving}
+              disabledReason={missing && 'Install Claude Code first'}
+              label="Add Claude as co-author"
+              onChange={() => void save(!on)}
+            />
           </div>
         }
       />

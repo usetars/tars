@@ -16,9 +16,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * A sandbox HOME with one project in git, whose main has a .gitignore naming .env, and two
  * agents whose CLI is a stand-in waiting on its input: Backend Engineer, on its own worktree,
  * which holds a change it never committed, a new file and a .env; and Night Worker, with none.
- * 1. Night Worker deleted from its card: the confirm, accepted; it goes, and the page says
+ * 1. Night Worker deleted from its row's menu: the confirm, accepted; it goes, and the page says
  *    nothing, since nothing of it stays.
- * 2. Backend Engineer deleted from its card: the confirm says its 2 uncommitted changes are saved
+ * 2. Backend Engineer deleted from its row's menu: the confirm says its 2 uncommitted changes are saved
  *    on a wip/ branch before its worktree goes, and never that they go with it; accepted, the page
  *    says its worktree was kept, why and where, and that its work is on wip/backend-engineer; on
  *    disk the folder and the branch are there; ok puts the notice away.
@@ -29,7 +29,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
 
-test('deleting an agent from its card says what of it stays and where, and its confirm says the work is saved first', async () => {
+test('deleting an agent from its row says what of it stays and where, and its confirm says the work is saved first', async () => {
   test.setTimeout(180_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-agent-delete-'));
   const project = path.join(home, 'projects', 'demo');
@@ -82,20 +82,24 @@ test('deleting an agent from its card says what of it stays and where, and its c
       await dialog.accept();
     });
     const card = (id: string) => page.locator(`[data-agent-card="${id}"]`);
+    const remove = async (id: string) => {
+      await card(id).getByRole('button', { name: /^Actions for / }).click();
+      await page.getByRole('menu', { name: /^Actions for / }).getByRole('menuitem', { name: 'Delete', exact: true }).click();
+    };
     const deleted = page.locator('[data-agent-deleted]');
     await expect(card('be')).toBeVisible({ timeout: 60_000 });
     await expect(card('nw')).toBeVisible();
     await stepShot(page, '01-agents');
 
     // 1. An agent of which nothing stays: deleted, and nothing said.
-    await card('nw').getByRole('button', { name: 'delete', exact: true }).click();
+    await remove('nw');
     await expect(card('nw')).toHaveCount(0, { timeout: 30_000 });
     expect(confirms[0]).toContain('Delete "Night Worker"?');
     await page.waitForTimeout(1000);
     await expect(deleted, 'nothing of it stays: nothing is said').toHaveCount(0);
 
     // 2. Backend Engineer: its confirm says the work is saved first, then what stays and where.
-    await card('be').getByRole('button', { name: 'delete', exact: true }).click();
+    await remove('be');
     await expect(card('be')).toHaveCount(0, { timeout: 60_000 });
     seen.confirms = confirms;
     expect(confirms[1]).toContain('Delete "Backend Engineer"?');

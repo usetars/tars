@@ -1,237 +1,186 @@
 'use client';
 
-import { useState, useCallback, useMemo } from 'react';
-import { Bot } from 'lucide-react';
-import { useElectronAgents, useElectronFS, useElectronSkills, isElectron } from '@/hooks/useElectron';
-import { useElectronTemplates } from '@/hooks/useElectronTemplates';
-import { useClaude } from '@/hooks/useClaude';
-import { useAgentFiltering, groupByProject, projectLabels, projectName, tildePath } from '@/hooks/useAgentFiltering';
-import { useSuperAgent } from '@/hooks/useSuperAgent';
-import { useProjectTabOrder } from '@/components/TerminalsView/hooks/useProjectTabOrder';
-import type { AgentCharacter, AgentProvider } from '@/types/electron';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ComponentProps } from 'react';
+import { useRouter } from 'next/navigation';
+import { Folder, LayoutTemplate, Plus, Users } from 'lucide-react';
+import { DesktopRequiredMessage } from '@/components/AgentList';
+import { AgentDetail } from '@/components/AgentsPage/AgentDetail';
+import { AgentRow, runOf, type AgentActions } from '@/components/AgentsPage/AgentRow';
+import { NameFilter, StateFilters } from '@/components/AgentsPage/Filters';
 import NewChatModal from '@/components/NewChatModal';
-import type { EditAgentData, CreationMode } from '@/components/NewChatModal/types';
-import AgentTerminalDialog from '@/components/AgentWorld/AgentTerminalDialog';
+import type { CreationMode, EditAgentData } from '@/components/NewChatModal/types';
 import { TemplatesManagerDialog } from '@/components/Templates/TemplatesManagerDialog';
-import {
-  DesktopRequiredMessage,
-  AgentListHeader,
-  AgentManagementCard,
-} from '@/components/AgentList';
-import { Button, Chip, Dropdown, LoadingState, type DropdownOption } from '@/components/ui';
-import { statusWord } from './constants';
-import type { AgentPermissionMode } from '@/types/agent';
-import { templateModeOf } from '@/lib/plan-mode';
+import { useProjectTabOrder } from '@/components/TerminalsView/hooks/useProjectTabOrder';
+import { Button, Dropdown, LoadingState, type DropdownOption } from '@/components/ui';
+import { useClaude } from '@/hooks/useClaude';
+import { isElectron, useElectronAgents, useElectronFS, useElectronSkills } from '@/hooks/useElectron';
+import { useElectronTemplates } from '@/hooks/useElectronTemplates';
+import { useSuperAgent } from '@/hooks/useSuperAgent';
+import { agentCount, agentsInOrder, agentsLine, filterCounts, groupByProject, keepAgent, projectLabels, projectName, type AgentFilter } from '@/lib/agents-page';
 import { agentDeletedNotice, type DeletedNotice } from '@/lib/chat-deleted';
+import { tildePath } from '@/lib/display-path';
 import { ipcReason } from '@/lib/ipc-error';
+import { agentHref } from '@/lib/open-agent';
+import { templateModeOf } from '@/lib/plan-mode';
+import { useStore } from '@/store';
+import type { AgentStatus } from '@/types/electron';
 
-// The words the cards print, in the frames' order: stopped sits between idle
-// and error (`Agent stopped · who and why`), asleep between idle and stopped
-// (`Agent asleep · and how it wakes`). `completed` is not one of them: the
-// card prints it as idle, so the Idle filter is where it is found, as is an
-// agent coming back from sleep, whose status is idle while it reads waking.
-const STATUS_FILTERS = ['running', 'waiting', 'idle', 'asleep', 'stopped', 'error'] as const;
-
-// The picker's "every project" row. Never a project: an agent's projectPath
-// is absolute.
+// The picker's "every project" row. Never a project: an agent's projectPath is absolute.
 const ALL_PROJECTS = 'all';
 
-const agentCount = (n: number) => `${n} agent${n === 1 ? '' : 's'}`;
+type Submit = ComponentProps<typeof NewChatModal>['onSubmit'];
+type Update = NonNullable<ComponentProps<typeof NewChatModal>['onUpdate']>;
 
+const editDataOf = (agent: AgentStatus): EditAgentData => ({
+  id: agent.id,
+  name: agent.name,
+  character: agent.character,
+  projectPath: agent.projectPath,
+  secondaryProjectPath: agent.secondaryProjectPath,
+  skills: agent.skills,
+  permissionMode: agent.permissionMode ?? (agent.skipPermissions ? 'auto' : 'normal'),
+  effort: agent.effort,
+  provider: agent.provider,
+  model: agent.model,
+  localModel: agent.localModel,
+  branchName: agent.branchName,
+  worktreePath: agent.worktreePath,
+  obsidianVaultPaths: agent.obsidianVaultPaths,
+  savedPrompt: agent.savedPrompt,
+  role: agent.role,
+  cliPath: agent.cliPath,
+  endpointId: agent.endpointId,
+  traces: agent.traces,
+});
+
+/** The moment the lines are said at, moved every half minute. */
+function useNow(): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+/**
+ * Every agent, by project, and one agent's detail at the right (7.35 of design/b/agents.pen). A click on a row opens its
+ * detail over the page's end, at the same address; its chat is in the Workspace.
+ */
 export default function AgentsPage() {
-  const {
-    agents,
-    isLoading: agentsLoading,
-    isElectron: hasElectron,
-    createAgent,
-    updateAgent,
-    startAgent,
-    stopAgent,
-    wakeAgent,
-    removeAgent,
-  } = useElectronAgents();
+  const router = useRouter();
+  const { agents, isLoading, isElectron: hasElectron, createAgent, updateAgent, startAgent, stopAgent, wakeAgent, removeAgent, refresh } = useElectronAgents();
   const { projects, openFolderDialog } = useElectronFS();
   const { installedSkills, refresh: refreshSkills } = useElectronSkills();
   const { create: createTemplate } = useElectronTemplates();
   const { data: claudeData } = useClaude();
+  const { superAgent } = useSuperAgent({ agents });
+  const requestReview = useStore(s => s.requestReview);
+  const now = useNow();
 
-  // Local state
-  const [showNewChatModal, setShowNewChatModal] = useState(false);
-  const [newChatMode, setNewChatMode] = useState<CreationMode>('agent');
-  const [showTemplatesDialog, setShowTemplatesDialog] = useState(false);
-  const [viewAgentId, setViewAgentId] = useState<string | null>(null);  // terminal dialog
-  const [editAgentId, setEditAgentId] = useState<string | null>(null);  // edit dialog
-  const [statusFilter, setStatusFilter] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [projectFilter, setProjectFilter] = useState<string | null>(null);
+  const [creating, setCreating] = useState<CreationMode | null>(null);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  // What the form was opened on, as it was then: read again at each status, it would undo what is being typed.
+  const [editing, setEditing] = useState<EditAgentData | null>(null);
+  const [state, setState] = useState<AgentFilter>('all');
+  const [query, setQuery] = useState('');
+  const [projectPick, setProjectPick] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [running, setRunning] = useState<ReadonlySet<string>>(new Set());
+  /** Why the last thing asked of an agent was refused. */
+  const [refused, setRefused] = useState<{ id: string; text: string } | null>(null);
   // What stayed of the last agent deleted, until ok puts it away.
   const [deleted, setDeleted] = useState<DeletedNotice | null>(null);
+  const list = useRef<HTMLDivElement>(null);
 
+  // A project whose last agent is gone has nothing to show: the page goes back to every project, and the pick is
+  // dropped, so it does not come back by itself with that project's next agent.
+  const project = projectPick && agents.some(a => a.projectPath === projectPick) ? projectPick : null;
+  if (projectPick && !project) setProjectPick(null);
+  const opened = agents.find(a => a.id === openId) ?? null;
 
-  // Custom hooks
-  const { superAgent } = useSuperAgent({ agents });
-
-  // A project whose last agent is gone has nothing to show, so the page falls
-  // back to every project rather than to an empty list under a stale name.
-  const project = projectFilter && agents.some(a => a.projectPath === projectFilter) ? projectFilter : null;
-  // And the pick is dropped, not only ignored: kept, it came back by itself the
-  // moment a new agent was added to that project. Set during render, React's
-  // way of adjusting state to what it was handed, so no frame shows the old pick.
-  if (projectFilter && !project) setProjectFilter(null);
-
-  const { filteredAgents, uniqueProjects } = useAgentFiltering({
-    agents,
-    projectFilter: project,
-    statusFilter,
-    searchQuery,
-  });
-
-  // Projects in the order of the Dashboard's tabs, so arranging them there
-  // arranges this page too. Read only: the order is changed on the Dashboard.
-  const projectPaths = useMemo(() => uniqueProjects.map(p => p.path), [uniqueProjects]);
-  const { orderedPaths } = useProjectTabOrder(projectPaths);
-  const groups = useMemo(() => groupByProject(filteredAgents, orderedPaths), [filteredAgents, orderedPaths]);
-
-  // The status counts describe the project on screen, so a count is always
-  // the number of cards its chip would show. The picker counts every agent of
-  // each project, whatever the status filter says.
-  const inProject = project ? agents.filter(a => a.projectPath === project) : agents;
+  // In the order of the Workspace's tabs, which is where it is changed.
+  const paths = useMemo(() => [...new Set(agents.map(a => a.projectPath))], [agents]);
+  const { orderedPaths } = useProjectTabOrder(paths);
+  const groups = useMemo(
+    () => groupByProject(agentsInOrder(agents).filter(agent => keepAgent(agent, { project, state, query })), orderedPaths),
+    [agents, project, state, query, orderedPaths],
+  );
+  const counts = useMemo(() => filterCounts(agents, project), [agents, project]);
   const projectOptions: DropdownOption[] = useMemo(() => {
     const labels = projectLabels(orderedPaths);
     return [
       { value: ALL_PROJECTS, label: 'All projects', hint: agentCount(agents.length) },
-      ...orderedPaths.map(path => ({
-        value: path,
-        label: labels.get(path) ?? path,
-        hint: agentCount(agents.filter(a => a.projectPath === path).length),
-      })),
+      ...orderedPaths.map(path => ({ value: path, label: labels.get(path) ?? path, hint: agentCount(agents.filter(a => a.projectPath === path).length) })),
     ];
   }, [agents, orderedPaths]);
+  const allProjects = useMemo(
+    () => [...new Set([...orderedPaths, ...projects.filter(p => p.custom).map(p => p.path)])],
+    [orderedPaths, projects],
+  );
+  const formProjects = useMemo(() => projects.map(p => ({ path: p.path, name: p.name })), [projects]);
 
-  // Build edit agent data from editAgentId
-  const editAgentData: EditAgentData | null = useMemo(() => {
-    if (!editAgentId) return null;
-    const agent = agents.find(a => a.id === editAgentId);
-    if (!agent) return null;
-    return {
-      id: agent.id,
-      name: agent.name,
-      character: agent.character,
-      projectPath: agent.projectPath,
-      secondaryProjectPath: agent.secondaryProjectPath,
-      skills: agent.skills,
-      permissionMode: agent.permissionMode ?? (agent.skipPermissions ? 'auto' : 'normal'),
-      effort: agent.effort,
-      provider: agent.provider,
-      model: agent.model,
-      localModel: agent.localModel,
-      branchName: agent.branchName,
-      worktreePath: agent.worktreePath,
-      obsidianVaultPaths: agent.obsidianVaultPaths,
-      savedPrompt: agent.savedPrompt,
-      role: agent.role,
-      cliPath: agent.cliPath,
-      endpointId: agent.endpointId,
-      traces: agent.traces,
-    };
-  // Snapshot on open: depending on `agents` would rebuild this object on every
-  // status tick and reset the edit form mid-typing.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editAgentId]);
+  const close = useCallback(() => {
+    setOpenId(null);
+    setRefused(null);
+    const row = openId && list.current?.querySelector<HTMLElement>(`[data-agent-card="${CSS.escape(openId)}"] [data-agent-open]`);
+    if (row) row.focus();
+  }, [openId]);
+  const open = useCallback((id: string) => { setRefused(null); setOpenId(id); }, []);
 
-  // Handlers
-  const handleCreateAgent = useCallback(async (
-    projectPath: string,
-    skills: string[],
-    prompt: string,
-    model?: string,
-    worktree?: { enabled: boolean; branchName: string },
-    character?: AgentCharacter,
-    name?: string,
-    secondaryProjectPath?: string,
-    permissionMode?: AgentPermissionMode,
-    provider?: AgentProvider,
-    localModel?: string,
-    obsidianVaultPaths?: string[],
-    effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max',
-    role?: 'orchestrator' | 'worker',
-    cliPath?: string,
-    endpoint?: { endpointId: string | null; traces: boolean },
-  ) => {
+  const submit: Submit = useCallback(async (projectPath, skills, prompt, model, worktree, character, name, secondaryProjectPath, permissionMode, provider, localModel, obsidianVaultPaths, effort, role, cliPath, endpoint) => {
     try {
-      const resolvedModel = (provider !== 'local' && model && model !== 'default') ? model : undefined;
-      const agent = await createAgent({ projectPath, skills, worktree, character, name, secondaryProjectPath, permissionMode, effort, provider, model: resolvedModel, localModel, obsidianVaultPaths, role, cliPath, endpointId: endpoint?.endpointId ?? undefined, traces: endpoint?.traces });
-      if (prompt) {
-        const options = { model: resolvedModel, provider, localModel };
-        await startAgent(agent.id, prompt, options);
-      }
-      setShowNewChatModal(false);
+      const picked = provider !== 'local' && model && model !== 'default' ? model : undefined;
+      const agent = await createAgent({ projectPath, skills, worktree, character, name, secondaryProjectPath, permissionMode, effort, provider, model: picked, localModel, obsidianVaultPaths, role, cliPath, endpointId: endpoint?.endpointId ?? undefined, traces: endpoint?.traces });
+      if (prompt) await startAgent(agent.id, prompt, { model: picked, provider, localModel });
+      setCreating(null);
     } catch (error) {
       console.error('Failed to create agent:', error);
-      // The dialog keeps what was typed and says why: main's reason, git's for
-      // a worktree it could not make, without Electron's words before it.
+      // The dialog keeps what was typed and says why.
       return { error: ipcReason(error, 'no reason was given') };
     }
   }, [createAgent, startAgent]);
 
-  const handleUpdateAgent = useCallback(async (id: string, updates: {
-    projectPath?: string;
-    skills?: string[];
-    secondaryProjectPath?: string | null;
-    permissionMode?: AgentPermissionMode;
-    effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
-    name?: string;
-    character?: AgentCharacter;
-    model?: string | null;
-    provider?: AgentProvider;
-    localModel?: string | null;
-    savedPrompt?: string | null;
-    obsidianVaultPaths?: string[];
-    worktree?: { enabled: boolean; branchName: string };
-    role?: 'orchestrator' | 'worker';
-    cliPath?: string | null;
-    endpointId?: string | null;
-    traces?: boolean;
-  }) => {
+  const update: Update = useCallback(async (id, updates) => {
     try {
-      // A refusal keeps the dialog open with the changes made, and says why.
       const result = await updateAgent({ id, ...updates });
       if (!result?.success) return { error: result?.error || 'Tars did not save it' };
-      setEditAgentId(null);
+      setEditing(null);
     } catch (error) {
       console.error('Failed to update agent:', error);
-      return { error: error instanceof Error ? error.message : String(error) };
+      return { error: ipcReason(error, 'no reason was given') };
     }
   }, [updateAgent]);
 
-  // A card's `wake`: the agent's CLI started again on its own conversation
-  // (#322). A refusal, or a launch that fails, leaves it asleep, and is logged.
-  const handleWakeAgent = useCallback(async (id: string) => {
+  const run = useCallback(async (agent: AgentStatus) => {
+    const what = runOf(agent);
+    setRefused(null);
+    setRunning(ids => new Set(ids).add(agent.id));
     try {
-      const result = await wakeAgent(id);
-      if (!result.success) console.error('Failed to wake agent:', result.error);
+      if (what === 'stop') await stopAgent(agent.id);
+      else if (what === 'start') await startAgent(agent.id, '');
+      else {
+        const result = await wakeAgent(agent.id);
+        if (!result.success) throw new Error(result.error || 'no reason was given');
+      }
     } catch (error) {
-      console.error('Failed to wake agent:', error);
+      console.error(`Failed to ${what} agent:`, error);
+      const not = { stop: 'Not stopped', start: 'Not started', wake: 'Not woken' }[what];
+      setRefused({ id: agent.id, text: `${not}: ${ipcReason(error, 'no reason was given').replace(/[.\s]+$/, '')}.` });
+    } finally {
+      setRunning(ids => { const left = new Set(ids); left.delete(agent.id); return left; });
     }
-  }, [wakeAgent]);
+  }, [startAgent, stopAgent, wakeAgent]);
 
-  const handleStartAgent = useCallback(async (agentId: string, prompt?: string) => {
-    await startAgent(agentId, prompt || '');
-  }, [startAgent]);
-
-  // The only place an agent can be permanently deleted from. It kills the PTY,
-  // drops agents.json's only record of it, and removes its worktree, after
-  // saving what it never committed on a wip/ branch (#312); a worktree holding
-  // what no branch can carry, such as a .env, is kept. So the confirmation names
-  // the worktree and counts what is in it, and once the agent is gone the page
-  // says what stayed and where, from agent:remove's answer, as the chat list
-  // does (frame: `Agents · an agent deleted, what stays and where`).
-  const handleRemoveAgent = useCallback(async (agentId: string) => {
-    const agent = agents.find(a => a.id === agentId);
-    const agentName = agent?.name || 'this agent';
-
+  // The only place an agent can be permanently deleted from. It kills the PTY, drops agents.json's only record of it, and
+  // removes its worktree, after saving what it never committed on a wip/ branch (#312); a worktree holding what no
+  // branch can carry, such as a .env, is kept. So the confirmation names the worktree and counts what is in it, and once
+  // the agent is gone the page says what stayed and where, from agent:remove's answer.
+  const remove = useCallback(async (agent: AgentStatus) => {
+    const name = agent.name || 'this agent';
     let worktreeNote = '';
-    if (agent?.worktreePath && agent?.branchName) {
+    if (agent.worktreePath && agent.branchName) {
       let dirtyCount: number | null = null;
       try {
         const res = await window.electronAPI?.review?.repo(agent.worktreePath);
@@ -244,21 +193,23 @@ export default function AgentsPage() {
         ? `\n\nIts ${dirtyCount} uncommitted change${dirtyCount === 1 ? ' is' : 's are'} saved on a wip/ branch first, then its worktree ${agent.worktreePath} is removed. ${kept}`
         : `\n\nIts worktree ${agent.worktreePath} is removed. ${kept}`;
     }
+    if (!window.confirm(`Delete "${name}"? This stops it and cannot be undone.${worktreeNote}`)) return;
+    setRefused(null);
+    try {
+      const notice = agentDeletedNotice(await removeAgent(agent.id), name);
+      if (notice) setDeleted(notice);
+    } catch (error) {
+      console.error('Failed to delete agent:', error);
+      setRefused({ id: agent.id, text: `Not deleted: ${ipcReason(error, 'no reason was given').replace(/[.\s]+$/, '')}.` });
+    }
+  }, [removeAgent]);
 
-    if (!window.confirm(`Delete "${agentName}"? This stops it and cannot be undone.${worktreeNote}`)) return;
-    const notice = agentDeletedNotice(await removeAgent(agentId), agentName);
-    if (notice) setDeleted(notice);
-  }, [agents, removeAgent]);
-
-  const handleSaveAsTemplate = useCallback(async (agentId: string) => {
-    const agent = agents.find(a => a.id === agentId);
-    if (!agent) return;
-    // window.prompt throws in Electron renderers; confirm() works. The name
-    // can be edited afterwards in the Templates manager.
+  const saveAsTemplate = useCallback(async (agent: AgentStatus) => {
+    // window.prompt throws in Electron renderers; confirm() works. The name can be edited afterwards in Templates.
     const name = agent.name?.trim() || `Agent ${agent.id.slice(0, 4)}`;
     if (!window.confirm(`Save "${name}" as a template? (You can rename it in Templates.)`)) return;
     const result = await createTemplate({
-      displayName: name.trim(),
+      displayName: name,
       description: `Saved from agent "${agent.name ?? ''}"`.trim(),
       icon: '📦',
       character: agent.character,
@@ -272,17 +223,21 @@ export default function AgentsPage() {
       obsidianVaultPaths: agent.obsidianVaultPaths,
       savedPrompt: agent.savedPrompt,
     });
-    if (!result.success) {
-      alert(`Could not save template: ${result.error ?? 'unknown error'}`);
-    }
-  }, [agents, createTemplate]);
+    if (!result.success) alert(`Could not save template: ${result.error ?? 'unknown error'}`);
+  }, [createTemplate]);
 
-  // Early returns
-  if (!hasElectron && typeof window !== 'undefined') {
-    return <DesktopRequiredMessage />;
-  }
+  const actions: AgentActions = useMemo(() => ({
+    run: agent => void run(agent),
+    running,
+    openChat: agent => router.push(agentHref(agent.id)),
+    edit: agent => setEditing(editDataOf(agent)),
+    review: agent => requestReview({ project: agent.projectPath, repo: agent.worktreePath || agent.projectPath }),
+    saveAsTemplate: agent => void saveAsTemplate(agent),
+    remove: agent => void remove(agent),
+  }), [run, running, router, requestReview, saveAsTemplate, remove]);
 
-  if (agentsLoading && agents.length === 0) {
+  if (!hasElectron && typeof window !== 'undefined') return <DesktopRequiredMessage />;
+  if (isLoading && agents.length === 0) {
     return (
       <div className="flex items-center justify-center h-[60vh]">
         <LoadingState loading what="Still loading your agents…" detail="reading ~/.tars/agents.json" />
@@ -290,174 +245,126 @@ export default function AgentsPage() {
     );
   }
 
+  // The rows go up to the detail's edge, and nothing goes under it but the end of the filters.
+  const gutter = opened ? 'pr-[620px] max-[1499px]:pr-[520px]' : 'pr-16 max-[1199px]:pr-6';
   return (
-    <div className="h-[calc(100vh-7rem)] lg:h-[calc(100vh-44px)] flex flex-col">
-      <AgentListHeader
-        onNewAgentClick={() => { setNewChatMode('agent'); setShowNewChatModal(true); }}
-        onDeployTeamClick={() => { setNewChatMode('team'); setShowNewChatModal(true); }}
-        onManageTemplatesClick={() => setShowTemplatesDialog(true)}
-      />
-
-      {/* One filter row, every control 26px: the status chips on the left,
-          counted within the project on screen, then the filter field and the
-          project picker on the right. */}
-      <div className="flex items-center gap-2 mb-4 flex-wrap">
-        <Chip active={!statusFilter} onClick={() => setStatusFilter(null)}>
-          All ({inProject.length})
-        </Chip>
-        {STATUS_FILTERS.map((key) => {
-          const count = inProject.filter(a => statusWord(a.status) === key).length;
-          return (
-            <Chip
-              key={key}
-              active={statusFilter === key}
-              onClick={() => setStatusFilter(statusFilter === key ? null : key)}
-              className="capitalize"
-            >
-              {key} ({count})
-            </Chip>
-          );
-        })}
-
-        <div className="ml-auto flex items-center gap-2">
-          <input
-            type="text"
-            placeholder="filter by name or branch"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-[220px] h-[26px] px-2.5 text-sm border border-border bg-transparent text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
-          />
-          <Dropdown
-            value={project ?? ALL_PROJECTS}
-            options={projectOptions}
-            onChange={(value) => setProjectFilter(value === ALL_PROJECTS ? null : value)}
-            size="sm"
-            align="right"
-            searchable={projectOptions.length > 12}
-            searchPlaceholder="filter projects"
-            ariaLabel="Show the agents of one project"
-            className="w-48"
-          />
-        </div>
-      </div>
-
-      {/* An agent deleted whose worktree or work stays: what, and where, until ok. */}
-      {deleted && (
-        <div data-agent-deleted role="status" className="shrink-0 mb-4 px-3 py-2.5 bg-secondary border border-border flex items-start gap-2.5">
-          <span className="mt-1.5 w-1.5 h-1.5 shrink-0 bg-status-waiting" />
-          <div className="flex-1 min-w-0 flex flex-col gap-1 text-[12.5px] leading-[1.45] text-foreground">
-            <p className="break-words">{deleted.text}</p>
-            {deleted.saved && <p className="break-words">{deleted.saved}</p>}
+    <div data-agents-page className="-mx-[26px] -my-[22px] h-[calc(100vh-var(--band,0px))] overflow-y-auto overflow-x-hidden">
+      <div className={`min-h-full flex flex-col gap-6 pt-10 pb-8 pl-14 max-[1199px]:pl-6 max-[899px]:pr-6 ${gutter}`}>
+        <header className="shrink-0 flex flex-wrap items-end gap-3">
+          <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+            <p data-agents-line className="truncate font-mono text-[12px] leading-[1.45] text-text-muted">{agentsLine(agents)}</p>
+            <h1 className="text-[44px] leading-[1.1] font-semibold tracking-[-0.02em] text-foreground">Agents</h1>
           </div>
-          <Button size="sm" onClick={() => setDeleted(null)}>ok</Button>
-        </div>
-      )}
+          {!opened && (
+            <>
+              <Button onClick={() => setTemplatesOpen(true)}><LayoutTemplate aria-hidden className="w-3.5 h-3.5" />Templates</Button>
+              <Button onClick={() => setCreating('team')}><Users aria-hidden className="w-3.5 h-3.5" />New team</Button>
+              <Button variant="primary" onClick={() => setCreating('agent')}><Plus aria-hidden className="w-3.5 h-3.5" />New agent</Button>
+            </>
+          )}
+        </header>
 
-      {/* The grid, one section per project in the Dashboard's tab order: its
-          name, its path and how many of its agents are shown, then its cards.
-          Picking a project leaves its section alone on the page. */}
-      <div className="flex-1 overflow-y-auto min-h-0">
-        {groups.length > 0 ? (
-          <div className="flex flex-col gap-5 pb-4">
-            {groups.map((group) => (
-              <section key={group.path} className="flex flex-col gap-2">
-                <div className="flex items-baseline gap-2 min-w-0" title={group.path}>
-                  <h2 className="shrink-0 text-[13px] leading-[1.4] font-medium text-foreground">{projectName(group.path)}</h2>
-                  <span className="min-w-0 truncate font-mono text-[11px] text-text-muted">{tildePath(group.path)}</span>
-                  <span className="ml-auto shrink-0 font-mono text-[11px] text-text-muted">{agentCount(group.agents.length)}</span>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
-                  {group.agents.map((agent) => (
-                    <AgentManagementCard
-                      key={agent.id}
-                      agent={agent}
-                      onClick={() => setViewAgentId(agent.id)}
-                      onEdit={() => setEditAgentId(agent.id)}
-                      onStart={() => handleStartAgent(agent.id)}
-                      onStop={() => stopAgent(agent.id)}
-                      onWake={() => handleWakeAgent(agent.id)}
-                      onDelete={() => handleRemoveAgent(agent.id)}
-                      onSaveAsTemplate={() => handleSaveAsTemplate(agent.id)}
-                    />
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center py-20">
-            <Bot className="w-12 h-12 text-muted-foreground/30 mb-4" />
-            <p className="text-muted-foreground text-sm mb-2">
-              {agents.length === 0 ? 'No agents yet' : 'No agents match your filters'}
-            </p>
-            {agents.length === 0 ? (
-              <button
-                onClick={() => setShowNewChatModal(true)}
-                className="text-primary text-sm hover:underline cursor-pointer"
-              >
-                Create your first agent
-              </button>
-            ) : (
-              <button
-                onClick={() => { setStatusFilter(null); setSearchQuery(''); setProjectFilter(null); }}
-                className="text-primary text-sm hover:underline cursor-pointer"
-              >
-                Clear filters
-              </button>
-            )}
+        <div data-agents-filters className="shrink-0 flex flex-wrap items-center gap-3">
+          {/* Beside a detail it stays on its one line, its end under it. */}
+          <div className={opened ? 'w-0' : ''}><StateFilters value={state} counts={counts} onChange={setState} /></div>
+          {!opened && (
+            <div className="ml-auto flex items-center gap-3">
+              <NameFilter value={query} onChange={setQuery} />
+              <Dropdown
+                value={project ?? ALL_PROJECTS}
+                options={projectOptions}
+                onChange={value => setProjectPick(value === ALL_PROJECTS ? null : value)}
+                align="right"
+                searchable={projectOptions.length > 12}
+                searchPlaceholder="filter projects"
+                ariaLabel="Show the agents of one project"
+                className="w-48 max-[1499px]:w-40"
+              />
+            </div>
+          )}
+        </div>
+
+        {/* An agent deleted whose worktree or work stays: what, and where, until ok. */}
+        {deleted && (
+          <div data-agent-deleted role="status" className="shrink-0 px-3 py-2.5 bg-secondary border border-border flex items-start gap-2.5">
+            <span className="mt-1.5 w-1.5 h-1.5 shrink-0 bg-status-waiting" />
+            <div className="flex-1 min-w-0 flex flex-col gap-1 text-[12.5px] leading-[1.45] text-foreground">
+              <p className="break-words">{deleted.text}</p>
+              {deleted.saved && <p className="break-words">{deleted.saved}</p>}
+            </div>
+            <Button size="sm" onClick={() => setDeleted(null)}>ok</Button>
           </div>
         )}
+        {refused && !opened && <p role="alert" className="shrink-0 text-[13.5px] text-text-secondary [overflow-wrap:anywhere]">{`${agents.find(a => a.id === refused.id)?.name || 'The agent'}: ${refused.text}`}</p>}
+
+        <div ref={list} className="flex flex-col">
+          {groups.map(group => (
+            <section key={group.path} aria-label={projectName(group.path)}>
+              <div className="h-10 pt-3 px-3 flex items-center gap-2.5" title={group.path}>
+                <Folder aria-hidden className="w-[15px] h-[15px] shrink-0 text-text-muted" />
+                <h2 className="shrink-0 max-w-[50%] truncate text-[13.5px] font-medium text-text-secondary">{projectName(group.path)}</h2>
+                <span className="min-w-0 truncate font-mono text-[11.5px] text-text-muted">{tildePath(group.path)}</span>
+                {!opened && <span className="ml-auto shrink-0 font-mono text-[11.5px] text-text-muted">{agentCount(group.agents.length)}</span>}
+              </div>
+              <ul>
+                {group.agents.map(agent => (
+                  <AgentRow key={agent.id} agent={agent} open={agent.id === openId} beside={!!opened} now={now} actions={actions} onOpen={() => (agent.id === openId ? close() : open(agent.id))} />
+                ))}
+              </ul>
+            </section>
+          ))}
+          {groups.length === 0 && (
+            <div className="flex flex-col items-start gap-4 px-3 py-6">
+              <p className="text-[17px] text-text-secondary">{agents.length === 0 ? 'No agent yet' : 'No agent matches'}</p>
+              {agents.length > 0 && <Button onClick={() => { setState('all'); setQuery(''); setProjectPick(null); }}>Clear filters</Button>}
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Create Modal - opens on the agent or team half of the switch
-          depending on which header button was clicked; also the whole of
-          what used to be DeployTeamDialog, folded into the team half. */}
+      {opened && (
+        <AgentDetail
+          key={opened.id}
+          agent={opened}
+          agents={agents}
+          projects={allProjects}
+          now={now}
+          actions={actions}
+          problem={refused?.id === opened.id ? refused.text : null}
+          onOpen={open}
+          onClose={close}
+          onBrowse={isElectron() ? openFolderDialog : undefined}
+          onChanged={() => void refresh()}
+        />
+      )}
+
       <NewChatModal
-        open={showNewChatModal}
-        onClose={() => setShowNewChatModal(false)}
-        onSubmit={handleCreateAgent}
-        projects={projects.map(p => ({ path: p.path, name: p.name }))}
+        open={creating !== null}
+        onClose={() => setCreating(null)}
+        onSubmit={submit}
+        projects={formProjects}
         onBrowseFolder={isElectron() ? openFolderDialog : undefined}
         installedSkills={installedSkills}
         allInstalledSkills={claudeData?.skills || []}
         onRefreshSkills={refreshSkills}
-        onManageTemplates={() => setShowTemplatesDialog(true)}
+        onManageTemplates={() => setTemplatesOpen(true)}
         existingSuperAgent={superAgent}
-        initialMode={newChatMode}
+        initialMode={creating ?? 'agent'}
       />
-
-      {/* Edit Modal - reuses NewChatModal pre-filled with agent data */}
       <NewChatModal
-        open={!!editAgentId}
-        onClose={() => setEditAgentId(null)}
-        onSubmit={handleCreateAgent}
-        onUpdate={handleUpdateAgent}
-        editAgent={editAgentData}
-        projects={projects.map(p => ({ path: p.path, name: p.name }))}
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+        onSubmit={submit}
+        onUpdate={update}
+        editAgent={editing}
+        projects={formProjects}
         onBrowseFolder={isElectron() ? openFolderDialog : undefined}
         installedSkills={installedSkills}
         allInstalledSkills={claudeData?.skills || []}
         onRefreshSkills={refreshSkills}
         initialStep={1}
       />
-
-      {/* Templates manager - browse, edit, and instantiate agent templates */}
-      <TemplatesManagerDialog
-        open={showTemplatesDialog}
-        onClose={() => setShowTemplatesDialog(false)}
-      />
-
-      {/* Terminal Dialog - click card body to view */}
-      <AgentTerminalDialog
-        agent={viewAgentId ? agents.find(a => a.id === viewAgentId) || null : null}
-        open={!!viewAgentId}
-        onClose={() => setViewAgentId(null)}
-        onStart={(id, prompt) => handleStartAgent(id, prompt)}
-        onStop={stopAgent}
-        projects={projects.map(p => ({ path: p.path, name: p.name }))}
-        agents={agents}
-        onBrowseFolder={isElectron() ? openFolderDialog : undefined}
-      />
+      <TemplatesManagerDialog open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
     </div>
   );
 }

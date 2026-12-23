@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { app } from 'electron';
 import { DATA_DIR, privatePath } from '../constants';
+import { host } from '../host/host';
 import { ERROR_REPORTS_DSN } from './error-reports';
 import { fileParkedTask, type HermesUnusable, type KanbanHermes } from './kanban-board';
 import { writeSecretFileSync } from '../utils/secret-file';
@@ -78,7 +78,7 @@ const NO_TOKEN = 'no Sentry token in Settings';
  * Tars never reads it, so the token only ever goes to de.sentry.io.
  */
 export function sentryApiBase(): string {
-  const override = app.isPackaged ? undefined : process.env.DOROTHY_SENTRY_API_URL;
+  const override = host().isPackaged ? undefined : process.env.DOROTHY_SENTRY_API_URL;
   return (override || SENTRY_API).replace(/\/+$/, '');
 }
 
@@ -88,7 +88,7 @@ export function sentryApiBase(): string {
  * the proof; a packaged Tars never reads it.
  */
 export function pollSchedule(): { firstMs: number; everyMs: number } {
-  const every = app.isPackaged ? NaN : Number(process.env.DOROTHY_ERROR_TRIAGE_EVERY_MS);
+  const every = host().isPackaged ? NaN : Number(process.env.DOROTHY_ERROR_TRIAGE_EVERY_MS);
   if (Number.isFinite(every) && every >= 1000) return { firstMs: every, everyMs: every };
   return { firstMs: FIRST_POLL_MS, everyMs: POLL_EVERY_MS };
 }

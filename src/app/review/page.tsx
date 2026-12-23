@@ -5,7 +5,8 @@ import { FolderX } from 'lucide-react';
 import { Button, LoadingState, PageHeader, Panel } from '@/components/ui';
 import type { ChangedFile, ReviewDiff } from '@/types/electron';
 import { PATCH_LINES, cutNote, patchLines } from '@/lib/review';
-import { insidePath } from '@/lib/review-repositories';
+import { insidePath, pickFor } from '@/lib/review-repositories';
+import { useStore } from '@/store';
 import { pathName, tildePath } from '@/lib/display-path';
 import { RepositoryColumn, type ReviewPick } from '@/components/Review/RepositoryColumn';
 import { useReviewProjects, type ProjectView } from '@/components/Review/useReviewProjects';
@@ -61,8 +62,11 @@ export default function ReviewPage() {
   const fileAsked = useRef<string | null>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Until something is picked, the first repository main found.
-  const pick: ReviewPick | null = picked ?? firstRepository(projects.projects);
+  // Until something is picked, what the page was opened on (an agent's own folder), else the first repository main found.
+  const [asked, setAsked] = useState(() => useStore.getState().reviewAsked);
+  useEffect(() => { useStore.getState().clearReviewAsked(); }, []);
+  const askedPick = useMemo(() => (asked ? pickFor(asked, projects.projects) : null), [asked, projects.projects]);
+  const pick: ReviewPick | null = picked ?? askedPick ?? firstRepository(projects.projects);
   const repoPath = pick?.kind === 'repo' ? pick.repo : null;
   const pickedFile = pick?.kind === 'repo' ? pick.file ?? null : null;
 
@@ -125,7 +129,7 @@ export default function ReviewPage() {
   const title = pick?.kind === 'repo' && project ? `${pathName(project.path) || project.path} / ${insidePath(project.path, pick.repo)}` : null;
 
   return (
-    <div className="h-[calc(100vh-7rem)] lg:h-[calc(100vh-44px)] flex flex-col">
+    <div className="h-[calc(100vh-7rem-var(--band,0px))] lg:h-[calc(100vh-44px-var(--band,0px))] flex flex-col">
       <PageHeader
         title="Review"
         subtitle="What your agents changed, in every repository of every project."
@@ -155,7 +159,7 @@ export default function ReviewPage() {
               pick={pick}
               onSearch={search}
               onPick={setPicked}
-              onRemove={(path) => { void projects.remove(path); if (pick?.project === path) setPicked(null); }}
+              onRemove={(path) => { void projects.remove(path); if (pick?.project === path) { setPicked(null); setAsked(null); } }}
             />
           </Panel>
 

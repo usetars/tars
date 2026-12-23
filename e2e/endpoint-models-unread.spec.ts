@@ -123,7 +123,8 @@ test('an endpoint whose models are not known says why, in Edit agent, in New age
     // 1, 4. Edit agent, on each; 3. then main's own refusal of a save with that model.
     const edit = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Edit agent', exact: true }) });
     for (const c of CASES) {
-      await page.locator(`[data-agent-card="${agentOf(c.id)}"]`).getByRole('button', { name: 'edit', exact: true }).click({ timeout: 60_000 });
+      await page.locator(`[data-agent-card="${agentOf(c.id)}"]`).getByRole('button', { name: /^Actions for / }).click({ timeout: 60_000 });
+      await page.getByRole('menu', { name: /^Actions for / }).getByRole('menuitem', { name: 'Edit', exact: true }).click();
       (values.edit as Record<string, string>)[c.name] = await lineOf(edit, c.name);
       await stepShot(page, `edit-${c.name}`);
       await edit.getByRole('button', { name: 'Cancel', exact: true }).click();
