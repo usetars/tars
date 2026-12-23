@@ -468,6 +468,19 @@ describe('what stops a task', () => {
     expect(told).toHaveLength(2);
   });
 
+  it('54. a note that waits is sent once, and holds up no other project\'s', async () => {
+    const asked: string[] = [];
+    const s = open({ tellLead: (agentId) => { asked.push(agentId); return agentId === 'a' ? new Promise(() => undefined) : Promise.resolve(true); } });
+    make(s);
+    make(s, { agentId: 'b' });
+    for (let i = 0; i < 3; i++) {
+      await look(s, NINE + i * 24 * HOUR);
+      for (const g of given.splice(0)) await g.end({ outcome: 'failed', why: 'no key' });
+    }
+    await look(s, NINE + 49 * HOUR);
+    expect(asked.sort()).toEqual(['a', 'b']);
+  });
+
   it('21. a hand-over that throws is a failure, not a run open for ever', async () => {
     const s = open({ give: async () => { throw new Error('no terminal left'); } });
     make(s);

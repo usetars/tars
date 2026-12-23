@@ -5,7 +5,7 @@ import { privatePath } from '../constants';
 import { host } from '../host/host';
 import { HERMES_DEFAULT_PORT, resolveHermesBaseUrl, type HermesConnection } from '../types/hermes';
 import { broadcastToAllWindows } from '../utils/broadcast';
-import { quoted, quotedUpTo } from '../utils/reveal';
+import { envelopeValue } from '../utils/envelope-value';
 import { runScheduledTask } from './api-routes/agent-routes';
 import { tellOrchestratorAsTars } from './api-routes/kanban-routes';
 import { fetchHermesCrons } from './hermes-client';
@@ -64,12 +64,13 @@ export function schedules(): Schedules {
     give: runScheduledTask,
     readHermes: readHermesSchedules,
     closing: isQuitting,
-    tellLead: async (agentId, { name, why }) => {
+    tellLead: async (agentId, { name, why, at }) => {
       const agent = agents.get(agentId);
       if (!agent) return true;
-      // The name and the reason are quoted: Tars's own words are the rest of it.
-      const told = await tellOrchestratorAsTars(agent.projectPath, `The scheduled task ${quoted(name)} of ${quoted(agent.name || agent.id)} paused itself, and starts no more. `
-        + `Why: ${quotedUpTo(why, 500)}. Only the user can resume it, in Tars's window. You decide whether they need to hear of it.`);
+      // The names and the reason are quoted, a quote inside them written out: Tars's own words are the rest of it. The
+      // hour, since the note may wait for the orchestrator's rest, and the user resume the task meanwhile.
+      const told = await tellOrchestratorAsTars(agent.projectPath, `The scheduled task ${envelopeValue(name)} of ${envelopeValue(agent.name || agent.id)} paused itself at ${new Date(at).toISOString().slice(0, 16)}Z: `
+        + `it starts no more until the user resumes it in Tars's window. Why: ${envelopeValue(Array.from(why).slice(0, 500).join(''))}. You decide whether they need to hear of it.`);
       return told === 'typed' || told === 'no-orchestrator';
     },
     heldUp: (id) => (oneTaskQueue.pausedOf(id) ? 'Its agent\'s queue is paused: resume it for the task to go in.' : undefined),

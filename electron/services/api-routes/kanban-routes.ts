@@ -251,7 +251,8 @@ export function tellAgentAsTars(orchestrator: AgentStatus, message: string): Pro
     }, ctx, (data, code) => {
       status = code ?? 200;
       mode = (data as { mode?: string })?.mode ?? '';
-      held = (data as { held?: boolean })?.held === true;
+      // Behind a draft, or behind a task the agent works on: either way it is still to be typed.
+      held = (data as { held?: boolean })?.held === true || (data as { queued?: boolean })?.queued === true;
       error = (data as { error?: string })?.error ?? '';
     }).then(() => {
       if (status >= 400) {
@@ -265,7 +266,7 @@ export function tellAgentAsTars(orchestrator: AgentStatus, message: string): Pro
         // terminal (gone, or its queue full), which calls neither back.
         settle('not-now');
       }
-      // Held behind a person's draft: settled by onWritten or onDropped, when the terminal takes it or gives it up.
+      // Held: settled by onWritten or onDropped, when the terminal takes it or gives it up.
     }, (err) => {
       console.warn(`[kanban] the error triage's note did not reach ${orchestrator.name || orchestrator.id}:`, err);
       settle('not-now');

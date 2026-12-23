@@ -109,7 +109,7 @@ export interface ScheduleDeps {
    * Tells the orchestrator of this agent's project, in Tars's name, that a task paused itself. False: not now, asked
    * again at the next look. True: told, or there is none to tell, and the window alone says it.
    */
-  tellLead(agentId: string, paused: { name: string; why: string }): Promise<boolean>;
+  tellLead(agentId: string, paused: { name: string; why: string; at: number }): Promise<boolean>;
   /** Why what waits for this agent's turn is held up, a sentence; undefined when nothing holds it. */
   heldUp(agentId: string): string | undefined;
 }
@@ -363,25 +363,25 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
       s.untold = true;
     });
     deps.changed();
-    void tellLeads();
+    tellLeads();
   }
 
-  let telling = false;
-  /** Each task its failures paused, told once to whoever leads its agent's project. */
-  async function tellLeads(): Promise<void> {
-    if (telling) return;
-    telling = true;
+  /** The tasks whose orchestrator is being told: a note may wait hours behind a draft, and holds up no other. */
+  const telling = new Set<string>();
+  /** A task its failures paused, told once to whoever leads its agent's project. */
+  async function tellLeadOf({ id, agentId, name, paused }: Schedule): Promise<void> {
+    if (!paused || telling.has(id)) return;
+    telling.add(id);
     try {
-      for (const { id, agentId, name, paused } of all.filter((s) => s.untold && s.paused)) {
-        const told = await deps.tellLead(agentId, { name, why: paused!.why }).catch(() => false);
-        const s = find(id);
-        // Resumed meanwhile, or paused again since: that one is told, or not, for itself.
-        if (told && s?.untold && s.paused?.at === paused!.at) settle(() => { delete s.untold; });
-      }
+      const told = await deps.tellLead(agentId, { name, why: paused.why, at: paused.at }).catch(() => false);
+      const s = find(id);
+      // Resumed meanwhile, or paused again since: that one is told, or not, for itself.
+      if (told && s?.untold && s.paused?.at === paused.at) settle(() => { delete s.untold; });
     } finally {
-      telling = false;
+      telling.delete(id);
     }
   }
+  const tellLeads = () => { for (const s of all.filter((x) => x.untold)) void tellLeadOf(s); };
 
   /** A run nothing was handed over for, taken away: its hour is due again at the next look. */
   function putBack(id: string, n: number, tries: number): void {
@@ -543,7 +543,7 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
       } else if (due) give(id, due);
     }
     void lookAtHermes();
-    void tellLeads();
+    tellLeads();
   }
 
   function add(fields: Pick<Schedule, 'name' | 'text' | 'agentId' | 'rule' | 'timeZone'>, from?: { link: NonNullable<Schedule['hermes']>; read: HermesRead }): Answer<{ id: string }> {
