@@ -44,9 +44,9 @@ export const SETTINGS_PAGES: SettingsPageDef[] = [
     { id: 'permissions', title: 'When an agent asks', keywords: ['permissions', 'never ask', 'orchestrator', 'Claude in Chrome', 'your answers'] },
     // Drawn inside When an agent asks (15.185): the supervisor's two switches, and Your answers.
     { id: 'permissions-supervisor', title: '', keywords: ['supervisor', 'nudge', 'restart', 'errored'] },
+    { id: 'git', title: 'Git', inline: true, keywords: ['Claude Code', 'commits', 'co-authored'] },
     { id: 'permissions-allow', title: 'Always allowed', inline: true, keywords: ['Claude Code', 'allow', 'rules', 'permissions'] },
     { id: 'permissions-deny', title: 'Never allowed', inline: true, keywords: ['Claude Code', 'deny', 'rules', 'permissions'] },
-    { id: 'git', title: 'Git', inline: true, keywords: ['Claude Code', 'commits', 'co-authored'] },
   ] },
   { id: 'integrations', label: 'Integrations', blocks: [
     { id: 'socialdata', title: 'X', keywords: ['twitter'] },

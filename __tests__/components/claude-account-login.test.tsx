@@ -28,7 +28,9 @@ vi.mock('../../src/lib/terminal-theme', () => ({
  * 4. closing the dialog leaves `claude auth login` running, or kills one that
  *    has already ended;
  * 5. the footer says the account is signed in before Claude Code says so, or
- *    says nothing when the sign-in ended in failure.
+ *    says nothing when the sign-in ended in failure;
+ * 6. the second account does not turn several accounts on, which nothing else in Settings does; or it is added though
+ *    main refuses to turn them on; or an account main refuses leaves them on.
  */
 
 type El = { type: unknown; props: Record<string, unknown> };
@@ -43,17 +45,21 @@ function acct(over: Partial<ClaudeAccountState> & { id: string; label: string })
     ...over,
   };
 }
-function mkView(accounts: ClaudeAccountState[]): ClaudeAccountsView {
-  return { settings: { enabled: true, accounts: accounts.map(a => ({ id: a.id, label: a.label, configDir: a.configDir, enabled: a.enabled })), fiveHourThreshold: 90, weeklyThreshold: 95 }, accounts };
+function mkView(accounts: ClaudeAccountState[], enabled = true): ClaudeAccountsView {
+  return { settings: { enabled, accounts: accounts.map(a => ({ id: a.id, label: a.label, configDir: a.configDir, enabled: a.enabled })), fiveHourThreshold: 90, weeklyThreshold: 95 }, accounts };
 }
 
-function bridge(view: ClaudeAccountsView, addFails?: string) {
+function bridge(view: ClaudeAccountsView, addFails?: string, onFails?: string) {
   const calls: Array<[string, unknown]> = [];
   let pushed: ((v: ClaudeAccountsView) => void) | null = null;
   const data: Array<(e: { ptyId: string; data: string }) => void> = [];
   const exit: Array<(e: { ptyId: string; exitCode: number }) => void> = [];
   const api = {
     list: () => Promise.resolve({ success: true, ...view }),
+    setEnabled: (on: boolean) => {
+      calls.push(['setEnabled', on]);
+      return Promise.resolve(onFails ? { success: false, error: onFails } : { success: true, ...view, settings: { ...view.settings, enabled: on } });
+    },
     add: (p: { label: string }) => {
       calls.push(['add', p]);
       return Promise.resolve(addFails ? { success: false, error: addFails } : { success: true, account: acct({ id: 'acct-00000n', label: p.label, signedIn: false }) });
@@ -102,8 +108,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function openModal(view: ClaudeAccountsView, accountId?: string, addFails?: string) {
-  const b = bridge(view, addFails);
+async function openModal(view: ClaudeAccountsView, accountId?: string, addFails?: string, onFails?: string) {
+  const b = bridge(view, addFails, onFails);
   g.window = { electronAPI: { claudeAccounts: b.api } };
   const closed: string[] = [];
   modal = mount(() => mods.Login.ClaudeAccountLoginModal({ accountId, onClose: () => closed.push('closed') }));
@@ -141,6 +147,32 @@ describe('adding (1)', () => {
     expect(textOf(m.shell().props.children as never)).toContain('Another account already has the label "Work".');
     expect(m.input()).toBeDefined();
     expect(m.calls.filter(c => c[0] === 'loginStart')).toEqual([]);
+  });
+});
+
+describe('the second account turns several accounts on (6)', () => {
+  const alone = () => mkView([acct({ id: 'default', label: 'Account 1' })], false);
+  const sent = (m: Awaited<ReturnType<typeof openModal>>) => m.calls.filter(c => c[0] === 'setEnabled' || c[0] === 'add');
+  const press = async (m: Awaited<ReturnType<typeof openModal>>) => { (m.button('Add and sign in')!.props.onClick as () => void)(); await settle(); };
+
+  it('turns them on, then adds it', async () => {
+    const m = await openModal(alone());
+    await press(m);
+    expect(sent(m)).toEqual([['setEnabled', true], ['add', { label: 'Account 2' }]]);
+  });
+
+  it('adds nothing when main refuses to turn them on, and says why', async () => {
+    const why = 'Claude Code is set to sign in with ANTHROPIC_API_KEY.';
+    const m = await openModal(alone(), undefined, undefined, why);
+    await press(m);
+    expect(sent(m)).toEqual([['setEnabled', true]]);
+    expect(textOf(m.shell().props.children as never)).toContain(why);
+  });
+
+  it('turns them off again when main refuses the account', async () => {
+    const m = await openModal(alone(), undefined, 'Another account already has this label.');
+    await press(m);
+    expect(sent(m)).toEqual([['setEnabled', true], ['add', { label: 'Account 2' }], ['setEnabled', false]]);
   });
 });
 

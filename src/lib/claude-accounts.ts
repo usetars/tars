@@ -38,16 +38,35 @@ export function meterTone(usedPercentage: number, threshold: number): MeterTone 
   return usedPercentage >= threshold ? 'near' : 'normal';
 }
 
-export function accountWord(a: ClaudeAccountState): { word: 'checking' | 'signed in' | 'not signed in'; tone: 'idle' | 'running' | 'waiting' } {
-  if (a.signedIn === null) return { word: 'checking', tone: 'idle' };
-  return a.signedIn ? { word: 'signed in', tone: 'running' } : { word: 'not signed in', tone: 'waiting' };
+/** When a limit stops it, the time it has room again, once every window that stops it has reset. Null when none does. */
+function limitEnd(a: ClaudeAccountState, now: Date): number | null {
+  const ends = [
+    ...(isBlocked(a, now) ? [a.blockedUntil as number] : []),
+    ...[a.fiveHour, a.sevenDay].filter(isFull).map(w => (w as ClaudeAccountWindow).resetsAt),
+  ];
+  return ends.length ? Math.max(...ends) : null;
 }
 
-/** Email, plan and the agents on it, once Claude Code has said it is signed in. */
+export type AccountTone = 'idle' | 'running' | 'waiting' | 'error';
+
+/** Its state in one word: at its limit, when it is back (15.199 of design/b/settings.pen). */
+export function accountWord(a: ClaudeAccountState, now: Date): { word: string; tone: AccountTone } {
+  if (a.signedIn === null) return { word: 'checking', tone: 'idle' };
+  if (!a.signedIn) return { word: 'not signed in', tone: 'waiting' };
+  const end = limitEnd(a, now);
+  return end === null ? { word: 'signed in', tone: 'running' } : { word: `until ${formatReset(end, now)}`, tone: 'error' };
+}
+
+/** Its email and its plan, once Claude Code has said them: "sam@example.com · Max". */
 export function whoLine(a: ClaudeAccountState): string | null {
-  if (a.signedIn !== true) return null;
+  const plan = a.subscriptionType && a.subscriptionType[0].toUpperCase() + a.subscriptionType.slice(1);
+  return [a.email, plan].filter(Boolean).join(' · ') || null;
+}
+
+/** What the row has no room for, in its tip: the whole name and address, the agents on it, its folder. */
+export function accountTip(a: ClaudeAccountState): string {
   const n = a.agentIds.length;
-  return [a.email, a.subscriptionType, `${n} ${n === 1 ? 'agent' : 'agents'}`].filter(Boolean).join(' · ');
+  return [a.label, whoLine(a), `${n} ${n === 1 ? 'agent' : 'agents'}`, accountFolder(a)].filter(Boolean).join('\n');
 }
 
 /** A path with the home folder written as ~, on macOS and Linux. */
@@ -114,13 +133,8 @@ export function allAtLimit(view: ClaudeAccountsView, now: Date): { at: string; l
   if (candidates.length === 0) return null;
   let first: { resume: number; label: string } | null = null;
   for (const a of candidates) {
-    const limits = [
-      ...(isBlocked(a, now) ? [a.blockedUntil as number] : []),
-      ...[a.fiveHour, a.sevenDay].filter(isFull).map(w => (w as ClaudeAccountWindow).resetsAt),
-    ];
-    if (limits.length === 0) return null;
-    // Back once every window that stops it has reset.
-    const resume = Math.max(...limits);
+    const resume = limitEnd(a, now);
+    if (resume === null) return null;
     if (!first || resume < first.resume) first = { resume, label: a.label };
   }
   return first && { at: formatReset(first.resume, now), label: first.label };

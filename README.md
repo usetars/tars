@@ -102,8 +102,8 @@ folders it listed, one at a time, and keeps one a process works in, naming that
 process. A project whose worktrees git could not list is named, never counted as
 having none. Tars starts no agent while the disk has less than 2 GB free.
 
-**Several Claude subscriptions.** Turn on Claude accounts in Settings and Tars
-runs your Claude agents on up to five subscriptions. Each account signs in
+**Several Claude subscriptions.** Add an account in Settings, on Claude Code's
+page, and Tars runs your Claude agents on up to five subscriptions. Each account signs in
 through Claude Code's own login, in a terminal Tars opens, and Tars keeps none
 of it: account 1 is the `~/.claude` Claude Code already uses, and each other
 one gets a Claude Code folder of its own under `~/.claude-accounts`. Tars asks

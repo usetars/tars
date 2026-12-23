@@ -18,9 +18,9 @@ vi.mock('react', async (importOriginal) => ({
  * 1. the row names another account, or not what Claude Code reported for it
  *    (signed in or not, email, plan, the agents on it), or its folder with the
  *    home spelled out;
- * 2. a bar longer than its use, a threshold tick somewhere else than the
- *    threshold, a bar that does not turn the waiting colour past it and the
+ * 2. a bar longer than its use, or that does not turn the waiting colour past it and the
  *    error colour at the limit, a reset time that is not there;
+ *    (the tick at the threshold left with 15.194, which draws none: the threshold is written in the row under)
  * 3. an account never used draws bars at zero, as if it had been measured;
  * 4. the menu moves the first row up or the last one down, or a row the
  *    wrong way; or it stays open once something in it is chosen;
@@ -35,6 +35,8 @@ vi.mock('react', async (importOriginal) => ({
  *    writes the saved value over it: the new value is lost, or refused
  *    without a word (seen in the e2e at a load average of 180); or a change
  *    from another window does not replace what the fields show.
+ * 10. the only account shows a switch or a menu (15.198), or, left off, no way to put it back in use;
+ * 11. an account at its limit reads signed in (15.199).
  */
 
 type El = { type: unknown; props: Record<string, unknown> };
@@ -86,23 +88,32 @@ function row(account: ClaudeAccountState, over: Partial<Record<string, unknown>>
   return { calls, offers, pick, byLabel, text: () => textOf(view!.result as never) };
 }
 
-describe('what the row says (1, 6)', () => {
+const stateTip = () => elements(view!.result).find(e => 'data-account-state' in e.props)!.props.title;
+
+describe('what the row says (1, 6, 11)', () => {
+  it('says until when an account is at its limit', () => {
+    const r = row(acct({ id: 'acct-000002', label: 'Second', fiveHour: { usedPercentage: 100, resetsAt: at(16, 40) } }));
+    expect(r.text()).toContain('until 16:40');
+    expect(r.text()).not.toContain('signed in');
+  });
+
   it("names the account, Claude Code's answer about it, and its folder with home as ~ in the tip", () => {
     const r = row(acct({ id: 'acct-2a3b4c', label: 'Second' }));
     const text = r.text();
     expect(text).toContain('Second');
     expect(text).toContain('signed in');
-    expect(text).toContain('you@example.com · max · 3 agents');
+    expect(text).toContain('you@example.com · Max');
     const tip = String(elements(view!.result).find(e => 'data-account-who' in e.props)!.props.title);
+    expect(tip).toContain('3 agents');
     expect(tip).toContain('~/.claude-accounts/acct-2a3b4c');
     expect(tip + text).not.toContain('/Users/someone');
   });
 
-  it("shows the page's note in its tone, and main's own sentence about the account", () => {
+  it("says the page's note in the tip of its state, and main's own sentence about the account on the row", () => {
     const r = row(acct({ id: 'default', label: 'Main', error: 'This Claude account is already added as Second.' }), { note: { text: 'Past 90% of its 5 h window: agents go to another account.', tone: 'waiting' } });
     const notes = elements(view!.result).filter(e => typeof e.props.children === 'string');
-    const note = notes.find(e => e.props.children === 'Past 90% of its 5 h window: agents go to another account.')!;
-    expect(String(note.props.className)).toContain('text-status-waiting');
+    expect(stateTip()).toBe('Past 90% of its 5 h window: agents go to another account.');
+    expect(r.text(), 'nothing explained under the row').not.toContain('Past 90%');
     const error = notes.find(e => e.props.children === 'This Claude account is already added as Second.')!;
     expect(String(error.props.className)).toContain('text-status-error');
     expect(r.text()).toContain('Main');
@@ -121,19 +132,18 @@ describe('what the row says (1, 6)', () => {
 });
 
 describe('the bars (2, 3)', () => {
-  it('draws the use, a tick at the threshold, and the reset time, in the tone the use has reached', () => {
+  it('draws the use and the reset time, in the tone the use has reached', () => {
     const meter = (usedPercentage: number) => {
       const m = mount(() => UsageMeter({ label: '5 h', window: { usedPercentage, resetsAt: at(16, 40) }, threshold: 90 }));
       const styled = elements(m.result).filter(e => e.props.style);
       const used = styled.find(e => e.props['data-meter'] === 'used')!;
-      const tick = styled.find(e => e.props['data-meter'] === 'threshold')!;
-      const out = { width: (used.props.style as { width: string }).width, tick: (tick.props.style as { left: string }).left, bar: String(used.props.className), text: textOf(m.result as never), tip: (m.result as El).props.title };
+      const out = { width: (used.props.style as { width: string }).width, bar: String(used.props.className), text: textOf(m.result as never), tip: (m.result as El).props.title };
       m.unmount();
       return out;
     };
     const low = meter(34.4);
-    expect(low).toMatchObject({ width: '34%', tick: '90%', text: '5 h34%', tip: 'resets 16:40' });
-    expect(low.bar).toContain('bg-primary');
+    expect(low).toMatchObject({ width: '34%', text: '5 h34%', tip: 'resets 16:40' });
+    expect(low.bar).toContain('bg-text-secondary');
     expect(meter(93).bar).toContain('bg-status-waiting');
     const full = meter(100);
     expect(full.bar).toContain('bg-status-error');
@@ -143,7 +153,8 @@ describe('the bars (2, 3)', () => {
   it('draws no bar at all for an account that was never measured', () => {
     const r = row(acct({ id: 'acct-000004', label: 'Fourth', fiveHour: null, sevenDay: null }), { note: { text: 'No use seen yet: the first agent that runs on it measures it.', tone: 'muted' } });
     expect(ofType(view!.result, UsageMeter)).toHaveLength(0);
-    expect(r.text()).toContain('No use seen yet');
+    expect(stateTip()).toContain('No use seen yet');
+    expect(r.text()).not.toContain('No use seen yet');
   });
 });
 
@@ -159,6 +170,16 @@ describe('the controls (4, 5)', () => {
     view!.unmount();
     const only = row(acct({ id: 'default', label: 'Main' }), { first: true, last: true, onRemove: undefined });
     expect(only.offers()).toEqual(['Rename']);
+  });
+
+  it('has no switch and no menu alone, but a switch when it was left off (10)', () => {
+    const only = { alone: true, first: true, last: true, onRemove: undefined };
+    row(acct({ id: 'default', label: 'Main' }), only);
+    expect(ofType(view!.result, Toggle)).toHaveLength(0);
+    expect(elements(view!.result).filter(e => e.props['aria-haspopup'] === 'menu')).toHaveLength(0);
+    view!.unmount();
+    row(acct({ id: 'default', label: 'Main', enabled: false }), only);
+    expect(ofType(view!.result, Toggle)).toHaveLength(1);
   });
 
   it('cannot turn on an account that is not signed in, and can always turn one off', () => {

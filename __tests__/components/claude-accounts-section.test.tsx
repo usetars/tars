@@ -14,13 +14,12 @@ vi.mock('react', async (importOriginal) => ({
  * their light copies, in design/tars-redesign.pen. The section is driven here
  * through a stand-in for the bridge, the store and the page together, the
  * way the page is used. Written before the code, as the ways it can fail:
- * 1. the switch reads on while the option is off, or before main has answered,
- *    and a flip sends anything but setEnabled with the other value;
+ * 1. (the switch of the option, which left the page with 15.194: series 3, below)
  * 2. it does not say that each account signs in through Claude Code itself,
  *    that Tars never sees the sign-in, and that each account must be your own
  *    and its limits are Anthropic's (Audit B4, closed by JeanBrasse on that line; gone with its sentences by the
  *    owner's decision of 18 December, below);
- * 3. with the option off, the accounts or the thresholds show;
+ * 3. with the option off, the thresholds show;
  * 4. with it on, an account is missing, out of the order main gives, or its
  *    row is told the wrong place, the wrong thresholds, or offers to remove
  *    account 1, which stays;
@@ -45,6 +44,12 @@ vi.mock('react', async (importOriginal) => ({
  * 4 and 6 read them there. Case 2 is gone: its two sentences ("Each account signs in through Claude Code itself...",
  * "Each account must be your own, and its limits are Anthropic's.", Audit B4) left the window by the owner's decision
  * of 18 December (B: nothing under the switch), so its test proves nothing wanted any more.
+ *
+ * Series 3 (15.198 and 15.199 of design/b/settings.pen: no switch for the option, a second account turns it on):
+ * 11. one account does not show, or shows the thresholds, or a page opened with the option off keeps an old answer about
+ *     its sign-in, which main reads again by itself only while the option is on;
+ * 12. two accounts with the option off, as 2.1 could leave them, read both in use when only account 1 is; or the second
+ *     one's switch does not turn the option on, or brings a third account on with it.
  */
 
 type El = { type: unknown; props: Record<string, unknown> };
@@ -107,7 +112,6 @@ let mods: {
   Row: typeof import('../../src/components/Settings/ClaudeAccountRow');
   SettingsRow: typeof import('../../src/components/Settings/SettingsRow');
   Block: typeof import('../../src/components/Settings/SettingsBlock');
-  Toggle: typeof import('../../src/components/ui/Toggle');
   Login: typeof import('../../src/components/Settings/ClaudeAccountLoginModal');
   ui: typeof import('../../src/components/ui');
 };
@@ -121,7 +125,6 @@ beforeEach(async () => {
     Row: await import('../../src/components/Settings/ClaudeAccountRow'),
     SettingsRow: await import('../../src/components/Settings/SettingsRow'),
     Block: await import('../../src/components/Settings/SettingsBlock'),
-    Toggle: await import('../../src/components/ui/Toggle'),
     Login: await import('../../src/components/Settings/ClaudeAccountLoginModal'),
     ui: await import('../../src/components/ui'),
   };
@@ -157,30 +160,37 @@ function addButton(s: Awaited<ReturnType<typeof open>>): El {
   return found[0];
 }
 
-describe('the switch (1, 2, 3)', () => {
-  it('reads the option from main, off by default, and a flip sends the other value only', async () => {
-    const s = await open(mkView(false, [acct({ id: 'default', label: 'Account 1' })]));
-    const control = s.row('Use several Claude subscriptions').props.control as El;
-    expect(control.type).toBe(mods.Toggle.Toggle);
-    expect(control.props.enabled).toBe(false);
-    (control.props.onChange as () => void)();
-    await settle();
-    expect(s.calls.filter(c => c[0] === 'setEnabled')).toEqual([['setEnabled', true]]);
-    expect((s.row('Use several Claude subscriptions').props.control as El).props.enabled).toBe(true);
+describe('the option, which has no switch (3, 11, 12)', () => {
+  it('shows the only account, alone, with no threshold, and asks Claude Code about it again', async () => {
+    const s = await open(mkView(false, [MAIN]));
+    expect(s.accountRows().map(r => [(r.props.account as ClaudeAccountState).id, r.props.alone])).toEqual([['default', true]]);
+    expect(s.rows()).toHaveLength(0);
+    expect(addButton(s).props.disabledReason).toBeFalsy();
+    expect(s.calls.filter(c => c[0] === 'refresh')).toHaveLength(1);
   });
 
-  it('reads off, and cannot be flipped, until main has answered', () => {
+  it('shows nothing until main has answered', () => {
     g.window = { electronAPI: { claudeAccounts: { ...bridge(mkView(true, [MAIN, SECOND])).api, list: () => new Promise(() => {}) } } };
     page = mount(() => mods.Section.ClaudeAccountsSection());
-    const control = (ofType(page.result, mods.SettingsRow.SettingsRow) as unknown as El[])[0].props.control as El;
-    expect(control.props.enabled).toBe(false);
-    expect(control.props.disabled).toBe(true);
+    expect(ofType(page.result, mods.Row.ClaudeAccountRow)).toHaveLength(0);
+    expect((ofType(page.result, mods.Block.PageSection) as unknown as El[])[0].props.action).toBeUndefined();
   });
 
-  it('shows no account and no threshold while the option is off', async () => {
+  it('with two accounts and the option off, only account 1 reads in use, and it cannot be turned off', async () => {
     const s = await open(mkView(false, [MAIN, SECOND]));
-    expect(s.accountRows()).toHaveLength(0);
-    expect(s.rows().map(r => r.props.label)).toEqual(['Use several Claude subscriptions']);
+    expect(s.accountRows().map(r => [(r.props.account as ClaudeAccountState).enabled, !!r.props.locked, r.props.alone])).toEqual([[true, true, false], [false, false, false]]);
+    expect(s.rows()).toHaveLength(0);
+  });
+
+  it('turns the option on from the second account, and no third one with it', async () => {
+    const third = acct({ id: 'acct-000003', label: 'Third' });
+    const s = await open(mkView(false, [MAIN, SECOND, third]));
+    (s.accountRows()[1].props.onToggle as () => void)();
+    await settle();
+    expect(s.calls.filter(c => c[0] === 'setAccountEnabled' || c[0] === 'setEnabled')).toEqual([
+      ['setAccountEnabled', { id: 'acct-000003', enabled: false }],
+      ['setEnabled', true],
+    ]);
   });
 });
 
@@ -300,11 +310,10 @@ describe('a registry main cannot read (10)', () => {
   });
 
   it('says it once when a change it refuses says the same sentence', async () => {
-    const s = await open(mkView(true, [MAIN], undefined, FROZEN), { setEnabled: FROZEN });
-    const toggle = ofType(page!.result, mods.Toggle.Toggle)[0] as unknown as El;
-    (toggle.props.onChange as () => void)();
+    const s = await open(mkView(true, [MAIN], undefined, FROZEN), { rename: FROZEN });
+    (s.accountRows()[0].props.onRename as (l: string) => void)('Work');
     await settle();
-    expect(s.calls.map(([name]) => name)).toContain('setEnabled');
+    expect(s.calls.map(([name]) => name)).toContain('rename');
     expect(times(FROZEN)).toBe(1);
   });
 });
