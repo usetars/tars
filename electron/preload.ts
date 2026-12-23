@@ -407,6 +407,23 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('fs:remove-custom-project', projectPath),
   },
 
+  // A project taken off Tars, its folder left as it is (handlers/projects-handlers.ts)
+  projects: {
+    remove: (params: { path: string; agents: 'remove' | 'stop' }) => ipcRenderer.invoke('projects:remove', params),
+    removed: () => ipcRenderer.invoke('projects:removed'),
+    onRemovedChanged: (callback: (removed: string[]) => void) => {
+      const listener = (_: unknown, removed: string[]) => callback(removed);
+      ipcRenderer.on('projects:removed-changed', listener);
+      return () => ipcRenderer.removeListener('projects:removed-changed', listener);
+    },
+  },
+
+  // The conversations the CLIs keep of a project, read only (handlers/sessions-handlers.ts)
+  sessions: {
+    list: (params: { projectPath?: string; query?: string; limit?: number } = {}) => ipcRenderer.invoke('sessions:list', params),
+    read: (params: { key: string; limit?: number }) => ipcRenderer.invoke('sessions:read', params),
+  },
+
   // Claude data
   claude: {
     getData: () =>
@@ -774,17 +791,23 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('hermes:crons:update', params),
     cronDelete: (params: { jobId: string; profile?: string }) =>
       ipcRenderer.invoke('hermes:crons:delete', params),
+    cronCreate: (draft: { name: string; schedule: string; prompt: string; profile?: string; deliver?: string; active?: boolean }) =>
+      ipcRenderer.invoke('hermes:crons:create', draft),
+    cronRuns: (params: { jobId: string; profile?: string; limit?: number }) =>
+      ipcRenderer.invoke('hermes:crons:runs', params),
+    profiles: () => ipcRenderer.invoke('hermes:profiles:list'),
+    kanbanBoards: () => ipcRenderer.invoke('hermes:kanban:boards'),
     kanbanBoard: (params?: { board?: string }) =>
       ipcRenderer.invoke('hermes:kanban:board', params ?? {}),
-    kanbanGetTask: (params: { taskId: string }) =>
+    kanbanGetTask: (params: { taskId: string; board?: string }) =>
       ipcRenderer.invoke('hermes:kanban:getTask', params),
-    kanbanCreateTask: (task: Record<string, unknown>) =>
-      ipcRenderer.invoke('hermes:kanban:createTask', task),
-    kanbanUpdateTask: (params: { taskId: string; patch: Record<string, unknown> }) =>
+    kanbanCreateTask: (task: Record<string, unknown>, board?: string) =>
+      ipcRenderer.invoke('hermes:kanban:createTask', task, board),
+    kanbanUpdateTask: (params: { taskId: string; patch: Record<string, unknown>; board?: string }) =>
       ipcRenderer.invoke('hermes:kanban:updateTask', params),
-    kanbanDeleteTask: (params: { taskId: string }) =>
+    kanbanDeleteTask: (params: { taskId: string; board?: string }) =>
       ipcRenderer.invoke('hermes:kanban:deleteTask', params),
-    kanbanAddComment: (params: { taskId: string; body: string }) =>
+    kanbanAddComment: (params: { taskId: string; body: string; board?: string }) =>
       ipcRenderer.invoke('hermes:kanban:addComment', params),
     testWebhook: (params: { agentName?: string; agentId?: string; projectPath?: string }) =>
       ipcRenderer.invoke('hermes:testWebhook', params),

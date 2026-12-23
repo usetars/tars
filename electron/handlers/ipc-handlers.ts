@@ -101,6 +101,8 @@ import { editedFile, isSecretFile, mayBeProject, windowMayRead, windowMayWrite }
 import { mcpConfigPathFor } from '../services/mcp-roles';
 import { registerFirstRunHandlers } from './first-run-handlers';
 import { registerConversationsHandlers } from './conversations-handlers';
+import { registerProjectsHandlers } from './projects-handlers';
+import { registerSessionsHandlers } from './sessions-handlers';
 import { bindOnWindowName } from '../services/default-correctors';
 import { setFirstTask, spendFirstTask, withFirstTask } from '../core/first-task';
 import { agentInbox } from '../services/agent-inbox';
@@ -204,6 +206,8 @@ export function registerIpcHandlers(deps: IpcHandlerDependencies): void {
   registerChromeSwitchHandlers(host());
   // The owner's switch, leads answer their workers' questions (BAC-906): its own channel, kept in ~/.tars-private.
   registerLeadsSwitchHandlers(host());
+  registerProjectsHandlers();
+  registerSessionsHandlers();
   registerTrayHandlers();
   registerTracesHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, writeAppSettings: deps.writeAppSettings, bindEndpointProxy: ensureEndpointProxy });
   // The load window (trace feature C3): its approval and the owner's grants, reached from the window alone.
