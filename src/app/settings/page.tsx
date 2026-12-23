@@ -145,6 +145,7 @@ function SettingsPageInner() {
 
   const drawBlock = (block: SettingsBlockDef) => (
     <SettingsBlock
+      onPage={block.id === 'permissions'}
       key={block.id}
       id={block.id}
       // A first block named as its tab does not say its name twice.
@@ -238,19 +239,26 @@ function SettingsPageInner() {
             onUpdateLocalSettings={updateLocalAppSettings}
             onSecretChanged={setSecretState}
             hermes={page.blocks.filter(b => AGENT_PAGE_OF[b.id] === 'hermes').map(drawBlock)}
-            after={blocks.filter(b => b.id !== 'ai-providers').map(drawBlock)}
+            after={blocks.filter(b => b.id !== 'ai-providers' && b.id !== 'permissions-supervisor').map(drawBlock)}
           />
         );
       case 'claude-accounts':
         return <ClaudeAccountsSection />;
       case 'permissions':
-        return <PermissionsSection />;
+        // One section of five rows (15.185); the supervisor's keep their own anchor, for the links to them.
+        return (
+          <>
+            <PermissionsSection />
+            <div id="settings-block-permissions-supervisor" data-settings-block="permissions-supervisor">
+              <SupervisorSwitches />
+              <YourAnswersRow />
+            </div>
+          </>
+        );
       case 'permissions-allow':
         return <PermissionRules kind="allow" settings={settings} />;
       case 'permissions-deny':
         return <PermissionRules kind="deny" settings={settings} />;
-      case 'permissions-supervisor':
-        return <><SupervisorSwitches /><YourAnswersRow /></>;
       case 'hermes':
         return <HermesSection />;
       case 'hermes-gateways':

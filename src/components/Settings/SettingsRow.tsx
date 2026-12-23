@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
+import { OnPage } from './SettingsCard';
 
 interface SettingsRowProps {
   label: ReactNode;
@@ -31,6 +32,9 @@ interface SettingsRowProps {
  * inside the card's right border - the trailing edge every settings frame lines
  * its inputs up on. The description is a single muted line under the label; it
  * truncates rather than growing the row.
+ *
+ * In a block of the 3.0.0 frames (OnPage): 68 high under its hairline, the label at 16, whole, and a control as wide as
+ * itself.
  */
 export const SettingsRow = ({
   label,
@@ -40,7 +44,16 @@ export const SettingsRow = ({
   wrap = false,
   wide = false,
   className = '',
-}: SettingsRowProps) => (
+}: SettingsRowProps) => useContext(OnPage) ? (
+  <div data-settings-row className={`min-h-[68px] py-3.5 shrink-0 flex items-center gap-4 border-t border-border ${className}`}>
+    <div className="min-w-0 flex-1 flex flex-col gap-[5px]">
+      <p data-settings-label className="text-[16px] font-medium leading-[1.45] text-foreground break-words">{label}</p>
+      {description && <p data-settings-hint className="text-[13.5px] leading-[1.45] text-muted-foreground break-words">{description}</p>}
+    </div>
+    {control && <div className="shrink-0 flex items-center">{control}</div>}
+    {secondaryControl && <div className="shrink-0 flex items-center">{secondaryControl}</div>}
+  </div>
+) : (
   // The data hooks let a spec read a sub-page as rows, whatever its section.
   <div data-settings-row className={`${wrap ? 'min-h-[52px] py-[9px]' : 'h-[52px]'} shrink-0 px-4 flex items-center gap-4 ${className}`}>
     <div className="min-w-0 flex-1">

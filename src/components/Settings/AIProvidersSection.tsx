@@ -3,11 +3,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Search } from 'lucide-react';
-import { Button, Input, MetaChip, StatusBadge, Dropdown } from '@/components/ui';
+import { Button, Input, MetaChip, StatusBadge, StatusSquare, Dropdown } from '@/components/ui';
 import { isValidOpenAIBaseUrl } from '@/lib/validateUrl';
 import type { AnyTone } from '@/components/ui';
 import { Toggle } from '@/components/ui/Toggle';
 import { SettingsRow } from './SettingsRow';
+import { PageSection } from './SettingsBlock';
 import { SettingsCrumb } from './SettingsCrumb';
 import { AGENT_PAGE_OF } from './constants';
 import { useSettingsTarget } from './settings-target';
@@ -16,6 +17,8 @@ import CliDetail, { type CliVersions } from './CliPanels';
 import { ClaudeAccountsSection } from './ClaudeAccountsSection';
 import { TasmaniaSection } from './TasmaniaSection';
 import { CLIS } from '@/lib/clis';
+import { KEY_PROVIDERS, keyProviderName } from '@/lib/key-providers';
+import type { HermesSessionState } from '@/types/electron';
 import { useShownClis } from '@/hooks/useShownClis';
 import { versionNumber } from '@/lib/cli-version';
 import { tildePath } from '@/lib/display-path';
@@ -39,30 +42,7 @@ interface AIProvidersSectionProps {
 }
 
 
-/** 12px mark: lit when the provider can actually run, flat when it cannot. */
-const Mark = ({ on }: { on: boolean }) => (
-  <span className={`w-3 h-3 shrink-0 ${on ? 'bg-primary' : 'bg-border-accent'}`} />
-);
-
-/**
- * The label half of a provider row: mark, name, and the status word beside it -
- * `ready`, `not installed`, `key set`, `no key`. The word carries the status
- * colour and nothing else: no fill, no pill.
- */
-const ProviderLabel = ({ name, status, tone, on }: {
-  name: string;
-  status: string;
-  tone: AnyTone;
-  on: boolean;
-}) => (
-  <span className="inline-flex items-center gap-2 min-w-0">
-    <Mark on={on} />
-    <span className="truncate">{name}</span>
-    <StatusBadge tone={tone} className="font-mono shrink-0">{status}</StatusBadge>
-  </span>
-);
-
-/** A group of the page (frame 2.18): its title in the muted ink, then one card of rows. */
+/** A group of a provider's page: its title in the muted ink, then one card of rows. */
 const Group = ({ title, action, children }: { title?: string; action?: ReactNode; children: ReactNode }) => (
   <section className="space-y-1.5" data-provider-group={title}>
     {title && (
@@ -75,12 +55,20 @@ const Group = ({ title, action, children }: { title?: string; action?: ReactNode
   </section>
 );
 
-/** A provider in the list: its mark, name and state on one line, a value at the right, and the way into its page. */
-const ListRow = ({ label, value, onOpen, open, chevron = 'right', id, version = false }: {
-  label: ReactNode;
+/** A section of the list (15.184 of design/b/settings.pen). */
+const ListSection = ({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) => (
+  <section data-provider-group={title}><PageSection title={title} action={action}>{children}</PageSection></section>
+);
+
+/** A row of the list (15.184): its name, a value, its state in a column of its own, and the way into its page. */
+const ListRow = ({ name, value, state, onOpen, open, chevron = 'right', id, version = false, quiet = false }: {
+  name: string;
   value?: string;
   /** The value is a CLI's version, which the surfaces' screenshots mask (data-cli-version). */
   version?: boolean;
+  state?: { word: string; tone: AnyTone };
+  /** A fold's row, its name in the second ink. */
+  quiet?: boolean;
   onOpen: () => void;
   open?: boolean;
   chevron?: 'right' | 'down';
@@ -91,17 +79,44 @@ const ListRow = ({ label, value, onOpen, open, chevron = 'right', id, version = 
     data-provider-row={id}
     aria-expanded={chevron === 'down' ? !!open : undefined}
     onClick={onOpen}
-    className="w-full h-[52px] px-4 flex items-center gap-3 text-left text-[12.5px] text-foreground hover:bg-secondary transition-colors"
+    className="w-full h-[52px] flex items-center gap-3.5 text-left border-t border-border hover:bg-secondary transition-colors"
   >
-    {/* The label keeps its width: only the value is cut (a long list of names, 9 without a key). */}
-    <span className="shrink-0 flex items-center gap-2">{label}</span>
+    {/* The name keeps its width: only the value is cut (a long list of names, 10 without a key). */}
+    <span className={`shrink-0 text-[15px] font-medium leading-[1.45] ${quiet ? 'text-text-secondary' : 'text-foreground'}`}>{name}</span>
     <span className="flex-1" />
-    {value && <span data-cli-version={version ? '' : undefined} className="min-w-0 truncate font-mono text-[10.5px] text-muted-foreground">{value}</span>}
+    {value && <span data-cli-version={version ? '' : undefined} className="min-w-0 truncate font-mono text-[12px] text-muted-foreground">{value}</span>}
+    {state && (
+      <span className="shrink-0 min-w-[120px] max-[692px]:min-w-[100px] flex justify-end">
+        <StatusBadge tone={state.tone} className="whitespace-nowrap"><StatusSquare tone={state.tone} />{state.word}</StatusBadge>
+      </span>
+    )}
     {chevron === 'right'
-      ? <ChevronRight className="w-3.5 h-3.5 shrink-0 text-muted-foreground" aria-hidden />
-      : <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />}
+      ? <ChevronRight className="w-[15px] h-[15px] shrink-0 text-muted-foreground" aria-hidden />
+      : <ChevronDown className={`w-[15px] h-[15px] shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />}
   </button>
 );
+
+/** Hermes's state in the list, in its own page's words (gatewayStatus): main's watch of its session, asked for nothing. */
+function useHermesState(): { word: string; tone: AnyTone } | undefined {
+  const [session, setSession] = useState<HermesSessionState | null>(null);
+  useEffect(() => {
+    const api = window.electronAPI?.hermes;
+    if (!api?.sessionState) return;
+    let live = true;
+    api.sessionState().then((s) => { if (live) setSession(s); }).catch(() => { /* Not read: the row says nothing. */ });
+    const off = api.onSessionState?.((s) => setSession(s));
+    return () => { live = false; off?.(); };
+  }, []);
+  // Not looked at yet: the row says nothing.
+  if (!session?.checkedAt) return undefined;
+  switch (session.session) {
+    case 'signed-in': return { word: 'connected', tone: 'running' };
+    case 'signed-out': return { word: 'signed out', tone: 'waiting' };
+    case 'unreachable': return { word: 'unreachable', tone: 'error' };
+    // `none`: no Hermes, or one that asks for no sign-in, which gives its version.
+    default: return session.version ? { word: 'connected', tone: 'running' } : { word: 'not connected', tone: 'idle' };
+  }
+}
 
 /** The tools the agents reach for whose path a previous Settings page set: shown only when set (frame 2.24). */
 const TOOL_PATHS: { key: 'gws' | 'gcloud' | 'gh' | 'node' | 'minimax'; label: string }[] = [
@@ -136,6 +151,7 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     Object.fromEntries(CLIS.filter((c) => !c.soon).map((c) => [c.id, { path: null, version: null, loading: true }])),
   );
   const { clis } = useShownClis();
+  const hermesState = useHermesState();
   // Ready is where the one detection found the CLI, and its version is asked of that very binary.
   const { paths: detected, detecting, detectAgain } = useCliDetection();
 
@@ -198,7 +214,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
   const apiProviders = [
     {
       id: 'openrouter',
-      name: 'OpenRouter',
       docsUrl: 'https://openrouter.ai/keys',
       placeholder: 'sk-or-v1-...',
       enabled: !!appSettings.openRouterEnabled,
@@ -208,7 +223,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     },
     {
       id: 'deepseek',
-      name: 'DeepSeek',
       docsUrl: 'https://platform.deepseek.com/api_keys',
       placeholder: 'sk-...',
       enabled: !!appSettings.deepSeekEnabled,
@@ -218,7 +232,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     },
     {
       id: 'moonshot',
-      name: 'MoonshotAI (Kimi)',
       docsUrl: 'https://platform.moonshot.cn/console/api-keys',
       placeholder: 'sk-...',
       enabled: !!appSettings.moonshotEnabled,
@@ -228,7 +241,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     },
     {
       id: 'mimo',
-      name: 'MiMo (Xiaomi)',
       docsUrl: 'https://platform.xiaomimimo.com',
       placeholder: 'sk-...',
       enabled: !!appSettings.mimoEnabled,
@@ -238,7 +250,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     },
     {
       id: 'qwen',
-      name: 'Qwen (Alibaba)',
       docsUrl: 'https://dashscope.console.aliyun.com/apiKey',
       placeholder: 'sk-...',
       enabled: !!appSettings.qwenEnabled,
@@ -248,7 +259,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     },
     {
       id: 'zhipu',
-      name: 'Zai (GLM)',
       docsUrl: 'https://open.bigmodel.cn/usercenter/apikeys',
       placeholder: '...',
       enabled: !!appSettings.zhipuEnabled,
@@ -258,7 +268,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     },
     {
       id: 'minimax',
-      name: 'MiniMax',
       docsUrl: 'https://www.minimax.chat/platform',
       placeholder: '...',
       enabled: !!appSettings.minimaxEnabled,
@@ -268,7 +277,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     },
     {
       id: 'venice',
-      name: 'Venice AI',
       docsUrl: 'https://venice.ai/api',
       placeholder: 'vn_...',
       enabled: !!appSettings.veniceEnabled,
@@ -278,7 +286,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     },
     {
       id: 'ollama-cloud',
-      name: 'Ollama Cloud',
       docsUrl: 'https://ollama.com/settings/keys',
       placeholder: '...',
       enabled: !!appSettings.ollamaCloudEnabled,
@@ -286,7 +293,10 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
       keyField: 'ollamaCloudApiKey' as const,
       models: ['gpt-oss:120b', 'glm-5.2', 'kimi-k2.7-code', 'deepseek-v4-pro'],
     },
-  ];
+  ].map((p) => ({ ...p, name: keyProviderName(p.id) }));
+  // Those with no page of their own: OpenRouter's key is theirs, so its page is where they lead.
+  const throughOpenRouter = KEY_PROVIDERS.filter((k) => k.throughOpenRouter && !apiProviders.some((p) => p.id === k.id));
+  const openRouterKey = secretIsSet(appSettings, 'openRouterApiKey');
 
   const driven = clis.filter((c) => !c.soon);
   const installed = driven.filter((c) => cliVersions[c.id]?.loading || cliVersions[c.id]?.path || appSettings.cliPaths?.[c.pathKey as keyof CLIPaths]);
@@ -318,9 +328,10 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
         key={c.id}
         id={c.id}
         onOpen={() => setPage(c.id)}
+        name={c.name}
         value={v?.version ?? undefined}
         version
-        label={<ProviderLabel name={c.name} on={ready} status={v?.loading ? 'checking' : ready ? 'ready' : 'not installed'} tone={v?.loading ? 'idle' : ready ? 'running' : 'idle'} />}
+        state={{ word: v?.loading ? 'checking' : ready ? 'ready' : 'not installed', tone: ready && !v?.loading ? 'running' : 'idle' }}
       />
     );
   };
@@ -331,10 +342,22 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
         key={p.id}
         id={p.id}
         onOpen={() => setPage(p.id)}
-        label={<ProviderLabel name={p.name} on={hasKey && p.enabled} status={!hasKey ? 'no key' : p.enabled ? 'on' : 'off'} tone={hasKey && p.enabled ? 'running' : 'idle'} />}
+        name={p.name}
+        state={{ word: !hasKey ? 'no key' : p.enabled ? 'on' : 'off', tone: hasKey && p.enabled ? 'running' : 'idle' }}
       />
     );
   };
+
+  const throughRow = (k: (typeof throughOpenRouter)[number]) => (
+    <ListRow
+      key={k.id}
+      id={k.id}
+      onOpen={() => setPage('openrouter')}
+      name={k.name}
+      value="through OpenRouter"
+      state={{ word: !openRouterKey ? 'no key' : appSettings.openRouterEnabled ? 'on' : 'off', tone: openRouterKey && appSettings.openRouterEnabled ? 'running' : 'idle' }}
+    />
+  );
 
   // One provider's page: the way back, its name, its rows.
   if (page) {
@@ -508,13 +531,14 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     );
   }
 
-  // The list (frame 2.18): coding agents, then on this computer, then with an API key.
+  // The list (15.184): coding agents, then on this computer, then with an API key.
+  const withoutKey = [...noKey.map((p) => p.name), ...(openRouterKey ? [] : throughOpenRouter.map((k) => k.name))];
   return (
-    <div data-provider-page="list" className="space-y-4">
-      <Group
+    <div data-provider-page="list" className="flex flex-col gap-[26px] max-[692px]:gap-5">
+      <ListSection
         title="Coding agents"
         action={
-          <Button variant="secondary" size="sm" onClick={() => { void findInstalled(); }} busy={detecting} busyLabel="Looking">
+          <Button variant="secondary" onClick={() => { void findInstalled(); }} busy={detecting} busyLabel="Looking">
             <Search className="w-3.5 h-3.5" aria-hidden />
             Find installed apps
           </Button>
@@ -522,92 +546,88 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
       >
         {installed.map(cliRow)}
         {/* Hermes sits with the CLIs (the owner, 23 December). */}
-        <ListRow id="hermes" onOpen={() => setPage('hermes')} label="Hermes" />
+        <ListRow id="hermes" onOpen={() => setPage('hermes')} name="Hermes" state={hermesState} />
         {notInstalled.length > 0 && (
           <>
             <ListRow
               id="not-installed"
               chevron="down"
+              quiet
               open={unfolded.notInstalled}
               onOpen={() => setUnfolded((u) => ({ ...u, notInstalled: !u.notInstalled }))}
-              label={<span className="text-muted-foreground">{`${notInstalled.length} not installed`}</span>}
+              name={`${notInstalled.length} not installed`}
               value={unfolded.notInstalled ? undefined : notInstalled.map((c) => c.name).join(' · ')}
             />
             {unfolded.notInstalled && notInstalled.map(cliRow)}
           </>
         )}
-      </Group>
+      </ListSection>
 
-      <Group title="On this computer">
+      <ListSection title="On this computer">
         <ListRow
           id="ollama"
           onOpen={() => setPage('ollama')}
-          value={appSettings.ollamaBaseUrl || OLLAMA_DEFAULT_BASE_URL}
-          label={<ProviderLabel name="Ollama" on={ollamaStatus.reachable} status={ollamaStatus.checking ? 'checking' : ollamaStatus.reachable ? 'ready' : 'not running'} tone={ollamaStatus.reachable ? 'running' : 'idle'} />}
+          name="Ollama"
+          state={{ word: ollamaStatus.checking ? 'checking' : ollamaStatus.reachable ? 'ready' : 'not running', tone: ollamaStatus.reachable ? 'running' : 'idle' }}
         />
-        <ListRow
-          id="tasmania"
-          onOpen={() => setPage('tasmania')}
-          value={appSettings.tasmaniaServerPath ? undefined : 'no server set'}
-          label={<ProviderLabel name="Tasmania" on={tasmaniaOn} status={tasmaniaOn ? 'on' : 'off'} tone={tasmaniaOn ? 'running' : 'idle'} />}
-        />
-      </Group>
+        <ListRow id="tasmania" onOpen={() => setPage('tasmania')} name="Tasmania" state={{ word: tasmaniaOn ? 'on' : 'off', tone: tasmaniaOn ? 'running' : 'idle' }} />
+      </ListSection>
 
-      <Group title="With an API key">
+      <ListSection title="With an API key">
         {/* Custom (OpenAI-compatible): your own model servers, and nothing else (the owner, 18 December). */}
         <ListRow
           id="custom-openai"
           onOpen={() => setPage('custom-openai')}
-          value={servers.length ? servers.map((e) => e.name).join(' · ') : undefined}
-          label={<ProviderLabel
-            name="Custom (OpenAI-compatible)"
-            on={servers.length > 0}
-            status={servers.length === 0 ? 'no model server yet'
-              : `${servers.length} model server${servers.length === 1 ? '' : 's'}${waiting ? ` · ${waiting} waits for your approval` : ''}`}
-            tone={waiting ? 'waiting' : servers.length ? 'running' : 'idle'}
-          />}
+          name="Custom (OpenAI-compatible)"
+          value={servers.length ? `${servers.length} model server${servers.length === 1 ? '' : 's'}` : 'no model server yet'}
+          state={waiting ? { word: `${waiting} waits for your approval`, tone: 'waiting' } : undefined}
         />
         {/* The retired custom-openai provider, only for whoever had filled it in: to turn it off or change it. */}
         {previousSetting && (
           <ListRow
             id="previous-custom"
             onOpen={() => setPage('previous-custom')}
-            label={<ProviderLabel name="Claude Code on one address" on={!!appSettings.customOpenAIEnabled} status="previous setting" tone="idle" />}
+            name="Claude Code on one address"
+            value="previous setting"
+            state={{ word: appSettings.customOpenAIEnabled ? 'on' : 'off', tone: appSettings.customOpenAIEnabled ? 'running' : 'idle' }}
           />
         )}
         {withKey.map(keyRow)}
-        {noKey.length > 0 && (
+        {openRouterKey && throughOpenRouter.map(throughRow)}
+        {withoutKey.length > 0 && (
           <>
             <ListRow
               id="no-key"
               chevron="down"
+              quiet
               open={unfolded.noKey}
               onOpen={() => setUnfolded((u) => ({ ...u, noKey: !u.noKey }))}
-              label={<span className="text-muted-foreground">{`${noKey.length} without a key`}</span>}
-              value={unfolded.noKey ? undefined : noKey.map((p) => p.name).join(' · ')}
+              name={`${withoutKey.length} without a key`}
+              value={unfolded.noKey ? undefined : withoutKey.join(' · ')}
             />
             {unfolded.noKey && noKey.map(keyRow)}
+            {unfolded.noKey && !openRouterKey && throughOpenRouter.map(throughRow)}
           </>
         )}
-      </Group>
+      </ListSection>
 
       {/* What was set before and still goes first in every agent's PATH (the Audit's B1, frame 2.24): one row
           per value, to clear; nothing when nothing is set. */}
       {previousPaths.length > 0 && (
-        <Group title="Previous settings">
+        <ListSection title="Previous settings">
           {previousPaths.map((row) => (
             <SettingsRow
               key={row.key}
               label={row.label}
               control={
-                <div data-previous-path={row.key} className="flex min-w-0 items-center justify-end gap-2">
-                  <span className="min-w-0 truncate font-mono text-[10.5px] text-muted-foreground">{tildePath(row.value)}</span>
+                <div data-previous-path={row.key} className="flex min-w-0 max-w-[420px] items-center justify-end gap-2">
+                  <span className="min-w-0 truncate font-mono text-[12px] text-muted-foreground">{tildePath(row.value)}</span>
                   <Button variant="secondary" size="sm" onClick={row.clear}>Clear</Button>
                 </div>
               }
             />
           ))}
-        </Group>
+        </ListSection>
       )}
 
       {after}

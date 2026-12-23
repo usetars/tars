@@ -23,10 +23,14 @@ import { SETTINGS_BLOCK_PAGE } from './settings-pages.mjs';
  * 8. Anything uncaught on the page.
  * 9. At 200 % (600 wide) the search is not on the title's line, at its right, or it covers the tabs, which are not on
  *    one line; the sidebar's button is not on that line. At any other width the search leaves the tabs' line.
- * 10. « Your answers » is not the last row of « When an agent asks », or it takes a click while its page does not exist.
+ * 10. « Your answers » is not the last row of « When an agent asks », it takes a click while its page does not exist,
+ *    or the five rows are not of one height.
+ * 11. The list of agents leaves out NVIDIA NIM or Nous Portal, says one has a key while OpenRouter has none, or offers a
+ *    program Tars cannot run (Cursor, GitHub Copilot, Devin, Mistral Vibe).
  *
  * Red on the column of nine pages (5ce0f7a22e: the first step finds eight entries, General first and AI providers
- * third, and no search at their right). 9 and 10 are red on ecec2fb00a, whose search is under the tabs when narrow.
+ * third, and no search at their right). 9, 10 and 11 are red on ecec2fb00a: its search is under the tabs
+ * when narrow, it has no « Your answers » and no NVIDIA NIM.
  * The artefact: values.json (the tabs, their boxes and where each link landed), the screenshots and the trace.
  * Reproduce: npx playwright test e2e/settings-tabs.spec.ts
  */
@@ -163,8 +167,22 @@ test('settings: seven tabs, a search at their right, and every setting of 2.1.0 
     const asks = page.locator('[data-settings-block="permissions-supervisor"] [data-settings-row]');
     await expect(asks.last().locator('[data-settings-label]')).toHaveText('Your answers');
     await expect(asks.last().getByRole('button')).toHaveCount(0);
+    const heights = await page.locator('[data-settings-block="permissions"] [data-settings-row]').evaluateAll(rows => rows.map(r => Math.round(r.getBoundingClientRect().height)));
+    keep({ heights });
+    expect(heights, 'five rows of 68').toEqual([68, 68, 68, 68, 68]);
     await asks.last().scrollIntoViewIfNeeded();
     await stepShot(page, '05-your-answers');
+
+    // 11.
+    const list = page.locator('[data-provider-page="list"]');
+    const noKey = list.locator('[data-provider-row="no-key"]');
+    if (await noKey.getAttribute('aria-expanded') === 'false') await noKey.click();
+    for (const id of ['nvidia', 'nous-portal']) await expect(list.locator(`[data-provider-row="${id}"]`)).toContainText('no key');
+    const listed = await list.innerText();
+    keep({ listed });
+    for (const name of ['Cursor', 'GitHub Copilot', 'Devin', 'Mistral Vibe']) expect(listed, `${name} is not offered yet`).not.toContain(name);
+    await list.locator('[data-provider-row="nvidia"]').click();
+    await expect(page.locator('[data-provider-page="openrouter"]')).toBeVisible();
 
     keep({ errors });
     expect(errors, errors.join('\n')).toEqual([]);

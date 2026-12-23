@@ -200,8 +200,8 @@ part shows and what the Backend would provide.
 
 ## Settings (7 tabs, and a search at their right)
 
-Frames: `design/b/settings.pen`, 15.159 to 15.178 and 15.182 to 15.193, dark and light. Each tab's own rows are still
-those of `design/settings-1812/` until their frames are applied. At 200 % the search is at the right of the title
+Frames: `design/b/settings.pen`, 15.159 to 15.178 and 15.182 to 15.193, dark and light. Agents' list and When an agent asks
+are drawn as their frames; every other row is still that of `design/settings-1812/` until its frame is applied. At 200 % the search is at the right of the title
 (15.192, 15.193). « Your answers », the last row of When an agent asks (15.185), opens nothing yet: its page is 15.179 of
 `design/b/protections.pen`.
 
