@@ -8,7 +8,7 @@ import { Button, Input } from '@/components/ui';
 import { useElectronTeamTemplates } from '@/hooks/useElectronTeamTemplates';
 import { tildePath } from '@/lib/display-path';
 import {
-  addedSummary, addLabel, conversationsApi, foundProjects, middleCut, pickedLine, projectCount, readingLine, refusedLines,
+  addedSummary, addLabel, conversationsApi, foundProjects, middleCut, pickedLine, projectCount, readingLine, refusalWord,
   rowsBelow, sourceChips, takeUpAccounts, takeUpBatches, unreadLine, waitingAccount,
   type ConversationSource, type ConversationsApi, type FoundProject, type RecentConversation, type Refusal, type Source, type TakeUpResult,
 } from '@/lib/first-project';
@@ -80,7 +80,8 @@ export function FirstProject({ api, kicker, folders, taken: takenNow, onBack, on
   const [signingIn, setSigningIn] = useState(false);
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<ReturnType<typeof addedSummary> | null>(null);
-  const [refused, setRefused] = useState<string[]>([]);
+  const [refused, setRefused] = useState<Refusal[]>([]);
+  const [notChosen, setNotChosen] = useState<string | null>(null);
 
   const projects = foundProjects(conversations, [...chosen, ...folders]).filter(p => !taken.includes(p.folder));
   const picked = projects.filter(p => !unticked.has(p.folder));
@@ -100,11 +101,11 @@ export function FirstProject({ api, kicker, folders, taken: takenNow, onBack, on
     try {
       const folder = await window.electronAPI?.dialog.openFolder();
       if (!folder) return;
-      setRefused([]);
+      setNotChosen(null);
       setChosen(all => all.includes(folder) ? all : [...all, folder]);
       setUnticked(all => new Set([...all].filter(f => f !== folder)));
     } catch (err) {
-      setRefused([ipcReason(err, 'The folder could not be chosen.')]);
+      setNotChosen(ipcReason(err, 'The folder could not be chosen.'));
     }
   };
 
@@ -112,10 +113,11 @@ export function FirstProject({ api, kicker, folders, taken: takenNow, onBack, on
     if (!lead) return;
     setAdding(true);
     setRefused([]);
+    setNotChosen(null);
     const out: Refusal[] = [];
-    const leaderless: string[] = [];
+    const leaderless: Refusal[] = [];
     const results: TakeUpResult[] = [];
-    for (const { folder, name } of picked) {
+    for (const { folder } of picked) {
       try {
         const answer = await window.electronAPI?.fs.addCustomProject(folder);
         if (!answer?.success) { out.push({ folder, error: answer?.error ?? 'Tars gave no reason.' }); continue; }
@@ -125,9 +127,9 @@ export function FirstProject({ api, kicker, folders, taken: takenNow, onBack, on
       }
       try {
         const made = await window.electronAPI?.teams?.deploy({ projectPath: folder, members: [lead], startOnDeploy: false, signedOutOk: true });
-        if (!made?.success) leaderless.push(`${name} has no orchestrator yet · ${made?.error ?? 'Tars gave no reason.'}`);
+        if (!made?.success) leaderless.push({ folder, error: made?.error ?? 'Tars gave no reason.' });
       } catch (err) {
-        leaderless.push(`${name} has no orchestrator yet · ${ipcReason(err, 'Tars gave no reason.')}`);
+        leaderless.push({ folder, error: ipcReason(err, 'Tars gave no reason.') });
       }
     }
     const kept = picked.filter(p => !out.some(r => r.folder === p.folder));
@@ -141,17 +143,14 @@ export function FirstProject({ api, kicker, folders, taken: takenNow, onBack, on
         results.push(...batch.map(key => ({ key, success: false as const, code: 'failed', error: reason })));
       }
     }
-    setRefused([...leaderless, ...(kept.length ? [] : refusedLines(out))]);
+    // Refused every one: the list stays, each row with its reason.
+    setRefused(out);
     if (kept.length) {
-      setAdded(addedSummary(picked, results, out));
+      setAdded(addedSummary(picked, results, out, leaderless));
       onAdded();
     }
     setAdding(false);
   };
-
-  const refusals = refused.length > 0 && (
-    <Box><p role="alert" className="min-w-0 flex flex-col gap-1 text-sm font-medium text-danger">{refused.map(line => <span key={line}>{line}</span>)}</p></Box>
-  );
 
   return (
     <section
@@ -163,7 +162,6 @@ export function FirstProject({ api, kicker, folders, taken: takenNow, onBack, on
       {added ? (
         <>
           <p role="status" className="font-mono text-[13.5px] text-text-secondary">{added.line}</p>
-          {refusals}
           <ul className="pt-3 flex flex-col">
             {added.rows.map(row => (
               <li key={row.folder} data-added={row.refused ? undefined : row.folder} data-refused={row.refused ? row.folder : undefined} className={`${ROW} border-b border-border`}>
@@ -177,7 +175,7 @@ export function FirstProject({ api, kicker, folders, taken: takenNow, onBack, on
       ) : (
         <>
           <div className="h-3 shrink-0" />
-          {refusals}
+          {notChosen && <Box><p role="alert" className="min-w-0 text-sm font-medium text-danger">{notChosen}</p></Box>}
           {unread && (
             <Box action={<Button size="sm" onClick={again}>Try again</Button>}>
               <p role="alert" title={error ?? (sources.map(s => s.error).filter(Boolean).join('\n') || undefined)} className="min-w-0 text-sm font-medium text-danger">{unread}</p>
@@ -222,7 +220,7 @@ export function FirstProject({ api, kicker, folders, taken: takenNow, onBack, on
             </div>
           )}
           {!reading && many && rows.length === 0 && <p role="status" className={`${ROW} ${MONO} border-y border-border text-text-muted`}>Nothing found</p>}
-          {rows.length > 0 && <Projects rows={rows} unticked={unticked} onToggle={toggle} disabled={adding} />}
+          {rows.length > 0 && <Projects rows={rows} unticked={unticked} refused={refused} onToggle={toggle} disabled={adding} />}
           {reading && (
             <p role="status" className={`${ROW} ${MONO} text-text-muted`}>
               <Loader aria-hidden className="w-[15px] h-[15px] animate-spin text-accent" />
@@ -265,8 +263,8 @@ export function FirstProject({ api, kicker, folders, taken: takenNow, onBack, on
 }
 
 /** The folders, ten at most in sight, and how many lie under the last one. */
-function Projects({ rows, unticked, onToggle, disabled }: {
-  rows: FoundProject[]; unticked: ReadonlySet<string>; onToggle: (folder: string) => void; disabled: boolean;
+function Projects({ rows, unticked, refused, onToggle, disabled }: {
+  rows: FoundProject[]; unticked: ReadonlySet<string>; refused: readonly Refusal[]; onToggle: (folder: string) => void; disabled: boolean;
 }) {
   const list = useRef<HTMLUListElement>(null);
   const [below, setBelow] = useState(0);
@@ -286,17 +284,18 @@ function Projects({ rows, unticked, onToggle, disabled }: {
       <ul ref={list} aria-label="Projects" className="shrink-0 max-h-[280px] min-[1600px]:max-h-[500px] min-[2560px]:max-h-[580px] overflow-y-auto">
         {rows.map(p => {
           const ticked = !unticked.has(p.folder);
+          const no = refused.find(r => r.folder === p.folder);
           return (
             <li key={p.folder}>
               <button
-                type="button" role="checkbox" aria-checked={ticked} aria-label={`${p.name}, ${tildePath(p.folder)}`} disabled={disabled}
-                data-project={p.folder} onClick={() => onToggle(p.folder)}
+                type="button" role="checkbox" aria-checked={ticked} aria-label={[p.name, tildePath(p.folder), no && refusalWord(no.error)].filter(Boolean).join(', ')} disabled={disabled}
+                data-project={p.folder} data-refused={no ? p.folder : undefined} onClick={() => onToggle(p.folder)}
                 className={`w-full ${ROW} border-b border-border hover:bg-secondary disabled:cursor-not-allowed`}
               >
                 <span className={`w-[18px] h-[18px] shrink-0 flex items-center justify-center border ${ticked ? 'bg-primary border-primary' : 'border-border-accent'}`}>
                   {ticked && <Check aria-hidden className="w-3 h-3 text-primary-foreground" />}
                 </span>
-                <Folder folder={p.folder} name={p.name} count={projectCount(p)} />
+                <Folder folder={p.folder} name={p.name} count={no ? refusalWord(no.error) : projectCount(p)} why={no?.error} tone={no && 'text-danger'} />
               </button>
             </li>
           );
