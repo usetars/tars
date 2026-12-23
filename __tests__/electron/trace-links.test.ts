@@ -444,19 +444,21 @@ describe('BAC-1118: the links of a request, stored once', () => {
     const readAll = (s: TraceStore, id: string) => s.session(id)!.turns.flatMap(t => t.requests).map(r => [r.requestId, s.requestMessages(r.requestId)]);
     const exportOf = (s: TraceStore, id: string) => [...traceExportLines(s, { traceId: id })];
 
-    // Control: the same old store, deleting t1 before any conversion.
+    seed(store);
+    store.close();
+    // One seed, copied: the control and the converted store must share the generated request and turn ids.
     const controlFile = path.join(dir, 'control.db');
-    let control = new TraceStore(controlFile);
-    seed(control);
-    control.close();
+    fs.copyFileSync(file, controlFile);
+
+    // Control: the same old store, deleting t1 before any conversion.
     downgradeFile(controlFile);
-    control = new TraceStore(controlFile);
+    const control = new TraceStore(controlFile);
     const controlDelete = control.remove({ traceIds: ['t1'] });
     const controlT2 = { doc: sessionDocument(control, 't2'), export: exportOf(control, 't2') };
     control.close();
 
-    seed(store);
-    downgradeToOld();
+    downgradeFile(file);
+    store = new TraceStore(file);
     const before = {
       t1: readAll(store, 't1'),
       t2: readAll(store, 't2'),
