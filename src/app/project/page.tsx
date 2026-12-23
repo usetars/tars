@@ -53,7 +53,7 @@ function ProjectPageInner() {
   const live = team.filter(agent => !!agent.ptyId).length;
 
   return (
-    <div className="h-[calc(100vh-44px)] flex flex-col">
+    <div className="h-[calc(100vh-44px-var(--band,0px))] flex flex-col">
       <PageHeader
         title={name}
         subtitle={<span className="font-mono">{team.length} agent{team.length === 1 ? '' : 's'} · {mine.length} chat{mine.length === 1 ? '' : 's'}</span>}

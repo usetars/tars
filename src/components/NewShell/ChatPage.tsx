@@ -264,7 +264,7 @@ export function ChatPage({ chat }: { chat: ChatView }) {
   };
 
   return (
-    <div className="-mx-[26px] -mt-[22px] -mb-[22px] h-screen flex flex-col">
+    <div className="-mx-[26px] -mt-[22px] -mb-[22px] h-[calc(100vh-var(--band,0px))] flex flex-col">
       <ChatHead chat={record} meta={meta} team={team} />
 
       <div className="flex-1 min-h-0 flex">
