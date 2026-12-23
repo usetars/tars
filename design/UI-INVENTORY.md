@@ -202,7 +202,7 @@ part shows and what the Backend would provide.
 
 ## Settings (7 tabs, and a search at their right)
 
-Frames: `design/b/settings.pen`, 15.159 to 15.178 and 15.182 to 15.193, dark and light. Agents' list and When an agent asks
+Frames: `design/b/settings.pen`, 15.159 to 15.178 and 15.182 to 15.197, dark and light. Agents' list and When an agent asks
 are drawn as their frames; every other row is still that of `design/settings-1812/` until its frame is applied. At 200 % the search is at the right of the title
 (15.192, 15.193). « Your answers », the last row of When an agent asks (15.185), opens nothing yet: its page is 15.179 of
 `design/b/protections.pen`.
@@ -212,7 +212,7 @@ are drawn as their frames; every other row is still that of `design/settings-181
 | General | Updates, Startup, Appearance with the window's colors, Session recording with its two switches, This computer; Privacy only for whoever already sends error reports |
 | Chats | Text size in sessions |
 | Notifications | Notifications, Tell me when |
-| Agents | One list, each agent opening its own page: Claude Code's with its accounts and Program location, Hermes's with its connections, Custom (OpenAI-compatible) with the model servers, Tasmania; then When an agent asks, what is always and never allowed, the supervisor's switches, Git |
+| Agents | One list, each agent opening its own page: Claude Code's with its defaults, its accounts, what is always and never allowed and Git (15.194 to 15.196), any other program's with its key and Program location (15.197), Hermes's with its connections, Custom (OpenAI-compatible) with the model servers, Tasmania; then When an agent asks, with the supervisor's switches |
 | Integrations | X, Google, Slack, Discord |
 | Extensions | Skills & plugins, Tool servers, Memory |
 | Remote access | Nothing yet |
@@ -226,8 +226,8 @@ subscriptions, each with its 5 h and weekly use, and the two thresholds that
 move agents between them; the account an agent runs on then shows, with a menu
 that pins it, on its card in Agents, its pane header on the Dashboard and its
 window. A move by Tars is one grey line in the agent's pane and window, and the
-control's title says where the agent came from. Frames: Settings · Claude
-accounts, Settings · Claude accounts · states,
+control's title says where the agent came from. Frames: 15.194 and 15.196 of
+`design/b/settings.pen`, and
 Agent · Claude account (and their light copies).
 
 ## Overlays and dialogs (18)

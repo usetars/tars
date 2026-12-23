@@ -164,7 +164,7 @@ describe('Settings', () => {
       page = mount(() => useShownClis());
       await settle();
       expect(listed().includes('Gemini CLI'), 'AI providers').toBe(shown);
-      expect(listed()).toContain('Antigravity CLI');
+      expect(listed()).toContain('Antigravity');
     });
   }
 

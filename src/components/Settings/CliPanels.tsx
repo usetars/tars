@@ -11,9 +11,9 @@ import { tildePath } from '@/lib/display-path';
 import { SettingsRow } from './SettingsRow';
 
 /**
- * One coding agent's page in AI providers (frame 2.19): its key when it takes one, its own rows (Claude Code's are
- * `claudeRows`), and where its program is, one row each, nothing folded and nothing under a label (the owner, 18
- * December). Program location is the path that runs, which Choose… replaces.
+ * One coding agent's page (15.194 and 15.197 of design/b/settings.pen), the same for each: its key when it takes one, its
+ * own rows (Claude Code's are `claudeRows`), and where its program is, one row each, nothing folded and nothing under a
+ * label (the owner, 18 December). Program location is the path that runs, which Choose… replaces.
  */
 export default function CliDetail({ cli, version, configuredPath, onChoosePath, claudeRows }: {
   cli: CliDef;
@@ -32,7 +32,7 @@ export default function CliDetail({ cli, version, configuredPath, onChoosePath, 
   };
 
   return (
-    <div data-cli-detail={cli.id} className="divide-y divide-border">
+    <div data-cli-detail={cli.id}>
       {cli.keyId && <KeyRow cli={cli} state={keyState} onChanged={readKeys} />}
       {cli.id === 'claude' && claudeRows}
       {cli.id === 'qwen-code' && <QwenCodeRows />}
@@ -42,7 +42,7 @@ export default function CliDetail({ cli, version, configuredPath, onChoosePath, 
           label="Program location"
           control={
             <div className="flex min-w-0 items-center justify-end gap-2">
-              <span data-cli-path={path ? '' : undefined} className="min-w-0 truncate font-mono text-[10.5px] text-muted-foreground">
+              <span data-cli-path={path ? '' : undefined} className="min-w-0 truncate font-mono text-[12px] text-text-muted">
                 {path ? tildePath(path) : version?.loading ? 'looking' : 'not found'}
               </span>
               <Button variant="secondary" size="sm" onClick={() => { void choose(); }}>Choose…</Button>
@@ -56,7 +56,7 @@ export default function CliDetail({ cli, version, configuredPath, onChoosePath, 
 
 /**
  * A CLI's API key: whether one is set and under which variable, never the key.
- * Set takes what is pasted and forgets it; clear asks once.
+ * Set takes what is pasted and forgets it; Remove asks once.
  */
 function KeyRow({ cli, state, onChanged }: { cli: CliDef; state: CliKeyState | null; onChanged: () => Promise<void> }) {
   const [draft, setDraft] = useState('');
@@ -89,8 +89,8 @@ function KeyRow({ cli, state, onChanged }: { cli: CliDef; state: CliKeyState | n
         control={state?.hasKey && !replacing ? (
           <div className="flex items-center gap-2">
             <span className="flex items-center gap-1.5 text-[11.5px] text-success"><StatusSquare tone="running" />a key is set</span>
-            <Button size="sm" className="font-mono" onClick={() => setReplacing(true)}>replace</Button>
-            <Button size="sm" className="font-mono" onClick={() => setConfirming(true)}>clear</Button>
+            <Button size="sm" onClick={() => setReplacing(true)}>Replace</Button>
+            <Button size="sm" onClick={() => setConfirming(true)}>Remove</Button>
           </div>
         ) : (
           <div className="flex items-center gap-2">
@@ -102,8 +102,8 @@ function KeyRow({ cli, state, onChanged }: { cli: CliDef; state: CliKeyState | n
               onChange={(e) => setDraft(e.target.value)}
               placeholder="Paste a key"
             />
-            <Button size="sm" variant="primary" disabled={busy || !draft.trim()} onClick={() => set({ key: draft.trim() })}>set</Button>
-            {replacing && <Button size="sm" className="font-mono" onClick={() => { setReplacing(false); setDraft(''); }}>cancel</Button>}
+            <Button size="sm" variant="primary" disabled={busy || !draft.trim()} onClick={() => set({ key: draft.trim() })}>Set</Button>
+            {replacing && <Button size="sm" onClick={() => { setReplacing(false); setDraft(''); }}>Cancel</Button>}
           </div>
         )}
       />
@@ -122,11 +122,11 @@ function KeyRow({ cli, state, onChanged }: { cli: CliDef; state: CliKeyState | n
         />
       )}
       {confirming && (
-        <div role="alertdialog" aria-label={`Clear ${cli.name}'s key`} className="my-2 flex items-center gap-3 px-3 py-2 bg-secondary border border-border">
+        <div role="alertdialog" aria-label={`Remove ${cli.name}'s key`} className="my-2 flex items-center gap-3 px-3 py-2 bg-secondary border border-border">
           <StatusSquare tone="waiting" />
-          <p className="flex-1 text-[12px] text-foreground">{`Clear ${cli.name}'s key? Its agents go back to their own sign-in at their next start.`}</p>
-          <Button size="sm" className="font-mono" onClick={() => setConfirming(false)}>cancel</Button>
-          <Button size="sm" className="font-mono" disabled={busy} onClick={() => set({ key: null })}>clear</Button>
+          <p className="flex-1 text-[12px] text-foreground">{`Remove ${cli.name}'s key? Its agents go back to their own sign-in at their next start.`}</p>
+          <Button size="sm" onClick={() => setConfirming(false)}>Cancel</Button>
+          <Button size="sm" disabled={busy} onClick={() => set({ key: null })}>Remove</Button>
         </div>
       )}
       {error && <p className="pb-2 text-[11.5px] text-danger">{error}</p>}
@@ -150,7 +150,7 @@ function QwenCodeRows() {
     <SettingsRow
       label="Models"
       control={
-        <span aria-label="Qwen Code models" className="min-w-0 truncate font-mono text-[11.5px] text-foreground">
+        <span aria-label="Qwen Code models" className="min-w-0 truncate font-mono text-[12px] text-text-muted">
           {models === null ? 'reading' : models.length ? models.map((m) => m.name).join(' · ') : 'none'}
         </span>
       }

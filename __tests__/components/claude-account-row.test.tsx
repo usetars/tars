@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount, ofType, textOf, elements, type Mount } from './hook-runtime';
 import { ClaudeAccountRow, UsageMeter, ThresholdFields } from '../../src/components/Settings/ClaudeAccountRow';
 import { Toggle } from '../../src/components/ui/Toggle';
-import { Button, Input } from '../../src/components/ui';
+import { Button, Input, Menu, MenuItem } from '../../src/components/ui';
 import type { ClaudeAccountState } from '../../src/types/electron';
 import type { AccountNote } from '../../src/lib/claude-accounts';
 
@@ -13,8 +13,8 @@ vi.mock('react', async (importOriginal) => ({
 
 /**
  * One account in Settings > Claude accounts, its 5 h and weekly bars, and the
- * two threshold fields. Frames: `Settings · Claude accounts · states`, in
- * design/tars-redesign.pen. Written before the code, as the ways it can fail:
+ * two threshold fields. Frames: 15.194 and 15.196 of design/b/settings.pen.
+ * Written before the code, as the ways it can fail:
  * 1. the row names another account, or not what Claude Code reported for it
  *    (signed in or not, email, plan, the agents on it), or its folder with the
  *    home spelled out;
@@ -22,8 +22,8 @@ vi.mock('react', async (importOriginal) => ({
  *    threshold, a bar that does not turn the waiting colour past it and the
  *    error colour at the limit, a reset time that is not there;
  * 3. an account never used draws bars at zero, as if it had been measured;
- * 4. the order arrows move the first row up or the last one down, or move it
- *    the wrong way;
+ * 4. the menu moves the first row up or the last one down, or a row the
+ *    wrong way; or it stays open once something in it is chosen;
  * 5. the use switch turns on an account that is not signed in (it would take
  *    no agent); or cannot turn off one that is;
  * 6. account 1 can be removed; an account not signed in offers no way to sign
@@ -65,7 +65,7 @@ afterEach(() => {
 function row(account: ClaudeAccountState, over: Partial<Record<string, unknown>> = {}) {
   const calls: Array<[string, unknown]> = [];
   const props = {
-    account, position: 2, first: false, last: false, fiveHourThreshold: 90, weeklyThreshold: 95,
+    account, first: false, last: false, fiveHourThreshold: 90, weeklyThreshold: 95,
     note: null as AccountNote | null,
     onMove: (d: -1 | 1) => calls.push(['move', d]),
     onToggle: () => calls.push(['toggle', null]),
@@ -77,19 +77,25 @@ function row(account: ClaudeAccountState, over: Partial<Record<string, unknown>>
   view = mount(() => ClaudeAccountRow(props as Parameters<typeof ClaudeAccountRow>[0]));
   // The ui Buttons, and the name, which is plain text you click to edit.
   const buttons = () => [...(ofType(view!.result, Button) as unknown as El[]), ...(elements(view!.result).filter(e => e.type === 'button') as unknown as El[])];
+  /** The row's menu (15.196): open it, and what it offers, by its words. */
+  const more = () => buttons().find(b => b.props['aria-label'] === `Actions of ${account.label}`)!;
+  const items = () => ofType(view!.result, MenuItem) as unknown as El[];
+  const offers = () => { if (!items().length) (more().props.onClick as () => void)(); return items().map(i => textOf(i.props.children as never)); };
+  const pick = (word: string) => { offers(); (items().find(i => textOf(i.props.children as never) === word)!.props.onClick as () => void)(); };
   const byLabel = (label: string) => buttons().find(b => b.props['aria-label'] === label || textOf(b.props.children as never) === label);
-  return { calls, buttons, byLabel, text: () => textOf(view!.result as never) };
+  return { calls, offers, pick, byLabel, text: () => textOf(view!.result as never) };
 }
 
 describe('what the row says (1, 6)', () => {
-  it("names the account, Claude Code's answer about it, and its folder with home as ~", () => {
+  it("names the account, Claude Code's answer about it, and its folder with home as ~ in the tip", () => {
     const r = row(acct({ id: 'acct-2a3b4c', label: 'Second' }));
     const text = r.text();
     expect(text).toContain('Second');
     expect(text).toContain('signed in');
     expect(text).toContain('you@example.com · max · 3 agents');
-    expect(text).toContain('~/.claude-accounts/acct-2a3b4c');
-    expect(text).not.toContain('/Users/someone');
+    const tip = String(elements(view!.result).find(e => 'data-account-who' in e.props)!.props.title);
+    expect(tip).toContain('~/.claude-accounts/acct-2a3b4c');
+    expect(tip + text).not.toContain('/Users/someone');
   });
 
   it("shows the page's note in its tone, and main's own sentence about the account", () => {
@@ -104,13 +110,13 @@ describe('what the row says (1, 6)', () => {
 
   it('offers sign in on an account that is not signed in, and no remove on account 1', () => {
     const out = row(acct({ id: 'acct-000003', label: 'Third', signedIn: false }));
-    const signIn = out.byLabel('sign in')!;
+    const signIn = out.byLabel('Sign in')!;
     (signIn.props.onClick as () => void)();
     expect(out.calls).toEqual([['signIn', null]]);
     view!.unmount();
     const main = row(acct({ id: 'default', label: 'Main' }), { onRemove: undefined });
-    expect(main.byLabel('remove')).toBeUndefined();
-    expect(main.byLabel('sign in')).toBeUndefined();
+    expect(main.offers()).not.toContain('Remove');
+    expect(main.byLabel('Sign in')).toBeUndefined();
   });
 });
 
@@ -121,12 +127,12 @@ describe('the bars (2, 3)', () => {
       const styled = elements(m.result).filter(e => e.props.style);
       const used = styled.find(e => e.props['data-meter'] === 'used')!;
       const tick = styled.find(e => e.props['data-meter'] === 'threshold')!;
-      const out = { width: (used.props.style as { width: string }).width, tick: (tick.props.style as { left: string }).left, bar: String(used.props.className), text: textOf(m.result as never) };
+      const out = { width: (used.props.style as { width: string }).width, tick: (tick.props.style as { left: string }).left, bar: String(used.props.className), text: textOf(m.result as never), tip: (m.result as El).props.title };
       m.unmount();
       return out;
     };
     const low = meter(34.4);
-    expect(low).toMatchObject({ width: '34%', tick: '90%', text: '5 h34% · resets 16:40' });
+    expect(low).toMatchObject({ width: '34%', tick: '90%', text: '5 h34%', tip: 'resets 16:40' });
     expect(low.bar).toContain('bg-primary');
     expect(meter(93).bar).toContain('bg-status-waiting');
     const full = meter(100);
@@ -144,13 +150,15 @@ describe('the bars (2, 3)', () => {
 describe('the controls (4, 5)', () => {
   it('moves up and down, and not past either end', () => {
     const middle = row(acct({ id: 'acct-000002', label: 'Second' }));
-    (middle.byLabel('Move Second up')!.props.onClick as () => void)();
-    (middle.byLabel('Move Second down')!.props.onClick as () => void)();
-    expect(middle.calls).toEqual([['move', -1], ['move', 1]]);
+    expect(middle.offers()).toEqual(['Rename', 'Move up', 'Move down', 'Remove']);
+    middle.pick('Move up');
+    expect(ofType(view!.result, Menu), 'the menu closes').toHaveLength(0);
+    middle.pick('Move down');
+    middle.pick('Remove');
+    expect(middle.calls).toEqual([['move', -1], ['move', 1], ['remove', null]]);
     view!.unmount();
-    const first = row(acct({ id: 'default', label: 'Main' }), { first: true, last: true });
-    expect(first.byLabel('Move Main up')!.props.disabled).toBe(true);
-    expect(first.byLabel('Move Main down')!.props.disabled).toBe(true);
+    const only = row(acct({ id: 'default', label: 'Main' }), { first: true, last: true, onRemove: undefined });
+    expect(only.offers()).toEqual(['Rename']);
   });
 
   it('cannot turn on an account that is not signed in, and can always turn one off', () => {
@@ -174,19 +182,19 @@ describe('renaming (7)', () => {
     const r = row(acct({ id: 'acct-000002', label: 'Second' }));
     const input = () => (ofType(view!.result, Input) as unknown as El[]).find(e => e.props['aria-label'] === 'Name of Second');
     expect(input()).toBeUndefined();
-    (r.byLabel('Rename Second')!.props.onClick as () => void)();
+    r.pick('Rename');
     (input()!.props.onChange as (e: { target: { value: string } }) => void)({ target: { value: '  Work  ' } });
     (input()!.props.onKeyDown as (e: { key: string; preventDefault: () => void }) => void)({ key: 'Enter', preventDefault: () => {} });
     expect(r.calls).toEqual([['rename', 'Work']]);
     expect(input()).toBeUndefined();
 
-    (r.byLabel('Rename Second')!.props.onClick as () => void)();
+    r.pick('Rename');
     (input()!.props.onChange as (e: { target: { value: string } }) => void)({ target: { value: 'Other' } });
     (input()!.props.onKeyDown as (e: { key: string; preventDefault: () => void }) => void)({ key: 'Escape', preventDefault: () => {} });
-    (r.byLabel('Rename Second')!.props.onClick as () => void)();
+    r.pick('Rename');
     (input()!.props.onChange as (e: { target: { value: string } }) => void)({ target: { value: '   ' } });
     (input()!.props.onBlur as () => void)();
-    (r.byLabel('Rename Second')!.props.onClick as () => void)();
+    r.pick('Rename');
     (input()!.props.onBlur as () => void)();
     expect(r.calls).toEqual([['rename', 'Work']]);
   });

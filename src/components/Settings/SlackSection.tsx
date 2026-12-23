@@ -170,7 +170,7 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
         noun="token"
         set={secretIsSet(appSettings, 'slackBotToken')}
         placeholder="xoxb-..."
-        clearWarning="Clear the bot token? Slack stops now, and starts again once both tokens are set."
+        clearWarning="Remove the bot token? Slack stops now, and starts again once both tokens are set."
         onChanged={onSecretChanged}
       />
       <SecretRow
@@ -179,7 +179,7 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
         noun="token"
         set={secretIsSet(appSettings, 'slackAppToken')}
         placeholder="xapp-..."
-        clearWarning="Clear the app token? Slack stops now, and starts again once both tokens are set."
+        clearWarning="Remove the app token? Slack stops now, and starts again once both tokens are set."
         onChanged={onSecretChanged}
       />
     </>

@@ -16,7 +16,8 @@ interface GitSectionProps {
 const TRAILER = 'Co-Authored-By: Claude <noreply@anthropic.com>';
 
 /**
- * Settings, Git (frames 7.01 to 7.04 of design/settings-1812/c7-workspace.pen).
+ * Settings, Git (15.194 and 15.195 of design/b/settings.pen, on Claude Code's page; its failures, 7.02 to
+ * 7.04 of design/settings-1812/c7-workspace.pen).
  *
  * One switch, Claude Code's own `includeCoAuthoredBy`, written the moment it is
  * flipped (that key alone, never the page's snapshot), and a commit drawn under
@@ -75,14 +76,11 @@ export const GitSection = ({ settings, info }: GitSectionProps) => {
           </div>
         }
       />
-      <div className="pb-4">
-        <p className="mb-2 text-[11.5px] text-muted-foreground">Preview</p>
-        <div data-commit-preview className="flex flex-col gap-0.5 border border-border bg-term-bg px-4 py-3.5 font-mono text-[11.5px] text-text-secondary">
-          <p className="flex gap-2.5 text-[11px]"><span className="text-primary">a41c9e2</span><span className="text-muted-foreground">Harbor-Claude · 14:02</span></p>
-          <p className="mt-1.5 text-foreground">fix: the scroll lock holds while you read</p>
-          <p className="mt-3">Keep the view where it is when new output arrives.</p>
-          {on && !missing && <p data-commit-trailer className="mt-3 text-primary">{TRAILER}</p>}
-        </div>
+      <div data-commit-preview className="flex flex-col gap-2 border border-border bg-card px-4 py-3.5 font-mono text-[12.5px] leading-[1.45] text-text-secondary">
+        <p className="flex gap-2.5"><span className="text-accent-ink">a41c9e2</span><span className="text-text-muted">Frontend · 14:02</span></p>
+        <p className="text-foreground">fix: the scroll lock holds while you read</p>
+        <p>Keep the view where it is when new output arrives.</p>
+        {on && !missing && <p data-commit-trailer className="text-accent-ink break-words">{TRAILER}</p>}
       </div>
     </>
   );

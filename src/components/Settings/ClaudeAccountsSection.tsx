@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Plus } from 'lucide-react';
 import { Button, DialogShell, StatusSquare } from '@/components/ui';
 import type { ClaudeAccountState } from '@/types/electron';
 import { useClaudeAccounts } from '@/hooks/useClaudeAccounts';
 import { DEFAULT_ACCOUNT_ID, MAX_ACCOUNTS, accountNote, allAtLimit, isThreshold, moveInOrder } from '@/lib/claude-accounts';
-import { SettingsCard } from './SettingsCard';
+import { PageSection } from './SettingsBlock';
 import { SettingsRow } from './SettingsRow';
 import { Toggle } from '@/components/ui/Toggle';
 import { ClaudeAccountRow, ThresholdFields } from './ClaudeAccountRow';
@@ -13,20 +14,19 @@ import { ClaudeAccountLoginModal } from './ClaudeAccountLoginModal';
 
 /** One line above the rows, in its tone: main's refusal, or every account at its limit. */
 const notice = (tone: 'error' | 'waiting', text: string) => (
-  <div key={text} data-settings-row className="px-4 py-[11px] shrink-0">
+  <div key={text} data-settings-row className="py-3 shrink-0 border-t border-border">
     <div className="flex items-center gap-2 px-2.5 py-2 bg-secondary border border-border">
       <StatusSquare tone={tone} />
-      <span className={`text-[11.5px] leading-snug ${tone === 'error' ? 'text-status-error' : 'text-foreground'}`}>{text}</span>
+      <span className={`text-[13.5px] leading-snug ${tone === 'error' ? 'text-status-error' : 'text-foreground'}`}>{text}</span>
     </div>
   </div>
 );
 
 /**
- * Settings > AI & Providers > Claude accounts: several Claude subscriptions,
- * each a Claude Code folder signed in by Claude Code itself, and the two
- * thresholds that move agents between them. Off by default. On #263's
- * channels (DESIGN-COMPTES-CLAUDE.md, B6). Frames: `Settings · Claude
- * accounts`, `Settings · Claude accounts · states`, and their light copies.
+ * Settings, Agents, Claude Code, Accounts (15.194 and 15.196 of design/b/settings.pen): several Claude subscriptions,
+ * each a Claude Code folder signed in by Claude Code itself, and the two thresholds that move agents between them. Off
+ * by default, and its switch stays the first row: the frame shows it on. On #263's channels (DESIGN-COMPTES-CLAUDE.md,
+ * B6).
  */
 export const ClaudeAccountsSection = () => {
   const { view, error, actions } = useClaudeAccounts();
@@ -49,7 +49,15 @@ export const ClaudeAccountsSection = () => {
   const refusals = [...new Set([view?.registryError, error])].filter((s): s is string => !!s);
 
   return (
-    <SettingsCard>
+    <PageSection
+      title="Accounts"
+      action={on && view ? (
+        <Button variant="primary" disabledReason={full && 'Five accounts at most'} onClick={() => setLogin({})}>
+          <Plus className="w-3.5 h-3.5" aria-hidden />
+          Add an account
+        </Button>
+      ) : undefined}
+    >
       {refusals.map(text => notice('error', text))}
 
       <SettingsRow
@@ -68,23 +76,10 @@ export const ClaudeAccountsSection = () => {
         <>
           {limit && notice('waiting', `Every account is at its limit. Agents resume at ${limit.at} when ${limit.label} resets.`)}
 
-          <SettingsRow
-            label="Accounts"
-            control={
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-[10.5px] text-muted-foreground">{`${accounts.length} of 5`}</span>
-                <Button size="sm" variant="primary" disabled={full} onClick={() => setLogin({})}>
-                  Add an account
-                </Button>
-              </div>
-            }
-          />
-
           {accounts.map((a, i) => (
             <ClaudeAccountRow
               key={a.id}
               account={a}
-              position={i + 1}
               first={i === 0}
               last={i === accounts.length - 1}
               fiveHourThreshold={view.settings.fiveHourThreshold}
@@ -137,6 +132,6 @@ export const ClaudeAccountsSection = () => {
           }
         />
       )}
-    </SettingsCard>
+    </PageSection>
   );
 };

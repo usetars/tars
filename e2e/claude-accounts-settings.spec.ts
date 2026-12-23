@@ -64,6 +64,8 @@ function writeFakeClaude(home: string): string {
 /** Main's registry of accounts, kept where no agent is handed it (#263, after the design gate). */
 const registry = (home: string) => JSON.parse(fs.readFileSync(path.join(home, '.tars-private', 'claude-accounts.json'), 'utf8'));
 const row = (page: Page, id: string) => page.locator(`[data-account-row="${id}"]`);
+/** The account's menu, open (15.196 of design/b/settings.pen). */
+const actions = (page: Page, id: string, label: string) => row(page, id).getByRole('button', { name: `Actions of ${label}` }).click();
 type Move = { agentId: string; from: string; to: string; reason: 'limit' | 'threshold'; window: 'fiveHour' | 'sevenDay'; usedPercentage: number | null; at: number };
 /** What a launch on another account ends with in main (#269): the move told, then the account. */
 async function moveInMain(app: ElectronApplication, move: Move): Promise<void> {
@@ -132,14 +134,14 @@ test('claude accounts: the section, the sign-in terminal, and an agent pinned fr
     await expect(row(page, 'default')).toContainText('Account 1');
     await expect(row(page, 'default')).toContainText('signed in', { timeout: 20_000 });
     await expect(row(page, 'default')).toContainText('one@example.com · max · 0 agents');
-    await expect(row(page, 'default')).toContainText('~/.claude');
-    await expect(row(page, 'default').getByRole('button', { name: 'remove' })).toHaveCount(0);
-    // The count, in the Accounts row since series 2 (the sentence before it went, the owner's B of 18 December).
-    await expect(page.locator('[data-settings-row]').filter({ has: page.locator('[data-settings-label]', { hasText: /^Accounts$/ }) })).toContainText('1 of 5');
+    await expect(row(page, 'default').locator('[data-account-who]')).toHaveAttribute('title', /~\/\.claude$/);
+    await actions(page, 'default', 'Account 1');
+    await expect(page.getByRole('menuitem')).toHaveText(['Rename']);
+    await page.keyboard.press('Escape');
     await stepShot(page, '02-on-one-account');
 
     // Add an account: named, then Claude Code's own sign-in in its terminal.
-    await page.getByRole('button', { name: 'add an account' }).click();
+    await page.getByRole('button', { name: 'Add an account' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: 'Add a Claude account' })).toBeVisible();
     await expect(dialog.getByLabel('Name')).toHaveValue('Account 2');
@@ -154,15 +156,18 @@ test('claude accounts: the section, the sign-in terminal, and an agent pinned fr
     await dialog.getByRole('button', { name: 'Done' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(row(page, two.id)).toContainText('signed in');
-    await expect(row(page, two.id)).toContainText(`~/.claude-accounts/${two.id}`);
+    await expect(row(page, two.id).locator('[data-account-who]')).toHaveAttribute('title', new RegExp(`~/\\.claude-accounts/${two.id}$`));
     await expect(row(page, two.id)).toContainText('No use seen yet: the first agent that runs on it measures it.');
 
     // A rename, a move and a threshold reach main's registry.
-    await row(page, two.id).getByRole('button', { name: 'Rename Max two' }).click();
+    await actions(page, two.id, 'Max two');
+    await stepShot(page, '05-account-menu');
+    await page.getByRole('menuitem', { name: 'Rename' }).click();
     await row(page, two.id).getByLabel('Name of Max two').fill('Work');
     await row(page, two.id).getByLabel('Name of Max two').press('Enter');
     await expect.poll(() => registry(home).accounts.find((a: { id: string }) => a.id === two.id)?.label).toBe('Work');
-    await row(page, two.id).getByRole('button', { name: 'Move Work up' }).click();
+    await actions(page, two.id, 'Work');
+    await page.getByRole('menuitem', { name: 'Move up' }).click();
     await expect.poll(() => registry(home).accounts.map((a: { id: string }) => a.id)).toEqual([two.id, 'default']);
     const five = page.getByLabel('5 h threshold');
     await five.fill('85');
@@ -176,7 +181,8 @@ test('claude accounts: the section, the sign-in terminal, and an agent pinned fr
     await stepShot(page, '05-renamed-moved-threshold-refused');
 
     // Remove asks first; Cancel removes nothing.
-    await row(page, two.id).getByRole('button', { name: 'remove' }).click();
+    await actions(page, two.id, 'Work');
+    await page.getByRole('menuitem', { name: 'Remove' }).click();
     await expect(page.getByRole('dialog').getByRole('heading', { name: 'Remove Work?' })).toBeVisible();
     await stepShot(page, '06-remove-asks');
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();

@@ -30,8 +30,8 @@ export const CLIS: readonly CliDef[] = [
   { id: 'qwen-code', name: 'Qwen Code', command: 'qwen', provider: 'qwen-code', keyId: 'qwen-code', pathKey: 'qwencode' },
   { id: 'gemini', name: 'Gemini CLI', command: 'gemini', provider: 'gemini', keyId: 'gemini', pathKey: 'gemini', retired: true },
   // Google's Antigravity CLI: signed in with the user's Google account in its terminal, no key from Tars.
-  { id: 'antigravity', name: 'Antigravity CLI', command: 'agy', provider: 'antigravity', keyId: null, pathKey: 'antigravity' },
-  { id: 'grok', name: 'Grok CLI', command: 'grok', provider: 'grok', keyId: 'grok', pathKey: 'grok' },
+  { id: 'antigravity', name: 'Antigravity', command: 'agy', provider: 'antigravity', keyId: null, pathKey: 'antigravity' },
+  { id: 'grok', name: 'Grok', command: 'grok', provider: 'grok', keyId: 'grok', pathKey: 'grok' },
   { id: 'opencode', name: 'OpenCode', command: 'opencode', provider: 'opencode', keyId: 'opencode', pathKey: 'opencode' },
   { id: 'kilo', name: 'Kilo', command: 'kilo', provider: 'kilo', keyId: 'kilo', pathKey: 'kilo' },
   { id: 'pi', name: 'Pi', command: 'pi', provider: 'pi', keyId: 'pi', pathKey: 'pi' },
@@ -59,6 +59,11 @@ export function shownClis(
 
 export function cliById(id: string): CliDef | undefined {
   return CLIS.find((c) => c.id === id);
+}
+
+/** The name the window gives a CLI: written above, and nowhere else. */
+export function cliName(id: string): string {
+  return cliById(id)?.name ?? id;
 }
 
 export function cliForProvider(provider: string): CliDef | undefined {
