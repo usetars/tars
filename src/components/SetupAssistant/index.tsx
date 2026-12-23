@@ -8,6 +8,7 @@ import { FirstProject, Footer } from '@/components/FirstRun/FirstProject';
 import { ClaudeAccountLoginModal } from '@/components/Settings/ClaudeAccountLoginModal';
 import { Button, StatusSquare } from '@/components/ui';
 import { useClaudeAccounts } from '@/hooks/useClaudeAccounts';
+import { useCliVersions } from '@/hooks/useCliVersions';
 import { useElectronAgents, useElectronFS } from '@/hooks/useElectron';
 import { conversationsApi } from '@/lib/first-project';
 import { claudeStepState } from '@/lib/first-run';
@@ -91,18 +92,12 @@ function Assistant({ agents }: { agents: ReturnType<typeof useElectronAgents>['a
       </Page>
     );
   } else if (progress.at === 'agents') {
-    // For now what the first run already has, Claude Code's sign-in: the list of every agent (1.28 to 1.82) takes its
-    // place once the owner has answered on 1.29.
     page = (
       <Page
         label="Agents" above={above} title="Your agents"
         footer={<Footer back={back}><Button variant="primary" disabled={!claude.done} onClick={next}><ArrowRight className={ICON} />Continue</Button></Footer>}
       >
-        <div data-agent="claude" className="min-h-[60px] flex items-center gap-3.5 border-b border-border">
-          <span className="w-[170px] shrink-0 text-[15px] font-medium text-foreground">Claude Code</span>
-          <span className="min-w-0 flex-1 flex items-center gap-1.5 font-mono text-[12.5px] text-text-muted"><StatusSquare tone={claude.tone} /><span className="truncate">{claude.word}</span></span>
-          {claude.canSignIn && <Button variant="primary" onClick={() => setSigningIn(true)}>Sign in</Button>}
-        </div>
+        <Programs claude={claude} onSignIn={() => setSigningIn(true)} />
       </Page>
     );
   } else {
@@ -134,6 +129,35 @@ function Page({ label, above, title, footer, children }: { label: string; above:
       {children}
       {footer}
     </section>
+  );
+}
+
+/**
+ * The programs Tars can start, the list of Settings, Agents (1.28 to 1.30): each as it was found on this computer. Claude
+ * Code alone has a button, its sign-in: no other can be set up from here yet, and a button that leads nowhere is not shown.
+ */
+function Programs({ claude, onSignIn }: { claude: ReturnType<typeof claudeStepState>; onSignIn: () => void }) {
+  const { clis, versions } = useCliVersions();
+  const rows = clis.map(({ id, name, command }) => {
+    const found = versions[id];
+    if (id === 'claude') return { id, name, command, tone: claude.tone, word: claude.word };
+    if (!found || found.loading) return { id, name, command, tone: 'idle' as const, word: 'checking' };
+    return found.path
+      ? { id, name, command, tone: 'running' as const, word: ['installed', found.version].filter(Boolean).join(' · ') }
+      : { id, name, command, tone: 'idle' as const, word: 'not installed' };
+  });
+  return (
+    <ul className="flex flex-col">
+      {rows.map(r => (
+        <li key={r.id} data-agent={r.id} className="h-10 shrink-0 flex items-center gap-3 border-b border-border">
+          <span className="shrink-0 text-sm font-medium text-foreground">{r.name}</span>
+          <span className="shrink-0 font-mono text-[12px] text-text-muted">{r.command}</span>
+          <span className="flex-1" />
+          <span className="min-w-0 flex items-center gap-1.5 font-mono text-[12.5px] text-text-muted"><StatusSquare tone={r.tone} /><span data-agent-state title={r.word} className="truncate">{r.word}</span></span>
+          {r.id === 'claude' && claude.canSignIn && <Button size="sm" variant="primary" className="shrink-0" onClick={onSignIn}>Sign in</Button>}
+        </li>
+      ))}
+    </ul>
   );
 }
 

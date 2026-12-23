@@ -14,14 +14,18 @@
 //    step, or does not come back to the list.
 // 9. (A15.) First project opened again with nothing left to add is a page of buttons that says nothing, or says that no
 //    conversation was found, which is false.
-// Its artefact: values.json and one picture per state. Red on the parent, feat/v3-first-project: no page /setup.
-// 1 to 7, and 9, need the conversations' channels (PR 903) in the tree; 8 does not.
+// 10. The Agents step names other programs than Settings, Agents, one Tars cannot start yet, or gives a button to one
+//    it cannot set up; or Settings has no way back to the assistant.
+// Its artefact: values.json and one picture per state. Red on the parent, feat/v3-first-project: no page /setup. 10 is red on 7e25008ed3: Claude Code
+// alone.
+// 1 to 7, and 9, need the conversations' channels (PR 903) in the tree; 8 and 10 do not.
 import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchSandboxed, recordValues } from './fixture.mjs';
 import { SHOP_ID, claudeConversation, seed } from './first-start-home';
 import { DEV_URL, apiPort } from './ports.mjs';
+import { CLIS } from '../src/lib/clis';
 
 const PORT = apiPort(32062);
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) });
@@ -143,8 +147,14 @@ test('on a Tars that has agents, it is a list: Change opens a step and comes bac
   const { app, page } = await open(home, '/settings');
   try {
     await expect(page.getByRole('navigation').first()).toBeVisible({ timeout: 300_000 });
-    // As the button of Settings, General does: the app's router, no document loaded.
-    await page.evaluate(() => (window as unknown as { next: { router: { push(to: string): void } } }).next.router.push('/setup'));
+    // 10. The programs of Settings, Agents, in its order: the ones found, then the others, folded.
+    const rows = page.locator('[data-provider-group="Coding agents"] [data-provider-row]');
+    await page.locator('[data-settings-page="agents"]').click();
+    await expect(page.getByText('checking', { exact: true })).toHaveCount(0, { timeout: 60_000 });
+    await page.getByRole('button', { name: /not installed/ }).click();
+    values.settings = await rows.evaluateAll(all => all.map(r => r.getAttribute('data-provider-row')));
+    await page.locator('[data-settings-page="general"]').click();
+    await page.locator('[data-settings-row]', { hasText: 'Setup assistant' }).getByRole('button', { name: 'Open' }).click();
     // 8. The list, every step passed.
     const list = region(page, 'Setup assistant');
     await expect(list).toBeVisible({ timeout: 60_000 });
@@ -154,6 +164,15 @@ test('on a Tars that has agents, it is a list: Change opens a step and comes bac
     await expect(list.locator('[data-fact="agents"]')).toContainText('claude', { timeout: 60_000 });
     await shot(page, '1-20-list');
     await list.locator('[data-fact="agents"]').getByRole('button', { name: 'Change' }).click();
+    const programs = region(page, 'Agents').locator('[data-agent]');
+    await expect(programs.filter({ hasText: 'checking' })).toHaveCount(0, { timeout: 60_000 });
+    values.programs = await programs.evaluateAll(all => all.map(r => [r.getAttribute('data-agent'), r.querySelector('[data-agent-state]')?.textContent]));
+    const ids = (values.programs as string[][]).map(([id]) => id);
+    expect(ids).toEqual(CLIS.filter(c => !c.soon && !c.retired).map(c => c.id));
+    expect((values.settings as string[]).filter(id => CLIS.some(c => c.id === id)).sort()).toEqual([...ids].sort());
+    expect((values.programs as string[][]).find(([id]) => id === 'codex')?.[1]).toBe('installed · 0.163.0');
+    await expect(programs.getByRole('button'), 'Claude Code is signed in').toHaveCount(0);
+    await shot(page, 'agents-list');
     await region(page, 'Agents').getByRole('button', { name: 'Continue' }).click({ timeout: 60_000 });
     await expect(list).toBeVisible();
     await list.getByRole('button', { name: 'Close' }).click();

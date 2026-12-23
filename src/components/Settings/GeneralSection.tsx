@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Dropdown, SegmentedControl } from '@/components/ui';
+import { useRouter } from 'next/navigation';
+import { Button, Dropdown, SegmentedControl } from '@/components/ui';
 import { Toggle } from '@/components/ui/Toggle';
 import { SettingsRow } from './SettingsRow';
 import { UpdateRow } from './UpdateRow';
@@ -40,7 +41,13 @@ export const GeneralUpdates = ({ appSettings, onSaveAppSettings }: BlockProps) =
   </>
 );
 
-/** Startup: agents resumed at launch, and whether the computer may sleep while they work. */
+/** The list the setup assistant is once it was gone through: each line opens its step again. */
+const SetupAssistantRow = () => {
+  const router = useRouter();
+  return <SettingsRow label="Setup assistant" control={<Button onClick={() => router.push('/setup')}>Open</Button>} />;
+};
+
+/** Startup: agents resumed at launch, whether the computer may sleep while they work, and the setup assistant again. */
 export const GeneralStartup = ({ appSettings, onSaveAppSettings }: BlockProps) => {
   // Whether the system refused to stay awake (#511's keepAwake:state), read as the block opens, after each change, and
   // every five seconds while it is open.
@@ -88,6 +95,7 @@ export const GeneralStartup = ({ appSettings, onSaveAppSettings }: BlockProps) =
           />
         }
       />
+      <SetupAssistantRow />
     </>
   );
 };
