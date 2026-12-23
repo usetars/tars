@@ -42,10 +42,6 @@ function refusing<T extends object>(call: () => T): ({ success: true } & T) | { 
 }
 import {
   fetchHermesCrons,
-  fetchHermesCronRuns,
-  createHermesSchedule,
-  fetchHermesProfiles,
-  fetchHermesBoards,
   hermesCronAction,
   updateHermesCron,
   deleteHermesCron,
@@ -491,46 +487,29 @@ export function registerHermesHandlers(): void {
   host().handle('hermes:crons:delete', async (_event, params: { jobId: string; profile?: string }) =>
     viaGateway(conn => deleteHermesCron(conn, params.jobId, params.profile)));
 
-  host().handle('hermes:crons:create', async (_event, draft: Parameters<typeof createHermesSchedule>[1]) =>
-    viaGateway(conn => createHermesSchedule(conn, draft)));
-
-  host().handle('hermes:crons:runs', async (_event, params: { jobId: string; profile?: string; limit?: number }) => {
-    if (typeof params?.jobId !== 'string' || !params.jobId) return { success: false as const, error: 'Say which schedule.' };
-    const { jobId, profile, limit } = params;
-    return viaGateway(async conn => {
-      try { return await fetchHermesCronRuns(conn, jobId, { limit, profile }); } catch (err) {
-        return { success: false as const, error: err instanceof Error ? err.message : String(err) };
-      }
-    });
-  });
-
-  host().handle('hermes:profiles:list', async () => viaGateway(fetchHermesProfiles));
-  host().handle('hermes:kanban:boards', async () => viaGateway(fetchHermesBoards));
-
   // ── Kanban (the board lives in Hermes; Tars is a client) ──
   host().handle('hermes:kanban:board', async (_event, params: { board?: string } = {}) => {
     return viaGateway(conn => fetchHermesBoard(conn, params?.board));
   });
 
-  // A card's id is unique within its board only: each call takes the board its card was read on (`default` unless named).
-  host().handle('hermes:kanban:createTask', async (_event, task: Record<string, unknown>, board?: string) => {
-    return viaGateway(conn => createHermesTask(conn, task, board));
+  host().handle('hermes:kanban:createTask', async (_event, task: Record<string, unknown>) => {
+    return viaGateway(conn => createHermesTask(conn, task));
   });
 
-  host().handle('hermes:kanban:updateTask', async (_event, params: { taskId: string; patch: Record<string, unknown>; board?: string }) => {
-    return viaGateway(conn => updateHermesTask(conn, params.taskId, params.patch, params.board));
+  host().handle('hermes:kanban:updateTask', async (_event, params: { taskId: string; patch: Record<string, unknown> }) => {
+    return viaGateway(conn => updateHermesTask(conn, params.taskId, params.patch));
   });
 
-  host().handle('hermes:kanban:getTask', async (_event, params: { taskId: string; board?: string }) => {
-    return viaGateway(conn => getHermesTask(conn, params.taskId, params.board));
+  host().handle('hermes:kanban:getTask', async (_event, params: { taskId: string }) => {
+    return viaGateway(conn => getHermesTask(conn, params.taskId));
   });
 
-  host().handle('hermes:kanban:deleteTask', async (_event, params: { taskId: string; board?: string }) => {
-    return viaGateway(conn => deleteHermesTask(conn, params.taskId, params.board));
+  host().handle('hermes:kanban:deleteTask', async (_event, params: { taskId: string }) => {
+    return viaGateway(conn => deleteHermesTask(conn, params.taskId));
   });
 
-  host().handle('hermes:kanban:addComment', async (_event, params: { taskId: string; body: string; board?: string }) => {
-    return viaGateway(conn => addHermesTaskComment(conn, params.taskId, params.body, params.board));
+  host().handle('hermes:kanban:addComment', async (_event, params: { taskId: string; body: string }) => {
+    return viaGateway(conn => addHermesTaskComment(conn, params.taskId, params.body));
   });
 
   // ── MCP servers the gateway itself has registered (gbrain, pencil, …) ──
