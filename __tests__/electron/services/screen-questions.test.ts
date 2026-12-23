@@ -98,6 +98,7 @@ const FORM = [...HEAD, '  Field 1/1', '  Allow the probe MCP server to run tool 
   '    3. Always allow            Run the tool and remember this choice for future tool calls',
   '    4. Cancel                  Cancel this tool call', '  enter to submit | esc to cancel'];
 const sleep = () => Promise.resolve();
+const agent = (over: Record<string, unknown> = {}) => ({ id: 'cx', provider: 'codex', status: 'waiting', waitingReason: 'permission', ...over });
 
 beforeEach(() => resetScreenQuestions());
 
@@ -205,8 +206,6 @@ describe("the terminal's input while an answer is typed (M3)", () => {
 });
 
 describe('which codex dialogs are held', () => {
-  const agent = (over: Record<string, unknown> = {}) => ({ id: 'cx', provider: 'codex', status: 'waiting', waitingReason: 'permission', ...over });
-
   it('6, 8. a codex waiting on a permission, once per dialog, dropped once it is gone', () => {
     const t = terminal(COMMAND());
     const hold = vi.fn();
