@@ -197,7 +197,13 @@ test('the sidebar folds and unfolds by its keys: dots and icons that keep their 
     await expect.poll(width).toBe(72);
 
     // 7. Its storage refused, it still folds.
-    await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('refused', 'QuotaExceededError'); }; });
+    await page.evaluate(() => {
+      const keep = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key: string, value: string) {
+        if (key === 'tars-sidebar-folded') throw new DOMException('refused', 'QuotaExceededError');
+        keep.call(this, key, value);
+      };
+    });
     await page.keyboard.press(KEYS);
     await expect.poll(width).toBe(264);
     await page.keyboard.press(KEYS);
