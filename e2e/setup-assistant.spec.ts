@@ -46,6 +46,7 @@ const cliPaths = (home: string) => (JSON.parse(fs.readFileSync(path.join(home, '
 /** The page behind a program's row: its steps, as they read. */
 const detail = (page: Page) => page.locator('[data-program-step]').evaluateAll(all => all.map(li => ({
   title: li.querySelector('[data-step-title]')?.textContent ?? '', mark: li.getAttribute('data-mark'), text: li.querySelector('[data-step-text]')?.textContent ?? '',
+  aside: li.querySelector('[data-step-aside]')?.textContent ?? '',
 })));
 
 async function open(home: string, at = '', found?: Found): Promise<{ app: ElectronApplication; page: Page }> {
@@ -162,13 +163,16 @@ test('any one ready program opens the way on, whichever it is, and none says why
   };
   try {
     await page.getByRole('button', { name: 'Start' }).click({ timeout: 300_000 });
-    // 3. None: closed, and the page says why.
+    // 3. None: closed, and the button says why, the page nothing more.
     await expect(row('claude').locator('[data-agent-state]')).toHaveText('not signed in', { timeout: 60_000 });
     await expect(agents.locator('[data-agent-state]').filter({ hasText: 'checking' })).toHaveCount(0, { timeout: 60_000 });
     await expect(next).toBeDisabled();
     await expect(agents.locator('[data-agents-count]')).toHaveText('0 of 27 ready');
-    await expect(agents).toContainText('One ready agent is enough to continue');
+    await expect(agents.getByText('One ready agent is enough to continue')).toBeHidden();
     await shot(page, '1-29-none-ready');
+    await next.hover();
+    await expect(page.getByRole('tooltip')).toHaveText('One ready agent is enough to continue');
+    await shot(page, '1-29-why');
     // 6. The way to its sign-in is a page of Tars's: nothing online yet.
     await row('claude').getByRole('button', { name: 'Sign in' }).click();
     await expect(agents.getByRole('heading', { name: 'claude', exact: true })).toBeVisible();
@@ -181,7 +185,7 @@ test('any one ready program opens the way on, whichever it is, and none says why
     await expect(row('claude').locator('[data-agent-state]')).toHaveText('not installed');
     await expect(row('codex').locator('[data-agent-state]')).toHaveText('installed · 0.163.0');
     await expect(next).toBeEnabled();
-    await expect(agents).not.toContainText('One ready agent is enough to continue');
+    await expect(next).not.toHaveAttribute('aria-disabled', 'true');
     await row('codex').getByRole('button', { name: 'Details' }).click();
     await agents.getByLabel('Codex API key').fill('not-a-real-key');
     await agents.getByRole('button', { name: 'Save' }).click();
@@ -267,6 +271,7 @@ test('every program has the same row and the same page, and one Tars cannot star
       expect(said.map(s => s.mark), id).toEqual(['done', id === 'claude' ? 'done' : 'now']);
       expect(said[0].title, id).toBe('1  Install');
       expect(said[1].title, id).toMatch(/^2 {2}/);
+      expect(said[1].aside, id).toBe(id === 'claude' ? '' : 'sign-in unknown');
       await agents.getByRole('button', { name: 'All agents' }).click();
     }
     values.pages = pages;

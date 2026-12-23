@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { claudeStepState, deployOutcome, gitInitLine, readinessLines } from '../../src/lib/first-run';
+import { deployOutcome, gitInitLine, readinessLines } from '../../src/lib/first-run';
 
 /**
  * What the first run and New team say from main's answers (2.0.7, PR 584's channels; frame `First run (2.0.7) ·
@@ -21,7 +21,7 @@ import { claudeStepState, deployOutcome, gitInitLine, readinessLines } from '../
  *     where 6b's form is due: the first member it names and "not made", main's sentence in the tooltip; a refusal
  *     that names no member (no member at all, two orchestrators) keeps main's sentence, which names nothing of git;
  * 7. a success does not say what it skipped or did not start;
- * 8. a missing Claude Code reads as a failed check, or offers a sign in that cannot work;
+ * 8. (left with the first run's Claude step, 3.0.0: its step asks for any one agent, __tests__/lib/setup-programs.test.ts);
  * 9. a brief deployed with a team whose orchestrator was already there (skipped) goes to nobody, since main gives it
  *    only to an orchestrator it made, and the dialog does not say so (the Audit's L1 on PR 580).
  */
@@ -142,17 +142,5 @@ describe('a brief that went to nobody', () => {
     expect(deployOutcome(skippedLead, { lead: 'Orchestrator' }).lines).toEqual(['Skipped: Orchestrator, already deployed on this project.']);
     expect(deployOutcome({ ...skippedLead, skipped: [{ member: 'Builder', reason: 'already deployed on this project' }] }, { brief: 'x', lead: 'Orchestrator' }).lines)
       .toEqual(['Skipped: Builder, already deployed on this project.']);
-  });
-});
-
-describe('the Claude step', () => {
-  it('a missing Claude Code says install, with no sign in (8)', () => {
-    expect(claudeStepState({ signedIn: null, email: null, subscriptionType: null, error: 'claude auth status could not run: spawn claude ENOENT', code: 'cli-missing' }))
-      .toEqual({ done: false, word: 'not installed', tone: 'waiting', canSignIn: false });
-  });
-
-  it('signed out offers sign in; signed in says who (8)', () => {
-    expect(claudeStepState({ signedIn: false, email: null, subscriptionType: null, error: null })).toMatchObject({ word: 'signed out', canSignIn: true });
-    expect(claudeStepState({ signedIn: true, email: 'a@b.c', subscriptionType: 'max', error: null })).toMatchObject({ done: true, word: 'signed in · a@b.c · max', canSignIn: false });
   });
 });

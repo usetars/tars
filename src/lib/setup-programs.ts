@@ -19,7 +19,7 @@ export interface ProgramDef {
   by: string;
   /** What its second step is called: how it gets an account or a key. */
   connect: string;
-  /** Tars starts an agent on it. */
+  /** Tars starts an agent on it: such a program, and no other, lets the step be passed (canContinue). */
   starts: boolean;
   /** The command asked for its version, for one the detection of the CLIs does not look for. */
   command?: string;
@@ -148,11 +148,13 @@ export const usable = (s: ProgramState) => s.kind === 'ready' || s.kind === 'ins
 /** Any one program Tars starts is enough. */
 export const canContinue = (states: States): boolean => PROGRAMS.some(p => p.starts && usable(states[p.id]));
 
-/** Why the step cannot be passed yet, null once it can. */
-export function blockedLine(states: States): string | null {
-  if (canContinue(states)) return null;
-  return PROGRAMS.some(p => p.starts && states[p.id].kind === 'checking') ? 'Looking for your agents' : 'One ready agent is enough to continue';
-}
+/** What the page says while the programs are looked for and none is usable yet. */
+export const lookingLine = (states: States): string | null =>
+  !canContinue(states) && PROGRAMS.some(p => p.starts && states[p.id].kind === 'checking') ? 'Looking for your agents' : null;
+
+/** Why the step cannot be passed yet, for the greyed button's tooltip; null once it can. */
+export const blockedLine = (states: States): string | null =>
+  canContinue(states) ? null : lookingLine(states) ?? 'One ready agent is enough to continue';
 
 /** `keysSet`: the providers with a key, one each, a server of one's own for one. */
 export function readyCount(states: States, keysSet: number): string {
@@ -167,7 +169,7 @@ export const readyNames = (states: States): string =>
 /** The first run's own step, for a Tars whose every agent was removed: the same rule, in one line. */
 export function agentStep(states: States): { done: boolean; word: string; tone: 'running' | 'waiting' | 'idle'; open: boolean } {
   if (canContinue(states)) return { done: true, word: readyNames(states), tone: 'running', open: false };
-  const looking = PROGRAMS.some(p => p.starts && states[p.id].kind === 'checking');
+  const looking = lookingLine(states) !== null;
   return { done: false, word: looking ? 'checking' : 'none ready', tone: looking ? 'idle' : 'waiting', open: !looking };
 }
 
@@ -186,6 +188,8 @@ export interface ProgramStep {
   title: string;
   mark: 'done' | 'now' | 'later' | 'refused';
   text: string;
+  /** At the right of its title. */
+  aside?: string;
 }
 
 /** A program's page: what it needs, one step after the other. The reply that proves it (3, Check) waits for an engine. */
@@ -201,9 +205,10 @@ export function programSteps(id: ProgramId, f: ProgramFacts): ProgramStep[] {
   }
   const connect = PROGRAMS.find(p => p.id === id)?.connect ?? 'Sign in';
   if (!f.found) return [{ title: 'Install', mark: 'now', text: word }, { title: connect, mark: 'later', text: '' }];
-  const second: Pick<ProgramStep, 'mark' | 'text'> =
+  const second: Omit<ProgramStep, 'title'> =
     state.kind === 'ready' ? { mark: 'done', text: f.who ?? 'signed in' }
       : state.kind === 'refused' ? { mark: 'refused', text: word }
-        : { mark: 'now', text: state.kind === 'installed' ? 'Tars cannot read whether it is signed in' : word };
+        : state.kind === 'installed' ? { mark: 'now', text: '', aside: 'sign-in unknown' }
+          : { mark: 'now', text: word };
   return [{ title: 'Install', mark: 'done', text: f.version ?? 'installed' }, { title: connect, ...second }];
 }

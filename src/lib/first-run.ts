@@ -84,19 +84,6 @@ export function deployOutcome(a: DeployAnswer, opts: { brief?: string; lead?: st
   return { done: false, tone: 'error', offer: null, lines: [a.error] };
 }
 
-/** The Claude step's state, from account 1's `claude auth status` (and `code: 'cli-missing'` when there is no claude). */
-export function claudeStepState(account: { signedIn: boolean | null; email: string | null; subscriptionType: string | null; error: string | null; code?: 'cli-missing' | null } | null | undefined):
-  { done: boolean; word: string; tone: StatusTone; canSignIn: boolean } {
-  if (account?.signedIn === true) {
-    return { done: true, word: ['signed in', account.email, account.subscriptionType].filter(Boolean).join(' · '), tone: 'running', canSignIn: false };
-  }
-  if (account?.code === 'cli-missing') return { done: false, word: 'not installed', tone: 'waiting', canSignIn: false };
-  if (account?.signedIn === false) return { done: false, word: 'signed out', tone: 'waiting', canSignIn: true };
-  if (account?.error) return { done: false, word: account.error, tone: 'error', canSignIn: true };
-  // Until `claude auth status` answers (up to 20 s), nothing to click: a signed-in user would sign in again for nothing.
-  return { done: false, word: 'checking claude', tone: 'idle', canSignIn: false };
-}
-
 /*
  * 2.1.0 (FRO-868 to FRO-872; frames `First run (2.1.0)` and `· states`; QA's __tests__/lib/first-run-window.test.ts):
  * the first run does on its own what it can. The folder's setup is one list of the lines it needs, every one ticked,
