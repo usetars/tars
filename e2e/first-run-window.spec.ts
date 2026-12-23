@@ -3,7 +3,7 @@
 // claude (its `auth status` answering late) and a stand-in gh, set as the CLIs Tars runs; nothing goes to GitHub.
 //
 // The window's contract this spec names (Tars-Frontend-2 implements it in #888):
-// - the panel `region "First run"`, its steps `[data-first-run-step="claude" | "project" | "team"]` (2.0.7);
+// - the panel `region "First run"`, its steps `[data-first-run-step="agent" | "project" | "team"]` (2.0.7; "agent" was "claude" until 3.0.0);
 // - under the folder, one list: `[data-setup-item="repository" | "github" | "ci" | "claudeMd"]`, each with its
 //   checkbox, and a `see it` button where the line writes a file;
 // - `[data-github-line]`, with a `sign in to GitHub` button when gh is signed out;
@@ -11,7 +11,7 @@
 // - after the deploy, `[data-setup-outcome="<step>"]`, one sentence a step, in main's order.
 //
 // The ways it fails (Tars-Frontend-2's list, completed):
-// 1. Sign in shows while Claude's sign-in is still being checked (FRO-871).
+// 1. The first step has something to click while the agents are still being checked (FRO-871).
 // 2. The setup is not one list, or a line is not ticked by default; the GitHub line is not ticked with gh signed in;
 //    the CI's line does not name the branch its pull requests go into, the one the workflow "see it" shows runs on.
 // 3. Something is written before Deploy: a repository, the CI, AGENTS.md, or a call of gh repo create.
@@ -39,6 +39,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { launchSandboxed, recordValues, writeNodeCli } from './fixture.mjs';
+import { computer } from './first-start-home';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 const CHECK_MS = 6000;
@@ -237,7 +238,9 @@ async function open(home: string, project: string, port: number) {
   await app.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [folder] })) as never;
   }, project);
+  const settings = JSON.parse(fs.readFileSync(path.join(home, '.tars', 'app-settings.json'), 'utf8')) as { cliPaths: { claude: string } };
   const page = await app.firstWindow();
+  await computer(app, { paths: { claude: settings.cliPaths.claude } });
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(String(e)));
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -257,12 +260,12 @@ test('the first run checks Claude without offering Sign in, sets the folder up i
   const { app, page, panel, step, errors } = await open(home, project, Number(apiPort(31331)));
   try {
     await expect(panel).toBeVisible({ timeout: 60_000 });
-    // 1. While claude auth status has not answered: checking, and no Sign in.
-    await expect(step('claude')).toContainText(/checking/i, { timeout: 15_000 });
-    values.claudeWhileChecking = (await step('claude').innerText()).trim();
-    expect(await step('claude').getByRole('button', { name: 'Sign in' }).count()).toBe(0);
-    await expect(step('claude')).toContainText('new.user@example.com', { timeout: CHECK_MS + 30_000 });
-    await expect(step('claude').getByRole('button', { name: 'Sign in' })).toHaveCount(0);
+    // 1. While the agents are looked for: checking, and nothing to click. claude's own sign-in takes CHECK_MS to answer.
+    await expect(step('agent')).toContainText(/checking/i, { timeout: 15_000 });
+    values.agentWhileChecking = (await step('agent').innerText()).trim();
+    expect(await step('agent').getByRole('button').count()).toBe(0);
+    await expect(step('agent')).toContainText('claude', { timeout: CHECK_MS + 30_000 });
+    await expect(step('agent').getByRole('button')).toHaveCount(0);
 
     // 2. One list under the folder, in main's order, every line ticked, the GitHub line among them.
     await step('project').getByRole('button', { name: 'Add a folder' }).click();

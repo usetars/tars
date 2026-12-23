@@ -5,7 +5,8 @@
 // 1. A new Tars does not open on it, at the address the app itself starts on (Home) or on Workspace or Chats, or shows the
 //    app's sidebar beside it. Home is written before its code, in the 3.0.0 assembly c: red there until Home asks too.
 // 2. The left panel does not follow: another step marked than the one on screen, a passed one not "done".
-// 3. Continue passes the Agents step with Claude Code signed out, or while it is still being asked.
+// 3. Continue waits for Claude Code, or for any one program in particular; or it opens with none ready, or stays closed
+//    without a word of why. Codex alone is enough, so is a server of models, so is a provider's key.
 // 4. Closed in the middle, it starts again from Welcome.
 // 5. Back skips a step, or loses the ones passed.
 // 6. Something goes online without a click for it: a gh command, a browser page, a repository or a file made in the
@@ -15,8 +16,13 @@
 //    step, or does not come back to the list.
 // 9. (A15.) First project opened again with nothing left to add is a page of buttons that says nothing, or says that no
 //    conversation was found, which is false.
-// 10. The Agents step names other programs than Settings, Agents, one Tars cannot start yet, or gives a button to one
-//    it cannot set up; or Settings has no way back to the assistant.
+// 10. The Agents step leaves out a program of Settings, Agents; or Settings has no way back to the assistant.
+// 11. One program is told apart (the owner, 23/12: "Il n'y a pas Claude et autres"; Hermes is "un agent comme un autre"):
+//    the same fact in other words, another button for the same state, or an order that is not the frames'.
+// 12. Cursor, GitHub Copilot, Devin or Mistral Vibe, which Tars cannot start yet, are missing, or have a button.
+// 13. The page behind a row is another one for Claude Code than for the others; a second account is offered where the
+//    program has none; a key is not kept, or is shown again.
+// 14. A key, or a server of models, counts as ready with no program on this computer that can use it.
 // Its artefact: values.json and one picture per state. Red on the parent, feat/v3-first-project: no page /setup. 10 is red on 7e25008ed3: Claude Code
 // alone.
 // 1 to 7, and 9, need the conversations' channels (PR 903) in the tree; 8 and 10 do not.
@@ -24,16 +30,25 @@ import { test, expect, _electron as electron, type ElectronApplication, type Pag
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchSandboxed, recordValues } from './fixture.mjs';
-import { SHOP_ID, claudeConversation, seed } from './first-start-home';
+import { SHOP_ID, claudeConversation, computer, seed, type Found } from './first-start-home';
 import { DEV_URL, apiPort } from './ports.mjs';
 import { CLIS } from '../src/lib/clis';
+import { PROGRAMS } from '../src/lib/setup-programs';
 
 const PORT = apiPort(32062);
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) });
 const steps = (page: Page) => page.locator('[data-setup-step]').evaluateAll(all => all.map(li => [...li.children].map(c => c.textContent ?? '').join('|')));
 const region = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 
-async function open(home: string, at = ''): Promise<{ app: ElectronApplication; page: Page }> {
+/** Claude Code's and codex's stand-ins, where the seed put them. */
+const cliPaths = (home: string) => (JSON.parse(fs.readFileSync(path.join(home, '.tars', 'app-settings.json'), 'utf8')) as { cliPaths: { claude: string; codex: string } }).cliPaths;
+
+/** The page behind a program's row: its steps, as they read. */
+const detail = (page: Page) => page.locator('[data-program-step]').evaluateAll(all => all.map(li => ({
+  title: li.querySelector('[data-step-title]')?.textContent ?? '', mark: li.getAttribute('data-mark'), text: li.querySelector('[data-step-text]')?.textContent ?? '',
+})));
+
+async function open(home: string, at = '', found?: Found): Promise<{ app: ElectronApplication; page: Page }> {
   const app: ElectronApplication = await launchSandboxed(electron, home, {
     newTars: true,
     env: { NODE_ENV: 'development', DOROTHY_DEV_URL: `${DEV_URL}${at}`, DOROTHY_API_PORT: PORT, DOROTHY_E2E: '1' },
@@ -44,7 +59,11 @@ async function open(home: string, at = ''): Promise<{ app: ElectronApplication; 
     (globalThis as unknown as { opened: string[] }).opened = seen;
     shell.openExternal = (async (url: string) => { seen.push(url); }) as never;
   });
-  return { app, page: await app.firstWindow() };
+  const { claude, codex } = cliPaths(home);
+  const page = await app.firstWindow();
+  await computer(app, found ?? { paths: { claude, codex } });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  return { app, page };
 }
 
 test('a new Tars is set up one step at a time, opens where it was left, and sends nothing online', async () => {
@@ -67,7 +86,7 @@ test('a new Tars is set up one step at a time, opens where it was left, and send
     await page.getByRole('button', { name: 'Start' }).click();
 
     // 3. Claude Code signed in, read by itself.
-    await expect(region(page, 'Agents')).toContainText('signed in', { timeout: 60_000 });
+    await expect(region(page, 'Agents')).toContainText('ready · 2.1.345', { timeout: 60_000 });
     await shot(page, 'agents');
 
     // 4. Closed here, then started again: the same step, Welcome still passed.
@@ -92,7 +111,7 @@ test('a new Tars is set up one step at a time, opens where it was left, and send
     // 7. What was made, then Tars.
     await expect(region(page, 'Ready')).toContainText('Tars is ready');
     values.ready = await page.locator('[data-fact]').evaluateAll(all => all.map(li => [...li.querySelectorAll('span')].map(s => s.textContent)));
-    expect(values.ready).toEqual([['Agents', 'claude'], ['Projects', '1 project · 1 agent']]);
+    expect(values.ready).toEqual([['Agents', 'claude, codex'], ['Projects', '1 project · 1 agent']]);
     await shot(page, '1-86-ready');
     await page.getByRole('button', { name: 'Open Tars' }).click();
     await expect(page.getByRole('navigation').first()).toBeVisible({ timeout: 60_000 });
@@ -125,20 +144,139 @@ test('a new Tars is set up one step at a time, opens where it was left, and send
   }
 });
 
-test('with Claude Code signed out, the Agents step waits for the sign-in, which opens on its button only', async () => {
-  test.setTimeout(6 * 60_000);
-  const { home } = seed('assistant-out', () => {}, [], { signedIn: false });
-  const { app, page } = await open(home);
+test('any one ready program opens the way on, whichever it is, and none says why it is closed', async () => {
+  test.setTimeout(8 * 60_000);
+  const { home } = seed('assistant-any', () => {}, [], { signedIn: false });
+  const { claude, codex } = cliPaths(home);
+  const { app, page } = await open(home, '', { paths: { claude } });
+  const values: Record<string, unknown> = {};
+  const agents = region(page, 'Agents');
+  const row = (id: string) => agents.locator(`[data-agent="${id}"]`);
+  const next = agents.getByRole('button', { name: 'Continue' });
+  /** The same Tars on another computer: what it finds there, read again. */
+  const on = async (found: Found) => {
+    await computer(app, found);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(agents).toBeVisible({ timeout: 90_000 });
+    await expect(agents.locator('[data-agent-state]').filter({ hasText: 'checking' })).toHaveCount(0, { timeout: 60_000 });
+  };
   try {
     await page.getByRole('button', { name: 'Start' }).click({ timeout: 300_000 });
-    const agents = region(page, 'Agents');
-    // 3. Refused while it is asked, and once it has answered.
-    await expect(agents.getByRole('button', { name: 'Continue' })).toBeDisabled();
-    await expect(agents.getByRole('button', { name: 'Sign in' })).toBeVisible({ timeout: 60_000 });
-    await expect(agents.getByRole('button', { name: 'Continue' })).toBeDisabled();
-    await shot(page, 'agents-signed-out');
+    // 3. None: closed, and the page says why.
+    await expect(row('claude').locator('[data-agent-state]')).toHaveText('not signed in', { timeout: 60_000 });
+    await expect(agents.locator('[data-agent-state]').filter({ hasText: 'checking' })).toHaveCount(0, { timeout: 60_000 });
+    await expect(next).toBeDisabled();
+    await expect(agents.locator('[data-agents-count]')).toHaveText('0 of 27 ready');
+    await expect(agents).toContainText('One ready agent is enough to continue');
+    await shot(page, '1-29-none-ready');
+    // 6. The way to its sign-in is a page of Tars's: nothing online yet.
+    await row('claude').getByRole('button', { name: 'Sign in' }).click();
+    await expect(agents.getByRole('heading', { name: 'claude', exact: true })).toBeVisible();
+    values.claude = await detail(page);
+    await shot(page, '1-33-claude-signed-out');
     expect(await app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened)).toEqual([]);
+
+    // 3, 13. Codex alone, with a sign-in of its own that Tars cannot read; then with a key.
+    await on({ paths: { codex } });
+    await expect(row('claude').locator('[data-agent-state]')).toHaveText('not installed');
+    await expect(row('codex').locator('[data-agent-state]')).toHaveText('installed · 0.163.0');
+    await expect(next).toBeEnabled();
+    await expect(agents).not.toContainText('One ready agent is enough to continue');
+    await row('codex').getByRole('button', { name: 'Details' }).click();
+    await agents.getByLabel('Codex API key').fill('not-a-real-key');
+    await agents.getByRole('button', { name: 'Save' }).click();
+    await expect(agents.locator('[data-program-step]').nth(1)).toHaveAttribute('data-mark', 'done', { timeout: 30_000 });
+    await shot(page, '1-39-codex-key');
+    await agents.getByRole('button', { name: 'All agents' }).click();
+    await expect(row('codex').locator('[data-agent-state]')).toHaveText('ready · 0.163.0 · key set');
+    await expect(agents.locator('[data-agents-count]')).toHaveText('1 of 27 ready');
+
+    // 3, 14. A server of models alone: the programs it runs on, none of them signed in.
+    await on({ paths: { claude }, ollama: true });
+    await expect(row('claude').locator('[data-agent-state]')).toHaveText('not signed in');
+    await expect(row('ollama').locator('[data-agent-state]')).toHaveText('ready');
+    await expect(next).toBeEnabled();
+    // 14. Nothing to run them: it does not count.
+    await on({ paths: {}, ollama: true });
+    await expect(row('ollama').locator('[data-agent-state]')).toHaveText('claude is not installed');
+    await expect(next).toBeDisabled();
+
+    // 3, 14. A provider's key alone.
+    await on({ paths: { claude } });
+    await expect(next).toBeDisabled();
+    await expect(row('keys').locator('[data-agent-state]')).toHaveText('no key');
+    await row('keys').getByRole('button', { name: 'Add a key' }).click();
+    const providers = agents.locator('[data-key-provider]');
+    values.providers = await providers.evaluateAll(all => all.map(p => [...p.querySelectorAll('span')].map(x => x.textContent).filter(Boolean).join('|')));
+    expect(values.providers).toHaveLength(12);
+    await shot(page, '1-58-providers');
+    await providers.filter({ hasText: 'DeepSeek' }).getByRole('button', { name: 'DeepSeek' }).click();
+    await agents.getByLabel('DeepSeek API key').fill('not-a-real-key');
+    await agents.getByRole('button', { name: 'Save' }).click();
+    await expect(providers.filter({ hasText: 'DeepSeek' })).toContainText('key set', { timeout: 30_000 });
+    await expect(agents).not.toContainText('not-a-real-key');
+    await shot(page, '1-60-key-set');
+    await agents.getByRole('button', { name: 'All agents' }).click();
+    await expect(row('keys').locator('[data-agent-state]')).toHaveText('ready · DeepSeek');
+    await expect(next).toBeEnabled();
+    await next.click();
+    await expect(region(page, 'First project')).toBeVisible({ timeout: 60_000 });
   } finally {
+    recordValues(values);
+    await app.close().catch(() => {});
+  }
+});
+
+test('every program has the same row and the same page, and one Tars cannot start has no button', async () => {
+  test.setTimeout(6 * 60_000);
+  const { home } = seed('assistant-same', () => {});
+  const { claude, codex } = cliPaths(home);
+  // 11, 12. All of them on this computer: Claude Code's stand-in, and for the others one that answers a version.
+  const driven = CLIS.filter(c => !c.soon && !c.retired);
+  const paths = Object.fromEntries(driven.map(c => [c.pathKey as string, c.id === 'claude' ? claude : codex]));
+  const { app, page } = await open(home, '', { paths, commands: { hermes: 'Hermes 0.23.4', vibe: 'vibe 1.1.0' } });
+  const values: Record<string, unknown> = {};
+  const agents = region(page, 'Agents');
+  const row = (id: string) => agents.locator(`[data-agent="${id}"]`);
+  try {
+    await page.getByRole('button', { name: 'Start' }).click({ timeout: 300_000 });
+    await expect(row('claude').locator('[data-agent-state]')).toHaveText('ready · 2.1.345', { timeout: 60_000 });
+    await expect(agents.locator('[data-agent-state]').filter({ hasText: 'checking' })).toHaveCount(0, { timeout: 60_000 });
+    values.rows = await agents.locator('[data-agent]').evaluateAll(all => all.map(r => [r.getAttribute('data-agent'), r.querySelector('[data-agent-state]')?.textContent, r.querySelector('button')?.textContent ?? null]));
+    const rows = values.rows as Array<[string, string, string | null]>;
+    expect(rows.map(([id]) => id)).toEqual(PROGRAMS.map(p => p.id));
+    // 11. One word for one fact, Hermes included; 12. none of the four has a button.
+    for (const c of driven.filter(d => d.id !== 'claude')) expect(rows.find(([id]) => id === c.id)?.slice(1), c.id).toEqual(['installed · 0.163.0', 'Details']);
+    expect(rows.find(([id]) => id === 'hermes')?.slice(1)).toEqual(['installed · 0.23.4', 'Details']);
+    expect(rows.filter(([id]) => ['cursor', 'copilot', 'devin', 'vibe'].includes(id))).toEqual([
+      ['cursor', 'not installed', null], ['copilot', 'not installed', null], ['devin', 'not installed', null], ['vibe', 'installed · 1.1.0', null],
+    ]);
+    await expect(page.getByText('Set up', { exact: true })).toHaveCount(0);
+    for (const [width, height] of [[1200, 800], [1600, 1000], [2560, 1440]] as const) {
+      await page.setViewportSize({ width, height });
+      await shot(page, `1-30-${width}`);
+    }
+    await page.setViewportSize({ width: 1200, height: 800 });
+
+    // 13. The same page behind each of them.
+    const pages: Record<string, unknown> = {};
+    for (const id of [...driven.map(c => c.id), 'hermes']) {
+      await row(id).getByRole('button', { name: 'Details' }).click();
+      const said = await detail(page);
+      pages[id] = said;
+      expect(said.map(s => s.mark), id).toEqual(['done', id === 'claude' ? 'done' : 'now']);
+      expect(said[0].title, id).toBe('1  Install');
+      expect(said[1].title, id).toMatch(/^2 {2}/);
+      await agents.getByRole('button', { name: 'All agents' }).click();
+    }
+    values.pages = pages;
+    // 13. A second account, where the program allows one: not on a Windows build yet (lib/claude-accounts-offered.ts).
+    await row('claude').getByRole('button', { name: 'Details' }).click();
+    await expect(agents.locator('[data-program-account]')).toHaveCount(1);
+    await expect(agents.getByRole('button', { name: 'Add an account' })).toHaveCount(process.platform === 'win32' ? 0 : 1);
+    await shot(page, '1-61-claude-account');
+  } finally {
+    recordValues(values);
     await app.close().catch(() => {});
   }
 });
@@ -176,10 +314,9 @@ test('on a Tars that has agents, it is a list: Change opens a step and comes bac
     await expect(programs.filter({ hasText: 'checking' })).toHaveCount(0, { timeout: 60_000 });
     values.programs = await programs.evaluateAll(all => all.map(r => [r.getAttribute('data-agent'), r.querySelector('[data-agent-state]')?.textContent]));
     const ids = (values.programs as string[][]).map(([id]) => id);
-    expect(ids).toEqual(CLIS.filter(c => !c.soon && !c.retired).map(c => c.id));
-    expect((values.settings as string[]).filter(id => CLIS.some(c => c.id === id)).sort()).toEqual([...ids].sort());
+    expect(ids).toEqual(PROGRAMS.map(p => p.id));
+    for (const id of (values.settings as string[]).filter(s => CLIS.some(c => c.id === s))) expect(ids, id).toContain(id);
     expect((values.programs as string[][]).find(([id]) => id === 'codex')?.[1]).toBe('installed · 0.163.0');
-    await expect(programs.getByRole('button'), 'Claude Code is signed in').toHaveCount(0);
     await shot(page, 'agents-list');
     await region(page, 'Agents').getByRole('button', { name: 'Continue' }).click({ timeout: 60_000 });
     await expect(list).toBeVisible();

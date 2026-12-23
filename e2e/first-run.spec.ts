@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { launchSandboxed, listenForErrors, recordValues, removeHome, stepShot, writeNodeCli } from './fixture.mjs';
+import { computer } from './first-start-home';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
@@ -16,8 +17,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * How it can fail, written before the window's change:
  * 1. nothing leads the new user: the empty chats page or the empty Dashboard shows no
  *    first run;
- * 2. a signed-out Claude reads ready, in the first run or in the New agent dialog;
- * 3. Sign in does not open Claude Code's own sign-in for account 1, or the step does not read signed in after it;
+ * 2. with no agent ready the step reads done, or a signed-out Claude reads ready in the New agent dialog;
+ * 3. the step does not lead to the list of the agents, or stays "none ready" once one of them, whichever, is ready;
  * 4. adding a folder does not say it is not a git repository, nor what else it lacks for pull requests (PR 584's
  *    readiness, in its order), nor lead to its team;
  * 5. New team on that folder asks for a repository the team does not need (since PR 585 no member has a worktree of
@@ -96,7 +97,10 @@ for (const onChat of [true, false]) {
       await app.evaluate(({ dialog }, folder) => {
         dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [folder] })) as never;
       }, project);
+      // Claude Code alone on this computer, whatever the one that runs the test holds.
+      const settings = JSON.parse(fs.readFileSync(path.join(dir, 'app-settings.json'), 'utf8')) as { cliPaths: { claude: string } };
       const page = await app.firstWindow();
+      await computer(app, { paths: { claude: settings.cliPaths.claude } });
       listenForErrors(page, errors);
       await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -126,14 +130,23 @@ for (const onChat of [true, false]) {
       const step = (name: string) => panel.locator(`[data-first-run-step="${name}"]`);
 
       // 2, 3. Signed out, then signed in through Claude Code's own sign-in.
-      await expect(step('claude')).toContainText('signed out', { timeout: 30_000 });
+      await expect(step('agent')).toContainText('none ready', { timeout: 60_000 });
       await stepShot(page, `${tag}1-signed-out`);
-      await step('claude').getByRole('button', { name: 'Sign in' }).click();
+      // Any one agent will do: the step leads to the assistant's list, where each has its own page.
+      await step('agent').getByRole('button', { name: 'Your agents' }).click();
+      await page.locator('[data-fact="agents"]').getByRole('button', { name: 'Change' }).click({ timeout: 60_000 });
+      const programs = page.getByRole('region', { name: 'Agents', exact: true });
+      await programs.locator('[data-agent="claude"]').getByRole('button', { name: 'Sign in' }).click({ timeout: 60_000 });
+      await programs.locator('[data-program-account="default"]').getByRole('button', { name: 'Sign in' }).click();
       const signIn = page.getByRole('dialog');
       await expect(signIn.getByRole('button', { name: 'Done' })).toBeVisible({ timeout: 60_000 });
       await signIn.getByRole('button', { name: 'Done' }).click();
-      await expect(step('claude')).toContainText(`signed in · ${EMAIL}`, { timeout: 30_000 });
-      seen.claude = (await step('claude').innerText()).replace(/\s+/g, ' ');
+      await expect(programs.locator('[data-program-account="default"]')).toContainText('signed in', { timeout: 30_000 });
+      await programs.getByRole('button', { name: 'Continue' }).click();
+      await page.getByRole('button', { name: 'Close' }).click();
+      await expect(panel).toBeVisible({ timeout: 60_000 });
+      await expect(step('agent')).toContainText('claude', { timeout: 60_000 });
+      seen.agent = (await step('agent').innerText()).replace(/\s+/g, ' ');
 
       // 10. The folder Claude Code has seen is listed, and still the step asks for a folder of Tars's own.
       const listed = await page.evaluate(() => window.electronAPI!.fs!.listProjects());
