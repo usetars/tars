@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { asleepLine, wakingLine } from '../../src/lib/asleep-line';
+import { asleepHint, asleepLine, wakingLine } from '../../src/lib/asleep-line';
 import type { AgentStatus } from '../../src/types/electron';
 
 /**
@@ -89,5 +89,24 @@ describe('waking', () => {
     expect(line.startsWith('Waking: a message from ')).toBe(true);
     expect([...line.slice('Waking: a message from '.length)].length).toBe(40);
     expect(line.endsWith('…')).toBe(true);
+  });
+});
+
+/**
+ * What the terminal of an agent coming back says names that agent's own CLI (BAC-1174). It fails when:
+ * 7. an agent on Codex, or on any CLI but Claude Code, reads "Claude Code starts again";
+ * 8. an agent on a provider with no CLI of its own (a key's), or on none, is told a program it may not run.
+ */
+describe('the hint while it wakes', () => {
+  it("names the agent's own CLI (7)", () => {
+    for (const [provider, name] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['qwen-code', 'Qwen Code'], ['antigravity', 'Antigravity'], ['pi', 'Pi']] as const) {
+      expect(asleepHint({ ...waking('you', 'wake'), provider }), provider).toBe(`${name} starts again on its conversation…`);
+    }
+  });
+
+  it('says the agent when no CLI is its own (8)', () => {
+    for (const provider of ['deepseek', undefined] as const) {
+      expect(asleepHint({ ...waking('you', 'wake'), provider }), String(provider)).toBe('The agent starts again on its conversation…');
+    }
   });
 });

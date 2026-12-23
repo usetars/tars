@@ -128,3 +128,29 @@ describe('what a refusal quotes (gate of #208)', () => {
     expect(String(result.error)).not.toMatch(/\u202E/);
   });
 });
+
+/**
+ * A built-in template put on another CLI (BAC-1174). It fails when:
+ * 1. it keeps the model it had for the first one: "sonnet" handed to Codex, whose start is then refused;
+ * 2. the model the user chose with the CLI, or a change that names no CLI, loses the model.
+ */
+describe('a built-in template moved to another CLI', () => {
+  const builtin = async () => ((await call('template:list', undefined)).templates as Array<{ id: string; builtin: boolean; provider: string; model?: string }>).find(t => t.builtin)!;
+
+  it('1. leaves the other CLI its model', async () => {
+    const { id, provider } = await builtin();
+    expect(provider).not.toBe('codex');
+    expect(await call('template:update', { id, provider: 'codex' })).toMatchObject({ success: true });
+    expect(await builtin()).toMatchObject({ id, provider: 'codex', model: undefined });
+  });
+
+  it('2. keeps a model chosen with the CLI, and the one it has when no CLI is named', async () => {
+    const before = await builtin();
+    await call('template:update', { id: before.id, displayName: 'Renamed' });
+    expect((await builtin()).model).toBe(before.model);
+    await call('template:update', { id: before.id, provider: 'codex', model: 'gpt-6-sol' });
+    expect(await builtin()).toMatchObject({ provider: 'codex', model: 'gpt-6-sol' });
+    await call('template:update', { id: before.id, displayName: 'Renamed again' });
+    expect(await builtin()).toMatchObject({ provider: 'codex', model: 'gpt-6-sol' });
+  });
+});

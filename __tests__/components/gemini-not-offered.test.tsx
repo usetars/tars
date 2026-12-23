@@ -145,9 +145,12 @@ describe('a template', () => {
       page.unmount();
       return values;
     };
-    expect(form()).toEqual(['claude', 'codex']);
-    expect(form('claude')).toEqual(['claude', 'codex']);
-    expect(form('gemini')).toEqual(['claude', 'codex', 'gemini']);
+    // Every provider a new agent may have, not Claude and Codex alone (BAC-1174).
+    const offered = offeredProviders().map(p => p.id);
+    expect(offered).toEqual(expect.arrayContaining(['claude', 'codex', 'grok', 'pi', 'amp']));
+    expect(form()).toEqual(offered);
+    expect(form('claude')).toEqual(offered);
+    expect(form('gemini')).toEqual([...offered, 'gemini']);
   });
 });
 
