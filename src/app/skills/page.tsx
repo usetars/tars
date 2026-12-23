@@ -17,7 +17,7 @@ export default function ExtensionsPage() {
   const [tab, setTab] = useState<TabId>('skills');
 
   return (
-    <div className="h-[calc(100vh-7rem)] lg:h-[calc(100vh-3rem)] flex flex-col overflow-hidden">
+    <div className="h-[calc(100vh-7rem-var(--band,0px))] lg:h-[calc(100vh-3rem-var(--band,0px))] flex flex-col overflow-hidden">
       <PageHeader
         title="Extensions"
         subtitle="Skills and plugins your agents can use."

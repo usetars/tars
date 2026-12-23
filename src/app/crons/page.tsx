@@ -197,7 +197,7 @@ export default function CronsPage() {
   }
 
   return (
-    <div className="h-[calc(100vh-7rem)] lg:h-[calc(100vh-44px)] flex flex-col">
+    <div className="h-[calc(100vh-7rem-var(--band,0px))] lg:h-[calc(100vh-44px-var(--band,0px))] flex flex-col">
       <PageHeader
         title="Schedules"
         subtitle="Recurring jobs running in your Hermes gateway."
