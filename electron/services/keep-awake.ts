@@ -1,3 +1,4 @@
+import type { SleepBlocker } from '../host/engine-host';
 import type { AgentStatus, AppSettings, KeepAwakeMode } from '../types';
 
 /**
@@ -32,19 +33,13 @@ export interface KeepAwakeState {
   refused?: true;
 }
 
-interface Blocker {
-  start(type: 'prevent-app-suspension'): number;
-  stop(id: number): void;
-  isStarted(id: number): boolean;
-}
-
 export function keepAwakeMode(settings: Pick<AppSettings, 'keepAwake'> | undefined): KeepAwakeMode {
   const mode = settings?.keepAwake;
   return mode === 'always' || mode === 'never' ? mode : 'while-working';
 }
 
 export function createKeepAwake(deps: {
-  blocker: Blocker;
+  blocker: SleepBlocker;
   settings: () => Pick<AppSettings, 'keepAwake'> | undefined;
   agents: () => Iterable<Pick<AgentStatus, 'status'>>;
 }) {

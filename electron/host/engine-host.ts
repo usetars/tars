@@ -13,6 +13,20 @@ export interface FilesToPick {
   readonly filters?: readonly { readonly name: string; readonly extensions: readonly string[] }[];
 }
 
+/** What keeps the computer from sleeping (services/keep-awake.ts). `start` gives the hold's id, or throws when refused. */
+export interface SleepBlocker {
+  start(type: 'prevent-app-suspension'): number;
+  stop(id: number): void;
+  isStarted(id: number): boolean;
+}
+
+/** The computer's power: 'suspend', 'resume', 'on-battery' and 'on-ac' as they happen, and whether it is on its battery. */
+export interface PowerSource {
+  on(event: string, listener: () => void): unknown;
+  removeListener(event: string, listener: () => void): unknown;
+  isOnBatteryPower(): boolean;
+}
+
 /** What Tars uses of Sentry's SDK (services/error-reports/index.ts), whichever one the host runs on. */
 export interface ErrorReportsSdk {
   init(options: never): void;
@@ -57,6 +71,14 @@ export interface EngineHost {
   /** The Node that Tars's own servers run on, and what its environment must hold to be one. */
   readonly nodeForChildren: { command: string; env: Record<string, string> };
 
+  /** The system's own version: macOS's 15.7.2, not Darwin's 24.6.0. */
+  readonly systemVersion: string;
+  /** The system's language and region, `fr-FR`; empty when it does not say. */
+  readonly locale: string;
+  readonly sleepBlocker: SleepBlocker;
+  /** Undefined where nothing tells of it. */
+  readonly power: PowerSource | undefined;
+
   /** Whether this machine has a store to seal a secret with. */
   canSeal(): Promise<boolean>;
   /** Seals `plain`, or rejects: a host with no store to seal with never gives the text back in clear. */
@@ -69,10 +91,18 @@ export interface EngineHost {
   /** Quits Tars, its agents ended first. */
   quit(): void;
 
-  /** Answers what a client asks on `channel`. A channel has one answer: a second throws. */
+  /**
+   * Answers what a client asks on `channel`. A channel has one answer: a second throws. Each is timed for the health
+   * samples (services/health/ipc-times.ts).
+   */
   handle(channel: string, answer: Answer): void;
   /** Whether a request is the owner's own click: it comes from the main window's page, not another window nor a frame. */
   fromOwner(caller: Caller): boolean;
+
+  /** The address of the page the main window shows, or undefined when there is none. */
+  shownPage(): string | undefined;
+  /** Runs `fn` each time the person comes back to Tars from another program. Never, where there is no window. */
+  onForeground(fn: () => void): void;
 
   // What is asked of the person at Tars, over its main window. With nobody there, or a dialog they close: null.
   /** The files, or the folder, they choose. Never empty. */

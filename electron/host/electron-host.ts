@@ -1,5 +1,6 @@
-import { app, clipboard, dialog, ipcMain, safeStorage, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
-import type { EngineHost } from './engine-host';
+import { app, clipboard, dialog, ipcMain, powerMonitor, powerSaveBlocker, safeStorage, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { timed } from '../services/health/ipc-times';
+import type { EngineHost, PowerSource } from './engine-host';
 
 let mainWindow: () => BrowserWindow | null = () => null;
 
@@ -42,6 +43,11 @@ export const electronHost: EngineHost = {
   // The app's binary is a Node with this variable set. It relies on the RunAsNode fuse (utils/mcp-node.ts).
   get nodeForChildren() { return { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } }; },
 
+  get systemVersion() { return process.getSystemVersion(); },
+  get locale() { return app.getSystemLocale(); },
+  get sleepBlocker() { return powerSaveBlocker; },
+  get power() { return powerMonitor as PowerSource; },
+
   // The asynchronous calls only: the others are deprecated in Electron 45 and gone in 46.
   canSeal: () => safeStorage.isAsyncEncryptionAvailable(),
   seal: plain => safeStorage.encryptStringAsync(plain),
@@ -55,13 +61,18 @@ export const electronHost: EngineHost = {
   },
   quit: () => app.quit(),
 
-  // Electron's own event is the caller, passed as it came. Read at each call: main.ts times what is registered here.
-  handle: (channel, answer) => ipcMain.handle(channel, answer as unknown as Parameters<typeof ipcMain.handle>[1]),
+  // Electron's own event is the caller, passed as it came.
+  handle: (channel, answer) => ipcMain.handle(channel, timed(channel, answer) as unknown as Parameters<typeof ipcMain.handle>[1]),
   fromOwner(caller) {
     const { sender, senderFrame } = caller as unknown as IpcMainInvokeEvent;
     const win = openMainWindow();
     // Its top frame too: a subframe shares the window's web contents (the Audit's I-1 at fdd82ca3d).
     return !!win && sender === win.webContents && senderFrame === win.webContents.mainFrame;
+  },
+
+  shownPage: () => openMainWindow()?.webContents.getURL(),
+  onForeground(fn) {
+    app.on('browser-window-focus', () => fn());
   },
 
   async pickFiles({ title, folder, several, filters }) {
