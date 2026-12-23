@@ -120,7 +120,7 @@ describe('create_agent: any provider and any CLI (2.0.2)', () => {
     // Nor on the old Custom (OpenAI-compatible) (2.1.0, 18/12): its name is now the model servers'.
     expect(description).not.toMatch(/\bcustom-openai\b/);
     // 9. (3.0.0, no CLI is the main one) The model reads that a provider left out is Claude Code's, whatever it runs on.
-    expect(description).toMatch(/Default: the CLI you run on\.$/);
+    expect(description).toMatch(/Omit for your own CLI\.$/);
   });
 
   it('8. refuses an effort or a permission mode outside its values before the API', async () => {
