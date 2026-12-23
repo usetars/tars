@@ -447,7 +447,20 @@ npm run e2e:matrix                                               # both shells, 
 E2E_MATRIX_ONLY=claude,amp,grok npm run e2e:matrix               # the pairs of these CLIs only
 E2E_MATRIX_SHELL=classic npm run e2e:matrix                      # one shell (classic or new)
 TARS_CLI_MATRIX_LIVE=1 npm run e2e:matrix -- e2e/cli-matrix.live.spec.ts   # the real CLIs, on purpose only
+npm run e2e:matrix:real                                          # the whole real matrix, and its one verdict
+npm run e2e:matrix:real -- --read <run directory> [...]          # the verdict over runs already played, nothing started
 ```
+
+**The whole real matrix** (`e2e/matrix-real.mjs`) builds, checks which instruction files each CLI hands its model
+(`e2e/qa-matrice/regles-lues/`, 44 cases, no account), plays the live bench, then judges. It passes only when every line of
+every CLI is green, every pair of CLIs was played, and each file is read as expected. A line nobody played is not green, and
+says why; a red stays red whatever a later run says.
+
+- **What it may use** comes from variables, listed at the top of `e2e/qa-matrice/matrix-live.ts` and of
+  `regles-lues/mesure.mjs`. Without one, its lines are "not played". No sign-in is copied.
+- **Two machines**: the CLIs whose sign-in stays on a Mac are played there, the others on the PC. Bring each run directory
+  (`test-results/matrice-reelle/<date>`) into a checkout of the version and give them all to `--read`. A run of any other
+  code is refused: each one keeps the fingerprint of what it played.
 
 `e2e/cli-matrix.spec.ts` starts nine agents in one project, one per CLI Tars drives, each on a stand-in faithful to
 its CLI where Tars depends on it (`e2e/fake-clis.mjs`, `e2e/fake-codex.mjs`). It makes each in turn the orchestrator
