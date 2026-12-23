@@ -88,21 +88,27 @@ export const PermissionsSection = () => {
 };
 
 /**
- * Permissions, blocks « Always allowed in Claude Code » and « Never allowed in Claude Code »: Claude Code's own
+ * Permissions, blocks « Always allowed » and « Never allowed » of Claude Code's page (15.194, 15.195): its own
  * rules, read from its settings, one per row. Nothing here writes them. Not read, the row says so; none, it says none.
  */
 export const PermissionRules = ({ kind, settings }: { kind: 'allow' | 'deny'; settings: ClaudeSettings | null }) => {
-  if (!settings) return <SettingsRow label={<span className="text-muted-foreground">not read</span>} description={<Value tone="error" text="Tars could not read Claude Code's settings" />} />;
+  if (!settings) return <SettingsRow label={<span className="text-text-secondary">not read</span>} description={<Value tone="error" text="Tars could not read Claude Code's settings" />} />;
   const rules = (kind === 'allow' ? settings.permissions?.allow : settings.permissions?.deny) ?? [];
-  if (rules.length === 0) return <SettingsRow label={<span data-permission-rule-none className="text-muted-foreground">none</span>} />;
+  if (rules.length === 0) return <SettingsRow list label={<span data-permission-rule-none className="text-muted-foreground">none</span>} />;
   return (
     <>
       {rules.map((rule, i) => (
-        <SettingsRow key={`${i}-${rule}`} label={<span data-permission-rule={kind} className="font-mono">{rule}</span>} />
+        <SettingsRow list key={`${i}-${rule}`} label={<span data-permission-rule={kind} className="font-mono text-[13px] font-normal">{rule}</span>} />
       ))}
     </>
   );
 };
+
+/**
+ * « Your answers », the last row of « When an agent asks » (15.185 of design/b/settings.pen). It opens the answers Tars
+ * keeps for you (15.179) once the window can read them; until then it is a name, with no count and no way in.
+ */
+export const YourAnswersRow = () => <SettingsRow label="Your answers" />;
 
 type OverseerApi = NonNullable<NonNullable<Window['electronAPI']>['overseer']>;
 

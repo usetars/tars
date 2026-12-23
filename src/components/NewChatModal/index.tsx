@@ -265,7 +265,7 @@ export default function NewChatModal({
 
       if (initialOrchestrator) {
         setCharacter('wizard');
-        setAgentName('Super Agent (Orchestrator)');
+        setAgentName('Orchestrator');
         setPermissionMode('bypass');
         setIsOrchestrator(true);
       } else {

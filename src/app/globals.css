@@ -459,6 +459,18 @@ input, textarea, select {
   }
 }
 
+/* An agent's detail, 12px from the right edge it stays on (7.35). */
+@keyframes detail-in {
+  from {
+    transform: translateX(12px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
 /* The sidebar's drawer, 12px from its side (4.61). */
 @keyframes drawer-in {
   from {

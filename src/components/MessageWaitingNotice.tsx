@@ -2,6 +2,7 @@
 
 import { StatusSquare } from '@/components/ui';
 import type { AgentMessageWaiting } from '@/types/electron';
+import { throughHermes } from '@/lib/stop-line';
 
 /** Longest sender name drawn before it is cut, in code points. Nothing sensible is longer. */
 const MAX_NAME = 40;
@@ -42,7 +43,7 @@ function clean(name: string): string {
 }
 
 function senders(from: string[]): string {
-  const names = from.map(clean).filter(Boolean);
+  const names = from.map(throughHermes).map(clean).filter(Boolean);
   if (names.length === 0) return '';
   if (names.length === 1) return names[0];
   if (names.length === 2) return `${names[0]} and ${names[1]}`;

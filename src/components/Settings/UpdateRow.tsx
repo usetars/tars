@@ -53,14 +53,14 @@ export function UpdateRow() {
   const percent = flow?.percent ?? 0;
   // electron-updater's event names no release page (update-checker.ts): its tag's page, v<version>, is the same one.
   const releaseUrl = flow?.releasePage || `${RELEASE_TAG_URL}${latest}`;
-  const whatsNew = <Button size="sm" onClick={() => window.electronAPI?.updates?.openExternal(releaseUrl)}>{"What's new"}</Button>;
+  const whatsNew = <Button onClick={() => window.electronAPI?.updates?.openExternal(releaseUrl)}>{"What's new"}</Button>;
 
   // The state, said in the row beside its button (series 2 of the owner's answers: nothing under a label).
   let line: { text: string; tone: string; title?: string } | null = null;
   let control: ReactNode = null;
   switch (state) {
     case 'checking':
-      control = <Button size="sm" disabled><RefreshCw className="w-3 h-3" />Check now</Button>;
+      control = <Button disabled><RefreshCw className="w-3.5 h-3.5" />Check now</Button>;
       break;
     case 'up-to-date':
       line = { text: 'Up to date', tone: 'text-text-muted', title: checkedAt ? `checked ${checkedAt}` : undefined };
@@ -69,7 +69,7 @@ export function UpdateRow() {
       control = (
         <div className="flex items-center gap-2">
           {whatsNew}
-          <Button size="sm" variant="primary" onClick={startUpdate}>{flow?.downloadPage ? 'Open the download page' : `Update to ${latest}`}</Button>
+          <Button variant="primary" onClick={startUpdate}>{flow?.downloadPage ? 'Open the download page' : `Update to ${latest}`}</Button>
         </div>
       );
       break;
@@ -77,10 +77,10 @@ export function UpdateRow() {
       line = { text: `${percent}%`, tone: 'font-mono text-text-secondary' };
       break;
     case 'ready':
-      control = <Button size="sm" variant="primary" onClick={restartIntoUpdate}>Restart to update</Button>;
+      control = <Button variant="primary" onClick={restartIntoUpdate}>Restart to update</Button>;
       break;
     case 'restarting':
-      control = <Button size="sm" variant="primary" busy busyLabel="Restarting">Restart to update</Button>;
+      control = <Button variant="primary" busy busyLabel="Restarting">Restart to update</Button>;
       break;
     case 'refused':
       line = { text: 'Tars could not replace itself', tone: 'text-status-error' };
@@ -88,17 +88,17 @@ export function UpdateRow() {
       control = (
         <div className="flex items-center gap-2">
           {whatsNew}
-          <Button size="sm" onClick={restartIntoUpdate}><RotateCcw className="w-3 h-3" />Retry</Button>
+          <Button onClick={restartIntoUpdate}><RotateCcw className="w-3.5 h-3.5" />Retry</Button>
         </div>
       );
       break;
     case 'stopped':
     case 'error':
       line = { text: (flow ? flow.reason : error) || 'the update failed', tone: 'text-status-error' };
-      control = <Button size="sm" onClick={flow ? startUpdate : checkNow}><RotateCcw className="w-3 h-3" />Retry</Button>;
+      control = <Button onClick={flow ? startUpdate : checkNow}><RotateCcw className="w-3.5 h-3.5" />Retry</Button>;
       break;
   }
-  if (!control) control = <Button size="sm" onClick={checkNow}><RefreshCw className="w-3 h-3" />Check now</Button>;
+  if (!control) control = <Button onClick={checkNow}><RefreshCw className="w-3.5 h-3.5" />Check now</Button>;
   if (state === 'downloading') control = null;
 
   return (
@@ -112,7 +112,7 @@ export function UpdateRow() {
             </span>
           )}
           {line && (
-            <span data-update-line={state} title={line.title ?? line.text} className={`min-w-0 truncate text-[11.5px] ${line.tone}`}>
+            <span data-update-line={state} title={line.title ?? line.text} className={`min-w-0 truncate text-[12px] ${line.tone}`}>
               {line.text}
             </span>
           )}

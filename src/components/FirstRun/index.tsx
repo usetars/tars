@@ -11,6 +11,7 @@ import type { StatusTone } from '@/components/ui';
 import { useClaudeAccounts } from '@/hooks/useClaudeAccounts';
 import { useElectronAgents, useElectronFS } from '@/hooks/useElectron';
 import { useElectronTeamTemplates } from '@/hooks/useElectronTeamTemplates';
+import { useSetupFirst } from '@/hooks/useSetupFirst';
 import { lastPathPart } from '@/lib/display-path';
 import { ipcReason } from '@/lib/ipc-error';
 import type { TeamTemplateMember } from '@/types/electron';
@@ -55,6 +56,9 @@ function factsOf(r: Readiness, offer: Offer | null, folder: string): SetupFacts 
  * GitHub's sign-in runs in a Tars terminal. The team deploys in one click, or from New team after Edit the team.
  */
 export default function FirstRun() {
+  // The setup assistant is the first run of a Tars that has the conversations' channels (3.0.0, app/setup), until it was
+  // gone through once. The steps below stay for a Tars without them, and for one whose every agent was removed since.
+  const assistant = useSetupFirst(true);
   const { view } = useClaudeAccounts();
   const account = view?.accounts.find(a => a.id === 'default');
   const claude = claudeStepState(account);
@@ -173,6 +177,8 @@ export default function FirstRun() {
   };
 
   const deployed = !!said?.deployed && held;
+
+  if (assistant) return null;
 
   return (
     <section role="region" aria-label="First run" className="h-full overflow-y-auto flex flex-col items-center gap-3 px-6 py-6">

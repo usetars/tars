@@ -118,9 +118,8 @@ test('the sidebar folds and unfolds by its keys: dots and icons that keep their 
     expect((await menu.boundingBox())!.x, 'the menu leaves the bar in view').toBeGreaterThanOrEqual(72);
     await stepShot(page, '04-more');
     await page.keyboard.press('Escape');
-    await foot.getByRole('button', { name: 'Settings', exact: true }).click();
-    await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeVisible({ timeout: 30_000 });
-    await page.keyboard.press('Escape');
+    await foot.getByRole('link', { name: 'Settings', exact: true }).click();
+    await expect.poll(() => at(page), { timeout: 30_000 }).toBe('/settings');
     await foot.getByRole('link', { name: 'Schedules', exact: true }).click();
     await expect.poll(() => at(page), { timeout: 30_000 }).toBe('/crons');
     expect(await width()).toBe(72);

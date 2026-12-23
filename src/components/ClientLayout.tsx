@@ -35,6 +35,8 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
 }
 
 function ClientLayoutInner({ children }: { children: React.ReactNode }) {
+  // The setup assistant has the whole window (3.0.0, frames 1.19 to 1.86): no sidebar, the rest of the layout kept.
+  const bare = usePathname()?.startsWith('/setup');
   const { darkMode, setDarkMode, setVaultUnreadCount } = useStore();
 
   // The splash belongs to the first paint, so it renders on both sides of
@@ -110,7 +112,7 @@ function ClientLayoutInner({ children }: { children: React.ReactNode }) {
       {showSplash && <Splash onDone={dismissSplash} />}
       {/* The shell, the only one since 3.0.0 (JeanBrasse, 26/11): the frames `Shell · <page>` and
           `Shell · <page> card`. The classic shell went with its switch. */}
-      <NewShell>{children}</NewShell>
+      {bare ? children : <NewShell>{children}</NewShell>}
     </div>
   );
 }

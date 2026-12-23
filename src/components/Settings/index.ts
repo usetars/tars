@@ -11,13 +11,15 @@ export { SettingsRow } from './SettingsRow';
 export { SettingsBlock } from './SettingsBlock';
 export { SettingsTargetContext, useSettingsTarget } from './settings-target';
 export type { SettingsTarget } from './settings-target';
-export { SettingsSidebar } from './SettingsSidebar';
+export { RemoteAccessSection } from './RemoteAccessSection';
+export { SettingsTabs } from './SettingsTabs';
+export { SettingsCrumb } from './SettingsCrumb';
 export { InstallTerminalModal } from './InstallTerminalModal';
 
 // Icons
 
 // Section Components
-export { GeneralUpdates, GeneralStartup, GeneralAppearance, GeneralPrivacy, GeneralComputer } from './GeneralSection';
+export { GeneralUpdates, GeneralStartup, GeneralAppearance, ChatTextSize, GeneralPrivacy, GeneralComputer } from './GeneralSection';
 export { AdvancedFold } from './AdvancedFold';
 export { GitSection } from './GitSection';
 export { NotificationsSection, NotificationEvents } from './NotificationsSection';
@@ -30,11 +32,11 @@ export { GoogleWorkspaceSection } from './GoogleWorkspaceSection';
 export { AIProvidersSection } from './AIProvidersSection';
 export { ClaudeAccountsSection } from './ClaudeAccountsSection';
 export { InferenceEndpointsSection } from './InferenceEndpointsSection';
-export { PermissionsSection, PermissionRules, SupervisorSwitches } from './PermissionsSection';
+export { PermissionsSection, PermissionRules, SupervisorSwitches, YourAnswersRow } from './PermissionsSection';
 export { SessionRecordingSection } from './SessionRecordingSection';
 export { SkillsSection } from './SkillsSection';
 export { McpSection } from './McpSection';
-export { ExtensionsSection, ExtensionsHeaderAction, extensionsHeading } from './ExtensionsSection';
+export { ExtensionsSection, ExtensionsHeaderAction } from './ExtensionsSection';
 export type { ExtensionsTab, ToolServerEditing } from './ExtensionsSection';
 export { MemorySection } from './MemorySection';
 export { HermesSection } from './HermesSection';

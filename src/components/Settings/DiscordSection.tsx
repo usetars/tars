@@ -182,7 +182,7 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
       <SettingsRow
         label="Add someone"
         control={
-          <div className="flex items-center gap-2">
+          <div className="flex w-[300px] max-w-full items-center gap-2">
             <Input
               compact
               mono
@@ -212,7 +212,7 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
         label="Bot token"
         noun="token"
         set={tokenSet}
-        clearWarning="Clear the bot token? Discord stops now, and starts again once a token is set."
+        clearWarning="Remove the bot token? Discord stops now, and starts again once a token is set."
         onChanged={onSecretChanged}
       />
     </>

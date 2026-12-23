@@ -30,12 +30,14 @@ const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
 /** More as 4.08 draws it, and Traces, which has a page. What waits for its function keeps its place here. */
 const DRAWN = ['Projects', 'Inbox', 'Agents', 'Review', 'Logs', 'Vault', 'Extensions', 'Usage', 'Traces', 'Resources', 'Brain', 'Lessons', "What's New", 'Customize the sidebar'];
 const NOT_YET = ['Inbox', 'Lessons', 'Customize the sidebar'];
+/** The pages of More that are pages of their own, reached at their address; the others open as a card. */
+const OWN_PAGES = ['Projects', 'Agents'];
 /** The row at the foot. */
-const FOOT = ['Home', 'Workspace', 'Kanban', 'Schedules'];
+const FOOT = ['Home', 'Workspace', 'Kanban', 'Schedules', 'Settings'];
 
-type Way = { foot: string } | { more: string } | { settings: true } | { row: string } | { project: string };
+type Way = { foot: string } | { more: string } | { row: string } | { project: string };
 const WAYS: Record<string, Way> = {
-  '/home': { foot: 'Home' }, '/': { foot: 'Workspace' }, '/kanban': { foot: 'Kanban' }, '/crons': { foot: 'Schedules' }, '/settings': { settings: true },
+  '/home': { foot: 'Home' }, '/': { foot: 'Workspace' }, '/kanban': { foot: 'Kanban' }, '/crons': { foot: 'Schedules' }, '/settings': { foot: 'Settings' },
   '/chat': { row: 'Tars, all projects' }, '/chats': { row: 'Orion' }, '/project': { project: 'atlas-demo' },
   '/projects': { more: 'Projects' }, '/agents': { more: 'Agents' }, '/review': { more: 'Review' }, '/logs': { more: 'Logs' },
   '/vault': { more: 'Vault' }, '/skills': { more: 'Extensions' }, '/usage': { more: 'Usage' }, '/traces': { more: 'Traces' },
@@ -112,10 +114,11 @@ test('the sidebar: every page is reached, agents and chats by project, a click o
         await foot.getByRole('button', { name: 'More', exact: true }).click();
         await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: way.more, exact: true }).click();
       }
-      if ('settings' in way) await foot.getByRole('button', { name: 'Settings', exact: true }).click();
-      const card = 'settings' in way ? 'Settings' : 'more' in way && way.more !== 'Projects' ? way.more : null;
+      const card = 'more' in way && !OWN_PAGES.includes(way.more) ? way.more : null;
       if (card) await expect(page.getByRole('dialog', { name: card, exact: true }), route).toBeVisible({ timeout: 30_000 });
       else await expect.poll(() => at(page), { timeout: 30_000, message: route }).toBe(route);
+      // Agents has no icon of its own at the foot: More's is lit there.
+      if (route === '/agents') await expect(foot.getByRole('button', { name: 'More', exact: true })).toHaveAttribute('aria-current', 'true');
       opened[route] = card ? `card ${card}` : `page ${at(page)}`;
     }
     seen.opened = opened;

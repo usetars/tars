@@ -10,7 +10,7 @@ import { Menu, MenuItem, MenuRule, useDisabledReason, useNameTip, type DisabledR
 import { useWhatsNewBadge } from '@/hooks/useWhatsNewBadge';
 import { useAppPathname } from '@/hooks/useAppPathname';
 import { useElectronAgents, useElectronFS } from '@/hooks/useElectron';
-import { shellPlaceFor, type ShellPlace } from '@/lib/new-shell';
+import { onSettings, shellPlaceFor, type ShellPlace } from '@/lib/new-shell';
 import { rendererPlatform } from '@/lib/terminal-keys';
 import { useStore } from '@/store';
 import { FOOT_PAGES, MORE_MENU, PAGE_KEYS, type MorePageId } from './more-pages';
@@ -26,9 +26,18 @@ const footClass = (current: boolean, open = false) =>
   }`;
 const headClass = 'window-no-drag w-8 h-8 flex items-center justify-center text-text-muted hover:text-foreground transition-colors aria-disabled:opacity-40 aria-disabled:cursor-not-allowed';
 
+const SETTINGS = { href: '/settings', label: 'Settings', icon: Settings };
+
 /** A page's icon, its name and the keys that open it in a tip. */
-function PageLink({ page, current, keys, beside }: { page: (typeof FOOT_PAGES)[number]; current: boolean; keys?: string; beside: boolean }) {
-  const { control, tip } = useNameTip<HTMLAnchorElement, HTMLAttributes<HTMLAnchorElement>>({}, page.label, keys, beside);
+function PageLink({ page, current, keys, beside, ...hover }: {
+  page: { href: string; label: string; icon: Icon };
+  current: boolean;
+  keys?: string;
+  beside: boolean;
+  onPointerEnter?: () => void;
+  onPointerLeave?: () => void;
+}) {
+  const { control, tip } = useNameTip<HTMLAnchorElement, HTMLAttributes<HTMLAnchorElement>>(hover, page.label, keys, beside);
   return (
     <>
       <Link href={page.href} aria-current={current ? 'page' : undefined} className={footClass(current)} {...control}>
@@ -135,7 +144,8 @@ export default function NewSidebar({ onOpenPage, folded, onUnfold, onSearch, dra
   drawer: boolean;
   onLeave: () => void;
 }) {
-  const place = shellPlaceFor(useAppPathname());
+  const pathname = useAppPathname();
+  const place = shellPlaceFor(pathname);
   const whatsNewHasNew = useWhatsNewBadge();
   const vaultUnreadCount = useStore(s => s.vaultUnreadCount);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -212,7 +222,7 @@ export default function NewSidebar({ onOpenPage, folded, onUnfold, onSearch, dra
           const digit = Object.keys(PAGE_KEYS).find(key => { const to = PAGE_KEYS[key]; return 'href' in to && to.href === page.href; });
           return <PageLink key={page.href} page={page} current={place === page.place} beside={folded} keys={digit && (platform === 'win32' ? `Ctrl ${digit}` : `⌘${digit}`)} />;
         })}
-        <button ref={moreButton} type="button" aria-haspopup="menu" aria-expanded={moreOpen} className={footClass(false, moreOpen)} {...more.control}>
+        <button ref={moreButton} type="button" aria-haspopup="menu" aria-expanded={moreOpen} aria-current={place === 'agents' ? 'true' : undefined} className={footClass(place === 'agents', moreOpen)} {...more.control}>
           <Ellipsis aria-hidden className="w-[18px] h-[18px]" />
           {whatsNewHasNew && <span aria-hidden className="absolute top-1 right-1 w-1.5 h-1.5 bg-primary" />}
         </button>
@@ -228,7 +238,7 @@ export default function NewSidebar({ onOpenPage, folded, onUnfold, onSearch, dra
                   onPointerLeave={hoverEnd}
                   onClick={() => {
                     setMoreOpen(false);
-                    if (entry.id === 'projects') goTo(entry.route);
+                    if (entry.id === 'projects' || entry.id === 'agents') goTo(entry.route);
                     else onOpenPage(entry.id);
                   }}
                   trailing={entry.id === 'vault' && vaultUnreadCount > 0
@@ -242,7 +252,7 @@ export default function NewSidebar({ onOpenPage, folded, onUnfold, onSearch, dra
           </Menu>
         )}
         {!folded && <span className="flex-1" />}
-        <IconButton name="Settings" icon={Settings} className={footClass(false)} beside={folded} onClick={() => onOpenPage('settings')} onPointerEnter={() => hoverStart('/settings')} onPointerLeave={hoverEnd} />
+        <PageLink page={SETTINGS} current={onSettings(pathname)} beside={folded} keys={platform === 'darwin' ? '⌘,' : undefined} onPointerEnter={() => hoverStart('/settings')} onPointerLeave={hoverEnd} />
       </nav>
     </aside>
   );

@@ -14,13 +14,12 @@ vi.mock('react', async (importOriginal) => ({
  * their light copies, in design/tars-redesign.pen. The section is driven here
  * through a stand-in for the bridge, the store and the page together, the
  * way the page is used. Written before the code, as the ways it can fail:
- * 1. the switch reads on while the option is off, or before main has answered,
- *    and a flip sends anything but setEnabled with the other value;
+ * 1. (the switch of the option, which left the page with 15.194: series 3, below)
  * 2. it does not say that each account signs in through Claude Code itself,
  *    that Tars never sees the sign-in, and that each account must be your own
  *    and its limits are Anthropic's (Audit B4, closed by JeanBrasse on that line; gone with its sentences by the
  *    owner's decision of 18 December, below);
- * 3. with the option off, the accounts or the thresholds show;
+ * 3. with the option off, the thresholds show;
  * 4. with it on, an account is missing, out of the order main gives, or its
  *    row is told the wrong place, the wrong thresholds, or offers to remove
  *    account 1, which stays;
@@ -41,10 +40,17 @@ vi.mock('react', async (importOriginal) => ({
  *    same sentence.
  *
  * Series 2 (the owner's of 18 December: one label per row, nothing under it; QA's port of 18/12): the count of
- * accounts ("3 of 5") and "Add an account" are the Accounts row's control, and nothing is said under a label; cases
+ * accounts was beside "Add an account", now on the title's line, and nothing is said under a label; cases
  * 4 and 6 read them there. Case 2 is gone: its two sentences ("Each account signs in through Claude Code itself...",
  * "Each account must be your own, and its limits are Anthropic's.", Audit B4) left the window by the owner's decision
  * of 18 December (B: nothing under the switch), so its test proves nothing wanted any more.
+ *
+ * Series 3 (15.198 and 15.199 of design/b/settings.pen: no switch for the option, a second account turns it on):
+ * 11. one account does not show, or shows the thresholds, or a page opened with the option off keeps an old answer about
+ *     its sign-in, which main reads again by itself only while the option is on;
+ * 12. two accounts with the option off, as 2.1 could leave them, read both in use when only account 1 is; or the second
+ *     one's switch does not turn the option on, or brings a third account on with it;
+ * 13. removing the last account added leaves the option on, or removing one of three turns it off.
  */
 
 type El = { type: unknown; props: Record<string, unknown> };
@@ -87,7 +93,7 @@ function bridge(initial: ClaudeAccountsView, fail: Record<string, string> = {}) 
     rename: (p: unknown) => answer('rename', p),
     setAccountEnabled: (p: unknown) => answer('setAccountEnabled', p),
     reorder: (ids: string[]) => answer('reorder', ids),
-    remove: (id: string) => answer('remove', id),
+    remove: (id: string) => answer('remove', id, v => mkView(v.settings.enabled, v.accounts.filter(a => a.id !== id))),
     refresh: (id?: string) => answer('refresh', id),
     loginStart: (p: unknown) => { calls.push(['loginStart', p]); return Promise.resolve({ success: true, ptyId: 'pty-1' }); },
     loginWrite: () => Promise.resolve({ success: true }),
@@ -106,7 +112,7 @@ let mods: {
   Section: typeof import('../../src/components/Settings/ClaudeAccountsSection');
   Row: typeof import('../../src/components/Settings/ClaudeAccountRow');
   SettingsRow: typeof import('../../src/components/Settings/SettingsRow');
-  Toggle: typeof import('../../src/components/ui/Toggle');
+  Block: typeof import('../../src/components/Settings/SettingsBlock');
   Login: typeof import('../../src/components/Settings/ClaudeAccountLoginModal');
   ui: typeof import('../../src/components/ui');
 };
@@ -119,7 +125,7 @@ beforeEach(async () => {
     Section: await import('../../src/components/Settings/ClaudeAccountsSection'),
     Row: await import('../../src/components/Settings/ClaudeAccountRow'),
     SettingsRow: await import('../../src/components/Settings/SettingsRow'),
-    Toggle: await import('../../src/components/ui/Toggle'),
+    Block: await import('../../src/components/Settings/SettingsBlock'),
     Login: await import('../../src/components/Settings/ClaudeAccountLoginModal'),
     ui: await import('../../src/components/ui'),
   };
@@ -143,41 +149,49 @@ async function open(view: ClaudeAccountsView, fail: Record<string, string> = {})
     return found[0];
   };
   const accountRows = () => ofType(page!.result, mods.Row.ClaudeAccountRow) as unknown as El[];
-  return { ...b, rows, row, accountRows };
+  const section = () => (ofType(page!.result, mods.Block.PageSection) as unknown as El[])[0];
+  return { ...b, rows, row, accountRows, section };
 }
 
-/** "Add an account", in the Accounts row's control beside the count since series 2 (QA's port of 18/12). */
+/** "Add an account", at the right of the section's title (15.194 of design/b/settings.pen). */
 function addButton(s: Awaited<ReturnType<typeof open>>): El {
-  const found = (ofType(s.row('Accounts').props.control, mods.ui.Button) as unknown as El[])
+  const found = (ofType((s.section().props.action), mods.ui.Button) as unknown as El[])
     .filter(b => textOf(b.props.children as never).trim() === 'Add an account');
-  expect(found, 'an "Add an account" button in the Accounts row').toHaveLength(1);
+  expect(found, 'an "Add an account" button on the line of the title').toHaveLength(1);
   return found[0];
 }
 
-describe('the switch (1, 2, 3)', () => {
-  it('reads the option from main, off by default, and a flip sends the other value only', async () => {
-    const s = await open(mkView(false, [acct({ id: 'default', label: 'Account 1' })]));
-    const control = s.row('Use several Claude subscriptions').props.control as El;
-    expect(control.type).toBe(mods.Toggle.Toggle);
-    expect(control.props.enabled).toBe(false);
-    (control.props.onChange as () => void)();
-    await settle();
-    expect(s.calls.filter(c => c[0] === 'setEnabled')).toEqual([['setEnabled', true]]);
-    expect((s.row('Use several Claude subscriptions').props.control as El).props.enabled).toBe(true);
+describe('the option, which has no switch (3, 11, 12)', () => {
+  it('shows the only account, alone, with no threshold, and asks Claude Code about it again', async () => {
+    const s = await open(mkView(false, [MAIN]));
+    expect(s.accountRows().map(r => [(r.props.account as ClaudeAccountState).id, r.props.alone])).toEqual([['default', true]]);
+    expect(s.rows()).toHaveLength(0);
+    expect(addButton(s).props.disabledReason).toBeFalsy();
+    expect(s.calls.filter(c => c[0] === 'refresh')).toHaveLength(1);
   });
 
-  it('reads off, and cannot be flipped, until main has answered', () => {
+  it('shows nothing until main has answered', () => {
     g.window = { electronAPI: { claudeAccounts: { ...bridge(mkView(true, [MAIN, SECOND])).api, list: () => new Promise(() => {}) } } };
     page = mount(() => mods.Section.ClaudeAccountsSection());
-    const control = (ofType(page.result, mods.SettingsRow.SettingsRow) as unknown as El[])[0].props.control as El;
-    expect(control.props.enabled).toBe(false);
-    expect(control.props.disabled).toBe(true);
+    expect(ofType(page.result, mods.Row.ClaudeAccountRow)).toHaveLength(0);
+    expect((ofType(page.result, mods.Block.PageSection) as unknown as El[])[0].props.action).toBeUndefined();
   });
 
-  it('shows no account and no threshold while the option is off', async () => {
+  it('with two accounts and the option off, only account 1 reads in use, and it cannot be turned off', async () => {
     const s = await open(mkView(false, [MAIN, SECOND]));
-    expect(s.accountRows()).toHaveLength(0);
-    expect(s.rows().map(r => r.props.label)).toEqual(['Use several Claude subscriptions']);
+    expect(s.accountRows().map(r => [(r.props.account as ClaudeAccountState).enabled, !!r.props.locked, r.props.alone])).toEqual([[true, true, false], [false, false, false]]);
+    expect(s.rows()).toHaveLength(0);
+  });
+
+  it('turns the option on from the second account, and no third one with it', async () => {
+    const third = acct({ id: 'acct-000003', label: 'Third' });
+    const s = await open(mkView(false, [MAIN, SECOND, third]));
+    (s.accountRows()[1].props.onToggle as () => void)();
+    await settle();
+    expect(s.calls.filter(c => c[0] === 'setAccountEnabled' || c[0] === 'setEnabled')).toEqual([
+      ['setAccountEnabled', { id: 'acct-000003', enabled: false }],
+      ['setEnabled', true],
+    ]);
   });
 });
 
@@ -187,13 +201,10 @@ describe('the list (4, 5)', () => {
     const s = await open(mkView(true, [SECOND, MAIN, third], { fiveHourThreshold: 80, weeklyThreshold: 97 }));
     const rows = s.accountRows();
     expect(rows.map(r => (r.props.account as ClaudeAccountState).id)).toEqual(['acct-000002', 'default', 'acct-000003']);
-    expect(rows.map(r => [r.props.position, r.props.first, r.props.last])).toEqual([[1, true, false], [2, false, false], [3, false, true]]);
+    expect(rows.map(r => [r.props.first, r.props.last])).toEqual([[true, false], [false, false], [false, true]]);
     expect(rows.every(r => r.props.fiveHourThreshold === 80 && r.props.weeklyThreshold === 97)).toBe(true);
     expect(rows[1].props.onRemove).toBeUndefined();
     expect(typeof rows[0].props.onRemove).toBe('function');
-    // Series 2 (one label per row, nothing under it): how many of five is said beside the add button, in the row's
-    // control (QA's port of 18/12).
-    expect(textOf(s.row('Accounts').props.control as never)).toContain('3 of 5');
   });
 
   it('sends the order on screen with the two rows swapped', async () => {
@@ -224,7 +235,7 @@ describe('the list (4, 5)', () => {
     const dialogs = ofType(page!.result, mods.ui.DialogShell) as unknown as El[];
     expect(dialogs).toHaveLength(1);
     expect(dialogs[0].props.title).toBe('Remove Second?');
-    expect(textOf(dialogs[0].props.subtitle as never)).toBe('Claude Code signs its folder out, and Tars moves the folder to the Trash. Its agents move to another account as their turns end.');
+    expect(textOf(dialogs[0].props.subtitle as never)).toBe('Claude Code signs its folder out, and Tars moves the folder to the Trash. Its agents run on another account from their next start.');
     const buttons = ofType(dialogs[0].props.footerRight, mods.ui.Button) as unknown as El[];
     const confirm = buttons.find(b => textOf(b.props.children as never) === 'Remove Second')!;
     expect(confirm.props.variant).toBe('danger');
@@ -235,13 +246,32 @@ describe('the list (4, 5)', () => {
   });
 });
 
+describe('the option goes with the last account added (13)', () => {
+  const removed = async (accounts: ClaudeAccountState[]) => {
+    const s = await open(mkView(true, accounts));
+    (s.accountRows()[1].props.onRemove as () => void)();
+    await settle();
+    const dialog = (ofType(page!.result, mods.ui.DialogShell) as unknown as El[])[0];
+    ((ofType(dialog.props.footerRight, mods.ui.Button) as unknown as El[]).find(b => b.props.variant === 'danger')!.props.onClick as () => void)();
+    await settle();
+    return { sent: s.calls.filter(c => c[0] === 'remove' || c[0] === 'setEnabled'), alone: s.accountRows().map(r => r.props.alone) };
+  };
+
+  it('is turned off once account 1 is alone again', async () => {
+    expect(await removed([MAIN, SECOND])).toEqual({ sent: [['remove', 'acct-000002'], ['setEnabled', false]], alone: [true] });
+  });
+
+  it('stays on while a second account is left', async () => {
+    expect(await removed([MAIN, SECOND, acct({ id: 'acct-000003', label: 'Third' })])).toEqual({ sent: [['remove', 'acct-000002']], alone: [false, false] });
+  });
+});
+
 describe('adding and signing in (6)', () => {
   it('opens the sign-in terminal to add an account, or on the account whose sign in was pressed', async () => {
     const third = acct({ id: 'acct-000003', label: 'Third', signedIn: false });
     const s = await open(mkView(true, [MAIN, SECOND, third]));
-    // Series 2: the button sits in the row's control beside the count.
     const add = addButton(s);
-    expect(add.props.disabled).toBeFalsy();
+    expect(add.props.disabledReason).toBeFalsy();
     (add.props.onClick as () => void)();
     let modals = ofType(page!.result, mods.Login.ClaudeAccountLoginModal) as unknown as El[];
     expect(modals).toHaveLength(1);
@@ -258,9 +288,7 @@ describe('adding and signing in (6)', () => {
   it('turns add an account off at five accounts, and says why', async () => {
     const five = [MAIN, SECOND, ...[3, 4, 5].map(n => acct({ id: `acct-00000${n}`, label: `A${n}` }))];
     const s = await open(mkView(true, five));
-    expect(addButton(s).props.disabled).toBe(true);
-    // Series 2: why is the count beside it, nothing under the label.
-    expect(textOf(s.row('Accounts').props.control as never)).toContain('5 of 5');
+    expect(addButton(s).props.disabledReason).toBe('Five accounts at most');
   });
 });
 
@@ -303,11 +331,10 @@ describe('a registry main cannot read (10)', () => {
   });
 
   it('says it once when a change it refuses says the same sentence', async () => {
-    const s = await open(mkView(true, [MAIN], undefined, FROZEN), { setEnabled: FROZEN });
-    const toggle = ofType(page!.result, mods.Toggle.Toggle)[0] as unknown as El;
-    (toggle.props.onChange as () => void)();
+    const s = await open(mkView(true, [MAIN], undefined, FROZEN), { rename: FROZEN });
+    (s.accountRows()[0].props.onRename as (l: string) => void)('Work');
     await settle();
-    expect(s.calls.map(([name]) => name)).toContain('setEnabled');
+    expect(s.calls.map(([name]) => name)).toContain('rename');
     expect(times(FROZEN)).toBe(1);
   });
 });

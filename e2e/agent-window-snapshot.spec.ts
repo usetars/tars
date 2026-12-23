@@ -6,19 +6,21 @@ import { launchSandboxed, recordValues, removeHome, stepShot, writeNodeCli } fro
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
- * The agent window of a gemini agent shows the screen its CLI drew, each row
- * where its cursor moves put it.
+ * The terminal of a gemini agent, opened from the Agents page, shows the
+ * screen its CLI drew, each row where its cursor moves put it. Since 3.0.0 the
+ * agent's row opens its detail, and Open its chat its panel in the Workspace:
+ * that panel is what is read here, where the agent window was until then.
  *
  * Since #127, agent:get hands a window the terminal's own screen: one chunk
- * that opens with RIS and places every cell with cursor sequences. The window
- * strips cursor sequences from a gemini agent's raw output, whose repaints it
- * cannot follow, and until #132 it stripped that screen too: every cell landed
+ * that opens with RIS and places every cell with cursor sequences. The agent
+ * window strips cursor sequences from a gemini agent's raw output, whose
+ * repaints it cannot follow, and until #132 it stripped that screen too: every cell landed
  * right after the one before it, and a screen drawn in rows read as one run of
  * text.
  *
  * The CLI stands in for gemini: it draws one row, moves its cursor two rows
  * down and four columns in, draws another, and waits. Nothing it writes after
- * the window opens, so what the window shows is what it was handed.
+ * the panel opens, so what the panel shows is what it was handed.
  */
 
 type Api = {
@@ -33,7 +35,7 @@ type Api = {
 
 const AGENT = { id: 'g1', name: 'Gemini Stand-in' };
 
-test('the agent window of a gemini agent shows the rows its CLI placed with cursor moves', async () => {
+test('the terminal of a gemini agent, opened from the Agents page, shows the rows its CLI placed with cursor moves', async () => {
   test.setTimeout(120_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-agent-window-'));
   const project = path.join(home, 'projects', 'demo');
@@ -74,9 +76,13 @@ test('the agent window of a gemini agent shows the rows its CLI placed with curs
     expect(handed, 'one chunk: the screen').toHaveLength(1);
     expect(handed[0].startsWith('\x1bc'), 'the screen opens with RIS').toBe(true);
 
-    await page.locator('[data-agent-card]').getByText(AGENT.name, { exact: true }).click();
-    await expect(page.locator('.xterm')).toHaveCount(1, { timeout: 15_000 });
-    const rows = page.locator('.xterm .xterm-rows > div');
+    // The way a person takes: the agent's row, its detail, then Open its chat, which is its panel in the Workspace.
+    await page.locator(`[data-agent-card="${AGENT.id}"] [data-agent-open]`).click();
+    await page.locator(`[data-agent-detail="${AGENT.id}"]`).getByRole('button', { name: 'Open its chat', exact: true }).click();
+    const panel = page.locator(`[data-agent-panel="${AGENT.id}"]`);
+    await expect(panel.locator('.xterm')).toHaveCount(1, { timeout: 15_000 });
+    await expect(page.locator('.xterm')).toHaveCount(1);
+    const rows = panel.locator('.xterm .xterm-rows > div');
     await expect(rows.filter({ hasText: 'the third row' })).toHaveCount(1, { timeout: 15_000 });
     const lines = await rows.allInnerTexts();
     const first = lines.findIndex(line => line.includes('the first row'));

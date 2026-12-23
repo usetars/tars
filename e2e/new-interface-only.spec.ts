@@ -23,8 +23,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    General still offers the New interface switch, which would do nothing.
  * 4. The digit shortcuts are dead: they were mounted by the classic sidebar only. Or a digit is moved:
  *    1 Dashboard, 2 Agents, 3 Kanban, 4 Schedules, 5 Review, 6 Logs, 7 Vault, 8 Projects, 9 Extensions,
- *    0 Usage. A page of the main menu is navigated to and its entry is current; a page of More opens as
- *    its card, over the page that was there, which does not move.
+ *    0 Usage. A page of the main menu is navigated to and its entry is current; Agents and Projects are
+ *    navigated to; another page of More opens as its card, over the page that was there, which does not move.
  * 5. A chat's conversation is not followed: the follower ran only while the switch was on, so for
  *    everyone who never turned the preview on a chat would stay silent.
  *
@@ -39,7 +39,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 /** The launch splash, over the page on every document load until its checks answer (4 s at most). */
 const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
-const MAIN = ['Workspace', 'Kanban', 'Schedules'];
+const MAIN = ['Home', 'Workspace', 'Kanban', 'Schedules', 'Settings'];
 const SETTINGS = (dir: string) => path.join(dir, 'app-settings.json');
 const QUIET = { autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' };
 const THEME_LABEL = 'Window colors';
@@ -47,13 +47,13 @@ const THEME_LABEL = 'Window colors';
 const MOD = process.platform === 'win32' ? 'Control' : 'Meta';
 const DIGITS: Array<{ digit: string; label: string; kind: 'main' | 'page' | 'more'; href?: string }> = [
   { digit: '1', label: 'Workspace', kind: 'main', href: '/' },
-  { digit: '2', label: 'Agents', kind: 'more' },
+  // Agents and Projects are pages of their own whose way in is More: no icon of the main menu is the current page there.
+  { digit: '2', label: 'Agents', kind: 'page', href: '/agents' },
   { digit: '3', label: 'Kanban', kind: 'main', href: '/kanban' },
   { digit: '4', label: 'Schedules', kind: 'main', href: '/crons' },
   { digit: '5', label: 'Review', kind: 'more' },
   { digit: '6', label: 'Logs', kind: 'more' },
   { digit: '7', label: 'Vault', kind: 'more' },
-  // Its way in is More: no icon of the main menu is the current one there.
   { digit: '8', label: 'Projects', kind: 'page', href: '/projects' },
   { digit: '9', label: 'Extensions', kind: 'more' },
   { digit: '0', label: 'Usage', kind: 'more' },
@@ -104,11 +104,10 @@ const storedTheme = (page: Page) => page.evaluate(() => localStorage.getItem('ta
 
 /** Settings, opened from the sidebar, at General, which it opens on. */
 async function openGeneral(page: Page): Promise<Locator> {
-  await sidebarOf(page).getByRole('button', { name: 'Settings', exact: true }).click();
-  const card = page.getByRole('dialog', { name: 'Settings' });
-  await expect(card).toBeVisible({ timeout: 30_000 });
-  await expect(card.locator('[data-settings-row]', { hasText: 'Resume my agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
-  return card;
+  await sidebarOf(page).getByRole('link', { name: 'Settings', exact: true }).click();
+  const general = page.locator('[data-settings-page-body="general"]');
+  await expect(general.locator('[data-settings-row]', { hasText: 'Resume my agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
+  return general;
 }
 
 function themeRow(scope: Locator): Locator {
@@ -200,19 +199,19 @@ test('Settings, General switches the theme, light and back to dark, and the choi
     seen.darkAtFirstLaunch = await isDark(page);
     expect(seen.darkAtFirstLaunch, 'dark, the launch default').toBe(true);
 
-    let card = await openGeneral(page);
-    seen.generalRows = (await card.locator('[data-settings-row] [data-settings-label]').allInnerTexts()).map(s => s.trim());
-    const row = themeRow(card);
+    let general = await openGeneral(page);
+    seen.generalRows = (await general.locator('[data-settings-row] [data-settings-label]').allInnerTexts()).map(s => s.trim());
+    const row = themeRow(general);
     await expect(row, 'one theme row in Settings, General').toHaveCount(1);
-    await expect(card.locator('[data-settings-row]', { hasText: 'New interface' }), 'the switch is gone').toHaveCount(0);
+    await expect(general.locator('[data-settings-row]', { hasText: 'New interface' }), 'the switch is gone').toHaveCount(0);
     seen.themeRow = (await row.innerText()).replace(/\s+/g, ' ').trim();
 
     seen.controlToLight = await chooseTheme(page, row, 'light');
     await expect.poll(() => isDark(page), { timeout: 10_000 }).toBe(false);
     await expect.poll(() => storedTheme(page), { timeout: 10_000 }).toBe('light');
     await stepShot(page, '01-light-from-general');
-    await page.keyboard.press('Escape');
-    await expect(card).toHaveCount(0);
+    await menuOf(page).getByRole('link', { name: 'Workspace', exact: true }).click();
+    await expect.poll(() => pathOf(page), { timeout: 30_000 }).toBe('/');
     await stepShot(page, '02-light-shell');
 
     // A restart: the same profile, the theme it was left in.
@@ -225,8 +224,8 @@ test('Settings, General switches the theme, light and back to dark, and the choi
     expect(seen.storedAfterRestart).toBe('light');
     await stepShot(page, '03-light-after-restart');
 
-    card = await openGeneral(page);
-    seen.controlToDark = await chooseTheme(page, themeRow(card), 'dark');
+    general = await openGeneral(page);
+    seen.controlToDark = await chooseTheme(page, themeRow(general), 'dark');
     await expect.poll(() => isDark(page), { timeout: 10_000 }).toBe(true);
     await expect.poll(() => storedTheme(page), { timeout: 10_000 }).not.toBe('light');
     seen.storedAtTheEnd = await storedTheme(page);

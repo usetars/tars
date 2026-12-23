@@ -21,8 +21,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * - Refresh reads the list again: a project added since shows;
  * - a file whose patch main can no longer read says why, where the page said
  *   there was no textual change;
- * - an agent's window, whose Code panel marks the files the agent changed,
- *   reads that list without the patches too.
+ * - an agent's detail in Agents, whose Git tab lists what changed and whose
+ *   Memory tab marks the files the agent changed, reads that list without the
+ *   patches too.
  * Every git the app runs goes through a wrapper first on its PATH, which
  * writes down the folder and the arguments: a whole patch is a `diff` that is
  * neither a list (`--numstat`, `--name-status`) nor one file's (`--`). On
@@ -112,7 +113,7 @@ test.beforeAll(async () => {
   const docs = path.join(home, 'projects', 'docs');
   repo(docs, { 'big.txt': lines(5000, 'old'), 'notes.md': 'notes\n' }, { 'big.txt': lines(5000, 'new'), 'notes.md': 'notes\na new line\n' });
   addProject(docs);
-  // An agent at work in a repository of its own, for its window's Code panel.
+  // An agent at work in a repository of its own, for its detail in Agents.
   const code = path.join(home, 'projects', 'code');
   repo(code, { 'main.ts': lines(3000, 'old') }, { 'main.ts': lines(3000, 'new') });
   const agentsFile = path.join(home, '.tars', 'agents.json');
@@ -219,25 +220,37 @@ test('review: a project with no agent, the files without their patches, a patch 
   const failedText = await failed.textContent();
   await stepShot(page, '04-a-patch-that-cannot-be-read');
 
-  // An agent's window: its Code panel marks the files the agent changed, read
-  // without their patches. The page read this tree's list on load (it comes
-  // first), so main may answer the panel from what it kept: what shows the
-  // panel asked is review:diff's own check of the tree, `status -z`.
+  // An agent's detail: its Git tab says what changed, and its Memory tab marks
+  // the files the agent changed, both read without their patches. The page read
+  // this tree's list on load (it comes first), so main may answer from what it
+  // kept: what shows a tab asked is review:diff's own check of the tree, `status -z`.
   const code = path.join(home, 'projects', 'code');
   await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'More' }).click();
   await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Agents', exact: true }).click();
-  const card = page.locator('div').filter({ has: page.getByText('Code Reader', { exact: true }) })
-    .filter({ has: page.getByRole('button', { name: 'open', exact: true }) }).last();
-  fs.writeFileSync(gitLog, '');
-  await card.getByRole('button', { name: 'open', exact: true }).click();
+  const row = page.locator('[data-agent-card="coder"]');
+  await expect(row).toContainText('Code Reader', { timeout: 30_000 });
   // safe-git puts --ignore-submodules=all right after the subcommand.
   const asked = () => ranIn(code).filter(l => /^status (--ignore-submodules=all )?--porcelain=v1 -z/.test(l)).length;
-  await expect.poll(asked, { timeout: 30_000, message: 'the code panel asked review:diff for the tree' }).toBeGreaterThan(0);
+  const detail = page.locator('[data-agent-detail="coder"]');
+  fs.writeFileSync(gitLog, '');
+  await row.locator('[data-agent-open]').click();
+  await expect(detail.getByRole('tab', { name: 'Git', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
+  await expect.poll(asked, { timeout: 30_000, message: 'the Git tab asked review:diff for the tree' }).toBeGreaterThan(0);
+  await expect(detail.getByRole('region', { name: 'Changes' })).toContainText('main.ts', { timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  const gitTabRuns = ranIn(code);
+  expect(wholePatches(gitTabRuns), gitTabRuns.join('\n')).toEqual([]);
+  await stepShot(page, '05-agent-detail-git');
+
+  fs.writeFileSync(gitLog, '');
+  await detail.getByRole('tab', { name: 'Memory', exact: true }).click();
+  await expect.poll(asked, { timeout: 30_000, message: 'the Memory tab asked review:diff for the tree' }).toBeGreaterThan(0);
+  await expect(detail.getByRole('button', { name: 'main.ts changed', exact: true })).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1500);
   const codeRuns = ranIn(code);
   expect(wholePatches(codeRuns), codeRuns.join('\n')).toEqual([]);
-  await stepShot(page, '05-agent-window-code-panel');
+  await stepShot(page, '06-agent-detail-memory');
 
   expect(errors, errors.join('\n')).toEqual([]);
-  recordValues({ docsRuns, fileNote, failedText, fileHunks, codeRuns, pageErrors: errors });
+  recordValues({ docsRuns, fileNote, failedText, fileHunks, gitTabRuns, codeRuns, pageErrors: errors });
 });

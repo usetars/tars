@@ -63,10 +63,15 @@ describe('the sentence the notice draws', () => {
   });
 
   it('says nothing about senders when the caller gave no name', () => {
-    // /dispatch and /message name their caller; the Telegram command paths do
+    // /dispatch and /message name their caller; the chats' command paths do
     // not, and the notice is still drawn for the agent whose terminal it is.
     expect(line(1, []).who).toBe('A message');
     expect(line(2, []).who).toBe('2 messages');
+  });
+
+  it('names Hermes for what came through it, and any other name as it came', () => {
+    expect(line(1, ['the user via Telegram']).who).toBe('A message from the user via Hermes');
+    expect(line(2, ['Telegram', 'Telegram desk']).who).toBe('2 messages from Hermes and Telegram desk');
   });
 
   it('says the two things that end the wait, whatever the name is', () => {

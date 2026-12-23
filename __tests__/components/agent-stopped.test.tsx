@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AgentManagementCard } from '../../src/components/AgentList/AgentManagementCard';
+import { AgentRow } from '../../src/components/AgentsPage/AgentRow';
 import TerminalPanelHeader from '../../src/components/TerminalsView/components/TerminalPanelHeader';
 import { AgentDialogHeader } from '../../src/components/AgentWorld/AgentDialogHeader';
 import { AgentDialogSuperAgentSidebar } from '../../src/components/AgentWorld/AgentDialogSuperAgentSidebar';
@@ -50,9 +50,8 @@ function agent(over: Partial<AgentStatus> = {}): AgentStatus {
 
 const noop = () => {};
 
-const card = (a: AgentStatus) => renderToStaticMarkup(
-  <AgentManagementCard agent={a} onClick={noop} onEdit={noop} onStart={noop} onStop={noop} onDelete={noop} />,
-);
+const actions = { run: noop, running: new Set<string>(), openChat: noop, edit: noop, review: noop, saveAsTemplate: noop, remove: noop };
+const row = (a: AgentStatus) => renderToStaticMarkup(<AgentRow agent={a} open={false} beside={false} now={new Date()} actions={actions} onOpen={noop} />);
 
 const header = (a: AgentStatus) => renderToStaticMarkup(
   <TerminalPanelHeader
@@ -89,32 +88,29 @@ afterAll(() => {
   vi.useRealTimers();
 });
 
-describe('the Agents card of a stopped agent', () => {
-  it('draws, says stopped in the idle ink, and who, when and why in place of the task (1, 2, 3, 4)', () => {
-    const html = card(agent());
-    const word = elementWith(html, 'stopped');
-    expect(word).toContain('text-status-idle');
-    expect(word).toContain(`title="${SENTENCE}"`);
-    const line = elementWith(html, SENTENCE);
-    expect(line).toContain(`title="${SENTENCE}"`);
+describe('the Agents row of a stopped agent', () => {
+  it('draws, says stopped, and who, when and why in place of the task (1, 2, 3, 4)', () => {
+    const html = row(agent());
+    expect(html).toContain('stopped</span>');
+    expect(elementWith(html, SENTENCE)).toContain(`title="${SENTENCE}"`);
     expect(html).not.toContain(TASK);
-    expect(html).not.toContain('>idle<');
+    expect(html).not.toMatch(/>\s*idle\s*</);
   });
 
-  it('offers start, not stop (6)', () => {
-    const html = card(agent());
-    expect(html).toContain('>start</button>');
-    expect(html).not.toContain('>stop</button>');
+  it('offers Start, not Stop (6)', () => {
+    const html = row(agent());
+    expect(html).toContain('Start</button>');
+    expect(html).not.toContain('Stop</button>');
   });
 
   it('says a missing folder first, which is why it cannot start at all', () => {
-    const html = card(agent({ pathMissing: true } as Partial<AgentStatus>));
-    expect(html).toContain('Path not found');
+    const html = row(agent({ pathMissing: true } as Partial<AgentStatus>));
+    expect(html).toContain('Its folder is gone: ');
     expect(elementWith(html, SENTENCE)).toBe('');
   });
 
   it('shows the task, and no stop, once the agent works again (5)', () => {
-    const html = card(agent({ status: 'running', cliRunning: true }));
+    const html = row(agent({ status: 'running', cliRunning: true }));
     expect(html).toContain(TASK);
     expect(html).not.toContain('Stopped by');
   });

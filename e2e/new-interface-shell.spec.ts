@@ -8,7 +8,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 /**
  * The new shell, the only one since 3.0.0 (plan 2.0.0, then the owner's
  * decision of 26/11). Frames: `Shell · chats · empty`, `Shell · chats · More
- * open` and `Shell · chats · Settings card` in tars-redesign.pen, and `Chat ·
+ * open` in tars-redesign.pen, 15.159 in b/settings.pen, and `Chat ·
  * chats · Tars, all projects` in chat-redesign-a.pen.
  *
  * The real app, a sandbox whose app-settings.json says nothing of the shell.
@@ -17,10 +17,11 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * one agent under its project, no chat made up; the pages of More are not in
  * it. More opens its eleven pages, Projects first, Resources between Usage and Brain since 2.0.5 (#539) and
  * Traces between Usage and Resources since 2.0.7 (#599, frame
- * `Shell · chats · More open`). Settings, from its own icon, opens as a card above the app, the chats page
- * still under it, at General, whose Window colors row offers Dark and Light,
- * and no New interface switch is left; Escape closes it and the page has not
- * moved. Usage opens the same way and its cross closes it. "Tars, all
+ * `Shell · chats · More open`). Settings, from its own icon, is a page in the main column, never a card (the
+ * owner, 23/12), its icon current, at General, whose Window colors row offers
+ * Dark and Light, and no New interface switch is left. Usage opens as a card
+ * above the chats page, which does not move, and its cross closes it. From
+ * Traces, a card open above Settings, General puts the card away. "Tars, all
  * projects" opens today's room, /chat, and is the current row. In light, the
  * chats page as its light frame draws it.
  *
@@ -29,11 +30,11 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 /** The launch splash, over the page on every document load until its checks answer (4 s at most). */
 const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
-const MAIN = ['Workspace', 'Kanban', 'Schedules'];
+const MAIN = ['Home', 'Workspace', 'Kanban', 'Schedules', 'Settings'];
 // No Load window: 2.1.0 has no such page (the owner's decision of 01/12; e2e/load-window-no-way-in.spec.ts).
 const MORE = ['Projects', 'Agents', 'Review', 'Logs', 'Vault', 'Extensions', 'Usage', 'Traces', 'Resources', 'Brain', "What's New"];
 
-test('the shell of the frames: the main menu, Tars first, no made-up chats, More and its pages as cards, Settings at General with its Window colors row', async () => {
+test('the shell of the frames: the main menu, Tars first, no made-up chats, More and its pages as cards, Settings a page at General with its Window colors row', async () => {
   test.setTimeout(300_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-new-shell-'));
   const dir = path.join(home, '.tars');
@@ -93,24 +94,35 @@ test('the shell of the frames: the main menu, Tars first, no made-up chats, More
     expect(seen.more).toEqual(MORE);
     await stepShot(page, '02-more-open');
 
-    // Settings, as a card above the app: the page under it does not move.
+    // Settings, a page of its own: no card, and its icon is the current one.
     await page.keyboard.press('Escape');
-    await sidebar.getByRole('button', { name: 'Settings', exact: true }).click();
-    const settings = page.getByRole('dialog', { name: 'Settings' });
-    await expect(settings).toBeVisible();
     await expect(more).toHaveCount(0);
-    await expect(page).toHaveURL(/\/chats\/?$/);
-    await expect(settings.getByText('Opening the page')).toHaveCount(0, { timeout: 60_000 });
+    const gear = menu.getByRole('link', { name: 'Settings', exact: true });
+    await gear.click();
+    await expect(page).toHaveURL(/\/settings\/?$/);
+    const settings = page.locator('[data-settings-page-body="general"]');
+    await expect(settings).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('[data-page-card]')).toHaveCount(0);
+    await expect(main.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+    await expect(gear).toHaveAttribute('aria-current', 'page');
     // At General: the theme's row, Window colors, Dark and Light, and no New interface switch any more.
     const windowColors = settings.locator('[data-settings-row]', { hasText: 'Window colors' });
     await expect(windowColors.getByRole('radiogroup', { name: 'Window colors' }).getByRole('radio')).toHaveText(['Dark', 'Light']);
     await expect(settings.locator('[data-settings-row]', { hasText: 'New interface' })).toHaveCount(0);
     seen.windowColors = (await windowColors.innerText()).replace(/\s+/g, ' ').trim();
-    await expect(main.getByRole('heading', { name: 'No chats yet' })).toBeVisible();
-    await stepShot(page, '03-settings-card');
-    await page.keyboard.press('Escape');
-    await expect(settings).toHaveCount(0);
+    await stepShot(page, '03-settings-page');
+
+    // Traces above it, whose General goes to a block of the page already under the card: the card goes away.
+    await moreButton.click();
+    await more.getByRole('menuitem', { name: 'Traces', exact: true }).click();
+    const traces = page.getByRole('dialog', { name: 'Traces' });
+    await traces.getByRole('button', { name: 'General', exact: true }).click({ timeout: 60_000 });
+    await expect(traces).toHaveCount(0);
+    await expect(page.locator('#settings-block-session-recording')).toBeInViewport({ timeout: 15_000 });
+    await page.goBack();
+    await page.goBack();
     await expect(page).toHaveURL(/\/chats\/?$/);
+    await expect(main.getByRole('heading', { name: 'No chats yet' })).toBeVisible();
 
     // Usage, the same way, closed with its cross.
     await moreButton.click();

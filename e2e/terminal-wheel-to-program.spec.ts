@@ -7,8 +7,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
  * Where the program asked for the wheel, the wheel goes to the program, on the three terminals that keep the user's
- * scroll (src/lib/terminal.ts keepUserScroll, #629): the Dashboard's, the Agents page's terminal dialog and the tray
- * panel's. The Audit's I-1 on #629: keepUserScroll only acts where xterm scrolls its own viewport (`ours()`), and a
+ * scroll (src/lib/terminal.ts keepUserScroll, #629): the Dashboard's, the agent's terminal dialog and the tray
+ * panel's. Since 3.0.0 a chat's page alone opens that dialog, over the agent that runs the chat, once ask in terminal
+ * has handed a permission question back to its CLI: in that case the agent is its project's orchestrator, and asks. The Audit's I-1 on #629: keepUserScroll only acts where xterm scrolls its own viewport (`ours()`), and a
  * mutant that drops that guard survives the wheel witnesses, so this case says what the wheel does where it is not
  * xterm's to scroll with.
  *
@@ -32,9 +33,40 @@ const MODES = [
   { mode: 'alt', reaches: false },
 ];
 
+/** The chat Main of the project, which the agent of the dialog's case runs. */
+const CHAT = 'c0ffee00-0000-4000-8000-0000000000b2';
+
+/**
+ * What the agent of the dialog's case also does: it registers its session and asks Tars about a call, as the state mod
+ * does, until the window answers. It writes nothing to its terminal and reads nothing from it.
+ */
+const ASKS = [
+  "const session = require('crypto').randomUUID();",
+  "const post = (route, body) => fetch(process.env.CLAUDE_MGR_API_URL + route, { method: 'POST',",
+  "  headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.CLAUDE_MGR_API_TOKEN },",
+  "  body: JSON.stringify({ agent_id: process.env.CLAUDE_AGENT_ID, session_id: session, ...body }) }).then((r) => r.json());",
+  '(async () => {',
+  "  await post('/api/hooks/status', { status: 'idle', source: 'startup' });",
+  "  await post('/api/hooks/status', { status: 'running', event: 'UserPromptSubmit' });",
+  '  let answer;',
+  "  do answer = await post('/api/hooks/permission', { tool: 'Bash', tool_use_id: 'toolu_wheel', input: { command: 'npm run build' }, via: 'mod' });",
+  "  while (answer.decision === 'pending');",
+  '})();',
+];
+
+/** The dialog as a person opens it: on the chat's page, which shows no terminal, ask in terminal. */
+async function openDialog(page: Page, agent: string): Promise<void> {
+  await page.goto(`${DEV_URL}/chats/?chat=${CHAT}`, { waitUntil: 'domcontentloaded' });
+  const ask = page.getByRole('main').locator(`[data-permission-ask="${agent}"]`).first();
+  await expect(ask).toBeVisible({ timeout: 90_000 });
+  await expect(page.locator('.xterm')).toHaveCount(0);
+  await ask.getByRole('button', { name: 'ask in terminal' }).click();
+  await expect(page.getByRole('dialog').locator('.xterm')).toHaveCount(1, { timeout: 30_000 });
+}
+
 type Api = { electronAPI: { agent: { start(p: { id: string; prompt: string }): Promise<unknown> } } };
 
-function seed(home: string, board: boolean): void {
+function seed(home: string, board: boolean, chat: boolean): void {
   const dir = path.join(home, '.tars');
   const project = path.join(home, 'projects', 'tars');
   for (const d of [dir, project]) fs.mkdirSync(d, { recursive: true });
@@ -59,15 +91,23 @@ function seed(home: string, board: boolean): void {
     "  try { want = fs.readFileSync(path.join(home, 'mode.txt'), 'utf8').trim(); } catch {}",
     "  if (want && want !== mode && MODES[want] !== undefined) { mode = want; process.stdout.write(MODES[want] + 'mode ' + want + ' on\\r\\n'); }",
     '}, 100);',
+    ...(chat ? ASKS : []),
     '',
   ].join('\n'));
   const names = board ? ['Lead', 'Frontend Engineer'] : ['Frontend Engineer'];
   fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify(names.map((name, i) => ({
     id: board ? `w-${i}` : WORKER, name, character: i === 0 && board ? 'wizard' : 'robot', provider: 'claude', status: 'idle',
-    role: i === 0 && board ? 'orchestrator' : 'worker', projectPath: project, cliPath: cli,
+    role: i === 0 && (board || chat) ? 'orchestrator' : 'worker', projectPath: project, cliPath: cli,
     skills: [], createdAt: '2026-11-22T08:00:00.000Z', lastActivity: '2026-11-22T08:00:00.000Z',
   })), null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
+  if (chat) {
+    const at = '2026-11-22T08:00:00.000Z';
+    fs.writeFileSync(path.join(dir, 'chats.json'), JSON.stringify({ version: 1, numbers: { [project]: 1 }, chats: [{
+      id: CHAT, projectPath: project, number: 1, title: 'Main', titleSource: 'user', runnerId: WORKER,
+      sessionIds: [], pinned: false, snoozedUntil: null, settledAt: null, inbox: true, createdAt: at, updatedAt: at, lastActivityAt: at,
+    }] }, null, 2));
+  }
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ ollamaBaseUrl: 'http://127.0.0.1:9', autoStartAgentsOnLaunch: board }));
 }
@@ -86,16 +126,13 @@ const SURFACES = [
     },
   },
   {
-    name: "the Agents page's terminal dialog",
+    name: "the agent's terminal dialog",
     tag: 'dialog',
     port: 31593,
     agent: WORKER,
     board: false,
     scope: '',
-    open: async (page: Page) => {
-      await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
-      await page.locator('[data-agent-card]').getByText('Frontend Engineer', { exact: true }).click();
-    },
+    open: (page: Page) => openDialog(page, WORKER),
   },
   {
     name: "the tray panel's terminal",
@@ -117,7 +154,7 @@ for (const s of SURFACES) {
   test(`${s.name}: the wheel reaches a program that asked for it, in the normal buffer and the alternate screen, and types nothing once it no longer asks`, async () => {
     test.setTimeout(240_000);
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-wheel-program-'));
-    seed(home, s.board);
+    seed(home, s.board, s.tag === 'dialog');
     const rec = path.join(home, `input-${s.agent}.log`);
     const received = () => (fs.existsSync(rec) ? fs.readFileSync(rec, 'latin1') : '');
     const app = await launchSandboxed(electron, home, {

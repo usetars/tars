@@ -1,53 +1,42 @@
-import { ChevronRight, X } from 'lucide-react';
-import { Button } from '@/components/ui';
-import type { SettingsNavGroup } from './constants';
+import { ChevronRight } from 'lucide-react';
+import type { SettingsPageDef } from './constants';
 import type { SettingsPageId, SettingsSection } from './types';
 
-/** What a search finds: a page by its name, or a block of it by its title or its words. */
+/** What a search finds: a tab by its name, or a block of it by its title or its words. */
 export interface SettingsHit { page: SettingsPageId; pageLabel: string; block?: SettingsSection; label: string }
 
-export function searchSettings(nav: SettingsNavGroup[], query: string): SettingsHit[] {
+export function searchSettings(pages: SettingsPageDef[], query: string): SettingsHit[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   const hits: SettingsHit[] = [];
-  for (const group of nav) {
-    for (const page of group.pages) {
-      let pageHit = page.label.toLowerCase().includes(q);
-      const blockHits: SettingsHit[] = [];
-      for (const block of page.blocks) {
-        const words = [block.title, ...(block.keywords ?? [])].map(w => w.toLowerCase());
-        if (!words.some(w => w.includes(q))) continue;
-        // A block named as its page, or with no title of its own, is found as the page itself.
-        if (!block.title || block.title === page.label) pageHit = true;
-        else blockHits.push({ page: page.id, pageLabel: page.label, block: block.id, label: block.title });
-      }
-      if (pageHit) hits.push({ page: page.id, pageLabel: page.label, label: page.label });
-      hits.push(...blockHits);
+  for (const page of pages) {
+    let pageHit = page.label.toLowerCase().includes(q);
+    const blockHits: SettingsHit[] = [];
+    for (const block of page.blocks) {
+      const words = [block.title, ...(block.keywords ?? [])].map(w => w.toLowerCase());
+      if (!words.some(w => w.includes(q))) continue;
+      // A block named as its tab, or with no title of its own, is found as the tab itself.
+      if (!block.title || block.title === page.label) pageHit = true;
+      else blockHits.push({ page: page.id, pageLabel: page.label, block: block.id, label: block.title });
     }
+    if (pageHit) hits.push({ page: page.id, pageLabel: page.label, label: page.label });
+    hits.push(...blockHits);
   }
   return hits;
 }
 
-/** The title of the page while a search is typed (frames 5.13 and 5.14 of design/settings-1812/c5-general.pen). */
-export function searchTitle(query: string, count: number): string {
-  const q = `“${query.trim()}”`;
-  if (count === 0) return `No setting matches ${q}`;
-  return `${count} ${count === 1 ? 'result' : 'results'} for ${q}`;
-}
-
 /**
- * The results of "Search settings", in the page (Q9 of the owner's answers, series 2): one row each, its name on the
- * left and its page on the right; the first is the one Enter opens. Nothing found: Clear search.
+ * The results of the search, in the page: one row each, its name on the left and its tab on the right; the first is the
+ * one Enter opens. Nothing found: it says so (15.161).
  */
-export function SettingsSearchResults({ hits, onPick, onClear }: {
+export function SettingsSearchResults({ hits, onPick }: {
   hits: SettingsHit[];
   onPick: (hit: SettingsHit) => void;
-  onClear: () => void;
 }) {
   if (hits.length === 0) {
     return (
-      <div className="py-1">
-        <Button size="sm" onClick={onClear}><X className="w-3 h-3" />Clear search</Button>
+      <div data-settings-search-results>
+        <p className="text-[14.5px] leading-[1.45] text-text-secondary">Nothing found</p>
       </div>
     );
   }

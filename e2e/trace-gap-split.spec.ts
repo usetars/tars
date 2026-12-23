@@ -145,11 +145,12 @@ test('each traced request\'s gap splits into its tools\' run, read from codex\'s
       const ref2 = String(second.body.taskId);
       await settled(id, 4, name);
       const traceId = (await evaluate<string | null>(traceIdOf, { id }))!;
-      // The calls' lines are read from the harness's log on its watcher's tick: waited for without a throw, so a build
-      // without them fails on each field below.
+      // The calls' lines are read from the harness's log on its watcher's tick, every 2 s: waited for without a throw, so
+      // a build without them fails on each field below. A call is on its request as soon as the request names it, its exit
+      // only once the log is read: the exit is what is waited for (opencode's was read too early, q951d-1 and p0g-a).
       for (const until = Date.now() + 15_000; Date.now() < until;) {
         const reqs = await mainRequests(traceId);
-        if (reqs.filter(r => r.toolCalls?.length).length >= 2) break;
+        if (reqs.filter(r => r.toolCalls?.length && r.toolCalls.every(c => c.exit !== null)).length >= 2) break;
         await new Promise(r => setTimeout(r, 300));
       }
       return { ref1, ref2, traceId, requests: await mainRequests(traceId) };

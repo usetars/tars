@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   AUTOMATIC,
   accountFolder,
+  accountTip,
   accountNote,
   accountWord,
   allAtLimit,
@@ -34,6 +35,7 @@ import type { ClaudeAccountMove, ClaudeAccountState, ClaudeAccountsView } from '
  * 3. an account that says it can take agents when it cannot: not signed in,
  *    still being checked, turned off, blocked by a limit, or full; or a note
  *    that names no way out when another account has room;
+ *    or one at its limit that reads signed in, or back before every window that stops it has reset;
  * 4. the notice that every account is at its limit shown while one has room,
  *    or naming the wrong time or the wrong account;
  * 5. an order move that drops, doubles or reorders anything but the two rows;
@@ -109,15 +111,25 @@ describe('thresholds and bars (2)', () => {
 
 describe('what an account says about itself (3)', () => {
   it('says checking, signed in or not signed in', () => {
-    expect(accountWord(account({ id: 'a', label: 'A', signedIn: null }))).toEqual({ word: 'checking', tone: 'idle' });
-    expect(accountWord(account({ id: 'a', label: 'A', signedIn: true }))).toEqual({ word: 'signed in', tone: 'running' });
-    expect(accountWord(account({ id: 'a', label: 'A', signedIn: false }))).toEqual({ word: 'not signed in', tone: 'waiting' });
+    expect(accountWord(account({ id: 'a', label: 'A', signedIn: null }), NOW)).toEqual({ word: 'checking', tone: 'idle' });
+    expect(accountWord(account({ id: 'a', label: 'A', signedIn: true }), NOW)).toEqual({ word: 'signed in', tone: 'running' });
+    expect(accountWord(account({ id: 'a', label: 'A', signedIn: false }), NOW)).toEqual({ word: 'not signed in', tone: 'waiting' });
   });
 
-  it('gives its email, plan and agents only once signed in, and its folder with home as ~', () => {
-    expect(whoLine(account({ id: 'a', label: 'A', agentIds: ['x', 'y', 'z'] }))).toBe('a@example.com · max · 3 agents');
-    expect(whoLine(account({ id: 'a', label: 'A', agentIds: ['x'] }))).toBe('a@example.com · max · 1 agent');
-    expect(whoLine(account({ id: 'a', label: 'A', signedIn: false }))).toBeNull();
+  it('at its limit, says when it has room again: once every window that stops it has reset', () => {
+    const full = (h: number, m: number, day = 0) => ({ usedPercentage: 100, resetsAt: at(h, m, day) });
+    expect(accountWord(account({ id: 'a', label: 'A', fiveHour: full(16, 40) }), NOW)).toEqual({ word: 'until 16:40', tone: 'error' });
+    expect(accountWord(account({ id: 'a', label: 'A', blockedUntil: at(21, 40) }), NOW)).toEqual({ word: 'until 21:40', tone: 'error' });
+    expect(accountWord(account({ id: 'a', label: 'A', fiveHour: full(16, 40), sevenDay: full(9, 0, 2) }), NOW)).toEqual({ word: `until ${formatReset(at(9, 0, 2), NOW)}`, tone: 'error' });
+    expect(accountWord(account({ id: 'a', label: 'A', blockedUntil: at(14, 0) }), NOW), 'a limit that is over').toEqual({ word: 'signed in', tone: 'running' });
+    expect(accountWord(account({ id: 'a', label: 'A', signedIn: false, fiveHour: full(16, 40) }), NOW).word, 'signing in comes first').toBe('not signed in');
+  });
+
+  it('gives its email and its plan, and in its tip the agents on it and its folder with home as ~', () => {
+    expect(whoLine(account({ id: 'a', label: 'A' }))).toBe('a@example.com · Max');
+    expect(whoLine(account({ id: 'a', label: 'A', signedIn: false, email: null, subscriptionType: null }))).toBeNull();
+    expect(accountTip(account({ id: 'default', label: 'A', agentIds: ['x', 'y', 'z'] }))).toBe('A\ndefault@example.com · Max\n3 agents\n~/.claude');
+    expect(accountTip(account({ id: 'default', label: 'A', agentIds: ['x'], email: null, subscriptionType: null }))).toBe('A\n1 agent\n~/.claude');
     expect(accountFolder(account({ id: 'default', label: 'Account 1' }))).toBe('~/.claude');
     expect(accountFolder(account({ id: 'acct-2a3b4c', label: 'Second' }))).toBe('~/.claude-accounts/acct-2a3b4c');
     // Every folder Tars makes is <home>/.claude-accounts/<id> (#263, B1), whatever the home is called.

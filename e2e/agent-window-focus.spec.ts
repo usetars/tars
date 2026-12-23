@@ -2,7 +2,7 @@ import { test, expect, _electron as electron, type ElectronApplication } from '@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { launchSandboxed, recordValues, removeHome } from './fixture.mjs';
+import { launchSandboxed, recordValues, removeHome, writeNodeCli } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
@@ -12,8 +12,11 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * Under load it took a Playwright fill in e2e/comma-folder-refused.spec.ts, the field left empty and the agent's
  * terminal printing "(Not running: start this agent to type here.)".
  *
- * The real app on a sandbox HOME, two agents at rest. main's agent:input handler is wrapped to record what the window
- * sends the agent. Asserted:
+ * The real app on a sandbox HOME. Since 3.0.0 a chat's page alone opens that window, over the agent that runs the chat,
+ * once ask in terminal has handed a permission question back to its CLI. A chat other than Main runs on a worker of its
+ * own, whose window has the footer field, the "Rail section" tabs and the quick shell: each agent here runs one, on a
+ * stand-in that asks Tars about a call each time a file tells it to. main's agent:input handler is wrapped to record
+ * what the window sends the agent. Asserted:
  * 1. the window of one agent, opened and left alone: its terminal takes the focus, as before;
  * 2. the window of the other, its footer field focused at once and typed into, key by key, for longer than the
  *    terminal waits: the field holds the whole text, the focus stays in it, and nothing reaches the agent.
@@ -43,27 +46,65 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 const TEXT = 'notes for later, typed into the field';
 
+/** The agents, each the runner of a chat of its own: Main, number 1, is the orchestrator's. */
+const RUNNERS = [['left', 'Left Alone'], ['typed', 'Typed Into'], ['shelly', 'Shell Open'], ['focused', 'Focused In'], ['dictated', 'Dictated In']] as const;
+const chatOf = (id: string) => `c0ffee00-0000-4000-8000-0000000000c${RUNNERS.findIndex(([runner]) => runner === id) + 2}`;
+
+/** A CLI that registers its session, then asks Tars about one more call each time `ask-<agent>.txt` holds a higher number. */
+function askingCli(home: string): string {
+  return writeNodeCli(path.join(home, 'asking.cjs'), [
+    "if (process.argv.includes('--version')) { console.log('2.1.312 (Claude Code)'); process.exit(0); }",
+    "const fs = require('fs');",
+    "const session = require('crypto').randomUUID();",
+    `const file = require('path').join(${JSON.stringify(home)}, 'ask-' + process.env.CLAUDE_AGENT_ID + '.txt');`,
+    "const post = (route, body) => fetch(process.env.CLAUDE_MGR_API_URL + route, { method: 'POST',",
+    "  headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.CLAUDE_MGR_API_TOKEN },",
+    "  body: JSON.stringify({ agent_id: process.env.CLAUDE_AGENT_ID, session_id: session, ...body }) }).then(r => r.json());",
+    'const pause = ms => new Promise(r => setTimeout(r, ms));',
+    '(async () => {',
+    "  process.stdout.write('stand-in ready\\r\\n');",
+    "  await post('/api/hooks/status', { status: 'idle', source: 'startup' });",
+    "  await post('/api/hooks/status', { status: 'running', event: 'UserPromptSubmit' });",
+    '  for (let asked = 0; ; await pause(100)) {',
+    "    const wanted = fs.existsSync(file) ? Number(fs.readFileSync(file, 'utf8')) : 0;",
+    '    if (!(wanted > asked)) continue;',
+    '    asked = wanted;',
+    '    let answer;',
+    "    do answer = await post('/api/hooks/permission', { tool: 'Bash', tool_use_id: 'toolu_focus_' + asked, input: { command: 'npm run build' }, via: 'mod' });",
+    "    while (answer.decision === 'pending');",
+    '  }',
+    '})();',
+    'process.stdin.resume();',
+    '',
+  ].join('\n'));
+}
+
 test('an agent window gives its terminal the focus, but never over a field the user is typing in', async () => {
-  test.setTimeout(120_000);
+  test.setTimeout(300_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-window-focus-'));
   const project = path.join(home, 'projects', 'demo');
   const dir = path.join(home, '.tars');
   for (const d of [project, dir]) fs.mkdirSync(d, { recursive: true });
-  const at = { status: 'idle', role: 'worker', projectPath: project, skills: [], permissionMode: 'normal', provider: 'claude', character: 'robot', createdAt: '2026-11-26T08:00:00.000Z', lastActivity: '2026-11-26T08:00:00.000Z' };
+  const at = { status: 'idle', role: 'worker', cliPath: askingCli(home), projectPath: project, skills: [], permissionMode: 'normal', provider: 'claude', character: 'robot', createdAt: '2026-11-26T08:00:00.000Z', lastActivity: '2026-11-26T08:00:00.000Z' };
   fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([
-    { id: 'left', name: 'Left Alone', ...at },
-    { id: 'typed', name: 'Typed Into', ...at },
-    { id: 'shelly', name: 'Shell Open', ...at },
-    { id: 'focused', name: 'Focused In', ...at },
-    { id: 'dictated', name: 'Dictated In', ...at },
+    { id: 'lead', name: 'Lead', ...at, role: 'orchestrator', orchestratorMode: true },
+    ...RUNNERS.map(([id, name]) => ({ id, name, ...at, kind: 'chat', chatId: chatOf(id), teamOrchestratorId: 'lead' })),
   ], null, 2));
+  const chat = (id: string, number: number, title: string, runnerId: string) => ({
+    id, projectPath: project, number, title, titleSource: 'user', runnerId, sessionIds: [], pinned: false, snoozedUntil: null,
+    settledAt: null, inbox: number === 1, createdAt: at.createdAt, updatedAt: at.createdAt, lastActivityAt: at.createdAt,
+  });
+  fs.writeFileSync(path.join(dir, 'chats.json'), JSON.stringify({ version: 1, numbers: { [project]: RUNNERS.length + 1 }, chats: [
+    chat('c0ffee00-0000-4000-8000-0000000000c1', 1, 'Main', 'lead'),
+    ...RUNNERS.map(([id, name], i) => chat(chatOf(id), i + 2, name, id)),
+  ] }, null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
   const values: Record<string, unknown> = {};
   const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
 
   const app: ElectronApplication = await launchSandboxed(electron, home, {
-    env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31952), DOROTHY_E2E: '1' },
+    env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31952), DOROTHY_E2E: '1', TARS_CHAT_RAM_GB: '40' },
   });
   // What the window sends an agent (agent:input).
   await app.evaluate(({ ipcMain }) => {
@@ -100,19 +141,33 @@ test('an agent window gives its terminal the focus, but never over a field the u
     return el.tagName.toLowerCase();
   });
   let page: Awaited<ReturnType<ElectronApplication['firstWindow']>>;
+  /** An agent's window, as a person opens it: on its chat's page, ask in terminal under the question it asks. */
+  const timesOpened: Record<string, number> = {};
+  const openWindow = async (id: string) => {
+    if (!timesOpened[id]) {
+      await page.goto(`${DEV_URL}/chats/?chat=${chatOf(id)}`, { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => !!window.electronAPI);
+      await page.evaluate(agent => window.electronAPI!.agent!.start({ id: agent, prompt: '' } as never), id);
+    }
+    timesOpened[id] = (timesOpened[id] ?? 0) + 1;
+    fs.writeFileSync(path.join(home, `ask-${id}.txt`), String(timesOpened[id]));
+    const ask = page.getByRole('main').locator(`[data-permission-ask="${id}"]`).first();
+    await expect(ask).toBeVisible({ timeout: 60_000 });
+    await ask.getByRole('button', { name: 'ask in terminal' }).click();
+  };
+  const closeWindow = () => page.getByRole('dialog').getByRole('button', { name: 'close', exact: true }).click();
   try {
     page = await app.firstWindow();
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
 
     // 1. Left alone: the terminal takes the focus.
-    await page.locator('[data-agent-card="left"]').click({ position: { x: 24, y: 14 } });
+    await openWindow('left');
     await expect.poll(focusIs, { timeout: 15_000, message: 'the terminal of a window left alone has the focus' }).toBe('terminal');
     const leftFocus = await focusIs();
-    await page.getByRole('button', { name: 'close', exact: true }).first().click();
+    await closeWindow();
 
     // 2. Typed into at once, for longer than the terminal waits.
-    await page.locator('[data-agent-card="typed"]').click({ position: { x: 24, y: 14 } });
+    await openWindow('typed');
     const field = page.getByPlaceholder('type to the agent, or paste a task');
     await field.focus();
     await page.keyboard.type(TEXT, { delay: 45 });
@@ -123,18 +178,18 @@ test('an agent window gives its terminal the focus, but never over a field the u
     const sent = await sentTo('typed');
     await page.screenshot({ path: test.info().outputPath('focus-kept.png') });
 
-    // The window keeps its footer's text from one agent to the next: emptied, so case 3 reads its own keys alone.
+    // Emptied, so case 3 reads its own keys alone whatever the window keeps of its footer's text.
     await field.fill('');
-    await page.getByRole('button', { name: 'close', exact: true }).first().click();
+    await closeWindow();
 
     // 3. A window whose shell is open, opened again and typed into at once.
-    await page.locator('[data-agent-card="shelly"]').click({ position: { x: 24, y: 14 } });
+    await openWindow('shelly');
     await page.getByRole('button', { name: 'open shell', exact: true }).click();
     await expect.poll(shells, { timeout: 20_000, message: 'the quick shell started' }).toBe(1);
     await page.waitForTimeout(1_500);
-    await page.getByRole('button', { name: 'close', exact: true }).first().click();
+    await closeWindow();
     const writesBefore = (await shellWrites()).length;
-    await page.locator('[data-agent-card="shelly"]').click({ position: { x: 24, y: 14 } });
+    await openWindow('shelly');
     await field.focus();
     await page.keyboard.type(TEXT, { delay: 45 });
     await page.waitForTimeout(1_000);
@@ -171,8 +226,8 @@ test('an agent window gives its terminal the focus, but never over a field the u
     // 5. (QA) Focused with no key and no click, then filled with no key event once the terminal's moment has passed:
     //    the window's terminal built (its listeners on), and its focus not yet given.
     await field.fill('');
-    await page.getByRole('button', { name: 'close', exact: true }).first().click();
-    await page.locator('[data-agent-card="focused"]').click({ position: { x: 24, y: 14 } });
+    await closeWindow();
+    await openWindow('focused');
     await page.locator('.xterm').first().waitFor({ state: 'attached', timeout: 15_000 });
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await field.focus();
@@ -184,8 +239,8 @@ test('an agent window gives its terminal the focus, but never over a field the u
 
     // 6. (QA) Text put in at once with no key, no click and no change of focus, as dictation puts it.
     await field.fill('');
-    await page.getByRole('button', { name: 'close', exact: true }).first().click();
-    await page.locator('[data-agent-card="dictated"]').click({ position: { x: 24, y: 14 } });
+    await closeWindow();
+    await openWindow('dictated');
     await page.locator('.xterm').first().waitFor({ state: 'attached', timeout: 15_000 });
     const dictatedFocusFirst = await focusIs();
     await page.keyboard.insertText(TEXT);

@@ -25,6 +25,15 @@ const HIDDEN_OR_LINE_BREAKING = /[\p{Zl}\p{Zp}\p{Cc}\p{Cf}\p{Default_Ignorable_C
 
 export const flat = (text: string | undefined) => (text ?? '').replace(HIDDEN_OR_LINE_BREAKING, ' ').replace(/\s+/g, ' ').trim();
 
+/**
+ * Who a message is from, as the window says it: main names the app behind the user's Hermes ("Telegram", "the user via
+ * Telegram"), the window names Hermes. Those two names alone, whole: any other is said as it came.
+ */
+export function throughHermes(name: string): string {
+  if (name === 'Telegram') return 'Hermes';
+  return name === 'the user via Telegram' ? 'the user via Hermes' : name;
+}
+
 /** Cut by code points, so a character beyond the BMP is never split in two. */
 export function caller(name: string | undefined): string {
   const points = [...flat(name)];

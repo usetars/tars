@@ -172,7 +172,7 @@ test('every picker of the agent form opens over the dialog and grows nothing beh
     await expect(dialog).toHaveCount(0, { timeout: 10_000 });
   };
 
-  await page.getByRole('button', { name: '+ Agent', exact: true }).click();
+  await page.getByRole('button', { name: 'New agent', exact: true }).click();
   const agent = dialogTitled('New agent');
   await expect(agent).toBeVisible({ timeout: 30_000 });
   // Its options hold more pickers: opened, so the dialog is at its tallest.
@@ -182,16 +182,17 @@ test('every picker of the agent form opens over the dialog and grows nothing beh
   await escape('new agent', agent);
   await close(agent);
 
-  await page.getByRole('button', { name: '+ Team', exact: true }).click();
+  await page.getByRole('button', { name: 'New team', exact: true }).click();
   const team = dialogTitled('New team');
   await expect(team).toBeVisible({ timeout: 30_000 });
   forms['new team'] = await sweep('new-team', team);
   await escape('new team', team);
   await close(team);
 
-  const edit = page.locator('[data-agent-card]').first().getByRole('button', { name: 'edit', exact: true });
-  await expect(edit, 'an agent of the seed, to edit').toBeVisible({ timeout: 30_000 });
-  await edit.click();
+  const actions = page.locator('[data-agent-card]').first().getByRole('button', { name: /^Actions for / });
+  await expect(actions, 'an agent of the seed, to edit').toBeVisible({ timeout: 30_000 });
+  await actions.click();
+  await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
   const editing = dialogTitled('Edit agent');
   await expect(editing).toBeVisible({ timeout: 30_000 });
   await editing.getByRole('button', { name: 'Options' }).click().catch(() => {});

@@ -8,6 +8,7 @@ import { OptionRow, OPTION_CONTROL_WIDTH } from './OptionsRow';
 import { SkillsField } from './SkillsField';
 import OrchestratorModeToggle from './OrchestratorModeToggle';
 import { EFFORT_LEVELS } from './logic';
+import { cliName } from '@/lib/clis';
 import { hasPlanMode, noPlanReason } from '@/lib/plan-mode';
 
 const EFFORT_OPTIONS: SegmentedOption<AgentEffort>[] = EFFORT_LEVELS.map(level => ({ value: level, label: level }));
@@ -55,8 +56,8 @@ export function AgentOptionsBody(props: {
         { key: 'claude', label: 'Claude' },
         { key: 'codex', label: 'Codex' },
         { key: 'gemini', label: 'Gemini' },
-        { key: 'antigravity', label: 'Antigravity' },
-        { key: 'grok', label: 'Grok' },
+        { key: 'antigravity', label: cliName('antigravity') },
+        { key: 'grok', label: cliName('grok') },
         { key: 'opencode', label: 'OpenCode' },
         { key: 'kilo', label: 'Kilo' },
         { key: 'amp', label: 'Amp' },

@@ -1,0 +1,3 @@
+#!/bin/sh
+# gh, with every text it would publish read first (scripts/gh-guarded.mjs).
+exec node "$(dirname "$0")/../gh-guarded.mjs" "$@"

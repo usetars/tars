@@ -19,11 +19,15 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * handed the terminal's own screen from its mirror instead, one chunk that
  * starts with RIS and carries the modes the terminal is in: the start of the
  * turn is on screen again, and the modes come with the screen. This holds what
- * a remounted panel does with it, and the agent window of the Agents page,
- * which is handed the same.
+ * a remounted panel does with it, and the agent window, which is handed the
+ * same. Since 3.0.0 a chat's page alone opens that window, over the agent that
+ * runs the chat, once ask in terminal has handed a permission question back to
+ * its CLI: the reader is its project's orchestrator and runs the chat Main.
  *
  * The CLI is a recorder that asks the way Claude Code does, at start only, then
- * repaints more chunks than the old trim kept and never asks again. Every byte
+ * repaints more chunks than the old trim kept and never asks again. Told to by
+ * a file, once the panels are done with, it registers its session and asks Tars
+ * about a call, writing nothing to its terminal. Every byte
  * a panel sends lands in its file. Handed a screen without its modes, the
  * remounted panel and the agent window send nothing for the wheel and the
  * paste arrives unwrapped, while the live panel before them did both.
@@ -31,15 +35,19 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 const AGENT = { id: 'replay-long-turn', name: 'Reader of a long turn' };
 
+/** The chat Main, which the reader runs. */
+const CHAT = 'c0ffee00-0000-4000-8000-0000000000b1';
+
 /** More repaints than the 600 chunks agent.output kept before #127, each written on its own. */
 const REPAINTS = 1000;
 
 /**
  * Raw mode, no echo, every byte received appended to `log` and every resize to
  * `resizes`. At start what Claude Code 2.1.273 writes in fullscreen, in its two
- * writes, then a long turn of repaints that set no mode.
+ * writes, then a long turn of repaints that set no mode. Once `ask` exists, a
+ * permission question put to Tars, as the state mod puts one.
  */
-function recorder(log: string, resizes: string): string {
+function recorder(log: string, resizes: string, ask: string): string {
   return `const fs = require('fs');
 process.stdin.setRawMode(true);
 process.stdin.resume();
@@ -56,6 +64,19 @@ setTimeout(() => {
   };
   setTimeout(next, 50);
 }, 50);
+const session = require('crypto').randomUUID();
+const post = (route, body) => fetch(process.env.CLAUDE_MGR_API_URL + route, { method: 'POST',
+  headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.CLAUDE_MGR_API_TOKEN },
+  body: JSON.stringify({ agent_id: process.env.CLAUDE_AGENT_ID, session_id: session, ...body }) }).then(r => r.json());
+const watch = setInterval(async () => {
+  if (!fs.existsSync(${JSON.stringify(ask)})) return;
+  clearInterval(watch);
+  await post('/api/hooks/status', { status: 'idle', source: 'startup' });
+  await post('/api/hooks/status', { status: 'running', event: 'UserPromptSubmit' });
+  let answer;
+  do answer = await post('/api/hooks/permission', { tool: 'Bash', tool_use_id: 'toolu_replay', input: { command: 'npm run build' }, via: 'mod' });
+  while (answer.decision === 'pending');
+}, 100);
 `;
 }
 
@@ -77,16 +98,22 @@ test('a panel remounted after a long turn, and the agent window, still send the 
   const project = path.join(home, 'projects', 'tars');
   const log = path.join(home, 'received.bin');
   const resizes = path.join(home, 'resizes.txt');
+  const ask = path.join(home, 'ask.txt');
   fs.writeFileSync(log, '');
   fs.writeFileSync(resizes, '');
-  const cli = writeNodeCli(path.join(home, `${AGENT.id}.cjs`), recorder(log, resizes));
+  const cli = writeNodeCli(path.join(home, `${AGENT.id}.cjs`), recorder(log, resizes, ask));
   // The reader alone, idle and without a terminal, so the board's auto start
   // runs it through the agent's own CLI path.
   fs.writeFileSync(path.join(home, '.tars', 'agents.json'), JSON.stringify([{
-    id: AGENT.id, name: AGENT.name, character: 'robot', provider: 'claude', status: 'idle', role: 'worker',
-    projectPath: project, skills: [], cliPath: cli,
+    id: AGENT.id, name: AGENT.name, character: 'robot', provider: 'claude', status: 'idle', role: 'orchestrator',
+    orchestratorMode: true, projectPath: project, skills: [], cliPath: cli,
     createdAt: '2026-09-17T08:00:00.000Z', lastActivity: '2026-09-17T08:00:00.000Z',
   }], null, 2));
+  const at = '2026-09-17T08:00:00.000Z';
+  fs.writeFileSync(path.join(home, '.tars', 'chats.json'), JSON.stringify({ version: 1, numbers: { [project]: 1 }, chats: [{
+    id: CHAT, projectPath: project, number: 1, title: 'Main', titleSource: 'user', runnerId: AGENT.id,
+    sessionIds: [], pinned: false, snoozedUntil: null, settledAt: null, inbox: true, createdAt: at, updatedAt: at, lastActivityAt: at,
+  }] }, null, 2));
 
   const app = await launchSandboxed(electron, home, {
     env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31494), DOROTHY_E2E: '1' },
@@ -174,14 +201,16 @@ test('a panel remounted after a long turn, and the agent window, still send the 
     expect.soft(pasted, 'a paste into the remounted panel').toBe(`\x1b[200~${TYPED}\x1b[201~`);
 
     // The other window that replays the same output: the agent's own, opened
-    // from its card on the Agents page. The Kanban page is the Hermes board and
-    // opens no agent terminal: the Agents page, More's card, opens over it.
-    await menu.getByRole('link', { name: 'Kanban', exact: true }).click();
-    await expect(page.locator('.xterm')).toHaveCount(0, { timeout: 15_000 });
-    await sidebar.getByRole('button', { name: 'More' }).click();
-    await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Agents', exact: true }).click();
-    await page.locator('[data-agent-card]').getByText(AGENT.name, { exact: true }).click();
-    await expect(page.locator('.xterm')).toHaveCount(1, { timeout: 15_000 });
+    // from its chat's page, which shows no terminal, by ask in terminal.
+    await page.goto(`${DEV_URL}/chats/?chat=${CHAT}`, { waitUntil: 'domcontentloaded' });
+    await splashGone(page);
+    fs.writeFileSync(ask, '');
+    const asked = page.getByRole('main').locator(`[data-permission-ask="${AGENT.id}"]`).first();
+    await expect(asked).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('.xterm')).toHaveCount(0);
+    await asked.getByRole('button', { name: 'ask in terminal' }).click();
+    await expect(page.getByRole('dialog').locator('.xterm')).toHaveCount(1, { timeout: 15_000 });
+    await expect(page.locator('.xterm')).toHaveCount(1);
     const agentWindow = page.locator('.xterm .xterm-screen');
     await expect(page.locator('.xterm .xterm-rows')).toContainText('turn over', { timeout: 30_000 });
     await pointAt(page, agentWindow);

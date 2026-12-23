@@ -37,6 +37,26 @@ export function insidePath(projectPath: string, repoPath: string): string {
   return rest.length ? rest.join('/') : pathName(projectPath) || projectPath;
 }
 
+/** What Review was opened on from elsewhere: an agent's folder, and the project it works in. */
+export interface ReviewAsked { project: string; repo: string }
+
+/**
+ * What Review picks for it. The folder itself, which is an agent's worktree when it has one, though no scan lists it; the
+ * project's first repository when the folder only holds several; the project alone when it has no git.
+ */
+export function pickFor(
+  asked: ReviewAsked,
+  projects: ReadonlyArray<{ path: string; state?: string; repositories: ReadonlyArray<{ path: string }> }>,
+): { kind: 'repo'; project: string; repo: string } | { kind: 'no-git'; project: string } {
+  const same = (a: string, b: string) => comparablePath(withoutTrailing(a)) === comparablePath(withoutTrailing(b));
+  const project = projects.find(p => same(p.path, asked.project));
+  const path = project?.path ?? asked.project;
+  if (!project || !same(asked.repo, path)) return { kind: 'repo', project: path, repo: asked.repo };
+  if (project.state === 'no-git') return { kind: 'no-git', project: path };
+  const own = project.repositories.find(r => same(r.path, path)) ?? (project.state === 'repositories' ? project.repositories[0] : undefined);
+  return { kind: 'repo', project: path, repo: own?.path ?? asked.repo };
+}
+
 export type SearchRow =
   | { kind: 'repo'; project: string; repo: string; label: string; branch: string }
   | { kind: 'file'; project: string; repo: string; label: string; file: string; branch: string };

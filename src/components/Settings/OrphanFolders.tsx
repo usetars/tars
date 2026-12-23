@@ -110,16 +110,16 @@ export function OrphanFolders() {
         label="Leftover project copies"
         control={
           <div className="flex items-center gap-3">
-            {listing.count > 0 && <span className="font-mono text-[11.5px] text-text-secondary">{sizeLabel(listing.totalBytes)}</span>}
-            <Button size="sm" aria-expanded={open} onClick={() => setOpen(o => !o)}>
-              <List className="w-3 h-3" />
+            {listing.count > 0 && <span className="font-mono text-[12px] text-text-muted">{sizeLabel(listing.totalBytes)}</span>}
+            <Button aria-expanded={open} onClick={() => setOpen(o => !o)}>
+              <List className="w-3.5 h-3.5" />
               Review
             </Button>
           </div>
         }
       />
       {open && (
-        <div className="px-4 pb-[11px] flex flex-col gap-2.5">
+        <div className="pb-3.5 flex flex-col gap-2.5">
           <div className="flex items-center gap-2.5">
             <p data-settings-hint className="min-w-0 flex-1 text-[11px] leading-[1.4] text-muted-foreground">{hint}</p>
             {button}

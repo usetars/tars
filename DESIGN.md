@@ -528,13 +528,22 @@ title, is required: a screen reader has nothing else. `ui/Toggle`. Frame: row 9 
 `design/b/components.pen`.
 
 ### Cards and panels
-`surface` fill, 1px `border`, square, no shadow. An agent card
-(`AgentList/AgentManagementCard`) is: the agent's mark at 16, its name, and the
-status as a word in its tone, right-aligned; one line of task text, or the error
-reason in red, or for a stopped agent who stopped it, when and why in
-`text-secondary`; provider, model and branch as plain mono words, `claude · opus 5 ·
-main`; then the four word buttons, open, stop or start, edit, delete. Frames:
-`Agents · dark`, `Agent stopped · who and why`.
+`surface` fill, 1px `border`, square, no shadow.
+
+### Agent rows and an agent's detail
+An agent in Agents (`AgentsPage/AgentRow`) is a 64px row over a 1px `border`: its
+mark at 16, its name at 15 semibold, then CLI, model and branch in mono 12,
+`claude · Opus 5.5 · main`, and Orchestrator in `accent-ink`; under them, at 13.5,
+what it does, in the waiting ink when it asks and in red when it failed. At the
+right its state as a word in its tone, one 108px button of 32, Start, Stop or
+Wake, and its menu. The open one is filled with `surface-raised`.
+
+Its detail (`AgentsPage/AgentDetail`) is on the right edge, over the list's end and
+the whole height: `surface`, a 1px `border-strong` at its left, 620 wide, 520 under
+1500, the whole width under 900. It comes in from 12px in 160 ms (`detail-in`), and
+not at all with reduced motion. Open its chat is the one accent button on the page
+while it is open. Its tabs are boxes, the chosen one in `accent-tint`. Frames: `7.35`
+of `design/b/agents.pen`.
 
 ### Terminal panes
 A 32px `surface` header (`TerminalsView/components/TerminalPanelHeader`): the
@@ -637,9 +646,8 @@ progress.
 - **Don't set a radius inline.** Lint fails on `style={{ borderRadius`. Radius
   comes from the theme: 2px on buttons, inputs, selects, and every `.rounded-*`
   class the app still carries. `rounded-full` is meant to survive only on dots and
-  avatars under 12px, and it has not held: the agent card's status pill
-  (`AgentCard.tsx:118`), the sidebar's 20px badge counters and the New-agent step
-  circles are all round today. Each is a bug, not a precedent.
+  avatars under 12px, and it has not held: the sidebar's 20px badge counters and
+  the New-agent step circles are round today. Each is a bug, not a precedent.
 - **Don't write a hex colour out.** Lint fails on `#` followed by 3, 4, 6 or 8
   hex digits anywhere but `src/app/globals.css`, where the tokens are defined,
   and `src/components/ui/`. The tree has none left: `src/lib/terminal-theme.ts`

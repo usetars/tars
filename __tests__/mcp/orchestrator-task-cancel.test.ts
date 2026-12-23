@@ -65,6 +65,7 @@ describe('task_cancel', () => {
       ['reason_required', 'needs a reason'],
       ['already_delivered', 'stop the agent to end it'],
       ['not_found', 'no agent holds a task with that id'],
+      ['already_ended', 'it has ended'],
     ] as const) {
       mockApiRequest.mockRejectedValueOnce(new Error(code));
       const answer = await run({ taskId: 't-0000000a' });

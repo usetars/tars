@@ -94,7 +94,7 @@ export function paletteGroups({ query, tab, list, agents, pages, settingsKeys = 
     // A chat is with a project's orchestrator: with none there is nobody to talk to.
     ...(agents.some(agent => agent.role === 'orchestrator' && agent.projectPath) ? [{ id: 'action:new-chat', kind: 'action' as const, title: 'New chat', note: '', open: { href: '/chats?new=1' } }] : []),
     { id: 'action:new-agent', kind: 'action', title: 'New agent', note: '', open: { act: 'new-agent' } },
-    { id: 'action:settings', kind: 'action', title: 'Settings', note: settingsKeys, open: { card: 'settings' } },
+    { id: 'action:settings', kind: 'action', title: 'Settings', note: settingsKeys, open: { href: '/settings' } },
   ];
 
   const sidebarAction: PaletteFound = { id: 'action:fold-sidebar', kind: 'action', title: `${sidebar.folded ? 'Unfold' : 'Fold'} the sidebar`, note: sidebar.keys, open: { act: 'fold-sidebar' } };

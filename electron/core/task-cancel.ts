@@ -1,4 +1,4 @@
-import type { TaskRequest } from './task-requests';
+import { isTaskRef, type TaskRequest } from './task-requests';
 
 /**
  * Who may cancel a piece of work another agent holds (ORCHESTRATOR-PER-CHAT.md
@@ -31,8 +31,6 @@ export type CancelVerdict =
   | { ok: true; workerId: string; request: TaskRequest; by: 'requester' | 'lead' }
   | { ok: false; error: 'not_found' | 'not_your_task' | 'reason_required' | 'already_delivered'; reason: string };
 
-const REF = /^t-[0-9a-f]{8}$/;
-
 export type CancelRight =
   | { ok: true; by: 'requester' | 'lead' }
   | { ok: false; error: 'not_your_task' | 'reason_required'; reason: string };
@@ -56,7 +54,7 @@ export function cancelRight(caller: CancelFleetMember | undefined, requesterId: 
 
 export function cancelVerdict(ref: unknown, callerId: string | undefined, reason: unknown, fleet: Iterable<CancelFleetMember>): CancelVerdict {
   const members = [...fleet];
-  if (typeof ref !== 'string' || !REF.test(ref)) {
+  if (!isTaskRef(ref)) {
     return { ok: false, error: 'not_found', reason: 'No task has this id: a task id reads t- and 8 hex characters.' };
   }
   let worker: CancelFleetMember | undefined;

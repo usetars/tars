@@ -6,5 +6,6 @@
  */
 export const APP_PAGES: ReadonlySet<string> = new Set([
   '/', '/agents', '/chat', '/chats', '/crons', '/home', '/kanban', '/load-window', '/logs', '/memory', '/project',
-  '/projects', '/resources', '/review', '/settings', '/skills', '/traces', '/tray-panel', '/usage', '/vault', '/whats-new',
+  '/projects', '/resources', '/review', '/settings', '/setup', '/skills', '/traces', '/tray-panel', '/usage', '/vault',
+  '/whats-new',
 ]);

@@ -183,13 +183,16 @@ test('a message to an idle agent whose panel is mounted goes in, whatever the pa
     });
     await step('idle-70s', async () => { await sleep(70_000); });
     await step('theme-toggle', async () => {
-      // The theme is Settings, General, Window colors since 3.0.0 (the classic sidebar's toggle went with it): its
-      // card opens over the Dashboard, whose terminals stay mounted under it and see both switches.
-      await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Settings', exact: true }).click();
-      const windowColors = page.getByRole('dialog', { name: 'Settings' }).getByRole('radiogroup', { name: 'Window colors' });
+      // The theme is Settings, General, Window colors since 3.0.0, and Settings is a page: the terminal is read again
+      // once back on the one it was on.
+      const before = page.url();
+      await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('link', { name: 'Settings', exact: true }).click();
+      const windowColors = page.getByRole('radiogroup', { name: 'Window colors' });
       await windowColors.getByRole('radio', { name: 'Light' }).click(); await sleep(1500);
       await windowColors.getByRole('radio', { name: 'Dark' }).click(); await sleep(1500);
-      await page.keyboard.press('Escape');
+      await page.goBack();
+      await page.waitForURL(before);
+      await sleep(1500);
     });
 
     values.colourQueries = await queries();

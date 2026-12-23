@@ -272,8 +272,8 @@ is not built. No suite takes the ports of the installed Tars (31415 to 31417): `
 Stand-ins a spec may point the app at, read only under `DOROTHY_E2E=1`: `TARS_CHAT_RAM_GB` (the RAM the
 chats' limit is computed from), `DOROTHY_HEALTH_EVERY_MS` (how often the health samples are taken,
 200 ms at least; `e2e/health-reports.spec.ts` takes one a second), `DOROTHY_DIALOG_HOLD_ALERT_MS` (how long a message
-waits behind a dialog before the notification, a whole number of ms, 200 at least, else 2 minutes;
-`e2e/late-permission-wait.spec.ts`), `DOROTHY_STATUS_EVERY_MS` (how often a status is
+waits behind a dialog, or behind a field nobody types in, before the notification, a whole number of ms, 200 at least,
+else 2 minutes; `e2e/late-permission-wait.spec.ts`, `e2e/held-field-told.spec.ts`), `DOROTHY_STATUS_EVERY_MS` (how often a status is
 set against its CLI's record, 200 ms at least) and `DOROTHY_SLEEP_AFTER_MS` (the sleep's delay, 2 s at least;
 both in `e2e/status-from-events.spec.ts`). `DOROTHY_TELEGRAM_API_URL`, a stand-in of Telegram's Bot API that 2.0.4's
 bot read, is read by nothing since the bot went in 2.0.5: `e2e/telegram-through-hermes.spec.ts` still sets it, to show
@@ -420,14 +420,14 @@ over `e2e/__screenshots__/win32/<name>.png` for the surfaces the change was mean
 on a Windows machine, run `npm run e2e:update` (with `npx tsc -p electron/tsconfig.json` first)
 and review `git diff --stat e2e/__screenshots__/win32/` as below.
 
-The manifest is `e2e/surfaces.mjs`: **24 pages + 20 settings sections + 3 overlays = 47
+The manifest is `e2e/surfaces.mjs`: **26 pages + 22 settings sections + 3 overlays = 51
 surfaces**. `e2e/__screenshots__/` holds one PNG per surface, plus the six Chat rooms that
 their own spec photographs.
 
 Settings clicks are scoped to `getByTestId('settings-nav')` because labels collide with the
-main navigation (`Extensions` is both a page and a settings group). If you rename a settings
-group or child label, the corresponding surface times out at
-`target.waitFor({ state: 'visible', timeout: 8000 })`: fix `SETTINGS_TREE`, not the timeout.
+main navigation (`Extensions` is both a page and a settings tab). If you rename a settings
+tab, the corresponding surface times out at
+`target.waitFor({ state: 'visible', timeout: 8000 })`: fix `SETTINGS_PAGE_SURFACES`, not the timeout.
 
 ### Update baselines
 
@@ -481,6 +481,53 @@ fails on a red cell no rule expects, on a rule whose cell turned green, and on a
 rule's. So the PR that fixes a pair removes its rule.
 
 **The artefact:** `values.json` in the run directory holds every cell, its result and what was read.
+
+### What a pull request plays: `scripts/choose-tests.mjs`
+
+`node scripts/choose-tests.mjs --base origin/<the branch it goes into>` says which tests the changed files can break,
+and why. It plays nothing. It is for a pull request only: the whole suite is played on each train's head and before
+each version, the whole matrix before each version, and on `main` or a `train/` branch it answers everything.
+
+- The types, the lints, the dashes, the names and `e2e:guard` are always in it.
+- A unit file is chosen when its imports reach a changed file. One that finds files another way (a folder walk, a path
+  of the repository, an import built at run time) is always chosen.
+- A spec is left out only for a file that a page or a handler of the `OWNERS` table is alone to reach, and only when
+  the spec does not name that page. A handler counts for every page that calls it through the preload bridge.
+- Anything else, and anything it cannot classify, plays everything.
+- It also names what no suite plays: the MCP servers' contract, the types of the changed tests, and the tests with the
+  real CLIs. One that is not in the repository is named as such: the gate asks for it.
+
+**The tests with the real CLIs (`e2e/*.live.spec.ts`):**
+
+| When | What plays |
+|---|---|
+| A pull request that touches one CLI's provider or hooks | that CLI's tests, those that spend no token |
+| A pull request that touches what every CLI goes through (delegation, sessions, hooks, the queue of tasks) | every test that spends no token: 17 files, about 17 minutes |
+| Each train's head before `main`, and each version | the same 17 |
+| Each version | those that need an account, spend tokens or need Hermes, and the whole real matrix |
+
+The rule asks for the 17 on any file of the main process it cannot tie to one page: a doubt plays more. The files that
+spend tokens are named in `WITH_AN_ACCOUNT`; a pull request that changes one of them plays it. A new `.live` file is
+asked of every such pull request until it is named there.
+
+A new page or handler plays everything until someone adds it to `OWNERS`, with the words a spec that opens it uses.
+
+### Before a version: `scripts/plan-covers-tests.mjs`
+
+`node scripts/plan-covers-tests.mjs --head <the version's commit> <folder>[@<commit>]...` says which test files the
+runs of a version leave out. It plays nothing. Give it every plan and every run that counts, together.
+
+- A folder holds `passes.txt`, one pass a line: `type|name|patch|xdg|specs|args|env`. With a `manifest` it is a run, and
+  only its results count: a green on another commit is named, and does not count for the version.
+- A pass with a patch, a replay of the failures, a `-g`, a line number or a shard without the others covers no file.
+- A file this version does without is written in a plan, with its reason:
+  `# skip: e2e/quit-time.win32.spec.ts | Windows only`. No reason, or a file that is played after all, is red.
+- In a plan, a spec that would skip itself, for want of a real CLI or a packaged app, is named with what it needs. In a
+  run, every skipped test is shown, and one with no reason is red. Vitest's log gives no reason for a skipped test, so a
+  unit file skipped whole needs its `# skip` line; one skipped test in a unit file that played is not shown.
+- A test played twice for nothing is said, and is not red.
+
+It exits 1 when a file is missing or anything is in doubt.
 
 ### Coverage guard: `npm run e2e:guard`
 
@@ -584,6 +631,47 @@ What replaces a name: JeanBrasse, or "the maintainer", in prose; a neutral home 
 (`/Users/demo`, `C:\Users\owner`, `C:\Users\Sam Lee` where a test needs a space); the user in
 anything Tars says to an agent, a model or the window.
 
+### What is published is read first: `scripts/gh-guarded.mjs`, `scripts/ticket-guard.mjs`
+
+`check:names` reads the repository's files. A title, a description or a comment is not one of them,
+and GitHub keeps what was published, its earlier versions included. So each is read before it
+leaves (`scripts/public-text.mjs`) for three things: a name of the private list, a path of this
+machine (this account's home, or the folder name Claude Code makes of it) and a link to a Claude
+session. The command is refused with `a private name, line 2 of --body`, and none of the words.
+
+- **`gh`.** `scripts/guarded-bin/gh` stands in front of the real one. `.claude/settings.json` puts
+  its folder first on the PATH of a Claude Code session as it starts. A command that only reads goes
+  through. Of any other, every argument is read, and the files and the stdin it takes its text from,
+  then everything is handed on as it came. A text it cannot read (`--fill`, `--web`, an editor) is
+  refused, and so is an alias or an extension: write the command of `gh` in full. In a shell that
+  sets its own PATH (`bash -lc`), run `node scripts/gh-guarded.mjs`.
+- **The Linear and GitHub MCP tools.** The same settings run `scripts/ticket-guard.mjs` before each
+  call; one that only reads goes through.
+- **In a branch without these scripts**, the session's `gh` and the ticket tools that write say so and
+  send nothing: publish from a checkout that has them.
+- **Any other CLI** reads no `.claude/settings.json`: there, publish with
+  `node scripts/gh-guarded.mjs`, and read a ticket's text with
+  `node scripts/ticket-guard.mjs --text <file>`.
+- **On Windows** the guarded `gh` is a shell script: it stands in front in Git Bash, not in PowerShell.
+
+A name marked `[warn until <ticket>]` is refused too: the mark is for files on their way out.
+Without the list no text is published; where none can be, `TARS_NO_PRIVATE_LIST=1` goes on, says
+`NOT CHECKED`, and still looks for the two others. A text is read as it is written, then as a page
+shows it: escapes read, unseen characters out, one case. Not read: what is inside a file attached to a
+release, and a call that goes to GitHub without `gh`.
+
+### What ships is read before it is signed: `scripts/package-text.mjs`
+
+electron-builder's `afterPack` (`scripts/after-pack.cjs`) reads the packed application by the same
+rules, comments and `Info.plist` included, and **a finding stops the build** before the signature, with
+`app.asar/electron/dist/core/a.js: a private name, line 2`. Names are looked for in what Tars
+writes, not under `node_modules`; a path of this machine everywhere, binaries included.
+
+On macOS, debug entries are taken out of the binaries that need it first (`strip -S`, then an ad hoc
+signature that the real one replaces). A name marked
+`[warn until <ticket>]` is told and stops nothing. Without the list a release build stops; a sandbox
+build says `NOT CHECKED` and goes on. Reading the whole application takes a few seconds.
+
 ### CI
 
 `.github/workflows/ci.yml` runs on PRs to `main` and pushes to `main`: `ubuntu-latest`,
@@ -639,6 +727,9 @@ updates either. `e2e/sandbox-build.packed.spec.ts` checks a packed build:
 `TARS_PACKED_APP="release/mac-arm64/Tars Sandbox.app" npx playwright test e2e/sandbox-build.packed.spec.ts`.
 `e2e/window-csp.packed.spec.ts` takes the same variable and measures the window's Content Security Policy
 on it (SPECS §11): every surface with no violation, and a script added to the page refused.
+`e2e/terminals.packed.spec.ts` takes it too, on macOS and Linux: an agent's terminal in the package is read, typed into and
+stopped. A build Tars ships refuses to be driven, so this one needs a package built with both doors open, never published: the
+fuse `enableNodeCliInspectArguments` on, and the switch check of `electron/core/packaged-integrity.ts` out.
 
 Note `electron:pack` does **not** run `next build`: it packages whatever is already in `out/`.
 Run `npm run build:renderer` first if the renderer changed.
@@ -1365,7 +1456,7 @@ nothing, and the message goes in once that task's turn ends. If it must stop now
 **When a start or a send answers `provider_unsupported`:** the project's orchestrator runs a CLI whose conversations
 Tars cannot resume; chats other than Main wait until it is back on claude. A runner whose claude still ran when the
 orchestrator moved is left to finish (its turn, the answers of the agents it gave work to) and then sleeps by the
-usual rule; nothing its chat sends reaches it meanwhile. Stopped from its card, it ends at once, and an answer still
+usual rule; nothing its chat sends reaches it meanwhile. Stopped from its row, it ends at once, and an answer still
 owed to it is refused until the orchestrator is back on claude, since nothing can start it again before.
 
 **When a send answers `chat_limit`:** every slot the RAM allows (`system:chatLimit`, one chat per 5 GB, Main
@@ -1897,7 +1988,7 @@ Since 2.0.4 (`electron/core/one-task.ts`, after the cross-project guard):
 | a worker is answered `worker_may_not_order` | a worker does not hand work to another agent: it asks its orchestrator (`send_message` to `orchestrator`) |
 | a worker is answered `worker_may_not_stop` | a worker does not stop, restart or remove another agent: it asks its orchestrator, saying why |
 | a worker's message arrives as `[Note for information from ...]` after the recipient's turn | the rule, not a fault: a worker's message to another worker is a note |
-| a queued task is gone after a restart of Tars | the queue is in memory: what had not started was dropped. The asker's `delegate_task` says so (Tars restarted, never started, ask again), and `task_status` on its id answers with the time this Tars started. Delegate it again |
+| a queued task is gone after a restart of Tars | a task still waiting is kept, its agent's queue paused: `agent_queue` shows it, and resumes it. One no queue holds and that never started is answered "No such task" by `task_status`, with the time this Tars started: delegate it again. One a Tars before 3.0.0 ran may answer to its long id only |
 
 ## Orchestration: the gate loop and a worktree per task
 
@@ -2421,8 +2512,22 @@ grep 'is waiting for a terminal'   # in that terminal's output
 grep 'is going out now'
 ```
 
+Each wait behind a field leaves one line in `~/.tars/logs/held-messages.log` when it ends: the agent (`agentId`), when it
+began and ended, how the field held it (`by`: `typing`, `draft`, `unsure`), how many messages waited, how long the text
+was in characters (never the text; `null` when Tars had lost track of it), what ended it (`end`: `sent`, `cleared`,
+`erased`, `submitted`, `session-start`, `turn-cut`, `command`, `pause`, `withdrawn`, `cli-gone`, `terminal-ended`, `quit`)
+and whether you were told (`told`). It has no date of expiry: past 256 KB it moves to `.1`, in place of the one before. A
+wait still open when Tars crashes leaves no line. You are told once, by a notification, when a message has been held for two minutes
+by a field nobody has typed in for two minutes, as for one held by a question:
+
+```bash
+grep '"agentId":"<id>"' ~/.tars/logs/held-messages.log
+```
+
 `POST /api/agents/:id/dispatch` and `/message` answer `held: true` with a `heldReason` when the
 message was queued behind a field rather than typed in, so an MCP client is not told it was sent.
+The reason is the one that holds it: somebody types, a text was left there, Tars cannot tell whether the field is empty,
+the CLI shows a dialog, its turn may show one Tars cannot see, or Tars is typing another message in.
 `send_message` says it too, in a result that begins `HELD:` (`wait_for_agent` follows it).
 `delegate_task` and `start_agent` go through `run-task` since 2.0.4, which follows the task
 itself: held, it reads `starting` until it is typed in and its turn begins. The agent it was for does not read `running` until the message is

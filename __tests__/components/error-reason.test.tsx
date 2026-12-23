@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { errorReason } from '../../src/app/agents/constants';
-import { AgentManagementCard } from '../../src/components/AgentList/AgentManagementCard';
+import { AgentRow } from '../../src/components/AgentsPage/AgentRow';
 import TerminalPanelHeader from '../../src/components/TerminalsView/components/TerminalPanelHeader';
 import { TeamSection } from '../../src/components/Chat/ChatSidebar';
 import type { AgentStatus } from '../../src/types/electron';
@@ -12,7 +12,7 @@ import type { RoomAgent } from '../../src/hooks/useRoomAgents';
  *
  * Since 1.7.0 `agent.error` holds the CLI's own sentence when a turn fails, and
  * only the Chat rail printed it, and only for an agent with no task. It now
- * shows on the Agents card, in the Dashboard panel header, and before the task
+ * shows on the Agents row, in the Dashboard panel header, and before the task
  * in the rail. Asserted on the markup rather than left to the screenshots: the
  * seeded agent in error carries no sentence, and one red line is under the
  * 0.002 diff ratio the baselines run at.
@@ -44,10 +44,10 @@ function agent(over: Partial<AgentStatus> = {}): AgentStatus {
 
 const noop = () => {};
 
-function card(a: AgentStatus): string {
-  return renderToStaticMarkup(
-    <AgentManagementCard agent={a} onClick={noop} onEdit={noop} onStart={noop} onStop={noop} onDelete={noop} />,
-  );
+const actions = { run: noop, running: new Set<string>(), openChat: noop, edit: noop, review: noop, saveAsTemplate: noop, remove: noop };
+
+function row(a: AgentStatus): string {
+  return renderToStaticMarkup(<AgentRow agent={a} open={false} beside={false} now={new Date()} actions={actions} onOpen={noop} />);
 }
 
 function header(a: AgentStatus): string {
@@ -103,25 +103,31 @@ describe('errorReason', () => {
   });
 });
 
-describe('the Agents card', () => {
+describe('the Agents row', () => {
   it('shows the reason in place of the task, whole in the title', () => {
-    const html = card(agent());
+    const html = row(agent());
     expect(html).toContain(`title="${SENTENCE}"`);
-    expect(html).toContain(`>${SENTENCE}</p>`);
+    expect(html).toContain(`>${SENTENCE}</span>`);
     expect(html).toContain('text-status-error');
     expect(html).not.toContain(TASK);
   });
 
   it('shows the task, not a failure that is over, for an agent working again', () => {
-    const html = card(agent({ status: 'running' }));
+    const html = row(agent({ status: 'running' }));
     expect(html).toContain(TASK);
     expect(html).not.toContain(SENTENCE);
   });
 
   it('still says a missing path first, which is why it cannot start at all', () => {
-    const html = card(agent({ pathMissing: true } as Partial<AgentStatus>));
-    expect(html).toContain('Path not found');
+    const html = row(agent({ pathMissing: true } as Partial<AgentStatus>));
+    expect(html).toContain('Its folder is gone: ');
     expect(html).not.toContain(SENTENCE);
+  });
+
+  it('says why a wake was refused, in the error ink, of an agent still asleep', () => {
+    const html = row(agent({ status: 'asleep', error: 'no terminal is left' }));
+    expect(html).toContain('Could not wake: no terminal is left');
+    expect(html).toContain('text-status-error');
   });
 });
 

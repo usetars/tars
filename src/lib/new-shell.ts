@@ -1,11 +1,11 @@
 /**
  * The shell (plan 2.0.0), the only one since 3.0.0. Frames: `Shell · chats · empty`, `· project page`,
- * `· More open`, `· Settings card` (tars-redesign.pen) and `Chat · chats ·
+ * `· More open` (tars-redesign.pen) and `Chat · chats ·
  * Tars, all projects` (chat-redesign-a.pen).
  */
 
 /** The sidebar's entries that open a page in the main column. */
-export type ShellPlace = 'home' | 'tars' | 'chat' | 'projects' | 'dashboard' | 'kanban' | 'schedules';
+export type ShellPlace = 'home' | 'tars' | 'chat' | 'projects' | 'agents' | 'dashboard' | 'kanban' | 'schedules';
 
 /** Each entry and the path it owns, along with what is under it. */
 const OWNERS: Array<[ShellPlace, string]> = [
@@ -15,6 +15,8 @@ const OWNERS: Array<[ShellPlace, string]> = [
   ['projects', '/projects'],
   // A project's page, under Projects (`Shell · chats · project page, from the records`).
   ['projects', '/project'],
+  // Under More, whose icon it lights (7.35 of design/b/agents.pen).
+  ['agents', '/agents'],
   ['kanban', '/kanban'],
   ['schedules', '/crons'],
 ];
@@ -39,3 +41,6 @@ export function shellPlaceFor(raw: string): ShellPlace | null {
   }
   return null;
 }
+
+/** Settings, a page of its own whose icon is apart from the main entries, at the other end of the sidebar's foot. */
+export const onSettings = (path: string) => /^\/settings(\/|$)/.test(path);

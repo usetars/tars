@@ -1,9 +1,10 @@
 'use client';
 
-import { Puzzle } from 'lucide-react';
 import { BrandSpinner } from '@/components/ui';
 import { getProviderDef } from '@/lib/providers';
 import { ExtensionsBlock, ExtensionsRow } from './ExtensionsBlock';
+import { EmptyRows } from './EmptyRows';
+
 /** The program's own name where the registry's label is the company's (the Settings lexicon of 18/12). */
 const AGENT_NAMES: Record<string, string> = { claude: 'Claude Code' };
 
@@ -29,7 +30,7 @@ export function skillAgents(byProvider: Record<string, string[]>): SkillAgent[] 
 }
 
 /**
- * Settings > Extensions > Skills & plugins (frames 6.02 and 6.10 of design/settings-1812/c6-extensions.pen).
+ * Settings > Extensions > Skills & plugins (15.187 of design/b/settings.pen).
  *
  * A summary (the owner's answer to Q11, 18/12): how many skills each coding agent has. The app's Extensions page
  * lists, searches and installs them; the page header's « Browse and install » goes there. One label per row, no line
@@ -41,16 +42,13 @@ export const SkillsSection = ({ agents, isLoading }: { agents: SkillAgent[]; isL
       {isLoading && agents.length === 0 ? (
         <ExtensionsRow label="Reading your skills" right={<BrandSpinner size={26} label="Reading your skills" />} />
       ) : agents.length === 0 ? (
-        <div data-skills-empty className="h-[320px] flex flex-col items-center justify-center gap-3">
-          <Puzzle className="w-5 h-5 text-muted-foreground" />
-          <p className="text-[13px] text-foreground">No skills yet</p>
-        </div>
+        <EmptyRows>No skill yet.</EmptyRows>
       ) : (
         agents.map(a => (
           <ExtensionsRow
             key={a.id}
             label={a.label}
-            right={<span className="font-mono text-[11.5px] text-text-secondary">{plural(a.count, 'skill')}</span>}
+            right={<span className="font-mono text-[12px] text-text-muted">{plural(a.count, 'skill')}</span>}
           />
         ))
       )}

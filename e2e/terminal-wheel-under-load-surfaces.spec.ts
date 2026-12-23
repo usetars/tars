@@ -6,9 +6,11 @@ import { launchSandboxed, recordValues, removeHome, stepShot, writeNodeCli } fro
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
- * The scroll lock under load on the two other terminals that stream an agent's live output: the Agents page's terminal
+ * The scroll lock under load on the two other terminals that stream an agent's live output: the agent's terminal
  * dialog (AgentWorld/useAgentDialogTerminal) and the tray panel's (TrayPanel/useTrayTerminal). The Audit's L1 on #629:
- * both kept the fault orchestrator-board-wheel-under-load.spec.ts shows on the Dashboard.
+ * both kept the fault orchestrator-board-wheel-under-load.spec.ts shows on the Dashboard. Since 3.0.0 a chat's page
+ * alone opens that dialog, over the agent that runs the chat, once ask in terminal has handed a permission question back
+ * to its CLI: in that case the agent is its project's orchestrator, and asks.
  *
  * The renderer's CPU is throttled (CDP Emulation.setCPUThrottlingRate, E2E_CPU_RATE, 12 unless given). One agent on a
  * stand-in that prints 300 numbered lines, then one every E2E_LINE_MS (50 unless given), started from the window. Per
@@ -30,9 +32,40 @@ const ROUNDS = Number(process.env.E2E_WHEEL_ROUNDS ?? 5);
 const LINE_MS = Number(process.env.E2E_LINE_MS ?? 50);
 const AGENT = 'w-1';
 
+/** The chat Main of the project, which the agent of the dialog's case runs. */
+const CHAT = 'c0ffee00-0000-4000-8000-0000000000b3';
+
+/**
+ * What the agent of the dialog's case also does: it registers its session and asks Tars about a call, as the state mod
+ * does, until the window answers. It writes nothing to its terminal and reads nothing from it.
+ */
+const ASKS = [
+  "const session = require('crypto').randomUUID();",
+  "const post = (route, body) => fetch(process.env.CLAUDE_MGR_API_URL + route, { method: 'POST',",
+  "  headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.CLAUDE_MGR_API_TOKEN },",
+  "  body: JSON.stringify({ agent_id: process.env.CLAUDE_AGENT_ID, session_id: session, ...body }) }).then((r) => r.json());",
+  '(async () => {',
+  "  await post('/api/hooks/status', { status: 'idle', source: 'startup' });",
+  "  await post('/api/hooks/status', { status: 'running', event: 'UserPromptSubmit' });",
+  '  let answer;',
+  "  do answer = await post('/api/hooks/permission', { tool: 'Bash', tool_use_id: 'toolu_wheel', input: { command: 'npm run build' }, via: 'mod' });",
+  "  while (answer.decision === 'pending');",
+  '})();',
+];
+
+/** The dialog as a person opens it: on the chat's page, which shows no terminal, ask in terminal. */
+async function openDialog(page: Page, agent: string): Promise<void> {
+  await page.goto(`${DEV_URL}/chats/?chat=${CHAT}`, { waitUntil: 'domcontentloaded' });
+  const ask = page.getByRole('main').locator(`[data-permission-ask="${agent}"]`).first();
+  await expect(ask).toBeVisible({ timeout: 90_000 });
+  await expect(page.locator('.xterm')).toHaveCount(0);
+  await ask.getByRole('button', { name: 'ask in terminal' }).click();
+  await expect(page.getByRole('dialog').locator('.xterm')).toHaveCount(1, { timeout: 30_000 });
+}
+
 type Api = { electronAPI: { agent: { start(p: { id: string; prompt: string }): Promise<unknown> } } };
 
-function seed(home: string): void {
+function seed(home: string, chat: boolean): void {
   const dir = path.join(home, '.tars');
   const project = path.join(home, 'projects', 'tars');
   for (const d of [dir, project]) fs.mkdirSync(d, { recursive: true });
@@ -43,13 +76,21 @@ function seed(home: string): void {
     'for (let i = 0; i < 300; i++) line();',
     `setInterval(line, ${LINE_MS});`,
     'process.stdin.resume();',
+    ...(chat ? ASKS : []),
     '',
   ].join('\n'));
   fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([{
-    id: AGENT, name: 'Frontend Engineer', character: 'robot', provider: 'claude', status: 'idle', role: 'worker',
+    id: AGENT, name: 'Frontend Engineer', character: 'robot', provider: 'claude', status: 'idle', role: chat ? 'orchestrator' : 'worker',
     projectPath: project, cliPath: cli, skills: [], createdAt: '2026-11-22T08:00:00.000Z', lastActivity: '2026-11-22T08:00:00.000Z',
   }], null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
+  if (chat) {
+    const at = '2026-11-22T08:00:00.000Z';
+    fs.writeFileSync(path.join(dir, 'chats.json'), JSON.stringify({ version: 1, numbers: { [project]: 1 }, chats: [{
+      id: CHAT, projectPath: project, number: 1, title: 'Main', titleSource: 'user', runnerId: AGENT,
+      sessionIds: [], pinned: false, snoozedUntil: null, settledAt: null, inbox: true, createdAt: at, updatedAt: at, lastActivityAt: at,
+    }] }, null, 2));
+  }
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ ollamaBaseUrl: 'http://127.0.0.1:9', autoStartAgentsOnLaunch: false }));
 }
@@ -59,12 +100,9 @@ const fromBottom = (page: Page) => page.locator('.xterm-viewport').first().evalu
 
 const SURFACES = [
   {
-    name: "the Agents page's terminal dialog",
+    name: "the agent's terminal dialog",
     port: 31589,
-    open: async (page: Page) => {
-      await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
-      await page.locator('[data-agent-card]').getByText('Frontend Engineer', { exact: true }).click();
-    },
+    open: (page: Page) => openDialog(page, AGENT),
   },
   {
     name: "the tray panel's terminal",
@@ -80,7 +118,7 @@ for (const s of SURFACES) {
   test(`${s.name}, followed and scrolled up by the wheel, stays there while the output goes on, the renderer slowed ${RATE} times`, async () => {
     test.setTimeout(300_000);
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-wheel-surfaces-'));
-    seed(home);
+    seed(home, s.port === 31589);
     const app = await launchSandboxed(electron, home, {
       env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(s.port), DOROTHY_E2E: '1' },
     });

@@ -80,7 +80,7 @@ test("a team created idle keeps each member's role, without the brief", async ()
     await expect(sidebar.getByRole('navigation', { name: 'Main menu' })).toBeVisible({ timeout: 90_000 });
     await sidebar.getByRole('button', { name: 'More' }).click();
     await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Agents' }).click();
-    await page.getByRole('button', { name: '+ Team', exact: true }).click({ timeout: 90_000 });
+    await page.getByRole('button', { name: 'New team', exact: true }).click({ timeout: 90_000 });
     const modal = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'New team', exact: true }) });
     await modal.getByRole('button', { name: 'Start from', exact: true }).click();
     await page.getByRole('option').filter({ hasText: 'Two with roles' }).first().click();
