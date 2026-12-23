@@ -13,8 +13,12 @@ export function hasPlanMode(provider: string | null | undefined): boolean {
   return !PROVIDER_REGISTRY.some(def => def.id === provider);
 }
 
-/** The mode an agent keeps when its provider changes: plan falls back to manual where it would not run. */
-export function modeForProvider(mode: AgentPermissionMode, provider: string | null | undefined): AgentPermissionMode {
+/**
+ * The mode an agent keeps when its provider or its model server changes: plan falls back to manual where it would not
+ * run, and so does Claude Code's auto on a server, which the app refuses (electron/providers/endpoint-auto.ts).
+ */
+export function modeForProvider(mode: AgentPermissionMode, provider: string | null | undefined, endpointId?: string | null): AgentPermissionMode {
+  if (mode === 'auto' && provider === 'claude' && endpointId) return 'normal';
   return mode === 'plan' && !hasPlanMode(provider) ? 'normal' : mode;
 }
 

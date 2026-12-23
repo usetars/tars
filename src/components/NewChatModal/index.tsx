@@ -650,7 +650,11 @@ export default function NewChatModal({
               cliPath={cliPath}
               onCliPathChange={setCliPath}
               endpointChoice={endpointChoice}
-              onEndpointChoiceChange={setEndpointChoice}
+              onEndpointChoiceChange={(choice) => {
+                setEndpointChoice(choice);
+                // On a server only: back on the program's own models, the mode shown stays.
+                if (choice.endpointId) setPermissionMode(mode => modeForProvider(mode, provider, choice.endpointId));
+              }}
               onEndpointBlocked={setEndpointBlocked}
               endpoints={endpoints}
               harnesses={harnesses}
