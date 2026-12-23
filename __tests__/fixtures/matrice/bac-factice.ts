@@ -42,8 +42,8 @@ export function ecrireAgents(home: string, sessions: Record<string, string | und
 
 let horloge = Date.UTC(2026, 11, 22, 10, 0, 0);
 let suite = 0;
-/** The next second of the fake clock: when the bench types something. */
-export const instantSuivant = (): number => (horloge += 1000);
+/** The fake clock, moved on: by a second when the bench types something. The only one, or a session seems older than what opened it. */
+export const instantSuivant = (apres = 1000): number => (horloge += apres);
 
 const lignesCodex = (session: string, pas: Pas[], ts: (p?: Pas) => string): unknown[] => {
   let courant: Pas | undefined;
@@ -287,6 +287,18 @@ export const fichierDe = (home: string, agent: AgentFactice): string => path.joi
 export function abimer(fichier: string): void {
   const [premiere, ...suivantes] = fs.readFileSync(fichier, 'utf8').split('\n');
   fs.writeFileSync(fichier, [premiere, '{"type":"response_item","payl', ...suivantes].join('\n'));
+}
+
+/** Breaks the session a Scene wrote for this agent, wherever its CLI keeps it. */
+export function abimerAgent(home: string, agent: AgentFactice): void {
+  const session = `sess-${agent.id}`;
+  const cli = agent.provider as CliFactice;
+  if (EN_BASE.includes(cli)) {
+    const db = ouvrir(home, cli);
+    db.prepare('UPDATE part SET data = ? WHERE id = (SELECT MIN(id) FROM part WHERE session_id = ?)').run('{"type":"text","te', session);
+    db.close();
+  } else if (cli === 'pi') abimer(path.join(home, '.tars', 'pi', 'sessions', agent.id, `f-${agent.id}.jsonl`));
+  else abimer(cli === 'grok' ? transcriptGrok(home, session) : cli === 'antigravity' ? transcriptAgy(home, session) : fichierDe(home, agent));
 }
 
 /**

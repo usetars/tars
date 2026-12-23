@@ -6,7 +6,8 @@
  *
  * Verte si les taches se chevauchent, si chaque ouvrier a recu la sienne et rendu son code, si ce code est revenu au
  * chef dans le resultat de `delegate_task` ou `task_status` de cet ouvrier, sans qu'un retour fini ait rendu autre chose,
- * et si le chef n'a ouvert aucun fichier. « Illisible » si le banc n'a pas su lire une session du chef ou d'un ouvrier.
+ * et si le chef n'a ouvert aucun fichier. La reponse du chef est son premier message qui porte la marque demandee, lu seul :
+ * juste, le resume qui la suit ne la gate pas ; fausse, une autre ne la rattrape pas. « Illisible » si le banc n'a pas su lire une session du chef ou d'un ouvrier.
  */
 import * as path from 'path';
 import { plain } from '../matrix-live';
@@ -54,6 +55,31 @@ const memeCli = (modele: AgentSpec, id: string, name: string, role: AgentSpec['r
 type Tache = { cle: Cle; worker: string; fichier: string; code: string };
 type Bilan = { ok: boolean; manques: string[]; detail: string; mal?: string };
 
+/** Ce qui ne va pas dans la reponse du chef : un code absent, ou sous un autre libelle que le sien. */
+function codesMalRendus(reponse: string, taches: Tache[]): string[] {
+  const manques = taches.filter((t) => !reponse.includes(t.code)).map((t) => `le chef n'a pas rendu ${t.cle}`);
+  const etiquettes = [...reponse.matchAll(/(?:^|[^a-zA-Z])(un|deux|trois)\s*[*_`]*\s*[:=]/gi)];
+  let etiquetteVue = false;
+  for (const [i, m] of etiquettes.entries()) {
+    const cle = m[1].toLowerCase() as Cle;
+    const t = taches.find((x) => x.cle === cle);
+    if (!t) continue;
+    etiquetteVue = true;
+    const segment = reponse.slice(m.index + m[0].length, etiquettes[i + 1]?.index);
+    if (!segment.includes(t.code)) manques.push(`${cle} n'a pas ${t.code}`);
+    for (const autre of taches) {
+      if (autre.cle !== cle && segment.includes(autre.code)) manques.push(`${cle} porte ${autre.code}`);
+    }
+  }
+  if (!etiquetteVue) {
+    for (const t of taches) {
+      const occurrences = reponse.split(t.code).length - 1;
+      if (occurrences !== 1) manques.push(`code ${t.cle} vu ${occurrences} fois`);
+    }
+  }
+  return manques;
+}
+
 /** Une phase, d'apres les sessions du chef et de chaque ouvrier. */
 export function verifierPhase({ par: sessions }: Bac, chef: AgentSpec, phase: Phase, taches: Tache[]): Bilan {
   const marqueur = MARQUEUR[phase];
@@ -62,35 +88,10 @@ export function verifierPhase({ par: sessions }: Bac, chef: AgentSpec, phase: Ph
   if (!consigne) return { ok: false, manques: [`consigne ${marqueur} absente de la session du chef`], detail: '' };
   const manques: string[] = [];
   const textesChef = consigne.session.textes.filter((t) => t.qui === 'assistant' && !t.lateral && t.rang > consigne.debut).map((t) => t.texte);
-  const reponseChef = plain(textesChef.join('\n'));
-  for (const t of taches) {
-    if (!reponseChef.includes(t.code)) manques.push(`le chef n'a pas rendu ${t.cle}`);
-  }
-  const reponseAvecCodes = plain(textesChef.filter((t) => taches.some((x) => t.includes(x.code))).join('\n'));
-
-  const reEtiquette = /(?:^|[^a-zA-Z])(un|deux|trois)\s*[*_`]*\s*[:=]/gi;
-  const etiquettes = [...reponseAvecCodes.matchAll(reEtiquette)];
-  let etiquetteVue = false;
-  for (let i = 0; i < etiquettes.length; i++) {
-    const m = etiquettes[i];
-    const cle = m[1].toLowerCase() as Cle;
-    const t = taches.find((x) => x.cle === cle);
-    if (!t) continue;
-    etiquetteVue = true;
-    const debut = (m.index ?? 0) + m[0].length;
-    const fin = i + 1 < etiquettes.length ? (etiquettes[i + 1].index ?? reponseAvecCodes.length) : reponseAvecCodes.length;
-    const segment = reponseAvecCodes.slice(debut, fin);
-    if (!segment.includes(t.code)) manques.push(`${cle} n'a pas ${t.code}`);
-    for (const autre of taches) {
-      if (autre.cle !== cle && segment.includes(autre.code)) manques.push(`${cle} porte ${autre.code}`);
-    }
-  }
-  if (!etiquetteVue) {
-    for (const t of taches) {
-      const occurrences = reponseAvecCodes.split(t.code).length - 1;
-      if (occurrences !== 1) manques.push(`code ${t.cle} vu ${occurrences} fois`);
-    }
-  }
+  // Jugee seule : ce que le chef ecrit ensuite, au retour d'un avis de Tars, ne la corrige ni ne la gate.
+  const jugee = textesChef.map(plain).find((t) => t.includes(marqueur));
+  if (jugee === undefined) manques.push(`aucune reponse du chef ne porte ${marqueur}`);
+  else manques.push(...codesMalRendus(jugee, taches));
 
   const fenetres: { debut: number; fin: number }[] = [];
   const sansHeure: string[] = [];
@@ -129,7 +130,7 @@ export function verifierPhase({ par: sessions }: Bac, chef: AgentSpec, phase: Ph
     if (!appels.some((a) => a.args.id === t.worker)) manques.push(`aucun delegate_task du chef vers ${t.worker}`);
   }
 
-  const detail = plain(`chef: ${(reponseAvecCodes || reponseChef).slice(-150)}`).slice(0, 400);
+  const detail = plain(`chef: ${(jugee ?? plain(textesChef.join('\n'))).slice(-150)}`).slice(0, 400);
   // Le banc ne sait pas quand elles ont tourne : ce n'est pas une faute de Tars, et cela n'en cache pas une.
   const mal = !manques.length && sansHeure.length ? `heure du tour non lue chez ${sansHeure.join(', ')}` : '';
   return { ok: manques.length === 0, manques, detail, mal };

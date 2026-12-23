@@ -139,7 +139,7 @@ describe('B6: the instruction files each CLI reads', () => {
   });
   it('a case that is missing, and one nobody expected, are both said', () => {
     expect(jugerRegles([], attendus)).toMatchObject([{ etat: 'pas joue' }]);
-    expect(jugerRegles([...lus, { ...lus[0], project: 'AUTRE' }], attendus)).toMatchObject([{ etat: 'vert' }, { etat: 'illisible', raison: expect.stringContaining('attendu') }]);
+    expect(jugerRegles([...lus, { ...lus[0], project: 'AUTRE' }], attendus)).toMatchObject([{ etat: 'vert' }, { etat: 'illisible', raison: expect.stringContaining('attendait') }]);
   });
   it('the cases the repository expects are 44, each told from the others', () => {
     const vrais = JSON.parse(fs.readFileSync(path.resolve('e2e', 'qa-matrice', 'regles-lues', 'attendu.json'), 'utf8'));

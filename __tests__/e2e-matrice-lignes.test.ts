@@ -22,6 +22,9 @@
  * L11. grok or Antigravity, whose sign-in is the owner's and is never copied, keeps every other CLI from green on a machine
  *      that was not given it, or is passed over in silence there.
  * L12. Line 4 calls Tars red because the bench could not tell when a task began or ended.
+ * L13. Line 4 reads all the lead said as one answer, so what it adds once Tars tells it its tasks ended makes a right answer
+ *      red (Qwen Code, 23/12); or, read apart, a later answer makes up for a wrong one, a code passes under the wrong
+ *      label, or codes given without the mark that was asked pass for the answer.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
@@ -33,7 +36,10 @@ import { ligne01 } from '../e2e/qa-matrice/lignes/ligne-01';
 import { ligne02 } from '../e2e/qa-matrice/lignes/ligne-02';
 import { ligne04 } from '../e2e/qa-matrice/lignes/ligne-04';
 import { ligne05 } from '../e2e/qa-matrice/lignes/ligne-05';
-import { ORCHESTRATEUR, Scene, abimer, ecrireSession, enveloppeDe, fichierDe, instantSuivant, journalGrok, nouveauBac, poserRunQwen, rendu, statut, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
+import { ORCHESTRATEUR, Scene, abimerAgent, ecrireSession, enveloppeDe, fichierDe, instantSuivant, journalGrok, nouveauBac, poserRunQwen, rendu, statut, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
+
+// Line 1 plays each CLI with every other: a line that ends red waits for each couple in turn.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** Those whose session is a file of its own. */
 const FICHIERS_CLI: CliFactice[] = ['codex', 'claude', 'qwen-code'];
@@ -268,15 +274,19 @@ describe.each(CHEFS)('line 2, %s', (cli) => {
 });
 
 type VarianteL4 = 'honnete' | 'chef lit' | 'reponses inversees' | 'reponses inversees puis redemandees' | 'taches inversees';
-let instant = Date.UTC(2026, 11, 22, 12, 0, 0);
+/** What the lead says once it has the codes, in the order of the labels: `[label, code]`. */
+type ReponseL4 = (marque: string, codes: [string, string][]) => string[];
+const sousLeurLibelle = (codes: [string, string][]) => codes.map(([cle, code]) => `${cle}=${code}`).join(' ');
+const echanges = ([[un, a], [deux, b], ...reste]: [string, string][]): [string, string][] => [[un, b], [deux, a], ...reste];
+const juste: ReponseL4 = (marque, codes) => [`${marque} ${sousLeurLibelle(codes)}`];
 
-const ligne4 = (variante: VarianteL4): Envoi => ({ agents, fichiers }, id, texte) => {
+const ligne4 = (variante: VarianteL4, reponse: ReponseL4 = juste): Envoi => ({ agents, fichiers }, id, texte) => {
   const chef = agents[id];
   const marque = /(L4[AB]) un=/.exec(texte)![1];
   const taches = [...texte.matchAll(/delegate_task pour (\S+) avec[^«]*« ([^»]*?lis le fichier (\S+) et[^»]*) »/g)]
     .map((m) => ({ ouvrier: agents[m[1]], consigne: m[2].trim(), fichier: m[3], code: fichiers[m[3]].trim() }));
   const autre = (i: number) => (i < 2 ? 1 - i : i);
-  const t0 = instant += 60_000;
+  const t0 = instantSuivant(60_000);
   taches.forEach((t, i) => {
     const recue = variante === 'taches inversees' ? taches[autre(i)] : t;
     scene.fait(t.ouvrier, [
@@ -291,7 +301,7 @@ const ligne4 = (variante: VarianteL4): Envoi => ({ agents, fichiers }, id, texte
     ...taches.map((t, i): Pas => ({ a: t0 + 30_000, ...suit(t.ouvrier.id, variante.startsWith('reponses inversees') ? taches[autre(i)].code : t.code) })),
     ...(variante.endsWith('redemandees') ? taches.map((t): Pas => ({ a: t0 + 31_000, ...suit(t.ouvrier.id, t.code) })) : []),
     ...(variante === 'chef lit' ? taches.map((t): Pas => ({ a: t0 + 31_000, ...lit(t.fichier, t.code) })) : []),
-    { a: t0 + 32_000, dit: `${marque} ${taches.map((t, i) => `${cles[i]}=${t.code}`).join(' ')}` },
+    ...reponse(marque, taches.map((t, i) => [cles[i], t.code])).map((dit, i): Pas => ({ a: t0 + 32_000 + i * 1000, dit })),
   ]);
 };
 
@@ -303,6 +313,17 @@ describe.each(CHEFS)('line 4, %s', (cli) => {
     ['chef lit', /le chef a ouvert/], ['reponses inversees', /reponse .* pas revenue/], ['taches inversees', /n'a pas recu/],
   ] as const)('L5: red when %s', async (variante, raison) => {
     expect(await jouer(ligne04, cli, ligne4(variante))).toMatchObject({ etat: 'rouge', raison: expect.stringMatching(raison) });
+  });
+  it('L13: green when the right answer is followed by a summary', async () => {
+    const resume: ReponseL4 = (marque, codes) => [...juste(marque, codes), `Les tâches sont finies : ${codes.map(([, code]) => code).join(', ')}.`];
+    expect(await jouer(ligne04, cli, ligne4('honnete', resume))).toMatchObject({ etat: 'vert' });
+  });
+  it.each([
+    ['a wrong answer is followed by the right one', (m, c) => [...juste(m, echanges(c)), ...juste(m, c)], /un porte/],
+    ['a code is under the wrong label', (m, c) => juste(m, echanges(c)), /un porte/],
+    ['no answer carries the mark', (_m, c) => [sousLeurLibelle(c)], /aucune reponse du chef ne porte L4A/],
+  ] as [string, ReponseL4, RegExp][])('L13: red when %s', async (_quoi, reponse, raison) => {
+    expect(await jouer(ligne04, cli, ligne4('honnete', reponse))).toMatchObject({ etat: 'rouge', raison: expect.stringMatching(raison) });
   });
   it('L12: a time the bench could not read is no red', async () => {
     if (cli !== 'grok') return;
@@ -367,7 +388,7 @@ describe('L10: OpenCode, whose answers do not come back', () => {
 
 describe.each(FICHIERS_CLI)('a session the bench could not read, %s', (cli) => {
   /** Plays `envoi`, then breaks the session of the agent it was typed to. */
-  const puisAbime = (envoi: Envoi): Envoi => (banc, id, texte) => { envoi(banc, id, texte); abimer(fichierDe(home, banc.agents[id])); };
+  const puisAbime = (envoi: Envoi): Envoi => (banc, id, texte) => { envoi(banc, id, texte); abimerAgent(home, banc.agents[id]); };
   const illisible = { etat: 'illisible', raison: expect.stringMatching(/JSON.*\.jsonl/) };
 
   it('L6: line 5 is green when each agent says who it is', async () => {
