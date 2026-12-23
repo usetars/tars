@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import { Check } from 'lucide-react';
 import { BrandMark } from '@/components/Brand';
 import NewChatModal from '@/components/NewChatModal';
@@ -19,7 +20,7 @@ import {
   type SetupFacts, type SetupLine, type SetupStep,
 } from '@/lib/first-run';
 import { conversationsApi } from '@/lib/first-project';
-import { FirstProject } from './FirstProject';
+import { SETUP_KEY, setupFinished } from '@/lib/setup-assistant';
 import { GitHubSignInModal } from './GitHubSignInModal';
 import { useFirstRunHold } from './hold';
 
@@ -57,6 +58,11 @@ function factsOf(r: Readiness, offer: Offer | null, folder: string): SetupFacts 
  * GitHub's sign-in runs in a Tars terminal. The team deploys in one click, or from New team after Edit the team.
  */
 export default function FirstRun() {
+  // The setup assistant is the first run of a Tars that has the conversations' channels (3.0.0, app/setup), until it was
+  // gone through once. The steps below stay for a Tars without them, and for one whose every agent was removed since.
+  const router = useRouter();
+  const [assistant] = useState(() => !!conversationsApi() && !setupFinished(localStorage.getItem(SETUP_KEY)));
+  useEffect(() => { if (assistant) router.replace('/setup'); }, [assistant, router]);
   const { view } = useClaudeAccounts();
   const account = view?.accounts.find(a => a.id === 'default');
   const claude = claudeStepState(account);
@@ -83,7 +89,6 @@ export default function FirstRun() {
   const [said, setSaid] = useState<{ lines: Said[]; deployed: boolean; signedOut?: boolean } | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   const [reread, setReread] = useState(0);
-  const [steps, setSteps] = useState(false);
   const planned = (editing && edited) || team?.members || [];
   // The offer is asked for the team the next deploy writes AGENTS.md with (the Audit on #888): asked again whenever it changes.
   const plannedKey = JSON.stringify(planned);
@@ -177,13 +182,7 @@ export default function FirstRun() {
 
   const deployed = !!said?.deployed && held;
 
-  // Signed in: the projects found, on one screen (3.0.0, FirstProject.tsx). Back shows the steps below. A Tars without
-  // the conversations' channels keeps the steps, and so does a step at work: a dialog open, a deploy, what it said.
-  const conversations = conversationsApi();
-  const atWork = signingIn || ghSigningIn || editing || deploying || !!said;
-  if (conversations && claude.done && !steps && !atWork) {
-    return <FirstProject api={conversations} folders={projects.filter(p => p.custom).map(p => p.path)} onBack={() => setSteps(true)} />;
-  }
+  if (assistant) return null;
 
   return (
     <section role="region" aria-label="First run" className="h-full overflow-y-auto flex flex-col items-center gap-3 px-6 py-6">

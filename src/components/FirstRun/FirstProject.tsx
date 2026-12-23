@@ -14,7 +14,6 @@ import {
 } from '@/lib/first-project';
 import { ipcReason } from '@/lib/ipc-error';
 import { agentLine } from '@/lib/sidebar-rows';
-import { useFirstRunHold } from './hold';
 
 /** The rows a list shows before the rest scrolls (10 in `A6`): past it, Untick all and the filter take the sources' place. */
 const MANY = 10;
@@ -63,15 +62,18 @@ function useRecentConversations(api: ConversationsApi) {
  * Tars reads the last 30 days of conversations on its own, shows the folders they were in, every one ticked, and one
  * click adds them. Each gets the default team's orchestrator, and one agent per conversation, asleep on it.
  *
- * Shown by the first run once Claude Code is signed in. `folders`: the projects added to Tars before, found or not.
- * `onBack`: the first run's own steps. The frames' left panel and
- * its step count belong to the setup assistant, which does not exist yet.
+ * A step of the setup assistant (components/SetupAssistant), whose left panel and step count (`kicker`) are around it.
+ * `folders`: the projects added to Tars before, found or not. `taken`: the ones that already have agents, left out, and
+ * with one of them the step can be passed without adding any.
  */
-export function FirstProject({ api, folders, onBack }: { api: ConversationsApi; folders: readonly string[]; onBack: () => void }) {
+export function FirstProject({ api, kicker, folders, taken: takenNow, onBack, onAdded, onContinue }: {
+  api: ConversationsApi; kicker: string; folders: readonly string[]; taken: readonly string[]; onBack: () => void; onAdded: () => void; onContinue: () => void;
+}) {
   const { reading, sources, chips, conversations, error, again } = useRecentConversations(api);
   const { teams, error: teamError } = useElectronTeamTemplates();
   const lead = teams[0]?.members.find(m => m.role === 'orchestrator');
-  const hold = useFirstRunHold(s => s.hold);
+  // As the step opened: the agents it makes must not empty its own list while it works.
+  const [taken] = useState(takenNow);
   const [chosen, setChosen] = useState<string[]>([]);
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
   const [filter, setFilter] = useState('');
@@ -80,7 +82,7 @@ export function FirstProject({ api, folders, onBack }: { api: ConversationsApi; 
   const [added, setAdded] = useState<ReturnType<typeof addedSummary> | null>(null);
   const [refused, setRefused] = useState<string[]>([]);
 
-  const projects = foundProjects(conversations, [...chosen, ...folders]);
+  const projects = foundProjects(conversations, [...chosen, ...folders]).filter(p => !taken.includes(p.folder));
   const picked = projects.filter(p => !unticked.has(p.folder));
   const many = projects.length > MANY;
   const word = filter.trim().toLowerCase();
@@ -106,10 +108,8 @@ export function FirstProject({ api, folders, onBack }: { api: ConversationsApi; 
     }
   };
 
-  // Held until Continue: the hosts show the first run only while no agent exists, and the first one is made here.
   const add = async () => {
     if (!lead) return;
-    hold(true);
     setAdding(true);
     setRefused([]);
     const out: Refusal[] = [];
@@ -142,8 +142,10 @@ export function FirstProject({ api, folders, onBack }: { api: ConversationsApi; 
       }
     }
     setRefused([...leaderless, ...refusedLines(results, out)]);
-    if (kept.length) setAdded(addedSummary(picked, results, out));
-    else hold(false);
+    if (kept.length) {
+      setAdded(addedSummary(picked, results, out));
+      onAdded();
+    }
     setAdding(false);
   };
 
@@ -156,6 +158,7 @@ export function FirstProject({ api, folders, onBack }: { api: ConversationsApi; 
       role="region" aria-label="First project"
       className="h-full overflow-y-auto flex flex-col gap-2 px-14 pt-10 pb-7 min-[1600px]:gap-3 min-[1600px]:px-20 min-[1600px]:pt-[72px] min-[1600px]:pb-10 min-[2560px]:gap-3.5 min-[2560px]:px-[140px] min-[2560px]:pt-[120px] min-[2560px]:pb-16"
     >
+      <p className="font-mono text-[12px] text-text-muted whitespace-pre">{kicker}</p>
       <h2 className="text-[28px] min-[1600px]:text-[36px] min-[2560px]:text-[44px] leading-[1.2] font-semibold tracking-[-1px] text-foreground">Your projects</h2>
       {added ? (
         <>
@@ -169,7 +172,7 @@ export function FirstProject({ api, folders, onBack }: { api: ConversationsApi; 
               </li>
             ))}
           </ul>
-          <Footer><Button variant="primary" onClick={() => hold(false)}><ArrowRight className="w-[15px] h-[15px]" />Continue</Button></Footer>
+          <Footer><Button variant="primary" onClick={onContinue}><ArrowRight className="w-[15px] h-[15px]" />Continue</Button></Footer>
         </>
       ) : (
         <>
@@ -220,7 +223,7 @@ export function FirstProject({ api, folders, onBack }: { api: ConversationsApi; 
               {chips.some(s => s.state === 'reading') ? readingLine(chips) : 'reading'}
             </p>
           )}
-          {!reading && projects.length === 0 && !unread && (
+          {!reading && projects.length === 0 && !unread && taken.length === 0 && (
             <div className="flex flex-col items-start gap-3.5 p-6 border border-border">
               <History aria-hidden className="w-[22px] h-[22px] text-text-muted" />
               <p className="text-base font-semibold text-foreground">No conversation in the last 30 days</p>
@@ -233,15 +236,20 @@ export function FirstProject({ api, folders, onBack }: { api: ConversationsApi; 
               <span className={`min-w-0 truncate ${MONO} ${teamError ? 'text-danger' : 'text-text-secondary'}`}>{lead ? agentLine(lead) : teamError ?? ''}</span>
             </div>
           )}
-          {!reading && (projects.length > 0 || unread) && (
+          {!reading && (projects.length > 0 || unread || taken.length > 0) && (
             <Button size="sm" variant="ghost" disabled={adding} className="self-start text-text-secondary" onClick={() => { void chooseFolder(); }}>
               <FolderOpen className="w-[15px] h-[15px]" />Choose another folder
             </Button>
           )}
           <Footer back={<Button disabled={adding} onClick={onBack}><ArrowLeft className="w-[15px] h-[15px]" />Back</Button>}>
-            <Button variant="primary" disabled={reading || picked.length === 0 || !lead} busy={adding} busyLabel="Adding" onClick={() => { void add(); }}>
-              <ArrowRight className="w-[15px] h-[15px]" />{!reading && projects.length === 0 ? 'Continue' : addLabel(picked.length, reading)}
-            </Button>
+            {taken.length > 0 && (
+              <Button variant={projects.length ? 'secondary' : 'primary'} disabled={adding} onClick={onContinue}><ArrowRight className="w-[15px] h-[15px]" />Continue</Button>
+            )}
+            {(taken.length === 0 || projects.length > 0) && (
+              <Button variant="primary" disabled={reading || picked.length === 0 || !lead} busy={adding} busyLabel="Adding" onClick={() => { void add(); }}>
+                <ArrowRight className="w-[15px] h-[15px]" />{!reading && projects.length === 0 ? 'Continue' : addLabel(picked.length, reading)}
+              </Button>
+            )}
           </Footer>
         </>
       )}
@@ -307,7 +315,8 @@ function Box({ children, action }: { children: ReactNode; action?: ReactNode }) 
   return <div className="shrink-0 flex items-center justify-between gap-3 py-4 border-y border-border">{children}{action}</div>;
 }
 
-function Footer({ back, children }: { back?: ReactNode; children: ReactNode }) {
+/** A step's buttons, at the bottom of its page. */
+export function Footer({ back, children }: { back?: ReactNode; children: ReactNode }) {
   return (
     <div className="mt-auto pt-3 shrink-0">
       <div className="flex items-center gap-2.5 pt-4 border-t border-border">{back}<span className="flex-1" />{children}</div>
