@@ -89,11 +89,37 @@ function summed(at = file): number {
 function as210(): void {
   store.close();
   const db = new Database(file);
+  linksToOld(db);
   for (const t of db.prepare(`SELECT name FROM sqlite_master WHERE type = 'trigger'`).all() as Array<{ name: string }>) db.exec(`DROP TRIGGER "${t.name}"`);
   db.exec('DROP TABLE IF EXISTS store_totals');
   for (const i of ['requests_turn', 'requests_system', 'requests_tools']) db.exec(`DROP INDEX IF EXISTS ${i}`);
   if ((db.prepare('PRAGMA table_info(requests)').all() as Array<{ name: string }>).some(c => c.name === 'link_bytes')) db.exec('ALTER TABLE requests DROP COLUMN link_bytes');
   db.close();
+}
+
+/** A new-format store put back in the 2.1.0 shape: its links as request_messages rows, no message_links or new columns. */
+function linksToOld(db: Database.Database): void {
+  const requests = db.prepare('SELECT request_id, links_version, link_head, input_links FROM requests').all() as Array<{
+    request_id: string; links_version: number | null; link_head: number | null; input_links: number | null;
+  }>;
+  const chain = db.prepare(`WITH RECURSIVE c(id, parent_id, message_hash, depth) AS (
+      SELECT id, parent_id, message_hash, depth FROM message_links WHERE id = ?
+      UNION ALL SELECT m.id, m.parent_id, m.message_hash, m.depth FROM message_links m JOIN c ON m.id = c.parent_id
+    ) SELECT message_hash FROM c ORDER BY depth`);
+  const insert = db.prepare('INSERT OR REPLACE INTO request_messages (request_id, position, message_hash, direction) VALUES (?, ?, ?, ?)');
+  db.transaction(() => {
+    for (const r of requests) {
+      if (r.links_version !== 1) continue;
+      db.prepare('DELETE FROM request_messages WHERE request_id = ?').run(r.request_id);
+      if (r.link_head === null) continue;
+      const hashes = (chain.all(r.link_head) as Array<{ message_hash: string }>).map(x => x.message_hash);
+      hashes.forEach((h, i) => insert.run(r.request_id, i, h, i < (r.input_links ?? 0) ? 'input' : 'output'));
+    }
+    db.prepare('UPDATE requests SET links_version = 0, link_head = NULL, input_links = NULL, link_count = NULL').run();
+    db.prepare(`DELETE FROM meta WHERE k LIKE 'links_mig_%'`).run();
+  }).immediate();
+  db.exec('DROP TABLE IF EXISTS message_links');
+  for (const c of ['links_version', 'link_head', 'input_links', 'link_count']) db.exec(`ALTER TABLE requests DROP COLUMN ${c}`);
 }
 /** The bytes the file holds: its pages in use. */
 function inFile(): number {
@@ -237,6 +263,7 @@ describe("the trace store's size, kept as it is written", () => {
     }
     const db = new Database(file, { readonly: true });
     const orphans = (db.prepare(`SELECT COUNT(*) AS n FROM blobs WHERE hash NOT IN (SELECT message_hash FROM request_messages)
+      AND hash NOT IN (SELECT message_hash FROM message_links)
       AND hash NOT IN (SELECT system_hash FROM requests WHERE system_hash IS NOT NULL) AND hash NOT IN (SELECT tools_hash FROM requests WHERE tools_hash IS NOT NULL)`).get() as { n: number }).n;
     db.close();
     expect(orphans, 'blobs nothing uses').toBe(0);
@@ -259,12 +286,12 @@ describe("the trace store's size, kept as it is written", () => {
       const args = (sql.match(/\?/g) ?? []).map(() => null);
       const plan = prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as Array<{ detail: string }>;
       // `meta` and the totals hold a few rows each; the four tables below grow with every request.
-      for (const p of plan) if (/^SCAN (blobs|requests|request_messages|tool_calls|turns|traces)\b/.test(p.detail)) scans.push(`${p.detail}: ${sql.replace(/\s+/g, ' ').slice(0, 120)}`);
+      for (const p of plan) if (/^SCAN (blobs|requests|request_messages|message_links|tool_calls|turns|traces)\b/.test(p.detail)) scans.push(`${p.detail}: ${sql.replace(/\s+/g, ' ').slice(0, 120)}`);
     }
     expect(scans).toEqual([]);
   });
 
-  it('9: leaves out what the links of a long session weigh, which is written and accounts for the rest of the file', () => {
+  it('9: leaves out what the links of a long session weigh, which is written, while the file keeps each prefix once', () => {
     store.openTrace(meta('long'));
     const before = { file: inFile(), counted: store.bytes()! };
     // An agent's history, resent whole on every request: 400 short messages are 80,000 links.
@@ -272,14 +299,17 @@ describe("the trace store's size, kept as it is written", () => {
     for (let i = 0; i < 400; i++) { history.push(said(60)); store.ingest(rec('long', history, clock)); clock += 20; }
     const grew = inFile() - before.file;
     const counted = store.bytes()! - before.counted;
-    expect(grew).toBeGreaterThan(10 * 1024 * 1024);
     const db = new Database(file, { readonly: true });
     const links = (db.prepare('SELECT SUM(link_bytes) AS n FROM requests').get() as { n: number }).n;
+    const nodes = (db.prepare('SELECT COUNT(*) AS n FROM message_links').get() as { n: number }).n;
+    const oldRows = (db.prepare('SELECT COUNT(*) AS n FROM request_messages').get() as { n: number }).n;
     db.close();
+    expect(links, 'the logical weight of the links is still written with each request').toBeGreaterThan(235 * 80_000);
+    expect(nodes, 'one node per unique prefix: two per request here').toBe(800);
+    expect(oldRows, 'no request_messages rows for the new requests').toBe(0);
     expect(store.bytes()).toBe(summed());
-    expect(counted / grew, `${counted} counted for ${grew} in the file`).toBeLessThan(0.2);
-    expect((counted + links) / grew, `${counted} counted and ${links} of links for ${grew} in the file`).toBeGreaterThan(0.8);
-    expect((counted + links) / grew, `${counted} counted and ${links} of links for ${grew} in the file`).toBeLessThan(1.2);
+    expect(counted / grew, `${counted} counted for ${grew} in the file`).toBeLessThan(0.5);
+    expect(grew, 'the file grows far less than the logical weight of the links').toBeLessThan(links);
     expect(store.list({ traceId: 'long' }).sessions[0].bytes, "the session's own size").toBe(counted);
   }, 120_000);
 

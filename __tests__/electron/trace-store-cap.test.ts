@@ -76,10 +76,36 @@ const links = () => one('SELECT COALESCE(SUM(link_bytes), 0) AS n FROM requests'
 function leftBy211(): void {
   store.close();
   const db = new Database(file);
+  linksToOld(db);
   for (const t of db.prepare(`SELECT name FROM sqlite_master WHERE type = 'trigger'`).all() as Array<{ name: string }>) db.exec(`DROP TRIGGER "${t.name}"`);
   db.exec('DROP TABLE store_totals');
   db.exec('ALTER TABLE requests DROP COLUMN link_bytes');
   db.close();
+}
+
+/** A new-format store put back in the 2.1.1 shape: its links as request_messages rows, no message_links or new columns. */
+function linksToOld(db: Database.Database): void {
+  const requests = db.prepare('SELECT request_id, links_version, link_head, input_links FROM requests').all() as Array<{
+    request_id: string; links_version: number | null; link_head: number | null; input_links: number | null;
+  }>;
+  const chain = db.prepare(`WITH RECURSIVE c(id, parent_id, message_hash, depth) AS (
+      SELECT id, parent_id, message_hash, depth FROM message_links WHERE id = ?
+      UNION ALL SELECT m.id, m.parent_id, m.message_hash, m.depth FROM message_links m JOIN c ON m.id = c.parent_id
+    ) SELECT message_hash FROM c ORDER BY depth`);
+  const insert = db.prepare('INSERT OR REPLACE INTO request_messages (request_id, position, message_hash, direction) VALUES (?, ?, ?, ?)');
+  db.transaction(() => {
+    for (const r of requests) {
+      if (r.links_version !== 1) continue;
+      db.prepare('DELETE FROM request_messages WHERE request_id = ?').run(r.request_id);
+      if (r.link_head === null) continue;
+      const hashes = (chain.all(r.link_head) as Array<{ message_hash: string }>).map(x => x.message_hash);
+      hashes.forEach((h, i) => insert.run(r.request_id, i, h, i < (r.input_links ?? 0) ? 'input' : 'output'));
+    }
+    db.prepare('UPDATE requests SET links_version = 0, link_head = NULL, input_links = NULL, link_count = NULL').run();
+    db.prepare(`DELETE FROM meta WHERE k LIKE 'links_mig_%'`).run();
+  }).immediate();
+  db.exec('DROP TABLE IF EXISTS message_links');
+  for (const c of ['links_version', 'link_head', 'input_links', 'link_count']) db.exec(`ALTER TABLE requests DROP COLUMN ${c}`);
 }
 
 /** The file as a trial build of 2.1.2 leaves it: that build's own triggers on the requests, and the links in the total. */
