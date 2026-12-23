@@ -27,8 +27,16 @@
  *     message is found, or the raw secret is written into the index file.
  *  9. The index file is not of its own under ~/.tars-private at mode 0600, or
  *     it cannot be deleted and rebuilt from the transcripts.
+ *
+ * Added before the fixes of the Audit's reading of #1075 (2026-12-23):
+ * 10. A sync opens again the transcripts of the chats that gained nothing, or
+ *     misses what one gained because it no longer opens it, after a restart too.
+ * 11. The secrets are gathered at a sync that has nothing to index; or their
+ *     getter answers later and a message is indexed before it did; or it
+ *     fails and the message is indexed all the same.
+ * 12. The lines that part a chat's sessions, which nobody said, are found.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -96,7 +104,7 @@ describe('message search', () => {
     const hits = search.search('deployment');
     expect(hits).toHaveLength(1);
     expect(hits[0]).toMatchObject({ chatId: 'c1', chatTitle: 'Ops', itemId: 'u1', n: 0, kind: 'user' });
-    expect(hits[0].text).toContain('deployment checklist');
+    expect(search.textOf(hits[0].rowid)).toContain('deployment checklist');
   });
 
   it('ignores accents and capitals', async () => {
@@ -245,5 +253,75 @@ describe('message search', () => {
     if (process.platform !== 'win32') expect(fs.statSync(MESSAGE_SEARCH_DB_FILE).mode & 0o777).toBe(0o600);
     const tracesDir = path.join(os.homedir(), '.tars', 'traces') + path.sep;
     expect(path.resolve(MESSAGE_SEARCH_DB_FILE).startsWith(path.resolve(tracesDir))).toBe(false);
+  });
+
+  it('10: opens only the transcripts that gained something, after a restart too', async () => {
+    appendLine('s1', userLine('u1', 'firstchatword'));
+    appendLine('s2', userLine('u2', 'secondchatword'));
+    const chats = [chatOf('c1', ['s1']), chatOf('c2', ['s2'])];
+    search = openMessageSearch({ dbFile, homeDir });
+    await search.sync(chats);
+    const open = vi.spyOn(fs.promises, 'open');
+    const opened = () => open.mock.calls.map((call) => path.basename(String(call[0])));
+    try {
+      await search.sync(chats);
+      expect(opened()).toEqual([]);
+      search.close();
+      search = openMessageSearch({ dbFile, homeDir });
+      await search.sync(chats);
+      expect(opened(), 'after a restart').toEqual([]);
+      appendLine('s2', userLine('u3', 'gainedword'));
+      await search.sync(chats);
+      expect(opened()).toEqual(['s2.jsonl']);
+    } finally {
+      open.mockRestore();
+    }
+    expect(search.search('gainedword').map((h) => h.chatId)).toEqual(['c2']);
+    expect(search.search('firstchatword')).toHaveLength(1);
+    expect(search.search('secondchatword')).toHaveLength(1);
+  });
+
+  it('10: still takes the new title of a chat that gained nothing', async () => {
+    appendLine('s1', userLine('u1', 'titledword'));
+    search = openMessageSearch({ dbFile, homeDir });
+    await search.sync([chatOf('c1', ['s1'], 'Before')]);
+    await search.sync([chatOf('c1', ['s1'], 'After')]);
+    expect(search.search('titledword').map((h) => h.chatTitle)).toEqual(['After']);
+  });
+
+  it('11: gathers the secrets only when there is something to index, and waits for them', async () => {
+    const secret = 'latesecretvalue123';
+    let asked = 0;
+    let fails = false;
+    appendLine('s1', userLine('u1', `openingword ${secret}`));
+    const chat = chatOf('c1', ['s1']);
+    search = openMessageSearch({ dbFile, homeDir, scrub: async () => {
+      asked += 1;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      if (fails) throw new Error('the secrets cannot be read');
+      return { knownSecrets: [secret] };
+    } });
+    await search.sync([chat]);
+    expect(asked).toBe(1);
+    expect(search.search('openingword')).toHaveLength(1);
+    expect(search.search(secret)).toEqual([]);
+    await search.sync([chat]);
+    expect(asked, 'nothing new: not asked again').toBe(1);
+    fails = true;
+    appendLine('s1', userLine('u2', `closingword ${secret}`));
+    await expect(search.sync([chat])).rejects.toThrow('the secrets cannot be read');
+    expect(search.search('closingword'), 'not indexed without them').toEqual([]);
+    fails = false;
+    await search.sync([chat]);
+    expect(search.search('closingword'), 'indexed at the next sync').toHaveLength(1);
+    expect(search.search(secret)).toEqual([]);
+  });
+
+  it('12: does not find the lines that part the sessions', async () => {
+    appendLine('s1', userLine('u1', 'one'));
+    appendLine('s2', userLine('u2', 'this session is about parity'));
+    search = openMessageSearch({ dbFile, homeDir });
+    await search.sync([chatOf('c1', ['s1', 's2'])]);
+    expect(search.search('session').map((h) => h.itemId)).toEqual(['u2']);
   });
 });

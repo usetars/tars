@@ -23,6 +23,10 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 4. a broken index file never stops Tars from starting: the search answers
  *    that it is not available, the file is set aside, and the next start builds
  *    it again.
+ * 5. (added before its fix, 2026-12-23) a chat renamed: its hits carry the new
+ *    title without a turn of any chat;
+ * 6. (the same day) a value of the project's .env, in a sub-folder, said in a
+ *    chat is not found.
  * The artefact: values.json with every answer.
  */
 
@@ -33,6 +37,7 @@ const OPS_ID = 'c0ffee00-0000-4000-8000-0000000000d2';
 const SECRET = 'sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const SECRET_MIDDLE = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const PASSWORD = 'hunter2secret';
+const ENV_VALUE = 'Sub7Folder6Value';
 type Api = { electronAPI: Record<string, Record<string, (...a: unknown[]) => unknown>> };
 type Answer = { available: boolean; filling: boolean; hits: Array<Record<string, unknown>> };
 
@@ -69,6 +74,9 @@ function seed(home: string) {
     record(OPS_ID, 2, 'Ops', 'w1', [S2], false),
   ] }, null, 2));
 
+  fs.mkdirSync(path.join(project, 'apps', 'api'), { recursive: true });
+  fs.writeFileSync(path.join(project, 'apps', 'api', '.env'), `API_VALUE=${ENV_VALUE}\n`);
+
   // The two sessions, where Claude Code files them: under the project's real path.
   const transcripts = path.join(home, '.claude', 'projects', fs.realpathSync(project).replace(/[^a-zA-Z0-9]/g, '-'));
   fs.mkdirSync(transcripts, { recursive: true });
@@ -78,7 +86,7 @@ function seed(home: string) {
   ]));
   fs.writeFileSync(path.join(transcripts, `${S2}.jsonl`), jsonl([
     user(S2, U2, 'the quarterly budget is fine'),
-    user(S2, U3, `rotate the key ${SECRET} and password=${PASSWORD} before the quarterly review`),
+    user(S2, U3, `rotate the key ${SECRET} and password=${PASSWORD} before the quarterly review, not ${ENV_VALUE}`),
   ]));
   return { project, dir };
 }
@@ -131,6 +139,7 @@ test('a word said in a chat is found, a secret is not, and a deleted chat is no 
     expect(secretAnswer.available).toBe(true);
     expect(secretAnswer.hits).toEqual([]);
     expect((await search(PASSWORD)).hits).toEqual([]);
+    expect((await search(ENV_VALUE)).hits).toEqual([]);
     const around = await search('quarterly');
     values.around = around;
     expect(around.hits.filter((h) => h.chatId === OPS_ID).length).toBeGreaterThanOrEqual(2);
@@ -142,6 +151,13 @@ test('a word said in a chat is found, a secret is not, and a deleted chat is no 
     expect(bytes.includes(Buffer.from(SECRET))).toBe(false);
     expect(bytes.includes(Buffer.from(SECRET_MIDDLE))).toBe(false);
     expect(bytes.includes(Buffer.from(PASSWORD))).toBe(false);
+    expect(bytes.includes(Buffer.from(ENV_VALUE))).toBe(false);
+
+    // 5. Rename Ops: its hits carry the new title, with no turn of any chat.
+    expect(await call('chat', 'rename', { chatId: OPS_ID, title: 'Finance' })).not.toHaveProperty('error');
+    const titles = async () => [...new Set((await search('quarterly')).hits.filter((h) => h.chatId === OPS_ID).map((h) => h.chatTitle))];
+    await expect.poll(titles, { timeout: 30_000 }).toEqual(['Finance']);
+    values.renamed = await titles();
 
     // 3. Delete Ops: its messages leave the index, Main's stay.
     const deleted = await call('chat', 'delete', { chatId: OPS_ID });

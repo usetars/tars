@@ -2,12 +2,13 @@
 'use strict';
 /**
  * Tars's main process as the message search sees it: the compiled runtime
- * (electron/services/message-search-runtime.ts), driven on a HOME whose
- * chats and transcripts are seeded by seed.cjs. Only `electron` is stood in
- * for. Measured from the outside: a timer asks to run every 2 ms, and how
- * late it runs is how long something held the main thread.
+ * (electron/services/message-search-runtime.ts) with the secrets it masks as
+ * the app gathers them (electron/services/message-search-secrets.ts), driven
+ * on a HOME whose chats and transcripts are seeded by seed.cjs. Only
+ * `electron` is stood in for. Measured from the outside: a timer asks to run
+ * every 2 ms, and how late it runs is how long something held the main thread.
  *
- *   node main.cjs <compiled electron folder> <result.json>
+ *   node --expose-gc main.cjs <compiled electron folder> <result.json>
  *     (HOME, BENCH_CHATS, BENCH_DB set)
  */
 const path = require('path');
@@ -67,7 +68,10 @@ async function during(name, work) {
 
 async function main() {
   const runtimeModule = require(path.join(dist, 'services', 'message-search-runtime.js'));
+  const { messageSearchSecrets } = require(path.join(dist, 'services', 'message-search-secrets.js'));
   const facts = {};
+  const heapMb = () => { global.gc(); return Math.round(process.memoryUsage().heapUsed / 1048576); };
+  facts.heapBeforeMb = heapMb();
   await wait(50);
   tick();
   await wait(50);
@@ -75,6 +79,7 @@ async function main() {
   const runtime = await during('open', () => runtimeModule.startMessageSearchRuntime({
     chats: () => chats,
     runnerOf: () => undefined,
+    scrub: () => messageSearchSecrets(chats.map((chat) => chat.projectPath)),
     nameOf: () => 'Lead',
     dbFile,
     homeDir: HOME,
@@ -96,15 +101,17 @@ async function main() {
       await wait(20);
     }
   });
+  step = 'gc';
+  facts.heapAfterFillMb = heapMb();
 
-  facts.searchRare = await during('search-rare', () => {
+  facts.searchRare = await during('search-rare', async () => {
     const began = performance.now();
-    const answer = runtime.search('v3needleword');
+    const answer = await runtime.search('v3needleword');
     return { ms: performance.now() - began, hits: answer.hits.length, filling: answer.filling };
   });
-  facts.searchDigest = await during('search-digest', () => {
+  facts.searchDigest = await during('search-digest', async () => {
     const began = performance.now();
-    const answer = runtime.search('weeklydigest');
+    const answer = await runtime.search('weeklydigest');
     return { ms: performance.now() - began, hits: answer.hits.length, filling: answer.filling };
   });
 
@@ -121,8 +128,30 @@ async function main() {
     fs.appendFileSync(summary.chat0Transcript, line);
     await runtime.syncNow();
   });
-  facts.turnFound = runtime.search('turnneedleword').hits.length;
-  facts.rareFound = runtime.search('v3needleword').hits.length;
+  facts.turnFound = (await runtime.search('turnneedleword')).hits.length;
+  facts.rareFound = (await runtime.search('v3needleword')).hits.length;
+  facts.envFound = (await runtime.search('envneedleword')).hits.length;
+  facts.envValueFound = (await runtime.search(summary.envValue)).hits.length;
+
+  // Twenty messages of 3 MB, a pasted log each, the word at their end.
+  await during('huge-fill', async () => {
+    const log = 'deploy step finished, status ok, next one starts\n'.repeat(65_000);
+    for (let i = 0; i < 20; i += 1) {
+      fs.appendFileSync(summary.chat0Transcript, `${JSON.stringify({
+        type: 'user',
+        uuid: `00000000-0000-4000-8000-0000000e${String(i).padStart(4, '0')}`,
+        timestamp: '2026-12-22T12:00:00.000Z',
+        sessionId: summary.chat0Session,
+        message: { role: 'user', content: `${log}hugeneedleword` },
+      })}\n`);
+    }
+    await runtime.syncNow();
+  });
+  facts.searchHuge = await during('search-huge', async () => {
+    const began = performance.now();
+    const answer = await runtime.search('hugeneedleword');
+    return { ms: performance.now() - began, hits: answer.hits.length, marked: answer.hits.filter((h) => h.marks.length === 1).length };
+  });
 
   const sizeOf = (file) => { try { return fs.statSync(file).size; } catch { return 0; } };
   facts.dbBytes = sizeOf(dbFile);
@@ -136,8 +165,11 @@ async function main() {
   let over50 = 0;
   const out = {};
   for (const [name, s] of steps) {
-    if (name === 'loading') continue;
+    // The bench's own collection.
+    if (name === 'loading' || name === 'gc') continue;
     out[name] = { worstMs: Math.round(s.worstMs * 10) / 10, over50: s.over50, tookMs: s.tookMs };
+    // Written, not judged (the test says why).
+    if (name === 'huge-fill') continue;
     worstMs = Math.max(worstMs, s.worstMs);
     over50 += s.over50;
   }

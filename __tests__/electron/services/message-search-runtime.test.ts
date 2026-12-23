@@ -21,13 +21,24 @@
  *  7. Many changes in a row start many syncs instead of one.
  *  8. A chat deleted and a sync requested still answers with its messages.
  *  9. stop() leaves the search answering instead of saying it is not available.
+ *
+ * Added before the fixes of the Audit's reading of #1075 (2026-12-23):
+ * 10. A search that meets very long messages holds the main thread until every
+ *     one of them is looked through: nothing else runs before its answer.
+ * 11. The word is at the end of a very long message, or where one piece of it
+ *     ends and the next begins, or after a long run with no space in it: the
+ *     excerpt is the message's start, with no mark, or its marks are beside
+ *     the word.
+ * 12. Tars stops while a search is under way: it answers from a closed index,
+ *     or throws, instead of saying it is not available.
+ * 13. Tars stops while a sync is under way: the console says a sync failed.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { encodeProjectDirName } from '../../../electron/utils/resume-session';
-import { startMessageSearchRuntime, type MessageSearchRuntime } from '../../../electron/services/message-search-runtime';
+import { excerptOf, startMessageSearchRuntime, type MessageSearchRuntime } from '../../../electron/services/message-search-runtime';
 import type { Chat } from '../../../electron/services/chats';
 import type { AgentStatus } from '../../../electron/types';
 
@@ -83,9 +94,9 @@ function runnerOf(status: AgentStatus['status'], name = 'Lead'): (chat: Chat) =>
   return () => ({ id: 'lead', name, status, projectPath, createdAt: AT, lastActivity: AT } as unknown as AgentStatus);
 }
 
-async function until(check: () => boolean, ms = 3000): Promise<void> {
+async function until(check: () => boolean | Promise<boolean>, ms = 3000): Promise<void> {
   const end = Date.now() + ms;
-  while (!check()) {
+  while (!(await check())) {
     if (Date.now() > end) throw new Error('condition not met in time');
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
@@ -106,11 +117,11 @@ describe('message search runtime', () => {
     });
     expect(fs.existsSync(dbFile)).toBe(true);
     runtime.start();
-    const during = runtime.search('deployment');
+    const during = await runtime.search('deployment');
     expect(during.available).toBe(true);
     expect(during.filling).toBe(true);
     await until(() => !runtime!.status().filling);
-    const answer = runtime.search('deployment');
+    const answer = await runtime.search('deployment');
     expect(answer.available).toBe(true);
     expect(answer.filling).toBe(false);
     expect(answer.hits.map((h) => h.itemId)).toEqual(['u1']);
@@ -125,7 +136,7 @@ describe('message search runtime', () => {
     }).not.toThrow();
     runtime!.start();
     await runtime!.syncNow();
-    expect(runtime!.search('rebuildneedle')).toEqual({ available: false, filling: false, hits: [] });
+    expect(await runtime!.search('rebuildneedle')).toEqual({ available: false, filling: false, hits: [] });
     const aside = fs.readdirSync(tmp).filter((name) => name.startsWith('message-search.db.corrupt-'));
     expect(aside.length).toBe(1);
     expect(fs.existsSync(dbFile)).toBe(false);
@@ -133,7 +144,7 @@ describe('message search runtime', () => {
     runtime = startMessageSearchRuntime({ chats: () => chats, runnerOf: runnerOf('idle'), nameOf: () => 'Lead', dbFile, homeDir, startDelayMs: 5, debounceMs: 5 });
     runtime.start();
     await runtime.syncNow();
-    expect(runtime.search('rebuildneedle').hits.map((h) => h.itemId)).toEqual(['u1']);
+    expect((await runtime.search('rebuildneedle')).hits.map((h) => h.itemId)).toEqual(['u1']);
   });
 
   it('answers with what is already indexed while it fills, and says it is filling', async () => {
@@ -142,15 +153,15 @@ describe('message search runtime', () => {
     let chats = [chatOf('c1', ['s1'], 'One')];
     runtime = startMessageSearchRuntime({ chats: () => chats, runnerOf: runnerOf('idle'), nameOf: () => 'Lead', dbFile, homeDir, startDelayMs: 5, debounceMs: 5 });
     await runtime.syncNow();
-    expect(runtime.search('bravo').hits).toEqual([]);
+    expect((await runtime.search('bravo')).hits).toEqual([]);
     chats = [chatOf('c1', ['s1'], 'One'), chatOf('c2', ['s2'], 'Two')];
     const pending = runtime.syncNow();
-    const during = runtime.search('alpha');
+    const during = await runtime.search('alpha');
     expect(during.filling).toBe(true);
     expect(during.hits.map((h) => h.itemId)).toEqual(['u1']);
     await pending;
     expect(runtime.status().filling).toBe(false);
-    expect(runtime.search('bravo').hits.map((h) => h.itemId)).toEqual(['u2']);
+    expect((await runtime.search('bravo')).hits.map((h) => h.itemId)).toEqual(['u2']);
   });
 
   it('syncs when a chat runner ends its turn, and not while it is still running', async () => {
@@ -177,12 +188,12 @@ describe('message search runtime', () => {
     listener!('lead');
     await new Promise((resolve) => setTimeout(resolve, 40));
     expect(runtime.status().filling).toBe(false);
-    expect(runtime.search('runningneedle').hits).toEqual([]);
+    expect((await runtime.search('runningneedle')).hits).toEqual([]);
 
     appendLine('s1', userLine('u3', 'turnendedneedle is now in the transcript'));
     status = 'completed';
     listener!('lead');
-    await until(() => runtime!.search('turnendedneedle').hits.length === 1);
+    await until(async () => (await runtime!.search('turnendedneedle')).hits.length === 1);
   });
 
   it('gives each hit its speaker, a short excerpt and the marks of the words in it', async () => {
@@ -191,7 +202,7 @@ describe('message search runtime', () => {
     const chats = [chatOf('c1', ['s1'], 'Ops')];
     runtime = startMessageSearchRuntime({ chats: () => chats, runnerOf: runnerOf('idle', 'Lead'), nameOf: () => 'Lead', dbFile, homeDir, startDelayMs: 5, debounceMs: 5 });
     await runtime.syncNow();
-    const hits = runtime.search('deployment').hits;
+    const hits = (await runtime.search('deployment')).hits;
     expect(hits).toHaveLength(2);
     expect(hits[0]).toMatchObject({ chatId: 'c1', chatTitle: 'Ops', itemId: 'u1', speaker: 'You' });
     expect(hits[1]).toMatchObject({ chatId: 'c1', chatTitle: 'Ops', itemId: 'a1', speaker: 'Lead' });
@@ -219,16 +230,16 @@ describe('message search runtime', () => {
       debounceMs: 5,
     });
     await runtime.syncNow();
-    expect(runtime.search('dynsecretvalue123').hits).toEqual([]);
+    expect((await runtime.search('dynsecretvalue123')).hits).toEqual([]);
     known = ['dynsecretvalue123'];
     appendLine('s1', userLine('u2', 'later dynsecretvalue123 markerword and sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'));
     await runtime.syncNow();
-    expect(runtime.search('dynsecretvalue123').hits).toEqual([]);
-    const marker = runtime.search('markerword').hits.find((h) => h.itemId === 'u2');
+    expect((await runtime.search('dynsecretvalue123')).hits).toEqual([]);
+    const marker = (await runtime.search('markerword')).hits.find((h) => h.itemId === 'u2');
     expect(marker).toBeDefined();
     expect(marker!.excerpt).not.toContain('dynsecretvalue123');
     expect(marker!.excerpt).toContain('[redacted]');
-    expect(runtime.search('ABCDEFGHIJKLMNOPQRSTUVWXYZ').hits).toEqual([]);
+    expect((await runtime.search('ABCDEFGHIJKLMNOPQRSTUVWXYZ')).hits).toEqual([]);
   });
 
   it('coalesces many requests into one sync, and removes a deleted chat', async () => {
@@ -245,7 +256,7 @@ describe('message search runtime', () => {
       debounceMs: 20,
     });
     await runtime.syncNow();
-    expect(runtime.search('goneafterdelete').hits).toHaveLength(1);
+    expect((await runtime.search('goneafterdelete')).hits).toHaveLength(1);
     const before = reads;
     runtime.requestSync();
     runtime.requestSync();
@@ -255,15 +266,86 @@ describe('message search runtime', () => {
     chats = [];
     runtime.requestSync();
     await until(() => !runtime!.status().filling);
-    expect(runtime.search('goneafterdelete').hits).toEqual([]);
+    expect((await runtime.search('goneafterdelete')).hits).toEqual([]);
   });
 
   it('says it is not available after stop', async () => {
     appendLine('s1', userLine('u1', 'beforestop is here'));
     runtime = startMessageSearchRuntime({ chats: () => [chatOf('c1', ['s1'])], runnerOf: runnerOf('idle'), nameOf: () => 'Lead', dbFile, homeDir, startDelayMs: 5, debounceMs: 5 });
     await runtime.syncNow();
-    expect(runtime.search('beforestop').hits).toHaveLength(1);
+    expect((await runtime.search('beforestop')).hits).toHaveLength(1);
     runtime.stop();
-    expect(runtime.search('beforestop')).toEqual({ available: false, filling: false, hits: [] });
+    expect(await runtime.search('beforestop')).toEqual({ available: false, filling: false, hits: [] });
+  });
+
+  const start = async (over: Partial<Parameters<typeof startMessageSearchRuntime>[0]> = {}) => {
+    runtime = startMessageSearchRuntime({ chats: () => [chatOf('c1', ['s1'])], runnerOf: runnerOf('idle'), nameOf: () => 'Lead', dbFile, homeDir, startDelayMs: 5, debounceMs: 5, ...over });
+    return runtime;
+  };
+  /** Accented words, so that a folded letter and its place in the text are not the same. */
+  const long = (units: number) => 'déjà vérifié, '.repeat(Math.ceil(units / 14)).slice(0, units);
+
+  it('10: lets the main thread run while it looks through very long messages', async () => {
+    for (let i = 0; i < 4; i += 1) appendLine('s1', userLine(`u${i}`, `${long(2_000_000)} longneedle`));
+    const r = await start();
+    await r.syncNow();
+    let ran = 0;
+    let on = true;
+    const ticker = () => { ran += 1; if (on) setImmediate(ticker); };
+    setImmediate(ticker);
+    const answer = await r.search('longneedle');
+    on = false;
+    expect(ran, 'other work ran before the answer').toBeGreaterThan(4);
+    expect(answer.hits).toHaveLength(4);
+    for (const hit of answer.hits) {
+      expect(hit.marks).toHaveLength(1);
+      expect(hit.excerpt.slice(hit.marks[0].start, hit.marks[0].end)).toBe('longneedle');
+      expect(hit.excerpt.length).toBeLessThanOrEqual(200);
+    }
+  }, 60_000);
+
+  it('11: marks the word wherever it is in a long message', async () => {
+    const wordOf = async (text: string) => {
+      const { excerpt, marks } = await excerptOf(text, 'éclair');
+      return marks.map((mark) => excerpt.slice(mark.start, mark.end));
+    };
+    // Around every place where a piece of 32 768 units can end.
+    for (let shift = -8; shift <= 2; shift += 1) {
+      const text = `${long(32_768 + shift - 1)} Éclair ${long(500)}`;
+      expect(await wordOf(text), `the word begins at ${32_768 + shift}`).toEqual(['Éclair']);
+    }
+    expect(await wordOf(`${'a1'.repeat(60_000)} éclair`), 'after a run with no space').toEqual(['éclair']);
+    // The run ends just after a piece does: what follows it is the end of a longer word, not the word.
+    expect(await wordOf(`${'a1'.repeat(16_384)}éclair, ${long(500)} éclair`)).toEqual(['éclair']);
+    // A message that does not hold the word: its start, and no mark.
+    expect(await excerptOf(long(100_000), 'éclair')).toEqual({ excerpt: long(100_000).slice(0, 180), marks: [] });
+  });
+
+  it('12: says it is not available when Tars stops during a search', async () => {
+    for (let i = 0; i < 4; i += 1) appendLine('s1', userLine(`u${i}`, `${long(2_000_000)} longneedle`));
+    const r = await start();
+    await r.syncNow();
+    const answer = r.search('longneedle');
+    r.stop();
+    expect(await answer).toEqual({ available: false, filling: false, hits: [] });
+  }, 60_000);
+
+  it('13: stops quietly during a sync', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      appendLine('s1', userLine('u1', 'stoppedneedle'));
+      let release = () => {};
+      const asked = new Promise<void>((resolve) => { release = resolve; });
+      let reached = false;
+      const r = await start({ scrub: async () => { reached = true; await asked; return {}; } });
+      const sync = r.syncNow();
+      await until(() => reached);
+      r.stop();
+      release();
+      await sync;
+      expect(warn.mock.calls).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
