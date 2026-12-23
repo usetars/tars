@@ -505,16 +505,8 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     // the stall watch set goes with it (a real StopFailure sets its own below).
     const wasStalled = !!agent.stalledSince;
 
-    // A Grok session whose turn the stall watch found silent gets its flag
-    // back on the first hook that follows, without closing the turn or giving
-    // anyone an answer: its caller was already told delivered.
-    if (agent.provider === 'grok' && !agent.hooksHeard && wasStalled
-      && (status === 'idle' || status === 'completed' || status === 'error')) {
-      agent.hooksHeard = true;
-      sendJson({ success: true, agent: { id: agent.id, status: agent.status } });
-      return;
-    }
-    // The first hook received from a Grok session proves its hooks are heard.
+    // The first hook received from a Grok session proves its hooks are heard,
+    // including the end hook that follows a stall; the normal path closes it.
     if (agent.provider === 'grok') agent.hooksHeard = true;
 
     // The one post that proves a task reached the CLI. It cannot be read off
