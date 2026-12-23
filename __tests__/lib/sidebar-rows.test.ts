@@ -16,7 +16,7 @@ import type { AgentStatus, ChatView } from '../../src/types/electron';
  * 8. two projects of the same name are merged;
  * 9. an agent that waits, works, fails, wakes, sleeps or is stopped reads as another state, or a rest gives no time;
  * 10. an agent on an API key reads as its provider and not as claude, the CLI it runs on;
- * 11. an agent with no model, or no branch, prints "undefined" or an empty dot;
+ * 11. an agent with no model, or no branch, prints "undefined", "Default" or an empty dot: the frames (4.01) say nothing;
  * 12. a search misses a chat put away, or matches nothing on the project's name, or is thrown by case or spaces;
  * 13. a date that does not parse prints NaN;
  * 14. a chat put away hides that it asks something: a permission or a question is said whichever chat it is in.
@@ -64,6 +64,7 @@ describe('sidebarList', () => {
     expect(titles(projects[0].rows)).toEqual(['Release notes']);
     expect(projects[0].rows[0]).toMatchObject({ sub: 'chat · Opus 5.5', state: 'asks', word: 'asks you' });
     expect(list([chat({})], []).projects[0].rows[0].sub).toBe('chat');
+    expect(list([chat({ runnerId: 'r', runner: runner(r) })], [{ ...r, model: undefined }]).projects[0].rows[0].sub).toBe('chat');
   });
 
   it('orders a project and keeps that order while its agents work (4, 5)', () => {
@@ -138,9 +139,10 @@ describe('agentLine', () => {
   it('names the CLI, the model and the branch, and leaves out what it does not know (10, 11)', () => {
     expect(agentLine(agent({ model: 'claude-sonnet-5', branchName: 'inbox' }))).toBe('claude · Sonnet 5 · inbox');
     expect(agentLine(agent({ provider: 'codex', model: 'gpt-5.3' }))).toBe('codex · gpt-5.3');
-    expect(agentLine(agent({ provider: 'opencode' }))).toBe('opencode · Default');
+    expect(agentLine(agent({ provider: 'opencode' }))).toBe('opencode');
+    expect(agentLine(agent({ provider: 'opencode', branchName: 'docs' }))).toBe('opencode · docs');
     expect(agentLine(agent({ provider: 'deepseek', model: 'deepseek/deepseek-r1' }))).toBe('claude · DeepSeek R1');
-    expect(agentLine(agent({ provider: undefined }))).toBe('claude · Default');
+    expect(agentLine(agent({ provider: undefined }))).toBe('claude');
   });
 });
 
