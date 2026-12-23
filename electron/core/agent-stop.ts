@@ -9,6 +9,7 @@ import { noteTarsEnding } from '../services/traces-runtime';
 import { endWorkerRequests } from './task-requests';
 import { describeBorn, endBornProcesses, stopLabelledContainers } from './born-processes';
 import { oneTaskQueue } from './one-task';
+import { endRemoteSession, type RemoteEnd } from '../services/remote-agents';
 
 /**
  * Stopping an agent: it is ended, and it says who stopped it, when and why
@@ -76,6 +77,14 @@ export function watchEnds(agent: AgentStatus): () => string | undefined {
     : `${agent.name || agent.id} was stopped or deleted while it waited to start: nothing was started.`);
 }
 
+const stopsInFlight = new Map<string, Set<Promise<boolean>>>();
+
+/** Resolves once every stop of this agent now under way has ended. */
+export function stopsInFlightOf(agentId: string): Promise<void> {
+  const runs = stopsInFlight.get(agentId);
+  return runs && runs.size ? Promise.allSettled([...runs]).then(() => undefined) : Promise.resolve();
+}
+
 export async function stopAgent(
   agent: AgentStatus,
   request: StopRequest,
@@ -86,6 +95,22 @@ export async function stopAgent(
   // Stopped already: the first stop's who and why stand, and false says so.
   // A second caller used to replace them (the Frontend, on #281).
   if (agent.status === 'stopped') return false;
+  const run = stopAgentNow(agent, request, notify, opts);
+  let runs = stopsInFlight.get(agent.id);
+  if (!runs) stopsInFlight.set(agent.id, runs = new Set());
+  runs.add(run);
+  try { return await run; } finally {
+    runs.delete(run);
+    if (!runs.size) stopsInFlight.delete(agent.id);
+  }
+}
+
+async function stopAgentNow(
+  agent: AgentStatus,
+  request: StopRequest,
+  notify: { save(): void; announce(agent: AgentStatus): void },
+  opts: { dropQueue?: boolean; outcome?: StopQueueOutcome } = {},
+): Promise<boolean> {
   // Its delegated run too, which has no terminal (the Audit's table, #6).
   await stopAcpRuns(agent.id, 'the agent was stopped');
   // And a permission question it left with Tars: its CLI is being ended.
@@ -94,6 +119,7 @@ export async function stopAgent(
   const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
   if (agent.ptyId) ptyProcesses.delete(agent.ptyId);
   agent.ptyId = undefined;
+  agent.remoteLink = undefined;
   agent.status = 'stopped';
   agent.stoppedBy = request.by;
   agent.stoppedAt = new Date().toISOString();
@@ -131,7 +157,11 @@ export async function stopAgent(
     noteTarsEnding(agent.id, 'stop');
     await endTerminalTree(terminal, undefined, terminalIsTheCli(terminal) === true);
   }
-  const ended = await endBornOf(agent, { terminal: () => (agent.ptyId ? ptyProcesses.get(agent.ptyId)?.pid : undefined) });
+  // On a remote host the CLI outlives its ssh in tmux: its session there ends too (services/remote-agents.ts), and a
+  // host the stop cannot reach is said, the session left there named with why (the Audit's L4 on #600).
+  const leftOnHost = agent.remote ? remoteLeft(await endRemoteSession(agent)) : undefined;
+  const born = await endBornOf(agent, { terminal: () => (agent.ptyId ? ptyProcesses.get(agent.ptyId)?.pid : undefined) });
+  const ended = leftOnHost ? { ended: born?.ended ?? [], kept: [...(born?.kept ?? []), leftOnHost], containers: born?.containers ?? [] } : born;
   // On the record and in what whoever asked is told (stopOf), unless a start came first (the Audit's L2 on #523).
   if (ended && agent.status === 'stopped') {
     agent.stopProcesses = ended;
@@ -145,6 +175,15 @@ export async function stopAgent(
  * label: said in one line each, `pid <n>: <command>`, the kept ones with why. Undefined when there was nothing.
  * A stop and a removal (agent-remove.ts) run it.
  */
+/**
+ * The line a stop or a removal keeps when the agent's session on its host could not be ended (the Audit's L4 on #600),
+ * undefined when it was: in the record's kept list, which whoever asked is told.
+ */
+export function remoteLeft(end: RemoteEnd): string | undefined {
+  if (end.ended) return undefined;
+  return `its CLI's session on ${end.host ?? 'its remote host'} goes on there: ${end.why}. End it on that host with ~/.tars-remote/bin/tars-remote stop <agent id>`;
+}
+
 export async function endBornOf(agent: AgentStatus, opts: { terminal?: () => number | undefined } = {}): Promise<AgentStatus['stopProcesses']> {
   const born = await endBornProcesses(agent.id, { terminal: opts.terminal });
   const boxes = await stopLabelledContainers(agent.id);
