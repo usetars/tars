@@ -487,29 +487,35 @@ export function registerHermesHandlers(): void {
   host().handle('hermes:crons:delete', async (_event, params: { jobId: string; profile?: string }) =>
     viaGateway(conn => deleteHermesCron(conn, params.jobId, params.profile)));
 
+  host().handle('hermes:crons:create', async () => ({ success: false as const, error: 'This build cannot create a schedule yet.' }));
+  host().handle('hermes:crons:runs', async () => ({ success: false as const, error: "This build cannot read a schedule's runs yet." }));
+  host().handle('hermes:profiles:list', async () => ({ success: false as const, error: "This build cannot list Hermes's profiles yet." }));
+  host().handle('hermes:kanban:boards', async () => ({ success: false as const, error: "This build cannot list Hermes's boards yet." }));
+
   // ── Kanban (the board lives in Hermes; Tars is a client) ──
   host().handle('hermes:kanban:board', async (_event, params: { board?: string } = {}) => {
     return viaGateway(conn => fetchHermesBoard(conn, params?.board));
   });
 
-  host().handle('hermes:kanban:createTask', async (_event, task: Record<string, unknown>) => {
-    return viaGateway(conn => createHermesTask(conn, task));
+  // A card's id is unique within its board only: each call takes the board its card was read on (`default` unless named).
+  host().handle('hermes:kanban:createTask', async (_event, task: Record<string, unknown>, board?: string) => {
+    return viaGateway(conn => createHermesTask(conn, task, board));
   });
 
-  host().handle('hermes:kanban:updateTask', async (_event, params: { taskId: string; patch: Record<string, unknown> }) => {
-    return viaGateway(conn => updateHermesTask(conn, params.taskId, params.patch));
+  host().handle('hermes:kanban:updateTask', async (_event, params: { taskId: string; patch: Record<string, unknown>; board?: string }) => {
+    return viaGateway(conn => updateHermesTask(conn, params.taskId, params.patch, params.board));
   });
 
-  host().handle('hermes:kanban:getTask', async (_event, params: { taskId: string }) => {
-    return viaGateway(conn => getHermesTask(conn, params.taskId));
+  host().handle('hermes:kanban:getTask', async (_event, params: { taskId: string; board?: string }) => {
+    return viaGateway(conn => getHermesTask(conn, params.taskId, params.board));
   });
 
-  host().handle('hermes:kanban:deleteTask', async (_event, params: { taskId: string }) => {
-    return viaGateway(conn => deleteHermesTask(conn, params.taskId));
+  host().handle('hermes:kanban:deleteTask', async (_event, params: { taskId: string; board?: string }) => {
+    return viaGateway(conn => deleteHermesTask(conn, params.taskId, params.board));
   });
 
-  host().handle('hermes:kanban:addComment', async (_event, params: { taskId: string; body: string }) => {
-    return viaGateway(conn => addHermesTaskComment(conn, params.taskId, params.body));
+  host().handle('hermes:kanban:addComment', async (_event, params: { taskId: string; body: string; board?: string }) => {
+    return viaGateway(conn => addHermesTaskComment(conn, params.taskId, params.body, params.board));
   });
 
   // ── MCP servers the gateway itself has registered (gbrain, pencil, …) ──
