@@ -46,7 +46,7 @@ const isOf = (callerId: string | undefined, agentId: string, requesterId: string
 
 /**
  * Who may know of a task (services/task-ids.ts): its asker, the agent that runs it, its project's orchestrator
- * (hasOrchestratorPowers, as readsAnswersOf has it) or Tars. Another project's agent, a same-project peer and the
+ * (its powers, as readsAnswersOf has them) or Tars. Another project's agent, a same-project peer and the
  * shared token may not: an id of theirs is answered as one no task has.
  */
 function readsTaskOf(req: RouteRequest): (agentId: string, requesterId: string | null) => boolean {
