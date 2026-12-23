@@ -156,7 +156,7 @@ describe('Grok hooks heard flag (BAC-1121)', () => {
 
   it('4: a silent Grok turn is found by the stall watch and turns the flag off', async () => {
     const a = grokAgent({ status: 'running', currentSessionId: OWN, ptyId: 'pty-g1' });
-    fakeTerminal();
+    fakeTerminal('pty-g1', 100);
     await postStatus({ agent_id: a.id, session_id: OWN, status: 'running', event: 'UserPromptSubmit', hook: 'UserPromptSubmit', current_task: 'work' });
     expect(hasEndOfTurn(a)).toBe(true);
     const file = grokTranscriptPath(projectPath, OWN, os.homedir())!;
@@ -173,7 +173,7 @@ describe('Grok hooks heard flag (BAC-1121)', () => {
 
   it('5: the next end hook after a stall only turns the flag on, closing nothing', async () => {
     const a = grokAgent({ status: 'running', currentSessionId: OWN, ptyId: 'pty-g1' });
-    fakeTerminal();
+    fakeTerminal('pty-g1', 100);
     await postStatus({ agent_id: a.id, session_id: OWN, status: 'running', event: 'UserPromptSubmit', hook: 'UserPromptSubmit', current_task: 'work' });
     const file = grokTranscriptPath(projectPath, OWN, os.homedir())!;
     fs.mkdirSync(path.dirname(file), { recursive: true });
