@@ -141,6 +141,16 @@ export function shortCode(secret: string): string {
   return crypto.createHash('sha256').update(secret).digest('hex').slice(0, 8).toUpperCase();
 }
 
+/** The short code as both screens show it: two groups of four. */
+export function formatCode(code: string): string {
+  return `${code.slice(0, 4)} ${code.slice(4)}`;
+}
+
+function sameCode(typed: string, expected: string): boolean {
+  const clean = (s: string) => s.replace(/\s+/g, '').toUpperCase();
+  return clean(typed) === clean(expected);
+}
+
 /** A line that downloads nothing: it decodes the script already inside it. */
 export function linkCommand(script: string): string {
   const b64 = Buffer.from(script, 'utf8').toString('base64');
@@ -520,7 +530,7 @@ export function createMachineLinks(options: MachineLinkOptions) {
       });
       return {
         ok: true, id, expiresAt,
-        command: linkCommand(linkScript({ id, publicKey: made.publicKey, secret, code })),
+        command: linkCommand(linkScript({ id, publicKey: made.publicKey, secret, code: formatCode(code) })),
       };
     },
 
@@ -581,7 +591,7 @@ export function createMachineLinks(options: MachineLinkOptions) {
         return { ok: false, code: 'link_mismatch', error: 'The machine answered with a different secret: this is not the machine that received this line.' };
       }
       p.bound = { address: address.address, fingerprint: connected.fingerprint, hostKey: connected.hostKey };
-      return { ok: true, fingerprint: connected.fingerprint, code: shortCode(secret) };
+      return { ok: true, fingerprint: connected.fingerprint, code: formatCode(shortCode(secret)) };
     },
 
     /** After the user confirms both codes match: compares, removes the expiry, deletes the secret, pins the machine. */
@@ -645,10 +655,10 @@ export function createMachineLinks(options: MachineLinkOptions) {
         if (secret.length !== p.secret.length || !crypto.timingSafeEqual(Buffer.from(secret), Buffer.from(p.secret))) {
           return { ok: false, code: 'link_mismatch', error: 'The machine answered with a different secret: this is not the machine that received this line.' };
         }
-        if (input.code.trim().toUpperCase() !== shortCode(secret)) {
+        if (!sameCode(input.code, shortCode(secret))) {
           return { ok: false, code: 'codes_did_not_match', error: 'Codes did not match.' };
         }
-      } else if (input.code.trim().toUpperCase() !== p.code) {
+      } else if (!sameCode(input.code, p.code)) {
         return { ok: false, code: 'codes_did_not_match', error: 'Codes did not match.' };
       }
 
