@@ -32,7 +32,7 @@ import { sessionStarted, sessionStarting, SENDER_WAIT_MS, launchBegins, launchAb
 import { getAllProviders, getProvider, isValidProvider } from '../../providers';
 import { planModeRefusal } from '../../providers/plan-mode';
 import { endpointAutoRefusal } from '../../providers/endpoint-auto';
-import { notOfferedRefusal, offeredProviderIds } from '../../providers/not-offered';
+import { notOfferedRefusal, offeredProviderIds, unknownProviderRefusal } from '../../providers/not-offered';
 // An agent may name any CLI, since an agent in bypass can run any binary itself (SECURITY.md): what is
 // refused is only what could not start, on the platform Tars runs on (2.0.2).
 import { cliPathProblem } from '../../platform/cli-path';
@@ -226,6 +226,11 @@ async function spawnAgentSession(
   const wider = modeRefusal(agent, opts.permissionMode);
   if (wider) {
     sendJson({ error: wider.error }, wider.status);
+    return false;
+  }
+  const unknown = unknownProviderRefusal(agent.provider);
+  if (unknown) {
+    sendJson({ error: `${agent.name || agent.id} was not started: ${unknown}.` }, 400);
     return false;
   }
   // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964).
@@ -2786,7 +2791,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       return;
     }
 
-    const { projectPath, name, skills = [], character, permissionMode, secondaryProjectPath, provider, model, effort, cliPath } = req.body as {
+    const { projectPath, name, skills = [], character, permissionMode, secondaryProjectPath, provider: asked, model, effort, cliPath } = req.body as {
       projectPath: string;
       name?: string;
       skills?: string[];
@@ -2801,6 +2806,10 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
       cliPath?: string;
     };
+
+    // With none asked for, the CLI of the agent that makes it, when a new agent may have it; always written (BAC-1174).
+    const own = driver.kind === 'agent' ? driver.agent.provider : undefined;
+    const provider: string = asked ?? (own && own !== 'local' && offeredProviderIds().includes(own) ? own : 'claude');
 
     if (!projectPath) {
       sendJson({ error: 'projectPath is required' }, 400);
@@ -2823,7 +2832,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         return;
       }
     }
-    if (provider !== undefined && !isValidProvider(provider)) {
+    if (!isValidProvider(provider)) {
       sendJson({ error: `Unknown provider "${provider}". Providers: ${offeredProviderIds().join(', ')}.` }, 400);
       return;
     }
@@ -2854,7 +2863,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
     // Kept as the known CLI is written, never as sent: a link the agent made could be pointed elsewhere afterwards.
     let knownPath: string | undefined;
     if (typeof cliPath === 'string') {
-      const kept = await knownCliPath(cliPath, provider ?? 'claude', ctx.getAppSettings());
+      const kept = await knownCliPath(cliPath, provider, ctx.getAppSettings());
       if ('refusal' in kept) {
         sendJson({ error: kept.refusal, code: 'cli_path_not_known' }, 403);
         return;
@@ -2907,7 +2916,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
 
     const id = uuidv4();
     // Refused as its first launch would be: an API-key provider without its key.
-    const keyRefusal = missingKeyRefusal(provider as AgentStatus['provider'], getProvider(provider as AgentStatus['provider']).getPtyEnvVars(id, projectPath, skills, ctx.getAppSettings(), { orchestratorMode: false }));
+    const keyRefusal = missingKeyRefusal(provider, getProvider(provider).getPtyEnvVars(id, projectPath, skills, ctx.getAppSettings(), { orchestratorMode: false }));
     if (keyRefusal) {
       sendJson({ error: keyRefusal }, 400);
       return;
@@ -2924,7 +2933,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       character,
       name: resolvedName,
       permissionMode: permissionMode || 'auto',
-      provider: provider as AgentStatus['provider'],
+      provider,
       model,
       effort,
       cliPath: knownPath,

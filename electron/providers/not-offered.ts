@@ -1,4 +1,4 @@
-import { getAllProviders } from './index';
+import { getAllProviders, isValidProvider } from './index';
 
 /**
  * Providers that take no new agent, each with the reason an agent or a window that asks for one reads. They stay in the
@@ -22,6 +22,16 @@ const NOT_OFFERED: Readonly<Record<string, string>> = {
 export function notOfferedRefusal(provider: string | null | undefined, current?: string | null): string | null {
   if (!provider || provider === current || !Object.hasOwn(NOT_OFFERED, provider)) return null;
   return NOT_OFFERED[provider];
+}
+
+/**
+ * Why an agent on this provider may not run, or null: one this Tars does not have, which a newer Tars or a hand wrote.
+ * getProvider answers claude for it, so each place that starts an agent's CLI asks here first: an agent never runs on
+ * another CLI than its own (BAC-1174). The agent is kept as it is.
+ */
+export function unknownProviderRefusal(provider: string | null | undefined): string | null {
+  if (!provider || isValidProvider(provider)) return null;
+  return `this Tars does not know the provider "${provider}". Update Tars, or give the agent another one`;
 }
 
 /** The providers a new agent may have, by id. */

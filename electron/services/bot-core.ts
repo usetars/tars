@@ -16,6 +16,7 @@ import { isSuperAgent, getSuperAgentInstructionsPath } from '../utils';
 import { hasOrchestratorPowers } from '../core/agent-role';
 import { getProvider } from '../providers';
 import { endpointAutoRefusal } from '../providers/endpoint-auto';
+import { unknownProviderRefusal } from '../providers/not-offered';
 import type { CLIProvider } from '../providers/cli-provider';
 import { launchPrompt, waitsForTurnEnd, writeProgrammaticInput, type DropInfo, type MessageSender } from '../core/pty-manager';
 import { agentInbox } from './agent-inbox';
@@ -331,6 +332,8 @@ export async function startWithTask(
   const permissionMode = agent.permissionMode ?? (agent.skipPermissions ? 'bypass' : 'normal');
   // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964):
   // refused before a slot is taken or a terminal opened, as from the window and the API.
+  const unknown = unknownProviderRefusal(agent.provider);
+  if (unknown) throw new Error(`${agent.name || agent.id} was not started: ${unknown}.`);
   const noAuto = endpointAutoRefusal(getProvider(agent.provider).id, permissionMode, agent.endpointId);
   if (noAuto) throw new Error(noAuto);
   let launch: object | null = null;
@@ -468,6 +471,8 @@ export async function forwardToOrchestrator(
 ): Promise<void> {
   // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964):
   // refused before a terminal is opened, as from the window and the API.
+  const unknown = unknownProviderRefusal(orchestrator.provider);
+  if (unknown) throw new Error(`${orchestrator.name || orchestrator.id} was not started: ${unknown}.`);
   const noAuto = endpointAutoRefusal(getProvider(orchestrator.provider).id, opts.permissionMode, orchestrator.endpointId);
   if (noAuto) throw new Error(noAuto);
   const prompt = opts.context ? `${opts.context} ${opts.message}` : opts.message;

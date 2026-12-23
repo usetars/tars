@@ -734,7 +734,7 @@ const AGENT_TOOLS: Tool[] = [
         .describe("If true (default), agent runs with --dangerously-skip-permissions flag for autonomous operation"),
       secondaryProjectPath: z.string().optional().describe("Secondary project path to add as context (--add-dir)"),
       allowCrossProject: z.boolean().optional().describe(CROSS_PROJECT),
-      provider: z.string().optional().describe(`${PROVIDERS} Default claude.`),
+      provider: z.string().optional().describe(`${PROVIDERS} Omit for your own CLI.`),
       model: z.string().optional().describe("The model, as the provider names it (e.g. 'opus' for claude, 'gpt-6-luna' for codex). Omit for the provider's default."),
       effort: z.enum(["low", "medium", "high", "xhigh", "max"]).optional().describe("Reasoning effort. Omit for the CLI's own."),
       permissionMode: z

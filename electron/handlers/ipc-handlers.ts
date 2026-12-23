@@ -49,7 +49,7 @@ import { skillsProblem } from '../utils/skill-name';
 import { inCredentialPlace, inTarsStore, landsUnderSafeRoot, realTarget } from '../utils/real-target';
 import { writeAtomicSync } from '../utils/secret-file';
 import { getProvider, getAllProviders } from '../providers';
-import { notOfferedRefusal } from '../providers/not-offered';
+import { notOfferedRefusal, unknownProviderRefusal } from '../providers/not-offered';
 import { planModeRefusal } from '../providers/plan-mode';
 import { endpointAutoRefusal } from '../providers/endpoint-auto';
 import { withoutRetiredSettings } from '../services/telegram-retired';
@@ -330,7 +330,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     if (unread) throw new Error(unread);
     const id = uuidv4();
     // A saved template may still name a provider that takes no new agent (providers/not-offered.ts).
-    const notOffered = notOfferedRefusal(config.provider);
+    const notOffered = notOfferedRefusal(config.provider) ?? unknownProviderRefusal(config.provider);
     if (notOffered) throw new Error(`Not created: ${notOffered}.`);
     // An endpoint, its harness and its model, before anything is created.
     const endpointWrong = validateEndpointChoice(getAppSettings(), { endpointId: config.endpointId, provider: config.provider, model: config.model });
@@ -597,6 +597,8 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // refused before anything is killed, opened or typed into.
     const provider = agent.provider || options?.provider || 'claude';
     const permissionMode = options?.permissionMode ?? agent.permissionMode ?? (agent.skipPermissions ? 'auto' : 'normal');
+    const unknown = unknownProviderRefusal(provider);
+    if (unknown) return { success: false, error: `${agent.name || id} was not started: ${unknown}.` };
     const noAuto = endpointAutoRefusal(provider, permissionMode, agent.endpointId);
     if (noAuto) return { success: false, error: noAuto };
 
