@@ -10,7 +10,7 @@ import { tildePath } from '@/lib/display-path';
 import {
   addedSummary, addLabel, conversationsApi, foundProjects, middleCut, pickedLine, projectCount, readingLine, refusalWord,
   rowsBelow, sourceChips, takeUpAccounts, takeUpBatches, unreadLine, waitingAccount,
-  type ConversationSource, type ConversationsApi, type FoundProject, type RecentConversation, type Refusal, type Source, type TakeUpResult,
+  type ConversationSource, type ConversationsApi, type ConversationsProgress, type FoundProject, type RecentConversation, type Refusal, type Source, type TakeUpResult,
 } from '@/lib/first-project';
 import { ipcReason } from '@/lib/ipc-error';
 import { agentLine } from '@/lib/sidebar-rows';
@@ -32,7 +32,7 @@ function useRecentConversations(api: ConversationsApi) {
 
   useEffect(() => {
     let live = true;
-    const off = api.onProgress(event => {
+    const off = api.onProgress((event: ConversationsProgress) => {
       if (!live) return;
       const label = event.label ?? (event.key.startsWith('claude') ? 'Claude Code' : event.key === 'codex' ? 'Codex' : null);
       if (label) setProgress(all => [...all.filter(s => s.key !== event.key), { key: event.key, label, state: event.state }]);
@@ -140,7 +140,7 @@ export function FirstProject({ api, kicker, folders, taken: takenNow, onBack, on
         results.push(...(await api.takeUp({ keys: batch, accounts })).results);
       } catch (err) {
         const reason = ipcReason(err, 'Tars gave no reason.');
-        results.push(...batch.map(key => ({ key, success: false as const, code: 'failed', error: reason })));
+        results.push(...batch.map(key => ({ key, success: false as const, code: 'failed' as const, error: reason })));
       }
     }
     // Refused every one: the list stays, each row with its reason.

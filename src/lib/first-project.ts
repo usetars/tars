@@ -1,3 +1,4 @@
+import type { ConversationSource, ElectronAPI, RecentConversation } from '@/types/electron';
 import { comparablePath, pathName } from './display-path';
 
 /**
@@ -6,53 +7,14 @@ import { comparablePath, pathName } from './display-path';
  * project to add and each conversation an agent to come. Pure: the screen is components/FirstRun/FirstProject.tsx.
  */
 
-// The channels of PR #903 (`electronAPI.conversations`), as its electron.d.ts words them. Its types come with it: this
-// block then goes, for an import from '@/types/electron'.
-export interface RecentConversation {
-  key: string;
-  provider: 'claude' | 'codex' | 'pi';
-  id: string;
-  folder: string;
-  folderExists: boolean;
-  folderIssue: string | null;
-  title: string | null;
-  lastActiveAt: string;
-  model: string | null;
-  account: { id: string; label: string } | 'ambiguous' | 'unknown' | null;
-  organization: string | null;
-  held: { agentId: string; name: string } | null;
-  openElsewhere: boolean | null;
-  cliInstalled: boolean;
-  unreadable?: string;
-}
-export interface ConversationSource {
-  key: string;
-  label: string;
-  path: string;
-  state: 'read' | 'unreadable' | 'absent';
-  count: number;
-  code?: string;
-  error?: string;
-}
-export type TakeUpResult =
-  | { key: string; success: true; agentId: string; name: string; note?: string }
-  | { key: string; success: false; code: string; error: string };
-/** `label` and `conversations`: asked of PR 903 for the frame `A2`, which shows what is found while the rest is read. */
-export interface ConversationsProgress {
-  key: string;
-  state: 'reading' | ConversationSource['state'];
-  count: number;
-  label?: string;
-  conversations?: RecentConversation[];
-}
-export interface ConversationsApi {
-  listRecent: (params?: { days?: number }) => Promise<{ conversations: RecentConversation[]; sources: ConversationSource[]; readAt: string }>;
-  takeUp: (params: { keys: string[]; accounts?: Record<string, string> }) => Promise<{ results: TakeUpResult[] }>;
-  onProgress: (callback: (event: ConversationsProgress) => void) => () => void;
-}
+export type { ConversationSource, RecentConversation };
+export type ConversationsApi = NonNullable<ElectronAPI['conversations']>;
+export type TakeUpResult = Awaited<ReturnType<ConversationsApi['takeUp']>>['results'][number];
+/** `label` and `conversations`: read when main sends them, for the frame `A2`, which shows what is found while the rest is read. */
+export type ConversationsProgress = Parameters<Parameters<ConversationsApi['onProgress']>[0]>[0] & { label?: string; conversations?: RecentConversation[] };
 /** The channels, or undefined in a Tars that has none: the first run then stays as it was. */
 export const conversationsApi = (): ConversationsApi | undefined =>
-  typeof window === 'undefined' ? undefined : (window.electronAPI as { conversations?: ConversationsApi } | undefined)?.conversations;
+  typeof window === 'undefined' ? undefined : window.electronAPI?.conversations;
 
 export interface FoundProject {
   folder: string;
