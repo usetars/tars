@@ -828,11 +828,10 @@ describe('a task read by its id just after its end', () => {
     try {
       const { dev, ref } = await justEnded();
       claudeSays(dev, [{ type: 'text', text: 'The notes are fine.' }], 'end_turn');
-      const asked = Date.now();
-      const task = await read(ref);
-      expect(task.outcome).toBe('completed');
-      expect(task.result).toBeUndefined();
-      expect(Date.now() - asked).toBeLessThan(13_000);
+      const task = await Promise.race([read(ref), new Promise<null>((r) => setTimeout(() => r(null), 13_000))]);
+      expect(task, 'still held 13 s after its end').not.toBeNull();
+      expect(task!.outcome).toBe('completed');
+      expect(task!.result).toBeUndefined();
       release();
       await vi.waitFor(async () => expect(await read(ref)).toMatchObject({ outcome: 'completed', result: 'The notes are fine.' }), { timeout: 5_000 });
     } finally {
