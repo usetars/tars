@@ -23,9 +23,10 @@ function homePattern(home) {
   const parts = home.split(/[\\/]+/).filter(Boolean);
   // "/root" or "/" is every machine's: it tells nothing of this one.
   if (parts.length < 2) return null;
-  const slash = '[\\\\/]+';
+  const one = '[\\\\/]';
+  const slash = `${one}+`;
   const drive = /^([a-z]):$/i.exec(parts[0])?.[1];
-  const start = drive ? `(?:${drive}:|(?:${slash}(?:mnt|cygdrive))?${slash}${drive})` : `${home.startsWith('/') ? slash : ''}${escape(parts[0])}`;
+  const start = drive ? `(?:${drive}:|${one}(?:(?:mnt|cygdrive)${slash})?${drive})` : `${home.startsWith('/') ? one : ''}${escape(parts[0])}`;
   const path = `${[start, ...parts.slice(1).map(escape)].join(slash)}(?![\\p{L}\\p{N}_-])`;
   const folder = `${escape(home.replace(/[^a-zA-Z0-9]/g, '-'))}(?![\\p{L}\\p{N}_])`;
   return new RegExp(`${path}|${folder}`, 'iu');
@@ -78,7 +79,8 @@ function plain(text) {
   const char = code => (code > 31 && code <= 0x10ffff ? String.fromCodePoint(code) : ' ');
   return text
     .replace(/(?:%[0-9a-f]{2})+/gi, run => { try { return decodeURIComponent(run).replace(/[\r\n]/g, ' '); } catch { return run; } })
-    .replace(/\\u\{?([0-9a-f]{4,6})\}?/gi, (_, hex) => char(parseInt(hex, 16)))
+    .replace(/\\(?:u\{([0-9a-f]{1,6})\}|u([0-9a-f]{4})|x([0-9a-f]{2}))/gi, (_, long, four, two) => char(parseInt(long ?? four ?? two, 16)))
+    .replace(/\\[nrt]/g, ' ')
     .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => char(parseInt(hex, 16)))
     .replace(/&#([0-9]+);?/g, (_, code) => char(Number(code)))
     .replace(/&([a-z])(?:acute|grave|circ|uml|tilde|cedil|ring|caron);/gi, '$1')

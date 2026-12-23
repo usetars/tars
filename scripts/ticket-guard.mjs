@@ -7,9 +7,11 @@
  * With `--text <file>`, it reads a text saved in a file by the same rules, for a CLI that runs no such hook.
  *
  * With `--session`, run as a session starts, it puts scripts/guarded-bin first on the PATH of that session's shell, so
- * that `gh` there is scripts/gh-guarded.mjs. In a branch that has no such folder, `gh` there says so and sends nothing.
+ * that `gh` there is scripts/gh-guarded.mjs. Behind it, beside the session's own file, stands a `gh` that says there is
+ * no guard and sends nothing: the one found once the branch has changed for one without that folder.
  */
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { namesFor, publishedReader, strings } from './public-text.mjs';
 
@@ -18,14 +20,17 @@ const READS = /^(?:[Gg]et|[Ll]ist|[Ss]earch|[Rr]etrieve|[Rr]ead|[Qq]uery|[Dd]esc
 
 if (process.argv.includes('--session')) {
   const file = process.env.CLAUDE_ENV_FILE;
-  const bin = fileURLToPath(new URL('guarded-bin', import.meta.url)).replace(/^([A-Za-z]):/, '/$1').replace(/\\/g, '/');
+  const quoted = folder => `'${folder.replace(/^([A-Za-z]):/, '/$1').replace(/\\/g, '/').replace(/'/g, "'\\''")}'`;
   try {
     if (!file) throw new Error('no file to write the PATH in');
-    const quoted = `'${bin.replace(/'/g, "'\\''")}'`;
-    // Read again before each command of the session, whose branch may have changed since.
-    appendFileSync(file, `export PATH=${quoted}:"$PATH"
-[ -x ${quoted}/gh ] || gh() { echo 'gh: NOT SENT. There is no guard in this branch (scripts/guarded-bin). To publish, use a checkout that has it. To read only: command gh ...' >&2; return 1; }
-`);
+    // Named as the other, so that the guarded gh does not take it for the real one.
+    const without = join(dirname(file), 'guarded-bin');
+    if (!existsSync(without)) mkdirSync(without);
+    writeFileSync(join(without, 'gh'), `#!/bin/sh
+echo 'gh: NOT SENT. There is no guard in this branch (scripts/guarded-bin). To publish, use a checkout that has it. To read only, run gh by its own path (which -a gh).' >&2
+exit 1
+`, { mode: 0o755 });
+    appendFileSync(file, `export PATH=${quoted(fileURLToPath(new URL('guarded-bin', import.meta.url)))}:${quoted(without)}:"$PATH"\n`);
   } catch {
     console.log('`gh` is not guarded in this shell: publish with `node scripts/gh-guarded.mjs`.');
   }

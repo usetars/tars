@@ -15,6 +15,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, readFileSync, readdirSync, statSync } from 'node:fs';
+import { isatty } from 'node:tty';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { namesFor, publishedReader, strings } from './public-text.mjs';
 
@@ -32,6 +33,8 @@ const ELSEWHERE = /^--(?:editor|web|fill|fill-first|fill-verbose|notes-from-tag)
 const PIPED = new Set(['-', '/dev/stdin', '/dev/fd/0']);
 
 const args = process.argv.slice(2);
+// Not process.stdin.isTTY: opening that stream makes the pipe answer EAGAIN while its text has not come.
+const typed = isatty(0);
 
 let input;
 /** The text of a file, or of what is piped in, which is then handed on to gh. */
@@ -45,9 +48,9 @@ function fileText(path) {
   return decoded(readFileSync(path));
 }
 
-/** gh sends the bytes as they are: a file in UTF-16 is no text there, and would hide one here. */
+/** gh sends the bytes as they are: a file in UTF-16, or one that is no text, would hide one here. */
 function decoded(bytes) {
-  if (['fffe', 'feff'].includes(bytes.subarray(0, 2).toString('hex'))) throw new Error('not in UTF-8');
+  if (['fffe', 'feff'].includes(bytes.subarray(0, 2).toString('hex')) || bytes.includes(0)) throw new Error('not in UTF-8');
   return bytes.toString('utf8');
 }
 
@@ -78,7 +81,7 @@ function onlyReads(list, [group, verb]) {
   const last = list.at(-1);
   if (list.length === 0 || ['--help', '-h', '--version'].includes(list[0])) return true;
   if ((last === '--help' || last === '-h') && !list.at(-2)?.startsWith('-')) return true;
-  if (group !== 'api') return READ_GROUPS.has(group) || (!!group && READ_VERBS.has(verb));
+  if (group !== 'api') return READ_GROUPS.has(group) || (WRITE_GROUPS.has(group) && READ_VERBS.has(verb));
   let method;
   let endpoint;
   let sends = false;
@@ -122,8 +125,12 @@ function textsOf(list, [group, verb]) {
   if (!READ_GROUPS.has(group) && !WRITE_GROUPS.has(group) || (group === 'extension' && verb === 'exec')) {
     texts.push({ name: 'the command', why: 'an alias, an extension or a command not known here: write it as a command of gh' });
   }
+  if (group === 'skill' && verb === 'publish') texts.push({ name: 'the command', why: 'the files it sends are not read here' });
+  // `gh repo create <name>`: the folder to push does not name the repository then.
+  const named = !(list[list.indexOf('create') + 1] ?? '-').startsWith('-');
   for (let i = 0; i < list.length; i++) {
-    const arg = list[i];
+    // A gist's file, glued to its flag, is a file as one that stands alone.
+    const arg = (group === 'gist' && /^(?:--add=|-a=?)([^]+)$/.exec(list[i])?.[1]) || list[i];
     const before = i > 0 && /^-/.test(list[i - 1]) ? list[i - 1] : '';
     const long = TEXT_FILE.exec(arg);
     if (long) {
@@ -134,7 +141,7 @@ function textsOf(list, [group, verb]) {
     const source = group === 'repo' && verb === 'create' && /^(?:--source(?:=|$)|-s=?)([^]*)$/.exec(arg);
     if (source) {
       const folder = source[1] || (list[++i] ?? '');
-      add('a folder', () => [{ text: basename(resolve(folder)) }]);
+      if (!named) add('a folder', () => [{ text: basename(resolve(folder)) }]);
       continue;
     }
     const values = ['secret', 'variable'].includes(group) && /^(?:--env-file(?:=|$)|-f=?)([^]*)$/.exec(arg);
@@ -148,13 +155,21 @@ function textsOf(list, [group, verb]) {
       fromFile('--json', '-');
       continue;
     }
-    if (COMPOSED.has(group) && (ELSEWHERE.test(arg) || /^-[defw]*[ew][defw]*$/.test(arg)) || (verb === 'create' && group === 'pr' && /^-[dfew]*f[dfew]*$/.test(arg))) {
+    if (COMPOSED.has(group) && (ELSEWHERE.test(arg) || /^-[defw]*[ew]/.test(arg)) || (group === 'pr' && ['create', 'new'].includes(verb) && /^-[dew]*f/.test(arg))) {
       texts.push({ name: arg.split('=')[0], why: 'its text is taken from elsewhere' });
+      continue;
+    }
+    // A template is a file, or the name of one of the repository's; a draft to recover is a file.
+    const draft = COMPOSED.has(group) && /^(?:--(?:template|recover)(?:=|$)|-[defw]*T=?)([^]*)$/.exec(arg);
+    if (draft) {
+      const path = draft[1] || (list[++i] ?? '');
+      add('an argument', () => [{ text: basename(path) }]);
+      if (PIPED.has(path) || isFile(path)) fromFile('a file', path);
       continue;
     }
     // -F file, -Ffile, -dF file, and -aF file, where -a may also take the rest as its value: then it is read as both.
     const short = fields ? null : /^-([a-zA-Z]*?)F=?([^]*)$/.exec(arg);
-    if (short && /^[defw]*$/.test(short[1])) {
+    if (short && COMPOSED.has(group) && /^[defw]*$/.test(short[1])) {
       fromFile('-F', short[2] || (list[++i] ?? ''));
       continue;
     }
@@ -178,7 +193,7 @@ function textsOf(list, [group, verb]) {
     }
     // A file attached to a release or a gist is published under its name, with the label after '#'.
     const [path, ...label] = arg.split('#');
-    const words = group === 'gist' ? /^-[pw]*d$|^--desc$/ : /^-[dp]*[tn]$|^--(?:title|notes)$/;
+    const words = group === 'gist' ? /^-[pw]*d$|^--desc$/ : /^-[dp]*[tn]$|^--(?:title|notes|discussion-category)$/;
     if ((group === 'release' || group === 'gist') && !arg.startsWith('-') && !words.test(before)) {
       const had = texts.length;
       let files = isFile(path) ? [path] : [];
@@ -199,11 +214,11 @@ function textsOf(list, [group, verb]) {
   }
   // With no file, and nothing typed, these read what is piped in.
   const piped = (group === 'gist' && ['create', 'new'].includes(verb)) || (isKey && list.includes('add')) || (group === 'variable' && verb === 'set');
-  if (piped && !given && !process.stdin.isTTY) fromFile('stdin', '-');
-  if (process.stdin.isTTY && ((['pr', 'issue'].includes(group) && ['edit', 'review'].includes(verb) && !list.some(a => /^-(?!R|-repo)/.test(a))) || (group === 'gist' && verb === 'edit' && !given))) {
+  if (piped && !given && !typed) fromFile('stdin', '-');
+  if (typed && ((['pr', 'issue'].includes(group) && ['edit', 'review'].includes(verb) && !list.some(a => /^-(?!R|-repo)/.test(a))) || (group === 'gist' && verb === 'edit' && !given))) {
     texts.push({ name: 'the text', why: 'gh would ask for it' });
   }
-  if (process.stdin.isTTY && ['pr', 'issue', 'release'].includes(group) && ['create', 'new', 'comment'].includes(verb)
+  if (typed && ['pr', 'issue', 'release'].includes(group) && ['create', 'new', 'comment'].includes(verb)
     && !list.some(a => /^(?:--(?:body|notes|body-file|notes-file|delete-last|generate-notes)(?:=|$)|-[a-zA-Z]*[bnF])/.test(a))) {
     texts.push({ name: 'the text', why: 'gh would ask for it' });
   }
