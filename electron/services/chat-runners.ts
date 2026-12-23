@@ -21,6 +21,7 @@ import { setChatLookup } from '../core/chat-identity';
 import { setChatLookups } from '../core/chat-inbox';
 import { namesItsChats, pickChat } from './chat-addressing';
 import { getProvider } from '../providers';
+import { unknownProviderRefusal } from '../providers/not-offered';
 import { resolveResumeSessionId, resumeOnNextStart } from '../utils/resume-session';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { scheduleTick } from '../utils/agents-tick';
@@ -138,7 +139,7 @@ export function chatRunBy(agent: AgentStatus): Chat | undefined {
 
 /** Chats other than Main run on claude, whose conversations Tars resumes: an orchestrator on another CLI has Main only. */
 const PROVIDER_UNSUPPORTED = OFF_CLAUDE;
-const runsChats = (lead: AgentStatus): boolean => getProvider(lead.provider).binaryName === 'claude';
+const runsChats = (lead: AgentStatus): boolean => !unknownProviderRefusal(lead.provider) && getProvider(lead.provider).binaryName === 'claude';
 
 /** A send to a chat while its orchestrator is off claude (core/chat-slots.ts, offClaudeRefusal). */
 function offClaude(chat: Chat, runnerLive: boolean): SendError | undefined {

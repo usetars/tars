@@ -1045,7 +1045,7 @@ export interface AgentStatus {
   claudeAccountPin?: ClaudeAccountId;
   /** The last time Tars moved it to another account on its own, and why. Absent: never. */
   claudeAccountMove?: ClaudeAccountMove;
-  provider?: AgentProvider;   // 'claude' (default) or 'local' (Tasmania)
+  provider?: AgentProvider;   // Always written (3.0.0); 'local' is Tasmania
   model?: string;              // Model name (e.g. 'sonnet', 'opus', 'haiku')
   /** Set by agent:list: the model the agent's last session answered on, read
    *  from its transcript. It differs from `model` after a `/model` typed into
@@ -1206,6 +1206,8 @@ export interface TeamTemplateMember {
   role?: 'orchestrator' | 'worker';
   /** @deprecated Read `role`. Kept equal to `role === 'orchestrator'`. */
   orchestratorMode?: boolean;
+  /** The user's server of models it runs on, with `model` one of its models. */
+  endpointId?: string;
 }
 
 export interface TeamTemplate {
@@ -2711,7 +2713,8 @@ export interface ElectronAPI {
   // Ollama (local LLM server): no API key, just a reachability check against
   // its native Anthropic-compatible endpoint (Ollama v0.14+).
   ollama?: {
-    test: () => Promise<{ reachable: boolean }>;
+    /** `models`: the ones it has pulled, by name; absent when it did not list them. */
+    test: () => Promise<{ reachable: boolean; models?: string[] }>;
   };
 
   // Slack bot

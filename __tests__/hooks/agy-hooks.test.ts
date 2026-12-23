@@ -25,7 +25,7 @@ import { spawn } from 'node:child_process';
  *  H6. A post goes without the agent's token, or the token goes to a port that did not prove it is this Tars.
  *  H7. (3.0.0, before its code) Stop names an error and the agent reads as at rest, its task as done; or the error,
  *      text agy wrote, breaks the post; or a turn the person cut, an empty error, or one that is only spaces, reads as
- *      failed. What agy 1.5.27 puts in `error` on a real failure is not measured (the plan's trial does).
+ *      failed; or a payload no one can read ends in no post at all, and the agent works for ever. What agy 1.5.27 puts in `error` on a real failure is not measured (the plan's trial does).
  */
 
 const HOOKS = path.join(__dirname, '../../hooks');
@@ -145,11 +145,15 @@ describe.each(runners.map((r) => [r.name, r] as const))("agy's hooks through %s"
       agent_id: 'agy-agent', hook: 'Stop', session_id: CONV, status: 'error', error_kind: 'agy_turn_failed', error_message: words,
     });
     expect((await stop({ error: 'é'.repeat(3000) })).error_message).toBe('é'.repeat(2000));
-    expect(await stop({ error: { code: 429 } })).toMatchObject({ status: 'error', error_message: '{"code":429}' });
+    // A failure that speaks of something cancelled is one.
+    expect(await stop({ error: 'subscription cancelled' })).toMatchObject({ status: 'error', error_message: 'subscription cancelled' });
     const rest = { agent_id: 'agy-agent', hook: 'Stop', session_id: CONV, status: 'idle' };
-    for (const over of [{ error: '' }, { error: ' \n' }, { error: null }, { error: 'context canceled' }, { error: 'stopped', terminationReason: 'USER_CANCELLED' }]) {
+    for (const over of [{ error: '' }, { error: ' \n' }, { error: null }, { error: false }, { error: {} }, { error: 'context canceled' }, { error: 'Cancelled.' }, { error: 'stopped', terminationReason: 'USER_CANCELLED' }]) {
       expect(await stop(over), JSON.stringify(over)).toEqual(rest);
     }
+    posts = [];
+    await runner.run('on-stop', env, 'not json');
+    expect(posts.map((p) => p.body)).toEqual([{ ...rest, session_id: '' }]);
   }, 60_000);
 
   it('H4. an agy outside Tars posts nothing and writes nothing of Tars\'s', async () => {

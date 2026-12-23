@@ -32,7 +32,7 @@ import { sessionStarted, sessionStarting, SENDER_WAIT_MS, launchBegins, launchAb
 import { getAllProviders, getProvider, isValidProvider } from '../../providers';
 import { planModeRefusal } from '../../providers/plan-mode';
 import { endpointAutoRefusal } from '../../providers/endpoint-auto';
-import { notOfferedRefusal, offeredProviderIds } from '../../providers/not-offered';
+import { notOfferedRefusal, offeredProviderIds, unknownProviderRefusal } from '../../providers/not-offered';
 // An agent may name any CLI, since an agent in bypass can run any binary itself (SECURITY.md): what is
 // refused is only what could not start, on the platform Tars runs on (2.0.2).
 import { cliPathProblem } from '../../platform/cli-path';
@@ -226,6 +226,11 @@ async function spawnAgentSession(
   const wider = modeRefusal(agent, opts.permissionMode);
   if (wider) {
     sendJson({ error: wider.error }, wider.status);
+    return false;
+  }
+  const unknown = unknownProviderRefusal(agent.provider);
+  if (unknown) {
+    sendJson({ error: `${agent.name || agent.id} was not started: ${unknown}.` }, 400);
     return false;
   }
   // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964).
@@ -2802,6 +2807,10 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       cliPath?: string;
     };
 
+    // With none asked for, the CLI of the agent that makes it, when a new agent may have it; always written (BAC-1174).
+    const own = driver.kind === 'agent' ? driver.agent.provider : undefined;
+    const provider: string = asked ?? (own && own !== 'local' && offeredProviderIds().includes(own) ? own : 'claude');
+
     if (!projectPath) {
       sendJson({ error: 'projectPath is required' }, 400);
       return;
@@ -2823,12 +2832,8 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         return;
       }
     }
-    // None named: the CLI of the agent that asks, as getProvider reads it, never one chosen for everybody (3.0.0: no CLI
-    // is the main one). Written in the record below, as the window's agents have theirs.
-    const provider = asked ?? (driver.kind === 'agent' ? getProvider(driver.agent.provider).id : undefined);
-    if (provider === undefined || !isValidProvider(provider)) {
-      const wrong = provider === undefined ? 'provider is required' : `Unknown provider "${provider}"`;
-      sendJson({ error: `${wrong}. Providers: ${offeredProviderIds().join(', ')}.` }, 400);
+    if (typeof provider !== 'string' || !isValidProvider(provider)) {
+      sendJson({ error: `Unknown provider "${provider}". Providers: ${offeredProviderIds().join(', ')}.` }, 400);
       return;
     }
     const notOffered = notOfferedRefusal(provider);

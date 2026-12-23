@@ -23,5 +23,5 @@ export function useShownClis() {
       .catch(() => { /* Not read: what the keys say decides alone. */ });
     return () => { live = false; };
   }, []);
-  return { clis: shownClis(keys, agents), keys, readKeys };
+  return { clis: shownClis(keys, agents), keys, readKeys, agents };
 }

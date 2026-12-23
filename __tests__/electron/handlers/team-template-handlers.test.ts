@@ -159,8 +159,8 @@ describe('team-template-handlers', () => {
     // 3.0.0, no CLI is the main one. How it fails, written before the code: a member that names no CLI is saved on Claude
     // Code; one on a CLI Tars does not know is saved, and its agent runs another; the refusal does not say which member.
     it.each([
-      ['none', {}, 'Dev: Choose the CLI this agent runs on'],
-      ['one Tars does not know', { provider: 'evilcorp' }, 'Dev: Tars does not know the CLI "evilcorp"'],
+      ['none', {}, 'Dev: no CLI is named for it. Choose the one it runs on'],
+      ['one Tars does not know', { provider: 'evilcorp' }, 'Dev: this Tars does not know the provider "evilcorp". Update Tars, or give the agent another one'],
     ])('refuses a member whose CLI is %s, and saves nothing', async (_what, cli, error) => {
       const members = [{ name: 'Lead', provider: 'codex' }, { name: ' Dev ', ...cli }];
       expect(await invoke('teamTemplate:create', { name: 'Bad', members })).toEqual({ success: false, error });

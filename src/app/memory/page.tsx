@@ -607,9 +607,9 @@ export default function MemoryPage() {
                 </div>
               ) : filteredProjects.length === 0 ? (
                 <div className="px-1 py-8 text-center">
-                  <p className="text-xs text-muted-foreground">No Claude projects found</p>
+                  <p className="text-xs text-muted-foreground">No project memory yet</p>
                   <p className="text-[10px] text-muted-foreground mt-1">
-                    Memory is created automatically as you work with Claude Code
+                    A project appears here once a CLI has saved a memory for it
                   </p>
                 </div>
               ) : (

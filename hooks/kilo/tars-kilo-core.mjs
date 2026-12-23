@@ -34,8 +34,11 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
   const working = new Set();
   let root = null;
   let busy = false;
-  /** Kilo said the agent's session has a run of its own to come (`scheduled`), and no turn began since. */
+  /** Kilo said the agent's session has a run of its own to come (`scheduled`). Kept from then on: a turn that begins
+   *  may be that run or the person's, and nothing says which, nor that the run was called off. */
   let scheduled = false;
+  /** Its last turn failed: a rest said now would take that away. */
+  let failed = false;
   /** What kilo still holds inside its process at a rest, which no process shows: an agent put to sleep would lose it
    *  (services/agent-sleep.ts). */
   const pending = () => ({ crons: scheduled ? 1 : 0, background: working.size });
@@ -184,12 +187,12 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
         switch (event.type) {
           case 'session.status':
             if (p.status?.type === 'busy') {
-              scheduled = false;
+              failed = false;
               await turnStarted(id);
             } else if (p.status?.type === 'scheduled') {
               scheduled = true;
               // Said after the turn's end: the count sent with it is no longer the right one.
-              if (!busy) await post('/api/hooks/status', { session_id: id, status: 'idle', event: 'Stop', hook: 'Stop', pending: pending() });
+              if (!busy && !failed) await post('/api/hooks/status', { session_id: id, status: 'idle', event: 'Stop', hook: 'Stop', pending: pending() });
             }
             return;
           case 'session.idle':
@@ -204,6 +207,7 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
               await post('/api/hooks/status', { session_id: id, status: 'idle', event: 'Stop', hook: 'Stop', pending: pending() });
               return;
             }
+            failed = true;
             const message = p.error?.data?.message ?? p.error?.message ?? name;
             await post('/api/hooks/status', { session_id: id, status: 'error', hook: 'StopFailure', error_kind: name || 'error', error_message: String(message).slice(0, 2000) });
             return;

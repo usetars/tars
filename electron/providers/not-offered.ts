@@ -25,17 +25,27 @@ export function notOfferedRefusal(provider: string | null | undefined, current?:
   return NOT_OFFERED[provider];
 }
 
+/**
+ * Why an agent on this provider may not run, or null: one this Tars does not have, which a newer Tars or a hand wrote.
+ * getProvider answers claude for it, so each place that starts an agent's CLI asks here first: an agent never runs on
+ * another CLI than its own (BAC-1174). The agent is kept as it is.
+ */
+export function unknownProviderRefusal(provider: string | null | undefined): string | null {
+  if (!provider || isValidProvider(provider)) return null;
+  return `this Tars does not know the provider ${quoted(provider)}. Update Tars, or give the agent another one`;
+}
+
 /** The providers a new agent may have, by id. */
 export function offeredProviderIds(): string[] {
   return getAllProviders().map(p => p.id).filter(id => !Object.hasOwn(NOT_OFFERED, id));
 }
 
 /**
- * Why nothing may be kept on this CLI, an agent, a template or a team's member, or null (3.0.0: no CLI is the main
- * one). A CLI is always named, and is one Tars knows: a missing or unknown one was read as Claude Code, so an agent
- * could run another CLI than the one asked for with nothing said. With no final stop: the caller ends the sentence.
+ * Why nothing may be made or kept on this CLI, an agent, a template or a team's member, or null (3.0.0: no CLI is the
+ * main one): none named, which was read as Claude Code, or one Tars does not know. With no final stop: the caller ends
+ * the sentence.
  */
-export function unknownCliRefusal(provider: unknown): string | null {
-  if (provider === undefined || provider === null || provider === '') return 'Choose the CLI this agent runs on';
-  return typeof provider === 'string' && isValidProvider(provider) ? null : `Tars does not know the CLI ${quoted(provider)}`;
+export function unnamedCliRefusal(provider: unknown): string | null {
+  if (typeof provider !== 'string' || !provider) return 'no CLI is named for it. Choose the one it runs on';
+  return unknownProviderRefusal(provider);
 }

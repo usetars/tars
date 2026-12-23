@@ -73,9 +73,12 @@ function saveStore(store: TemplateStore): void {
 
 function applyOverride(builtin: AgentTemplate, override: BuiltinOverride | undefined): AgentTemplate {
   if (!override) return { ...builtin, overridden: false };
+  // On another program, the model it was written with is not that program's.
+  const moved = override.provider !== undefined && override.provider !== builtin.provider;
   return {
     ...builtin,
     ...override,
+    ...(moved ? { model: override.model } : {}),
     id: builtin.id,
     builtin: true,
     overridden: true,
@@ -118,7 +121,11 @@ function overrideFromPatch(patch: AgentTemplatePatch, prev?: BuiltinOverride): B
   if (patch.icon !== undefined) merged.icon = patch.icon;
   if (patch.tags !== undefined) merged.tags = patch.tags;
   if (patch.character !== undefined) merged.character = patch.character;
-  if (patch.provider !== undefined) merged.provider = patch.provider;
+  if (patch.provider !== undefined) {
+    // Moved to another program with no model named: the one chosen before was the other's.
+    if (prev?.provider !== undefined && patch.provider !== prev.provider) delete merged.model;
+    merged.provider = patch.provider;
+  }
   if (patch.model !== undefined) merged.model = patch.model;
   if (patch.localModel !== undefined) merged.localModel = patch.localModel;
   if (patch.permissionMode !== undefined) merged.permissionMode = patch.permissionMode;
@@ -237,6 +244,8 @@ export function registerTemplateHandlers(): void {
 
       const merged: AgentTemplate = {
         ...store.user[idx],
+        // Moved to another program with no model named: the one it had was the other's.
+        ...(patch.provider !== undefined && patch.provider !== store.user[idx].provider ? { model: undefined } : {}),
         ...patch,
         id: store.user[idx].id,
         builtin: false,

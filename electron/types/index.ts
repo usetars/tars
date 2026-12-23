@@ -404,7 +404,7 @@ export interface AgentStatus {
   kanbanTaskId?: string;  // For kanban task completion tracking
   statusLine?: string;       // ANSI-stripped last meaningful output line
   lastCleanOutput?: string;  // Clean text output captured from transcript by hooks
-  provider?: AgentProvider;   // 'claude' (default) or 'local' (Tasmania)
+  provider?: AgentProvider;   // Always written (3.0.0); 'local' is Tasmania
   model?: string;              // Model name (e.g. 'sonnet', 'opus', 'haiku'), persisted across restarts
   localModel?: string;        // Tasmania model name when provider is 'local'
   savedPrompt?: string;       // Saved task/prompt for re-launching the agent

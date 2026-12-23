@@ -57,7 +57,7 @@ import { registerIpcHandlers, type IpcHandlerDependencies } from '../../../elect
 import { agents, initAgentPty } from '../../../electron/core/agent-manager';
 import { startRefusal } from '../../../electron/core/agent-launch';
 import { ptyProcesses } from '../../../electron/core/pty-manager';
-import { unknownCliRefusal } from '../../../electron/providers/not-offered';
+import { unnamedCliRefusal } from '../../../electron/providers/not-offered';
 import { isSuperAgent } from '../../../electron/utils';
 import type { AgentStatus, AppSettings } from '../../../electron/types';
 
@@ -113,8 +113,9 @@ beforeEach(() => {
   registerIpcHandlers(deps());
 });
 
-const UNKNOWN = 'Tars does not know the CLI "a-cli-of-tomorrow"';
-const NONE = 'Choose the CLI this agent runs on';
+const unknownText = (id: string) => `this Tars does not know the provider "${id}". Update Tars, or give the agent another one`;
+const UNKNOWN = unknownText('a-cli-of-tomorrow');
+const NONE = 'no CLI is named for it. Choose the one it runs on';
 
 describe('making an agent (1)', () => {
   it.each([
@@ -134,10 +135,11 @@ describe('making an agent (1)', () => {
   });
 
   it('a name every object has is no CLI, and what does not show is written out', () => {
-    expect(unknownCliRefusal('constructor')).toBe('Tars does not know the CLI "constructor"');
-    expect(unknownCliRefusal('co\u202Edex')).toBe('Tars does not know the CLI "co[U+202E]dex"');
-    expect(unknownCliRefusal('codex')).toBeNull();
-    expect(unknownCliRefusal('local')).toBeNull();
+    expect(unnamedCliRefusal('constructor')).toBe(unknownText('constructor'));
+    expect(unnamedCliRefusal('co\u202Edex')).toBe(unknownText('co[U+202E]dex'));
+    expect(unnamedCliRefusal(['claude'])).toBe(NONE);
+    expect(unnamedCliRefusal('codex')).toBeNull();
+    expect(unnamedCliRefusal('local')).toBeNull();
   });
 });
 
@@ -161,7 +163,7 @@ describe('starting an agent (4, 5)', () => {
   it('on an unknown CLI is refused with its id and what to do, and opens nothing', async () => {
     record('a', 'a-cli-of-tomorrow');
     await expect(invoke('agent:start', { id: 'a', prompt: 'hello' })).rejects.toThrow(
-      `a cannot start: ${UNKNOWN} it is on. Choose another in its settings, or update Tars.`,
+      `a cannot start: ${UNKNOWN}.`,
     );
     expect(pty.spawn).not.toHaveBeenCalled();
     // The other starts ask the same gate: a task's, a wake's, a bot's (core/agent-launch.ts).

@@ -2,21 +2,24 @@
 
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
 import { Check } from 'lucide-react';
 import { BrandMark } from '@/components/Brand';
 import NewChatModal from '@/components/NewChatModal';
 import { ClaudeAccountLoginModal } from '@/components/Settings/ClaudeAccountLoginModal';
 import { Button, StatusSquare, Textarea } from '@/components/ui';
 import type { StatusTone } from '@/components/ui';
-import { useClaudeAccounts } from '@/hooks/useClaudeAccounts';
 import { useElectronAgents, useElectronFS } from '@/hooks/useElectron';
 import { useElectronTeamTemplates } from '@/hooks/useElectronTeamTemplates';
 import { useSetupFirst } from '@/hooks/useSetupFirst';
+import { useSetupPrograms } from '@/hooks/useSetupPrograms';
 import { lastPathPart } from '@/lib/display-path';
 import { ipcReason } from '@/lib/ipc-error';
+import { agentStep } from '@/lib/setup-programs';
+import { onStartingTeam } from '@/lib/starting-cli';
 import type { TeamTemplateMember } from '@/types/electron';
 import {
-  claudeStepState, deployOutcome, githubLine, readinessLines, setupChoice, setupItems, setupLines, teamLine, teamSummary,
+  deployOutcome, githubLine, readinessLines, setupChoice, setupItems, setupLines, teamLine, teamSummary,
   type SetupFacts, type SetupLine, type SetupStep,
 } from '@/lib/first-run';
 import { GitHubSignInModal } from './GitHubSignInModal';
@@ -44,12 +47,12 @@ function factsOf(r: Readiness, offer: Offer | null, folder: string): SetupFacts 
 }
 
 /**
- * A new user's first run (2.0.7, then 2.1.0: FRO-868 to FRO-872; frames `First run (2.1.0)` and `· states`): sign in
- * to Claude, add a project folder, deploy its team with the orchestrator's first task. Shown by its hosts while no
+ * A new user's first run (2.0.7, then 2.1.0: FRO-868 to FRO-872; frames `First run (2.1.0)` and `· states`): one
+ * agent ready, whichever it is, add a project folder, deploy its team with the orchestrator's first task. Shown by its hosts while no
  * project has an agent (the new interface's empty chats page, the classic Dashboard's empty grid), and held after its
  * own deploy until Continue.
  *
- * It does on its own what it can. The Claude step offers nothing to click until `claude auth status` answers. The
+ * It does on its own what it can. The agents' step offers nothing to click until they are looked for, then the way to the setup assistant's list. The
  * folder's setup is one list of the lines it needs (its repository, a private GitHub repository, its CI workflow, its
  * AGENTS.md), every one ticked, sent with the deploy: main applies it in that order before any member is made, says
  * each step in one sentence, and gives the CI branch to the orchestrator's first task (teams.deploy's `setup`, #889).
@@ -59,13 +62,13 @@ export default function FirstRun() {
   // The setup assistant is the first run of a Tars that has the conversations' channels (3.0.0, app/setup), until it was
   // gone through once. The steps below stay for a Tars without them, and for one whose every agent was removed since.
   const assistant = useSetupFirst(true);
-  const { view } = useClaudeAccounts();
-  const account = view?.accounts.find(a => a.id === 'default');
-  const claude = claudeStepState(account);
+  const router = useRouter();
+  const { states, starting } = useSetupPrograms();
+  const agent = agentStep(states);
   const { projects, openFolderDialog, refresh } = useElectronFS();
   const { createAgent, startAgent } = useElectronAgents();
   const { teams } = useElectronTeamTemplates();
-  const team = teams[0] ?? null;
+  const team = teams[0] ? onStartingTeam(teams[0], starting.run) : null;
   const { held, hold } = useFirstRunHold();
   const [added, setAdded] = useState<string | null>(null);
   // The folder this run works on: the one added here, else one added to Tars before. Never a folder Claude Code has
@@ -189,17 +192,10 @@ export default function FirstRun() {
       </p>
       <ol className="w-full max-w-[620px] flex flex-col gap-2 mb-auto">
         <Step
-          name="claude" n={1} done={claude.done}
-          title="Sign in to Claude"
-          detail={claude.done
-            ? 'Claude Code is signed in on this computer.'
-            : account?.code === 'cli-missing'
-              ? 'Claude Code is not installed on this computer, or not where Settings says it is. Install it, then come back.'
-              : claude.canSignIn
-                ? 'Claude Code is not signed in on this computer. Every agent runs on it.'
-                : 'Tars is asking Claude Code whether it is signed in on this computer.'}
-          state={{ word: claude.word, tone: claude.tone }}
-          action={claude.canSignIn ? <Button variant="primary" onClick={() => setSigningIn(true)}>Sign in</Button> : null}
+          name="agent" n={1} done={agent.done}
+          title="Get one agent ready"
+          state={{ word: agent.word, tone: agent.tone }}
+          action={agent.open ? <Button variant="primary" onClick={() => router.push('/setup')}>Your agents</Button> : null}
         />
         <Step
           name="project" n={2} done={!!folder}
@@ -241,7 +237,7 @@ export default function FirstRun() {
           action={deployed
             ? <Button variant="primary" onClick={() => hold(false)}>Continue</Button>
             : (
-              <Button variant={folder && team ? 'primary' : undefined} disabled={!folder || !team} busy={deploying} busyLabel="Deploying" onClick={() => { void deploy(); }}>
+              <Button variant={folder && team ? 'primary' : undefined} disabled={!folder || !team || starting.pending} busy={deploying} busyLabel="Deploying" onClick={() => { void deploy(); }}>
                 {buttons.deploy}
               </Button>
             )}

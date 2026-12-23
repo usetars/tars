@@ -44,7 +44,8 @@
  *     carries no count: put to sleep, the agent loses it.
  * 19. A subagent that ended goes on being counted, or another session's end takes one off: the agent never sleeps, or
  *     sleeps too soon.
- * 20. A run scheduled after the turn's end is never said; or the next turn does not clear it.
+ * 20. A run scheduled after the turn's end is never said; or it is forgotten at the next turn, which may be the
+ *     person's, the run still to come; or it is said as a rest over a turn that failed.
  */
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 import * as crypto from 'node:crypto';
@@ -238,13 +239,26 @@ describe('what kilo holds at a rest (18, 19, 20)', () => {
     expect(pendingOf(posts)).toEqual([{ crons: 0, background: 1 }]);
   });
 
-  it('20. a run scheduled within the turn or after it is said, until the next turn begins', async () => {
+  it('20. a run scheduled within the turn or after it is said, at every rest from then on', async () => {
     const { posts, ev } = harness({ messages: [user('m1', 'x')] });
     await ev('session.created', { info: { id: ROOT } });
-    await turn(ev, () => Promise.resolve(ev('session.status', { sessionID: ROOT, status: { type: 'scheduled' } })));
     await turn(ev);
     await ev('session.status', { sessionID: ROOT, status: { type: 'scheduled' } });
-    expect(pendingOf(posts)).toEqual([1, 0, 1].map((crons) => ({ crons, background: 0 })));
+    await turn(ev);
+    expect(pendingOf(posts)).toEqual([0, 1, 1].map((crons) => ({ crons, background: 0 })));
+    const within = harness({ messages: [user('m1', 'x')] });
+    await within.ev('session.created', { info: { id: ROOT } });
+    await turn(within.ev, () => within.ev('session.status', { sessionID: ROOT, status: { type: 'scheduled' } }));
+    expect(pendingOf(within.posts)).toEqual([{ crons: 1, background: 0 }]);
+  });
+
+  it('20. it is not said over a turn that failed', async () => {
+    const { posts, ev } = harness({ messages: [user('m1', 'x')] });
+    await ev('session.created', { info: { id: ROOT } });
+    await ev('session.status', { sessionID: ROOT, status: { type: 'busy' } });
+    await ev('session.error', { sessionID: ROOT, error: { name: 'APIError', data: { message: 'overloaded' } } });
+    await ev('session.status', { sessionID: ROOT, status: { type: 'scheduled' } });
+    expect(posts.at(-1)!.body).toMatchObject({ status: 'error', error_message: 'overloaded' });
   });
 });
 

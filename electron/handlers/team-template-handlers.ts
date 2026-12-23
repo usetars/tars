@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { DATA_DIR } from '../constants';
-import { unknownCliRefusal } from '../providers/not-offered';
+import { unnamedCliRefusal } from '../providers/not-offered';
 import type {
   TeamTemplate,
   TeamTemplateInput,
@@ -97,8 +97,8 @@ function normalizeMember(raw: Partial<TeamTemplateMember>): TeamTemplateMember |
   if (!raw || typeof raw.name !== 'string' || !raw.name.trim()) return null;
   // The toggle, never the name. Throws on a role that is neither.
   const role = requestedRole(raw) ?? 'worker';
-  const unknownCli = unknownCliRefusal(raw.provider);
-  if (unknownCli) throw new Error(`${raw.name.trim()}: ${unknownCli}`);
+  const refused = unnamedCliRefusal(raw.provider);
+  if (refused) throw new Error(`${raw.name.trim()}: ${refused}`);
   return {
     name: raw.name.trim(),
     character: raw.character ?? 'robot',

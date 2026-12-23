@@ -14,6 +14,7 @@ import {
 } from '@/lib/first-project';
 import { ipcReason } from '@/lib/ipc-error';
 import { agentLine } from '@/lib/sidebar-rows';
+import { onStartingTeam, type Starting } from '@/lib/starting-cli';
 
 /** The rows a list shows before the rest scrolls (10 in `A6`): past it, Untick all and the filter take the sources' place. */
 const MANY = 10;
@@ -64,14 +65,15 @@ function useRecentConversations(api: ConversationsApi) {
  *
  * A step of the setup assistant (components/SetupAssistant), whose left panel and step count (`kicker`) are around it.
  * `folders`: the projects added to Tars before, found or not. `taken`: the ones that already have agents, left out, and
- * with one of them the step can be passed without adding any.
+ * with one of them the step can be passed without adding any. `starting`: the program its orchestrators run on.
  */
-export function FirstProject({ api, kicker, folders, taken: takenNow, onBack, onAdded, onContinue }: {
-  api: ConversationsApi; kicker: string; folders: readonly string[]; taken: readonly string[]; onBack: () => void; onAdded: () => void; onContinue: () => void;
+export function FirstProject({ api, kicker, starting, folders, taken: takenNow, onBack, onAdded, onContinue }: {
+  api: ConversationsApi; kicker: string; starting: Starting; folders: readonly string[]; taken: readonly string[]; onBack: () => void; onAdded: () => void; onContinue: () => void;
 }) {
   const { reading, sources, chips, conversations, error, again } = useRecentConversations(api);
   const { teams, error: teamError } = useElectronTeamTemplates();
-  const lead = teams[0]?.members.find(m => m.role === 'orchestrator');
+  const team = teams[0] && !starting.pending ? onStartingTeam(teams[0], starting.run) : undefined;
+  const lead = team?.members.find(m => m.role === 'orchestrator');
   // As the step opened: the agents it makes must not empty its own list while it works.
   const [taken] = useState(takenNow);
   const [chosen, setChosen] = useState<string[]>([]);

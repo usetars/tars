@@ -206,10 +206,10 @@ test('a worktree git cannot make is not saved, and the answer is git\'s own reas
       }
     }, config);
     const fleet = (await list()).length;
-    values.createCheckedOut = await create({ projectPath: repo, name: 'n-main', skills: [], worktree: { enabled: true, branchName: 'main' } });
-    values.createNotGit = await create({ projectPath: plain, name: 'n-plain', skills: [], worktree: { enabled: true, branchName: 'feat/y' } });
+    values.createCheckedOut = await create({ projectPath: repo, name: 'n-main', skills: [], provider: 'claude', worktree: { enabled: true, branchName: 'main' } });
+    values.createNotGit = await create({ projectPath: plain, name: 'n-plain', skills: [], provider: 'claude', worktree: { enabled: true, branchName: 'feat/y' } });
     values.createdByRefusals = (await list()).length - fleet;
-    values.createTaken = await create({ projectPath: repo, name: 'n-new', skills: [], worktree: { enabled: true, branchName: 'feat/new' } });
+    values.createTaken = await create({ projectPath: repo, name: 'n-new', skills: [], provider: 'claude', worktree: { enabled: true, branchName: 'feat/new' } });
     // 7. New team lists the member it could not make: a saved team whose member is on a branch checked out in the
     // project. Since #977, « Builder not made » on screen, git's reason in its tooltip.
     await page.getByRole('button', { name: 'New team', exact: true }).click();

@@ -1,3 +1,4 @@
+import type { StartingRun } from '@/lib/starting-cli';
 import type { TeamTemplateMember } from '@/types/electron';
 
 /**
@@ -5,15 +6,15 @@ import type { TeamTemplateMember } from '@/types/electron';
  *
  * Numbered rather than named after a role - the role column is free text the
  * user types over immediately, and a default like "Engineer" would just be
- * one more thing to delete before typing the real one.
+ * one more thing to delete before typing the real one. `run`: what a new agent opens on here.
  */
-export function blankMember(existingCount: number): TeamTemplateMember {
+export function blankMember(existingCount: number, run: StartingRun): TeamTemplateMember {
   return {
     name: `Member ${existingCount + 1}`,
     character: 'robot',
-    provider: 'claude',
     permissionMode: 'auto',
     skills: [],
+    ...run,
   };
 }
 

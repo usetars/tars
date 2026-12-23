@@ -58,6 +58,11 @@
  * 22. A saved team with a member on gemini is deployed on it, or is refused only once the project's setup is written and
  *     other members made: refused first, `invalid`, naming the member and why. One already on the project, made before,
  *     is skipped as any other.
+ * And from the owner's rule of 2026-12-23 (no CLI is the main one, BAC-1174), before the code:
+ * 23. A member on a server of models is made on its harness's own account, the server dropped on the way; or, its harness
+ *     being Claude Code, waits for a sign-in to Anthropic it has no use for.
+ * 24. A member on a provider this Tars does not know is made, and runs on Claude Code without a word: refused first,
+ *     `invalid`, naming the member and the provider.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { deployTeam, type TeamDeployDeps, type TeamDeployParams } from '../../../electron/services/team-deploy';
@@ -462,11 +467,9 @@ describe('the project\'s setup list, applied at deploy (FRO-869)', () => {
   });
 
   // 3.0.0, no CLI is the main one; written before the code. A team saved by another Tars, or by hand.
-  it.each([
-    ['23. names no CLI', undefined, 'Choose the CLI this agent runs on'],
-    ['24. is on a CLI Tars does not know', 'evilcorp', 'Tars does not know the CLI "evilcorp"'],
-  ])('a member that %s refuses the team before anything is written or made', async (_what, provider, reason) => {
-    const members = [...TEAM, member('QA', { provider: provider as never })];
+  it('25. a member that names no CLI refuses the team before anything is written or made', async () => {
+    const reason = 'no CLI is named for it. Choose the one it runs on';
+    const members = [...TEAM, member('QA', { provider: undefined as never })];
     expect(await deploy({ members, setup: { ci: true } })).toMatchObject({ success: false, code: 'invalid', error: `Nothing was made: QA: ${reason}`, failed: [{ member: 'QA', reason }] });
     expect(log).toEqual([]);
   });
@@ -475,5 +478,34 @@ describe('the project\'s setup list, applied at deploy (FRO-869)', () => {
     const r = await deploy({ startOnDeploy: false });
     expect(r).toMatchObject({ success: true, setup: [] });
     expect(log.some(l => l.startsWith('setup'))).toBe(false);
+  });
+});
+
+describe('a team on another program than Claude Code (BAC-1174)', () => {
+  const made: Array<{ name: string; provider?: string; model?: string; endpointId?: string }> = [];
+  const keep = () => {
+    made.length = 0;
+    const create = deps.create;
+    deps.create = async config => { made.push(config); return create(config); };
+  };
+
+  it('23. makes a member on its server of models, and asks no sign-in for it', async () => {
+    keep();
+    signIn = 'signed-out';
+    const onServer = { model: 'my-model', endpointId: 'e1' };
+    const answer = await deployTeam({ projectPath: PROJECT, startOnDeploy: false, members: [
+      member('Codex Dev', { provider: 'codex', ...onServer }), member('Claude Dev', { ...onServer, permissionMode: 'normal' }),
+    ] }, deps);
+    expect(answer).toMatchObject({ success: true });
+    expect(made.map(m => [m.provider, m.model, m.endpointId])).toEqual([['codex', 'my-model', 'e1'], ['claude', 'my-model', 'e1']]);
+  });
+
+  it('24. refuses a provider this Tars does not know, before anything is made', async () => {
+    keep();
+    const answer = await deployTeam({ projectPath: PROJECT, startOnDeploy: false, members: [
+      member('Dev'), member('Odd', { provider: 'from-a-newer-tars' as never }),
+    ] }, deps);
+    expect(answer).toMatchObject({ success: false, code: 'invalid', failed: [{ member: 'Odd', reason: expect.stringContaining('from-a-newer-tars') }] });
+    expect(made).toEqual([]);
   });
 });

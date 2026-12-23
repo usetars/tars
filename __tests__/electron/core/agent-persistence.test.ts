@@ -503,3 +503,22 @@ describe('loadAgents and skill names (gate of #204)', () => {
     warn.mockRestore();
   });
 });
+
+/**
+ * The CLI an agent runs is always written (BAC-1174). It fails when:
+ * 1. an agent saved with no provider, which ran on Claude Code without a word, is still read with none;
+ * 2. that is known in memory alone, and never reaches the file;
+ * 3. an agent on another CLI, or on a provider this Tars does not know, is rewritten as Claude.
+ */
+describe('an agent saved with no provider', () => {
+  it('is written on claude, the CLI it ran on, and no other agent is touched', () => {
+    fs.writeFileSync(AGENTS_FILE, JSON.stringify({ version: 4, agents: [
+      agent('old', { provider: undefined }), agent('codex', { provider: 'codex' }), agent('newer', { provider: 'from-a-newer-tars' }),
+    ] }));
+    manager.loadAgents();
+    expect([...manager.agents.values()].map(a => a.provider)).toEqual(['claude', 'codex', 'from-a-newer-tars']);
+    manager.saveAgents();
+    const kept = JSON.parse(fs.readFileSync(AGENTS_FILE, 'utf-8')).agents as Array<{ id: string; provider?: string }>;
+    expect(kept.map(a => `${a.id}:${a.provider}`)).toEqual(['old:claude', 'codex:codex', 'newer:from-a-newer-tars']);
+  });
+});

@@ -578,9 +578,9 @@ async function agyOnStop(input) {
   const { hookLog } = logPaths();
   const sessionId = jqRaw(input, ['conversationId']);
   appendLog(hookLog, `[${stamp()}] AGY STOP hook. AGENT_ID=${agentId} SESSION_ID=${sessionId}`);
-  const raw = input?.error ?? '';
-  const error = typeof raw === 'string' ? raw : JSON.stringify(raw);
-  const failed = /\S/.test(error) && !/cancel/i.test(`${error} ${input?.terminationReason ?? ''}`);
+  const error = typeof input?.error === 'string' ? input.error : '';
+  const cut = /cancel/i.test(String(input?.terminationReason ?? '')) || /^\s*(context )?cancell?ed\W*$/i.test(error);
+  const failed = /\S/.test(error) && !cut;
   await postJson(`${apiUrl()}/api/hooks/status`, token(),
     JSON.stringify({
       agent_id: agentId, hook: 'Stop', session_id: sessionId, status: failed ? 'error' : 'idle',

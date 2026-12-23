@@ -6,16 +6,16 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, CircleCheck, CircleSlash } from 'lucide-react';
 import { FirstProject, Footer } from '@/components/FirstRun/FirstProject';
 import { ClaudeAccountLoginModal } from '@/components/Settings/ClaudeAccountLoginModal';
-import { Button, StatusSquare } from '@/components/ui';
-import { useClaudeAccounts } from '@/hooks/useClaudeAccounts';
-import { useCliVersions } from '@/hooks/useCliVersions';
+import { Button } from '@/components/ui';
 import { useElectronAgents, useElectronFS } from '@/hooks/useElectron';
+import { useSetupPrograms } from '@/hooks/useSetupPrograms';
 import { conversationsApi } from '@/lib/first-project';
-import { claudeStepState } from '@/lib/first-run';
 import {
   advance, change, fleetLine, goBack, kicker, resumeAt, SETUP_KEY, shownSteps, stepRows,
   type SetupProgress, type SetupStepId,
 } from '@/lib/setup-assistant';
+import { blockedLine, canContinue, PROGRAMS, readyNames, type ProgramId } from '@/lib/setup-programs';
+import { KeyProviders, ProgramHead, ProgramPage, Programs } from './Programs';
 import type { SceneName } from './scenes';
 import { Stage } from './Stage';
 
@@ -42,11 +42,13 @@ export default function SetupAssistant() {
 function Assistant({ agents }: { agents: ReturnType<typeof useElectronAgents>['agents'] }) {
   const router = useRouter();
   const [progress, setProgress] = useState<SetupProgress>(() => resumeAt(localStorage.getItem(SETUP_KEY), STEPS, agents.length > 0));
-  const { view } = useClaudeAccounts();
-  const claude = claudeStepState(view?.accounts.find(a => a.id === 'default'));
+  const setup = useSetupPrograms();
+  const agentsReady = canContinue(setup.states);
+  // The program whose page is open, in the Agents step.
+  const [opened, setOpened] = useState<ProgramId | null>(null);
   const { projects } = useElectronFS();
   const conversations = conversationsApi();
-  const [signingIn, setSigningIn] = useState(false);
+  const [signingIn, setSigningIn] = useState<{ accountId?: string } | null>(null);
   const [added, setAdded] = useState(false);
 
   // Without the conversations' channels there is no first project to show: the first run's own steps do it, on Home.
@@ -57,7 +59,7 @@ function Assistant({ agents }: { agents: ReturnType<typeof useElectronAgents>['a
   }, [progress, nowhere, router]);
 
   const above = kicker(progress, STEPS);
-  const next = () => { setAdded(false); setProgress(p => advance(p, STEPS)); };
+  const next = () => { setAdded(false); setOpened(null); setProgress(p => advance(p, STEPS)); };
   const back = <Button onClick={() => setProgress(p => goBack(p, STEPS))}><ArrowLeft className={ICON} />Back</Button>;
   // Written before the page goes: the effect above would not run any more.
   const openTars = () => {
@@ -67,7 +69,7 @@ function Assistant({ agents }: { agents: ReturnType<typeof useElectronAgents>['a
   const close = () => { if (window.history.length > 1) router.back(); else router.replace('/'); };
 
   const facts: Fact[] = [
-    { step: 'agents', title: 'Agents', done: claude.done, text: claude.done ? 'claude' : claude.word },
+    { step: 'agents', title: 'Agents', done: agentsReady, text: readyNames(setup.states) || 'none ready' },
     { step: 'project', title: progress.finished ? 'First project' : 'Projects', done: agents.length > 0, text: fleetLine(agents) || 'none' },
   ];
 
@@ -76,7 +78,7 @@ function Assistant({ agents }: { agents: ReturnType<typeof useElectronAgents>['a
   if (progress.at === 'project' && conversations) {
     page = (
       <FirstProject
-        api={conversations} kicker={above} folders={projects.filter(p => p.custom).map(p => p.path)}
+        api={conversations} kicker={above} starting={setup.starting} folders={projects.filter(p => p.custom).map(p => p.path)}
         taken={[...new Set(agents.map(a => a.projectPath))]}
         onBack={() => setProgress(p => goBack(p, STEPS))} onAdded={() => setAdded(true)} onContinue={next}
       />
@@ -92,12 +94,21 @@ function Assistant({ agents }: { agents: ReturnType<typeof useElectronAgents>['a
       </Page>
     );
   } else if (progress.at === 'agents') {
+    const program = PROGRAMS.find(p => p.id === opened);
+    const all = () => setOpened(null);
     page = (
       <Page
-        label="Agents" above={above} title="Your agents"
-        footer={<Footer back={back}><Button variant="primary" disabled={!claude.done} onClick={next}><ArrowRight className={ICON} />Continue</Button></Footer>}
+        label="Agents" above={above} title={program?.word ?? 'Your agents'}
+        head={program && <ProgramHead by={program.by} onAll={all} />}
+        footer={(
+          <Footer back={program ? <Button onClick={all}><ArrowLeft className={ICON} />Back</Button> : back}>
+            <Button variant="primary" disabledReason={blockedLine(setup.states) ?? undefined} onClick={next}><ArrowRight className={ICON} />Continue</Button>
+          </Footer>
+        )}
       >
-        <Programs claude={claude} onSignIn={() => setSigningIn(true)} />
+        {!program ? <Programs setup={setup} onOpen={setOpened} />
+          : program.id === 'keys' ? <KeyProviders providers={setup.providers} />
+            : <ProgramPage key={program.id} program={program} setup={setup} onSignIn={accountId => setSigningIn({ accountId })} />}
       </Page>
     );
   } else {
@@ -111,13 +122,13 @@ function Assistant({ agents }: { agents: ReturnType<typeof useElectronAgents>['a
       <Stage scene={added ? 'team' : SCENE[progress.at]} rows={stepRows(progress, STEPS)} />
       {/* Its own state per step: a step opened again reads again. */}
       <main key={progress.at} className="min-w-0 flex-1 h-full">{page}</main>
-      {signingIn && <ClaudeAccountLoginModal accountId="default" onClose={() => setSigningIn(false)} />}
+      {signingIn && <ClaudeAccountLoginModal accountId={signingIn.accountId} onClose={() => setSigningIn(null)} />}
     </div>
   );
 }
 
 /** A step's page: where it is, its title, what it holds, its buttons at the bottom. */
-function Page({ label, above, title, footer, children }: { label: string; above: string; title: string; footer: ReactNode; children?: ReactNode }) {
+function Page({ label, above, title, head, footer, children }: { label: string; above: string; title: string; head?: ReactNode; footer: ReactNode; children?: ReactNode }) {
   return (
     <section
       role="region" aria-label={label}
@@ -125,39 +136,10 @@ function Page({ label, above, title, footer, children }: { label: string; above:
     >
       <p className="font-mono text-[12px] text-text-muted whitespace-pre">{above}</p>
       <h1 className="text-[28px] min-[1600px]:text-[36px] min-[2560px]:text-[44px] leading-[1.2] font-semibold tracking-[-1px] text-foreground">{title}</h1>
-      <div className="h-3 shrink-0" />
+      {head ?? <div className="h-3 shrink-0" />}
       {children}
       {footer}
     </section>
-  );
-}
-
-/**
- * The programs Tars can start, the list of Settings, Agents (1.28 to 1.30): each as it was found on this computer. Claude
- * Code alone has a button, its sign-in: no other can be set up from here yet, and a button that leads nowhere is not shown.
- */
-function Programs({ claude, onSignIn }: { claude: ReturnType<typeof claudeStepState>; onSignIn: () => void }) {
-  const { clis, versions } = useCliVersions();
-  const rows = clis.map(({ id, name, command }) => {
-    const found = versions[id];
-    if (id === 'claude') return { id, name, command, tone: claude.tone, word: claude.word };
-    if (!found || found.loading) return { id, name, command, tone: 'idle' as const, word: 'checking' };
-    return found.path
-      ? { id, name, command, tone: 'running' as const, word: ['installed', found.version].filter(Boolean).join(' · ') }
-      : { id, name, command, tone: 'idle' as const, word: 'not installed' };
-  });
-  return (
-    <ul className="flex flex-col">
-      {rows.map(r => (
-        <li key={r.id} data-agent={r.id} className="h-10 shrink-0 flex items-center gap-3 border-b border-border">
-          <span className="shrink-0 text-sm font-medium text-foreground">{r.name}</span>
-          <span className="shrink-0 font-mono text-[12px] text-text-muted">{r.command}</span>
-          <span className="flex-1" />
-          <span className="min-w-0 flex items-center gap-1.5 font-mono text-[12.5px] text-text-muted"><StatusSquare tone={r.tone} /><span data-agent-state title={r.word} className="truncate">{r.word}</span></span>
-          {r.id === 'claude' && claude.canSignIn && <Button size="sm" variant="primary" className="shrink-0" onClick={onSignIn}>Sign in</Button>}
-        </li>
-      ))}
-    </ul>
   );
 }
 

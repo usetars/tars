@@ -1,4 +1,5 @@
 import type { AgentStatus } from '@/types/electron';
+import { cliForProvider } from '@/lib/clis';
 import { caller, throughHermes, when } from '@/lib/stop-line';
 
 /**
@@ -47,8 +48,8 @@ export function wakingLine(agent: Pick<AgentStatus, 'status' | 'waking'>): strin
  * one coming back says while its CLI starts; null otherwise. `name` is given
  * where the agent's name is not already beside it (the window).
  */
-export function asleepHint(agent: Pick<AgentStatus, 'status' | 'asleepSince' | 'waking'>, name?: string, now = new Date()): string | null {
-  if (wakingLine(agent)) return 'Claude Code starts again on its conversation…';
+export function asleepHint(agent: Pick<AgentStatus, 'status' | 'asleepSince' | 'waking' | 'provider'>, name?: string, now = new Date()): string | null {
+  if (wakingLine(agent)) return `${(agent.provider && cliForProvider(agent.provider)?.name) || 'The agent'} starts again on its conversation…`;
   const line = asleepLine(agent, now);
   if (!line) return null;
   const who = name ? `${caller(name)} is asleep` : line.replace(/: no turn for 30 minutes$/, '');
