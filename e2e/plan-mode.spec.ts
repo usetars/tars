@@ -86,7 +86,7 @@ test('plan, a permission mode: chosen for Claude Code in New agent and passed to
 
     const modes = (scope: Locator) => scope.getByRole('radiogroup', { name: 'Permission mode' });
     const windowModes = async (name: string) => {
-      await page.getByText(name, { exact: true }).first().click();
+      await page.locator('[data-agent-card]').getByText(name, { exact: true }).click();
       const dialog = page.getByRole('dialog').last();
       await dialog.getByRole('radiogroup', { name: 'Agent rail' }).getByRole('radio', { name: 'Skills', exact: true }).click();
       return { dialog, group: modes(dialog) };
