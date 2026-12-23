@@ -277,6 +277,9 @@ export async function run() {
     else for (let i = 0; i < argv.length; i++) {
       if (argv[i] === '--prompt') opts.prompt = argv[++i];
       else if (argv[i] === '-m' || argv[i] === '--model') opts.model = argv[++i];
+      // opencode 1.19.6: `--session <id>` goes on in that session, with `--fork` in a new one.
+      else if (argv[i] === '--session' || argv[i] === '-s') opts.openSession = argv[++i];
+      else if (argv[i] === '--fork') opts.fork = true;
     }
     opts.bypass = true; // opencode asks for nothing Tars depends on
   } else if (kind === 'pi' || grok) {
@@ -466,6 +469,8 @@ export async function run() {
           ? path.join(process.env.PI_CODING_AGENT_SESSION_DIR, `${new Date().toISOString().replace(/[:.]/g, '-')}_${sid}.jsonl`)
           : null;
   if (transcript) fs.mkdirSync(path.dirname(transcript), { recursive: true });
+  // grok 2.0.21's folder of the session, named by its id, which a resume asks for (electron/utils/resume-session.ts).
+  if (grok) fs.mkdirSync(path.join(grokHome, 'agent-host', 'sessions', sid), { recursive: true });
   let n = 0;
   // opencode's turns go into its database, where Tars reads them (e2e/opencode-db.cjs, as 1.19.6 writes it). Loaded
   // for opencode only: no other stand-in needs node:sqlite.
@@ -473,6 +478,7 @@ export async function run() {
   const record = (type, text, usage) => {
     if (kind === 'opencode') {
       opencodeDb ??= createRequire(process.env.FAKE_OPENCODE_DB)(process.env.FAKE_OPENCODE_DB);
+      if (opts.openSession && !opts.fork) { opencodeDb.useSession(opts.openSession); opts.openSession = null; }
       if (type === 'user') opencodeDb.beginTurn(text, { cwd }); else opencodeDb.endTurn(text);
       return;
     }
