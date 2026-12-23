@@ -646,9 +646,8 @@ progress.
 - **Don't set a radius inline.** Lint fails on `style={{ borderRadius`. Radius
   comes from the theme: 2px on buttons, inputs, selects, and every `.rounded-*`
   class the app still carries. `rounded-full` is meant to survive only on dots and
-  avatars under 12px, and it has not held: the agent card's status pill
-  (`AgentCard.tsx:118`), the sidebar's 20px badge counters and the New-agent step
-  circles are all round today. Each is a bug, not a precedent.
+  avatars under 12px, and it has not held: the sidebar's 20px badge counters and
+  the New-agent step circles are round today. Each is a bug, not a precedent.
 - **Don't write a hex colour out.** Lint fails on `#` followed by 3, 4, 6 or 8
   hex digits anywhere but `src/app/globals.css`, where the tokens are defined,
   and `src/components/ui/`. The tree has none left: `src/lib/terminal-theme.ts`

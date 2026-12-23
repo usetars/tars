@@ -1,4 +1,5 @@
 import type { AgentStatus } from '@/types/electron';
+import { blockedReason } from './blocked-reason';
 
 /**
  * What an agent is doing, and how many of a project's agents do it: the one place that works it out, for the sidebar and
@@ -7,20 +8,21 @@ import type { AgentStatus } from '@/types/electron';
 
 export type RowState = 'working' | 'asks' | 'error' | 'waking' | 'asleep' | 'stopped' | 'rest';
 
-type Stated = Pick<AgentStatus, 'status'> & Partial<Pick<AgentStatus, 'waitingOn' | 'permissionAsk' | 'restSince'>> & {
+type Stated = Pick<AgentStatus, 'status'> & Partial<Pick<AgentStatus, 'waitingOn' | 'permissionAsk' | 'restSince' | 'programStatus'>> & {
   /** Who wakes it, or only that somebody does, as a chat's record says it. */
   waking?: AgentStatus['waking'] | boolean;
 };
 
 /**
  * "Asks you" is a permission or a question. A CLI at its prompt is `waiting` too, and is at rest: only then does the
- * record keep `restSince`. A wait Tars cannot name still asks, rather than being passed over.
+ * record keep `restSince`. A wait Tars cannot name still asks, rather than being passed over. So does an agent whose CLI
+ * says it is blocked (OSC 7501), whatever its turns say, as its panel's word does.
  */
 export function stateOf(agent: Stated): RowState {
   if (agent.waking) return 'waking';
   switch (agent.status) {
-    case 'running': return 'working';
-    case 'waiting': return agent.waitingOn || agent.permissionAsk || !agent.restSince ? 'asks' : 'rest';
+    case 'running': return blockedReason(agent) ? 'asks' : 'working';
+    case 'waiting': return blockedReason(agent) || agent.waitingOn || agent.permissionAsk || !agent.restSince ? 'asks' : 'rest';
     case 'error': return 'error';
     case 'asleep': return 'asleep';
     case 'stopped': return 'stopped';

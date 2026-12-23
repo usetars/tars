@@ -21,7 +21,8 @@ import type { AgentStatus, ChatView } from '../../src/types/electron';
  * 12. the project shown is one that is gone, or changes by itself while agents work elsewhere;
  * 13. the team is not the sidebar's: the orchestrator is a row as well as the conversation, a pinned chat is gone,
  *     one put away is back while it does nothing or missing while it works, or another project's is there;
- * 14. a row offers Restart on an agent that did not fail, or on one no terminal is left for, where it fails again.
+ * 14. a row offers Restart on an agent that did not fail, or on one no terminal is left for, where it fails again;
+ * 15. an agent whose CLI says it is signed out says it twice, "Is signed out: Signed out: run /login".
  */
 
 const NOW = Date.parse('2026-12-22T10:00:00.000Z');
@@ -154,6 +155,12 @@ describe('askLines', () => {
 
 describe('agentSays', () => {
   const says = (o: Partial<AgentStatus>) => agentSays(agent({ currentTask: 'Rate-limits the export route', ...o }), new Date(NOW));
+
+  it('says a sign-in its CLI asks for once, in the CLI\'s words or in its own (15)', () => {
+    const signedOut = (msg?: string) => says({ status: 'running', programStatus: { state: 'blocked', kind: 'auth', msg, at: before(1) } });
+    expect(signedOut('Signed out: run /login')).toBe('Signed out: run /login');
+    expect(signedOut()).toBe('Signed out: sign in again in its terminal');
+  });
 
   it('says why an agent does nothing before what it was asked (10)', () => {
     expect(says({ status: 'stopped', stoppedBy: 'you', stopReason: 'next week' })).toBe('Stopped by you: next week');

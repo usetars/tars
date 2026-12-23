@@ -23,8 +23,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    General still offers the New interface switch, which would do nothing.
  * 4. The digit shortcuts are dead: they were mounted by the classic sidebar only. Or a digit is moved:
  *    1 Dashboard, 2 Agents, 3 Kanban, 4 Schedules, 5 Review, 6 Logs, 7 Vault, 8 Projects, 9 Extensions,
- *    0 Usage. A page of the main menu is navigated to and its entry is current; a page of More opens as
- *    its card, over the page that was there, which does not move.
+ *    0 Usage. A page of the main menu is navigated to and its entry is current; Agents and Projects are
+ *    navigated to; another page of More opens as its card, over the page that was there, which does not move.
  * 5. A chat's conversation is not followed: the follower ran only while the switch was on, so for
  *    everyone who never turned the preview on a chat would stay silent.
  *
@@ -47,13 +47,13 @@ const THEME_LABEL = 'Window colors';
 const MOD = process.platform === 'win32' ? 'Control' : 'Meta';
 const DIGITS: Array<{ digit: string; label: string; kind: 'main' | 'page' | 'more'; href?: string }> = [
   { digit: '1', label: 'Workspace', kind: 'main', href: '/' },
-  { digit: '2', label: 'Agents', kind: 'more' },
+  // Agents and Projects are pages of their own whose way in is More: no icon of the main menu is the current page there.
+  { digit: '2', label: 'Agents', kind: 'page', href: '/agents' },
   { digit: '3', label: 'Kanban', kind: 'main', href: '/kanban' },
   { digit: '4', label: 'Schedules', kind: 'main', href: '/crons' },
   { digit: '5', label: 'Review', kind: 'more' },
   { digit: '6', label: 'Logs', kind: 'more' },
   { digit: '7', label: 'Vault', kind: 'more' },
-  // Its way in is More: no icon of the main menu is the current one there.
   { digit: '8', label: 'Projects', kind: 'page', href: '/projects' },
   { digit: '9', label: 'Extensions', kind: 'more' },
   { digit: '0', label: 'Usage', kind: 'more' },

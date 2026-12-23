@@ -99,8 +99,8 @@ JeanBrasse's decision of 2026-11-26: the new interface, a preview behind Setting
 Preferences, "New interface" since 2.0.0, is the only one, and the classic shell (the
 216 sidebar listing every page) is gone, with its switch. Every page is drawn in it,
 dark and light (`· light` beside each): the pages of the main menu in the main column,
-`Shell · Dashboard`, `Shell · Kanban`, `Shell · Schedules`, `Shell · Projects`; the pages
-of More as a card above the app, `Shell · Agents card`, `Shell · Review card`,
+`Shell · Dashboard`, `Shell · Kanban`, `Shell · Schedules`, `Shell · Projects`, and Agents
+(7.35 of `design/b/agents.pen`); the pages of More as a card above the app, `Shell · Review card`,
 `Shell · Logs card`, `Shell · Vault card`, `Shell · Extensions card`, `Shell · Usage card`,
 `Shell · Resources card`, `Shell · Brain card`, `Shell · What's New card`, and Settings,
 `Shell · chats · Settings card` and `Shell · Settings card · Preferences, appearance`.
@@ -114,7 +114,7 @@ app's anymore. A state drawn again is drawn in NewShell, and its classic frame d
 |---|---|
 | Every page in the main column: the sidebar 264 wide (under 900 wide a drawer, opened by the button above the page), its page's icon current at the foot, the page under its own header | `tars-redesign.pen`: Shell · Dashboard, Shell · Kanban, Shell · Schedules, Shell · Projects |
 | The sidebar folded to 72 wide by Cmd+B (Ctrl+Shift+S on Windows and Linux) or from the search: icons, a square per chat and agent, each name in a tip | `b/shell-home.pen`: 4.92 |
-| Every page of More as a card: its icon and name in the card's head, the page's subtitle and actions under it, then the page; the card is what Cmd and a digit open (Ctrl on Windows) for Agents, Review, Logs, Vault, Extensions and Usage, the main menu's digits navigating | `tars-redesign.pen`: Shell · Agents card, Shell · Review card, Shell · Logs card, Shell · Vault card, Shell · Extensions card, Shell · Usage card, Shell · Resources card, Shell · Brain card, Shell · What's New card |
+| Every page of More as a card: its icon and name in the card's head, the page's subtitle and actions under it, then the page; the card is what Cmd and a digit open (Ctrl on Windows) for Review, Logs, Vault, Extensions and Usage, the digits of the main menu, of Agents and of Projects navigating | `tars-redesign.pen`: Shell · Review card, Shell · Logs card, Shell · Vault card, Shell · Extensions card, Shell · Usage card, Shell · Resources card, Shell · Brain card, Shell · What's New card |
 | The theme, in Settings, General, Appearance: Window colors, Dark or Light (the terminals keep their own, Session colors) | `settings-1812/c5-general.pen`: 5.02 · Settings, General |
 | Windows: the caption buttons over the shell's top right, over a page and over a card | `tars-redesign.pen`: Shell · Windows caption · project page, Shell · Windows caption · a card open |
 
@@ -128,7 +128,7 @@ stays as the super orchestrator's space, "Tars, all projects", and the chats are
 | The sidebar: Add a project and New chat beside the mark, the search, Tars, all projects (today's room, /chat), the pinned chats, each project's agents and chats, the snoozed and settled ones, the pages as icons at the foot (Home, Workspace, Kanban, Schedules, More, Settings) | `b/shell-home.pen`: 4.01 to 4.08 |
 | The sidebar's update line, only while there is one, and no window: Update to x (a click starts it), Downloading with its percentage and bar, Stopped with its reason and Retry, x is ready with Restart, Restarting, the restart failed with Retry | `b/shell-home.pen`: 4.10 to 4.14, 4.59 |
 | The machine's band, above every page while its disk, memory or swap is at an alert level: what is short, how much is left, who was told; two at once on one line, the worst first; Today opens the day's alerts, the latest first, with whom each reached and why not; Open Resources. Its words are cut, its buttons never. No band with nothing said | `b/shell-home.pen`: 4.76 to 4.82 |
-| More open: Projects, Agents, Review, Logs, Vault, Extensions, Usage, Traces, Resources, Brain, What's New | `b/shell-home.pen`: 4.08 |
+| More open, its icon lit on Agents, which has none of its own: Projects, Agents, Review, Logs, Vault, Extensions, Usage, Traces, Resources, Brain, What's New | `b/shell-home.pen`: 4.08 |
 | A page of More, opened as a card above the app, over a scrim, the page under it not moving | `tars-redesign.pen`: Shell · chats · Settings card |
 | Tars, all projects: the current Chat page, unchanged, in the new shell | `chat-redesign-a.pen`: Chat · chats · Tars, all projects |
 | The chat list, read from the chats' records (#361): Pinned, Active, Working, Snoozed and Settled, the last two folded; each row with its title, project and number, and its runner's state; the search; "No chats yet" before a project has an orchestrator | `tars-redesign.pen`: Shell · chats · list, a chat open, Shell · chats · empty |
@@ -167,7 +167,7 @@ the room relates to the chats and what follows the Backend's v2.2.
 | `/chat` | Chat (Hermes overseer + one room per project) | Chat · Overseer (`tars-redesign.pen`). The room, all eleven in `chat-design.pen`: Chat · Hermes · with rooms, Chat · Room · agents at work, Chat · Room · you step in, Chat · Room · limit reached, Chat · Room · all stopped, Chat · Room · no agents, Chat · Room · add an agent, Chat · Room · stop an agent, Chat · Room · edit an agent, Chat · Room · the rows a room is made of, Chat · Room · at rest or stopped. The redesign, in `chat-redesign-a.pen`, which the page implements since #165: Chat · A · Room · agents at work, · at rest, · one agent busy, · one agent stopped, · everyone stopped, · an agent errors, · a long thread, scrolled up, · delivery states, · team folded, · members join and leave, · nothing said yet, how it runs open, · no agents yet, · the bus does not answer; Chat · A · Hermes, · answering, · paused, a write sent, · not connected, · nothing said yet; Chat · A · first run, nothing to watch; the sheets Chat · A · Team rows · states, · Thread rows · states, · Hermes · states, · Composer · states and · Room head · states (a long path, a long name); each with its `· light`; A · notes and A · every state · notes |
 | `/chats` | Chats (the new shell's chats page: the chat open, on its conversation, or a new chat on its first message, or a new chat's record, read from the chats' records) | Shell · chats · list, a chat open, Shell · chats · new chat, its record, Shell · chats · empty (`tars-redesign.pen`), Chat · chats · from its transcripts, working, Chat · chats · from its transcripts, waiting on you, Chat · chats · a new chat, its first message, Chat · chats · the composer, sending, Chat · chats · every slot working (`chat-redesign-a.pen`), each with its light copy; since 2.0.7, with no project that has an agent, the first run: sign in to Claude, add a project folder, deploy its team and give the orchestrator its first task: First run (2.0.7), First run (2.0.7) · states (each with its light copy); since 2.1.0, the folder's setup as one list, every line ticked and written when the team is deployed, GitHub from Tars, no Sign in while Claude is checked, the team in one click: First run (2.1.0), First run (2.1.0) · states (each with its light copy) |
 | `/project` | A project's page (the new shell's, under Projects; `?path=` names the project) | Shell · chats · project page, from the records (and its light copy) |
-| `/agents` | Agents (a card of More) | Shell · Agents card (every project, grouped; and its light copy); its states: Agents · one project, Agents · project picker open, Agent error · reason, Agent stopped · who and why, Agent asleep · and how it wakes (each with its light copy), Permission asked of Tars (an agent's card, and its window; and its light copy), Agents · an agent deleted, what stays and where (its worktree kept, why and where, and its work on a wip/ branch, above the grid until ok; and its light copy); since 2.0.6, the card of an agent that cannot start for lack of a terminal, or asleep with its wake refused, saying main's sentence: Agent cannot start · no terminal left (2.0.6) (and its light copy) |
+| `/agents` | Agents: every agent by project, a page of its own since 3.0.0, reached from More; a row opens the agent's detail beside the list, with its tabs (Git, Memory, Skills and Approvals; an orchestrator's Team, Git, Memory and Approvals) | `b/agents.pen`: 7.35, the detail open (1200, 1600 and 2560 wide, dark and light); the states below were drawn on the cards the page had before, and are cited for what they say: Agents · one project, Agents · project picker open, Agent error · reason, Agent stopped · who and why, Agent asleep · and how it wakes (each with its light copy), Permission asked of Tars (an agent's card, and its window; and its light copy), Agents · an agent deleted, what stays and where (its worktree kept, why and where, and its work on a wip/ branch, above the grid until ok; and its light copy); since 2.0.6, the card of an agent that cannot start for lack of a terminal, or asleep with its wake refused, saying main's sentence: Agent cannot start · no terminal left (2.0.6) (and its light copy) |
 | `/kanban` | Kanban | Shell · Kanban (and its light copy); since 2.0.7, with no Hermes gateway set up, what the board is and how to get it: First run (2.0.7) · states (its row `kanban without hermes`, and its light copy) |
 | `/crons` | Schedules | Shell · Schedules (and its light copy) |
 | `/review` | Review (a card of More) | Shell · Review card (and its light copy); its states: Review · states (a patch that could not be read, a patch cut short) and its light copy; every repository of every project since 2.0.4: Review · projects and their repositories, · search, · a folder with no git (the first and the last with their light copies, the first at the narrowest window), · states (and its light copy), · notes for the Backend; their old-shop row, a project added by hand whose folder is gone, with its removal, is drawn for 2.0.5 (listed at the end) |
@@ -217,7 +217,7 @@ model as one list, a model server's models under its name, with no Record traces
 Claude accounts is off until turned on. On, it lists up to five Claude
 subscriptions, each with its 5 h and weekly use, and the two thresholds that
 move agents between them; the account an agent runs on then shows, with a menu
-that pins it, on its card in Agents, its pane header on the Dashboard and its
+that pins it, in its row's menu in Agents, its pane header on the Dashboard and its
 window. A move by Tars is one grey line in the agent's pane and window, and the
 control's title says where the agent came from. Frames: Settings · Claude
 accounts, Settings · Claude accounts · states,
@@ -228,14 +228,14 @@ Agent · Claude account (and their light copies).
 - The search, opened by Cmd+K (Ctrl+K on Windows and Linux, but in a terminal): chats, agents, pages and
   actions under Everything, chats and agents under Chats, the projects' files under Files.
   Frames: `b/shell-home.pen`, 4.43 to 4.45, and the tabs of 4.75
-- More: Agents, Review, Logs, Vault, Extensions, Usage, Resources, Brain, Settings and
+- More: Projects, Agents, Review, Logs, Vault, Extensions, Usage, Resources, Brain, Settings and
   What's New, opened above the sidebar's foot. Frames: Shell · chats · More open (and its
   light copy)
 - A page of More as a card above the app: the page its own route shows, under a head
   with its icon and name, Escape or the cross to close it; Cmd and a digit (Ctrl on
-  Windows) open the card of Agents (2), Review (5), Logs (6), Vault (7), Extensions (9)
-  and Usage (0), and go to Dashboard (1), Kanban (3), Schedules (4) and Projects (8).
-  Frames: Shell · chats · Settings card and one per page, Shell · Agents card to
+  Windows) open the card of Review (5), Logs (6), Vault (7), Extensions (9)
+  and Usage (0), and go to Workspace (1), Agents (2), Kanban (3), Schedules (4) and Projects (8).
+  Frames: Shell · chats · Settings card and one per page, Shell · Review card to
   Shell · What's New card (each with its light copy)
 - Add a Claude account, Sign in <account>, Remove <account>? (Settings >
   Claude accounts): adding names the account, then a terminal on its new
@@ -282,7 +282,7 @@ Agent · Claude account (and their light copies).
   Overlay · Instantiate template, Overlay · Import template, and the two drawn
   for that review, Overlay · Instantiate template · prompt and Overlay · Import
   template · review, each with its light copy
-- Agent terminal dialog: header, panel header, footer, sidebar, secondary project,
+- Agent terminal dialog, opened from a chat's page: header, panel header, footer, sidebar, secondary project,
   super-agent sidebar; a stopped agent's header, second row and the rail's
   stopped group in Agent stopped · who and why; an asleep agent's, and the
   rail's asleep group, in Agent asleep · and how it wakes; the Skills tab's

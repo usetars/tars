@@ -25,10 +25,11 @@ import { openSettingsBlock } from './settings-pages.mjs';
  * - a rename, a move and a threshold reach the registry main keeps, and a
  *   threshold main would refuse never does;
  * - remove asks first, and Cancel removes nothing;
- * - the agent's card names its account, and its menu pins the agent, which
- *   the card hears from main's push (claude-accounts:agent-changed);
- * - a move by Tars (#269) is said as one grey line in the agent's window and
- *   in its Dashboard panel, and the account's title says where it came from.
+ * - the menu of the agent's row names its account and pins the agent, which
+ *   the menu hears from main's push (claude-accounts:agent-changed);
+ * - a move by Tars (#269) is said as one grey line in the agent's Workspace
+ *   panel, whether at a threshold or at a limit, and the account's title says
+ *   where it came from.
  *   The move is made by main's own movedLaunch and announceAgentAccount, the
  *   calls a launch on another account ends with; the launch itself is #269's
  *   e2e (claude-accounts-switching.spec.ts);
@@ -88,7 +89,7 @@ const UNREADABLE = '~/.tars-private/claude-accounts.json does not read as a list
 
 test.skip(process.platform === 'win32', 'several Claude accounts are off on a Windows build until they are ported; this runs on macOS and Linux');
 
-test('claude accounts: the section, the sign-in terminal, and an agent pinned from its card', async () => {
+test('claude accounts: the section, the sign-in terminal, and an agent pinned from its row', async () => {
   test.setTimeout(180_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-accounts-ui-'));
   const dataDir = path.join(home, '.tars');
@@ -183,49 +184,61 @@ test('claude accounts: the section, the sign-in terminal, and an agent pinned fr
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(registry(home).accounts).toHaveLength(2);
 
-    // The agent's card names its account, and its menu pins the agent.
+    // The menu of the agent's row names its account, and pins the agent.
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
-    const control = page.getByRole('button', { name: `Claude account of ${AGENT.name}` });
-    await expect(control).toHaveText('Account 1', { timeout: 20_000 });
-    await expect(control).toHaveAttribute('title', 'Runs on Account 1, chosen by Tars.');
-    await control.click();
-    await expect(page.getByText('Run this agent on', { exact: true })).toBeVisible();
+    const agentRow = page.locator(`[data-agent-card="${AGENT.id}"]`);
+    const accounts = page.getByRole('menu', { name: `Run ${AGENT.name} on`, exact: true });
+    const automatic = accounts.getByRole('menuitemradio', { name: /^Automatic\b/ });
+    const work = accounts.getByRole('menuitemradio', { name: /^Work\b/ });
+    const openAccounts = async () => {
+      await agentRow.getByRole('button', { name: `Actions for ${AGENT.name}`, exact: true }).click({ timeout: 60_000 });
+      await page.getByRole('menu', { name: `Actions for ${AGENT.name}`, exact: true }).getByRole('menuitem', { name: 'Claude account', exact: true }).click({ timeout: 20_000 });
+      await expect(accounts).toBeVisible();
+    };
+    await openAccounts();
+    await expect(automatic).toHaveAttribute('aria-checked', 'true');
+    await expect(automatic).toContainText('now on Account 1');
+    await expect(automatic).toHaveAttribute('title', 'Runs on Account 1, chosen by Tars.');
+    await expect(work).toHaveAttribute('aria-checked', 'false');
     await stepShot(page, '07-agent-menu');
-    await page.locator(`[role="option"][data-value="${two.id}"]`).click();
+    await work.click();
+    await expect(accounts).toHaveCount(0);
     await expect.poll(() => {
       const raw = JSON.parse(fs.readFileSync(path.join(dataDir, 'agents.json'), 'utf8'));
       const agents = (Array.isArray(raw) ? raw : raw.agents) as Array<{ id: string; claudeAccountPin?: string }>;
       return agents.find(a => a.id === AGENT.id)?.claudeAccountPin;
     }, { timeout: 10_000 }).toBe(two.id);
-    await expect(control).toHaveText('Work · pinned', { timeout: 10_000 });
+    await openAccounts();
+    await expect(work).toHaveAttribute('aria-checked', 'true', { timeout: 10_000 });
+    await expect(automatic).toHaveAttribute('aria-checked', 'false');
+    await expect(automatic).toContainText('Tars picks');
     await stepShot(page, '08-agent-pinned');
 
-    // Back to Automatic, then a move by Tars while the agent's window is open:
-    // one grey line in its terminal, and the account's title says it.
-    await control.click();
-    await page.locator('[role="option"][data-value="auto"]').click();
-    await expect(control).toHaveText('Account 1', { timeout: 10_000 });
-    await page.getByRole('button', { name: 'open', exact: true }).click();
-    const agentWindow = page.getByRole('dialog');
-    const windowControl = agentWindow.getByRole('button', { name: `Claude account of ${AGENT.name}` });
-    await expect(windowControl).toHaveText('Account 1', { timeout: 20_000 });
+    // Back to Automatic, then a move by Tars while the agent's Workspace panel
+    // shows: one grey line in its terminal, and the account's title says it.
+    await automatic.click();
+    await expect(accounts).toHaveCount(0);
+    await openAccounts();
+    await expect(automatic).toHaveAttribute('aria-checked', 'true', { timeout: 10_000 });
+    await expect(automatic).toContainText('now on Account 1');
+    await page.goto(`${DEV_URL}/?agent=${AGENT.id}`, { waitUntil: 'domcontentloaded' });
+    const agentPanel = page.locator(`[data-agent-panel="${AGENT.id}"]`);
+    const accountControl = agentPanel.getByRole('button', { name: `Claude account of ${AGENT.name}` });
+    await expect(accountControl).toHaveText('Account 1', { timeout: 20_000 });
     // The header shows before the terminal: a line is written in a terminal
     // that is there when the move is told, so wait for its first line.
-    await expect(agentWindow.locator('.xterm-rows')).toContainText(`${AGENT.name} is not running`, { timeout: 30_000 });
+    await expect(agentPanel.locator('.xterm-rows')).toContainText('(Session idle)', { timeout: 30_000 });
     const past: Move = { agentId: AGENT.id, from: 'default', to: two.id, reason: 'threshold', window: 'fiveHour', usedPercentage: 91.4, at: Date.now() };
     await moveInMain(app, past);
     const pastLine = `(Moved to Work at ${hhmm(past.at)}: Account 1 was at 91% of its 5 h window.)`;
-    await expect(agentWindow.locator('.xterm-rows')).toContainText(pastLine, { timeout: 10_000 });
-    await expect(windowControl).toHaveText('Work', { timeout: 10_000 });
+    await expect(agentPanel.locator('.xterm-rows')).toContainText(pastLine, { timeout: 10_000 });
+    await expect(accountControl).toHaveText('Work', { timeout: 10_000 });
     const pastTitle = `Runs on Work, chosen by Tars. Moved from Account 1 at ${hhmm(past.at)}: Account 1 was at 91% of its 5 h window.`;
-    await expect(windowControl).toHaveAttribute('title', pastTitle);
-    await expect(agentWindow.locator('.xterm-rows').getByText('(Moved to', { exact: false })).toHaveCount(1);
-    await stepShot(page, '09-moved-in-the-window');
-    // Its close button: Escape goes to the terminal, which has the focus.
-    await agentWindow.getByRole('button', { name: 'close', exact: true }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(accountControl).toHaveAttribute('title', pastTitle);
+    await expect(agentPanel.locator('.xterm-rows').getByText('(Moved to', { exact: false })).toHaveCount(1);
+    await stepShot(page, '09-moved-at-a-threshold');
 
-    // Then one at a limit while its Dashboard panel shows.
+    // Then one at a limit, the Workspace opened again: its title still says the last move.
     await page.goto(`${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
     const panelControl = page.getByRole('button', { name: `Claude account of ${AGENT.name}` });
     await expect(panelControl).toHaveText('Work', { timeout: 20_000 });
@@ -237,7 +250,7 @@ test('claude accounts: the section, the sign-in terminal, and an agent pinned fr
     await expect(page.locator('.xterm-rows').first()).toContainText(cutLine, { timeout: 10_000 });
     await expect(panelControl).toHaveText('Account 1', { timeout: 10_000 });
     await expect(panelControl).toHaveAttribute('title', `Runs on Account 1, chosen by Tars. Moved from Work at ${hhmm(cut.at)}: Work hit its 5 h limit.`);
-    await stepShot(page, '10-moved-in-the-panel');
+    await stepShot(page, '10-moved-at-a-limit');
 
     // A registry main cannot read: the section says so, in main's words, and
     // every change waits for it to be fixed or removed.
@@ -253,7 +266,7 @@ test('claude accounts: the section, the sign-in terminal, and an agent pinned fr
     recordValues({
       registry: kept,
       pin: two.id,
-      moves: { windowLine: pastLine, windowTitle: pastTitle, panelLine: cutLine },
+      moves: { thresholdLine: pastLine, thresholdTitle: pastTitle, limitLine: cutLine },
       unreadableSaid: UNREADABLE,
       pageErrors: errors,
     });

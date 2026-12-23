@@ -6,7 +6,7 @@ import { launchSandboxed, listenForErrors, recordValues, removeHome, stepShot, w
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
- * A permission question's line breaks, in the window (2.0.5, the Audit's M1 on PR 544; frame `Permission asked of
+ * A permission question's line breaks, where the window asks it (2.0.5, the Audit's M1 on PR 544; frame `Permission asked of
  * Tars`, its line breaks row): "echo safe" then "rm -rf important" are two commands, and the window must never read
  * them as one harmless echo.
  *
@@ -16,11 +16,12 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * How it can fail, written before the window's change:
  * 1. the panel's line reads the break as a space ("echo safe rm -rf important");
  * 2. the panel's line or its title does not mark the break;
- * 3. the agent window shows the two commands on one line, or collapses the two spaces of a quoted name into one
+ * 3. Home's card shows the two commands on one line, or collapses the two spaces of a quoted name into one
  *    (the Audit's Low at its re-check of PR 544);
- * 4. an uncaught error in the page.: on the Dashboard's panel, and in the agent window.
+ * 4. an uncaught error in the page: on the Workspace's panel, and on Home, where the agent window's block was read
+ *    until the Agents page stopped opening that window (3.0.0).
  * Red on PR 538's head with the frames and the spec (the window flattening the break into a space).
- * The artefact: values.json (the line and the window's block as read), screenshots.
+ * The artefact: values.json (the panel's line and the card's lines as read), screenshots.
  */
 
 const COMMAND = 'echo safe\nrm -rf "important  file"';
@@ -89,16 +90,17 @@ test(`a permission question's line breaks are shown, never read as a space`, asy
     expect(title).toContain('echo safe ⏎ rm -rf "important  file"');
     await stepShot(page, `${tag}1-panel`);
 
-    // 3. The agent window: each command on its own line.
-    await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
-    await page.locator('[data-agent-card="w"]').getByRole('button', { name: 'open', exact: true }).click({ timeout: 60_000 });
-    const block = page.getByRole('dialog').locator('[data-permission-ask="w"]');
-    await expect(block).toBeVisible();
-    const lines = await block.locator('[data-subject-line]').allInnerTexts();
-    seen.windowLines = lines;
+    // 3. Home's card: each command on its own line.
+    await page.goto(`${DEV_URL}/home?path=${encodeURIComponent(project)}`, { waitUntil: 'domcontentloaded' });
+    const block = page.locator('[data-home-ask="w"]');
+    await expect(block).toBeVisible({ timeout: 60_000 });
+    const drawn = block.locator('[data-ask-call] > span');
+    await expect(drawn).toHaveCount(2);
+    const lines = await drawn.allInnerTexts();
+    seen.homeLines = lines;
     expect(lines).toEqual(['echo safe', 'rm -rf "important  file"']);
     expect(await block.innerText()).not.toContain('echo safe rm');
-    await stepShot(page, `${tag}2-window`);
+    await stepShot(page, `${tag}2-home`);
 
     // 4.
     seen.errors = errors;

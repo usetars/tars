@@ -387,7 +387,7 @@ test.describe('the Windows desktop shell', () => {
   test('title bar: a real click on a header action and on the dialog it opens goes through', async () => {
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(2500);
-    const add = page.locator('main header').getByRole('button', { name: '+ Agent' });
+    const add = page.locator('main header').getByRole('button', { name: 'New agent', exact: true });
     const clicked = await osClick(app, page, add);
     await page.waitForTimeout(1200);
     const dialog = page.getByRole('dialog').first();

@@ -48,6 +48,7 @@ export function AgentDetail({ agent, agents, projects, now, actions, problem, on
   const strip = useRef<HTMLDivElement>(null);
   const folder = agent.worktreePath || agent.projectPath;
   const name = agent.name || 'Unnamed agent';
+  const says = agentSays(agent, now);
   const line = [agent.role === 'orchestrator' && 'orchestrator', agentLine(agent), agent.effort].filter(Boolean).join(' · ');
 
   useEffect(() => {
@@ -87,7 +88,7 @@ export function AgentDetail({ agent, agents, projects, now, actions, problem, on
         </button>
       </div>
 
-      <p data-agent-says data-volatile className="shrink-0 line-clamp-3 text-[14px] leading-[1.45] text-text-secondary [overflow-wrap:anywhere]">{agentSays(agent, now)}</p>
+      <p data-agent-says data-volatile title={says} className="shrink-0 line-clamp-3 text-[14px] leading-[1.45] text-text-secondary [overflow-wrap:anywhere]">{says}</p>
 
       <div className="shrink-0 flex flex-wrap gap-1.5">
         <Button variant="primary" onClick={() => actions.openChat(agent)}><MessageSquare aria-hidden className={ICON} />Open its chat</Button>

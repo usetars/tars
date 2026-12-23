@@ -153,6 +153,8 @@ export function agentSays(agent: AgentStatus, now: Date): string {
     case 'asleep': return flat(agent.error) ? `Could not wake: ${flat(agent.error)}` : asleepLine(agent, now) ?? 'Asleep';
     case 'asks': {
       const held = permissionAskLine(agent, now);
+      const blocked = blockedReason(agent);
+      if (!held && !agent.waitingOn && blocked?.kind === 'auth') return flat(blocked.line);
       const what = asksWhat(agent);
       const text = held ? held.subject : flat(agent.waitingOn?.text ?? agent.programStatus?.msg);
       const words = what === 'asks a question' ? 'Asks' : what[0].toUpperCase() + what.slice(1);

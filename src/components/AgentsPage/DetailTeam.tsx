@@ -32,7 +32,7 @@ export function DetailTeam({ lead, agents, projects, now, onOpen }: {
                   <AgentMark name={agent.name || agent.id} />
                   <span className="flex-1 min-w-0 flex flex-col">
                     <span className="truncate text-[14.5px] leading-[1.45] font-medium text-foreground">{agent.name || agent.id}</span>{' '}
-                    <span data-volatile className="truncate text-[13px] leading-[1.45] text-text-secondary">{agentSays(agent, now)}</span>
+                    <span data-volatile className="truncate text-[13px] leading-[1.45] text-text-secondary" title={agentSays(agent, now)}>{agentSays(agent, now)}</span>
                   </span>{' '}
                   <StateMark state={stateOf(agent)} />
                 </button>

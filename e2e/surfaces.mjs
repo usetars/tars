@@ -42,6 +42,9 @@ export const PAGES = [
   // walks it too.
   { name: 'project', route: '/project' },
   { name: 'agents', route: '/agents' },
+  // An agent's detail beside the list, opened by its row. A name would hit the sidebar first, so the click is on what the
+  // row says of the one agent of the seed at rest with no task, which nothing else on the page says.
+  { name: 'agent-detail', route: '/agents', clickText: 'No task yet' },
   { name: 'kanban', route: '/kanban' },
   { name: 'vault', route: '/vault' },
   { name: 'projects', route: '/projects' },
@@ -141,7 +144,7 @@ const settingsPageSurfaces = page => [
 // (check-coverage.mjs liste celles qui restent non automatisées).
 //
 // `overlay-new-agent` and `overlay-new-team` are the same `NewChatModal`,
-// opened on either half of its "One agent | A team" switch - `+ Team` used to
+// opened on either half of its "One agent | A team" switch - `New team` used to
 // open the separate `DeployTeamDialog`, now folded into this component.
 // `overlay-templates-manager` is back: the one-screen redesign dropped the
 // template-chip row it used to open from, which left the manager unreachable
@@ -149,8 +152,8 @@ const settingsPageSurfaces = page => [
 // surface is automated again.
 export const OVERLAYS = [
   { name: 'overlay-templates-manager', route: '/agents', clickText: 'Templates' },
-  { name: 'overlay-new-agent', route: '/agents', clickText: '+ Agent' },
-  { name: 'overlay-new-team', route: '/agents', clickText: '+ Team' },
+  { name: 'overlay-new-agent', route: '/agents', clickText: 'New agent' },
+  { name: 'overlay-new-team', route: '/agents', clickText: 'New team' },
 ];
 
 export const ALL = [...PAGES, ...SETTINGS_SECTIONS, ...OVERLAYS];
