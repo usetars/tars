@@ -47,12 +47,21 @@ import * as os from 'node:os';
  * 14. a list that is not whole on the screen (a number missing, no footer under it) is answered all the same;
  * 15. a dialog whose first row cannot be told is held as whole, and can be allowed;
  * 16. a form, or a choice carried onto a second row, is no longer answered.
+ * What codex kept of the answer is read in its session's log before anything is said of it, written before the code:
+ * 17. a refusal is told as taken when codex did not stop that turn, or an allow when no output of its call came;
+ * 18. the log is not found, cannot be read, or is another session's: told as refused or allowed, rather than typed and
+ *     not confirmed;
+ * 19. what codex logs of another turn meanwhile confirms this one;
+ * 20. the answer never comes back, or later than 10 s after it was asked for; or another agent's question, or this
+ *     agent's next one, waits meanwhile;
+ * 21. a dialog that got no answer is not asked again, and its worker reads as running while it waits.
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir() } }));
 
 import { attachTerminalMirror, codexDialogCut, codexDialogWhole } from '../../../electron/core/terminal-mirror';
-import { optionFor, typeAnswer, screenQuestionsPass, resetScreenQuestions } from '../../../electron/services/screen-questions';
+import { confirmTyped, optionFor, typeAnswer, screenQuestionsPass, resetScreenQuestions } from '../../../electron/services/screen-questions';
+import type { CodexLogged } from '../../../electron/services/codex-sessions';
 import type { IPty } from 'node-pty';
 
 type Fake = IPty & { show: (rows: string[]) => void; typed: string[] };
@@ -345,5 +354,123 @@ describe("Tars types only one of the question's own choices", () => {
   it('16. a form, its footer right under its choices or over two rows, is answered', async () => {
     expect(await typedFor(FORM, 'allow')).toEqual(['1']);
     expect(await typedFor([...FORM.slice(0, -1), '  enter to submit | esc to', '  cancel'], 'allow')).toEqual(['1']);
+  });
+});
+
+describe('what codex kept of the answer, read in its log', () => {
+  const T1: CodexLogged = { session: 's1', turn: 't1', outputs: 2, open: 1 };
+  /** What Tars says of a typed answer once the log reads `after`, from the third look on. */
+  const told = (decision: 'allow' | 'deny', after: CodexLogged | undefined, before: CodexLogged | undefined = T1) => {
+    let looks = 0;
+    return confirmTyped({ delivered: 'typed' }, decision, before, () => (++looks < 3 ? before : after), () => looks < 20, sleep);
+  };
+  const UNCONFIRMED = { delivered: 'typed', unconfirmed: true, why: expect.stringContaining('not confirmed') };
+
+  it('17. a refusal is taken once codex stopped that turn, even with a new turn begun', async () => {
+    expect(await told('deny', { ...T1, stopped: 't1' })).toEqual({ delivered: 'typed' });
+    expect(await told('deny', { session: 's1', turn: 't2', outputs: 0, open: 0, stopped: 't1' })).toEqual({ delivered: 'typed' });
+  });
+
+  it('17. an allow is taken once every call of that turn has its output, or the turn has ended', async () => {
+    expect(await told('allow', { ...T1, outputs: 3, open: 0 })).toEqual({ delivered: 'typed' });
+    expect(await told('allow', { ...T1, ended: 't1' })).toEqual({ delivered: 'typed' });
+  });
+
+  it('17. codex did the other thing: not delivered, and why', async () => {
+    expect(await told('deny', { ...T1, outputs: 3, open: 0, ended: 't1' })).toMatchObject({ delivered: 'not-delivered', why: expect.stringContaining('went on') });
+    expect(await told('allow', { ...T1, outputs: 3, open: 0, stopped: 't1' })).toMatchObject({ delivered: 'not-delivered', why: expect.stringContaining('stopped') });
+  });
+
+  it('17. nothing new, or another call\'s output: not confirmed', async () => {
+    for (const decision of ['allow', 'deny'] as const) expect(await told(decision, T1)).toEqual(UNCONFIRMED);
+    expect(await told('allow', { ...T1, outputs: 3, open: 1 })).toEqual(UNCONFIRMED);
+    expect(await told('deny', { ...T1, outputs: 3, open: 0 })).toEqual(UNCONFIRMED);
+    // The call that asks was not in the log yet when the key went in: the output may be an earlier call's.
+    expect(await told('allow', { ...T1, outputs: 3, open: 0 }, { ...T1, open: 0 })).toEqual(UNCONFIRMED);
+  });
+
+  it('18. no log, before or after, or another session\'s: not confirmed', async () => {
+    for (const decision of ['allow', 'deny'] as const) {
+      const over = { stopped: 't1', ended: 't1', outputs: 9, open: 0 };
+      expect(await told(decision, { ...T1, ...over }, undefined)).toEqual(UNCONFIRMED);
+      expect(await told(decision, undefined)).toEqual(UNCONFIRMED);
+      expect(await told(decision, { ...T1, ...over, session: 's2' })).toEqual(UNCONFIRMED);
+      expect(await told(decision, { ...T1, stopped: '', ended: '' }, { ...T1, turn: '' })).toEqual(UNCONFIRMED);
+    }
+  });
+
+  it('19. another turn\'s end, stop or output: not confirmed', async () => {
+    const t2 = { session: 's1', turn: 't2', outputs: 9, open: 0 };
+    for (const decision of ['allow', 'deny'] as const) {
+      expect(await told(decision, t2)).toEqual(UNCONFIRMED);
+      expect(await told(decision, { ...t2, ended: 't2' })).toEqual(UNCONFIRMED);
+      expect(await told(decision, { ...t2, stopped: 't2' })).toEqual(UNCONFIRMED);
+    }
+  });
+
+  it('20. comes back in 10 s, and holds back no other question meanwhile', async () => {
+    vi.useFakeTimers();
+    try {
+      const t = terminal(COMMAND(), (key, term) => { if (key === '1') term.show(AT_REST); });
+      const other = terminal(COMMAND());
+      const hold = vi.fn();
+      const deps = { agents: () => [agent()], ptyOf: (id: string) => (id === 'cx' ? t : other), hold, drop: vi.fn(), logged: () => T1 };
+      const heldFor = (id: string) => hold.mock.calls.filter(([a]) => a.id === id);
+      screenQuestionsPass(deps as never);
+      const back = vi.fn();
+      void (heldFor('cx')[0][2].deliver as (d: 'allow' | 'deny') => Promise<unknown>)('allow').then(back);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(t.typed).toEqual(['1']);
+      // Typed, not confirmed yet: another agent's question is held, and this agent's next one.
+      t.show(COMMAND().map((r) => r.replace('echo ran > ran.txt', 'echo next')));
+      screenQuestionsPass({ ...deps, agents: () => [agent(), agent({ id: 'cy' })] } as never);
+      expect(heldFor('cy')).toHaveLength(1);
+      expect(heldFor('cx')).toHaveLength(2);
+      expect(back).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(back).toHaveBeenCalledWith(UNCONFIRMED);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('20. comes back in 10 s when codex never redraws, its input held no longer', async () => {
+    vi.useFakeTimers();
+    try {
+      const t = terminal(COMMAND());
+      const hold = vi.fn();
+      let quiet = 0;
+      const release = vi.fn(() => 0);
+      const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn(), logged: () => T1, holdInput: () => ({ release, quietFor: () => (++quiet > 4 ? 5000 : 0) }) };
+      screenQuestionsPass(deps as never);
+      const back = vi.fn();
+      void (hold.mock.calls[0][2].deliver as (d: 'allow' | 'deny') => Promise<unknown>)('deny').then(back);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(t.typed).toEqual(['4']);
+      expect(release).toHaveBeenCalledWith(true);
+      expect(back).toHaveBeenCalledWith(UNCONFIRMED);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('21. a dialog that got no answer is asked again', async () => {
+    const t = terminal(COMMAND());
+    const hold = vi.fn();
+    const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn(), logged: () => T1, holdInput: () => undefined };
+    screenQuestionsPass(deps as never);
+    const deliver = hold.mock.calls[0][2].deliver as (d: 'allow' | 'deny') => Promise<unknown>;
+    expect(await deliver('allow')).toMatchObject({ delivered: 'not-delivered' });
+    expect(t.typed).toEqual([]);
+    // Tars reads the worker as running since the answer was given: its dialog is held all the same.
+    screenQuestionsPass({ ...deps, agents: () => [agent({ status: 'running', waitingReason: undefined })] } as never);
+    expect(hold).toHaveBeenCalledTimes(2);
+  });
+
+  it('21. says which of its choices the dialog offers', () => {
+    const hold = vi.fn();
+    screenQuestionsPass({ agents: () => [agent()], ptyOf: () => terminal(FORM), hold, drop: vi.fn() } as never);
+    const { offers } = hold.mock.calls[0][2] as { offers: (d: 'allow' | 'deny') => boolean };
+    expect([offers('allow'), offers('deny')]).toEqual([true, false]);
   });
 });

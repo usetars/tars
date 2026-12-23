@@ -34,6 +34,13 @@
  * 16. (M4) the lead's no to a Codex worker ends its turn, and its reason never reaches it: the lead is not told so, nor
  *     to send what to do instead with send_message;
  * 17. (L8) the register writes a Codex question the delay left at the terminal as denied, when nobody decided it.
+ * And since 2.1.2, for an answer typed at a dialog, written before the code:
+ * 18. the lead is told its answer was taken before Tars knows it, or never told that nothing was typed;
+ * 19. an answer typed and not confirmed is told, or written, as a refusal or an allow the CLI took;
+ * 20. the same dialog held again within a minute is answered by the answer before, nothing typed, and nobody is asked;
+ * 21. an answer the dialog has no choice for is taken: it must be refused, with why, and the question kept;
+ * 22. an answer that goes by a hook waits for a key nobody types;
+ * 23. permissions.log says a decision of a question the delay left at its dialog, or one before its key was typed.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'events';
@@ -295,5 +302,99 @@ describe('a question answered by a key typed at the CLI\'s dialog (codex)', () =
     await vi.advanceTimersByTimeAsync(0);
     expect(deliver).toHaveBeenCalledWith('deny');
     expect(decisionsOf()[0]).toMatchObject({ by: { kind: 'person' }, decision: 'deny', delivered: 'typed' });
+  });
+});
+
+describe('an answer typed at a dialog, told once Tars knows how it went', () => {
+  type Went = { delivered: 'typed' | 'not-delivered'; why?: string; unconfirmed?: true };
+  const NOTHING: Went = { delivered: 'not-delivered', why: 'the dialog on its screen had changed: nothing was typed' };
+  const NOT_CONFIRMED: Went = { delivered: 'typed', unconfirmed: true, why: 'typed, not confirmed within 10 s' };
+  const hold = (deliver: (d: 'allow' | 'deny') => Promise<Went>, offers?: (d: 'allow' | 'deny') => boolean) => {
+    void holdPermissionAsk(agents.get('w')!, {
+      tool: 'codex', toolUseId: 'screen-1', fields: { dialog: 'Would you like to run the following command?\n  $ rm x' },
+      waitingOn: { kind: 'permission', text: 'Would you like to run the following command?' },
+    }, () => {}, PERMISSION_HOLD_MS, 20_000, { cli: 'codex', answerVia: 'typed', screen: 'dialog', deliver, ...(offers ? { offers } : {}) });
+    return vi.advanceTimersByTimeAsync(0);
+  };
+  const logged = async () => {
+    const { PERMISSION_LOG } = await import('../../../../electron/services/permission-asks');
+    return fs.existsSync(PERMISSION_LOG) ? fs.readFileSync(PERMISSION_LOG, 'utf8') : '';
+  };
+
+  it('18. not before', async () => {
+    let arrive: (went: Went) => void = () => {};
+    await hold(() => new Promise((resolve) => { arrive = resolve; }));
+    const told: unknown[] = [];
+    const asked = answer('lead', { decision: 'allow', fingerprint: fp() }).then((r) => { told.push(r); });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(told).toEqual([]);
+    expect(decisionsOf()).toEqual([]);
+    arrive({ delivered: 'typed' });
+    await asked;
+    expect(told).toEqual([{ status: 200, body: { success: true } }]);
+    expect(decisionsOf()[0]).toMatchObject({ decision: 'allow', delivered: 'typed' });
+  });
+
+  it.each([
+    ['nothing was typed', NOTHING, 'not-delivered', /did not reach.*nothing was typed/],
+    ['typed, not confirmed', NOT_CONFIRMED, 'not-confirmed', /may have.*not confirmed/],
+  ])('18, 19. %s', async (_what, went, code, words) => {
+    for (const decision of ['allow', 'deny']) {
+      await hold(async () => went);
+      const r = await answer('lead', { decision, fingerprint: fp() });
+      expect(r).toMatchObject({ status: 409, body: { code } });
+      expect(String(r.body.error)).toMatch(words);
+      expect(JSON.stringify(r.body)).not.toMatch(/success|stopped its turn/);
+      expect(decisionsOf()[0]).toMatchObject({ decision, delivered: went.delivered, deliveredWhy: went.why });
+    }
+  });
+
+  it('18. a delivery that breaks is no delivery', async () => {
+    await hold(async () => { throw new Error('the terminal went'); });
+    const r = await answer('lead', { decision: 'allow', fingerprint: fp() });
+    expect(r).toMatchObject({ status: 409, body: { code: 'not-delivered' } });
+    expect(String(r.body.error)).toContain('the terminal went');
+  });
+
+  it('20. the same dialog held again is asked', async () => {
+    await hold(async () => NOTHING);
+    // Past the 20 s one ask waits: no ask is waiting when the answer comes.
+    await vi.advanceTimersByTimeAsync(25_000);
+    await answer('lead', { decision: 'allow', fingerprint: fp() });
+    await hold(async () => NOTHING);
+    expect(permissionQuestionOf('w')).toBeDefined();
+    expect(agents.get('w')).toMatchObject({ status: 'waiting', waitingReason: 'permission' });
+  });
+
+  it('21. an answer the dialog has no choice for is not taken, from the lead nor from the window', async () => {
+    const deliver = vi.fn(async (): Promise<Went> => ({ delivered: 'typed' }));
+    await hold(deliver, (d) => d === 'allow');
+    expect(await answer('lead', { decision: 'deny', fingerprint: fp() })).toMatchObject({ status: 409, body: { code: 'no-choice' } });
+    expect(answerPermission('w', 'deny', 'the user')).toBe(false);
+    expect(permissionQuestionOf('w')).toBeDefined();
+    expect(agents.get('w')!.status).toBe('waiting');
+    expect(decisionsOf()).toEqual([]);
+    expect(deliver).not.toHaveBeenCalled();
+    expect((await answer('lead', { decision: 'allow', fingerprint: fp() })).status).toBe(200);
+  });
+
+  it('22. an answer by a hook comes back at once', async () => {
+    const asked = modAsks();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await answer('lead', { decision: 'deny', fingerprint: fp() })).toEqual({ status: 200, body: { success: true } });
+    await asked;
+  });
+
+  it('23. permissions.log says what went, and no decision for a delay', async () => {
+    const { PERMISSION_LOG } = await import('../../../../electron/services/permission-asks');
+    fs.rmSync(PERMISSION_LOG, { force: true });
+    await hold(async () => NOT_CONFIRMED);
+    await answer('lead', { decision: 'deny', fingerprint: fp() });
+    expect(await logged()).toMatch(/codex deny \(typed, not confirmed within 10 s\) by the orchestrator/);
+    fs.rmSync(PERMISSION_LOG, { force: true });
+    await hold(async () => NOTHING);
+    await vi.advanceTimersByTimeAsync(PERMISSION_HOLD_MS + 1000);
+    expect(await logged()).toMatch(/codex left at its dialog by the delay/);
+    expect(await logged()).not.toContain('deny');
   });
 });

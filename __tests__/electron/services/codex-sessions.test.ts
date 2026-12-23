@@ -69,6 +69,8 @@ import { createRequire, syncBuiltinESMExports } from 'node:module';
  *    answer is the turn's report, its longest message, and what codex wrote after it.
  * 18. (BAC-1072, before the code) Narration written before a tool call (`function_call`) is longer than the final
  *    message after it, and wins because the watcher never reset its messages at the tool call.
+ * 19. (2.1.2, before the code) What codex logged of a turn, asked by who typed an answer into its dialog
+ *    (screen-questions.ts), is another turn's or another session's, or counts a call that has no output yet as answered.
  */
 
 import { CodexSessionWatch, codexEventOf, type HookPost } from '../../../electron/services/codex-sessions';
@@ -664,5 +666,36 @@ describe('what is read', () => {
       expect(() => codexEventOf(odd)).not.toThrow();
     }
     expect(codexEventOf('not json')).toBeNull();
+  });
+});
+
+describe('what codex logged of a turn', () => {
+  const output = (callId: string) => line('response_item', { type: 'function_call_output', call_id: callId, output: 'ok' });
+  const begin = async () => {
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-codex-project-'));
+    watch.noteLaunch(AGENT, project);
+    now += 500;
+    const file = own(rollout(SESSION, [meta(SESSION, project), started('t1'), user('run the tests'), toolCall('c1'), toolCall('c2')]));
+    await watch.tick();
+    const add = async (...lines: string[]) => { append(file, lines.map(l => `${l}\n`).join('')); await watch.tick(); return watch.loggedOf(AGENT); };
+    return { project, add };
+  };
+
+  it('19. names the turn, its calls with no output yet, and how it ended', async () => {
+    const { add } = await begin();
+    expect(watch.loggedOf(AGENT)).toEqual({ session: SESSION, turn: 't1', outputs: 0, open: 2 });
+    expect(await add(output('c1'))).toEqual({ session: SESSION, turn: 't1', outputs: 1, open: 1 });
+    expect(await add(output('c2'))).toEqual({ session: SESSION, turn: 't1', outputs: 2, open: 0 });
+    expect(await add(done('t1', 'ok'))).toMatchObject({ turn: 't1', ended: 't1' });
+    expect(await add(started('t2'))).toEqual({ session: SESSION, turn: 't2', outputs: 0, open: 0, ended: 't1' });
+    expect(await add(aborted('t2'))).toMatchObject({ turn: 't2', ended: 't1', stopped: 't2' });
+  });
+
+  it('19. is nothing for an agent with no session followed, nor once its terminal is another', async () => {
+    expect(watch.loggedOf(AGENT)).toBeUndefined();
+    const { project } = await begin();
+    expect(watch.loggedOf(OTHER)).toBeUndefined();
+    watch.noteLaunch(AGENT, project);
+    expect(watch.loggedOf(AGENT)).toBeUndefined();
   });
 });
