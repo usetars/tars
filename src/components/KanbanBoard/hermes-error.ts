@@ -104,6 +104,9 @@ export function transportWords(raw: string): string {
 /** `127.0.0.1:9119` */
 export const hostOf = (baseUrl: string | null): string => (baseUrl ?? '').replace(/^\w+:\/\//, '').replace(/\/$/, '');
 
+/** Node's own words for it, alone: some calls answer with them, where the others reject. */
+const BARE_CAUSE = /^(?:(?:connect|read|write|getaddrinfo) E[A-Z_]+\b.*|socket hang up|timeout)$/;
+
 interface HermesAnswer { success: boolean; error?: string; needsSignIn?: boolean }
 
 /** The answer with its refusal left out: some calls type the two apart, the older ones do not. */
@@ -126,5 +129,6 @@ export async function askHermes<T extends HermesAnswer>(ask: () => Promise<T | u
   if (answer?.success) return { ok: true, answer: answer as Answered<T> };
   const words = answer?.error || 'Hermes gave no reason.';
   if (isHermesAbsent(words)) return { ok: false, trouble: { kind: 'absent', words: '' } };
+  if (BARE_CAUSE.test(words)) return { ok: false, trouble: { kind: 'silent', words: transportWords(words) } };
   return { ok: false, trouble: { kind: answer?.needsSignIn ? 'signed-out' : 'refused', words: answer ? words : 'This build cannot ask Hermes for this.' } };
 }

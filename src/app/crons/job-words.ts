@@ -118,18 +118,24 @@ export function runWhen(run: HermesCronRun, now: Date): string {
   return sameDay(at, now) ? `today ${clock(at)}` : dayClock(at, now);
 }
 
-export const runFailed = (run: HermesCronRun): boolean => run.status === 'failed' || run.status === 'error';
+const STATE_FIRST = /^(COMPLETED|FAILED|CANCELLED|MISSED)\b(\s*·\s*)?/;
+
+/** How a past run ended, in Hermes's word: its field, else what it writes before the title, all that 0.21 does. */
+export const runState = (run: HermesCronRun): string => run.status ?? STATE_FIRST.exec(run.title ?? '')?.[1].toLowerCase() ?? '';
+
+export const runFailed = (run: HermesCronRun): boolean => ['failed', 'error'].includes(runState(run));
 
 /** How long a past run took, or why it has no length; nothing when Hermes does not say. */
 export function runTook(run: HermesCronRun, now: Date): string {
   const from = dateOf(run.startedAt);
   if (run.active) return from ? `running · ${tookWords(Math.max(0, now.getTime() - from.getTime()))}` : 'running';
-  if (run.status === 'missed') return 'skipped';
-  if (run.status === 'cancelled') return 'cancelled';
+  const state = runState(run);
+  if (state === 'missed') return 'skipped';
+  if (state === 'cancelled') return 'cancelled';
   const to = dateOf(run.finishedAt);
   return from && to ? tookWords(Math.max(0, to.getTime() - from.getTime())) : '';
 }
 
 /** What a past run answered, or why it failed: Hermes's own words, without the state it writes before a title. */
 export const runText = (run: HermesCronRun): string =>
-  run.preview?.trim() || (run.title ?? '').replace(/^(COMPLETED|FAILED|CANCELLED|MISSED)\b(\s*·\s*)?/, '').trim();
+  run.preview?.trim() || (run.title ?? '').replace(STATE_FIRST, '').trim();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jobState, jobsOf, lastWords, nextWords, runText, runTook, runWhen, schedulesLine, tookWords, type CronJob } from '@/app/crons/job-words';
+import { jobState, jobsOf, lastWords, nextWords, runFailed, runState, runText, runTook, runWhen, schedulesLine, tookWords, type CronJob } from '@/app/crons/job-words';
 
 /**
  * What a schedule's row and its past runs say (10.01, 10.05, 10.06, 10.13 and 10.21 of design/b/schedules.pen).
@@ -13,7 +13,8 @@ import { jobState, jobsOf, lastWords, nextWords, runText, runTook, runWhen, sche
  * 6. a length is made up when Hermes gives none;
  * 7. a run that goes on has a length that ended, or one that never ran (missed) a length at all;
  * 8. the list comes in an envelope and the page shows none;
- * 9. a run says its state twice, or a failed one shows its title and not its reason.
+ * 9. a run says its state twice, or a failed one shows its title and not its reason;
+ * 10. a Hermes that writes how a run ended in its title alone (0.21), and in no field, shows no failed run at all.
  */
 
 // 23 December 2026 is a Wednesday. Local times, as the user reads them.
@@ -104,6 +105,18 @@ describe('a past run', () => {
     expect(runTook({ id: 'r', status: 'missed', startedAt: from, finishedAt: from }, now)).toBe('skipped');
     expect(runTook({ id: 'r', status: 'cancelled', startedAt: from }, now)).toBe('cancelled');
     expect(runTook({ id: 'r', status: 'completed', startedAt: from }, now)).toBe('');
+  });
+});
+
+describe('how a past run ended', () => {
+  it('is Hermes\'s field, else the word it writes before the title (10)', () => {
+    expect(runState({ id: 'r', status: 'completed', title: 'FAILED · no' })).toBe('completed');
+    expect(runState({ id: 'r', title: 'FAILED · The Docs board did not answer.' })).toBe('failed');
+    expect(runState({ id: 'r', title: 'MISSED' })).toBe('missed');
+    for (const title of [undefined, '', 'Triage sweep', 'FAILEDOVER · x']) expect(runState({ id: 'r', title })).toBe('');
+    expect(runFailed({ id: 'r', title: 'FAILED · no' })).toBe(true);
+    expect(runFailed({ id: 'r', title: 'COMPLETED · yes' })).toBe(false);
+    expect(runTook({ id: 'r', title: 'MISSED · asleep' }, now)).toBe('skipped');
   });
 });
 

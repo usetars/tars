@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Play } from 'lucide-react';
 import { BrandSpinner, Button, SegmentedControl, StatusSquare } from '@/components/ui';
 import { askHermes, troubleTitle } from '@/components/KanbanBoard/hermes-error';
-import { jobName, runFailed, runText, runTook, runWhen, type CronJob } from '@/app/crons/job-words';
+import { jobName, runFailed, runState, runText, runTook, runWhen, type CronJob } from '@/app/crons/job-words';
 import { scheduleWords } from '@/app/crons/schedule-choice';
 import type { HermesCronRun } from '@/types/electron';
 import { CloseButton } from './ScheduleDialog';
@@ -97,7 +97,7 @@ export function RunsPanel({ job, past, now, canRun, onRun, onClose }: {
       <ul className="flex flex-col">
         {shown.map(run => {
           const text = runText(run);
-          const tone = runFailed(run) ? 'error' : run.active || run.status === 'completed' ? 'running' : 'idle';
+          const tone = runFailed(run) ? 'error' : run.active || runState(run) === 'completed' ? 'running' : 'idle';
           return (
             <li key={run.id} data-run={run.id} className="py-3 flex flex-col gap-1.5 border-b border-border">
               <p className="flex items-center gap-2.5 font-mono text-[12px] text-text-muted">

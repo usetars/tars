@@ -5,7 +5,7 @@ import * as path from 'path';
 import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
 import { launchSandboxed, listenForErrors, markWhatsNewSeen, recordValues, removeHome, stepShot } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
-import { answerForTheEngine, cronJob, standInConnection, startStandInHermes } from './stand-in-hermes.mjs';
+import { cronJob, standInConnection, startStandInHermes } from './stand-in-hermes.mjs';
 
 /**
  * The Schedules page, in the real app, against a stand-in of Hermes (frames 10.01 to 10.31 of design/b/schedules.pen).
@@ -20,8 +20,7 @@ import { answerForTheEngine, cronJob, standInConnection, startStandInHermes } fr
  *    gets holds the name and nothing else. Given to lists Hermes's profiles, and no empty group (10.28).
  *
  * Red on the page before this one: it has no such words, menu, dialog nor panel. Red on each mutant of the plan that
- * comes with it. For the calls a build does not answer yet, the spec answers from the same stand-in and says which in
- * values.json (`answeredByTheSpec`): empty there, everything went through the engine.
+ * comes with it.
  *
  * The artefact: values.json (every sentence read, every request received) and a picture of each state.
  */
@@ -44,14 +43,20 @@ function seedJobs() {
   ];
 }
 
-/** Past runs in the shape of /api/cron/jobs/<id>/runs, newest first: half an hour apart, the third failed, the fifth missed. */
+/**
+ * Past runs in the shape of /api/cron/jobs/<id>/runs, newest first: half an hour apart, the third failed, the fifth
+ * missed. How each ended is in the title alone, as Hermes 0.21 has it, but for the fifth, as a newer one has it.
+ */
 function seedRuns() {
   const from = Math.floor(Date.now() / 1000) - 60;
   return Array.from({ length: 12 }, (_, i) => {
     const started_at = from - i * 1800;
-    const kind = i === 2 ? 'FAILED' : i === 4 ? 'MISSED' : 'COMPLETED';
+    const kind = i === 2 ? 'FAILED' : 'COMPLETED';
     const said = i === 2 ? 'The Docs board did not answer.' : i === 4 ? 'The gateway was asleep.' : `Triaged ${i + 1} tasks.`;
-    return { id: `run${i}`, title: `${kind} · ${said}`, preview: said, started_at, ended_at: started_at + (i === 2 ? 121 : 52), is_active: false };
+    return {
+      id: `run${i}`, preview: said, started_at, ended_at: started_at + (i === 2 ? 121 : 52), is_active: false,
+      ...(i === 4 ? { title: said, execution_outcome: { status: 'missed' } } : { title: `${kind} · ${said}` }),
+    };
   });
 }
 
@@ -117,9 +122,6 @@ test('Schedules: every state of Hermes, what a row does, and an hour that is nev
     // 10.01, 10.06, 10.21: the rows.
     hermes.set('up');
     await expect(line).toHaveText('6 schedules · 5 active');
-    seen.answeredByTheSpec = await answerForTheEngine(app, page, hermes.port);
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(line).toHaveText('6 schedules · 5 active', { timeout: 60_000 });
     await expect(row('audit')).toContainText('every day at 03:00');
     await expect(row('audit')).toContainText(/next in 5h 1[01]m/);
     await expect(row('audit')).toContainText('last ok · 00:00 · 4m 10s');

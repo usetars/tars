@@ -87,7 +87,8 @@ describe('isHermesAbsent', () => {
  * 3. no gateway set up reads as a failure;
  * 4. a rejected call escapes, and the page stays on its loading state for ever;
  * 5. a window whose build has no such call throws instead of saying so;
- * 6. a refusal loses Hermes's own words.
+ * 6. a refusal loses Hermes's own words;
+ * 7. a call the engine answers for a gateway that is off, with the bare cause of Node, reads as a refusal in those words.
  */
 describe('askHermes', () => {
   const trouble = async (ask: Parameters<typeof askHermes>[0]) => {
@@ -103,6 +104,14 @@ describe('askHermes', () => {
     const off = "Error invoking remote method 'hermes:crons:list': Error: connect ECONNREFUSED 127.0.0.1:9119";
     expect(await trouble(() => Promise.reject(new Error(off)))).toEqual({ kind: 'silent', words: 'connection refused' });
     expect(await trouble(async () => ({ success: false, error: 'HTTP 502' }))).toEqual({ kind: 'refused', words: 'HTTP 502' });
+  });
+
+  it('reads the bare cause of a gateway that is off as no answer, and a sentence that holds one as said (7)', async () => {
+    expect(await trouble(async () => ({ success: false, error: 'connect ECONNREFUSED 127.0.0.1:9119' }))).toEqual({ kind: 'silent', words: 'connection refused' });
+    expect(await trouble(async () => ({ success: false, error: 'socket hang up' }))).toEqual({ kind: 'silent', words: 'connection cut' });
+    expect(await trouble(async () => ({ success: false, error: 'timeout' }))).toEqual({ kind: 'silent', words: 'no answer in time' });
+    const said = 'Hermes did not answer (connect ECONNREFUSED 127.0.0.1:9119). The schedule may have been created: look at the list before you try again.';
+    expect(await trouble(async () => ({ success: false, error: said }))).toEqual({ kind: 'refused', words: said });
   });
 
   it('knows signed out, and no gateway at all (2, 3)', async () => {
