@@ -40,6 +40,8 @@
  * 20. the same dialog held again within a minute is answered by the answer before, nothing typed, and nobody is asked;
  * 21. an answer the dialog has no choice for is taken: it must be refused, with why, and the question kept;
  * 22. an answer that goes by a hook waits for a key nobody types;
+ * 24. a lead whose answer is not confirmed yet (a call longer than 10 s) is not told to leave it there, and answers a
+ *     second time; or that second answer types a key into what codex shows next;
  * 23. permissions.log says a decision of a question the delay left at its dialog, or one before its key was typed.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -337,7 +339,7 @@ describe('an answer typed at a dialog, told once Tars knows how it went', () => 
 
   it.each([
     ['nothing was typed', NOTHING, 'not-delivered', /did not reach.*nothing was typed/],
-    ['typed, not confirmed', NOT_CONFIRMED, 'not-confirmed', /may have.*not confirmed/],
+    ['typed, not confirmed', NOT_CONFIRMED, 'not-confirmed', /key was typed.*Do not answer a second time/],
   ])('18, 19. %s', async (_what, went, code, words) => {
     for (const decision of ['allow', 'deny']) {
       await hold(async () => went);
@@ -354,6 +356,21 @@ describe('an answer typed at a dialog, told once Tars knows how it went', () => 
     const r = await answer('lead', { decision: 'allow', fingerprint: fp() });
     expect(r).toMatchObject({ status: 409, body: { code: 'not-delivered' } });
     expect(String(r.body.error)).toContain('the terminal went');
+  });
+
+  it('24. a second answer to a question already answered types nothing, before Tars knows how the first went and after', async () => {
+    let arrive: (went: Went) => void = () => {};
+    const deliver = vi.fn(() => new Promise<Went>((resolve) => { arrive = resolve; }));
+    await hold(deliver);
+    const question = fp();
+    const first = answer('lead', { decision: 'allow', fingerprint: question });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect((await answer('lead', { decision: 'allow', fingerprint: question })).body.code).toBe('no-question');
+    arrive(NOT_CONFIRMED);
+    expect((await first).body.code).toBe('not-confirmed');
+    for (const decision of ['allow', 'deny']) expect((await answer('lead', { decision, fingerprint: question })).body.code).toBe('no-question');
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect(decisionsOf().filter((d) => d.fingerprint === question)).toHaveLength(1);
   });
 
   it('20. the same dialog held again is asked', async () => {
