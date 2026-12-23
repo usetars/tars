@@ -75,10 +75,8 @@ describe('the lint of electron/', () => {
     for (const file of side) expect(await refused(all, `electron/${file}`), file).toEqual([]);
   });
 
-  it('4: each exception is for its one reason', async () => {
-    const vault = 'electron/services/api-routes/vault-routes.ts';
-    expect(await refused(SENDS[0], vault)).toEqual([]);
-    for (const text of [IMPORTS[0], SYNTAX[0], SYNTAX[5], SYNTAX[6], SYNTAX[8]]) expect(await refused(text, vault), text).not.toEqual([]);
+  it('4: the one exception is for its one reason, and the vault\'s routes have none any more', async () => {
+    expect(await refused(SENDS[0], 'electron/services/api-routes/vault-routes.ts')).not.toEqual([]);
     const shims = 'electron/services/heavy-slot-cli.ts';
     expect(await refused(SYNTAX[10], shims)).toEqual([]);
     for (const text of [IMPORTS[0], SYNTAX[0], SYNTAX[5], SYNTAX[6], SENDS[0]]) expect(await refused(text, shims), text).not.toEqual([]);

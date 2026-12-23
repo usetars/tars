@@ -154,6 +154,7 @@ vi.mock('child_process', async (importOriginal) => {
 import { delegateOverAcp, endAcpRunsOnQuit } from '../../../electron/services/acp/delegate';
 import type { AgentStatus, AppSettings } from '../../../electron/types';
 import { Leftovers } from '../../setup/leftover-processes';
+import { quitSource } from '../../setup/start-source';
 
 const agent = (id: string) => ({
   id, name: id, status: 'running', projectPath: tmp, provider: 'claude', skills: [], output: [], lastActivity: new Date().toISOString(),
@@ -303,10 +304,6 @@ describe('quitting Tars with delegated runs under way', { timeout: 30_000 }, () 
 
 describe('the app', () => {
   it('8. ends the delegated runs when it quits', () => {
-    const main = fs.readFileSync(path.join(process.cwd(), 'electron', 'main.ts'), 'utf-8');
-    const quit = main.slice(main.indexOf("app.on('before-quit'"));
-    const body = quit.slice(0, quit.indexOf('\n});') + 4);
-
-    expect(body, 'not in the before-quit steps').toMatch(/endAcpRunsOnQuit/);
+    expect(quitSource(), 'not in the before-quit steps').toMatch(/endAcpRunsOnQuit/);
   });
 });

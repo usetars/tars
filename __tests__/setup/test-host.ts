@@ -58,9 +58,10 @@ export class TestHost implements EngineHost {
     this.quitAsked = true;
   }
 
-  handle(channel: string, answer: Answer): void {
+  handle(channel: string, answer: Answer): () => void {
     if (this.answers.has(channel)) throw new Error(`a second answer for ${channel}`);
     this.answers.set(channel, answer);
+    return () => { if (this.answers.get(channel) === answer) this.answers.delete(channel); };
   }
 
   /** Sends a request as a client would. */

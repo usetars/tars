@@ -87,13 +87,11 @@ function attachment(name: string): string {
   return file;
 }
 
-const window = { webContents: { send: () => {} }, isDestroyed: () => false };
-
 function routes(): Map<string, RouteHandler> {
   const found = new Map<string, RouteHandler>();
   const add = (method: string) => (pattern: string | RegExp, handler: RouteHandler) => { found.set(`${method} ${String(pattern)}`, handler); };
   const app = { routes: [], add: (m: string, p: string | RegExp, h: RouteHandler) => add(m)(p, h), get: add('GET'), post: add('POST'), put: add('PUT'), delete: add('DELETE') } as unknown as RouteApp;
-  registerVaultRoutes(app, { mainWindow: window } as unknown as RouteContext);
+  registerVaultRoutes(app, {} as RouteContext);
   return found;
 }
 
