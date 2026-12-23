@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 import * as http from 'node:http';
-import * as net from 'node:net';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { heldPort } from '../../../setup/held-port';
 
 /**
  * What a Hermes gateway's message may do (the Audit's NOW-3, R4.1 to R4.3, 2.0.4).
@@ -31,17 +31,6 @@ import * as path from 'node:path';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-gw-hook-'));
 const privateTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-gw-hook-private-'));
 let port = 0;
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port: picked } = probe.address() as net.AddressInfo;
-      probe.close(() => resolve(picked));
-    });
-  });
-}
 
 vi.mock('../../../../electron/constants', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../electron/constants')>();
@@ -145,7 +134,7 @@ const namesNothing = (body: unknown) => {
 };
 
 beforeAll(async () => {
-  port = await freePort();
+  port = await heldPort();
   api = await import('../../../../electron/services/api-server');
   ({ agents } = await import('../../../../electron/core/agent-manager'));
   ({ ptyProcesses } = await import('../../../../electron/core/pty-manager'));
