@@ -250,10 +250,12 @@ describe('linking', () => {
     expect(wrong).toMatchObject({ ok: false, code: 'fingerprint_mismatch' });
     expect(wrong.ok === false && wrong.error).toMatch(/fingerprint/i);
 
-    const { link: done } = await linkMachine(links, 'workshop-pc', 'agent@buildbox');
+    // The refusal left the line usable: the same machine, under its own fingerprint, is linked with it.
+    expect(await links.complete({ linkId: link.id, address: 'agent@buildbox', fingerprint: host.fingerprint, code: shortCode(link.secret) })).toMatchObject({ ok: true });
+    expect(await links.connect(link.id)).toEqual({ fingerprint: host.fingerprint });
     host.fingerprint = 'SHA256:changed';
-    await expect(links.connect(done.id)).rejects.toMatchObject({ code: 'fingerprint_mismatch' });
-    await expect(links.run(done.id, ['true'])).rejects.toMatchObject({ code: 'fingerprint_mismatch' });
+    await expect(links.connect(link.id)).rejects.toMatchObject({ code: 'fingerprint_mismatch' });
+    await expect(links.run(link.id, ['true'])).rejects.toMatchObject({ code: 'fingerprint_mismatch' });
   });
 
   it('8. a connection cut in the middle keeps the line usable and does not leave a half-linked machine', async () => {
@@ -316,6 +318,9 @@ describe('names, addresses and the transport', () => {
     const second = await linkMachine(links, 'other-pc', 'agent@otherbox');
     expect(await links.rename(second.link.id, 'workshop-pc')).toMatchObject({ ok: false, code: 'duplicate_name' });
     expect(await links.rename(second.link.id, 'renamed-pc')).toMatchObject({ ok: true });
+    // A name whose line still waits is taken too.
+    await beginFor(links, 'waiting-pc');
+    expect(await links.begin({ name: 'waiting-pc' })).toMatchObject({ ok: false, code: 'duplicate_name' });
   });
 
   it('12. refuses an address or a name with a quote, a space, a dash first or a line break before any connection', async () => {
