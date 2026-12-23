@@ -399,7 +399,7 @@ operation), empty, error, needs-sign-in, permission-denied.
 
 ## Motion
 
-- Launch: mark, wordmark, boot steps, gateway handshake
+- Launch: mark, wordmark, boot steps
 - Page load: skeleton in the real shape of the content
 
 ## Drawn, not built yet
