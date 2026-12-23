@@ -9,7 +9,7 @@ import { redactSecrets } from '../../utils/redact-secrets';
 import { publishedWaitingOn } from '../../utils/waiting-on';
 import * as fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
-import { agents, saveAgents, killStalePty, ensureProjectTrusted, appendAgentOutput, armTaskStartWatch, agentsRefusal } from '../../core/agent-manager';
+import { agents, saveAgents, killStalePty, ensureProjectTrusted, appendAgentOutput, armTaskStartWatch, agentsRefusal, taskNeverTyped } from '../../core/agent-manager';
 import { markNoTerminal } from '../../core/no-terminal';
 import { launchPrompt, noteTurnCut, ptyProcesses, withdrawWaiting, writeProgrammaticInput, type DropInfo, type MessageSender } from '../../core/pty-manager';
 import { agentInbox } from '../agent-inbox';
@@ -583,7 +583,7 @@ async function spawnAgentSessionInSlot(
   ptyProcesses.set(ptyId, ptyProcess);
   noteLaunch(ptyProcess, launchSettings(agent));
   // amp takes its task typed in, once it runs (core/typed-task.ts).
-  if (prompt.trim()) typeLaunchTask(cliProvider, ptyProcess, { prompt: taskPrompt, skills: agent.skills, isSuperAgent: isSuperAgentApi });
+  if (prompt.trim()) typeLaunchTask(cliProvider, ptyProcess, { prompt: taskPrompt, skills: agent.skills, isSuperAgent: isSuperAgentApi }, () => taskNeverTyped(agent, ptyId));
 
   agent.ptyId = ptyId;
   // The message this session starts on is in the agent's inbox, typed into this terminal (the Audit's M1 on #713).
@@ -1726,7 +1726,8 @@ export async function performDispatch(
   // The wait is counted from the request, not from the lock: a sender queued
   // behind another is still answered inside the MCP tools' 30 s.
   const until = Date.now() + SENDER_WAIT_MS;
-  return withAgentLock(agent.id, () => performDispatchLocked(agent, opts, ctx, sendJson, until));
+  const ended = watchEnds(agent);
+  return withAgentLock(agent.id, () => performDispatchLocked(agent, opts, ctx, sendJson, until, ended));
 }
 
 /**
@@ -1743,12 +1744,27 @@ function stillStarting(agent: AgentStatus): Record<string, unknown> {
   };
 }
 
+/**
+ * The answer to a sender whose agent was stopped or deleted while its message waited, or null. The wait over, that
+ * agent has no session, and the message would have started it again behind the back of whoever stopped it. A stop
+ * undone since (a restart) refuses nothing.
+ */
+function endedWhileWaiting(agent: AgentStatus, ended: () => string | undefined): Record<string, unknown> | null {
+  if (!ended() || (agent.status !== 'stopped' && agents.has(agent.id))) return null;
+  return {
+    error: `${agent.name || agent.id} was stopped or deleted before this message went in: nothing was typed or started.`,
+    stopped: true,
+    agent: { id: agent.id, name: agent.name, status: agent.status },
+  };
+}
+
 async function performDispatchLocked(
   agent: AgentStatus,
   opts: DispatchOpts,
   ctx: RouteContext,
   sendJson: SendJson,
   until: number,
+  ended: () => string | undefined,
 ): Promise<void> {
   // A launch on its way (a restart, a start from a window) owns the terminal
   // until its CLI runs there: wait for it, then type into its session. Taken
@@ -1756,6 +1772,11 @@ async function performDispatchLocked(
   // Still starting when the caller can wait no longer: say so, type nothing.
   if (!(await sessionStarted(agent, until - Date.now()))) {
     sendJson(stillStarting(agent), 409);
+    return;
+  }
+  const gone = endedWhileWaiting(agent, ended);
+  if (gone) {
+    sendJson(gone, 409);
     return;
   }
   const taskRef = opts.onAccepted?.() || undefined;
@@ -3381,11 +3402,17 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       return;
     }
     const until = Date.now() + SENDER_WAIT_MS;
+    const ended = watchEnds(agent);
     await withReceipt(req, sendJson, { route: 'message', agentId: agent.id, payload: { message } }, (sendJson) => withAgentLock(agent.id, async () => {
       // As /dispatch: a launch on its way is waited for, never spawned over,
       // and never typed into before it takes keys, counted from the request.
       if (!(await sessionStarted(agent, until - Date.now()))) {
         sendJson(stillStarting(agent), 409);
+        return;
+      }
+      const gone = endedWhileWaiting(agent, ended);
+      if (gone) {
+        sendJson(gone, 409);
         return;
       }
       // BUG 4 guard: if the agent's worktreePath changed after the PTY was
