@@ -20,6 +20,7 @@ import { noteHookInjection } from '../traces-runtime';
 import { isOverseerHermesSession } from '../overseer-store';
 import { spellingsOf } from '../../utils/resume-session';
 import { agents } from '../../core/agent-manager';
+import { callerId, callerProject } from './utils';
 
 /**
  * Memory over HTTP, for agents rather than for the renderer.
@@ -65,6 +66,12 @@ function parseSources(raw: string | null): MemorySourceId[] | undefined {
   return wanted.length > 0 ? (wanted as MemorySourceId[]) : undefined;
 }
 
+/** Whether two spellings name the same project (a trailing separator, a link). */
+function sameProject(a: string, b: string): boolean {
+  const own = new Set(spellingsOf(path.resolve(b)));
+  return spellingsOf(path.resolve(a)).some(s => own.has(s));
+}
+
 /**
  * The project a memory write or an observation goes to: the calling agent's own, as its token names it. A project
  * the call names is only checked against it, each in its spellings (a trailing separator, a link): another one is
@@ -73,16 +80,25 @@ function parseSources(raw: string | null): MemorySourceId[] | undefined {
 function ownProject(req: RouteRequest): { project: string; agentId?: string } | { error: string } {
   const named = typeof req.body.project_path === 'string' ? req.body.project_path.trim() : '';
   if (req.internal) return named ? { project: named } : { error: 'project_path is required' };
-  const agent = req.callerAgentId ? agents.get(req.callerAgentId) : undefined;
-  if (!agent?.projectPath) return { error: 'Only an agent writes memory here, with its own token.' };
-  if (named) {
-    const spell = (p: string) => spellingsOf(path.resolve(p));
-    const own = new Set(spell(agent.projectPath));
-    if (!spell(named).some(s => own.has(s))) {
-      return { error: `An agent writes memory in its own project only (${agent.projectPath}).` };
-    }
+  const agentId = callerId(req);
+  const project = callerProject(req);
+  if (!agentId || !project) return { error: 'Only an agent writes memory here, with its own token.' };
+  if (named && !sameProject(named, project)) {
+    return { error: `An agent writes memory in its own project only (${project}).` };
   }
-  return { project: agent.projectPath, agentId: agent.id };
+  return { project, agentId };
+}
+
+/**
+ * The project a memory read goes to: the calling agent's own, as its token names it, whatever the call names.
+ * Tars itself (the internal pass) reads where it names, and a call with no agent behind it keeps reading the
+ * project it names.
+ */
+function readProject(req: RouteRequest): string | undefined {
+  const named = req.url.searchParams.get('project_path')?.trim() || undefined;
+  if (req.internal) return named;
+  if (callerId(req)) return callerProject(req);
+  return named;
 }
 
 /** The memories every project and session reads: the owner's to write, never an agent's through this route. */
@@ -92,7 +108,7 @@ export function registerMemoryRoutes(app: RouteApp, ctx: RouteContext): void {
   // The block injected at session start: project memory, recent activity,
   // Hermes' own memory files, and a pointer to the connected backends.
   app.get('/api/memory/context', async (req, sendJson) => {
-    const projectPath = req.url.searchParams.get('project_path') || '';
+    const projectPath = readProject(req) || '';
     if (!projectPath) {
       sendJson({ context: '' });
       return;
@@ -101,14 +117,15 @@ export function registerMemoryRoutes(app: RouteApp, ctx: RouteContext): void {
       const ask = { projectPath, settings: memorySettings(ctx), hermes: usableHermesConnection() };
       // The hook names its agent, or its session when Tars did not start it, and says the bootstrap and this in one
       // text, which its CLI cuts past a size; memory_read names none, and is answered everything.
-      const agent = req.callerAgentId ? agents.get(req.callerAgentId) : undefined;
+      const id = callerId(req);
+      const agent = id ? agents.get(id) : undefined;
       const context = req.url.searchParams.get('agent_id') === null ? await assembleDigest(ask) : await hookMemory({
         ...ask, max: HOOK_TEXT_MAX_CHARS, taken: agent ? bootstrapTaken(agent) : 0,
         // Claude Code loads its project's MEMORY.md itself, on every account (its projects folder is one).
         withoutIndex: !needsPromptInjection(getProvider(agent?.provider).configDir),
       });
       // Part of what the agent's session starts from, served to its own hook (services/start-context.ts).
-      if (req.callerAgentId && context.trim()) noteHookInjection(req.callerAgentId, 'memory', context);
+      if (id && context.trim()) noteHookInjection(id, 'memory', context);
       sendJson({ context });
     } catch (err) {
       console.error('memory/context failed:', err);
@@ -130,7 +147,7 @@ export function registerMemoryRoutes(app: RouteApp, ctx: RouteContext): void {
     try {
       const result = await searchMemory({
         query,
-        projectPath: req.url.searchParams.get('project_path') || undefined,
+        projectPath: readProject(req),
         settings: memorySettings(ctx),
         hermes: usableHermesConnection(),
         sources: parseSources(req.url.searchParams.get('sources')),
