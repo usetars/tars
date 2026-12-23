@@ -75,3 +75,56 @@ export function isHermesAbsent(error: string): boolean {
 
 export const HERMES_ABSENT_TEXT =
   'Tars\'s kanban board is a Hermes gateway\'s, a tool installed apart. Without it, the rest of Tars works: your agents keep their split of the work in their delegations and their reports. To have the board: install Hermes, start its gateway, then connect it in Settings, Hermes.';
+
+/** Why a page has nothing from Hermes: none set up, signed out of it, no answer from it, or an answer that refuses. */
+export interface HermesTrouble {
+  kind: 'absent' | 'signed-out' | 'silent' | 'refused';
+  /** The cause in a few words, or Hermes's own when it refused; empty when there is nothing to say. */
+  words: string;
+}
+
+/** The one sentence that says it: Hermes's own words when it refused. */
+export function troubleTitle(trouble: HermesTrouble): string {
+  if (trouble.kind === 'absent') return 'Hermes is not set up';
+  if (trouble.kind === 'signed-out') return 'Signed out of Hermes';
+  return trouble.kind === 'silent' ? 'Hermes does not answer' : trouble.words;
+}
+
+/** The cause of a call that never got an answer, for the small line under the failure. */
+export function transportWords(raw: string): string {
+  if (/ECONNREFUSED/i.test(raw)) return 'connection refused';
+  if (/ETIMEDOUT|\btimeout\b/i.test(raw)) return 'no answer in time';
+  if (/ECONNRESET|socket hang up/i.test(raw)) return 'connection cut';
+  if (/EHOSTUNREACH|ENETUNREACH/i.test(raw)) return 'host unreachable';
+  if (/ENOTFOUND|EAI_AGAIN|getaddrinfo/i.test(raw)) return 'host not found';
+  if (/CERT|SSL|self.signed|DEPTH_ZERO/i.test(raw)) return 'certificate refused';
+  return '';
+}
+
+/** `127.0.0.1:9119` */
+export const hostOf = (baseUrl: string | null): string => (baseUrl ?? '').replace(/^\w+:\/\//, '').replace(/\/$/, '');
+
+interface HermesAnswer { success: boolean; error?: string; needsSignIn?: boolean }
+
+/** The answer with its refusal left out: some calls type the two apart, the older ones do not. */
+type Answered<T> = Exclude<T, { success: false }>;
+
+export type HermesReply<T> = { ok: true; answer: T } | { ok: false; trouble: HermesTrouble };
+
+/**
+ * One call to Hermes, whatever comes back: a gateway that is off rejects the call, one that is on answers its refusal.
+ * It never throws, so that a page is never left waiting.
+ */
+export async function askHermes<T extends HermesAnswer>(ask: () => Promise<T | undefined> | undefined): Promise<HermesReply<Answered<T>>> {
+  let answer: T | undefined;
+  try {
+    answer = await ask();
+  } catch (thrown) {
+    const raw = thrown instanceof Error ? thrown.message : String(thrown);
+    return { ok: false, trouble: /Invalid gateway URL/i.test(raw) ? { kind: 'absent', words: '' } : { kind: 'silent', words: transportWords(raw) } };
+  }
+  if (answer?.success) return { ok: true, answer: answer as Answered<T> };
+  const words = answer?.error || 'Hermes gave no reason.';
+  if (isHermesAbsent(words)) return { ok: false, trouble: { kind: 'absent', words: '' } };
+  return { ok: false, trouble: { kind: answer?.needsSignIn ? 'signed-out' : 'refused', words: answer ? words : 'This build cannot ask Hermes for this.' } };
+}

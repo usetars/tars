@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { describeHermesFailure, HERMES_ABSENT_TEXT, isHermesAbsent } from '@/components/KanbanBoard/hermes-error';
+import { askHermes, describeHermesFailure, HERMES_ABSENT_TEXT, hostOf, isHermesAbsent, transportWords } from '@/components/KanbanBoard/hermes-error';
 
 /**
  * Kanban is the Hermes board and has no local board to fall back to, so a dead
@@ -75,5 +75,60 @@ describe('isHermesAbsent', () => {
   it('says the rest of Tars works without it, and the way to the board (3)', () => {
     expect(HERMES_ABSENT_TEXT).toMatch(/Without it, the rest of Tars works/);
     expect(HERMES_ABSENT_TEXT).toMatch(/install Hermes, start its gateway, then connect it in Settings, Hermes\.$/);
+  });
+});
+
+/**
+ * What a page shows when it asks Hermes and gets no board or no list: one of four states, each with its own way out.
+ *
+ * The ways this can fail, written before the code:
+ * 1. a gateway that is off reads as a refusal, or a refusal as a gateway that is off: the page offers the wrong way out;
+ * 2. signed out reads as a plain refusal, and nothing offers to sign in;
+ * 3. no gateway set up reads as a failure;
+ * 4. a rejected call escapes, and the page stays on its loading state for ever;
+ * 5. a window whose build has no such call throws instead of saying so;
+ * 6. a refusal loses Hermes's own words.
+ */
+describe('askHermes', () => {
+  const trouble = async (ask: Parameters<typeof askHermes>[0]) => {
+    const reply = await askHermes(ask);
+    return reply.ok ? null : reply.trouble;
+  };
+
+  it('hands back what Hermes answered', async () => {
+    expect(await askHermes(async () => ({ success: true, jobs: [1] }))).toEqual({ ok: true, answer: { success: true, jobs: [1] } });
+  });
+
+  it('tells a gateway that does not answer from one that refuses (1, 4, 6)', async () => {
+    const off = "Error invoking remote method 'hermes:crons:list': Error: connect ECONNREFUSED 127.0.0.1:9119";
+    expect(await trouble(() => Promise.reject(new Error(off)))).toEqual({ kind: 'silent', words: 'connection refused' });
+    expect(await trouble(async () => ({ success: false, error: 'HTTP 502' }))).toEqual({ kind: 'refused', words: 'HTTP 502' });
+  });
+
+  it('knows signed out, and no gateway at all (2, 3)', async () => {
+    expect((await trouble(async () => ({ success: false, error: 'Unauthorized', needsSignIn: true })))?.kind).toBe('signed-out');
+    expect((await trouble(async () => ({ success: false, error: 'Hermes is not configured. Set it up in Settings.' })))?.kind).toBe('absent');
+  });
+
+  it('says a call this build does not have, and an answer with no reason (5)', async () => {
+    expect((await trouble(() => undefined))?.kind).toBe('refused');
+    expect((await trouble(async () => ({ success: false })))?.words).toBeTruthy();
+  });
+});
+
+describe('the small line under a failure', () => {
+  it('names the cause in words, and nothing for one it does not know', () => {
+    expect(transportWords('connect ECONNREFUSED 127.0.0.1:9119')).toBe('connection refused');
+    expect(transportWords('read ECONNRESET')).toBe('connection cut');
+    expect(transportWords('connect ETIMEDOUT 10.0.0.1:9119')).toBe('no answer in time');
+    expect(transportWords('getaddrinfo ENOTFOUND box.example')).toBe('host not found');
+    expect(transportWords('self-signed certificate')).toBe('certificate refused');
+    expect(transportWords('something else')).toBe('');
+  });
+
+  it('names the host without its scheme', () => {
+    expect(hostOf('http://127.0.0.1:9119')).toBe('127.0.0.1:9119');
+    expect(hostOf('https://box.example/hermes/')).toBe('box.example/hermes');
+    expect(hostOf(null)).toBe('');
   });
 });

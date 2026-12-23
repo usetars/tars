@@ -1,382 +1,231 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
-import { AlertCircle } from 'lucide-react';
-import {
-  Button, DialogShell, FieldError, Input, Label, LoadingState, PageHeader, StatusSquare, Textarea,
-} from '@/components/ui';
-// Hermes sends `schedule` as an object, not a string. Putting it straight into
-// JSX threw React error #31 and killed the whole document - see schedule-text.ts.
-import { formatSchedule, scheduleExpression, type CronSchedule } from './schedule-text';
-
-// Row actions are words, not glyphs (R7): 26px bordered lowercase-mono
-// buttons, 8px apart, in the same order on every row.
-const ROW_ACTION = 'font-mono lowercase';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { LogIn, Plus, RefreshCw, RotateCcw, Settings, Trash2, TriangleAlert, X } from 'lucide-react';
+import { Button, DialogShell, LoadingPanel } from '@/components/ui';
+import { askHermes, hostOf, troubleTitle, type HermesTrouble } from '@/components/KanbanBoard/hermes-error';
+import { countWords, RunsPanel, usePastRuns } from '@/components/Schedules/RunsPanel';
+import { CloseButton, ScheduleDialog } from '@/components/Schedules/ScheduleDialog';
+import { GhostRows, ScheduleRow, type ScheduleAct } from '@/components/Schedules/ScheduleRow';
+import { clockOf } from '@/lib/traces-format';
+import { jobName, jobsOf, jobState, schedulesLine, type CronJob } from './job-words';
 
 /**
- * Hermes schedules. Tars does not own a scheduler: the jobs, their timers and
+ * Hermes's schedules (chapter 10 of design/b/schedules.pen). Tars does not own a scheduler: the schedules, their hours and
  * their runs live in the gateway, and this page drives them over its API.
  */
 
-interface CronJob {
-  id: string;
-  name?: string;
-  title?: string;
-  schedule?: string | CronSchedule;
-  schedule_display?: string;
-  schedule_human?: string;
-  enabled?: boolean;
-  paused?: boolean;
-  state?: string;
-  status?: string;
-  next_run?: string;
-  next_run_at?: string;
-  last_run?: string;
-  last_run_at?: string;
-  last_status?: string;
-  command?: string;
-  prompt?: string;
-  profile?: string;
-  profile_name?: string;
+const SETTINGS = '/settings?section=hermes';
+const POLL_MS = 15_000;
+const ICON = 'w-3.5 h-3.5';
+
+/** The time, moved on every second while something runs, else with each reading. */
+function useNow(every: number): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), every);
+    return () => clearInterval(id);
+  }, [every]);
+  return now;
 }
 
-/**
- * Hermes is another system, and its date fields are whatever that system
- * happens to send: an ISO string, a unix timestamp in seconds, a null. Feeding
- * an unexpected one straight to `new Date(...).toLocaleString()` renders
- * "Invalid Date" at best; the point here is that one odd row must not be able
- * to take the page down with it.
- */
-function formatNext(next: unknown): string {
-  if (next === null || next === undefined || next === '') return '';
-  try {
-    const value = typeof next === 'number' && next < 1e12 ? next * 1000 : next as string | number;
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return '';
-    return ` · next ${date.toLocaleString()}`;
-  } catch {
-    return '';
-  }
-}
-
-function asJobs(payload: unknown): CronJob[] {
-  if (Array.isArray(payload)) return payload as CronJob[];
-  if (payload && typeof payload === 'object') {
-    const obj = payload as Record<string, unknown>;
-    for (const key of ['jobs', 'items', 'results']) {
-      if (Array.isArray(obj[key])) return obj[key] as CronJob[];
-    }
-  }
-  return [];
-}
-
-/** What the edit dialog holds while it is open. */
-interface EditDraft {
-  job: CronJob;
-  name: string;
-  schedule: string;
-  prompt: string;
-  enabled: boolean;
-}
-
-function draftFor(job: CronJob): EditDraft {
-  return {
-    job,
-    name: job.name || job.title || '',
-    schedule: scheduleExpression(job),
-    // `prompt` only: `command` is a defensive alias this page renders, but it
-    // is not a field Hermes stores, so an edit must never write into it.
-    prompt: job.prompt || '',
-    // A row reads as paused from three different fields; the editable flag is
-    // the one Hermes actually stores.
-    enabled: job.enabled !== false,
-  };
-}
+/** What is open over the page. */
+type Open =
+  | { kind: 'menu' | 'runs' | 'delete' | 'edit'; id: string; job: CronJob }
+  | { kind: 'new'; from?: CronJob };
 
 export default function CronsPage() {
-  const [jobs, setJobs] = useState<CronJob[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [needsSignIn, setNeedsSignIn] = useState(false);
+  const router = useRouter();
+  const [jobs, setJobs] = useState<CronJob[] | null>(null);
+  const [readAt, setReadAt] = useState<number | null>(null);
+  const [trouble, setTrouble] = useState<(HermesTrouble & { at: number }) | null>(null);
+  const [host, setHost] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<EditDraft | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  /** Why Hermes refused what was last asked of a schedule. */
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [open, setOpen] = useState<Open | null>(null);
+  const reading = useRef(0);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const r = await window.electronAPI?.hermes?.crons();
-      if (!r) { setError('Electron API unavailable'); return; }
-      if (!r.success) {
-        setError(r.error || 'Could not read Hermes schedules');
-        setNeedsSignIn(!!r.needsSignIn);
-        return;
-      }
-      setNeedsSignIn(false);
-      setJobs(asJobs(r.jobs));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
+    const turn = ++reading.current;
+    const reply = await askHermes(() => window.electronAPI?.hermes?.crons());
+    // An older reading that comes late does not undo a newer one.
+    if (turn !== reading.current) return;
+    if (!reply.ok) {
+      setTrouble({ ...reply.trouble, at: Date.now() });
+      setRefusal(null);
+      return;
     }
+    setTrouble(null);
+    setJobs(jobsOf(reply.answer.jobs));
+    setReadAt(Date.now());
   }, []);
 
-  useEffect(() => { load(); }, [load]);
-
-  // Poll only while the window is visible: Hermes has no cron websocket.
   useEffect(() => {
-    const tick = () => { if (document.visibilityState === 'visible') load(); };
-    const id = setInterval(tick, 15000);
+    void load();
+    void window.electronAPI?.hermes?.getConnection().then(({ baseUrl }) => setHost(hostOf(baseUrl)), () => {});
+  }, [load]);
+
+  // While the window is visible: Hermes announces nothing of its schedules.
+  useEffect(() => {
+    const tick = () => { if (document.visibilityState === 'visible') void load(); };
+    const id = setInterval(tick, POLL_MS);
     document.addEventListener('visibilitychange', tick);
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', tick); };
   }, [load]);
 
-  async function act(job: CronJob, action: 'pause' | 'resume' | 'trigger') {
+  const now = useNow(jobs?.some(job => jobState(job) === 'running') ? 1000 : POLL_MS);
+  const close = useCallback(() => setOpen(null), []);
+
+  // The schedule something is open on, as it was last read.
+  const about = open && open.kind !== 'new' ? jobs?.find(job => job.id === open.id) ?? open.job : null;
+  const past = usePastRuns(open?.kind === 'edit' ? null : about);
+
+  const ask = async (job: CronJob, what: 'pause' | 'resume' | 'trigger' | 'delete') => {
     setBusyId(job.id);
-    try {
-      await window.electronAPI?.hermes?.cronAction({ action, jobId: job.id, profile: job.profile });
-      await load();
-    } finally {
-      setBusyId(null);
-    }
-  }
+    setRefusal(null);
+    const hermes = window.electronAPI?.hermes;
+    const reply = await askHermes<{ success: boolean; error?: string; needsSignIn?: boolean }>(() => (what === 'delete'
+      ? hermes?.cronDelete({ jobId: job.id, profile: job.profile })
+      : hermes?.cronAction({ action: what, jobId: job.id, profile: job.profile })));
+    if (!reply.ok && reply.trouble.kind === 'refused') setRefusal(reply.trouble.words);
+    // Any other trouble is the page's own, and the reading says it.
+    await load();
+    setBusyId(null);
+  };
 
-  /**
-   * Save an edit. Only the fields the user actually changed go up: Hermes
-   * leaves out-of-band keys alone, and re-sending an untouched expression
-   * would put it back through the parser for nothing.
-   */
-  async function save() {
-    if (!draft) return;
-    const original = draftFor(draft.job);
-    const updates: Record<string, unknown> = {};
-    if (draft.name !== original.name) updates.name = draft.name;
-    if (draft.schedule.trim() !== original.schedule) updates.schedule = draft.schedule.trim();
-    if (draft.prompt !== original.prompt) updates.prompt = draft.prompt;
-    if (draft.enabled !== original.enabled) updates.enabled = draft.enabled;
+  const act = (job: CronJob) => (what: ScheduleAct) => {
+    if (what === 'duplicate') setOpen({ kind: 'new', from: job });
+    else if (what === 'edit' || what === 'runs' || what === 'delete') setOpen({ kind: what, id: job.id, job });
+    else void ask(job, what);
+  };
 
-    if (Object.keys(updates).length === 0) { setDraft(null); return; }
-    if (typeof updates.schedule === 'string' && updates.schedule === '') {
-      setSaveError('A schedule cannot be empty.');
-      return;
-    }
-
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const r = await window.electronAPI?.hermes?.cronUpdate({
-        jobId: draft.job.id, updates, profile: draft.job.profile,
-      });
-      if (!r?.success) {
-        // The gateway rejects a bad expression with its own list of the forms
-        // it accepts. Show that, keep the dialog open with the text in it.
-        setSaveError(r?.error || 'Hermes refused the change');
-        return;
-      }
-      setDraft(null);
-      await load();
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function remove(job: CronJob) {
-    if (!confirm(`Delete the schedule "${job.name || job.title || job.id}" in Hermes?`)) return;
-    setBusyId(job.id);
-    try {
-      await window.electronAPI?.hermes?.cronDelete({ jobId: job.id, profile: job.profile });
-      await load();
-    } finally {
-      setBusyId(null);
-    }
-  }
+  const shut = trouble?.kind === 'absent' || trouble?.kind === 'signed-out';
+  const rows = shut ? null : jobs;
+  const line = !rows ? 'Hermes' : trouble && readAt ? `${rows.length} schedule${rows.length === 1 ? '' : 's'} · read at ${clockOf(readAt)}` : schedulesLine(rows);
+  const where = trouble && [host, trouble.kind === 'silent' ? trouble.words : '', clockOf(trouble.at)].filter(Boolean).join(' · ');
+  const count = about ? countWords(about, past) : '';
 
   return (
-    <div className="h-[calc(100vh-7rem-var(--band,0px))] lg:h-[calc(100vh-44px-var(--band,0px))] flex flex-col">
-      <PageHeader
-        title="Schedules"
-        subtitle="Recurring jobs running in your Hermes gateway."
-        actions={<Button size="md" onClick={load}>Refresh</Button>}
-      />
-
-      <div className="flex-1 min-h-0 overflow-y-auto">
-        {loading && jobs.length === 0 && (
-          <LoadingState
-            loading
-            what="Still reading the Hermes gateway…"
-            detail="waiting on /api/cron/jobs"
-          />
-        )}
-
-        {error && (
-          <div className="flex flex-col items-center justify-center h-full gap-3 text-center px-6">
-            <AlertCircle className="w-6 h-6 text-warning" />
-            <p className="text-sm text-foreground max-w-md">{error}</p>
-            <div className="flex items-center gap-2">
-              <Link
-                href="/settings?section=hermes"
-                className="inline-flex items-center justify-center h-8 px-3 text-sm font-medium border border-primary bg-primary text-primary-foreground hover:bg-primary/90"
-              >
-                {needsSignIn ? 'Sign in to Hermes' : 'Open Hermes settings'}
-              </Link>
-              <Button size="md" onClick={load}>Retry</Button>
-            </div>
+    <div data-schedules className="-mx-[26px] -my-[22px] h-[calc(100vh-var(--band,0px))] overflow-y-auto overflow-x-hidden">
+      <div className="min-h-full flex flex-col gap-6 pt-10 pb-8 pl-14 pr-16 max-[1199px]:px-6">
+        <header className="shrink-0 flex flex-wrap items-end gap-3">
+          <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+            <p data-schedules-line className="truncate font-mono text-[12px] leading-[1.45] text-text-muted">{line}</p>
+            <h1 className="text-[44px] leading-[1.1] font-semibold tracking-[-0.02em] text-foreground">Schedules</h1>
           </div>
+          {rows && !trouble && <Button onClick={() => void load()}><RefreshCw aria-hidden className={ICON} />Refresh</Button>}
+          {!shut && (
+            <Button variant={trouble ? 'secondary' : 'primary'} disabled={!!trouble} onClick={() => setOpen({ kind: 'new' })}>
+              <Plus aria-hidden className={ICON} />New schedule
+            </Button>
+          )}
+        </header>
+
+        {trouble && !shut && (
+          <Band title={troubleTitle(trouble)} detail={where}>
+            <Button size="sm" onClick={() => router.push(SETTINGS)}><Settings aria-hidden className={ICON} />Open Hermes settings</Button>
+            <Button size="sm" variant="primary" onClick={() => void load()}><RotateCcw aria-hidden className={ICON} />Retry</Button>
+          </Band>
+        )}
+        {refusal && !trouble && (
+          <Band title={refusal}>
+            <Button size="icon" variant="ghost" aria-label="Close" onClick={() => setRefusal(null)}><X aria-hidden className="w-4 h-4" /></Button>
+          </Band>
         )}
 
-        {!error && !loading && jobs.length === 0 && (
-          <div className="flex flex-col items-center justify-center h-full gap-2 text-center">
-            <p className="text-sm text-muted-foreground">No schedule in this gateway yet.</p>
-            <p className="text-xs text-muted-foreground">Create one in Hermes and it shows up here.</p>
-          </div>
+        {trouble?.kind === 'absent' && (
+          <section data-hermes-notice className="flex flex-col items-start gap-3.5 p-6 bg-card border border-border">
+            <h2 className="text-[20px] leading-[1.25] font-semibold text-foreground">{troubleTitle(trouble)}</h2>
+            <Button variant="primary" onClick={() => router.push(SETTINGS)}><Settings aria-hidden className={ICON} />Set up Hermes</Button>
+          </section>
+        )}
+        {trouble?.kind === 'signed-out' && (
+          <section data-hermes-notice role="alert" className="flex flex-col items-start gap-3.5 p-6 border border-danger">
+            <h2 className="flex items-center gap-2.5 text-[20px] leading-[1.25] font-semibold text-foreground">
+              <TriangleAlert aria-hidden className="w-[18px] h-[18px] shrink-0 text-danger" />{troubleTitle(trouble)}
+            </h2>
+            <p className="font-mono text-[12px] text-text-muted">{where}</p>
+            <Button variant="primary" onClick={() => router.push(SETTINGS)}><LogIn aria-hidden className={ICON} />Sign in to Hermes</Button>
+          </section>
         )}
 
-        <div className="space-y-2">
-          {jobs.map(job => {
-            // Hermes reports the live state in `state` ('scheduled' | 'paused');
-            // `paused`/`status` never existed on its payload.
-            const paused = job.paused === true || job.enabled === false
-              || job.state === 'paused' || job.status === 'paused';
-            const next = job.next_run_at || job.next_run;
-            return (
-              <div key={job.id} className="border border-border bg-card px-4 py-3 flex items-start gap-4">
-                <StatusSquare tone={paused ? 'idle' : 'running'} className="mt-1" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-medium text-foreground">{job.name || job.title || job.id}</span>
-                    {job.profile_name && (
-                      <span className="text-[10px] font-mono px-1 bg-secondary text-muted-foreground">{job.profile_name}</span>
-                    )}
-                    {paused && <span className="text-[10px] font-mono text-muted-foreground">paused</span>}
-                  </div>
-                  <p className="font-mono text-[11px] text-muted-foreground mt-0.5 truncate">
-                    {formatSchedule(job)}
-                    {formatNext(next)}
-                    {job.last_status ? ` · last ${String(job.last_status)}` : ''}
-                  </p>
-                  {(job.prompt || job.command) && (
-                    <p className="text-xs text-muted-foreground mt-1 truncate">{job.prompt || job.command}</p>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    size="sm"
-                    className={ROW_ACTION}
-                    onClick={() => act(job, 'trigger')}
-                    disabled={busyId === job.id}
-                  >
-                    run now
-                  </Button>
-                  <Button
-                    size="sm"
-                    className={ROW_ACTION}
-                    onClick={() => act(job, paused ? 'resume' : 'pause')}
-                    disabled={busyId === job.id}
-                  >
-                    {paused ? 'resume' : 'pause'}
-                  </Button>
-                  {/* The missing control: the gateway has taken PUT
-                      /api/cron/jobs/{id} all along, the page just never
-                      offered a way to reach it. */}
-                  <Button
-                    size="sm"
-                    className={ROW_ACTION}
-                    onClick={() => { setSaveError(null); setDraft(draftFor(job)); }}
-                    disabled={busyId === job.id}
-                  >
-                    edit
-                  </Button>
-                  <Button
-                    size="sm"
-                    className={ROW_ACTION}
-                    onClick={() => remove(job)}
-                    disabled={busyId === job.id}
-                  >
-                    delete
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        {!rows && !trouble && <div className="flex-1"><LoadingPanel what="Reading the schedules" /></div>}
+        {rows?.length === 0 && !trouble && <GhostRows />}
+        {rows && rows.length > 0 && (
+          <ul aria-label="Schedules">
+            {rows.map(job => (
+              <ScheduleRow
+                key={job.id}
+                job={job}
+                now={now}
+                greyed={!!trouble || busyId === job.id}
+                open={open?.kind === 'runs' && open.id === job.id}
+                menu={open?.kind === 'menu' && open.id === job.id}
+                runs={about?.id === job.id ? count : ''}
+                onMenu={next => setOpen(next ? { kind: 'menu', id: job.id, job } : null)}
+                onAct={act(job)}
+              />
+            ))}
+          </ul>
+        )}
       </div>
 
-      {draft && (
+      {open?.kind === 'runs' && about && (
+        <RunsPanel
+          key={about.id}
+          job={about}
+          past={past}
+          now={now}
+          canRun={!trouble && busyId !== about.id && jobState(about) !== 'running'}
+          onRun={() => void ask(about, 'trigger')}
+          onClose={close}
+        />
+      )}
+      {(open?.kind === 'new' || open?.kind === 'edit') && (
+        <ScheduleDialog
+          job={open.kind === 'edit' ? open.job : null}
+          from={open.kind === 'new' ? open.from : undefined}
+          onClose={close}
+          onSaved={problem => { close(); setRefusal(problem ?? null); void load(); }}
+        />
+      )}
+      {open?.kind === 'delete' && about && (
         <DialogShell
-          open
-          onClose={() => { if (!saving) setDraft(null); }}
-          title="Edit schedule"
-          subtitle={`Saved straight into Hermes${draft.job.profile_name ? `, profile ${draft.job.profile_name}` : ''}.`}
+          onClose={close}
+          title={`Delete ${jobName(about)}?`}
+          headerRight={<CloseButton onClick={close} />}
           footerRight={
             <>
-              <Button size="md" onClick={() => setDraft(null)} disabled={saving}>Cancel</Button>
-              <Button size="md" variant="primary" onClick={save} busy={saving} busyLabel="Saving">
-                Save
-              </Button>
+              <Button size="lg" onClick={close}>Cancel</Button>
+              <Button size="lg" variant="danger" onClick={() => { close(); void ask(about, 'delete'); }}><Trash2 aria-hidden className="w-4 h-4" />Delete</Button>
             </>
           }
         >
-          <div className="space-y-3">
-            <div>
-              <Label>Name</Label>
-              <Input
-                value={draft.name}
-                onChange={e => setDraft({ ...draft, name: e.target.value })}
-                placeholder={draft.job.id}
-              />
-            </div>
-
-            <div>
-              <Label>Schedule</Label>
-              <Input
-                mono
-                value={draft.schedule}
-                error={!!saveError && /schedule/i.test(saveError)}
-                onChange={e => setDraft({ ...draft, schedule: e.target.value })}
-                placeholder="0 9 * * *"
-              />
-              <p className="mt-1 text-[11px] text-muted-foreground">
-                A cron expression (0 9 * * *), an interval (every 30m), a delay (2h), or a timestamp.
-              </p>
-            </div>
-
-            <div>
-              <Label>Prompt</Label>
-              <Textarea
-                rows={6}
-                value={draft.prompt}
-                onChange={e => setDraft({ ...draft, prompt: e.target.value })}
-                placeholder="What Hermes should run"
-              />
-            </div>
-
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                className="accent-primary"
-                checked={draft.enabled}
-                onChange={e => setDraft({ ...draft, enabled: e.target.checked })}
-              />
-              <span className="text-xs text-foreground">Enabled</span>
-            </label>
-
-            {/* Not a field: the gateway takes `profile` in the body and
-                ignores it, so a job cannot move profiles from here. */}
-            <p className="text-[11px] text-muted-foreground">
-              Profile {draft.job.profile_name || draft.job.profile || 'default'} and job id {draft.job.id} are fixed. Move a job between profiles in Hermes.
-            </p>
-
-            {/* Hermes' rejection for a bad expression is a multi-line list of
-                the forms it accepts, so the newlines have to survive. */}
-            {saveError && <FieldError><span className="whitespace-pre-line">{saveError}</span></FieldError>}
-          </div>
+          <p className="text-[15px] leading-[1.45] text-text-secondary">{deleteWords(count)}</p>
         </DialogShell>
       )}
+    </div>
+  );
+}
+
+/** What goes with a deleted schedule; its runs left out while Hermes has not said how many. */
+function deleteWords(count: string): string {
+  if (!count || count === '0') return 'Hermes stops running it.';
+  return `Hermes stops running it. Its ${count} past run${count === '1' ? ' goes' : 's go'} with it.`;
+}
+
+/** What went wrong over the rows, which stay (10.05). */
+function Band({ title, detail, children }: { title: string; detail?: string | null; children: React.ReactNode }) {
+  return (
+    <div role="alert" className="shrink-0 flex items-center gap-2.5 py-2.5 border-y border-danger">
+      <TriangleAlert aria-hidden className="w-4 h-4 shrink-0 text-danger" />
+      <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+        <p className="text-[14.5px] leading-[1.35] font-medium text-foreground [overflow-wrap:anywhere]">{title}</p>
+        {detail && <p className="truncate font-mono text-[12px] text-text-muted">{detail}</p>}
+      </div>
+      {children}
     </div>
   );
 }
