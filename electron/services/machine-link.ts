@@ -323,6 +323,7 @@ export function sshTransport(): MachineTransport {
       const remote = argv.map(posixQuote).join(' ');
       const args = [
         '-T',
+        '-F', process.platform === 'win32' ? 'NUL' : '/dev/null',
         '-i', target.keyFile,
         '-o', 'IdentitiesOnly=yes',
         '-o', 'IdentityAgent=none',
@@ -782,7 +783,7 @@ export function createMachineLinks(options: MachineLinkOptions) {
       forgetKey(id);
       try { await transport.close(target); } catch { /* nothing left to close */ }
       const warning = failed.length
-        ? `The machine was revoked on this computer. ${failed.map((f) => `${f.name} (${f.why})`).join(', ')} could not be stopped and may still run on ${m.name}. The key line may still be on that machine.`
+        ? `The machine was revoked on this computer. ${failed.map((f) => `${f.name} (${f.why})`).join(', ')} could not be stopped and may still run on ${m.name}.${remote === 'left' ? ' The key line may still be on that machine.' : ''}`
         : undefined;
       return {
         ok: true, id, name: m.name, agents: agents.length, stopped, remote,

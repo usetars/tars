@@ -3501,7 +3501,7 @@ export interface ElectronAPI {
     complete: (input: { linkId: string; address: string; fingerprint: string; code: string }) => Promise<MachineLinkAnswer<{ machine: LinkedMachine }>>;
     cancel: (linkId: string) => Promise<{ success: boolean }>;
     rename: (id: string, name: string) => Promise<MachineLinkAnswer<{ machine: LinkedMachine }>>;
-    /** How many agents run on the machine now, so the confirmation can name them before revoking. */
+    /** How many agents are placed on the machine now (working or at rest), so the confirmation can name them before revoking. */
     agents: (id: string) => Promise<MachineLinkAnswer<{ count: number }>>;
     /**
      * One act: stops the agents there, removes the key on both sides, deletes the pinned fingerprint and private half.
