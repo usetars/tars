@@ -27,8 +27,6 @@ import { closeEngine, endEngine, openEngine, prepareEngine, startEngine } from '
 import { app, dialog, Notification } from 'electron';
 import { applyAppMenu } from './core/devtools-policy';
 
-// Types
-
 // Constants
 import { DATA_DIR_MOVE, GITHUB_REPO } from './constants';
 
@@ -44,8 +42,6 @@ import {
 } from './core/window-manager';
 import { claimSingleInstance, installDesktopShell } from './core/desktop-lifecycle';
 import { openExternalUrl, OPENS_HTTPS } from './utils/external-url';
-
-import { agents } from './core/agent-manager';
 
 import { guardRendererBridge } from './services/error-reports/window-bridge';
 
@@ -180,7 +176,6 @@ app.whenReady().then(async () => {
   const timer = setInterval(check, UPDATE_CHECK_INTERVAL_MS);
   // Never hold the process open for a version check.
   timer.unref?.();
-
 });
 
 // Quit when all windows are closed (except on macOS)

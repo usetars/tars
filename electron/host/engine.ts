@@ -118,7 +118,6 @@ import { getAllProviders } from '../providers';
 import { startGithubWatch } from '../services/github-watch';
 import { startRelayRouting } from '../services/hermes-relay-routing';
 import { reportsOn } from '../services/event-reports';
-import { dialog } from 'electron';
 import { stopSharedMcp } from '../services/mcp-shared';
 import * as fs from 'fs';
 import { abruptEndPayload } from '../services/health/abrupt-end';
@@ -186,7 +185,7 @@ import { machineAlertsEveryMs, machineAlertsReader, machineAlertsStatus, startMa
 import { chatNameOf, inboxAgentOf } from '../core/chat-inbox';
 import { installSlotShims } from '../services/heavy-slot-cli';
 import { startScreenQuestions } from '../services/screen-questions';
-import { endAcpRunsOnQuit } from '../services/acp/delegate';
+import { endAcpRunsOnQuit, agentsRunningOverAcp } from '../services/acp/delegate';
 import { retentionLog, startTmpRetention } from '../services/agent-tmp';
 import { confirmChatRunners, restartRunnersOf } from '../services/chat-runners';
 import { endVersionProbes } from '../core/version-probe';
