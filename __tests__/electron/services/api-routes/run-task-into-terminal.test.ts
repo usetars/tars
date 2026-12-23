@@ -189,6 +189,7 @@ vi.mock('../../../../electron/services/memory-hub', () => ({
 }));
 
 import { registerAgentRoutes, replayQueuedItem } from '../../../../electron/services/api-routes/agent-routes';
+import { registerHooksRoutes } from '../../../../electron/services/api-routes/hooks-routes';
 import { agents } from '../../../../electron/core/agent-manager';
 import { ptyProcesses } from '../../../../electron/core/pty-manager';
 import { noteTurn, liveTaskLedger } from '../../../../electron/services/task-ledger';
@@ -198,6 +199,7 @@ import { oneTaskQueue } from '../../../../electron/core/one-task';
 import { endInterruptedTurnsNow } from '../../../../electron/services/agent-watch';
 import { transcriptPath } from '../../../../electron/utils/resume-session';
 import { FINAL_ANSWER_WAIT_MS, grokTranscriptPath } from '../../../../electron/services/terminal-answer';
+import { checkStalls } from '../../../../electron/services/stall-watch';
 import { askUser, openQuestionOf, startUserQuestions } from '../../../../electron/services/user-questions';
 import { relayTick, startHermesRelay, stopHermesRelay } from '../../../../electron/services/hermes-relay';
 import { writeHermesConnection } from '../../../../electron/services/hermes-config';
@@ -207,6 +209,7 @@ import type { AgentStatus, AppSettings } from '../../../../electron/types';
 
 let routes: RouteApp;
 let ledgerDir: string;
+let routeCtx: RouteContext;
 
 beforeEach(() => {
   typed.length = 0;
@@ -225,7 +228,7 @@ beforeEach(() => {
     put(pattern, handler) { this.add('PUT', pattern, handler); },
     delete(pattern, handler) { this.add('DELETE', pattern, handler); },
   };
-  registerAgentRoutes(routes, {
+  routeCtx = {
     mainWindow: null,
     appSettings: {} as AppSettings,
     getAppSettings: () => ({}) as AppSettings,
@@ -237,7 +240,9 @@ beforeEach(() => {
     sendNotificationCallback: vi.fn(),
     initAgentPtyCallback: vi.fn(async () => 'unused'),
     agentStatusEmitter: new EventEmitter(),
-  } as RouteContext);
+  } as RouteContext;
+  registerAgentRoutes(routes, routeCtx);
+  registerHooksRoutes(routes, routeCtx);
 });
 
 afterEach(async () => {
@@ -265,6 +270,15 @@ function call(method: 'GET' | 'POST', url: string, callerAgentId: string | undef
     settle(got);
   }, {} as RouteContext);
   return { answer, answered: () => got };
+}
+
+async function postHook(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const route = routes.routes.find(r => r.method === 'POST' && r.pattern === '/api/hooks/status')!;
+  let answer: Record<string, unknown> = {};
+  await route.handler({ body, params: {}, raw: { headers: {} } } as unknown as RouteRequest, (data: unknown) => {
+    answer = data as Record<string, unknown>;
+  }, routeCtx);
+  return answer;
 }
 
 const project = () => {
@@ -608,6 +622,7 @@ describe('a task delegated to a grok agent', () => {
     process.env.GROK_HOME = grokHome;
     orchestrator();
     const dev = liveAgent('dev', { provider: 'grok', currentSessionId: SESSION });
+    await postHook({ agent_id: 'dev', session_id: SESSION, status: 'waiting', source: 'startup', waiting_reason: 'idle' });
     const { data } = await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'review the notes', answer: 'started' }).answer;
     await until(() => typed.length === 1);
     const userPrompt = promptOf(typed[0]);
@@ -628,6 +643,41 @@ describe('a task delegated to a grok agent', () => {
     expect(ended).toMatchObject({ outcome: 'completed', stopReason: 'end_turn', result: long });
     expect(ended.outcome).not.toBe('delivered');
     expect(ended.result).not.toBe(dev.lastCleanOutput);
+  });
+
+  it('(BAC-1121) no hook ever: the task is delivered at once, not followed for a turn that never comes', async () => {
+    orchestrator();
+    const dev = liveAgent('dev', { provider: 'grok', currentSessionId: SESSION, status: 'waiting', waitingReason: 'idle' });
+    const { data } = await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'review the notes', answer: 'started' }).answer;
+    expect(data).toMatchObject({ ok: true, started: true, outcome: 'delivered' });
+    expect(String(data.error)).toMatch(/gives Tars no hook/);
+    await until(() => typed.length === 1);
+    expect(dev.status).toBe('running');
+  });
+
+  it('(BAC-1121) a turn with no end hook: the stall watch delivers it, and the caller stops waiting', async () => {
+    orchestrator();
+    const dev = liveAgent('dev', { provider: 'grok', currentSessionId: SESSION, status: 'waiting', waitingReason: 'idle' });
+    await postHook({ agent_id: 'dev', session_id: SESSION, status: 'waiting', source: 'startup', waiting_reason: 'idle' });
+    const run = call('POST', '/api/agents/dev/run-task', 'lead', { task: 'a long job' });
+    await until(() => typed.length === 1);
+    turnBegins(dev, promptOf(typed[0]));
+    await new Promise((r) => setTimeout(r, 30));
+    const file = grokTranscriptPath(dev.projectPath, SESSION, os.homedir())!;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{}\n');
+    const old = new Date(Date.UTC(2026, 11, 23, 4, 0, 0) - 31 * 60_000);
+    fs.utimesSync(file, old, old);
+    await checkStalls(Date.UTC(2026, 11, 23, 4, 0, 0), {
+      procs: async () => [
+        { pid: 4242, ppid: 1, stat: 'S+', age: 3600, command: '/bin/zsh -l' },
+        { pid: 4243, ppid: 4242, stat: 'S+', age: 3600, command: '/Users/x/.local/bin/grok --trust' },
+      ],
+      mcpServers: () => [],
+    });
+    expect(dev.stalledSince).toBeTruthy();
+    const { data } = await run.answer;
+    expect(data).toMatchObject({ ok: true, started: true, outcome: 'delivered' });
   });
 });
 

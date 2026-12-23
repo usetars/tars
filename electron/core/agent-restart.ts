@@ -1,4 +1,4 @@
-import { hasClaudeHooks } from './end-of-turn';
+import { hasClaudeHooks, resetHooksHeard } from './end-of-turn';
 import { agents, saveAgents } from './agent-manager';
 import { ptyProcesses, fieldInUse, onFieldChange, type FieldInUse } from './pty-manager';
 import { cliRunningIn } from './agent-pty';
@@ -397,6 +397,7 @@ async function restartNow(agent: AgentStatus, cause: 'settings' | 'asked'): Prom
   restarting.add(agent.id);
   restartedAt.set(agent.id, Date.now());
   agent.stalledSince = undefined;
+  resetHooksHeard(agent);
   agent.error = undefined;
   try {
     const conversation = agent.resumableSessionId ?? null;
@@ -420,6 +421,7 @@ async function restartNow(agent: AgentStatus, cause: 'settings' | 'asked'): Prom
     }
     if (agent.currentSessionId) agent.lastKilledSessionId = agent.currentSessionId;
     agent.currentSessionId = undefined;
+    resetHooksHeard(agent);
     agent.ptyId = undefined;
     agent.ptyCwd = undefined;
 
