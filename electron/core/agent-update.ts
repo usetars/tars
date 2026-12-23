@@ -82,6 +82,8 @@ export interface AgentUpdate {
 export interface AgentUpdateOptions {
   /** Refuse a change that needs a new terminal while a CLI runs or starts in the agent's, rather than end it. */
   endsNoCli?: boolean;
+  /** Asked over the local API: a CLI it changes is not the user's choice (services/pick-cli.ts). */
+  byAgent?: true;
   /** The settings an endpoint is checked against: the app's own, as the caller holds them (else read from disk). */
   settings?: AppSettings;
 }
@@ -334,6 +336,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
       agent.status = 'idle';
       agent.currentTask = undefined;
     }
+    if (params.provider !== agent.provider) agent.cliByAgent = opts.byAgent;
     agent.provider = params.provider;
   }
   if (params.localModel !== undefined) {

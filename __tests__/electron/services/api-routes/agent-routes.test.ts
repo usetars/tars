@@ -359,7 +359,7 @@ describe('agent-routes', () => {
         await handler(makeReq({ callerAgentId: 'creator', body: { projectPath: '/test/project', name: 'Made' } }), sendJson, ctx);
         const [answer] = sendJson.mock.calls[0];
         expect(answer.agent.provider, String(own)).toBe(kept);
-        expect(answer.agent.madeByAgent).toBe(true);
+        expect(answer.agent.cliByAgent).toBe(true);
         expect(answer.cli).toEqual({ provider: kept, why: expect.stringContaining('the CLI of the agent that asked') });
       }
       expect((await create({ provider: 'pi' }, { provider: 'codex' }))[0].cli).toEqual({ provider: 'pi', why: 'it was named' });

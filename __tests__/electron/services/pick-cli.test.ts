@@ -13,10 +13,14 @@ import type { AgentStatus, AppSettings } from '../../../electron/types';
  * 5. Nothing can run here, and an agent is made that cannot start; or the refusal names no CLI.
  * 6. The answer does not say why.
  * 7. A detection that fails refuses all, or a name with no path counts as a program found.
+ * 8. The agent that asks runs on another computer, and its CLI, not on this one, is taken; or it is on a server of
+ *    models the new agent does not get, and nothing says so.
+ * 9. A program installed since the last look is refused as absent.
+ * 10. Of several found, the one taken is not the window's first.
  */
 
 const agent = (over: Partial<AgentStatus>): AgentStatus => ({
-  id: 'x', status: 'idle', projectPath: '/p', skills: [], output: [], lastActivity: '', createdAt: '2026-12-01T00:00:00.000Z', ...over,
+  id: 'x', status: 'idle', projectPath: '/p', skills: [], output: [], lastActivity: '', obsidianVaultPaths: [], createdAt: '2026-12-01T00:00:00.000Z', ...over,
 });
 const pick = (over: Partial<PickFrom> & { found?: Record<string, string> } = {}) => {
   const { found = {}, ...rest } = over;
@@ -33,7 +37,7 @@ describe('the CLI of an agent made with none named', () => {
   it.each([['its CLI takes no new agent', { asker: { provider: 'gemini' as const } }], ['Tasmania asks', { asker: { provider: 'local' as const } }], ['Tars asks', {}]])('2, 3. %s: the user\'s last choice', async (_what, over) => {
     const fleet = [
       agent({ provider: 'claude', createdAt: '2026-12-02T00:00:00.000Z' }), agent({ provider: 'opencode', createdAt: '2026-12-05T00:00:00.000Z' }),
-      agent({ provider: 'pi', createdAt: '2026-12-09T00:00:00.000Z', madeByAgent: true }), agent({ provider: 'pi', createdAt: '2026-12-09T00:00:00.000Z', kind: 'chat' }),
+      agent({ provider: 'pi', createdAt: '2026-12-09T00:00:00.000Z', cliByAgent: true }), agent({ provider: 'pi', createdAt: '2026-12-09T00:00:00.000Z', obsidianVaultPaths: undefined }), agent({ provider: 'pi', createdAt: '2026-12-09T00:00:00.000Z', kind: 'chat' }),
       agent({ provider: 'codex', createdAt: '2026-12-09T00:00:00.000Z', endpointId: 'e-1' }),
     ];
     expect(await pick({ ...over, fleet, found: ALL })).toEqual({ provider: 'opencode', why: expect.stringContaining('the last one the user chose') });
@@ -58,6 +62,21 @@ describe('the CLI of an agent made with none named', () => {
       expect(refused).toEqual({ refusal: expect.any(String) });
       for (const id of offeredProviderIds()) expect((refused as { refusal: string }).refusal).toContain(id);
     }
+  });
+
+  it('8. an agent on another computer: its CLI when it is on this one too, else another', async () => {
+    const asker = { provider: 'codex' as const, remote: { hostId: 'h1', folder: '/w' } as never };
+    expect(await pick({ asker, found: ALL })).toMatchObject({ provider: 'codex' });
+    expect(await pick({ asker, found: { pi: '/b/pi' } })).toEqual({ provider: 'pi', why: expect.stringContaining('another computer') });
+    expect(await pick({ asker: { provider: 'codex', endpointId: 'e-1' }, found: ALL })).toEqual({ provider: 'codex', why: expect.stringContaining('without its server of models') });
+  });
+
+  it('9. looks again before it refuses, for a program installed since', async () => {
+    expect(await pick({ detect: async (_saved, refresh) => (refresh ? { pi: '/b/pi' } : {}) })).toMatchObject({ provider: 'pi' });
+  });
+
+  it('10. of several, the window\'s first', async () => {
+    expect(await pick({ found: { amp: '/b/amp', opencode: '/b/opencode', codex: '/b/codex' } })).toMatchObject({ provider: 'codex' });
   });
 
   it('7. a path set in Settings counts though the detection fails', async () => {

@@ -715,6 +715,7 @@ describe('when it applies: a running turn is never cut', () => {
     const { answer, status } = await update('w1', { model: 'gpt-new', effort: 'high' });
     expect(status).toBe(200);
     expect(answer).toMatchObject({ applies: 'next-start', session: 'new' });
+    expect(agents.get('w1')!.cliByAgent, 'its CLI is as it was').toBeUndefined();
     expect(String(answer.text)).toMatch(/next start/);
     // Codex's turns are read from its session log (hasEndOfTurn): the reason said is never that Tars cannot see them end.
     expect(String(answer.text)).not.toMatch(/turns? ends?/);
@@ -762,6 +763,10 @@ describe('when it applies: a running turn is never cut', () => {
     // The shell it waited in had the old CLI's environment: ended, as the window ends it.
     expect(shell.kill).toHaveBeenCalled();
     expect(consumeResumeSessionId(agents.get('w1')!)).toBeNull();
+    // Not the user's choice of a CLI (services/pick-cli.ts), until they make it in the window.
+    expect(agents.get('w1')!.cliByAgent).toBe(true);
+    await updateAgent({ id: 'w1', provider: 'codex' });
+    expect(agents.get('w1')!.cliByAgent).toBeUndefined();
   });
 
   it('16f. a name or skills only: nothing restarted, its running session keeps the old ones until its next start', async () => {

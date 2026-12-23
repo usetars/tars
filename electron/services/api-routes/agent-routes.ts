@@ -2427,7 +2427,7 @@ function whenItApplies(
 ): { applies: 'now' | 'when-free' | 'next-start'; session: 'kept' | 'new'; waitingFor?: RestartWait; text: string } {
   const cli = getProvider(agent.provider);
   const nextStart = (lead: string) => {
-    const resumes = !how.newBinary && cli.binaryName === 'claude' && nextStartResumes(agent);
+    const resumes = !how.newBinary && hasClaudeHooks(agent) && nextStartResumes(agent);
     return {
       applies: 'next-start' as const,
       session: resumes ? 'kept' as const : 'new' as const,
@@ -2947,7 +2947,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       cliPath: knownPath,
       createdAt: new Date().toISOString(),
       // Its CLI is not one the user chose (services/pick-cli.ts).
-      madeByAgent: true,
+      cliByAgent: true,
     };
     // The role asked for, never the name; an orchestrator takes the role from
     // its project's current one, whoever creates it (core/agent-role.ts).
@@ -2993,7 +2993,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       }
       const cliWasUp = cliAtWork(agent);
       const binaryBefore = getProvider(agent.provider).binaryName;
-      const result = await updateAgent({ id: agent.id, ...asked.update }, { endsNoCli: true, settings: ctx.getAppSettings() });
+      const result = await updateAgent({ id: agent.id, ...asked.update }, { endsNoCli: true, byAgent: true, settings: ctx.getAppSettings() });
       if (!result.success) {
         sendJson({ error: result.error, ...(result.code ? { code: result.code } : {}) }, result.code === 'cli_running' || result.code === 'worktree_busy' ? 409 : 400);
         return;
