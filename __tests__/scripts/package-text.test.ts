@@ -19,6 +19,7 @@ import { createPackage } from '@electron/asar';
  *  8. A binary built here is stopped for its debug entries, which can be taken out. Or a binary that names nothing is
  *     rewritten, and the signature its author gave it is lost.
  *  9. The archive is read while it is still being written, and a clean build stops.
+ * 10. On macOS, the application's Info.plist, written from package.json outside the resources folder, is not read.
  */
 
 type Check = (resources: string, options: { env: NodeJS.ProcessEnv; home: string; sandbox?: boolean; log?: (line: string) => void }) => Promise<void>;
@@ -177,6 +178,22 @@ describe('the text of a packed application', () => {
     expect(steps).toEqual([`strip ${built}`, `codesign ${built}`]);
     await run();
     expect(fs.readFileSync(path.join(resources, theirs))).toEqual(macho('OSO /Users/runner/b.o'));
+  });
+
+  it('10: on macOS, afterPack reads Info.plist with the rest', async () => {
+    const { default: hook } = await import(path.join(ROOT, 'scripts', 'after-pack.cjs')) as { default: (context: unknown) => Promise<void> };
+    resources = path.join(dir, 'Tars.app', 'Contents', 'Resources');
+    await pack();
+    fs.writeFileSync(path.join(resources, '..', 'Info.plist'), '<plist>\n<string>https://claude.ai/code/' + 'session_01AbCdEf</string>\n</plist>\n');
+    const context = { appOutDir: dir, electronPlatformName: 'darwin', packager: { config: {}, appInfo: { productFilename: 'Tars' } } };
+    const before = process.env.TARS_PRIVATE_NAMES;
+    process.env.TARS_PRIVATE_NAMES = env.TARS_PRIVATE_NAMES;
+    try {
+      await expect(hook(context)).rejects.toThrow('Info.plist: a session link, line 2');
+    } finally {
+      if (before === undefined) delete process.env.TARS_PRIVATE_NAMES;
+      else process.env.TARS_PRIVATE_NAMES = before;
+    }
   });
 
   it('3: electron-builder runs it in afterPack, before anything is signed, and its refusal stops the pack', async () => {

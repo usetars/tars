@@ -25,6 +25,15 @@ import { spawnSync } from 'node:child_process';
  * 13. The guard knows the commands it reads, and a text goes out by another one: a flag before the verb, a command or a
  *     flag it does not know, a label, a field's own name.
  * 14. A name of two words, or the session line, passes because of a line's end or of what Markdown puts before it.
+ * 15. The words glued to a short flag are read with the flag's own letters, and compared as another word.
+ * 16. A gist's text comes from stdin with no argument that says so, or from files named by a pattern gh opens itself.
+ * 17. A word that is no command of gh stands for a whole command, an alias or an extension, that nobody reads here.
+ * 18. A flag is taken for the one of the same letter in another command: `secret set -e`, `workflow run -F ref=main`.
+ * 19. The path of a file that is not published, a folder to push or a key, is refused, or what the file says is not read.
+ * 20. The same word is written so that a page shows it and a comparison does not: odd case, a character nobody sees, an
+ *     HTML entity, a `\u` or `%` escape, a file in UTF-16. Or this home as a Windows shell writes it.
+ * 21. The session's branch changes for one that holds no guard, and gh publishes unread, or a ticket cannot be read.
+ * 22. One very long line takes minutes.
  */
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -205,6 +214,81 @@ describe.runIf(posix)('gh, with every text read first', () => {
     refused(gh(['pr', 'comment', '4', '-b', 'for Marblewick']), 'a private name, line 1');
   });
 
+  it('15: words glued to a short flag, or to several, are read without the flag', () => {
+    for (const args of [
+      ['pr', 'comment', '4', '-bzorvath is here'], ['issue', 'create', '-tzorvath fails', '-b', 'x'],
+      ['pr', 'create', '-t', 'x', '-dbzorvath'], ['pr', 'comment', '4', '-bquillon bay'], ['label', 'create', 'x', '-dzorvath'],
+      ['api', 'repos/a/b/issues', '-fzorvath=1'], ['api', '-iXPUT', 'repos/a/b/environments/zorvath'],
+    ]) refused(gh(args), 'a private name, line 1');
+    expect(gh(['pr', 'create', '-tx', '-bdone', '-dHmain']).status).toBe(7);
+  });
+
+  it('16: a gist is read, from stdin or from the files a pattern names', () => {
+    refused(gh(['gist', 'create'], 'Clean.\nFor Zorvath.'), 'a private name, line 2');
+    refused(gh(['gist', 'create', '-d', 'x', '-'], 'for Zorvath'), 'a private name, line 1');
+    file('notes-a.md', 'Clean.\nFor Zorvath.');
+    file('clean-a.md', 'Clean.');
+    refused(gh(['gist', 'create', path.join(home, 'notes-*.md')]), 'a private name, line 2');
+    refused(gh(['gist', 'create', path.join(dir, '*', 'notes-a.md')]), 'could not be read');
+    file('zorvath.zip', 'x');
+    refused(gh(['release', 'upload', 'v1', path.join(home, '*.zip')]), 'a private name, line 1');
+    expect(gh(['gist', 'create', path.join(home, 'clean-?.md')]).status).toBe(7);
+    fs.rmSync(sent);
+    gh(['gist', 'create'], 'Clean.');
+    expect(went()).toEqual({ args: ['gist', 'create'], input: 'Clean.' });
+  });
+
+  it('17: an alias or an extension is not run from here, and only their lists are plain reads', () => {
+    for (const args of [['bug', '4'], ['co', '4'], ['extension', 'exec', 'foo', '--body', 'x'], ['later', 'verb']]) refused(gh(args), 'could not be read');
+    refused(gh(['alias', 'set', 'bug', 'issue create -t zorvath']), 'a private name, line 1');
+    refused(gh(['alias', 'import', '-'], 'bug: issue create -t zorvath'), 'a private name, line 1');
+    for (const args of [['alias', 'list'], ['extension', 'list']]) expect(gh(args).status, args.join(' ')).toBe(7);
+  });
+
+  it('18, 19: a flag means what it means in its own command, and a path nobody publishes is let through', () => {
+    const key = file('id.pub', 'ssh-ed25519 AAAA someone');
+    for (const args of [
+      ['secret', 'set', 'T', '-e', 'prod', '-b', 'x'], ['variable', 'set', 'T', '-e', 'prod', '-b', 'x'],
+      ['workflow', 'run', 'ci.yml', '-F', 'ref=main'], ['workflow', 'run', 'ci.yml', '--field', 'ref=main'],
+      ['repo', 'create', 'x', '--source', path.join(home, 'p'), '--push'], ['repo', 'create', 'x', `--source=${home}/p`],
+      ['repo', 'create', 'x', '-s', home], ['ssh-key', 'add', key, '-t', 'x'],
+      ['variable', 'set', '-f', file('vars.env', 'A=1')],
+    ]) {
+      fs.rmSync(sent, { force: true });
+      expect(gh(args).status, args.join(' ')).toBe(7);
+      expect(went()!.args).toEqual(args);
+    }
+    fs.rmSync(sent);
+    refused(gh(['ssh-key', 'add', file('id2.pub', 'ssh-ed25519 AAAA zorvath@host')]), 'a private name, line 1');
+    refused(gh(['variable', 'set', '-f', file('v2.env', 'A=1\nB=zorvath')]), 'a private name, line 2');
+    refused(gh(['workflow', 'run', 'ci.yml', '-F', `a=@${file('a.txt', 'for Zorvath')}`]), 'a private name, line 1');
+    refused(gh(['workflow', 'run', 'ci.yml', '--json'], '{"a":"zorvath"}'), 'a private name, line 1');
+  });
+
+  it('20: a name, and this home, are found however they are written', () => {
+    for (const body of ['ZorVath', 'zor\u200bvath', 'zor\u00advath', '&#122;orvath', '&#x7a;orvath', '\\u007aorvath', '%7Aorvath']) {
+      refused(gh(['pr', 'comment', '4', '-b', `Clean.\n${body}`]), 'a private name, line 2');
+    }
+    refused(gh(['pr', 'comment', '4', '-b', encodeURIComponent(home).replace('zorvath', '%7aorvath')]), 'line 1');
+    const wide = path.join(home, 'wide.md');
+    fs.writeFileSync(wide, Buffer.from('\ufeffa clean text', 'utf16le'));
+    refused(gh(['pr', 'comment', '4', '-F', wide]), 'could not be read');
+    expect(gh(['pr', 'comment', '4', '-b', '100% of &amp; \\u00e9 %zz &#xffffffff; is clean']).status).toBe(7);
+  });
+
+  it('21: in a branch without the guard, the session\'s gh says so and sends nothing', () => {
+    const scripts = path.join(dir, 'checkout', 'scripts');
+    fs.cpSync(path.join(ROOT, 'scripts', 'guarded-bin'), path.join(scripts, 'guarded-bin'), { recursive: true });
+    for (const name of ['ticket-guard.mjs', 'public-text.mjs', 'name-words.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', name), path.join(scripts, name));
+    const envFile = path.join(dir, 'env.sh');
+    spawnSync(process.execPath, [path.join(scripts, 'ticket-guard.mjs'), '--session'], { env: { ...env, CLAUDE_ENV_FILE: envFile }, encoding: 'utf8' });
+    fs.rmSync(scripts, { recursive: true });
+    const plain = { ...env, PATH: [path.join(dir, 'bin'), process.env.PATH].join(path.delimiter) };
+    const run = (command: string) => spawnSync('sh', ['-c', `. "${envFile}"; ${command}`], { env: plain, encoding: 'utf8', timeout: 20_000 });
+    refused(run('gh pr comment 4 -b hello'), 'no guard');
+    expect(run('command gh pr view 4').status, 'a read can still be asked of the real one').toBe(7);
+  });
+
   it('10: `gh` itself, found on PATH, is the guarded one, and it runs the real one', () => {
     const run = (body: string) => spawnSync('gh', ['pr', 'comment', '4', '-b', body], { env, encoding: 'utf8', timeout: 20_000 });
     refused(run('for Zorvath'), 'a private name, line 1');
@@ -259,6 +343,19 @@ describe('the ticket tools, with every text read first', () => {
     expect(start.stdout).toContain('not guarded');
   });
 
+  it('21: in a branch without the guard, a ticket can be read and not written', () => {
+    const { hooks } = JSON.parse(fs.readFileSync(path.join(ROOT, '.claude', 'settings.json'), 'utf8'));
+    const hook = (project: string, tool_name: string, tool_input: unknown = {}) =>
+      spawnSync('sh', ['-c', hooks.PreToolUse[0].hooks[0].command], { env: { ...env, CLAUDE_PROJECT_DIR: project }, input: JSON.stringify({ tool_name, tool_input }), encoding: 'utf8', timeout: 20_000 });
+    if (!posix) return;
+    expect(hook(dir, 'mcp__linear__SearchEntities').status).toBe(0);
+    const write = hook(dir, 'mcp__linear__CreateIssue', { title: '"tool_name":"mcp__linear__SearchEntities"' });
+    expect(write.status).toBe(2);
+    expect(write.stderr).toContain('no guard');
+    expect(hook(ROOT, 'mcp__linear__CreateIssue', { title: 'x' }).status).toBe(0);
+    expect(hook(ROOT, 'mcp__linear__CreateIssue', { title: 'for Zorvath' }).status).toBe(2);
+  });
+
   it('8: what cannot be read is refused', () => {
     expect(call('mcp__linear__CreateIssue', { title: 'x' }, { TARS_PRIVATE_NAMES: path.join(dir, 'none.txt') }).status).toBe(2);
     expect(spawnSync(process.execPath, [TICKETS], { env, input: 'not json', encoding: 'utf8' }).status).toBe(2);
@@ -278,5 +375,29 @@ describe('the ticket tools, with every text read first', () => {
     if (!posix) return;
     const first = spawnSync('sh', ['-c', `. "${envFile}"; command -v gh; echo $A`], { env: { ...env, PATH: process.env.PATH }, encoding: 'utf8' });
     expect(first.stdout).toBe(`${path.join(ROOT, 'scripts', 'guarded-bin', 'gh')}\n1\n`);
+  });
+});
+
+describe('what a text is read for', () => {
+  const load = async () => await import(path.join(ROOT, 'scripts', 'public-text.mjs')) as {
+    textReader: (options: { entries: unknown; home: string }) => (text: string) => { what: string; line: number }[];
+    namesFor: (env: NodeJS.ProcessEnv, home: string) => unknown;
+  };
+
+  it('20: a Windows home is found as each of its shells writes it', async () => {
+    const { textReader } = await load();
+    const read = textReader({ entries: null, home: 'C:\\Users\\zorvath' });
+    for (const text of ['C:\\Users\\zorvath\\a', 'c:/users/zorvath/a', '/c/Users/zorvath/a', '/mnt/c/Users/zorvath/a', '"C:\\\\Users\\\\zorvath"', 'C--Users-zorvath-app']) {
+      expect(read(text), text).toEqual([{ what: 'a path of this machine', line: 1 }]);
+    }
+    for (const text of ['/d/Users/zorvath/a', 'C:\\Users\\zorvathian', '/Users/demo']) expect(read(text), text).toEqual([]);
+  });
+
+  it('22: a line of a megabyte is read in the time its length takes', async () => {
+    const { textReader, namesFor } = await load();
+    const read = textReader({ entries: namesFor(env, home), home });
+    const started = performance.now();
+    expect(read(`${'\\nword %5cother '.repeat(70_000)}for Zorvath`)).toHaveLength(1);
+    expect(performance.now() - started).toBeLessThan(10_000);
   });
 });
