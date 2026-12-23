@@ -195687,45 +195687,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "QiA6O",
-                  "name": "cmd",
+                  "id": "mc001",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "N2iP0",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "wbHXh",
-                      "name": "sp",
+                      "id": "QiA6O",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "N2iP0",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "wbHXh",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "O6vL4y",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -197909,45 +197918,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "vkub2",
-                  "name": "cmd",
+                  "id": "mc002",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "OYfjN",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "hs6JG",
-                      "name": "sp",
+                      "id": "vkub2",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "OYfjN",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "hs6JG",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "dxAqw",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -200132,45 +200150,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "oxfzq",
-                  "name": "cmd",
+                  "id": "mc003",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "x21xQt",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "vuIPP",
-                      "name": "sp",
+                      "id": "oxfzq",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "x21xQt",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "vuIPP",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "v3tI2n",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -202355,45 +202382,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "s6e7o",
-                  "name": "cmd",
+                  "id": "mc004",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "a8JxF",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "naKBE",
-                      "name": "sp",
+                      "id": "s6e7o",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "a8JxF",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "naKBE",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "pTESm",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -204577,45 +204613,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "ormrD",
-                  "name": "cmd",
+                  "id": "mc005",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "GJIVo",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "S4ZaXh",
-                      "name": "sp",
+                      "id": "ormrD",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "GJIVo",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "S4ZaXh",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "i1X3Q",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -206800,45 +206845,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "n1LS6",
-                  "name": "cmd",
+                  "id": "mc006",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "My8z0",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "Wml0X",
-                      "name": "sp",
+                      "id": "n1LS6",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "My8z0",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Wml0X",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "yrwhb",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -209023,45 +209077,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "H7JaC",
-                  "name": "cmd",
+                  "id": "mc007",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "p764Nl",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "kdw9f",
-                      "name": "sp",
+                      "id": "H7JaC",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "p764Nl",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "kdw9f",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "yf7Ge",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -211273,45 +211336,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "leJ6u",
-                  "name": "cmd",
+                  "id": "mc008",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "K0owq",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "IOvMW",
-                      "name": "sp",
+                      "id": "leJ6u",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "K0owq",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "IOvMW",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "tszzU",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -213524,45 +213596,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "kGKZu",
-                  "name": "cmd",
+                  "id": "mc009",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "e75OYq",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "dTkiz",
-                      "name": "sp",
+                      "id": "kGKZu",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "e75OYq",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dTkiz",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "t9Et6X",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -215775,45 +215856,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "t5jiHG",
-                  "name": "cmd",
+                  "id": "mc010",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "F6Zgj",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "aQdvS",
-                      "name": "sp",
+                      "id": "t5jiHG",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "F6Zgj",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "aQdvS",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "SU0kF",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -218025,45 +218115,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "uZqV8",
-                  "name": "cmd",
+                  "id": "mc011",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "p0zqkN",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "Mqmcx",
-                      "name": "sp",
+                      "id": "uZqV8",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "p0zqkN",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Mqmcx",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "oQVQR",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -220276,45 +220375,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "UCCL4",
-                  "name": "cmd",
+                  "id": "mc012",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "wru8r",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "YdBrG",
-                      "name": "sp",
+                      "id": "UCCL4",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "wru8r",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "YdBrG",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "wgOlX",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -235245,45 +235353,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "eeRq9",
-                  "name": "cmd",
+                  "id": "mc013",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "KfOeB",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "ZTCoF",
-                      "name": "sp",
+                      "id": "eeRq9",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "KfOeB",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "ZTCoF",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "ZHHO7",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -237477,45 +237594,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "g2XTZ",
-                  "name": "cmd",
+                  "id": "mc014",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "YAmzz",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "L07xj9",
-                      "name": "sp",
+                      "id": "g2XTZ",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "YAmzz",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "L07xj9",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "JLzd7",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -239710,45 +239836,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "f882f",
-                  "name": "cmd",
+                  "id": "mc015",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "JijI9",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "R2X71",
-                      "name": "sp",
+                      "id": "f882f",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "JijI9",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "R2X71",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "n7g7RD",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -241943,45 +242078,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "zYUwP",
-                  "name": "cmd",
+                  "id": "mc016",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "L2sc3C",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "aTOLk",
-                      "name": "sp",
+                      "id": "zYUwP",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "L2sc3C",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "aTOLk",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "y8R1M6",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -244175,45 +244319,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "n28mnS",
-                  "name": "cmd",
+                  "id": "mc017",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "SDz6g",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "UeRWe",
-                      "name": "sp",
+                      "id": "n28mnS",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "SDz6g",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "UeRWe",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "C2OGC",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -246408,45 +246561,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "X0Yddz",
-                  "name": "cmd",
+                  "id": "mc018",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "u6h5p",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "SC12q",
-                      "name": "sp",
+                      "id": "X0Yddz",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "u6h5p",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "SC12q",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "j336mG",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -248641,38 +248803,47 @@
                 },
                 {
                   "type": "frame",
-                  "id": "GPgbP",
-                  "name": "cmd",
+                  "id": "mc019",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "deMzh",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "m9F4nM",
-                      "name": "sp",
+                      "id": "GPgbP",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "deMzh",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "m9F4nM",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -248680,7 +248851,7 @@
                       "name": "button Copy",
                       "opacity": 0.4,
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -250863,38 +251034,47 @@
                 },
                 {
                   "type": "frame",
-                  "id": "S247p",
-                  "name": "cmd",
+                  "id": "mc020",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "h4bdYa",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "J46X19",
-                      "name": "sp",
+                      "id": "S247p",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "h4bdYa",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "J46X19",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -250902,7 +251082,7 @@
                       "name": "button Copy",
                       "opacity": 0.4,
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -253086,38 +253266,47 @@
                 },
                 {
                   "type": "frame",
-                  "id": "xkuAP",
-                  "name": "cmd",
+                  "id": "mc021",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "BmTJ8",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "y60a8A",
-                      "name": "sp",
+                      "id": "xkuAP",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "BmTJ8",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "y60a8A",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -253125,7 +253314,7 @@
                       "name": "button Copy",
                       "opacity": 0.4,
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -255309,38 +255498,47 @@
                 },
                 {
                   "type": "frame",
-                  "id": "qKeOl",
-                  "name": "cmd",
+                  "id": "mc022",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "UVlDi",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "HKEyd",
-                      "name": "sp",
+                      "id": "qKeOl",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "UVlDi",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "HKEyd",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -255348,7 +255546,7 @@
                       "name": "button Copy",
                       "opacity": 0.4,
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -257531,38 +257729,47 @@
                 },
                 {
                   "type": "frame",
-                  "id": "y4f02",
-                  "name": "cmd",
+                  "id": "mc023",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "CoXbG",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "UDXWY",
-                      "name": "sp",
+                      "id": "y4f02",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "CoXbG",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "UDXWY",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -257570,7 +257777,7 @@
                       "name": "button Copy",
                       "opacity": 0.4,
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -259754,38 +259961,47 @@
                 },
                 {
                   "type": "frame",
-                  "id": "rgFfK",
-                  "name": "cmd",
+                  "id": "mc024",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "G8BmFn",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "L53Ul",
-                      "name": "sp",
+                      "id": "rgFfK",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "G8BmFn",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "L53Ul",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -259793,7 +260009,7 @@
                       "name": "button Copy",
                       "opacity": 0.4,
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -261977,38 +262193,47 @@
                 },
                 {
                   "type": "frame",
-                  "id": "BsUPc",
-                  "name": "cmd",
+                  "id": "mc025",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "GdlFe",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "MvbE3",
-                      "name": "sp",
+                      "id": "BsUPc",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "GdlFe",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "MvbE3",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -262016,7 +262241,7 @@
                       "name": "button Copy",
                       "opacity": 0.4,
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -264210,38 +264435,47 @@
                 },
                 {
                   "type": "frame",
-                  "id": "LRSkU",
-                  "name": "cmd",
+                  "id": "mc026",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "w3M0HS",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "mfFVP",
-                      "name": "sp",
+                      "id": "LRSkU",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "w3M0HS",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mfFVP",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -264249,7 +264483,7 @@
                       "name": "button Copy",
                       "opacity": 0.4,
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -266444,38 +266678,47 @@
                 },
                 {
                   "type": "frame",
-                  "id": "vlaWa",
-                  "name": "cmd",
+                  "id": "mc027",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "wdPoC",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "uC1lJ",
-                      "name": "sp",
+                      "id": "vlaWa",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "wdPoC",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "uC1lJ",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -266483,7 +266726,7 @@
                       "name": "button Copy",
                       "opacity": 0.4,
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -268678,38 +268921,47 @@
                 },
                 {
                   "type": "frame",
-                  "id": "u0Qft",
-                  "name": "cmd",
+                  "id": "mc028",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "i41oo",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "M1CAi",
-                      "name": "sp",
+                      "id": "u0Qft",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "i41oo",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "M1CAi",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -268717,7 +268969,7 @@
                       "name": "button Copy",
                       "opacity": 0.4,
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -270911,38 +271163,47 @@
                 },
                 {
                   "type": "frame",
-                  "id": "TEsJq",
-                  "name": "cmd",
+                  "id": "mc029",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "W3xa9c",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "jOYTz",
-                      "name": "sp",
+                      "id": "TEsJq",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "W3xa9c",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "jOYTz",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -270950,7 +271211,7 @@
                       "name": "button Copy",
                       "opacity": 0.4,
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -273145,38 +273406,47 @@
                 },
                 {
                   "type": "frame",
-                  "id": "zsnSU",
-                  "name": "cmd",
+                  "id": "mc030",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "TskCM",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "d4i1Z",
-                      "name": "sp",
+                      "id": "zsnSU",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "TskCM",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "d4i1Z",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -273184,7 +273454,7 @@
                       "name": "button Copy",
                       "opacity": 0.4,
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -275379,38 +275649,47 @@
                 },
                 {
                   "type": "frame",
-                  "id": "qibSb",
-                  "name": "cmd",
+                  "id": "mc031",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "s8zyYR",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "l9YJbK",
-                      "name": "sp",
+                      "id": "qibSb",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "s8zyYR",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "l9YJbK",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -275418,7 +275697,7 @@
                       "name": "button Copy",
                       "opacity": 0.4,
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -277601,38 +277880,47 @@
                 },
                 {
                   "type": "frame",
-                  "id": "OAnLk",
-                  "name": "cmd",
+                  "id": "mc032",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "eDxNS",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "dpCfe",
-                      "name": "sp",
+                      "id": "OAnLk",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "eDxNS",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dpCfe",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -277640,7 +277928,7 @@
                       "name": "button Copy",
                       "opacity": 0.4,
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -279824,38 +280112,47 @@
                 },
                 {
                   "type": "frame",
-                  "id": "hCnsU",
-                  "name": "cmd",
+                  "id": "mc033",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "e5q1cH",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "K3CVi",
-                      "name": "sp",
+                      "id": "hCnsU",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "e5q1cH",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "K3CVi",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -279863,7 +280160,7 @@
                       "name": "button Copy",
                       "opacity": 0.4,
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -282047,38 +282344,47 @@
                 },
                 {
                   "type": "frame",
-                  "id": "ak5Hc",
-                  "name": "cmd",
+                  "id": "mc034",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "lxI1e",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "WgJyq",
-                      "name": "sp",
+                      "id": "ak5Hc",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "lxI1e",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "WgJyq",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -282086,7 +282392,7 @@
                       "name": "button Copy",
                       "opacity": 0.4,
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -284269,38 +284575,47 @@
                 },
                 {
                   "type": "frame",
-                  "id": "mLWnR",
-                  "name": "cmd",
+                  "id": "mc035",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "GISxD",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "z36xFk",
-                      "name": "sp",
+                      "id": "mLWnR",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "GISxD",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "z36xFk",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -284308,7 +284623,7 @@
                       "name": "button Copy",
                       "opacity": 0.4,
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -286492,38 +286807,47 @@
                 },
                 {
                   "type": "frame",
-                  "id": "bbto4",
-                  "name": "cmd",
+                  "id": "mc036",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "KuAS3",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "RrWWE",
-                      "name": "sp",
+                      "id": "bbto4",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "KuAS3",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "RrWWE",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -286531,7 +286855,7 @@
                       "name": "button Copy",
                       "opacity": 0.4,
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -288715,45 +289039,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "oIeZf",
-                  "name": "cmd",
+                  "id": "mc037",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "TQFLG",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "W0jWa",
-                      "name": "sp",
+                      "id": "oIeZf",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "TQFLG",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "W0jWa",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "tjVeD",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -290947,45 +291280,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "gbYR5",
-                  "name": "cmd",
+                  "id": "mc038",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "gEmE4",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "w5IM2v",
-                      "name": "sp",
+                      "id": "gbYR5",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "gEmE4",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "w5IM2v",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "AT1O1",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -293180,45 +293522,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "cRqFI",
-                  "name": "cmd",
+                  "id": "mc039",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "Z7mQ8",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "XFCQy",
-                      "name": "sp",
+                      "id": "cRqFI",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Z7mQ8",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "XFCQy",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "KOHMa",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -295413,45 +295764,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "dTSbq",
-                  "name": "cmd",
+                  "id": "mc040",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "K84OH1",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "BgqeZ",
-                      "name": "sp",
+                      "id": "dTSbq",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "K84OH1",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "BgqeZ",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "I3Z4k",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -297645,45 +298005,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "SBwRI",
-                  "name": "cmd",
+                  "id": "mc041",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "DgPOO",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "Zr4Ux",
-                      "name": "sp",
+                      "id": "SBwRI",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "DgPOO",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Zr4Ux",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "R57Gqv",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
@@ -299878,45 +300247,54 @@
                 },
                 {
                   "type": "frame",
-                  "id": "FcLno",
-                  "name": "cmd",
+                  "id": "mc042",
+                  "name": "command",
                   "width": "fill_container",
-                  "fill": "$b-term",
-                  "stroke": "$b-line",
-                  "strokeWidth": 1,
-                  "gap": 10,
-                  "padding": [
-                    8,
-                    8,
-                    8,
-                    14
-                  ],
+                  "gap": 8,
                   "alignItems": "center",
                   "children": [
                     {
-                      "type": "text",
-                      "id": "iZlvs",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist Mono",
-                      "fontSize": 13,
-                      "fontWeight": "normal"
-                    },
-                    {
                       "type": "frame",
-                      "id": "FLsGx",
-                      "name": "sp",
+                      "id": "FcLno",
+                      "name": "cmd",
                       "width": "fill_container",
-                      "height": 1
+                      "height": 40,
+                      "fill": "$b-term",
+                      "stroke": "$b-line",
+                      "strokeWidth": 1,
+                      "gap": 10,
+                      "padding": [
+                        0,
+                        14
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "iZlvs",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "sh -c \"$(echo VGFyc0xpbms5S3ZR… | base64 -d)\"",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "FLsGx",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "P8eTt",
                       "name": "button Copy",
                       "width": 96,
-                      "height": 32,
+                      "height": 40,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
                       "gap": 8,
