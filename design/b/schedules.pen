@@ -944,7 +944,7 @@
                           "id": "sc005V",
                           "name": "t",
                           "fill": "$b-text-3",
-                          "content": "pi · gpt-5.3 · qa",
+                          "content": "kilo · Claude Sonnet 5 · qa",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist Mono",
                           "fontSize": 11.5,
@@ -1722,10 +1722,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -1993,10 +1989,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -2172,10 +2164,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -2420,10 +2408,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -3972,11 +3956,14 @@
               "name": "error above",
               "width": "fill_container",
               "stroke": "$b-err",
-              "strokeWidth": 1,
+              "strokeWidth": {
+                "top": 1,
+                "bottom": 1
+              },
               "gap": 10,
               "padding": [
                 10,
-                14
+                0
               ],
               "alignItems": "center",
               "children": [
@@ -4125,10 +4112,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -4259,10 +4242,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -4300,10 +4279,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -4433,10 +4408,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -4628,10 +4599,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -4939,10 +4906,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -8058,10 +8021,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -9698,10 +9657,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -9817,10 +9772,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -9994,10 +9945,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -10332,10 +10279,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -11030,10 +10973,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -11209,10 +11148,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -11389,10 +11324,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -11568,10 +11499,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -11747,10 +11674,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -11926,10 +11849,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -12083,10 +12002,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -12262,10 +12177,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -12531,10 +12442,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -12653,10 +12560,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -12900,10 +12803,6 @@
                     "bottom": 1
                   },
                   "gap": 14,
-                  "padding": [
-                    0,
-                    12
-                  ],
                   "alignItems": "center",
                   "children": [
                     {
@@ -13767,7 +13666,7 @@
                   "id": "sc0AX7",
                   "name": "t",
                   "fill": "$b-text-3",
-                  "content": "pi",
+                  "content": "kilo",
                   "lineHeight": 1.45,
                   "fontFamily": "Geist",
                   "fontSize": 12,
@@ -15108,5 +15007,5 @@
       ]
     }
   },
-  "fileToken": "522520b5-73ae-44ed-af01-40e030d01e90"
+  "fileToken": "c23be5fd-898a-41a4-aa45-1a08c03edde5"
 }
