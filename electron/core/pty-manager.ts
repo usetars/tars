@@ -82,6 +82,7 @@ export async function endAllTerminals(graceMs: number = TERMINAL_GRACE_MS, rootI
   for (const terminal of ptyProcesses.values()) {
     const owner = terminalOwner.get(terminal);
     if (owner) noteTarsEnding(owner, 'quit');
+    endFieldHold(terminal, 'quit');
   }
   const agentMaps = [ptyProcesses, skillPtyProcesses, pluginPtyProcesses];
   const agents = new Set(ptyProcesses.values());
@@ -401,7 +402,7 @@ const REFILL_SLACK = 8;
  */
 export const FIELD_PROBE_MS = 1000;
 
-/** How long a message waits behind a dialog before the person is told once. */
+/** How long a message waits behind a dialog, or behind a field nobody types in, before the person is told once. */
 export const DIALOG_HOLD_ALERT_MS = 2 * 60_000;
 
 /** That delay, or a shorter one for an E2E run (DOROTHY_DIALOG_HOLD_ALERT_MS, under DOROTHY_E2E only, 200 ms at least). */
@@ -487,12 +488,46 @@ export function setDialogProbe(probe: DialogProbe | null): void {
   dialogProbe = probe;
 }
 
-/** Tells the person once that a message is still held behind a dialog. */
-export type HeldDialogAlert = (agentId: string, count: number, heldMs: number) => void;
+/** Tells the person once that a message is still held: behind a dialog or, when `by` is given, by what the field holds. */
+export type HeldDialogAlert = (agentId: string, count: number, heldMs: number, by?: 'draft' | 'unsure') => void;
 let heldDialogAlert: HeldDialogAlert | null = null;
 
 export function setHeldDialogAlert(alert: HeldDialogAlert | null): void {
   heldDialogAlert = alert;
+}
+
+/**
+ * How a field holds a message: somebody types in it, a text was left there, or Tars lost track of it (a key it cannot
+ * follow, a command that may have opened a panel).
+ */
+export type FieldHeldBy = 'typing' | 'draft' | 'unsure';
+
+/** What freed the field, or ended the wait without it. `pause`: nothing was in it, the typing stopped. */
+export type HeldWaitEnd =
+  | 'sent' | 'cleared' | 'erased' | 'submitted' | 'session-start' | 'turn-cut' | 'command' | 'pause'
+  | 'withdrawn' | 'cli-gone' | 'terminal-ended' | 'quit';
+
+/** One wait behind a terminal's field, once it is over. Never the text: its length alone. */
+export interface HeldWait {
+  agentId?: string;
+  since: number;
+  until: number;
+  /** Each way the field held it, in the order they came. */
+  by: FieldHeldBy[];
+  /** The most messages that waited at once. */
+  messages: number;
+  /** The longest text Tars followed in the field, in characters; null once it lost track of it. */
+  fieldChars: number | null;
+  end: HeldWaitEnd;
+  /** Whether the person was told of it. */
+  told: boolean;
+}
+
+let recordHeldWait: ((wait: HeldWait) => void) | null = null;
+
+/** Who keeps each wait once it is over (main.ts: services/held-waits.ts). Unset, nobody does. */
+export function setHeldWaitRecorder(recorder: ((wait: HeldWait) => void) | null): void {
+  recordHeldWait = recorder;
 }
 
 /**
@@ -798,6 +833,8 @@ interface TerminalInput {
   /** When a dialog first held a message in this terminal, and whether the person was told. */
   dialogHeldSince?: number;
   dialogAlerted?: boolean;
+  /** The wait behind this field under way (HeldWait), and what last emptied the field. */
+  fieldHold?: { since: number; by: FieldHeldBy[]; messages: number; chars: number; told: boolean; freedBy?: HeldWaitEnd };
   /**
    * Since the last message Tars typed that opened a turn: how many characters
    * it typed, everything typed into the terminal after it, and whether another
@@ -842,7 +879,7 @@ onBeforeKill((terminal) => {
  */
 function feedHumanKeys(ptyProcess: pty.IPty, state: TerminalInput, data: string): void {
   const fed = feedDraftSubmitting(state.draft, data);
-  state.draft = fed.draft;
+  setDraft(state, fed.draft, data.includes('\r') ? 'sent' : data.includes('\x03') ? 'cleared' : 'erased');
   const agentId = terminalOwner.get(ptyProcess);
   if (!agentId) return;
   for (const line of fed.submitted) noteTypedForTraces({ agentId, sender: { kind: 'user', via: 'pane' } }, line);
@@ -939,6 +976,7 @@ export function terminalExited(ptyProcess: pty.IPty): void {
   if (!state) return;
   state.gone = true;
   if (state.timer) { clearTimeout(state.timer); state.timer = undefined; }
+  endFieldHold(ptyProcess, 'terminal-ended');
   const dropped = takeUnsent(state);
   if (dropped.length > 0) {
     const who = state.agentId ?? terminalOwner.get(ptyProcess) ?? 'an agent';
@@ -1087,7 +1125,7 @@ function sendWithOwed(ptyProcess: pty.IPty, state: TerminalInput, keys: { before
  */
 export function noteSubmitted(ptyProcess: pty.IPty): void {
   const state = inputOf(ptyProcess);
-  state.draft = confirmSubmitted(state.draft);
+  setDraft(state, confirmSubmitted(state.draft), 'submitted');
   state.textTyped = !!state.draft.text;
   if (state.queue.length > 0) pump(ptyProcess);
   fieldChanged(ptyProcess);
@@ -1100,7 +1138,7 @@ export function noteSubmitted(ptyProcess: pty.IPty): void {
  */
 export function noteSessionStarted(ptyProcess: pty.IPty): void {
   const state = inputOf(ptyProcess);
-  if (!state.textTyped) state.draft = confirmStarted(state.draft);
+  if (!state.textTyped) setDraft(state, confirmStarted(state.draft), 'session-start');
   if (state.queue.length > 0) pump(ptyProcess);
   fieldChanged(ptyProcess);
 }
@@ -1129,7 +1167,7 @@ export function noteTurnCut(ptyProcess: pty.IPty): void {
   const state = inputOf(ptyProcess);
   const since = state.sinceTurnOpened;
   if (!since || !since.alone || since.keys !== '\x1b') return;
-  state.draft = { ...emptyDraft(), refilled: since.chars };
+  setDraft(state, { ...emptyDraft(), refilled: since.chars }, 'turn-cut');
   state.sinceTurnOpened = undefined;
   if (state.queue.length > 0) pump(ptyProcess);
   fieldChanged(ptyProcess);
@@ -1261,7 +1299,7 @@ function fieldProvenEmpty(ptyProcess: pty.IPty, state: TerminalInput): boolean {
   // `xMessage from agent ...`.
   if (emptiedAt === undefined || emptiedAt < state.lastKeyAt || !state.lastKeyClosesPanel) return false;
   console.log(`[pty] a command typed into ${agentId}'s terminal has finished: its field is empty`);
-  state.draft = emptyDraft();
+  setDraft(state, emptyDraft(), 'command');
   state.textTyped = false;
   return true;
 }
@@ -1269,6 +1307,75 @@ function fieldProvenEmpty(ptyProcess: pty.IPty, state: TerminalInput): boolean {
 /** Milliseconds until this terminal is out of use, or 0 if it already is. */
 function pauseLeft(state: TerminalInput): number {
   return Math.max(0, state.lastKeyAt + TYPING_PAUSE_MS - Date.now());
+}
+
+/** Whether the field holds a text, or may: the draft model is not sure it is empty. */
+function holdsText(draft: Draft): boolean {
+  return draft.state !== 'known' || !!draft.text;
+}
+
+/** The draft model's new state; `how` is what emptied the field, if that is what happened, for the wait under way. */
+function setDraft(state: TerminalInput, draft: Draft, how: HeldWaitEnd): void {
+  const held = holdsText(state.draft);
+  state.draft = draft;
+  if (state.fieldHold && held) state.fieldHold.freedBy = holdsText(draft) ? undefined : how;
+}
+
+/** How this terminal's field holds a message now, or undefined when it is free. */
+function fieldHeldBy(state: TerminalInput): FieldHeldBy | undefined {
+  if (pauseLeft(state) > 0) return 'typing';
+  if (!holdsText(state.draft)) return undefined;
+  return state.draft.state === 'known' ? 'draft' : 'unsure';
+}
+
+/**
+ * What holds a message handed to this terminal now, for whoever sent it: its field, Tars's own typing of another
+ * message, or a turn where the CLI may show a dialog Tars cannot see. A dialog Tars does see is its caller's to look
+ * for first (agent-routes.ts, dialogShown).
+ */
+export function heldBy(ptyProcess: pty.IPty): FieldHeldBy | 'writing' | 'turn' | undefined {
+  const state = inputs.get(ptyProcess);
+  if (!state) return undefined;
+  if (state.held) return 'writing';
+  return unseenDialogPossibleIn(ptyProcess, state) ? 'turn' : fieldHeldBy(state);
+}
+
+/**
+ * The field holds what waits: the wait is noted, and the person told once when nobody has typed there for the alert's
+ * delay. Not while they type: they are at that terminal, whose panel says what waits.
+ */
+function noteFieldHold(ptyProcess: pty.IPty, state: TerminalInput, by: FieldHeldBy): void {
+  const now = Date.now();
+  const hold = state.fieldHold ??= { since: now, by: [], messages: 0, chars: 0, told: false };
+  if (!hold.by.includes(by)) hold.by.push(by);
+  hold.messages = Math.max(hold.messages, state.queue.length);
+  if (state.draft.state === 'known') hold.chars = Math.max(hold.chars, state.draft.text.length);
+  if (by === 'typing' || hold.told || now - Math.max(hold.since, state.lastKeyAt) < dialogHoldAlertMs()) return;
+  const agentId = state.agentId ?? terminalOwner.get(ptyProcess);
+  if (!agentId || !heldDialogAlert) return;
+  hold.told = true;
+  try {
+    heldDialogAlert(agentId, state.queue.length, now - hold.since, by);
+  } catch (err) {
+    console.error('[pty] could not alert that a message is held by a field:', err);
+  }
+}
+
+/** The wait behind this field is over, if there was one: it is recorded, and the next one starts its own. */
+function endFieldHold(ptyProcess: pty.IPty, end?: HeldWaitEnd): void {
+  const state = inputs.get(ptyProcess);
+  const hold = state?.fieldHold;
+  if (!state || !hold) return;
+  state.fieldHold = undefined;
+  try {
+    recordHeldWait?.({
+      agentId: state.agentId ?? terminalOwner.get(ptyProcess), since: hold.since, until: Date.now(), by: hold.by,
+      messages: hold.messages, fieldChars: hold.by.includes('unsure') ? null : hold.chars,
+      end: end ?? hold.freedBy ?? 'pause', told: hold.told,
+    });
+  } catch (err) {
+    console.error('[pty] a wait behind a field could not be recorded:', err);
+  }
 }
 
 /**
@@ -1331,25 +1438,30 @@ function pump(ptyProcess: pty.IPty): void {
   const left = pauseLeft(state);
   if (left > 0) {
     noteHeld(state, 'somebody is typing in it');
+    noteFieldHold(ptyProcess, state, 'typing');
     tellHeld(state);
     announce(ptyProcess, state);
     state.timer = setTimeout(() => { state.timer = undefined; pump(ptyProcess); }, left);
     return;
   }
-  if ((state.draft.state !== 'known' || state.draft.text) && !fieldProvenEmpty(ptyProcess, state)) {
-    noteHeld(state, state.draft.state === 'known' ? 'it holds a draft the person has not sent' : 'it holds a draft Tars cannot read');
+  const by = fieldHeldBy(state);
+  if (by && !fieldProvenEmpty(ptyProcess, state)) {
+    noteHeld(state, by === 'draft' ? 'it holds a draft the person has not sent' : 'it holds a draft Tars cannot read');
+    noteFieldHold(ptyProcess, state, by);
     tellHeld(state);
     announce(ptyProcess, state);
     // Look again later: a command's record comes a moment after its panel
     // closes, and no key or hook will come to say so. A key or a hook still
-    // looks at once, as before.
-    if (fieldProbe) state.timer = setTimeout(() => { state.timer = undefined; pump(ptyProcess); }, FIELD_PROBE_MS);
+    // looks at once, as before. The alert's delay needs that look too.
+    if (fieldProbe || heldDialogAlert) state.timer = setTimeout(() => { state.timer = undefined; pump(ptyProcess); }, FIELD_PROBE_MS);
     return;
   }
 
   // Asked again now: the CLI may have stopped while the message waited, and
   // the shell would run what is typed. Nothing goes; each sender is told.
-  if (cliProbe && !cliProbe(ptyProcess)) {
+  const cliGone = !!cliProbe && !cliProbe(ptyProcess);
+  endFieldHold(ptyProcess, cliGone ? 'cli-gone' : undefined);
+  if (cliGone) {
     const dropped = state.queue;
     state.queue = [];
     console.warn(`[pty] no CLI runs in the terminal any more: ${dropped.length} held message(s) not typed into its shell`);
@@ -1637,6 +1749,7 @@ function write(ptyProcess: pty.IPty, state: TerminalInput, data: string): void {
     console.warn('[pty] terminal gone mid-write, dropping what was queued for it:', err);
     state.gone = true;
     state.held = null;
+    endFieldHold(ptyProcess, 'terminal-ended');
     const dropped = takeUnsent(state);
     if (state.timer) { clearTimeout(state.timer); state.timer = undefined; }
     announce(ptyProcess, state);
@@ -1799,6 +1912,7 @@ export function withdrawWaiting(ptyProcess: pty.IPty, taskRef: string): number {
   if (!taken.length) return 0;
   state.queue = state.queue.filter(item => !taken.includes(item));
   if (state.queue.length === 0 && !state.held) forgetDialogHold(state);
+  if (state.queue.length === 0) endFieldHold(ptyProcess, 'withdrawn');
   for (const item of taken) {
     try {
       item.origin?.onWithdrawn?.();

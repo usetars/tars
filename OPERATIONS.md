@@ -269,8 +269,8 @@ is not built. No suite takes the ports of the installed Tars (31415 to 31417): `
 Stand-ins a spec may point the app at, read only under `DOROTHY_E2E=1`: `TARS_CHAT_RAM_GB` (the RAM the
 chats' limit is computed from), `DOROTHY_HEALTH_EVERY_MS` (how often the health samples are taken,
 200 ms at least; `e2e/health-reports.spec.ts` takes one a second), `DOROTHY_DIALOG_HOLD_ALERT_MS` (how long a message
-waits behind a dialog before the notification, a whole number of ms, 200 at least, else 2 minutes;
-`e2e/late-permission-wait.spec.ts`), `DOROTHY_STATUS_EVERY_MS` (how often a status is
+waits behind a dialog, or behind a field nobody types in, before the notification, a whole number of ms, 200 at least,
+else 2 minutes; `e2e/late-permission-wait.spec.ts`, `e2e/held-field-told.spec.ts`), `DOROTHY_STATUS_EVERY_MS` (how often a status is
 set against its CLI's record, 200 ms at least) and `DOROTHY_SLEEP_AFTER_MS` (the sleep's delay, 2 s at least;
 both in `e2e/status-from-events.spec.ts`). `DOROTHY_TELEGRAM_API_URL`, a stand-in of Telegram's Bot API that 2.0.4's
 bot read, is read by nothing since the bot went in 2.0.5: `e2e/telegram-through-hermes.spec.ts` still sets it, to show
@@ -2381,8 +2381,22 @@ grep 'is waiting for a terminal'   # in that terminal's output
 grep 'is going out now'
 ```
 
+Each wait behind a field leaves one line in `~/.tars/logs/held-messages.log` when it ends: the agent (`agentId`), when it
+began and ended, how the field held it (`by`: `typing`, `draft`, `unsure`), how many messages waited, how long the text
+was in characters (never the text; `null` when Tars had lost track of it), what ended it (`end`: `sent`, `cleared`,
+`erased`, `submitted`, `session-start`, `turn-cut`, `command`, `pause`, `withdrawn`, `cli-gone`, `terminal-ended`, `quit`)
+and whether you were told (`told`). It has no date of expiry: past 256 KB it moves to `.1`, in place of the one before. A
+wait still open when Tars crashes leaves no line. You are told once, by a notification, when a message has been held for two minutes
+by a field nobody has typed in for two minutes, as for one held by a question:
+
+```bash
+grep '"agentId":"<id>"' ~/.tars/logs/held-messages.log
+```
+
 `POST /api/agents/:id/dispatch` and `/message` answer `held: true` with a `heldReason` when the
 message was queued behind a field rather than typed in, so an MCP client is not told it was sent.
+The reason is the one that holds it: somebody types, a text was left there, Tars cannot tell whether the field is empty,
+the CLI shows a dialog, its turn may show one Tars cannot see, or Tars is typing another message in.
 `send_message` says it too, in a result that begins `HELD:` (`wait_for_agent` follows it).
 `delegate_task` and `start_agent` go through `run-task` since 2.0.4, which follows the task
 itself: held, it reads `starting` until it is typed in and its turn begins. The agent it was for does not read `running` until the message is

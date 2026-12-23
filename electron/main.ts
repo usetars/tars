@@ -72,6 +72,7 @@ import {
   endAllTerminals,
   setFieldProbe,
   setHeldDialogAlert,
+  setHeldWaitRecorder,
   setMessageRecorder,
   writeProgrammaticInput,
   onDialogKeys,
@@ -205,6 +206,7 @@ import { agentStatusEmitter, emitAgentStatus } from './services/agent-events';
 import { createKeepAwake } from './services/keep-awake';
 import { endAcpRunsOnQuit, agentsRunningOverAcp } from './services/acp/delegate';
 import { retentionLog, startTmpRetention } from './services/agent-tmp';
+import { heldByFieldNotice, logHeldWait } from './services/held-waits';
 import { sweepRunTokenFolders } from './services/acp/run-token-file';
 import { describeSecretFileError, ensureSecretFileMode, narrowDataDir, closeSecretsToOtherAccounts } from './utils/secret-file';
 import { HERMES_CONNECTION_FILE, configuredHermesConnection } from './services/hermes-config';
@@ -1224,11 +1226,18 @@ app.whenReady().then(async () => {
   // And nothing is typed into a dialog its CLI shows: a permission, an
   // AskUserQuestion. Its Enter would answer it (the Audit, 2026-09-24).
   wireDialogProbe();
-  // A message held behind a dialog past the limit is told once, never left
-  // silent for hours. The person is told; Tars never presses Enter on a guess.
-  setHeldDialogAlert((agentId, count, heldMs) => {
+  // A message held past the limit, behind a dialog or by what the field
+  // holds, is told once, never left silent for hours. The person is told; Tars
+  // never presses Enter on a guess, and never touches what they typed.
+  setHeldWaitRecorder(logHeldWait);
+  setHeldDialogAlert((agentId, count, heldMs, by) => {
     const agent = agents.get(agentId);
     const name = agent?.name || `Agent ${agentId.slice(0, 6)}`;
+    if (by) {
+      const { title, body } = heldByFieldNotice(name, count, heldMs, by);
+      sendNotification(title, body, agentId, appSettings);
+      return;
+    }
     const minutes = Math.max(1, Math.round(heldMs / 60_000));
     sendNotification(
       `${name} is waiting for your answer`,
