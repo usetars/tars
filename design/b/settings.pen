@@ -19993,7 +19993,7 @@
                       "id": "s5066u",
                       "name": "t",
                       "fill": "$b-text",
-                      "content": "Replace the secret key of this Hermes connection?",
+                      "content": "Replace the secret key?",
                       "lineHeight": 1.15,
                       "fontFamily": "Geist",
                       "fontSize": 26,
