@@ -1,4 +1,4 @@
-import { BrowserWindow, clipboard, dialog, type MessageBoxOptions } from 'electron';
+import { host } from '../host/host';
 
 /**
  * How a secret the user must carry somewhere else reaches them without the
@@ -12,18 +12,11 @@ import { BrowserWindow, clipboard, dialog, type MessageBoxOptions } from 'electr
 
 /** Shown once in a dialog of the main process, with a button that copies it. */
 export async function showSecretOnce(title: string, secret: string, howToUse: string): Promise<void> {
-  const options: MessageBoxOptions = {
-    type: 'info', message: title, detail: `${secret}\n\n${howToUse}`,
-    buttons: ['Copy', 'Close'], defaultId: 0, cancelId: 1, noLink: true,
-  };
-  const window = BrowserWindow.getFocusedWindow();
-  const { response } = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
-  if (response === 0) clipboard.writeText(secret);
+  const pressed = await host().showMessage({ message: title, detail: `${secret}\n\n${howToUse}`, buttons: ['Copy', 'Close'] });
+  if (pressed === 0) host().copyText(secret);
 }
 
-/** Put on the clipboard for the user to paste where it goes. Whether there was one to copy. */
+/** Put on the clipboard for the user to paste where it goes. Whether it is there: there was one, and a clipboard. */
 export function copySecret(secret: string | undefined): boolean {
-  if (!secret) return false;
-  clipboard.writeText(secret);
-  return true;
+  return !!secret && host().copyText(secret);
 }

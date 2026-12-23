@@ -112,16 +112,44 @@ const listen = (server: http.Server) => new Promise<number>((done) => server.lis
 
 /** The teammate's CLI: it stays up and records its command line, then each line typed into it. */
 const TEAMMATE = (log: string) => String.raw`
-const fs = require('fs');
+const fs = require('fs'), path = require('path');
 const args = process.argv.slice(2);
 if (args.includes('--version') || args.includes('--help')) { process.stdout.write('1.0.0\n'); process.exit(0); }
 const log = (text) => fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ agent: process.env.CLAUDE_AGENT_ID || null, text }) + '\n');
 log(args.join('\n'));
+const db = require(${JSON.stringify(path.resolve('e2e', 'opencode-db.cjs'))});
+let chain = Promise.resolve();
+const answer = (prompt) => {
+  chain = chain.then(() => new Promise((resolve) => {
+    db.beginTurn(prompt);
+    setTimeout(() => { db.endTurn('opencode stand-in answer'); resolve(); }, 80);
+  }));
+};
+const promptAt = args.indexOf('--prompt');
+if (promptAt >= 0 && args[promptAt + 1]) answer(args[promptAt + 1]);
 let typed = '';
+let pasting = false;
 if (process.stdin.isTTY) process.stdin.setRawMode(true);
-process.stdin.on('data', (chunk) => { for (const ch of String(chunk)) { if (ch === '\r') { log(typed); typed = ''; } else typed += ch; } });
+process.stdin.on('data', (chunk) => {
+  let data = String(chunk);
+  while (data.length) {
+    if (pasting) {
+      const end = data.indexOf('\x1b[201~');
+      if (end === -1) { typed += data; data = ''; } else { typed += data.slice(0, end); data = data.slice(end + 6); pasting = false; }
+      continue;
+    }
+    const start = data.indexOf('\x1b[200~');
+    const keys = start === -1 ? data : data.slice(0, start);
+    data = start === -1 ? '' : data.slice(start + 6);
+    if (start !== -1) pasting = true;
+    for (const ch of keys) {
+      if (ch === '\r') { log(typed); if (typed.trim()) answer(typed); typed = ''; } else typed += ch;
+    }
+  }
+});
 process.stdin.resume();
 process.stdout.write('\r\n > \r\n');
+process.stdout.write('\n  ' + path.basename(process.cwd()) + '  tab agents  ctrl+p commands\n');
 `;
 
 type AgentNow = { status: string; waitingReason?: string };

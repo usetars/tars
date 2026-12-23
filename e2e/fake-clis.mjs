@@ -17,6 +17,9 @@
 // party's notes), grok 0.2.64 (~/.grok/config.toml, [mcp_servers.<name>], as electron/providers/grok-provider.ts
 // says). Where nothing says what a CLI hands its MCP servers, it is its whole environment, and the log says
 // `assumed`.
+// grok has two stand-ins: `grok` sends its hooks (grok 2.0.21: $GROK_HOME/hooks/tars.json, the transcript under
+// $GROK_HOME/agent-host/projects/<slug>/agent-transcripts/<id>/<id>.jsonl, and `-s <id>` naming a new session);
+// `grok-no-hooks` never sends a hook (an older build, or hooks disabled or refused, BAC-1121).
 // claude reports 2.1.288, under the 2.1.289 that the state mod needs: its turns show through the shell hooks here,
 // the state mod having specs of its own (state-mod.live.spec.ts).
 // codex is e2e/fake-codex.mjs (fix/codex-works, measured on 0.163), not this file.
@@ -26,6 +29,7 @@
 //   SEND <agent id> <message>      calls send_message the same way;
 //   ECHO <word>                    answers "echo <word>";
 //   APPROVE <tag>                  asks for an approval, as this CLI asks, before it answers;
+//   HOLD <tag>                     says it is holding, then waits for $FAKE_HOLD_DIR/hold-release-<tag> (HOME by default);
 //   VERDICT <base64url JSON>       calls record_verdict with those arguments, as a gating agent does.
 // Every launch, typed line, turn, hook, tool call and answer is one JSON line in FAKE_CLI_LOG, with whether Tars's
 // agent token reached it or the MCP server, never a token or a key.
@@ -33,6 +37,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { runFakeCommand } from './fake-command.mjs';
 
 // The specs run from the repository's root, as the others do (path.resolve('hooks')); Playwright loads this file
@@ -48,13 +53,17 @@ export const FAKE_KINDS = {
   pi: { binary: 'pi', version: '0.73.0' },
   amp: { binary: 'amp', version: '0.0.1788811227-gce258b' },
   grok: { binary: 'grok', version: '0.2.64' },
+  'grok-no-hooks': { binary: 'grok-no-hooks', version: '0.2.64' },
 };
 
 /**
  * Writes the stand-ins into <home>/bin: one executable per kind (and codex's, which runs e2e/fake-codex.mjs).
  * Returns the path of each, by kind. Logs go to <home>/fake-cli.jsonl and <home>/fake-codex.jsonl.
+ *
+ * `readiness`: each stand-in drops what is typed into it before its interactive screen takes keys, as its real CLI
+ * does (READY, below), and logs each drop. Off, every stand-in takes keys from its start (the matrix's specs).
  */
-export function writeFakeClis(home, kinds = [...Object.keys(FAKE_KINDS), 'codex'], { delegateTimeoutS } = {}) {
+export function writeFakeClis(home, kinds = [...Object.keys(FAKE_KINDS), 'codex'], { delegateTimeoutS, readiness } = {}) {
   const bin = path.join(home, 'bin');
   fs.mkdirSync(bin, { recursive: true });
   const paths = {};
@@ -71,7 +80,10 @@ export function writeFakeClis(home, kinds = [...Object.keys(FAKE_KINDS), 'codex'
       `#!${process.execPath}`,
       `process.env.FAKE_CLI_KIND = ${JSON.stringify(kind)};`,
       `process.env.FAKE_CLI_LOG = ${JSON.stringify(path.join(home, 'fake-cli.jsonl'))};`,
+      // Where opencode's stand-in finds e2e/opencode-db.cjs: it runs in the agent's folder, and import.meta is not here.
+      ...(kind === 'opencode' ? [`process.env.FAKE_OPENCODE_DB = ${JSON.stringify(path.join(HERE, 'opencode-db.cjs'))};`] : []),
       ...(delegateTimeoutS ? [`process.env.FAKE_DELEGATE_TIMEOUT_S = '${delegateTimeoutS}';`] : []),
+      ...(readiness ? ["process.env.FAKE_READINESS = '1';"] : []),
       `import(${JSON.stringify(path.join(HERE, 'fake-clis.mjs'))}).then((m) => m.run());`,
       '',
     ].join('\n'), { mode: 0o755 });
@@ -110,11 +122,34 @@ function addTomlServer(file, name, command, args) {
 
 const GEMINI_REDACTED = /TOKEN|SECRET|PASSWORD|KEY|AUTH|CREDENTIAL/i;
 
+/**
+ * When each CLI's interactive screen takes typed keys, with `readiness` on (writeFakeClis). Keys typed earlier are
+ * lost, as measured on qwen; the others keep them:
+ * - claude: at once. Measured on 2.1.339 (2026-12-08): a marker typed 0 ms after the start is in its field.
+ * - qwen-code: once its field is drawn, about 80 ms after its SessionStart hooks end, "Type your message or
+ *   @path/to/file". Measured on 0.25.2 (2026-12-08): typed at 1000 ms, before SessionStart (1993 ms), lost; typed
+ *   while a SessionStart hook still ran (1753 ms, hook 1635 to 2692 ms), lost; after it, kept; the field drawn at 2828
+ *   and 3450 ms for hooks ending at 2751 and 3368 ms.
+ * - gemini: as qwen-code, its fork, with the same field. Assumed, not measured: not installed here.
+ * - opencode, pi, grok, amp (opencode's bar drawn as it starts to take them): nothing on screen until DRAWS_AT_MS (FAKE_DRAWS_AT_MS), a slow start, then keys KEYS_AFTER_MS after that
+ *   first drawing. Assumed, not measured: not installed here, and amp and grok reach no prompt without a login or a key.
+ * codex's is e2e/fake-codex.mjs: at once, at its prompt (measured on 0.163).
+ */
+const READY = { claude: 'at-once', 'qwen-code': 'field', gemini: 'field', opencode: 'boot', pi: 'boot', grok: 'boot', amp: 'boot' };
+const DRAWS_AT_MS = Number(process.env.FAKE_DRAWS_AT_MS) || 3000;
+const KEYS_AFTER_MS = 1200;
+const FIELD = '> Type your message or @path/to/file';
+
 export async function run() {
   const kind = process.env.FAKE_CLI_KIND;
+  const startedAt = Date.now();
+  const readiness = process.env.FAKE_READINESS === '1' ? READY[kind] ?? 'at-once' : 'at-once';
+  let ready = readiness === 'at-once';
   const spec = FAKE_KINDS[kind];
+  const grok = kind === 'grok' || kind === 'grok-no-hooks';
   const argv = process.argv.slice(2);
   const HOME = process.env.HOME || '';
+  const grokHome = process.env.GROK_HOME || path.join(HOME, '.grok');
   const LOG = process.env.FAKE_CLI_LOG;
   const log = (entry) => { if (LOG) fs.appendFileSync(LOG, JSON.stringify({ t: new Date().toISOString(), pid: process.pid, kind, agent: process.env.CLAUDE_AGENT_ID || null, ...entry }) + '\n'); };
   const out = (text) => process.stdout.write(text.replace(/\r?\n/g, '\r\n'));
@@ -126,7 +161,8 @@ export async function run() {
     gemini: path.join(HOME, '.gemini', 'settings.json'),
     qwen: path.join(HOME, '.qwen', 'settings.json'),
     amp: path.join(HOME, '.config', 'amp', 'settings.json'),
-    grok: path.join(HOME, '.grok', 'config.toml'),
+    grok: path.join(grokHome, 'config.toml'),
+    grokHooks: path.join(grokHome, 'hooks', 'tars.json'),
   };
 
   // ---- Registration and the commands that are not a session.
@@ -151,7 +187,7 @@ export async function run() {
       const cfg = readJson(file) ?? {};
       cfg.mcpServers = { ...(cfg.mcpServers ?? {}), [name]: { command: cmd[0], args: cmd.slice(1) } };
       writeJson(file, cfg);
-    } else if (kind === 'grok') {
+    } else if (grok) {
       // grok mcp add <name> <command> -- <args...> (electron/providers/grok-provider.ts, 0.2.64)
       const name = words[0];
       const command = words[1];
@@ -175,7 +211,7 @@ export async function run() {
   if (['auth', 'login', 'logout', 'update', 'hooks', 'config', 'models', 'doctor', 'upgrade'].includes(argv[0])) { log({ command: argv[0], argv }); out('ok\n'); process.exit(0); }
 
   // ---- The session's command line, read as each CLI reads it.
-  const opts = { prompt: null, oneShot: false, mcpConfigs: [], settingsFile: null, bypass: false, resume: null, model: null };
+  const opts = { prompt: null, oneShot: false, mcpConfigs: [], settingsFile: null, settingsFlags: [], bypass: false, resume: null, model: null };
   const value = (i) => argv[i + 1];
   if (kind === 'claude') {
     const dd = argv.indexOf('--');
@@ -184,6 +220,7 @@ export async function run() {
     for (let i = 0; i < before.length; i++) {
       const a = before[i];
       if (a === '--mcp-config') { opts.mcpConfigs.push(value(i)); i++; }
+      else if (a === '--settings') { opts.settingsFlags.push(value(i)); i++; }
       else if (a === '--dangerously-skip-permissions') opts.bypass = true;
       else if (a === '--permission-mode') { opts.bypass = value(i) === 'bypassPermissions'; i++; }
       else if (a === '--resume' || a === '-r') { opts.resume = value(i); i++; }
@@ -242,7 +279,7 @@ export async function run() {
       else if (argv[i] === '-m' || argv[i] === '--model') opts.model = argv[++i];
     }
     opts.bypass = true; // opencode asks for nothing Tars depends on
-  } else if (kind === 'pi' || kind === 'grok') {
+  } else if (kind === 'pi' || grok) {
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i];
       if (a === '-p' || a === '--print' || a === '--single') { opts.oneShot = true; continue; }
@@ -250,6 +287,10 @@ export async function run() {
       if (a === '--model' || a === '-m') { opts.model = argv[++i]; continue; }
       if (a === '--provider') { opts.provider = argv[++i]; continue; }
       if (a === '--effort') { i++; continue; }
+      // grok 2.0.21: `-s <id>` names the session it starts, `--resume <id>` continues one, `--fork-session` with both.
+      if (grok && (a === '-s' || a === '--session')) { opts.sessionId = argv[++i]; continue; }
+      if (grok && (a === '--resume' || a === '-r')) { opts.resume = argv[++i]; continue; }
+      if (grok && a === '--fork-session') continue;
       // pi 1.10.0 (`pi --help`, measured on the VM 17/12): `--session <path|id>` opens that session, its file kept.
       if (kind === 'pi' && a === '--session') { opts.piSession = argv[++i]; continue; }
       if (a.startsWith('-')) continue;
@@ -267,11 +308,22 @@ export async function run() {
   }
 
   // ---- Its settings: hooks, MCP servers.
-  const settings = kind === 'claude' ? (readJson(path.join(claudeDir, 'settings.json')) ?? {})
+  // claude: `--settings <file or JSON>` read over the user's settings, the hooks of each source run (Claude Code's
+  // settings precedence, documented; how Tars hands an agent on a remote host its hooks, services/remote-agents.ts).
+  const withFlagSettings = (base) => {
+    const merged = { ...base, hooks: { ...(base.hooks ?? {}) } };
+    for (const s of opts.settingsFlags) {
+      const parsed = s && s.trim().startsWith('{') ? (() => { try { return JSON.parse(s); } catch { return undefined; } })() : readJson(s);
+      for (const [event, entries] of Object.entries(parsed?.hooks ?? {})) merged.hooks[event] = [...(merged.hooks[event] ?? []), ...entries];
+    }
+    return merged;
+  };
+  const settings = kind === 'claude' ? withFlagSettings(readJson(path.join(claudeDir, 'settings.json')) ?? {})
     : kind === 'gemini' ? (readJson(files.gemini) ?? {})
       : kind === 'qwen-code' ? { ...(readJson(files.qwen) ?? {}), ...(readJson(process.env.QWEN_CODE_SYSTEM_SETTINGS_PATH ?? '') ?? {}) }
-        : {};
-  const hookEvents = { claude: ['SessionStart', 'UserPromptSubmit', 'Stop', 'Notification', 'StopFailure'], 'qwen-code': ['SessionStart', 'UserPromptSubmit', 'Stop', 'Notification', 'PermissionRequest'], gemini: ['SessionStart', 'BeforeAgent', 'AfterAgent', 'Notification'] }[kind] ?? [];
+        : kind === 'grok' ? (readJson(files.grokHooks) ?? {})
+          : {};
+  const hookEvents = { claude: ['SessionStart', 'UserPromptSubmit', 'Stop', 'Notification', 'StopFailure'], 'qwen-code': ['SessionStart', 'UserPromptSubmit', 'Stop', 'Notification', 'PermissionRequest'], gemini: ['SessionStart', 'BeforeAgent', 'AfterAgent', 'Notification'], grok: ['SessionStart', 'UserPromptSubmit', 'Stop', 'Notification', 'StopFailure', 'StopCancelled'] }[kind] ?? [];
 
   function mcpServers() {
     const found = {};
@@ -288,7 +340,7 @@ export async function run() {
     } else if (kind === 'amp') {
       add((opts.settingsFile ? readJson(opts.settingsFile) : undefined)?.['amp.mcpServers'], '--settings-file');
       add(readJson(files.amp)?.['amp.mcpServers'], '~/.config/amp/settings.json');
-    } else if (kind === 'grok') {
+    } else if (grok) {
       add(tomlServers(files.grok), '~/.grok/config.toml');
     } else if (kind === 'opencode') {
       for (const f of [path.join(HOME, '.config', 'opencode', 'opencode.json'), path.join(HOME, '.config', 'opencode', 'opencode.jsonc'), path.join(process.cwd(), 'opencode.json')]) {
@@ -393,10 +445,21 @@ export async function run() {
   // pi's `--session <file>`: that file's session, under the id its header names, written on in that file.
   const piFile = kind === 'pi' && opts.piSession && fs.existsSync(opts.piSession) ? opts.piSession : null;
   const piHeader = piFile ? readJson(piFile) ?? JSON.parse(fs.readFileSync(piFile, 'utf8').split('\n', 1)[0]) : null;
-  const sid = piHeader?.id || opts.resume || opts.sessionId || crypto.randomUUID();
+  const sid = piHeader?.id || (grok ? (opts.sessionId || opts.resume) : (opts.resume || opts.sessionId)) || crypto.randomUUID();
+  // grok 2.0.21's project folder: the resolved workspace sanitised, tailed and hashed past 255 characters
+  // (electron/services/terminal-answer.ts grokProjectSlug).
+  const grokSlug = (() => {
+    const resolved = path.resolve(cwd);
+    const slug = resolved.replace(/[^a-zA-Z0-9]/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '');
+    const hash = (length) => crypto.createHash('sha256').update(resolved).digest('hex').slice(0, length);
+    if (!slug) return hash(7);
+    if (slug.length <= 255) return slug;
+    return `${slug.slice(-(255 - 16 - 1)).replace(/^-+/, '')}-${hash(16)}`;
+  })();
   const transcript = kind === 'claude' ? path.join(claudeDir, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), `${sid}.jsonl`)
     : kind === 'qwen-code' ? path.join(HOME, '.qwen', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), 'chats', `${sid}.jsonl`)
       : kind === 'gemini' ? path.join(HOME, '.gemini', 'tmp', crypto.createHash('sha256').update(cwd).digest('hex'), 'chats', `session-${sid}.json`)
+        : grok ? path.join(grokHome, 'agent-host', 'projects', grokSlug, 'agent-transcripts', sid, `${sid}.jsonl`)
         // pi 1.3.0 writes its session in the folder Tars names for it (PI_CODING_AGENT_SESSION_DIR), which #483 follows.
         : piFile ? piFile
         : kind === 'pi' && process.env.PI_CODING_AGENT_SESSION_DIR
@@ -404,7 +467,15 @@ export async function run() {
           : null;
   if (transcript) fs.mkdirSync(path.dirname(transcript), { recursive: true });
   let n = 0;
+  // opencode's turns go into its database, where Tars reads them (e2e/opencode-db.cjs, as 1.19.6 writes it). Loaded
+  // for opencode only: no other stand-in needs node:sqlite.
+  let opencodeDb;
   const record = (type, text, usage) => {
+    if (kind === 'opencode') {
+      opencodeDb ??= createRequire(process.env.FAKE_OPENCODE_DB)(process.env.FAKE_OPENCODE_DB);
+      if (type === 'user') opencodeDb.beginTurn(text, { cwd }); else opencodeDb.endTurn(text);
+      return;
+    }
     if (!transcript || kind === 'gemini') return;
     n += 1;
     const at = new Date().toISOString();
@@ -418,6 +489,11 @@ export async function run() {
       fs.appendFileSync(transcript, JSON.stringify(type === 'user'
         ? { type: 'user', uuid: crypto.randomUUID(), sessionId: sid, cwd, timestamp: at, message: { role: 'user', content: text } }
         : { type: 'assistant', uuid: crypto.randomUUID(), sessionId: sid, cwd, requestId: `req_${sid}_${n}`, timestamp: at, isSidechain: false, message: { id: `msg_${sid}_${n}`, role: 'assistant', model: opts.model || 'claude-haiku-5-5', content: [{ type: 'text', text }], stop_reason: 'end_turn', usage: usage ?? { input_tokens: 1200, output_tokens: 80 } } }) + '\n');
+    } else if (grok) {
+      // grok 2.0.21's lines (electron/services/terminal-answer.ts grokEventOf): a role, then its content blocks.
+      fs.appendFileSync(transcript, JSON.stringify(type === 'user'
+        ? { role: 'user', message: { content: [{ type: 'text', text }] } }
+        : { role: 'assistant', message: { content: [{ type: 'text', text }] } }) + '\n');
     } else {
       // qwen's lines, as fix/qwen-code's stand-in writes them (parts and usageMetadata, measured on 0.25.2).
       fs.appendFileSync(transcript, JSON.stringify(type === 'user'
@@ -425,12 +501,19 @@ export async function run() {
         : { sessionId: sid, cwd, timestamp: at, uuid: crypto.randomUUID(), type: 'assistant', model: opts.model || 'deepseek-v4-flash', message: { role: 'model', parts: [{ text }] }, usageMetadata: { promptTokenCount: 1200, candidatesTokenCount: 80, totalTokenCount: 1280 } }) + '\n');
     }
   };
+  // Claude Code hands its hooks CLAUDE_PID, its own pid (core/terminal-cli.ts). Off unless FAKE_CLAUDE_PID=1: the
+  // specs that run this stand-in on this computer were written without it.
+  const hookEnv = kind === 'claude' && process.env.FAKE_CLAUDE_PID === '1' ? { ...process.env, CLAUDE_PID: String(process.pid) } : process.env;
   const hook = (event, payload = {}) => {
     if (!hookEvents.includes(event)) return;
+    const base = { session_id: sid, transcript_path: transcript, cwd, hook_event_name: event, timestamp: new Date().toISOString(), ...payload };
+    // grok 2.0.21 sends its own camelCase fields beside Claude Code's snake_case aliases
+    // (__tests__/hooks/fixtures/grok-2.0.21-hooks.json).
+    const input = grok ? { ...base, sessionId: sid, transcriptPath: transcript, hookEventName: event } : base;
     for (const entry of settings.hooks?.[event] ?? []) {
       for (const h of entry.hooks ?? []) {
         if (h.type && h.type !== 'command') continue;
-        const r = spawnSync('/bin/sh', ['-c', h.command], { input: JSON.stringify({ session_id: sid, transcript_path: transcript, cwd, hook_event_name: event, timestamp: new Date().toISOString(), ...payload }), env: process.env, timeout: (h.timeout ?? 20) * 1000, encoding: 'utf8' });
+        const r = spawnSync('/bin/sh', ['-c', h.command], { input: JSON.stringify(input), env: hookEnv, timeout: (h.timeout ?? 20) * 1000, encoding: 'utf8' });
         log({ hook: event, exit: r.status });
       }
     }
@@ -476,7 +559,7 @@ export async function run() {
       amp: () => env.AMP_SKIP_UPDATE_CHECK === '1' || ampSettings['amp.updates.mode'] === 'disabled',
       // Grok Build: GROK_DISABLE_AUTOUPDATER but "", 0, false, off, no; or --no-auto-update (main.rs:545-548, 2626-2629).
       grok: () => (env.GROK_DISABLE_AUTOUPDATER !== undefined && !['', '0', 'false', 'off', 'no'].includes(env.GROK_DISABLE_AUTOUPDATER.trim().toLowerCase())) || argv.includes('--no-auto-update'),
-    }[kind];
+    }[grok ? 'grok' : kind];
     if (updatesOff && !updatesOff()) question = 'update';
   }
 
@@ -489,15 +572,15 @@ export async function run() {
   let modelCall = null;
   function ask(tag) {
     hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command: `echo ${tag}` } });
-    hook('Notification', { notification_type: 'permission_prompt', message: `${kind} needs your permission to use Bash` });
+    hook('Notification', { notification_type: 'permission_prompt', message: `${kind} needs your permission to use Bash`, ...(grok ? { notificationType: 'permission_prompt' } : {}) });
     out(`\nDo you want to run echo ${tag}?\n> 1. Yes\n  2. No\n`);
     return new Promise((resolve) => { dialog = resolve; });
   }
 
   async function turn(text) {
-    log({ turn: true, text: text.slice(-600) });
+    log({ turn: true, text: text.slice(-600), head: text.slice(0, 300) });
     if (kind === 'gemini') hook('BeforeAgent', { prompt: text });
-    else hook('UserPromptSubmit', { prompt: text, permission_mode: permissionMode });
+    else hook('UserPromptSubmit', { prompt: text, permission_mode: permissionMode, ...(grok ? { permissionMode, promptId: crypto.randomUUID() } : {}) });
     record('user', text);
     await sleep(900); // long enough for a window that polls to see the turn
     let answer;
@@ -508,7 +591,7 @@ export async function run() {
       hook('StopFailure', { error: 'authentication_failed', error_details: answer });
       return;
     }
-    const directive = /\b(DELEGATE|SEND|ECHO|APPROVE|VERDICT) (\S+)(?: (.+))?$/ms.exec(text);
+    const directive = /\b(DELEGATE|SEND|ECHO|APPROVE|HOLD|VERDICT) (\S+)(?: (.+))?$/ms.exec(text);
     // opencode's own turn (its store's tool parts) when its model names the endpoint's provider, pi's its own, and any
     // other on an endpoint the chat completions turn (#682's endpointOf: qwen-code's variables, opencode's config).
     const endpoint = endpointOf();
@@ -517,6 +600,13 @@ export async function run() {
     else if (endpoint) answer = await modelTurn(text, endpoint);
     else if (!directive) answer = 'ok';
     else if (directive[1] === 'ECHO') answer = `echo ${directive[2]}`;
+    else if (directive[1] === 'HOLD') {
+      const flag = path.join(process.env.FAKE_HOLD_DIR || HOME, `hold-release-${directive[2]}`);
+      log({ hold: directive[2], pid: process.pid });
+      out(`\n● holding ${directive[2]}\n`);
+      while (!fs.existsSync(flag)) await sleep(200);
+      answer = `echo ${directive[2]}`;
+    }
     else if (directive[1] === 'APPROVE') answer = (opts.bypass || await ask(directive[2])) ? `ran echo ${directive[2]}` : `did not run echo ${directive[2]}`;
     else if (directive[1] === 'SEND') {
       const r = await callTars('send_message', { id: directive[2], message: (directive[3] ?? '').trim() });
@@ -532,8 +622,11 @@ export async function run() {
     log({ answer: answer.slice(0, 3000) });
     out(`\n● ${answer.split('\n')[0]}\n\n> `);
     if (kind === 'gemini') hook('AfterAgent', { prompt: text, prompt_response: answer, stop_hook_active: false });
-    else hook('Stop', { stop_hook_active: false, last_assistant_message: answer, permission_mode: permissionMode });
-    if (kind !== 'claude') hook('Notification', { notification_type: 'idle_prompt', message: 'waiting for your input' });
+    else hook('Stop', {
+      stop_hook_active: false, last_assistant_message: answer, permission_mode: permissionMode,
+      ...(grok ? { reason: 'end_turn', stopHookActive: false, lastAssistantMessage: answer, backgroundTasks: [], sessionCrons: [] } : {}),
+    });
+    if (kind !== 'claude') hook('Notification', { notification_type: 'idle_prompt', message: 'waiting for your input', ...(grok ? { notificationType: 'idle_prompt' } : {}) });
   }
 
   // pi on an inference endpoint (trace feature C1): the provider Tars names (`--provider`), from pi's models.json in its
@@ -780,25 +873,13 @@ export async function run() {
 
   // An opencode turn on the endpoint, through chat completions with opencode's bash tool. The calls one answer asks for
   // run together, as opencode 1.19.6 runs them, each read by e2e/fake-command.mjs (no shell), and go into its SQLite
-  // store as it keeps them (measured on 27/11, electron/services/tool-calls.ts): a `session` row with the folder it
-  // runs in, and a `part` row per call, `running` with its start, then `completed` with its end, exit code and cut.
-  let opencodeDb = null;
-  let opencodeSession = null;
+  // store as it keeps them (measured on 27/11, electron/services/tool-calls.ts): the same session and database that
+  // record() writes (e2e/opencode-db.cjs), a `part` row per call, `running` with its start, then `completed` with its
+  // end, exit code and cut, under a `tool-calls` assistant message per step.
   async function opencodeModelTurn(text) {
     const ep = opencodeEndpoint();
-    if (!opencodeDb) {
-      const { DatabaseSync } = await import('node:sqlite');
-      const file = path.join(process.env.XDG_DATA_HOME || path.join(HOME, '.local', 'share'), 'opencode', 'opencode.db');
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      opencodeDb = new DatabaseSync(file);
-      opencodeDb.exec(`CREATE TABLE IF NOT EXISTS session (id TEXT PRIMARY KEY, project_id TEXT, directory TEXT, title TEXT, time_created INTEGER, time_updated INTEGER);
-        CREATE TABLE IF NOT EXISTS part (id TEXT PRIMARY KEY, message_id TEXT, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT);`);
-    }
-    if (!opencodeSession) {
-      opencodeSession = `ses_${crypto.randomBytes(9).toString('hex')}`;
-      opencodeDb.prepare('INSERT INTO session VALUES (?, ?, ?, ?, ?, ?)').run(opencodeSession, 'global', cwd, 'stand-in', Date.now(), Date.now());
-    }
-    const put = opencodeDb.prepare('INSERT OR REPLACE INTO part VALUES (?, ?, ?, ?, ?, ?)');
+    opencodeDb ??= createRequire(process.env.FAKE_OPENCODE_DB)(process.env.FAKE_OPENCODE_DB);
+    opencodeDb.ensureSession(cwd);
     const tools = [{ type: 'function', function: { name: 'bash', description: 'Executes a given bash command.', parameters: { type: 'object', properties: { command: { type: 'string' }, description: { type: 'string' } }, required: ['command'] } } }];
     const messages = [{ role: 'system', content: 'You are a stand-in of opencode.' }, { role: 'user', content: text }];
     for (let step = 0; step < 6; step++) {
@@ -827,14 +908,14 @@ export async function run() {
       if (!calls.size) return content || 'no answer';
       const list = [...calls.values()].map((c) => { let command = ''; try { command = JSON.parse(c.arguments).command ?? ''; } catch { /* none */ } return { ...c, command }; });
       messages.push({ role: 'assistant', content: null, tool_calls: list.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.arguments } })) });
-      const message = `msg_${crypto.randomBytes(6).toString('hex')}`;
+      const message = opencodeDb.assistantMessage({ model: ep.model || 'DeepSeek-V4.1-Flash-1214', finish: 'tool-calls' });
       const ran = await Promise.all(list.map(async (c) => {
         const partId = `prt_${crypto.randomBytes(6).toString('hex')}`;
         const start = Date.now();
-        put.run(partId, message, opencodeSession, start, start, JSON.stringify({ type: 'tool', tool: 'bash', callID: c.id, state: { status: 'running', input: { command: c.command }, title: c.command, time: { start } } }));
+        opencodeDb.putPart(partId, message, start, start, { type: 'tool', tool: 'bash', callID: c.id, state: { status: 'running', input: { command: c.command }, title: c.command, time: { start } } });
         const r = await runFakeCommand(c.command);
         const end = Date.now();
-        put.run(partId, message, opencodeSession, start, end, JSON.stringify({ type: 'tool', tool: 'bash', callID: c.id, state: { status: 'completed', input: { command: c.command }, output: r.out || '(no output)', metadata: { output: r.out || '(no output)', exit: r.code, truncated: false }, title: c.command, time: { start, end } } }));
+        opencodeDb.putPart(partId, message, start, end, { type: 'tool', tool: 'bash', callID: c.id, state: { status: 'completed', input: { command: c.command }, output: r.out || '(no output)', metadata: { output: r.out || '(no output)', exit: r.code, truncated: false }, title: c.command, time: { start, end } } });
         log({ command: true, callId: c.id, ms: end - start, exit: r.code });
         return { c, r };
       }));
@@ -849,7 +930,10 @@ export async function run() {
     fs.appendFileSync(transcript, JSON.stringify({ uuid: crypto.randomUUID(), parentUuid: null, sessionId: sid, timestamp: new Date().toISOString(), cwd, version: spec.version, ...entry }) + '\n');
   }
 
-  hook('SessionStart', { source: opts.resume ? 'resume' : 'startup', model: opts.model, permission_mode: permissionMode });
+  hook('SessionStart', {
+    source: grok ? (opts.resume ? 'load' : 'new') : opts.resume ? 'resume' : 'startup',
+    model: opts.model, permission_mode: permissionMode, ...(grok ? { permissionMode } : {}),
+  });
   let busy = Promise.resolve();
   const queue = (text) => { busy = busy.then(() => turn(text)).catch((e) => log({ crashed: String(e) })); };
 
@@ -863,7 +947,22 @@ export async function run() {
   if (question === 'trust') out('\nDo you trust the files in this folder?\n> 1. Yes, proceed\n  2. No, exit\n');
   else if (question === 'api-key') out('\nDetected a custom API key in your environment\nDo you want to use this API key?\n  1. Yes\n> 2. No (recommended)\n');
   else if (question === 'update') out(`\nUpdate available · ${spec.version} → ${newer}\n› 1. Update now\n  2. Skip\n\n  enter continue · esc skip\n`);
+  else if (readiness === 'field') out(`${kind} stand-in starting\n`);
+  else if (readiness === 'boot') { /* its screen comes later, below */ }
   else out(`${kind} stand-in ready\n> `);
+  // opencode's bar, as 1.19.6 draws it once its field takes keys, which Tars waits for before it types into opencode
+  // (opencode-provider.ts, upOnScreen): its folder, by its name (a full path wraps in a 120-column terminal), then its keys.
+  const bar = () => { if (kind === 'opencode' && !question) out(`\n  ${path.basename(cwd)}  tab agents  ctrl+p commands\n`); };
+  // Its screen takes keys (READY): the SessionStart hooks above have run, and keys typed while they ran, queued until
+  // now, are read and dropped before the field is drawn.
+  if (readiness === 'field') setTimeout(() => { ready = true; log({ ready: true }); out(`${FIELD}\n`); }, 80);
+  else if (readiness === 'boot') {
+    setTimeout(() => {
+      out(`${kind} stand-in ready\n> `);
+      log({ drawn: true, afterMs: Date.now() - startedAt });
+      setTimeout(() => { ready = true; log({ ready: true }); bar(); }, KEYS_AFTER_MS);
+    }, Math.max(0, DRAWS_AT_MS - (Date.now() - startedAt)));
+  } else bar();
   if (opts.prompt && !question) queue(opts.prompt);
   else if (opts.prompt) log({ lost: 'the first prompt went to the question', question });
 
@@ -899,8 +998,10 @@ export async function run() {
     queue(text);
   };
   if (process.stdin.isTTY) process.stdin.setRawMode(true);
+  if (ready) log({ ready: true });
   process.stdin.on('data', (chunk) => {
     let data = chunk.toString('utf8');
+    if (!ready) { log({ dropped: data.slice(0, 120), afterMs: Date.now() - startedAt }); return; }
     if (dialog) {
       if (/[1y\r]/.test(data)) { const d = dialog; dialog = null; d(true); }
       else if (/[2n\x1b]/.test(data)) { const d = dialog; dialog = null; d(false); }

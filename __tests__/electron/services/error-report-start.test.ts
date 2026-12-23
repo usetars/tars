@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { EventEmitter } from 'node:events';
+import { startSource } from '../../setup/start-source';
 import { parseEnvelope } from '@sentry/core';
 
 /**
@@ -87,7 +88,8 @@ afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
  */
 async function fresh() {
   const { startErrorReports: start } = await import('../../../electron/services/error-reports');
-  return (isEnabled: () => boolean) => start(isEnabled, 'darwin');
+  const { guardRendererBridge } = await import('../../../electron/services/error-reports/window-bridge');
+  return (isEnabled: () => boolean) => start(isEnabled, 'darwin', { guardRenderer: guardRendererBridge });
 }
 
 describe('the SDK in the main process', () => {
@@ -223,19 +225,23 @@ describe('what the renderer sends main', () => {
 });
 
 describe('main.ts', () => {
-  const main = fs.readFileSync(path.join(__dirname, '../../../electron/main.ts'), 'utf-8');
+  const main = startSource();
 
   it('6. starts with errorReportsEnabled false', () => {
-    expect(main).toMatch(/errorReportsEnabled: false,/);
+    const settings = fs.readFileSync(path.join(__dirname, '../../../electron/services/app-settings.ts'), 'utf-8');
+    expect(settings).toMatch(/errorReportsEnabled: false,/);
   });
 
   it('7. starts the reports before the app is ready, and tells them each time the settings are replaced', () => {
     // 2.0.4 hands it main's onFatalError and what an agent tool error may name (error-report-start-coverage.test.ts).
-    expect(main).toMatch(/startErrorReports\(\(\) => appSettings\.errorReportsEnabled === true[,)]/);
+    expect(main).toMatch(/startErrorReports\(\(\) => getAppSettings\(\)\.errorReportsEnabled === true[,)]/);
     expect(main.indexOf('startErrorReports(')).toBeLessThan(main.indexOf('app.whenReady()'));
-    const setters = main.match(/setAppSettings: \([^)]*\)[^\n]*=> \{[^}]*\}/g) ?? [];
-    expect(setters.length).toBeGreaterThanOrEqual(2);
-    for (const setter of setters) expect(setter, setter).toContain('errorReports.sync()');
+    // Every change goes through their one owner, which tells who follows them (app-settings.test.ts, 1 and 9).
+    expect(main).toMatch(/onAppSettingsChange\(\(\) => \{[^}]*\breports\.sync\(\)/);
+  });
+
+  it('10. guards what the window sends the SDK', () => {
+    expect(main).toMatch(/startErrorReports\([\s\S]*?\n  guardRenderer: program\.guardRenderer,\n\}\);/);
   });
 });
 

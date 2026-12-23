@@ -168,6 +168,15 @@ function duplicateNote(data: DispatchResult): string {
     : "";
 }
 
+type TaskUsage = {
+  totalTokens?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  cachedReadTokens?: number;
+  cachedWriteTokens?: number;
+  costUSD?: number | null;
+};
+
 type TaskView = {
   id: string; agentId: string; outcome: string; stopReason?: string; result?: string; startedAt?: number | null; endedAt?: number | null;
   /** Queued: what it waits behind, and since when (one task at a time per agent). */
@@ -176,8 +185,9 @@ type TaskView = {
   how?: "typed" | "started"; deliveredAt?: string;
   /** Running: the line the agent last wrote about itself during this task (checkpoint). */
   checkpoint?: { line: string; at: string };
-  /** What its CLI reported for the task, when it ended. */
-  usage?: { totalTokens?: number; inputTokens?: number; outputTokens?: number; cachedReadTokens?: number; cachedWriteTokens?: number; costUSD?: number | null };
+  /** What the task used and cost, once it ended (read from its session or its turns). */
+  usage?: TaskUsage;
+  costUSD?: number | null;
 };
 
 /** A task waiting its turn, said for its asker: behind which task, from whom, since when, and how to follow it. */
@@ -217,19 +227,27 @@ function notStartedText(task: TaskView, err: unknown): string | null {
   return null;
 }
 
-/** Tokens and cost of an ended task, or what is unknown. */
-function usageText(task: TaskView): string {
+/**
+ * Tokens and cost of an ended task or run: a known price as dollars, an unknown one as "cost unknown", never 0.
+ * `sayUnknown` is for task_status, which says what is unknown; delegate_task's meta leaves an unknown part out
+ * unless the CLI reported usage.
+ */
+function usageText(task: { usage?: TaskUsage; costUSD?: number | null }, sayUnknown = true): string {
   const usage = task.usage;
-  const parts = (usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0) + (usage?.cachedReadTokens ?? 0) + (usage?.cachedWriteTokens ?? 0);
+  const input = usage?.inputTokens;
+  const output = usage?.outputTokens;
+  const parts = (input ?? 0) + (output ?? 0) + (usage?.cachedReadTokens ?? 0) + (usage?.cachedWriteTokens ?? 0);
   const total = typeof usage?.totalTokens === "number" && usage.totalTokens > 0 ? usage.totalTokens : parts;
   const tokens = Number.isFinite(total) && total > 0
-    ? `${total} tokens (${usage?.inputTokens ?? 0} input, ${usage?.outputTokens ?? 0} output)`
-    : "tokens unknown";
-  const cost = usage?.costUSD;
-  const money = typeof cost === "number" && Number.isFinite(cost) && cost > 0
-    ? cost < 0.0001 ? "< $0.0001" : `$${cost.toFixed(4)}`
-    : "cost unknown";
-  return `${tokens} | ${money}`;
+    ? `${total} tokens${input !== undefined || output !== undefined ? ` (${input ?? 0} input, ${output ?? 0} output)` : ""}`
+    : sayUnknown ? "tokens unknown" : "";
+  const cost = typeof task.costUSD === "number" ? task.costUSD : usage?.costUSD;
+  const money = typeof cost === "number" && Number.isFinite(cost)
+    ? cost > 0
+      ? cost < 0.0001 ? "< $0.0001" : `$${cost.toFixed(4)}`
+      : "$0.0000"
+    : sayUnknown || usage !== undefined ? "cost unknown" : "";
+  return [tokens, money].filter(Boolean).join(" | ");
 }
 
 /** An ended task with no answer to give: a finished one owed it, and Tars waited for it (BAC-1072). */
@@ -360,8 +378,8 @@ type RunAnswer = {
   backgroundStopped?: string[];
   /** Background work the task's turn left running when it ended (2.0.4): never waited for. */
   backgroundLeft?: string[];
-  usage?: { totalTokens?: number; inputTokens?: number; outputTokens?: number; costUSD?: number | null };
-  costUSD?: number;
+  usage?: TaskUsage;
+  costUSD?: number | null;
   error?: string;
   /** A session started for this task undid a stop: who had stopped the agent, when, and why. */
   restartedAfterStop?: DispatchResult["restartedAfterStop"];
@@ -387,12 +405,10 @@ function modelNoteOf(model: RunAnswer["model"]): string {
 
 /** A task's end, said for the caller: its answer, then how it ended and what it cost. */
 function runText(run: RunAnswer, modelNote: string): ToolResult {
-  const tokens = run.usage?.totalTokens ?? ((run.usage?.inputTokens ?? 0) + (run.usage?.outputTokens ?? 0));
-  const cost = typeof run.costUSD === "number" ? run.costUSD : run.usage?.costUSD;
+  const usage = usageText({ usage: run.usage, costUSD: run.costUSD }, false);
   const meta = [
     run.stopReason ? `ended: ${run.stopReason}` : "",
-    tokens ? `${tokens} tokens` : "",
-    typeof cost === "number" ? `$${cost.toFixed(4)}` : "",
+    usage,
     run.taskId ? `task ${run.taskId}` : "",
   ].filter(Boolean).join(" | ");
   const ok = run.ok ?? run.outcome === "completed";
@@ -776,6 +792,11 @@ const AGENT_TOOLS: Tool[] = [
         })
         .optional()
         .describe("Its own worktree, in your project's .worktrees only"),
+      remote: z
+        .object({ hostId: z.string(), folder: z.string().optional() })
+        .nullable()
+        .optional()
+        .describe("Run its CLI on one of the owner's remote Linux hosts, over ssh: the host's id (only the owner adds hosts, in Tars's window) and a folder under that host's work root (its project's folder name there when omitted); null to run it on this computer again. Refused while a CLI runs in its terminal (cli_running)."),
     },
     failure: "updating agent",
     async run({ id, ...fields }) {

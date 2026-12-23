@@ -92,7 +92,7 @@ test.beforeAll(async () => {
   write('agents.json', [agent('lead', 'Lead', 'orchestrator'), agent('w1', 'Worker 1', 'worker')]);
   write('projects.json', [project]);
   write('hermes-connection.json', { mode: 'local', localPort: 9, authMode: 'token' });
-  write('app-settings.json', { autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface: true });
+  write('app-settings.json', { autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' });
   write('chats.json', { version: 1, numbers: { [project]: 1 }, chats: [{
     id: 'chat-01', projectPath: project, number: 1, title: 'Chat 01', titleSource: 'user', runnerId: null, sessionIds: [], pinned: false,
     snoozedUntil: null, settledAt: null, inbox: false, createdAt: at, updatedAt: at, lastActivityAt: at,

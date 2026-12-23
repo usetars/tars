@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
+import { startSource } from '../setup/start-source';
 import { narrowDataDir } from '../../electron/utils/secret-file';
 import { cannotSymlink } from '../setup/symlink-privilege';
 import { hasPosixModes } from '../setup/platform-limits';
@@ -157,7 +158,7 @@ describe('the app', () => {
   });
 
   it('9. narrows ~/.tars when it starts', () => {
-    const main = fs.readFileSync(path.join(process.cwd(), 'electron', 'main.ts'), 'utf-8');
+    const main = startSource();
     const ready = main.slice(main.indexOf('app.whenReady()'));
     const body = ready.slice(0, ready.indexOf('\n});') + 4);
 

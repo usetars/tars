@@ -4,8 +4,8 @@
  *
  * A word is a run of letters or a run of digits, cut at camelCase and ACRONYM turns, and at anything else: a dash, an
  * underscore, a space, a slash, an escape. Its form is decomposed (NFKD), without accents and lowercased, and a name's
- * form is its words joined by one space: "Foo-Bar", "foo_bar", "FooBar" and "FÖO bar" are all "foo bar"; "1212-foo"
- * and "project1212Foo" hold "1212 foo", and "foo" alone is another name.
+ * form is its words joined by one space: "Foo-Bar", "foo_bar", "FooBar" and "FÖO bar" are all "foo bar"; "4242-foo"
+ * and "project4242Foo" hold "4242 foo", and "foo" alone is another name.
  */
 const isUpper = c => c !== undefined && c !== c.toLowerCase() && c === c.toUpperCase();
 const isLower = c => c !== undefined && c !== c.toUpperCase() && c === c.toLowerCase();

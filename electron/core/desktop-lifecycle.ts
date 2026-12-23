@@ -133,7 +133,7 @@ export function installDesktopShell(opts: {
   platform?: NodeJS.Platform;
 }): void {
   const platform = opts.platform ?? process.platform;
-  registerDesktopShellHandlers({ getMainWindow: opts.getMainWindow, platform });
+  registerDesktopShellHandlers({ platform });
   if (!isWindowsShell(platform)) return;
   app.setAppUserModelId(WINDOWS_APP_USER_MODEL_ID);
   Menu.setApplicationMenu(null);

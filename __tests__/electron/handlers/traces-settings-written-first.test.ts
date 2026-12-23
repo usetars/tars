@@ -5,7 +5,7 @@ import type { AppSettings } from '../../../electron/types';
  * A trace setting main cannot write (the Audit's L2, found reading #599; it was already in #596).
  *
  * traces:giveUploadConsent set the consent in memory, then saved; the save caught and logged every error
- * (main.ts saveAppSettingsToFile), so on a full disk the window was answered ok and its notice closed on "consent
+ * (app-settings.ts saveAppSettings), so on a full disk the window was answered ok and its notice closed on "consent
  * given", while the consent lived in memory only, where the uploader reads it, until the next start forgot it.
  *
  * How it fails, written before the fix:

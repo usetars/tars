@@ -58,8 +58,8 @@ describe('an agent\'s terminal and the keys in ~/.tars-private', () => {
   it('T1. a codex agent gets its CLI\'s key, a deepseek agent its provider\'s', async () => {
     saveSettingsSplit({ codexEnabled: true, deepSeekEnabled: true, deepSeekApiKey: 'ds-private-1', cliApiKeys: { codex: { key: 'cx-private-2' } } } as unknown as AppSettings);
     expect(fs.readFileSync(APP_SETTINGS_FILE, 'utf8')).not.toMatch(/private-[12]/);
-    await initAgentPty(agent('cx', 'codex'), null, vi.fn(), vi.fn());
-    await initAgentPty(agent('ds', 'deepseek'), null, vi.fn(), vi.fn());
+    await initAgentPty(agent('cx', 'codex'), vi.fn(), vi.fn());
+    await initAgentPty(agent('ds', 'deepseek'), vi.fn(), vi.fn());
     expect(spawnCalls[0].env.CODEX_API_KEY).toBe('cx-private-2');
     expect(Object.values(spawnCalls[1].env)).toContain('ds-private-1');
   });
@@ -68,7 +68,7 @@ describe('an agent\'s terminal and the keys in ~/.tars-private', () => {
     saveSettingsSplit({ deepSeekEnabled: true, deepSeekApiKey: 'ds-private-1' } as unknown as AppSettings);
     const plain = JSON.parse(fs.readFileSync(APP_SETTINGS_FILE, 'utf8'));
     fs.writeFileSync(APP_SETTINGS_FILE, JSON.stringify({ ...plain, deepSeekApiKey: 'ds-newer-3' }));
-    await initAgentPty(agent('ds', 'deepseek'), null, vi.fn(), vi.fn());
+    await initAgentPty(agent('ds', 'deepseek'), vi.fn(), vi.fn());
     expect(Object.values(spawnCalls[0].env)).toContain('ds-newer-3');
   });
 });

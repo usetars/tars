@@ -23,7 +23,7 @@
  *    orchestrator.
  * 6. A word that is none of these reaches anyone.
  *
- * Added before the fix of Kotsna's report (2026-12-08): an orchestrator handed a
+ * Added before the fix of a report of 2026-12-08: an orchestrator handed a
  * task by another project's orchestrator answered "requester", and the answer went
  * into its own terminal.
  * 7. "requester" does not follow a link into another project: an agent handed a
@@ -99,7 +99,7 @@ describe("a reply to the orchestrator's role or name", () => {
 });
 
 describe('a task handed over from another project', () => {
-  // Kotsna's report: another project's orchestrator (o2, in /q) handed this
+  // The report of 2026-12-08: another project's orchestrator (o2, in /q) handed this
   // project's orchestrator (o1, in /p) a task.
   const askedFromQ: ReplyAgent = { ...lead, requestedBy: { agentId: 'o2' } };
 

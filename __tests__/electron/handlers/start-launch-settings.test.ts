@@ -126,7 +126,7 @@ function deps(): IpcHandlerDependencies {
     getAppSettings: () => ({} as AppSettings),
     // The real one: a restart opens a new terminal, through the one function
     // that spawns an agent's pty.
-    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, null, vi.fn(), vi.fn()),
+    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, vi.fn(), vi.fn()),
   };
   return new Proxy(fixed, {
     get(target, key: string) {

@@ -134,8 +134,8 @@ const SITES: Site[] = [
   { file: 'electron/handlers/team-template-handlers.ts', line: 'return { ...member, role, orchestratorMode: … || undefined };', is: 'identity', why: 'a template\'s orchestrator member' },
   { file: 'electron/handlers/team-template-handlers.ts', line: 'orchestratorMode: … || undefined,', is: 'identity', why: 'a template\'s orchestrator member' },
 
-  // main.ts
-  { file: 'electron/main.ts', line: 'isSuperAgent,', is: 'definition', why: 'handed to the IPC handlers' },
+  // host/
+  { file: 'electron/host/engine.ts', line: 'isSuperAgent,', is: 'definition', why: 'handed to the IPC handlers' },
 
   // services/
   { file: 'electron/core/chat-inbox.ts', line: 'return [...fleet].find((a) => … && a.kind !== \'chat\' && sameProject(a.projectPath, projectPath));', is: 'identity', why: 'the project\'s orchestrator: Main\'s agent, and whom every sender reaches when the project has no chats (PR F)' },
@@ -168,7 +168,7 @@ const SITES: Site[] = [
   { file: 'electron/services/bot-core.ts', line: 'isSuperAgent: …,', is: 'powers', why: 'a start from a bot: the skills prefix' },
   { file: 'electron/services/bot-core.ts', line: 'orchestratorMode: …,', is: 'powers', why: 'a start from a bot: the denied tools' },
   { file: 'electron/services/bot-core.ts', line: 'const mcpConfigPath = mcpConfigPathFor(provider, …);', is: 'powers', why: 'a start from a bot: the MCP servers of its role' },
-  { file: 'electron/services/bot-core.ts', line: 'typeLaunchTask(provider, cli, { prompt: withGuide(agent, provider, launchPrompt({ kind: \'channel\', channel: from }, task)), skills: [...new Set(agent.skills || [])], isSuperAgent: … });', is: 'powers', why: 'a start from a bot on amp: the skills prefix of the task typed in' },
+  { file: 'electron/services/bot-core.ts', line: 'typeLaunchTask(provider, cli, { prompt: withGuide(agent, provider, launchPrompt({ kind: \'channel\', channel: from }, task)), skills: [...new Set(agent.skills || [])], isSuperAgent: … }, () => taskNeverTyped(agent, cliPtyId));', is: 'powers', why: 'a start from a bot on amp: the skills prefix of the task typed in' },
   { file: 'electron/core/typed-task.ts', line: "params: Pick<InteractiveCommandParams, 'prompt' | 'skills' | 'isSuperAgent'>,", is: 'definition', why: 'handed on to the provider, for the skills prefix of a typed task' },
   { file: 'electron/providers/amp-provider.ts', line: "typedTask(params: Pick<InteractiveCommandParams, 'prompt' | 'skills' | 'isSuperAgent'>): string {", is: 'definition', why: 'the skills prefix of the task typed into amp' },
   { file: 'electron/providers/cli-provider.ts', line: "typedTask?(params: Pick<InteractiveCommandParams, 'prompt' | 'skills' | 'isSuperAgent'>): string;", is: 'type', why: 'the task a launch types in' },

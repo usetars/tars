@@ -24,7 +24,7 @@ import { endProbe, holdForQuit } from './version-probe';
  */
 
 /** execFile's options; the output is always a string (utf8 unless another text encoding is named). */
-export type HeldOptions = Omit<ExecFileOptions, 'encoding'> & { encoding?: string | null };
+export type HeldOptions = Omit<ExecFileOptions, 'encoding'> & { encoding?: string | null; input?: string | Buffer };
 
 export type HeldCallback = (err: ExecFileException | null, stdout: string, stderr: string) => void;
 
@@ -56,6 +56,10 @@ export function execFileHeld(
   const child = spawn(file, [...args], {
     cwd, env, shell, windowsVerbatimArguments, windowsHide: true, detached: process.platform !== 'win32',
   });
+  if (options.input !== undefined) {
+    child.stdin?.on('error', () => { /* the command ended before reading its input */ });
+    child.stdin?.end(options.input);
+  }
   const release = holdForQuit(child);
   const out: Buffer[] = [];
   const err: Buffer[] = [];
