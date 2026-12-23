@@ -495,6 +495,19 @@ each version, the whole matrix before each version, and on `main` or a `train/` 
 - It also names what no suite plays: the MCP servers' contract, the types of the changed tests, and the tests with the
   real CLIs. One that is not in the repository is named as such: the gate asks for it.
 
+**The tests with the real CLIs (`e2e/*.live.spec.ts`):**
+
+| When | What plays |
+|---|---|
+| A pull request that touches one CLI's provider or hooks | that CLI's tests, those that spend no token |
+| A pull request that touches what every CLI goes through (delegation, sessions, hooks, the queue of tasks) | every test that spends no token: 17 files, about 17 minutes |
+| Each train's head before `main`, and each version | the same 17 |
+| Each version | those that need an account, spend tokens or need Hermes, and the whole real matrix |
+
+The rule asks for the 17 on any file of the main process it cannot tie to one page: a doubt plays more. The files that
+spend tokens are named in `WITH_AN_ACCOUNT`; a pull request that changes one of them plays it. A new `.live` file is
+asked of every such pull request until it is named there.
+
 A new page or handler plays everything until someone adds it to `OWNERS`, with the words a spec that opens it uses.
 
 ### Coverage guard: `npm run e2e:guard`

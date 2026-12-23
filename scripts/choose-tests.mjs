@@ -72,6 +72,20 @@ const CLIS = { 'agy|antigravity': /\bagy\b|antigravity/i, amp: /\bamp\b/i, codex
 /** A CLI whose test with the real program is played from outside the repository: named, so that it is asked for. */
 export const OUTSIDE = { kilo: 'e2e/kilo-real.live.spec.ts' };
 
+/**
+ * The tests with a real CLI that need an account, spend tokens or need another program's installation: due before each
+ * version, not on a pull request. Every other one runs against a model in the test itself. One not named here is asked for.
+ */
+export const WITH_AN_ACCOUNT = {
+  'e2e/chrome-without-asking.live.spec.ts': 'a claude.ai account and Chrome',
+  'e2e/cli-matrix.live.spec.ts': 'the real matrix, real models',
+  'e2e/codex-real.live.spec.ts': 'a Codex account',
+  'e2e/hermes-webhook.live.spec.ts': 'a Hermes installation',
+  'e2e/kanban-hermes.live.spec.ts': 'a Hermes installation',
+  'e2e/qwen-code.live.spec.ts': 'a real model',
+  'e2e/tars-rules-read-first.live.spec.ts': 'a real model',
+};
+
 /** What no running code reads. The interface's inventory is checked by e2e:guard, which every choice plays. */
 const DOCUMENTS = /^([^/]+\.md|(design|screenshots|landing|hermes-plugins|\.github)\/.*|\.(gitignore|gitattributes|editorconfig|nvmrc|eslintignore|prettierignore))$/;
 
@@ -229,8 +243,8 @@ function specsOf(tree, file, specs) {
  * What to play for these changed files. `branch` is the branch they are on; `before(file)` is a file's text before the
  * change, null when it was not there. Without it, no change is read as words alone.
  * @returns the commands every choice plays, the unit files, the specs, the matrix, the tests with real CLIs (`live`:
- *          those of the repository, and those kept outside it), the changed tests whose types no other command reads,
- *          and why each file plays what it plays.
+ *          `files` to play now, those kept `outside` the repository, those left for `later`, the version, and the CLIs
+ *          that have `none`), the changed tests whose types no other command reads, and why each file plays what it plays.
  */
 export function choose(changed, tree, { branch = '', before = () => null } = {}) {
   const files = [...new Set(changed.filter(Boolean))].sort();
@@ -239,7 +253,7 @@ export function choose(changed, tree, { branch = '', before = () => null } = {})
   const lives = tree.files.filter(isLive);
   const unit = { all: false, files: new Set() };
   const e2e = { all: false, files: new Set() };
-  const live = { files: new Set(), outside: new Set() };
+  const live = { files: new Set(), outside: new Set(), later: new Set(), none: new Set() };
   const types = new Set();
   const why = [];
   let matrix = false;
@@ -247,8 +261,10 @@ export function choose(changed, tree, { branch = '', before = () => null } = {})
 
   /** Only a real CLI says whether it still understands what Tars tells it: every one, or the only one a file is for. */
   const realClis = cli => {
-    for (const f of lives) if (!cli || CLIS[cli].test(tree.text(f))) live.files.add(f);
+    const its = lives.filter(f => !cli || CLIS[cli].test(tree.text(f)));
+    for (const f of its) (WITH_AN_ACCOUNT[f] ? live.later : live.files).add(f);
     for (const c of Object.keys(OUTSIDE)) if (!cli || cli === c) live.outside.add(OUTSIDE[c]);
+    if (cli && its.length === 0 && !OUTSIDE[cli]) live.none.add(cli);
   };
   const everything = (file, reason, cli) => {
     unit.all = e2e.all = matrix = contract = true;
@@ -312,7 +328,7 @@ export function choose(changed, tree, { branch = '', before = () => null } = {})
       if (hit.length === 0) { everything(file, `no spec names ${server}`); continue; }
       for (const s of hit) e2e.files.add(s);
       matrix = true;
-      if (server === 'mcp-orchestrator') for (const f of lives) live.files.add(f);
+      if (server === 'mcp-orchestrator') realClis();
       why.push({ file, plays: `the specs that name ${server}, its contract and the matrix`, reason: 'a server of its own process' });
       continue;
     }
@@ -339,13 +355,16 @@ export function choose(changed, tree, { branch = '', before = () => null } = {})
     }
   }
 
+  // One the pull request itself changes is asked for, tokens or not.
+  for (const f of live.files) live.later.delete(f);
+
   return {
     commands: contract ? [...ALWAYS, CONTRACT] : ALWAYS,
     types: [...types].sort(),
     unit: { all: unit.all, files: unit.all ? units : [...unit.files].sort() },
     e2e: { all: e2e.all, files: e2e.all ? specs : [...e2e.files].sort() },
     matrix,
-    live: { files: [...live.files].sort(), outside: [...live.outside].sort() },
+    live: Object.fromEntries(Object.entries(live).map(([k, v]) => [k, [...v].sort()])),
     why,
   };
 }
@@ -374,6 +393,8 @@ function main() {
   console.log(`[choice] e2e: ${c.e2e.all ? 'npm run e2e' : c.e2e.files.length ? `npx playwright test ${c.e2e.files.join(' ')}` : 'none'}`);
   console.log(`[choice] matrix: ${c.matrix ? 'npm run e2e:matrix' : 'none'}`);
   console.log(`[choice] with the real CLIs: ${c.live.files.join(' ') || 'none'}`);
+  if (c.live.later.length) console.log(`[choice] left to the version, they spend tokens or need an account: ${c.live.later.join(' ')}`);
+  for (const cli of c.live.none) console.log(`[choice] NO test plays the real ${cli}: the gate says so`);
   for (const f of c.live.outside) console.log(`[choice] ${f} is NOT in the repository: the gate asks for it, or says it was not played`);
 }
 
