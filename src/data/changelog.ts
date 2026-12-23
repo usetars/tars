@@ -48,6 +48,7 @@ export const CHANGELOG: Release[] = [
       'An agent no longer stays stuck waiting for a permission after its turn ended, with every message to it held behind a question that was no longer there. And when a real question holds a message for more than two minutes, Tars tells you once, if notifications are on.',
       'Your Telegram through Hermes no longer goes silent until Tars is restarted when Hermes cuts the connection in the middle of an answer: what waits goes a few seconds later, and your replies are read again.',
       'On macOS, the window that opens with Tars\'s .dmg now has Tars\'s light background, with a dark arrow from Tars to Applications, instead of a grey window with a dashed arrow.',
+      'Fixed an answer to Codex that could be passed on wrongly. Updating is recommended.',
     ],
   },
   {
