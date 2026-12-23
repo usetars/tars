@@ -1,8 +1,11 @@
 import { test, expect, _electron as electron } from '@playwright/test';
 import * as fs from 'fs';
+import * as http from 'http';
+import type { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import { launchSandboxed, listenForErrors, recordValues, removeHome, splashGone, stepShot } from './fixture.mjs';
+import { computer, seed, type Found } from './first-start-home';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
@@ -20,8 +23,11 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 4. New template opens on Codex and offers every CLI; a built-in template opens on Codex too;
  * 5. `old` is on claude, written in agents.json, as it ran; `newer` is kept as it is, and its start is refused by
  *    name, no program launched;
- * 6. no error in the page.
- * Red on 4ca83d4611: 1 says "connecting to Hermes", 2 to 4 open on Claude, `old` has no provider in the file and
+ * 6. no error in the page;
+ * 7. a new Tars set up from its first screen, with Codex alone, then with a server of models alone (an Ollama whose
+ *    list of models is read, Claude Code there and signed out; then a server of the user's own): the first project's
+ *    orchestrator is on that program, with a model the server has, on the screen before it is made and in the fleet after.
+ * Red on 4ca83d4611: 1 says "connecting to Hermes", 2 to 4 open on Claude, 7 makes it on Claude, `old` has no provider in the file and
  * `newer` runs on Claude Code's launch line.
  * The artefact: values.json (what each form held, the fleet, the launches), the screenshots, the app's trace with
  * E2E_TRACE=on. One command: npx playwright test e2e/no-main-cli.spec.ts
@@ -170,5 +176,64 @@ test('with Codex alone on the computer, new agents, teams and templates open on 
   } finally {
     await app.close();
     await removeHome(home);
+  }
+});
+
+const MODEL = 'qwen3-coder:30b';
+type Lead = { provider?: string; model?: string; endpointId?: string };
+
+test('the first project runs on the program that is ready: Codex alone, then a server of models alone', async () => {
+  test.setTimeout(10 * 60_000);
+  // An Ollama, as far as Tars asks it: what it has pulled, one of them no agent can run on.
+  const ollama = http.createServer((req, res) => {
+    res.writeHead(req.url === '/api/tags' ? 200 : 404, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ models: [{ name: 'nomic-embed-text:latest' }, { name: MODEL }] }));
+  });
+  await new Promise<void>((resolve) => ollama.listen(0, '127.0.0.1', resolve));
+  const ollamaBaseUrl = `http://127.0.0.1:${(ollama.address() as AddressInfo).port}`;
+  const baseUrl = 'http://127.0.0.1:9/v1';
+  const own = { id: 'ep-own', name: 'My server', baseUrl, approvedBaseUrl: baseUrl, approved: true, models: ['my-model'], createdAt: '2026-12-01T08:00:00.000Z' };
+  const cases: Array<{ name: string; found: (cli: Record<string, string>) => Found; settings?: object; said: RegExp; lead: Lead }> = [
+    { name: 'codex-alone', found: ({ codex }) => ({ paths: { codex } }), said: /codex/i, lead: { provider: 'codex' } },
+    { name: 'ollama-alone', found: ({ claude }) => ({ paths: { claude }, ollama: 'real' }), settings: { ollamaBaseUrl }, said: /ollama · qwen3-coder:30b/i, lead: { provider: 'ollama', model: MODEL } },
+    { name: 'own-server', found: ({ codex }) => ({ paths: { codex } }), settings: { inferenceEndpoints: [own] }, said: /codex · my-model/i, lead: { provider: 'codex', model: 'my-model', endpointId: 'ep-own' } },
+  ];
+  const values: Record<string, unknown> = {};
+  try {
+    for (const { name, found, settings, said, lead } of cases) {
+      const { home } = seed(name, () => {}, ['shop'], { signedIn: false });
+      const file = path.join(home, '.tars', 'app-settings.json');
+      const kept = JSON.parse(fs.readFileSync(file, 'utf8')) as { cliPaths: Record<string, string> };
+      fs.writeFileSync(file, JSON.stringify({ ...kept, ...settings }, null, 2));
+      const app = await launchSandboxed(electron, home, {
+        newTars: true,
+        env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31993), DOROTHY_E2E: '1' },
+      });
+      try {
+        const page = await app.firstWindow();
+        await computer(app, found(kept.cliPaths));
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        const region = (label: string) => page.getByRole('region', { name: label, exact: true });
+        await page.getByRole('button', { name: 'Start', exact: true }).click({ timeout: 300_000 });
+        await region('Agents').getByRole('button', { name: 'Continue' }).click({ timeout: 60_000 });
+        const project = region('First project');
+        await expect(project.locator('[data-orchestrator]')).toContainText(said, { timeout: 60_000 });
+        await stepShot(page, `05-${name}`);
+        await project.getByRole('button', { name: 'Add 1 project' }).click();
+        const leads = () => page.evaluate(async () => {
+          const all = await (window as unknown as Bridge).electronAPI.agent.list() as Array<Lead & { role?: string }>;
+          return all.filter((a) => a.role === 'orchestrator').map(({ provider, model, endpointId }) => ({ provider, model, endpointId }));
+        });
+        await expect.poll(async () => (await leads()).length, { timeout: 60_000, message: `${name}: its orchestrator is made` }).toBe(1);
+        values[name] = { said: await project.innerText(), lead: (await leads())[0] };
+        recordValues(values);
+        expect.soft((await leads())[0], name).toEqual({ provider: lead.provider, model: lead.model, endpointId: lead.endpointId });
+      } finally {
+        await app.close();
+        await removeHome(home);
+      }
+    }
+  } finally {
+    ollama.close();
   }
 });

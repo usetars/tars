@@ -73,7 +73,8 @@ export function seed(tag: string, fill: (home: string, folder: (name: string) =>
   return { home, bin, folder };
 }
 
-export interface Found { paths: Record<string, string>; commands?: Record<string, string>; ollama?: boolean }
+/** `ollama: 'real'`: main asks the address of the settings itself, where the spec serves one. */
+export interface Found { paths: Record<string, string>; commands?: Record<string, string>; ollama?: boolean | 'real' }
 
 /** What main finds on this computer, whatever the one that runs the test holds: these programs, and no other. */
 export const computer = (app: ElectronApplication, found: Found) => app.evaluate(({ ipcMain }, is) => {
@@ -81,7 +82,7 @@ export const computer = (app: ElectronApplication, found: Found) => app.evaluate
   const kept = globalThis as unknown as { realVersion?: (...a: unknown[]) => unknown };
   kept.realVersion ??= handlers.get('shell:version')!;
   handlers.set('cliPaths:detect', () => is.paths);
-  handlers.set('ollama:test', () => ({ reachable: !!is.ollama }));
+  if (is.ollama !== 'real') handlers.set('ollama:test', () => ({ reachable: !!is.ollama }));
   handlers.set('shell:version', (event: unknown, asked: unknown) => {
     const { binary } = asked as { binary: string };
     if (/[\\/]/.test(binary)) return kept.realVersion!(event, asked);
