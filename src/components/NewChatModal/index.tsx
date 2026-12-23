@@ -10,7 +10,7 @@ import { computeProviderAvailability, getProviderDef } from '@/lib/providers';
 import { useElectronAgents } from '@/hooks/useElectron';
 import { useElectronTeamTemplates } from '@/hooks/useElectronTeamTemplates';
 import { StartingReader } from '@/components/StartingReader';
-import { onStartingRun, onStartingTeam, type Starting } from '@/lib/starting-cli';
+import { modeOnServer, onStartingRun, onStartingTeam, type Starting } from '@/lib/starting-cli';
 import { useSkillInstall } from './hooks/useSkillInstall';
 import { Button, DialogShell, SegmentedControl, StatusSquare } from '@/components/ui';
 import type { SegmentedOption, StatusTone } from '@/components/ui';
@@ -341,7 +341,7 @@ export default function NewChatModal({
     setProvider(on);
     setModel(its ?? getProviderDef(on)?.defaultModel ?? 'default');
     setEndpointChoice({ endpointId: endpointId ?? null, traces: false });
-    setPermissionMode(mode => modeForProvider(mode, on));
+    setPermissionMode(mode => modeOnServer(modeForProvider(mode, on), on, endpointId));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, startingRun, initialProjectPath, editAgent, initialOrchestrator, initialMode]);
 
@@ -548,8 +548,10 @@ export default function NewChatModal({
     else await commitAgent();
   }, [pendingReplace, commitTeam, commitAgent]);
 
-  const canStartAgent = canSubmitAgent({ projectPath, useWorktree: false, branchName: '' }) && !endpointBlocked && (isEditMode || !starting?.pending);
-  const canDeployTeam = canSubmitTeam({ projectPath, selectedCount: selectedMembers.length }) && !deploying && !deployed && !starting?.pending;
+  // Nothing here can run an agent, but for a CLI named by its path: what to install, in place of a refusal.
+  const lack = !isEditMode && !(mode === 'agent' && cliPath) ? starting?.lack ?? null : null;
+  const canStartAgent = canSubmitAgent({ projectPath, useWorktree: false, branchName: '' }) && !endpointBlocked && !lack && (isEditMode || !starting?.pending);
+  const canDeployTeam = canSubmitTeam({ projectPath, selectedCount: selectedMembers.length }) && !deploying && !deployed && !lack && !starting?.pending;
 
   if (!open) return null;
 
@@ -582,6 +584,8 @@ export default function NewChatModal({
                 Not saved
               </p>
             )
+            : lack
+              ? <span role="status" className="text-xs text-text-secondary">{lack}</span>
             : mode === 'team'
               ? undefined
               // A create main refused, a worktree git could not make say: the dialog stays open with what was chosen.

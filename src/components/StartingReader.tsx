@@ -9,10 +9,10 @@ import type { Starting } from '@/lib/starting-cli';
  * programs are looked for when it opens, not with every page.
  */
 export function StartingReader({ onRead }: { onRead: (starting: Starting) => void }) {
-  const { pending, run } = useSetupPrograms().starting;
+  const { pending, run, lack } = useSetupPrograms().starting;
   const { provider, model, endpointId } = run ?? {};
   useEffect(() => {
-    onRead({ pending, run: provider ? { provider, ...(model ? { model } : {}), ...(endpointId ? { endpointId } : {}) } : null });
-  }, [onRead, pending, provider, model, endpointId]);
+    onRead({ pending, run: provider ? { provider, ...(model ? { model } : {}), ...(endpointId ? { endpointId } : {}) } : null, lack });
+  }, [onRead, pending, provider, model, endpointId, lack]);
   return null;
 }

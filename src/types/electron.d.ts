@@ -1082,6 +1082,8 @@ export interface AgentTemplate {
   character: AgentCharacter;
   provider: AgentProvider;
   model?: string;
+  /** The user's server of models it runs on, with `model` one of its models. Of this computer: neither exported nor imported. */
+  endpointId?: string;
   localModel?: string;
   permissionMode: 'normal' | 'auto' | 'bypass';
   effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
@@ -1100,6 +1102,8 @@ export interface AgentTemplateInput {
   character?: AgentCharacter;
   provider?: AgentProvider;
   model?: string;
+  /** The user's server of models it runs on, with `model` one of its models. Of this computer: neither exported nor imported. */
+  endpointId?: string;
   localModel?: string;
   permissionMode?: 'normal' | 'auto' | 'bypass';
   effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';

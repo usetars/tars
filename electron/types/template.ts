@@ -12,6 +12,8 @@ export interface AgentTemplate {
   character: AgentCharacter;
   provider: AgentProvider;
   model?: string;
+  /** The user's server of models it runs on, with `model` one of its models. Of this computer: neither exported nor imported. */
+  endpointId?: string;
   localModel?: string;
   permissionMode: AgentPermissionMode;
   effort?: AgentEffort;
@@ -31,6 +33,7 @@ export interface BuiltinOverride {
   character?: AgentCharacter;
   provider?: AgentProvider;
   model?: string;
+  endpointId?: string;
   localModel?: string;
   permissionMode?: AgentPermissionMode;
   effort?: AgentEffort;
@@ -64,6 +67,7 @@ export interface AgentTemplateInput {
   character?: AgentCharacter;
   provider?: AgentProvider;
   model?: string;
+  endpointId?: string;
   localModel?: string;
   permissionMode?: AgentPermissionMode;
   effort?: AgentEffort;
@@ -81,6 +85,7 @@ export interface AgentTemplatePatch {
   character?: AgentCharacter;
   provider?: AgentProvider;
   model?: string;
+  endpointId?: string;
   localModel?: string;
   permissionMode?: AgentPermissionMode;
   effort?: AgentEffort;

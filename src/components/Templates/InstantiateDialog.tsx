@@ -13,6 +13,8 @@ import { PromptBlock, TemplateFactRows } from './TemplateReview';
 
 interface InstantiateDialogProps {
   template: AgentTemplate;
+  /** What to install, when nothing here can run an agent. */
+  lack?: string | null;
   onClose: () => void;
   onCreated?: (agentId: string) => void;
 }
@@ -24,7 +26,7 @@ interface InstantiateDialogProps {
  * a built-in template and off for any other, since an imported template looks
  * just like one you made; off, the agent is created and not started.
  */
-export function InstantiateDialog({ template, onClose, onCreated }: InstantiateDialogProps) {
+export function InstantiateDialog({ template, lack, onClose, onCreated }: InstantiateDialogProps) {
   const { createAgent, updateAgent, startAgent } = useElectronAgents();
   const { projects, openFolderDialog } = useElectronFS();
 
@@ -85,6 +87,7 @@ export function InstantiateDialog({ template, onClose, onCreated }: InstantiateD
         effort: template.effort,
         provider: template.provider,
         model: resolvedModel,
+        endpointId: template.endpointId,
         localModel: template.localModel,
         obsidianVaultPaths: template.obsidianVaultPaths,
       }, sendPrompt ? template.savedPrompt : undefined);
@@ -117,12 +120,13 @@ export function InstantiateDialog({ template, onClose, onCreated }: InstantiateD
       onClose={onClose}
       title={`Use ${facts.name}`}
       subtitle="Pick a project, name your agent, and we'll set the rest up."
+      footerLeft={lack && <span role="status" className="text-xs text-text-secondary">{lack}</span>}
       footerRight={
         <>
           <Button variant="ghost" onClick={onClose} disabled={submitting}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={handleCreate} disabled={!projectPath || made} busy={submitting} busyLabel="Creating">
+          <Button variant="primary" onClick={handleCreate} disabled={!projectPath || made || !!lack} busy={submitting} busyLabel="Creating">
             {starts ? 'Create and start' : 'Create agent'}
           </Button>
         </>

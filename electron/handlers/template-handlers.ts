@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { DATA_DIR } from '../constants';
 import { BUILTIN_TEMPLATES } from '../constants/builtin-templates';
 import { isValidProvider } from '../providers';
+import { ENDPOINT_ID } from '../services/inference-endpoints';
 import { skillsProblem } from '../utils/skill-name';
 import { quoted } from '../utils/reveal';
 import type {
@@ -73,8 +74,8 @@ function saveStore(store: TemplateStore): void {
 
 function applyOverride(builtin: AgentTemplate, override: BuiltinOverride | undefined): AgentTemplate {
   if (!override) return { ...builtin, overridden: false };
-  // On another program, the model it was written with is not that program's.
-  const moved = override.provider !== undefined && override.provider !== builtin.provider;
+  // On another program, or on a server, the model it was written with is not the one to run.
+  const moved = override.provider !== undefined && (override.provider !== builtin.provider || !!override.endpointId);
   return {
     ...builtin,
     ...override,
@@ -99,6 +100,7 @@ function buildFromInput(input: AgentTemplateInput): AgentTemplate {
     character: input.character ?? 'robot',
     provider: input.provider ?? 'claude',
     model: input.model,
+    endpointId: input.endpointId,
     localModel: input.localModel,
     permissionMode: input.permissionMode ?? 'normal',
     effort: input.effort,
@@ -122,11 +124,12 @@ function overrideFromPatch(patch: AgentTemplatePatch, prev?: BuiltinOverride): B
   if (patch.tags !== undefined) merged.tags = patch.tags;
   if (patch.character !== undefined) merged.character = patch.character;
   if (patch.provider !== undefined) {
-    // Moved to another program with no model named: the one chosen before was the other's.
-    if (prev?.provider !== undefined && patch.provider !== prev.provider) delete merged.model;
+    // Moved to another program: the model and the server chosen before were the other's.
+    if (prev?.provider !== undefined && patch.provider !== prev.provider) { delete merged.model; delete merged.endpointId; }
     merged.provider = patch.provider;
   }
   if (patch.model !== undefined) merged.model = patch.model;
+  if (patch.endpointId !== undefined) merged.endpointId = patch.endpointId;
   if (patch.localModel !== undefined) merged.localModel = patch.localModel;
   if (patch.permissionMode !== undefined) merged.permissionMode = patch.permissionMode;
   if (patch.effort !== undefined) merged.effort = patch.effort;
@@ -162,6 +165,9 @@ function templateProblem(t: unknown, patch = false): string | undefined {
     if (f[field] != null && (typeof f[field] !== 'string' || !MODEL_NAME.test(f[field] as string))) {
       return `${name} asks for a model that is not a model name`;
     }
+  }
+  if (f.endpointId != null && (typeof f.endpointId !== 'string' || !ENDPOINT_ID.test(f.endpointId))) {
+    return `${name} asks for a model server Tars does not know`;
   }
   if (f.permissionMode != null && (typeof f.permissionMode !== 'string' || !PERMISSION_MODES.includes(f.permissionMode))) {
     return `${name} asks for permissions Tars does not know`;
@@ -243,8 +249,8 @@ export function registerTemplateHandlers(): void {
 
       const merged: AgentTemplate = {
         ...store.user[idx],
-        // Moved to another program with no model named: the one it had was the other's.
-        ...(patch.provider !== undefined && patch.provider !== store.user[idx].provider ? { model: undefined } : {}),
+        // Moved to another program: the model and the server it had were the other's.
+        ...(patch.provider !== undefined && patch.provider !== store.user[idx].provider ? { model: undefined, endpointId: undefined } : {}),
         ...patch,
         id: store.user[idx].id,
         builtin: false,
@@ -310,7 +316,8 @@ export function registerTemplateHandlers(): void {
           tags: t.tags,
           character: t.character,
           provider: t.provider,
-          model: t.model,
+          // A server of models is this computer's own, and so is the name of its model.
+          model: t.endpointId ? undefined : t.model,
           localModel: t.localModel,
           permissionMode: t.permissionMode,
           effort: t.effort,
@@ -358,7 +365,8 @@ export function registerTemplateHandlers(): void {
           errors.push('Skipped a template missing displayName');
           continue;
         }
-        const template = buildFromInput(raw);
+        const { endpointId, ...shared } = raw;
+        const template = buildFromInput(endpointId ? { ...shared, model: undefined } : shared);
         store.user.push(template);
         created.push(template);
       }
@@ -395,6 +403,7 @@ export function registerTemplateHandlers(): void {
         character: source.character,
         provider: source.provider,
         model: source.model,
+        endpointId: source.endpointId,
         localModel: source.localModel,
         permissionMode: source.permissionMode,
         effort: source.effort,
