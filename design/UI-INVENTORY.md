@@ -267,8 +267,9 @@ Agent · Claude account (and their light copies).
   states (its rows `plain folder` and `new agent`, and its light copy)
 - The first project, on one screen, once Claude Code is signed in (3.0.0): the
   folders of the last 30 days of conversations, ticked, and one click. Frames
-  A1 to A7 · First project (`design/b/first-launch.pen`): found, reading,
-  nothing found, a source not read, another account, many, added; their left
+  A1 to A11 · First project (`design/b/first-launch.pen`): found, reading,
+  nothing found, a source not read, another account, many, added, refused, adding, a filter
+  without result, nothing read; their left
   panel is the setup assistant's, not built yet. Photographed state by state
   by `e2e/first-project.spec.ts`
 - Replace the orchestrator of <project>?: asked before a save would give the

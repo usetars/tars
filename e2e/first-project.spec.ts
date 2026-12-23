@@ -6,7 +6,7 @@
 // 0.163): two Claude Code conversations in ~/work/shop, one of them of an account Tars does not have, a codex one in
 // ~/work/api, and one whose folder is the home itself. claude and codex are stand-ins that record each launch.
 //
-// How it fails, written before the code:
+// How it can fail (written after the screen, never run yet):
 // 1. The first run still asks for a folder: nothing found is shown, or a folder that cannot be a project is offered.
 // 2. The projects are not ticked, or the count, the button and the list disagree once one is unticked.
 // 3. The conversation of an account Tars does not have is counted as an agent, and not said with its Sign in.
@@ -19,6 +19,8 @@
 //    Or a project added to Tars before, with no agent and no conversation, is not in the list.
 // 9. A source that cannot be read is silent, says a path or a code on the screen, or Try again reads nothing again.
 // 10. With 38 folders, the ones under the list are not said, the filter keeps the others, or Untick all leaves some.
+// 11. A project main refuses at the click vanishes from the list, or is counted (frame A8). A filter that finds nothing
+//     leaves a hole, or cannot be cleared (A10).
 // Its artefact: values.json and one picture per state (a1, a2-unticked, a7, a3, a4, a6).
 // Red on train/assembly-300-b cff480e37e: no region "First project".
 import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
@@ -212,6 +214,31 @@ test('with no conversation, a folder is chosen and added alone, and Back shows t
   }
 });
 
+test('a project gone since it was listed stays in the list with its reason, and is not counted', async () => {
+  test.setTimeout(6 * 60_000);
+  const { home, folder } = seed('refused', (h, f) => { claudeConversation(h, f('shop'), SHOP_ID); codexConversation(h, f('api')); });
+  const values: Record<string, unknown> = {};
+  const { app, page } = await open(home);
+  try {
+    const screen = page.getByRole('region', { name: 'First project' });
+    await expect(screen).toContainText('2 of 2 picked', { timeout: 60_000 });
+    fs.rmdirSync(folder('api'));
+    await screen.getByRole('button', { name: 'Add 2 projects' }).click();
+    // 11. Main refuses the folder: its row says so, the line above counts the other one alone.
+    await expect(screen.getByRole('status')).toHaveText('1 project · 1 agent', { timeout: 60_000 });
+    const gone = page.locator('[data-refused]');
+    await expect(gone).toHaveCount(1);
+    values.refused = await gone.innerText();
+    expect(values.refused).toMatch(/^api\s[\s\S]*not found$/);
+    await expect(page.locator('[data-added]')).toHaveCount(1);
+    await expect(screen.getByRole('button', { name: 'Back' })).toHaveCount(0);
+    await shot(page, 'a8');
+  } finally {
+    recordValues(values);
+    await app.close().catch(() => {});
+  }
+});
+
 test('a source that cannot be read is named, and Try again reads it', async () => {
   // chmod does not close a folder on Windows, nor to root.
   test.skip(process.platform === 'win32' || process.getuid?.() === 0, 'no folder can be closed to its own reader here');
@@ -267,7 +294,12 @@ test('38 folders: the ones under the list are counted, the filter finds one, Unt
     await screen.getByRole('textbox', { name: 'Filter the projects' }).fill('project-21');
     await expect(page.locator('[data-project]')).toHaveCount(1);
     await expect(screen).toContainText('38 of 38 picked');
-    await screen.getByRole('textbox', { name: 'Filter the projects' }).fill('');
+    // 11. Nothing found, said; the cross brings them back.
+    await screen.getByRole('textbox', { name: 'Filter the projects' }).fill('zephyr');
+    await expect(screen.getByText('Nothing found', { exact: true })).toBeVisible();
+    await shot(page, 'a10');
+    await screen.getByRole('button', { name: 'Clear the filter' }).click();
+    await expect(page.locator('[data-project]')).toHaveCount(38);
 
     await screen.getByRole('button', { name: 'Untick all' }).click();
     await expect(screen).toContainText('0 of 38 picked');

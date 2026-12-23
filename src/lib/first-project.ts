@@ -145,22 +145,32 @@ export function takeUpAccounts(conversations: readonly RecentConversation[], key
 
 /** What was made, project by project, from main's answers. */
 export function addedSummary(picked: readonly FoundProject[], results: readonly TakeUpResult[], refused: readonly Refusal[] = []) {
-  const made = new Set(results.filter(r => r.success).map(r => r.key));
-  const rows = picked.filter(p => !refused.some(r => r.folder === p.folder)).map(p => {
-    const n = p.keys.filter(key => made.has(key)).length;
-    return { folder: p.folder, name: p.name, count: n ? count(n, 'agent') : '' };
+  const by = new Map(results.map(r => [r.key, r]));
+  const rows = picked.map(p => {
+    const no = refused.find(r => r.folder === p.folder);
+    if (no) return { folder: p.folder, name: p.name, refused: true, partial: false, word: refusalWord(no.error), why: no.error };
+    const its = p.keys.flatMap(key => by.get(key) ?? []);
+    const made = its.filter(r => r.success).length;
+    const not = its.length - made;
+    return {
+      folder: p.folder, name: p.name, refused: false, partial: not > 0,
+      word: [made ? count(made, 'agent') : '', not ? `${not} not resumed` : ''].filter(Boolean).join(' · '),
+      why: [...new Set(its.flatMap(r => r.success ? [] : [r.error]))].join('\n'),
+    };
   });
-  return { line: [count(rows.length, 'project'), made.size ? count(made.size, 'agent') : ''].filter(Boolean).join(' · '), rows };
+  const agents = results.filter(r => r.success).length;
+  return { line: [count(rows.filter(r => !r.refused).length, 'project'), agents ? count(agents, 'agent') : ''].filter(Boolean).join(' · '), rows };
 }
 
-/** What main refused, one line per folder, then per reason. */
-export function refusedLines(results: readonly TakeUpResult[], refused: readonly Refusal[]): string[] {
-  const reasons = new Map<string, number>();
-  for (const r of results) if (!r.success) reasons.set(r.error, (reasons.get(r.error) ?? 0) + 1);
-  return [
-    ...refused.map(r => `${pathName(r.folder) || r.folder} could not be added · ${r.error}`),
-    ...[...reasons].map(([error, n]) => `${count(n, 'conversation')} could not be resumed · ${error}`),
-  ];
+/** Main's sentence (`fs:add-custom-project` gives no code) in the frame's word; any other is "not added", main's own in the tooltip. */
+function refusalWord(error: string): string {
+  if (error === 'Folder not found') return 'not found';
+  return error.startsWith('A folder of credentials') ? 'not allowed' : 'not added';
+}
+
+/** When main refused every one, the list stays, and each is said above it. */
+export function refusedLines(refused: readonly Refusal[]): string[] {
+  return refused.map(r => `${pathName(r.folder) || r.folder} could not be added · ${refusalWord(r.error)}`);
 }
 
 /** A path cut in its middle: its two ends say where it is and which one it is. */
