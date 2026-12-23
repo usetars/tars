@@ -15,8 +15,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * agent whose CLI is a stand-in named `claude` that does what Claude Code does around a turn: it runs Tars's own
  * hook scripts (SessionStart, UserPromptSubmit, Stop) and writes its replies, with their usage, in the transcript
  * where Claude Code keeps it. Its answer to a task is longer than the 4000 bytes the hooks keep. Agent `oc` is an
- * opencode agent and `ap` an amp agent, whose CLIs are stand-ins with no hook at all, which log how they were launched
- * and what is typed into them.
+ * opencode agent whose CLI is a stand-in that draws opencode's bar and writes its turns in its database (where Tars
+ * reads them), and `ap` an amp agent whose CLI is a stand-in with no hook at all; both log how they were launched and
+ * what is typed into them.
  *
  * Asserted, once with the classic shell and once with the new interface:
  * 1. a delegation to `dev` goes into the terminal its card shows: the stand-in started from the window gets it,
@@ -26,9 +27,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 3. a second delegation given while the first works is queued, the window's banner shows the task in hand (who
  *    gave it, its first line) and the one waiting, and the second returns its own answer once the first is done;
  * 4. the agent's one conversation then holds both tasks, in order, under one session;
- * 5. a delegation to `oc`, whose CLI gives Tars no hook, starts its permanent session with the task and is said
- *    delivered, with what Tars does not read (no answer, tokens or cost invented); its session is the TUI with the
- *    task as `--prompt`, never `opencode run`, which exits after the task;
+ * 5. a delegation to `oc` starts its permanent session with the task, never `opencode run`, which exits after the
+ *    task, and returns the answer read from its database with its end reason, tokens and unknown cost (never 0);
  * 5b. a delegation to `ap` (amp, no interactive form that takes a prompt) starts its TUI with no `-x`, which exits
  *    after the task, and the task is typed into it once it runs;
  * 6. start_agent, the deprecated alias, answers at once with a task id, and the task goes into the same terminal;
@@ -129,6 +129,46 @@ process.stdin.on('data', (d) => log({ typed: d.toString() }));
 process.stdin.resume();
 `;
 
+/** opencode's stand-in: logs its launch and typed input, draws its bar and writes each turn in its database. */
+const OPENCODE_CLI = String.raw`
+const fs = require('fs'), path = require('path');
+const db = require(process.env.OPENCODE_DB);
+const log = (entry) => fs.appendFileSync(path.join(process.env.HOME, 'opencode.jsonl'), JSON.stringify({ at: new Date().toISOString(), pid: process.pid, ...entry }) + '\n');
+log({ launched: process.argv.slice(2) });
+process.stdout.write('\n  ' + path.basename(process.cwd()) + '  tab agents  ctrl+p commands\n');
+let chain = Promise.resolve();
+const answer = (prompt) => {
+  chain = chain.then(() => new Promise((resolve) => {
+    db.beginTurn(prompt);
+    setTimeout(() => { db.endTurn('opencode stand-in answer'); resolve(); }, 80);
+  }));
+};
+const promptAt = process.argv.indexOf('--prompt');
+if (promptAt >= 0 && process.argv[promptAt + 1]) answer(process.argv[promptAt + 1]);
+let typed = '';
+let pasting = false;
+if (process.stdin.isTTY) process.stdin.setRawMode(true);
+process.stdin.on('data', (chunk) => {
+  let data = String(chunk);
+  log({ typed: data });
+  while (data.length) {
+    if (pasting) {
+      const end = data.indexOf('\x1b[201~');
+      if (end === -1) { typed += data; data = ''; } else { typed += data.slice(0, end); data = data.slice(end + 6); pasting = false; }
+      continue;
+    }
+    const start = data.indexOf('\x1b[200~');
+    const keys = start === -1 ? data : data.slice(0, start);
+    data = start === -1 ? '' : data.slice(start + 6);
+    if (start !== -1) pasting = true;
+    for (const ch of keys) {
+      if (ch === '\r') { if (typed.trim()) answer(typed); typed = ''; } else typed += ch;
+    }
+  }
+});
+process.stdin.resume();
+`;
+
 type Banner = { task: { ref: string; from: string; startedAt: string; firstLine: string } | null; waiting: Array<{ ref: string; from: string; firstLine: string }> };
 type Agent = { id: string; status: string; cliRunning?: boolean; currentSessionId?: string; taskBanner?: Banner };
 type Api = { electronAPI: {
@@ -149,7 +189,7 @@ for (const newInterface of [false, true]) {
     const claude = path.join(bin, 'claude');
     fs.writeFileSync(claude, `#!${process.execPath}\nconst HOOKS = ${JSON.stringify(HOOKS)};\nconst LONG = ${JSON.stringify(LONG)};\n${STAND_IN}`, { mode: 0o755 });
     const opencode = path.join(bin, 'opencode');
-    fs.writeFileSync(opencode, `#!${process.execPath}\n${NO_HOOK_CLI}`, { mode: 0o755 });
+    fs.writeFileSync(opencode, `#!${process.execPath}\nprocess.env.OPENCODE_DB = ${JSON.stringify(path.resolve('e2e', 'opencode-db.cjs'))};\n${OPENCODE_CLI}`, { mode: 0o755 });
     const amp = path.join(bin, 'amp');
     fs.writeFileSync(amp, `#!${process.execPath}\n${NO_HOOK_CLI}`, { mode: 0o755 });
     const agent = (id: string, name: string, role: string, provider: string, cliPath: string) => ({
@@ -240,9 +280,8 @@ for (const newInterface of [false, true]) {
       }, { timeout: 15_000, message: 'the banner shows the second task waiting' }).toBe(1);
       const [one, two] = await Promise.all([first, second]);
 
-      // 5. A CLI with no hook: its session is started with the task, and the task said delivered.
+      // 5. opencode: its session is started with the task, and the answer, end, tokens and unknown cost come back.
       const toOc = await tool('delegate_task', { id: 'oc', prompt: 'NOHOOK look at the logs', timeoutSeconds: 60 });
-      // Its CLI writes its first line a moment after Tars answered: read once it has.
       await expect.poll(() => lines(path.join(home, 'opencode.jsonl')).filter((e) => e.launched).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
       // 5b. amp: its TUI, then the task typed in once it runs.
       const toAmp = await tool('delegate_task', { id: 'ap', prompt: 'AMPTASK sort the inbox', timeoutSeconds: 60 });
@@ -299,7 +338,7 @@ for (const newInterface of [false, true]) {
       const devTasks = report.tasks.filter((t) => t.agentId === 'dev' && t.requesterAgentId === 'lead');
       expect.soft(devTasks.length, 'dev\'s tasks from lead in the ledger').toBeGreaterThanOrEqual(2);
       expect.soft(devTasks.every((t) => t.sessionIds.every((s) => s === devSession))).toBe(true);
-      // 5. No hook: started with the task, delivered, nothing invented.
+      // 5. opencode: started with the task, its answer and usage read from its database; unknown price is unknown.
       expect.soft(noHook.filter((e) => e.launched).length, 'launches of oc\'s CLI').toBe(1);
       expect.soft(JSON.stringify(noHook)).toContain('NOHOOK look at the logs');
       const ocArgv = (noHook.find((e) => e.launched)?.launched ?? []) as string[];
@@ -307,9 +346,11 @@ for (const newInterface of [false, true]) {
       expect.soft(ocArgv[ocArgv.indexOf('--prompt') + 1] ?? '').toContain('NOHOOK look at the logs');
       expect.soft(ocArgv, 'opencode run exits after the task').not.toContain('run');
       expect.soft(toOc.isError).toBe(false);
-      expect.soft(toOc.text).toMatch(/^Task t-[0-9a-f]{8}: The task went into Review Agent's terminal\./);
-      expect.soft(toOc.text).toMatch(/cannot see when its turn ends/);
-      expect.soft(toOc.text).not.toMatch(/\d tokens|\$\d/);
+      expect.soft(toOc.text).toContain('opencode stand-in answer');
+      expect.soft(toOc.text).toContain('ended: end_turn');
+      expect.soft(toOc.text).toContain('19 tokens');
+      expect.soft(toOc.text).toContain('cost unknown');
+      expect.soft(toOc.text).not.toContain('$0.0000');
       // 5b. amp: one launch, no -x, the task typed in, said delivered.
       const ampLaunches = ampLog.filter((e) => e.launched);
       expect.soft(ampLaunches.length, 'launches of ap\'s CLI').toBe(1);

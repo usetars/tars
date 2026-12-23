@@ -52,6 +52,7 @@ if (kind === 'opencode') {
 }
 log({ launched: process.argv.slice(2), servers: Object.keys(servers) });
 process.stdout.write(kind + ' stand-in ready\n');
+if (kind === 'opencode') process.stdout.write('\n  ' + path.basename(process.cwd()) + '  tab agents  ctrl+p commands\n');
 process.stdin.resume();
 const orchestrator = servers['claude-mgr-orchestrator'];
 if (orchestrator) {

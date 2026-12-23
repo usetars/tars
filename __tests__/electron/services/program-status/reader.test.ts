@@ -15,8 +15,8 @@ import type { AgentStatus } from '../../../../electron/types';
  * 2. A report from a terminal that is no longer the agent's (an old ptyId after a restart) moves the agent, or is
  *    kept as its record: the session-ownership rule.
  * 3. A report overrules the status of an agent whose CLI Tars follows otherwise (claude's hooks, codex's log, grok's
- *    hooks once heard).
- * 4. An agent on a CLI Tars cannot follow (amp, opencode, grok before its hooks are heard) does not follow the
+ *    hooks once heard, opencode's database).
+ * 4. An agent on a CLI Tars cannot follow (amp, grok before its hooks are heard) does not follow the
  *    reports: working is running, blocked is waiting (reason permission, so nothing is typed into it), idle and
  *    done are idle, error is error.
  * 5. A blocked report's kind and message are not kept for the window, on any CLI.
@@ -62,27 +62,6 @@ describe('the probe', () => {
 });
 
 describe('reports, by who follows the CLI', () => {
-  it('4. drives an opencode agent: working, blocked with its kind and message, idle, done, error', () => {
-    const a = agent('opencode');
-    const t = terminal();
-    expect(readProgramStatus(a, 'pty-1', t, osc('state=working:app=opencode'))).toBe(true);
-    expect(a.status).toBe('running');
-    expect(readProgramStatus(a, 'pty-1', t, osc(`state=blocked:kind=question:msg=${b64('Which branch?')}`))).toBe(true);
-    expect(a.status).toBe('waiting');
-    expect(a.waitingReason).toBe('permission');
-    expect(a.programStatus).toMatchObject({ state: 'blocked', kind: 'question', msg: 'Which branch?' });
-    expect(readProgramStatus(a, 'pty-1', t, osc('state=done'))).toBe(true);
-    expect(a.status).toBe('idle');
-    expect(a.waitingReason).toBeUndefined();
-    readProgramStatus(a, 'pty-1', t, osc('state=working'));
-    expect(readProgramStatus(a, 'pty-1', t, osc(`state=error:msg=${b64('quota exceeded')}`))).toBe(true);
-    expect(a.status).toBe('error');
-    expect(a.error).toContain('quota exceeded');
-    readProgramStatus(a, 'pty-1', t, osc('state=working'));
-    expect(readProgramStatus(a, 'pty-1', t, osc('state=idle'))).toBe(true);
-    expect(a.status).toBe('idle');
-  });
-
   it('4. drives amp the same way', () => {
     for (const p of ['amp']) {
       const a = agent(p);
@@ -106,8 +85,8 @@ describe('reports, by who follows the CLI', () => {
     forgetProgramStatus('pty-1');
   });
 
-  it('3 and 5. never moves a claude, a codex or a grok agent whose hooks were heard, and keeps the blocked reason for the window', () => {
-    for (const p of ['claude', 'codex', 'grok']) {
+  it('3 and 5. never moves a claude, a codex, an opencode or a grok agent whose hooks were heard, and keeps the blocked reason for the window', () => {
+    for (const p of ['claude', 'codex', 'grok', 'opencode']) {
       const a = agent(p, 'running');
       if (p === 'grok') a.hooksHeard = true;
       expect(readProgramStatus(a, 'pty-1', terminal(), osc(`state=blocked:kind=auth:msg=${b64('Sign in to continue')}`)), p).toBe(false);

@@ -6,6 +6,7 @@ import { transcriptPath, transcriptRoots } from '../utils/resume-session';
 import { QWEN_PROVIDER_ID, qwenTranscriptPath } from './qwen-code';
 import { ANTIGRAVITY_PROVIDER_ID, AGY_CONVERSATION_ID, agyPricing, agyTranscriptPath, agyUsageLine } from './antigravity';
 import { codexPricing, codexRequests, codexUsageLine } from './codex-sessions';
+import { opencodePricing } from './opencode-sessions';
 import { codexHome, codexRolloutOf } from '../providers/codex-cli';
 import type { TaskRecord, TurnTokens } from './task-ledger';
 import type { UsageEntry } from './usage-ledger';
@@ -266,13 +267,15 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
 
   const prices = new Map<string, Pricing | null>();
   // agy's replies at the catalogue's Google price, or none (services/antigravity.ts agyPricing); codex's at the
-  // catalogue's price, or none (codex-sessions.ts codexPricing); every other's at the price of the exact model, its own
-  // provider's first, or none (transcript-usage.ts knownPricingFor). A task on an inference endpoint has none: what the
-  // user's own server charges is not the public price of the same name.
+  // catalogue's price, or none (codex-sessions.ts codexPricing); opencode's at the catalogue's opencode price, or none
+  // (opencode-sessions.ts opencodePricing); every other's at the price of the exact model, its own provider's first, or
+  // none (transcript-usage.ts knownPricingFor). A task on an inference endpoint has none: what the user's own server
+  // charges is not the public price of the same name.
   const priceOf = (task: TaskRecord, model: string): Pricing | null => {
     if (task.endpointId) return null;
     if (task.provider === ANTIGRAVITY_PROVIDER_ID) return agyPricing(model);
     if (task.provider === CODEX_PROVIDER_ID) return codexPricing(model);
+    if (task.provider === 'opencode') return opencodePricing(model);
     return knownPricingFor(model, task.provider ?? undefined);
   };
   const turnCounts = (t: TurnTokens): Counts => ({ ...ZERO, input: t.input, output: t.output, cacheRead: t.cacheRead, cacheWrite: t.cacheWrite, write5m: t.cacheWrite });
@@ -345,11 +348,11 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
 }
 
 /**
- * The CLIs whose terminal tasks are in no Claude Code transcript and no ledger line: codex, Qwen Code and the
- * Antigravity CLI write their own. A claude task, or an API-key provider's (the claude binary), is in Claude Code's
- * transcripts, which the Usage page reads; an ACP run is in the ledger.
+ * The CLIs whose terminal tasks are in no Claude Code transcript and no ledger line: codex, Qwen Code, the
+ * Antigravity CLI and opencode write their own. A claude task, or an API-key provider's (the claude binary), is in
+ * Claude Code's transcripts, which the Usage page reads; an ACP run is in the ledger.
  */
-const OWN_TRANSCRIPT_PROVIDERS = new Set<string>([CODEX_PROVIDER_ID, QWEN_PROVIDER_ID, ANTIGRAVITY_PROVIDER_ID]);
+const OWN_TRANSCRIPT_PROVIDERS = new Set<string>([CODEX_PROVIDER_ID, QWEN_PROVIDER_ID, ANTIGRAVITY_PROVIDER_ID, 'opencode']);
 
 /** The terminal tasks of those CLIs: the only ones terminalTaskUsage counts, so the only ones worth pricing for it. */
 export function ownTranscriptTasks(tasks: TaskRecord[]): TaskRecord[] {

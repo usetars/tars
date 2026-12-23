@@ -40,7 +40,7 @@ import { EventEmitter } from 'node:events';
  *      for ever as `starting`, and the queue stays held.
  *  D11. A model asked for one task is said taken while the agent's session was
  *      already open, which a model cannot change.
- *  D12. A CLI whose turns Tars cannot see (no hook: opencode, amp, pi)
+ *  D12. A CLI whose turns Tars cannot see (no hook: amp)
  *      is followed for ever, or said to have answered what it did not.
  *
  * Added with codex's session log (fix/codex-works, 2026-10-18), before the code:
@@ -464,12 +464,12 @@ describe('a task delegated into the agent\'s own terminal', () => {
 
   it('(D12) a CLI whose turns Tars cannot see: typed in, then said delivered, with what is not read', async () => {
     orchestrator();
-    liveAgent('oc', { provider: 'opencode' });
-    const { data } = await call('POST', '/api/agents/oc/run-task', 'lead', { task: 'a job', answer: 'started' }).answer;
+    liveAgent('am', { provider: 'amp' });
+    const { data } = await call('POST', '/api/agents/am/run-task', 'lead', { task: 'a job', answer: 'started' }).answer;
     await until(() => typed.length === 1);
     const task = (await call('GET', `/api/tasks/${data.taskId}?wait=5`, 'lead').answer).data.task as Record<string, unknown>;
     expect(task.outcome).toBe('delivered');
-    expect(String(task.error)).toMatch(/opencode/);
+    expect(String(task.error)).toMatch(/amp/);
     expect(String(task.error)).toMatch(/cannot see when its turn ends/);
   });
 

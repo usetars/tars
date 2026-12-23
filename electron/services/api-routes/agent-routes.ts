@@ -1265,22 +1265,23 @@ function followTask(workerId: string, askerId: string): () => void {
  * whose hooks say both, or whose turns Tars reads and posts as those hooks
  * would (core/end-of-turn.ts): claude, the providers that run it, Qwen Code (Claude Code's hooks), gemini
  * (BeforeAgent and AfterAgent, hooks/gemini/, since 2.0.4), the Antigravity CLI (PreInvocation and Stop,
- * hooks/antigravity/, 2.0.7), grok (native hooks, hooks/grok/), and codex, from
- * its session log (services/codex-sessions.ts). Kilo's plugin posts both.
- * opencode, amp and pi have no such hook.
+ * hooks/antigravity/, 2.0.7), grok (native hooks, hooks/grok/), Kilo's plugin posts both, and codex, pi
+ * and opencode from their own session log, session file or database (services/codex-sessions.ts,
+ * pi-sessions.ts, opencode-sessions.ts). amp has no such hook.
  */
 function turnsHeard(agent: AgentStatus): boolean {
   return hasEndOfTurn(agent);
 }
 
-/** Whether its final answer can be read from a transcript Tars knows: Claude Code's, Qwen Code's, the Antigravity CLI's, grok's. */
+/** Whether its final answer can be read from a transcript Tars knows: Claude Code's, Qwen Code's, the Antigravity
+ *  CLI's, grok's. opencode's answer is posted to /api/hooks/output as its turn ends (services/opencode-sessions.ts). */
 function transcriptRead(agent: AgentStatus): boolean {
   return hasClaudeHooks(agent) || agent.provider === 'antigravity' || agent.provider === 'grok';
 }
 
-/** What the asker is told of a task typed into a CLI whose turns Tars cannot see. */
+/** What the asker is told of a task typed into a CLI whose turns Tars cannot see (amp). */
 function deliveredText(agent: AgentStatus): string {
-  return `The task went into ${agent.name || agent.id}'s terminal. Its CLI, ${agent.provider ?? 'this one'}, gives Tars no hook: Tars cannot see when its turn ends, `
+  return `The task went into ${agent.name || agent.id}'s terminal. Its CLI, ${agent.provider ?? 'this one'}, gives Tars no hook and no session log it reads: Tars cannot see when its turn ends, `
     + 'and reads neither its answer, its tokens nor its cost. Read its terminal, or have it report with send_message to "requester".';
 }
 

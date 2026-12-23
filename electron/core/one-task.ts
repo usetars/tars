@@ -19,9 +19,10 @@ import type { AgentProvider } from '../types';
  *    session does, while a run holds the agent or tasks wait before it; a
  *    note, or Tars's own word, waits for the run's end instead, and is no
  *    task (holdsMessages). A turn in the terminal counts only where Tars can
- *    see it end (terminalTurnOf): amp, opencode and pi tell Tars
- *    nothing of their turns, so only their runs hold them (codex's turns are
- *    read from its session log, services/codex-sessions.ts).
+ *    see it end (terminalTurnOf): amp tells Tars nothing of its turns, so
+ *    only its runs hold it (codex's, pi's and opencode's turns are read from
+ *    their own session log, session file or database: services/codex-sessions.ts,
+ *    pi-sessions.ts, opencode-sessions.ts).
  * 2. Only Tars, the user's window, an agent with an orchestrator's powers
  *    (the project's orchestrator, a chat's runner) or the agent itself hand an
  *    agent work. A worker is refused, and told to ask its orchestrator; what
@@ -350,13 +351,13 @@ export interface TurnView {
  * working or asking (a permission, a question). `waiting` on the idle prompt
  * is Claude Code's word for a CLI at rest at its prompt: no turn.
  *
- * Only where the CLI tells Tars its turn ended (hasEndOfTurn): amp, codex,
- * opencode and pi stay `running` for as long as their TUI is open, so a
- * turn read from that never ended, and every task delegated to one of them
- * waited in its queue for ever (the Audit's H1 on #449). Their terminal is
- * taken as at rest, as it was before the queue: only their runs hold them.
- * And a turn the stall watch found doing nothing for half an hour is none: a
- * claude whose Stop was lost reads `running` at its prompt.
+ * Only where the CLI tells Tars its turn ended (hasEndOfTurn): amp stays
+ * `running` for as long as its TUI is open, so a turn read from that never
+ * ended, and every task delegated to it waited in its queue for ever (the
+ * Audit's H1 on #449). Its terminal is taken as at rest, as it was before the
+ * queue: only its runs hold it. And a turn the stall watch found doing nothing
+ * for half an hour is none: a claude whose Stop was lost reads `running` at
+ * its prompt.
  */
 export function terminalTurnOf(agent: TurnView, cliRunning: boolean): Busy | undefined {
   if (!hasEndOfTurn(agent) || agent.stalledSince) return undefined;

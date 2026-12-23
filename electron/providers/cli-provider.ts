@@ -99,9 +99,9 @@ export interface HookConfig {
   configDir: string;
   settingsFile: string;
   /**
-   * The CLI's turns reach Tars by another way than hooks Tars installs: codex's session log, which Tars reads and
-   * reports as the hooks would (services/codex-sessions.ts). A provider with either has an end of turn
-   * (core/end-of-turn.ts).
+   * The CLI's turns reach Tars by another way than hooks Tars installs: codex's session log, pi's session file or
+   * opencode's database, which Tars reads and reports as the hooks would (services/codex-sessions.ts,
+   * pi-sessions.ts, opencode-sessions.ts). A provider with either has an end of turn (core/end-of-turn.ts).
    */
   turnsReported?: boolean;
 }
@@ -141,6 +141,22 @@ export interface CLIProvider {
   readonly taskTypedAfterLaunch?: boolean;
   /** With taskTypedAfterLaunch: the text a launch types in for this task ('' for none). */
   typedTask?(params: Pick<InteractiveCommandParams, 'prompt' | 'skills' | 'isSuperAgent'>): string;
+
+  /**
+   * For a CLI that sends no SessionStart and takes keys only once its TUI has drawn its field: whether the screen's
+   * lines (core/terminal-mirror.ts, terminalText) show it so. A session is up then, not at the CLI's exec
+   * (core/agent-launch.ts, sessionUp). Absent: up at its exec. `launchLine` is the line the CLI was launched with
+   * (terminal-mirror.ts, launchLineOf), when what it shows once up depends on it.
+   */
+  upOnScreen?(lines: readonly string[], launchLine?: string): boolean;
+
+  /**
+   * How the CLI takes a message Tars types into its terminal while a turn runs (send_message's `auto`), as measured
+   * on the CLI itself: `next-tool-round`, it reaches the model at the turn's next tool round (Claude Code);
+   * `after-the-turn`, the CLI holds it and sends it as its own next turn once this one ends (Kimi Code 2.6.3).
+   * Absent: not measured.
+   */
+  readonly noteDuringTurn?: 'next-tool-round' | 'after-the-turn';
 
   /** Build command string for quick one-shot prompts */
   buildOneShotCommand(params: OneShotCommandParams): string;
