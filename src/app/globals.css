@@ -459,6 +459,18 @@ input, textarea, select {
   }
 }
 
+/* The sidebar's drawer, 12px from its side (4.61). */
+@keyframes drawer-in {
+  from {
+    transform: translateX(-12px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
 @keyframes slide-up {
   from {
     transform: translateY(10px);
