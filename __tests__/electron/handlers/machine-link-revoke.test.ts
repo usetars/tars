@@ -81,8 +81,8 @@ import { decodeLinkCommand, shortCode } from '../../../electron/services/machine
  * 3. A stop that fails, leaving the session on the machine in stopProcesses.kept, is swallowed and the machine is
  *    deleted locally anyway. The first call must name each agent it could not stop and why, and delete nothing.
  * 4. A stop that throws is swallowed the same way.
- * 5. Revoking anyway (anyway: true) does not revoke on Tars's side, or does not say which agents may still run there
- *    and that the key line may still be on that machine.
+ * 5. Revoking anyway (anyway: true) does not revoke on Tars's side, does not say which agents may still run there,
+ *    claims the key line may still be on the machine when it was removed, or omits it when it could not be removed.
  */
 
 function invoke(channel: string, ...args: unknown[]): Promise<any> {
@@ -172,11 +172,11 @@ describe('agents on a linked machine', () => {
     expect(fs.existsSync(path.join(h.dir, id))).toBe(true);
 
     const again = await invoke('machineLink:revoke', id, { anyway: true });
-    expect(again).toMatchObject({ success: true, id, agents: 3, stopped: 0 });
+    expect(again).toMatchObject({ success: true, id, agents: 3, stopped: 0, remote: 'removed' });
     expect(again.failed).toEqual([{ id: 'a2', name: 'Builder', why: 'the host did not answer in 20 s' }]);
     expect(again.warning).toContain('Builder');
     expect(again.warning).toMatch(/may still run/i);
-    expect(again.warning).toMatch(/key line may still be on that machine/i);
+    expect(again.warning).not.toMatch(/key line may still be on that machine/i);
     expect(await invoke('machineLink:list')).toEqual([]);
     expect(fs.existsSync(path.join(h.dir, id))).toBe(false);
   });
@@ -193,9 +193,25 @@ describe('agents on a linked machine', () => {
     expect(await invoke('machineLink:list')).toHaveLength(1);
 
     const again = await invoke('machineLink:revoke', id, { anyway: true });
-    expect(again).toMatchObject({ success: true, id });
+    expect(again).toMatchObject({ success: true, id, remote: 'removed' });
     expect(again.warning).toContain('Worker');
+    expect(again.warning).toMatch(/may still run/i);
+    expect(again.warning).not.toMatch(/key line may still be on that machine/i);
+    expect(await invoke('machineLink:list')).toEqual([]);
+  });
+
+  it('5. revoking anyway on a machine that does not answer says which agents may still run there and that the key line may still be on it', async () => {
+    const id = await linkMachine('workshop-pc', 'agent@buildbox');
+    place('a1', 'Builder', 'running', { hostId: id, folder: '/home/agent/tars/p' });
+    h.stopBehavior = () => { throw new Error('the terminal would not end'); };
+    h.hosts.delete('agent@buildbox');
+    const again = await invoke('machineLink:revoke', id, { anyway: true });
+    expect(again).toMatchObject({ success: true, id, remote: 'left' });
+    expect(again.failed).toEqual([{ id: 'a1', name: 'Builder', why: 'the terminal would not end' }]);
+    expect(again.warning).toContain('Builder');
+    expect(again.warning).toMatch(/may still run/i);
     expect(again.warning).toMatch(/key line may still be on that machine/i);
+    expect(typeof again.removeLine).toBe('string');
     expect(await invoke('machineLink:list')).toEqual([]);
   });
 });

@@ -4,9 +4,19 @@ import * as path from 'path';
 import { spawnSync } from 'child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  createMachineLinks, decodeLinkCommand, formatCode, shortCode, LINK_TTL_MS,
+  createMachineLinks, decodeLinkCommand, formatCode, shortCode, sshTransport, LINK_TTL_MS,
   type MachineTransport, type MachineTarget,
 } from '../../../electron/services/machine-link';
+
+const held = vi.hoisted(() => ({ calls: [] as { file: string; args: string[] }[] }));
+vi.mock('../../../electron/core/held-exec', () => ({
+  execFileHeldAsync: async (file: string, args: readonly string[] = []) => {
+    held.calls.push({ file, args: [...args] });
+    return { stdout: '', stderr: '' };
+  },
+  execFileHeld: () => { throw new Error('not used in these tests'); },
+  execHeldAsync: () => { throw new Error('not used in these tests'); },
+}));
 
 /**
  * Linking a Linux machine to Tars (3.0.0, BAC-968/BAC-881). Written failures first.
@@ -391,6 +401,21 @@ describe('names, addresses and the transport', () => {
     expect(last.keyFile).toBe(links.get(link.id)!.keyFile);
     expect(last.knownHostsFile).toBe(links.get(link.id)!.knownHostsFile);
     expect(last.fingerprint).toBe(host.fingerprint);
+    held.calls = [];
+    const real = sshTransport();
+    await real.run({ address: 'agent@buildbox', keyFile: last.keyFile, knownHostsFile: last.knownHostsFile, fingerprint: host.fingerprint }, ['sh', '-c', 'true']);
+    const ssh = held.calls.find((c) => c.file === 'ssh');
+    expect(ssh).toBeDefined();
+    const args = ssh!.args;
+    const nullDevice = process.platform === 'win32' ? 'NUL' : '/dev/null';
+    expect(args[args.indexOf('-F') + 1]).toBe(nullDevice);
+    expect(args[args.indexOf('-i') + 1]).toBe(last.keyFile);
+    expect(args).toContain('IdentitiesOnly=yes');
+    expect(args).toContain('IdentityAgent=none');
+    expect(args).toContain('BatchMode=yes');
+    expect(args).toContain('StrictHostKeyChecking=yes');
+    expect(args).toContain(`UserKnownHostsFile="${last.knownHostsFile}"`);
+    expect(args).toContain(`GlobalKnownHostsFile=${nullDevice}`);
   });
 
   it('17. bracketed IPv6 is accepted and stored, pinned and passed to ssh without its brackets', async () => {
