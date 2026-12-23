@@ -97,6 +97,12 @@ async function turnOnWith(id: ClaudeAccountId) {
   return run(b => b.setEnabled(true));
 }
 
+/** Removes an account; back to account 1 alone, several accounts are off again, as before the second one was added. */
+async function remove(id: ClaudeAccountId) {
+  const r = await run(b => b.remove(id));
+  return r.success && r.accounts.length === 1 ? run(b => b.setEnabled(false)) : r;
+}
+
 export const claudeAccountActions = {
   setThresholds: (p: { fiveHour: number; weekly: number }) => run(b => b.setThresholds(p)),
   add,
@@ -104,7 +110,7 @@ export const claudeAccountActions = {
   rename: (p: { id: ClaudeAccountId; label: string }) => run(b => b.rename(p)),
   setAccountEnabled: (p: { id: ClaudeAccountId; enabled: boolean }) => run(b => b.setAccountEnabled(p)),
   reorder: (ids: ClaudeAccountId[]) => run(b => b.reorder(ids)),
-  remove: (id: ClaudeAccountId) => run(b => b.remove(id)),
+  remove,
   refresh: (id?: ClaudeAccountId) => run(b => b.refresh(id)),
   // The agent lists hear the pin from main, which says it to every window.
   setAgentAccount: (p: { agentId: string; accountId: ClaudeAccountId | null }) => run(b => b.setAgentAccount(p)),

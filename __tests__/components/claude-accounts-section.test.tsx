@@ -49,7 +49,8 @@ vi.mock('react', async (importOriginal) => ({
  * 11. one account does not show, or shows the thresholds, or a page opened with the option off keeps an old answer about
  *     its sign-in, which main reads again by itself only while the option is on;
  * 12. two accounts with the option off, as 2.1 could leave them, read both in use when only account 1 is; or the second
- *     one's switch does not turn the option on, or brings a third account on with it.
+ *     one's switch does not turn the option on, or brings a third account on with it;
+ * 13. removing the last account added leaves the option on, or removing one of three turns it off.
  */
 
 type El = { type: unknown; props: Record<string, unknown> };
@@ -92,7 +93,7 @@ function bridge(initial: ClaudeAccountsView, fail: Record<string, string> = {}) 
     rename: (p: unknown) => answer('rename', p),
     setAccountEnabled: (p: unknown) => answer('setAccountEnabled', p),
     reorder: (ids: string[]) => answer('reorder', ids),
-    remove: (id: string) => answer('remove', id),
+    remove: (id: string) => answer('remove', id, v => mkView(v.settings.enabled, v.accounts.filter(a => a.id !== id))),
     refresh: (id?: string) => answer('refresh', id),
     loginStart: (p: unknown) => { calls.push(['loginStart', p]); return Promise.resolve({ success: true, ptyId: 'pty-1' }); },
     loginWrite: () => Promise.resolve({ success: true }),
@@ -234,7 +235,7 @@ describe('the list (4, 5)', () => {
     const dialogs = ofType(page!.result, mods.ui.DialogShell) as unknown as El[];
     expect(dialogs).toHaveLength(1);
     expect(dialogs[0].props.title).toBe('Remove Second?');
-    expect(textOf(dialogs[0].props.subtitle as never)).toBe('Claude Code signs its folder out, and Tars moves the folder to the Trash. Its agents move to another account as their turns end.');
+    expect(textOf(dialogs[0].props.subtitle as never)).toBe('Claude Code signs its folder out, and Tars moves the folder to the Trash. Its agents run on another account from their next start.');
     const buttons = ofType(dialogs[0].props.footerRight, mods.ui.Button) as unknown as El[];
     const confirm = buttons.find(b => textOf(b.props.children as never) === 'Remove Second')!;
     expect(confirm.props.variant).toBe('danger');
@@ -242,6 +243,26 @@ describe('the list (4, 5)', () => {
     await settle();
     expect(s.calls.filter(c => c[0] === 'remove')).toEqual([['remove', 'acct-000002']]);
     expect(ofType(page!.result, mods.ui.DialogShell)).toHaveLength(0);
+  });
+});
+
+describe('the option goes with the last account added (13)', () => {
+  const removed = async (accounts: ClaudeAccountState[]) => {
+    const s = await open(mkView(true, accounts));
+    (s.accountRows()[1].props.onRemove as () => void)();
+    await settle();
+    const dialog = (ofType(page!.result, mods.ui.DialogShell) as unknown as El[])[0];
+    ((ofType(dialog.props.footerRight, mods.ui.Button) as unknown as El[]).find(b => b.props.variant === 'danger')!.props.onClick as () => void)();
+    await settle();
+    return { sent: s.calls.filter(c => c[0] === 'remove' || c[0] === 'setEnabled'), alone: s.accountRows().map(r => r.props.alone) };
+  };
+
+  it('is turned off once account 1 is alone again', async () => {
+    expect(await removed([MAIN, SECOND])).toEqual({ sent: [['remove', 'acct-000002'], ['setEnabled', false]], alone: [true] });
+  });
+
+  it('stays on while a second account is left', async () => {
+    expect(await removed([MAIN, SECOND, acct({ id: 'acct-000003', label: 'Third' })])).toEqual({ sent: [['remove', 'acct-000002']], alone: [false, false] });
   });
 });
 
