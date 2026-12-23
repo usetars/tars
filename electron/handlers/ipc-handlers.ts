@@ -88,6 +88,7 @@ import { getTasmaniaStatus, tasmaniaFetch } from '../services/tasmania-client';
 import { enforcesOrchestratorMode } from '../providers/cli-provider';
 import { withSessionTruth } from '../services/agent-truth';
 import { spawnAgentPty, cliRunningIn, agentShell, agentPtyEnv } from '../core/agent-pty';
+import { claudeVersionBeforeLaunch } from '../services/state-mod';
 import { resolveShell, shellArgs, childEnv, toLaunch, withPath, resolveCliBinary, cliEnv } from '../platform';
 import { spawnSkillInstallerOnWindows, startPluginInstallOnWindows } from '../core/installer-pty';
 import { updateSharedJsonSync } from '../utils/shared-file';
@@ -423,6 +424,8 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     if (config.endpointId) preRegisterAgent({ id, name: config.name, projectPath: config.projectPath, provider: config.provider, model: config.model, endpointId: config.endpointId, traces: config.traces === true });
     // Nor before the endpoint proxy listens, for an agent on one: waited for here, refused by spawnAgentPty.
     await waitForEndpointProxy(id);
+    // Nor before a claude Tars cannot tell the version of was asked it (services/state-mod.ts): 3 s at most, once.
+    await claudeVersionBeforeLaunch(agentProvider.binaryName, config.cliPath, cwd);
     const providerEnvVars = agentProvider.getPtyEnvVars(id, config.projectPath, allSkills, currentSettings, { model: config.model, effort: config.effort, orchestratorMode: hasOrchestratorPowers({ role }), secondaryProjectPath: config.secondaryProjectPath && fs.existsSync(config.secondaryProjectPath) ? config.secondaryProjectPath : undefined });
 
     // BUG 6: pre-accept Claude Code's workspace trust dialog for this cwd so
@@ -447,6 +450,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
           ...withPath(cleanEnv, fullPath, process.platform),
           ...providerEnvVars,
         },
+        cliPath: config.cliPath,
       });
       // The keys this shell's environment carries, for the start that reuses it (core/agent-manager.ts).
       notePtyKeys(ptyProcess, { provider: config.provider, model: config.model } as AgentStatus, currentSettings);
@@ -663,6 +667,8 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       // guarantees they're in the process environment from the start.
       // Not before this Tars listens on its port: the CLI's MCP calls carry its token unproven (core/api-listening.ts).
       if (!(await apiListening())) throw notListening();
+      // Nor before a claude Tars cannot tell the version of was asked it (services/state-mod.ts): 3 s at most, once.
+      await claudeVersionBeforeLaunch(getProvider('claude').binaryName, agent.cliPath, agent.worktreePath || agent.projectPath);
       refuseWhileQuitting('agent terminal');
       const oldPty = ptyProcesses.get(agent.ptyId!);
       if (oldPty) {
@@ -712,6 +718,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
           ANTHROPIC_MODEL: model,
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
         },
+        cliPath: agent.cliPath,
       });
 
       const newPtyId = uuidv4();

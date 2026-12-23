@@ -16,6 +16,7 @@ import * as path from 'node:path';
  * L4. An agent stopped or deleted while its script is asked is started all the same.
  * L5. An agent on another CLI has its program run for a version nobody reads.
  * L6. One of the places that open an agent's terminal does not ask first.
+ * L7. Windows, whose environment spells it `Path`: a claude found on the PATH alone is not read, and gets no mod.
  */
 
 const spawnCalls: Array<{ env: Record<string, string> }> = [];
@@ -44,6 +45,7 @@ import { noteEndAsked } from '../../../electron/core/agent-stop';
 import { resetStateMod } from '../../../electron/services/state-mod';
 import type { AgentStatus } from '../../../electron/types';
 import { cannotPlantPosixInstall } from '../../setup/posix-install-layout';
+import { CMD_SHIM_NODE } from '../services/cli-updater-windows-fakes';
 
 let dir: string;
 beforeEach(() => {
@@ -59,9 +61,9 @@ function script(name: string, body: string): string {
   fs.writeFileSync(file, `#!/bin/sh\necho "$*" >> "$0.asked"\n${body}\n`, { mode: 0o755 });
   return file;
 }
-function agentOn(cliPath: string, provider = 'claude'): AgentStatus {
+function agentOn(cliPath: string | undefined, provider = 'claude'): AgentStatus {
   const agent = {
-    id: `on-${path.basename(cliPath)}`, name: 'Worker', status: 'idle', provider, cliPath, projectPath: dir,
+    id: `on-${path.basename(cliPath ?? 'the-path')}`, name: 'Worker', status: 'idle', provider, cliPath, projectPath: dir,
     skills: [], output: [], lastActivity: new Date().toISOString(),
   } as unknown as AgentStatus;
   agents.set(agent.id, agent);
@@ -99,6 +101,20 @@ describe.skipIf(cannotPlantPosixInstall())('an agent\'s terminal, its claude sta
     await start(agentOn(file, 'gemini'));
     expect(spawnCalls).toHaveLength(1);
     expect(fs.existsSync(`${file}.asked`)).toBe(false);
+  });
+});
+
+describe.skipIf(process.platform !== 'win32')('an agent\'s terminal on Windows', { timeout: 30_000 }, () => {
+  it('L7. a claude on the PATH alone is asked, and its terminal has the mod', async () => {
+    fs.writeFileSync(path.join(dir, 'mine.js'), "console.log('2.1.312 (Claude Code)');");
+    fs.writeFileSync(path.join(dir, 'claude.cmd'), CMD_SHIM_NODE('mine.js'));
+    const before = process.env.Path;
+    process.env.Path = `${dir}${path.delimiter}${before}`;
+    try {
+      await start(agentOn(undefined));
+    } finally { process.env.Path = before; }
+    expect(spawnCalls).toHaveLength(1);
+    expect(spawnCalls[0].env.CLAUDE_CODE_ENABLE_FUNCTION_HOOKS).toBe('1');
   });
 });
 

@@ -49,6 +49,7 @@ import { promptMemoryBlock, needsPromptInjection } from '../memory-hub';
 import { afterStopNote, bootstrapForHook, bootstrapText, guideForPrompt, guideIndex, guideTopic } from '../agent-guide';
 import { notePromptInjection } from '../start-context';
 import { noteHookInjection, waitForEndpointProxy } from '../traces-runtime';
+import { claudeVersionBeforeLaunch } from '../state-mod';
 import { ensureProjectFiles } from '../../utils/project-files';
 import { app } from 'electron';
 import { usableHermesConnection } from '../hermes-config';
@@ -246,6 +247,8 @@ async function spawnAgentSession(
   // Nor before the endpoint proxy listens, for an agent on one (services/traces-runtime.ts): refused here, before the
   // terminal it has is ended below. A turn under way keeps its status; the caller hears why.
   const notReady = await waitForEndpointProxy(agent.id);
+  // Nor before a claude Tars cannot tell the version of was asked it (services/state-mod.ts): 3 s at most, once.
+  if (!notReady) await claudeVersionBeforeLaunch(getProvider(agent.provider).binaryName, agent.cliPath, agent.worktreePath || agent.projectPath);
   const ended = endedMeanwhile();
   if (ended) {
     sendJson({ error: ended }, 409);
@@ -568,6 +571,7 @@ async function spawnAgentSessionInSlot(
       rows: 40,
       cwd: rawWorkingDir,
       env: start.env,
+      cliPath: agent.cliPath,
       account,
     });
   } catch (err) {

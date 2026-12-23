@@ -12,7 +12,7 @@ import { rememberTerminalOwner, terminalExited } from './pty-manager';
 import { attachTerminalMirror, panelSizeOf } from './terminal-mirror';
 import { accountEnvFor, withAccountEnv, type AccountEnv } from './account-env';
 import { refuseWhileQuitting } from './quit-state';
-import { childEnv, currentFolderLookupsOff, type Env } from '../platform';
+import { childEnv, currentFolderLookupsOff, getPath, type Env } from '../platform';
 import { refuseOnFullDisk } from './disk-space';
 import { launchedClaudeVersion, stateModLaunchEnv } from '../services/state-mod';
 import { agentTmpEnvOrNone } from '../services/agent-tmp';
@@ -131,6 +131,8 @@ export function spawnAgentPty(opts: {
   cols: number;
   rows: number;
   env: Record<string, string | undefined>;
+  /** The agent's own CLI path: whose version decides on the state mod, as Settings' does for an agent with none. */
+  cliPath: string | undefined;
   /**
    * The Claude account this launch runs on, when the caller chose it already (accountEnvFor) to decide what the
    * launch resumes against it (spawnAgentSession, B2): chosen once, since a choice takes a move Tars asked for.
@@ -171,7 +173,7 @@ export function spawnAgentPty(opts: {
     ? openEndpointSession(agentId, {
       binary: opts.binaryName, cwd: opts.cwd, home: env.HOME || os.homedir(), env, args: opts.args,
       ...(opts.binaryName === 'claude'
-        ? { claudeVersion: launchedClaudeVersion({ settingsPath: readAppSettingsFromDisk().cliPaths?.claude, envPath: env.PATH ?? '' }) }
+        ? { claudeVersion: launchedClaudeVersion({ cliPath: opts.cliPath, settingsPath: readAppSettingsFromDisk().cliPaths?.claude, envPath: getPath(env, process.platform) ?? '' }) }
         : {}),
     })
     : { env: {} as Record<string, string> };
@@ -233,7 +235,7 @@ export function spawnAgentPty(opts: {
       ...managedCliEnv(opts.binaryName, notes),
       // The state mod (services/state-mod.ts), for a claude new enough to load
       // it: its hooks report this terminal's state from inside the CLI.
-      ...stateModLaunchEnv(opts.binaryName, env),
+      ...stateModLaunchEnv(opts.binaryName, env, opts.cliPath),
       // The owner's switch, Claude in Chrome acts without asking (services/chrome-without-asking.ts, held from
       // ~/.tars-private): Claude in Chrome back under bypass, out of the auto mode classifier the server's flag
       // hands it to. After the caller's env, which cannot take it back.
