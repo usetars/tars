@@ -102,8 +102,9 @@ dark and light (`· light` beside each): the pages of the main menu in the main 
 `Shell · Dashboard`, `Shell · Kanban`, `Shell · Schedules`, `Shell · Projects`; the pages
 of More as a card above the app, `Shell · Agents card`, `Shell · Review card`,
 `Shell · Logs card`, `Shell · Vault card`, `Shell · Extensions card`, `Shell · Usage card`,
-`Shell · Resources card`, `Shell · Brain card`, `Shell · What's New card`, and Settings,
-`Shell · chats · Settings card` and `Shell · Settings card · Preferences, appearance`.
+`Shell · Resources card`, `Shell · Brain card`, `Shell · What's New card`. Settings is a page
+in the main column (the owner, 23 December), `design/b/settings.pen`: its card frames,
+`Shell · chats · Settings card` and `Shell · Settings card · Preferences, appearance`, are history.
 The 156 frames that still draw the 216 sidebar were moved, not deleted, to the retired
 area left of the canvas, under `Retired · the classic shell (3.0.0) · notes`, their ids
 and names kept: the ones listed further down are cited for what their content specifies
@@ -129,7 +130,7 @@ stays as the super orchestrator's space, "Tars, all projects", and the chats are
 | The sidebar's update line, only while there is one, and no window: Update to x (a click starts it), Downloading with its percentage and bar, Stopped with its reason and Retry, x is ready with Restart, Restarting, the restart failed with Retry | `b/shell-home.pen`: 4.10 to 4.14, 4.59 |
 | The machine's band, above every page while its disk, memory or swap is at an alert level: what is short, how much is left, who was told; two at once on one line, the worst first; Today opens the day's alerts, the latest first, with whom each reached and why not; Open Resources. Its words are cut, its buttons never. No band with nothing said | `b/shell-home.pen`: 4.76 to 4.82 |
 | More open: Projects, Agents, Review, Logs, Vault, Extensions, Usage, Traces, Resources, Brain, What's New | `b/shell-home.pen`: 4.08 |
-| A page of More, opened as a card above the app, over a scrim, the page under it not moving | `tars-redesign.pen`: Shell · chats · Settings card |
+| A page of More, opened as a card above the app, over a scrim, the page under it not moving | `tars-redesign.pen`: Shell · Usage card |
 | Tars, all projects: the current Chat page, unchanged, in the new shell | `chat-redesign-a.pen`: Chat · chats · Tars, all projects |
 | The chat list, read from the chats' records (#361): Pinned, Active, Working, Snoozed and Settled, the last two folded; each row with its title, project and number, and its runner's state; the search; "No chats yet" before a project has an orchestrator | `tars-redesign.pen`: Shell · chats · list, a chat open, Shell · chats · empty |
 | A chat's actions, behind the dots on its row: pin, rename in place, snooze until a chosen time, settle, make it the project's inbox, delete. Delete asks first; a refusal says why in the store's words and names the work out; a deletion that leaves its runner's worktree on disk, or its uncommitted work on a wip/ branch, says what stays and where above the list until ok puts it away | `tars-redesign.pen`: Shell · chats · a chat's actions · states |
@@ -180,7 +181,7 @@ the room relates to the chats and what follows the Backend's v2.2.
 | `/resources` | Resources (this computer: the heavy-run slot and its queue, what each agent and project holds, the disk janitor; ?view= names the view; a card of More) | Shell · Resources card (heavy runs; and its light copy); its views and states: Resources (2.0.5) · heavy runs, · agents and projects, · disk (each with its light copy and at the narrowest window), · heavy runs · states, · agents and projects · states, · disk · states (each with its light copy), · notes; since 2.0.6, the machine's terminals as a fifth figure of Heavy runs, in main's words: Resources (2.0.6) · heavy runs, terminals left (its light copy, the narrowest window), · terminals left · states (and its light copy) |
 | `/memory` | Brain (Projects / Agents / Backends, a card of More) | Shell · Brain card (Projects; and its light copy), Brain · Agents, Brain · Backends; a project's row naming the older copy of its memory: Brain · Projects · a row with an older copy · states (and its light copy); fifty agents and a thousand memory files fitted to the canvas, a project's memory one box, with the zoom controls: Brain · Agents · fifty agents, fitted; a project opened, the list of its memory files and one of them open: Brain · Agents · a project's memory files, Brain · Agents · a project's memory file, open (panel); since 2.0.6, a project's MEMORY.md close to or past what Claude Code reads, in guard.notice's words on its row and above the file: Brain · Projects · MEMORY.md past what Claude Code reads (2.0.6) · states (and its light copy); since 2.1.2, a project's AGENTS.md or CLAUDE.md, its box named after the file and its project: Brain · Agents · a project's instructions file · states (and its light copy) |
 | `/whats-new` | What's new (a card of More) | Shell · What's New card (and its light copy) |
-| `/settings` | Settings (a card of More) | Shell · chats · Settings card (and its light copy); its pages below |
+| `/settings` | Settings, a page of its own, from its icon at the sidebar's foot | `b/settings.pen`: 15.159; its pages below |
 | `/tray-panel` | Tray panel (menu-bar popover) | Tray panel |
 | `/gallery` | Gallery (every shared piece in every state; a development build only, a 404 in a packaged app) | `design/b/components.pen`, the rows of `C · The pieces, every state` and `C · More pieces, every state`, under the same numbers |
 
@@ -233,14 +234,14 @@ Agent · Claude account (and their light copies).
 - The search, opened by Cmd+K (Ctrl+K on Windows and Linux, but in a terminal): chats, agents, pages and
   actions under Everything, chats and agents under Chats, the projects' files under Files.
   Frames: `b/shell-home.pen`, 4.43 to 4.45, and the tabs of 4.75
-- More: Agents, Review, Logs, Vault, Extensions, Usage, Resources, Brain, Settings and
+- More: Agents, Review, Logs, Vault, Extensions, Usage, Resources, Brain and
   What's New, opened above the sidebar's foot. Frames: Shell · chats · More open (and its
   light copy)
 - A page of More as a card above the app: the page its own route shows, under a head
   with its icon and name, Escape or the cross to close it; Cmd and a digit (Ctrl on
   Windows) open the card of Agents (2), Review (5), Logs (6), Vault (7), Extensions (9)
   and Usage (0), and go to Dashboard (1), Kanban (3), Schedules (4) and Projects (8).
-  Frames: Shell · chats · Settings card and one per page, Shell · Agents card to
+  Frames: one per page, Shell · Agents card to
   Shell · What's New card (each with its light copy)
 - Add a Claude account, Sign in <account>, Remove <account>? (Settings >
   Claude accounts): adding names the account, then a terminal on its new

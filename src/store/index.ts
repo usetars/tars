@@ -26,13 +26,14 @@ interface UiState {
   vaultUnreadCount: number;
   /** The Load window card's view, set by its head's switch and by what opens the card at Projects. */
   loadView: 'window' | 'projects';
-  /** A page of More asked to open from outside the sidebar (a project page's Load agents card): NewShell opens it. */
-  moreRequest: { page: string; at: number } | null;
+  /** A page of More asked to open from outside the sidebar (a project page's Load agents card), or null for the card open
+   *  to go: NewShell does it. */
+  moreRequest: { page: string | null; at: number } | null;
 
   setDarkMode: (dark: boolean) => void;
   setVaultUnreadCount: (count: number) => void;
   setLoadView: (view: 'window' | 'projects') => void;
-  requestMore: (page: string) => void;
+  requestMore: (page: string | null) => void;
 }
 
 export const useStore = create<UiState>((set) => ({

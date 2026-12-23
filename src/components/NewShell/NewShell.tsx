@@ -16,7 +16,7 @@ import { NewAgentDialog } from '@/components/NewAgentDialog';
 import { DataFolderNotice } from '@/components/DataFolderNotice';
 import { EndpointProxyNotice } from '@/components/EndpointProxyNotice';
 import { WindowsCaption } from '@/components/WindowsCaption';
-import { shellPlaceFor } from '@/lib/new-shell';
+import { onSettings, shellPlaceFor } from '@/lib/new-shell';
 import type { PaletteOpen } from '@/lib/palette';
 import { foldShortcut, pageShortcutDigit, rendererPlatform, searchShortcut } from '@/lib/terminal-keys';
 import { ipcReason } from '@/lib/ipc-error';
@@ -53,11 +53,13 @@ export default function NewShell({ children }: { children: ReactNode }) {
     setOpen(null);
   }, [pathname]);
 
-  // A page of More asked for from a page (`requestMore`); one that More does not list opens nothing.
+  // A page of More asked for from a page (`requestMore`); one that More does not list opens nothing, and null puts the
+  // card away: a card that goes to another part of the page under it does not move the path.
   const moreRequest = useStore(s => s.moreRequest);
   useEffect(() => {
     const asked = MORE_PAGES.find(p => p.id === moreRequest?.page);
     if (asked) setOpen(asked.id);
+    else if (moreRequest?.page === null) setOpen(null);
   }, [moreRequest]);
 
   useEffect(() => {
@@ -157,7 +159,7 @@ export default function NewShell({ children }: { children: ReactNode }) {
   // Home keeps room for the button beside its first line; every other page starts under it.
   const beside = shellPlaceFor(pathname) === 'home';
   // Settings too at 200 %, where its title is on the button's line (15.192 of design/b/settings.pen).
-  const besideSmall = /^\/settings(\/|$)/.test(pathname);
+  const besideSmall = onSettings(pathname);
 
   const machine = useMachineAlerts();
   const banded = bandOf(machine) !== null;
