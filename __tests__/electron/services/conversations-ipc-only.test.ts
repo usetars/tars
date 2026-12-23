@@ -7,15 +7,17 @@
  * 2. An MCP tool does the same: no MCP server's source names them.
  * 3. The channels are not registered at all, or registered somewhere an agent's call arrives: they are
  *    host().handle handlers of electron/handlers/conversations-handlers.ts, and that file opens no route.
- * 4. The same three for the past sessions of Tars's projects, listed and read (sessions:list, sessions:read), and for taking a
+ * 4. The same three for the past sessions of Tars's projects, listed and read (sessions:list, sessions:read, sessions:last), with the file that
+ *    keeps their titles, and for taking a
  *    project off Tars (projects:remove), which stops or deletes its agents.
  */
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { PRIVATE_DIR, SESSION_FOLDERS_FILE, SESSIONS_INDEX_FILE } from '../../../electron/constants';
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
-const MODULES = /recent-conversations|conversation-takeup|conversations-handlers|conversations:(listRecent|takeUp)|project-sessions|sessions-handlers|sessions:(list|read)|project-remove|removed-projects|projects-handlers|projects:removed?/;
+const MODULES = /recent-conversations|conversation-takeup|conversations-handlers|conversations:(listRecent|takeUp)|project-sessions|session-formats|opencode-store|sessions-handlers|sessions:(list|read|last)|SESSIONS_INDEX_FILE|SESSION_FOLDERS_FILE|sessions-index|session-folders|project-remove|removed-projects|projects-handlers|projects:removed?/;
 
 function sources(dir: string): string[] {
   const out: string[] = [];
@@ -64,6 +66,12 @@ describe('listing and taking up conversations are IPC only', () => {
     const text = fs.readFileSync(path.join(ROOT, 'electron', 'handlers', 'sessions-handlers.ts'), 'utf8');
     expect(text).toMatch(/host\(\)\.handle\('sessions:list'/);
     expect(text).toMatch(/host\(\)\.handle\('sessions:read'/);
+    expect(text).toMatch(/host\(\)\.handle\('sessions:last'/);
     expect(text).not.toMatch(/api-routes|registerRoute|createServer/);
+  });
+
+  it('4. what is kept of them is in the private folder, which no agent is handed', () => {
+    expect(SESSIONS_INDEX_FILE).toBe(path.join(PRIVATE_DIR, 'sessions-index.json'));
+    expect(SESSION_FOLDERS_FILE).toBe(path.join(PRIVATE_DIR, 'session-folders.json'));
   });
 });
