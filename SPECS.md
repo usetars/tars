@@ -399,8 +399,9 @@ while agents work, whatever the store's size. Its size is kept as it is written,
 summed; a store an earlier Tars wrote is counted once, a piece at a time, on that thread. The cap is held
 on what 2.1.1 counted: the contents, 512 bytes per request, the tool calls and the file versions kept. The links from
 each request to its messages are left out, though they are most of the file, so an update never makes a session go
-sooner; each request keeps their weight (`link_bytes`). At the cap, the ended sessions the back-office holds go first,
-then those never sent, the oldest first in each.
+sooner; each request keeps their weight (`link_bytes`). At the cap, the ended sessions go in three groups, the oldest
+first in each: those the back-office holds in full, then those it holds in part, then those never sent. A send only
+begun counts as never sent.
 
 `~/.tars/traces/traces.db` holds one row per terminal session:
 - turns open on a user instruction, never on a tool result or a harness's reminder, and side calls (a title, a memory

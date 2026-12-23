@@ -31,8 +31,8 @@ import type { StartContext } from './start-context';
  *   a turn nobody can be found for is `unknown` and counted in `unknown_turns`, which an external trace
  *   reader may filter out. Unknown never sets `mixed`.
  * - **Cap and retention**: sweep() deletes ended sessions until the store is under its cap, the ones the back-office
- *   holds before the ones never sent and the oldest first in each, and any ended session past its days; an open session
- *   is never deleted by either. Past the cap with only open sessions left, bodies are no longer written
+ *   holds in full, then in part, then the ones never sent, the oldest first in each, and any ended session past its
+ *   days; an open session is never deleted by either. Past the cap with only open sessions left, bodies are no longer written
  *   (setBodiesDropped) and the requests' metadata still is.
  * - **Tombstones**: every session deleted (the user's delete, retention, the cap) leaves its id, why it went and when,
  *   in the same transaction, and nothing else of it, so every copy can follow: a reader of the loopback read API
@@ -2398,8 +2398,9 @@ export class TraceStore {
       const size = this.bytes();
       const expired = this.db.prepare('SELECT trace_id FROM traces WHERE ended_at IS NOT NULL AND ended_at < ? LIMIT 1').get(o.now - o.retentionDays * 86_400_000) as Row | undefined;
       const over = size !== undefined && size > o.capBytes;
-      // What the back-office holds goes first: a session never sent is nowhere else. Sequence 0 is a sending only begun
-      // (markSending).
+      // What the back-office holds goes first: a session never sent is nowhere else. One sent in part comes between, since
+      // deleting it loses less than one never sent and more than one sent in full. Sequence 0 is a sending only begun
+      // (markSending): it counts as never sent.
       const first = !expired && over ? this.db.prepare(`SELECT t.trace_id FROM traces t LEFT JOIN uploads u ON u.trace_id = t.trace_id WHERE t.ended_at IS NOT NULL
         ORDER BY CASE WHEN COALESCE(u.uploaded_seq, 0) = 0 THEN 2 WHEN u.uploaded_seq < t.updated_seq THEN 1 ELSE 0 END, t.started_at ASC LIMIT 1`).get() as Row | undefined : undefined;
       const next = expired ?? first;
