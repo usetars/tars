@@ -53376,7 +53376,7 @@
                       "id": "s204iM",
                       "name": "t",
                       "fill": "$b-err",
-                      "content": "did not answer",
+                      "content": "no answer",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -53391,7 +53391,7 @@
                     {
                       "type": "frame",
                       "id": "s204iO",
-                      "name": "button Try again",
+                      "name": "button Details",
                       "height": 32,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
@@ -53408,7 +53408,7 @@
                           "id": "s204iP",
                           "name": "t",
                           "fill": "$b-text",
-                          "content": "Try again",
+                          "content": "Details",
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
                           "fontWeight": "500"
@@ -55549,7 +55549,7 @@
                       "id": "s204qG",
                       "name": "t",
                       "fill": "$b-err",
-                      "content": "did not answer",
+                      "content": "no answer",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -55564,7 +55564,7 @@
                     {
                       "type": "frame",
                       "id": "s204qI",
-                      "name": "button Try again",
+                      "name": "button Details",
                       "height": 32,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
@@ -55581,7 +55581,7 @@
                           "id": "s204qJ",
                           "name": "t",
                           "fill": "$b-text",
-                          "content": "Try again",
+                          "content": "Details",
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
                           "fontWeight": "500"
@@ -57700,7 +57700,7 @@
                       "id": "s204y8",
                       "name": "t",
                       "fill": "$b-err",
-                      "content": "did not answer",
+                      "content": "no answer",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -57715,7 +57715,7 @@
                     {
                       "type": "frame",
                       "id": "s204yA",
-                      "name": "button Try again",
+                      "name": "button Details",
                       "height": 32,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
@@ -57732,7 +57732,7 @@
                           "id": "s204yB",
                           "name": "t",
                           "fill": "$b-text",
-                          "content": "Try again",
+                          "content": "Details",
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
                           "fontWeight": "500"
@@ -140252,6 +140252,4428 @@
       "name": "A15 · First project again, no other project · light · 2560×1440",
       "x": 8760,
       "y": 125800,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "sN0000",
+      "x": 0,
+      "y": 127500,
+      "name": "1.90 · A program that does not answer · dark · 1200×800",
+      "theme": {
+        "mode": "dark"
+      },
+      "reusable": true,
+      "clip": true,
+      "width": 1200,
+      "height": 800,
+      "fill": "$b-bg",
+      "children": [
+        {
+          "type": "frame",
+          "id": "sN0001",
+          "name": "stage",
+          "clip": true,
+          "width": 400,
+          "height": 800,
+          "fill": "$b-surface",
+          "stroke": "$b-line",
+          "strokeWidth": {
+            "right": 1
+          },
+          "layout": "none",
+          "children": [
+            {
+              "type": "frame",
+              "id": "sN0002",
+              "x": 28,
+              "y": 28,
+              "name": "brand",
+              "height": 36,
+              "gap": 12,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "sN0003",
+                  "name": "mark",
+                  "width": 19,
+                  "height": 19,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "sN0004",
+                      "x": 0,
+                      "y": 0,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0005",
+                      "x": 5,
+                      "y": 0,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0006",
+                      "x": 10,
+                      "y": 0,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0007",
+                      "x": 15,
+                      "y": 0,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0008",
+                      "x": 0,
+                      "y": 5,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0009",
+                      "x": 5,
+                      "y": 5,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0010",
+                      "x": 10,
+                      "y": 5,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0011",
+                      "x": 15,
+                      "y": 5,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0012",
+                      "x": 0,
+                      "y": 10,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0013",
+                      "x": 5,
+                      "y": 10,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0014",
+                      "x": 10,
+                      "y": 10,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0015",
+                      "x": 15,
+                      "y": 10,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0016",
+                      "x": 0,
+                      "y": 15,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0017",
+                      "x": 5,
+                      "y": 15,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0018",
+                      "x": 10,
+                      "y": 15,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0019",
+                      "x": 15,
+                      "y": 15,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "sN0020",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Tars",
+                  "fontFamily": "Geist",
+                  "fontSize": 20,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.3
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sN0021",
+              "x": 21,
+              "y": 72,
+              "name": "scene agents · anim none",
+              "clip": true,
+              "width": 357,
+              "height": 357,
+              "layout": "none",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "sN0022",
+                  "x": 136.66,
+                  "y": 66.94,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0023",
+                  "x": 158.98,
+                  "y": 66.94,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0024",
+                  "x": 181.29,
+                  "y": 66.94,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0025",
+                  "x": 203.6,
+                  "y": 66.94,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0026",
+                  "x": 136.66,
+                  "y": 89.25,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0027",
+                  "x": 158.98,
+                  "y": 89.25,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0028",
+                  "x": 181.29,
+                  "y": 89.25,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0029",
+                  "x": 203.6,
+                  "y": 89.25,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0030",
+                  "x": 136.66,
+                  "y": 111.56,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0031",
+                  "x": 158.98,
+                  "y": 111.56,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0032",
+                  "x": 181.29,
+                  "y": 111.56,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0033",
+                  "x": 203.6,
+                  "y": 111.56,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0034",
+                  "x": 136.66,
+                  "y": 133.88,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0035",
+                  "x": 158.98,
+                  "y": 133.88,
+                  "name": "square dim",
+                  "fill": "#2E2015",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0036",
+                  "x": 181.29,
+                  "y": 133.88,
+                  "name": "square dim",
+                  "fill": "#2E2015",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0037",
+                  "x": 203.6,
+                  "y": 133.88,
+                  "name": "square dim",
+                  "fill": "#2E2015",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0038",
+                  "x": 175.71,
+                  "y": 156.19,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 5.58,
+                  "height": 5.58
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0039",
+                  "x": 175.71,
+                  "y": 167.34,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 5.58,
+                  "height": 5.58
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0040",
+                  "x": 175.71,
+                  "y": 178.5,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 5.58,
+                  "height": 5.58
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0041",
+                  "x": 175.71,
+                  "y": 189.66,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 5.58,
+                  "height": 5.58
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0042",
+                  "x": 175.71,
+                  "y": 200.81,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 5.58,
+                  "height": 5.58
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0043",
+                  "x": 22.31,
+                  "y": 223.12,
+                  "name": "square ink",
+                  "fill": "$b-text-2",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0044",
+                  "x": 44.62,
+                  "y": 223.12,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0045",
+                  "x": 66.94,
+                  "y": 223.12,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0046",
+                  "x": 89.25,
+                  "y": 223.12,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0047",
+                  "x": 111.56,
+                  "y": 223.12,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0048",
+                  "x": 133.88,
+                  "y": 223.12,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0049",
+                  "x": 156.19,
+                  "y": 223.12,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0050",
+                  "x": 178.5,
+                  "y": 223.12,
+                  "name": "square ring",
+                  "width": 16.73,
+                  "height": 16.73,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1.5
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0051",
+                  "x": 200.81,
+                  "y": 223.12,
+                  "name": "square ring",
+                  "width": 16.73,
+                  "height": 16.73,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1.5
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0052",
+                  "x": 223.12,
+                  "y": 223.12,
+                  "name": "square ink",
+                  "fill": "$b-text-2",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0053",
+                  "x": 245.44,
+                  "y": 223.12,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0054",
+                  "x": 267.75,
+                  "y": 223.12,
+                  "name": "square ring",
+                  "width": 16.73,
+                  "height": 16.73,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1.5
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0055",
+                  "x": 290.06,
+                  "y": 223.12,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0056",
+                  "x": 312.38,
+                  "y": 223.12,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0057",
+                  "x": 22.31,
+                  "y": 256.59,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0058",
+                  "x": 44.62,
+                  "y": 256.59,
+                  "name": "square ink",
+                  "fill": "$b-text-2",
+                  "width": 16.73,
+                  "height": 16.73
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0059",
+                  "x": 66.94,
+                  "y": 256.59,
+                  "name": "square ring",
+                  "width": 16.73,
+                  "height": 16.73,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1.5
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0060",
+                  "x": 89.25,
+                  "y": 256.59,
+                  "name": "square ring",
+                  "width": 16.73,
+                  "height": 16.73,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1.5
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0061",
+                  "x": 111.56,
+                  "y": 256.59,
+                  "name": "square ring",
+                  "width": 16.73,
+                  "height": 16.73,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1.5
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0062",
+                  "x": 133.88,
+                  "y": 256.59,
+                  "name": "square ring",
+                  "width": 16.73,
+                  "height": 16.73,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1.5
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0063",
+                  "x": 156.19,
+                  "y": 256.59,
+                  "name": "square ring",
+                  "width": 16.73,
+                  "height": 16.73,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1.5
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0064",
+                  "x": 178.5,
+                  "y": 256.59,
+                  "name": "square ring",
+                  "width": 16.73,
+                  "height": 16.73,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1.5
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0065",
+                  "x": 200.81,
+                  "y": 256.59,
+                  "name": "square ring",
+                  "width": 16.73,
+                  "height": 16.73,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1.5
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0066",
+                  "x": 223.12,
+                  "y": 256.59,
+                  "name": "square ring",
+                  "width": 16.73,
+                  "height": 16.73,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1.5
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0067",
+                  "x": 245.44,
+                  "y": 256.59,
+                  "name": "square ring",
+                  "width": 16.73,
+                  "height": 16.73,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1.5
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0068",
+                  "x": 267.75,
+                  "y": 256.59,
+                  "name": "square ring",
+                  "width": 16.73,
+                  "height": 16.73,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1.5
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0069",
+                  "x": 290.06,
+                  "y": 256.59,
+                  "name": "square ring",
+                  "width": 16.73,
+                  "height": 16.73,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1.5
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sN0070",
+              "x": 28,
+              "y": 448,
+              "name": "steps",
+              "width": 344,
+              "layout": "vertical",
+              "gap": 2,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "sN0071",
+                  "name": "step Welcome",
+                  "width": "fill_container",
+                  "height": 25,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sN0072",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "[x] 0  Welcome",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0073",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0074",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "done",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0075",
+                  "name": "step Tars account",
+                  "width": "fill_container",
+                  "height": 25,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sN0076",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "[x] 1  Tars account",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0077",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0078",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "done",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0079",
+                  "name": "step Agents",
+                  "width": "fill_container",
+                  "height": 25,
+                  "fill": "$b-accent-tint",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sN0080",
+                      "name": "t",
+                      "fill": "$b-accent-ink",
+                      "content": "[>] 2  Agents",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0081",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0082",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "required",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0083",
+                  "name": "step First project",
+                  "width": "fill_container",
+                  "height": 25,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sN0084",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "[ ] 3  First project",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0085",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0086",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "required",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0087",
+                  "name": "step Dictation",
+                  "width": "fill_container",
+                  "height": 25,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sN0088",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "[ ] 4  Dictation",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0089",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0090",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "optional",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0091",
+                  "name": "step Ready",
+                  "width": "fill_container",
+                  "height": 25,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sN0092",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "[ ] 5  Ready",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0093",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "sN0094",
+              "x": 28,
+              "y": 762,
+              "name": "t",
+              "fill": "$b-text-3",
+              "content": "This Mac · Tars 3.0.0",
+              "fontFamily": "$font-mono",
+              "fontSize": 11.5,
+              "fontWeight": "normal"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "sN0095",
+          "name": "content",
+          "clip": true,
+          "width": 800,
+          "height": 800,
+          "layout": "vertical",
+          "gap": 8,
+          "padding": [
+            40,
+            48,
+            28,
+            56
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "sN0096",
+              "name": "t",
+              "fill": "$b-text-3",
+              "content": "2 / 5  ·  Agents",
+              "fontFamily": "$font-mono",
+              "fontSize": 12,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "sN0097",
+              "name": "t",
+              "fill": "$b-text",
+              "content": "Hermes",
+              "fontFamily": "Geist",
+              "fontSize": 28,
+              "fontWeight": "600",
+              "letterSpacing": -1
+            },
+            {
+              "type": "text",
+              "id": "sN0098",
+              "name": "t",
+              "fill": "$b-text-2",
+              "content": "Hermes Agent",
+              "fontFamily": "$font-mono",
+              "fontSize": 13.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "sN0099",
+              "name": "gap",
+              "width": 1,
+              "height": 8
+            },
+            {
+              "type": "frame",
+              "id": "sN0100",
+              "name": "back",
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "sN0101",
+                  "name": "arrow-left",
+                  "width": 14,
+                  "height": 14,
+                  "icon": "arrow-left",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "sN0102",
+                  "name": "t",
+                  "fill": "$b-text-2",
+                  "content": "All agents",
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sN0103",
+              "name": "steps of the agent",
+              "width": 696,
+              "stroke": "$b-line",
+              "strokeWidth": {
+                "top": 1
+              },
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "sN0104",
+                  "name": "hstep Install",
+                  "width": 696,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    14,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "sN0105",
+                      "name": "h",
+                      "width": "fill_container",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "sN0106",
+                          "name": "circle-check",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "circle-check",
+                          "library": "lucide",
+                          "fill": "$b-ok"
+                        },
+                        {
+                          "type": "text",
+                          "id": "sN0107",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "1  Install",
+                          "fontFamily": "Geist",
+                          "fontSize": 14.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0108",
+                      "name": "b",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": [
+                        2,
+                        0,
+                        0,
+                        26
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "sN0109",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "0.23.4",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0110",
+                  "name": "hstep Sign in",
+                  "width": 696,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    14,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "sN0111",
+                      "name": "h",
+                      "width": "fill_container",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "sN0112",
+                          "name": "circle-x",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "circle-x",
+                          "library": "lucide",
+                          "fill": "$b-err"
+                        },
+                        {
+                          "type": "text",
+                          "id": "sN0113",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "2  Sign in",
+                          "fontFamily": "Geist",
+                          "fontSize": 14.5,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "sN0114",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "text",
+                          "id": "sN0115",
+                          "name": "t",
+                          "fill": "$b-err",
+                          "content": "no answer",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0116",
+                      "name": "b",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": [
+                        2,
+                        0,
+                        0,
+                        26
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "sN0117",
+                          "name": "actions",
+                          "width": "fill_container",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "sN0118",
+                              "name": "sp",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "frame",
+                              "id": "sN0119",
+                              "name": "button Try again",
+                              "height": 40,
+                              "fill": "$b-accent",
+                              "gap": 8,
+                              "padding": [
+                                0,
+                                16
+                              ],
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "sN0120",
+                                  "name": "rotate-ccw",
+                                  "width": 15,
+                                  "height": 15,
+                                  "icon": "rotate-ccw",
+                                  "library": "lucide",
+                                  "fill": "$b-on-accent"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "sN0121",
+                                  "name": "t",
+                                  "fill": "$b-on-accent",
+                                  "content": "Try again",
+                                  "fontFamily": "Geist",
+                                  "fontSize": 13.5,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0122",
+                  "name": "hstep Check",
+                  "width": 696,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    14,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "sN0123",
+                      "name": "h",
+                      "width": "fill_container",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "sN0124",
+                          "name": "circle",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "circle",
+                          "library": "lucide",
+                          "fill": "$b-text-3"
+                        },
+                        {
+                          "type": "text",
+                          "id": "sN0125",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "3  Check",
+                          "fontFamily": "Geist",
+                          "fontSize": 14.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sN0126",
+              "name": "sp",
+              "width": 1,
+              "height": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "sN0127",
+              "name": "footer",
+              "width": "fill_container",
+              "stroke": "$b-line",
+              "strokeWidth": {
+                "top": 1
+              },
+              "gap": 10,
+              "padding": [
+                16,
+                0,
+                0,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "sN0128",
+                  "name": "button Back",
+                  "height": 40,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "sN0129",
+                      "name": "arrow-left",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "arrow-left",
+                      "library": "lucide",
+                      "fill": "$b-text"
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0130",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "Back",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0131",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0132",
+                  "name": "button Continue",
+                  "opacity": 0.4,
+                  "height": 40,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "sN0133",
+                      "name": "arrow-right",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "arrow-right",
+                      "library": "lucide",
+                      "fill": "$b-text"
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0134",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "Continue",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sN0135",
+      "type": "ref",
+      "ref": "sN0000",
+      "name": "1.90 · A program that does not answer · light · 1200×800",
+      "x": 1320,
+      "y": 127500,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "sN0136",
+      "x": 2640,
+      "y": 127500,
+      "name": "1.90 · A program that does not answer · dark · 1600×1000",
+      "theme": {
+        "mode": "dark"
+      },
+      "reusable": true,
+      "clip": true,
+      "width": 1600,
+      "height": 1000,
+      "fill": "$b-bg",
+      "children": [
+        {
+          "type": "frame",
+          "id": "sN0137",
+          "name": "stage",
+          "clip": true,
+          "width": 600,
+          "height": 1000,
+          "fill": "$b-surface",
+          "stroke": "$b-line",
+          "strokeWidth": {
+            "right": 1
+          },
+          "layout": "none",
+          "children": [
+            {
+              "type": "frame",
+              "id": "sN0138",
+              "x": 28,
+              "y": 28,
+              "name": "brand",
+              "height": 36,
+              "gap": 12,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "sN0139",
+                  "name": "mark",
+                  "width": 19,
+                  "height": 19,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "sN0140",
+                      "x": 0,
+                      "y": 0,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0141",
+                      "x": 5,
+                      "y": 0,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0142",
+                      "x": 10,
+                      "y": 0,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0143",
+                      "x": 15,
+                      "y": 0,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0144",
+                      "x": 0,
+                      "y": 5,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0145",
+                      "x": 5,
+                      "y": 5,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0146",
+                      "x": 10,
+                      "y": 5,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0147",
+                      "x": 15,
+                      "y": 5,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0148",
+                      "x": 0,
+                      "y": 10,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0149",
+                      "x": 5,
+                      "y": 10,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0150",
+                      "x": 10,
+                      "y": 10,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0151",
+                      "x": 15,
+                      "y": 10,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0152",
+                      "x": 0,
+                      "y": 15,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0153",
+                      "x": 5,
+                      "y": 15,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0154",
+                      "x": 10,
+                      "y": 15,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0155",
+                      "x": 15,
+                      "y": 15,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "sN0156",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Tars",
+                  "fontFamily": "Geist",
+                  "fontSize": 20,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.3
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sN0157",
+              "x": 48,
+              "y": 92,
+              "name": "scene agents · anim none",
+              "clip": true,
+              "width": 504,
+              "height": 504,
+              "layout": "none",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "sN0158",
+                  "x": 192.94,
+                  "y": 94.5,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0159",
+                  "x": 224.44,
+                  "y": 94.5,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0160",
+                  "x": 255.94,
+                  "y": 94.5,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0161",
+                  "x": 287.44,
+                  "y": 94.5,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0162",
+                  "x": 192.94,
+                  "y": 126,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0163",
+                  "x": 224.44,
+                  "y": 126,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0164",
+                  "x": 255.94,
+                  "y": 126,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0165",
+                  "x": 287.44,
+                  "y": 126,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0166",
+                  "x": 192.94,
+                  "y": 157.5,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0167",
+                  "x": 224.44,
+                  "y": 157.5,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0168",
+                  "x": 255.94,
+                  "y": 157.5,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0169",
+                  "x": 287.44,
+                  "y": 157.5,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0170",
+                  "x": 192.94,
+                  "y": 189,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0171",
+                  "x": 224.44,
+                  "y": 189,
+                  "name": "square dim",
+                  "fill": "#2E2015",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0172",
+                  "x": 255.94,
+                  "y": 189,
+                  "name": "square dim",
+                  "fill": "#2E2015",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0173",
+                  "x": 287.44,
+                  "y": 189,
+                  "name": "square dim",
+                  "fill": "#2E2015",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0174",
+                  "x": 248.06,
+                  "y": 220.5,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 7.88,
+                  "height": 7.88
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0175",
+                  "x": 248.06,
+                  "y": 236.25,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 7.88,
+                  "height": 7.88
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0176",
+                  "x": 248.06,
+                  "y": 252,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 7.88,
+                  "height": 7.88
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0177",
+                  "x": 248.06,
+                  "y": 267.75,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 7.88,
+                  "height": 7.88
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0178",
+                  "x": 248.06,
+                  "y": 283.5,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 7.88,
+                  "height": 7.88
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0179",
+                  "x": 31.5,
+                  "y": 315,
+                  "name": "square ink",
+                  "fill": "$b-text-2",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0180",
+                  "x": 63,
+                  "y": 315,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0181",
+                  "x": 94.5,
+                  "y": 315,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0182",
+                  "x": 126,
+                  "y": 315,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0183",
+                  "x": 157.5,
+                  "y": 315,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0184",
+                  "x": 189,
+                  "y": 315,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0185",
+                  "x": 220.5,
+                  "y": 315,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0186",
+                  "x": 252,
+                  "y": 315,
+                  "name": "square ring",
+                  "width": 23.62,
+                  "height": 23.62,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0187",
+                  "x": 283.5,
+                  "y": 315,
+                  "name": "square ring",
+                  "width": 23.62,
+                  "height": 23.62,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0188",
+                  "x": 315,
+                  "y": 315,
+                  "name": "square ink",
+                  "fill": "$b-text-2",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0189",
+                  "x": 346.5,
+                  "y": 315,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0190",
+                  "x": 378,
+                  "y": 315,
+                  "name": "square ring",
+                  "width": 23.62,
+                  "height": 23.62,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0191",
+                  "x": 409.5,
+                  "y": 315,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0192",
+                  "x": 441,
+                  "y": 315,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0193",
+                  "x": 31.5,
+                  "y": 362.25,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0194",
+                  "x": 63,
+                  "y": 362.25,
+                  "name": "square ink",
+                  "fill": "$b-text-2",
+                  "width": 23.62,
+                  "height": 23.62
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0195",
+                  "x": 94.5,
+                  "y": 362.25,
+                  "name": "square ring",
+                  "width": 23.62,
+                  "height": 23.62,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0196",
+                  "x": 126,
+                  "y": 362.25,
+                  "name": "square ring",
+                  "width": 23.62,
+                  "height": 23.62,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0197",
+                  "x": 157.5,
+                  "y": 362.25,
+                  "name": "square ring",
+                  "width": 23.62,
+                  "height": 23.62,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0198",
+                  "x": 189,
+                  "y": 362.25,
+                  "name": "square ring",
+                  "width": 23.62,
+                  "height": 23.62,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0199",
+                  "x": 220.5,
+                  "y": 362.25,
+                  "name": "square ring",
+                  "width": 23.62,
+                  "height": 23.62,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0200",
+                  "x": 252,
+                  "y": 362.25,
+                  "name": "square ring",
+                  "width": 23.62,
+                  "height": 23.62,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0201",
+                  "x": 283.5,
+                  "y": 362.25,
+                  "name": "square ring",
+                  "width": 23.62,
+                  "height": 23.62,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0202",
+                  "x": 315,
+                  "y": 362.25,
+                  "name": "square ring",
+                  "width": 23.62,
+                  "height": 23.62,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0203",
+                  "x": 346.5,
+                  "y": 362.25,
+                  "name": "square ring",
+                  "width": 23.62,
+                  "height": 23.62,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0204",
+                  "x": 378,
+                  "y": 362.25,
+                  "name": "square ring",
+                  "width": 23.62,
+                  "height": 23.62,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0205",
+                  "x": 409.5,
+                  "y": 362.25,
+                  "name": "square ring",
+                  "width": 23.62,
+                  "height": 23.62,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sN0206",
+              "x": 28,
+              "y": 640,
+              "name": "steps",
+              "width": 544,
+              "layout": "vertical",
+              "gap": 2,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "sN0207",
+                  "name": "step Welcome",
+                  "width": "fill_container",
+                  "height": 28,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sN0208",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "[x] 0  Welcome",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0209",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0210",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "done",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0211",
+                  "name": "step Tars account",
+                  "width": "fill_container",
+                  "height": 28,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sN0212",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "[x] 1  Tars account",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0213",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0214",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "done",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0215",
+                  "name": "step Agents",
+                  "width": "fill_container",
+                  "height": 28,
+                  "fill": "$b-accent-tint",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sN0216",
+                      "name": "t",
+                      "fill": "$b-accent-ink",
+                      "content": "[>] 2  Agents",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0217",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0218",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "required",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0219",
+                  "name": "step First project",
+                  "width": "fill_container",
+                  "height": 28,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sN0220",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "[ ] 3  First project",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0221",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0222",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "required",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0223",
+                  "name": "step Dictation",
+                  "width": "fill_container",
+                  "height": 28,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sN0224",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "[ ] 4  Dictation",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0225",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0226",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "optional",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0227",
+                  "name": "step Ready",
+                  "width": "fill_container",
+                  "height": 28,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sN0228",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "[ ] 5  Ready",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0229",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "sN0230",
+              "x": 28,
+              "y": 962,
+              "name": "t",
+              "fill": "$b-text-3",
+              "content": "This Mac · Tars 3.0.0",
+              "fontFamily": "$font-mono",
+              "fontSize": 11.5,
+              "fontWeight": "normal"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "sN0231",
+          "name": "content",
+          "clip": true,
+          "width": 1000,
+          "height": 1000,
+          "layout": "vertical",
+          "gap": 12,
+          "padding": [
+            72,
+            96,
+            40,
+            80
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "sN0232",
+              "name": "t",
+              "fill": "$b-text-3",
+              "content": "2 / 5  ·  Agents",
+              "fontFamily": "$font-mono",
+              "fontSize": 12,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "sN0233",
+              "name": "t",
+              "fill": "$b-text",
+              "content": "Hermes",
+              "fontFamily": "Geist",
+              "fontSize": 36,
+              "fontWeight": "600",
+              "letterSpacing": -1
+            },
+            {
+              "type": "text",
+              "id": "sN0234",
+              "name": "t",
+              "fill": "$b-text-2",
+              "content": "Hermes Agent",
+              "fontFamily": "$font-mono",
+              "fontSize": 13.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "sN0235",
+              "name": "gap",
+              "width": 1,
+              "height": 12
+            },
+            {
+              "type": "frame",
+              "id": "sN0236",
+              "name": "back",
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "sN0237",
+                  "name": "arrow-left",
+                  "width": 14,
+                  "height": 14,
+                  "icon": "arrow-left",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "sN0238",
+                  "name": "t",
+                  "fill": "$b-text-2",
+                  "content": "All agents",
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sN0239",
+              "name": "steps of the agent",
+              "width": 824,
+              "stroke": "$b-line",
+              "strokeWidth": {
+                "top": 1
+              },
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "sN0240",
+                  "name": "hstep Install",
+                  "width": 824,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    14,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "sN0241",
+                      "name": "h",
+                      "width": "fill_container",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "sN0242",
+                          "name": "circle-check",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "circle-check",
+                          "library": "lucide",
+                          "fill": "$b-ok"
+                        },
+                        {
+                          "type": "text",
+                          "id": "sN0243",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "1  Install",
+                          "fontFamily": "Geist",
+                          "fontSize": 14.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0244",
+                      "name": "b",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": [
+                        2,
+                        0,
+                        0,
+                        26
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "sN0245",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "0.23.4",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0246",
+                  "name": "hstep Sign in",
+                  "width": 824,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    14,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "sN0247",
+                      "name": "h",
+                      "width": "fill_container",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "sN0248",
+                          "name": "circle-x",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "circle-x",
+                          "library": "lucide",
+                          "fill": "$b-err"
+                        },
+                        {
+                          "type": "text",
+                          "id": "sN0249",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "2  Sign in",
+                          "fontFamily": "Geist",
+                          "fontSize": 14.5,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "sN0250",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "text",
+                          "id": "sN0251",
+                          "name": "t",
+                          "fill": "$b-err",
+                          "content": "no answer",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0252",
+                      "name": "b",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": [
+                        2,
+                        0,
+                        0,
+                        26
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "sN0253",
+                          "name": "actions",
+                          "width": "fill_container",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "sN0254",
+                              "name": "sp",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "frame",
+                              "id": "sN0255",
+                              "name": "button Try again",
+                              "height": 40,
+                              "fill": "$b-accent",
+                              "gap": 8,
+                              "padding": [
+                                0,
+                                16
+                              ],
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "sN0256",
+                                  "name": "rotate-ccw",
+                                  "width": 15,
+                                  "height": 15,
+                                  "icon": "rotate-ccw",
+                                  "library": "lucide",
+                                  "fill": "$b-on-accent"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "sN0257",
+                                  "name": "t",
+                                  "fill": "$b-on-accent",
+                                  "content": "Try again",
+                                  "fontFamily": "Geist",
+                                  "fontSize": 13.5,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0258",
+                  "name": "hstep Check",
+                  "width": 824,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    14,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "sN0259",
+                      "name": "h",
+                      "width": "fill_container",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "sN0260",
+                          "name": "circle",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "circle",
+                          "library": "lucide",
+                          "fill": "$b-text-3"
+                        },
+                        {
+                          "type": "text",
+                          "id": "sN0261",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "3  Check",
+                          "fontFamily": "Geist",
+                          "fontSize": 14.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sN0262",
+              "name": "sp",
+              "width": 1,
+              "height": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "sN0263",
+              "name": "footer",
+              "width": "fill_container",
+              "stroke": "$b-line",
+              "strokeWidth": {
+                "top": 1
+              },
+              "gap": 10,
+              "padding": [
+                16,
+                0,
+                0,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "sN0264",
+                  "name": "button Back",
+                  "height": 40,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "sN0265",
+                      "name": "arrow-left",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "arrow-left",
+                      "library": "lucide",
+                      "fill": "$b-text"
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0266",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "Back",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0267",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0268",
+                  "name": "button Continue",
+                  "opacity": 0.4,
+                  "height": 40,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "sN0269",
+                      "name": "arrow-right",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "arrow-right",
+                      "library": "lucide",
+                      "fill": "$b-text"
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0270",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "Continue",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sN0271",
+      "type": "ref",
+      "ref": "sN0136",
+      "name": "1.90 · A program that does not answer · light · 1600×1000",
+      "x": 4360,
+      "y": 127500,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "sN0272",
+      "x": 6080,
+      "y": 127500,
+      "name": "1.90 · A program that does not answer · dark · 2560×1440",
+      "theme": {
+        "mode": "dark"
+      },
+      "reusable": true,
+      "clip": true,
+      "width": 2560,
+      "height": 1440,
+      "fill": "$b-bg",
+      "children": [
+        {
+          "type": "frame",
+          "id": "sN0273",
+          "name": "stage",
+          "clip": true,
+          "width": 900,
+          "height": 1440,
+          "fill": "$b-surface",
+          "stroke": "$b-line",
+          "strokeWidth": {
+            "right": 1
+          },
+          "layout": "none",
+          "children": [
+            {
+              "type": "frame",
+              "id": "sN0274",
+              "x": 28,
+              "y": 28,
+              "name": "brand",
+              "height": 36,
+              "gap": 12,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "sN0275",
+                  "name": "mark",
+                  "width": 19,
+                  "height": 19,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "sN0276",
+                      "x": 0,
+                      "y": 0,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0277",
+                      "x": 5,
+                      "y": 0,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0278",
+                      "x": 10,
+                      "y": 0,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0279",
+                      "x": 15,
+                      "y": 0,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0280",
+                      "x": 0,
+                      "y": 5,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0281",
+                      "x": 5,
+                      "y": 5,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0282",
+                      "x": 10,
+                      "y": 5,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0283",
+                      "x": 15,
+                      "y": 5,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0284",
+                      "x": 0,
+                      "y": 10,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0285",
+                      "x": 5,
+                      "y": 10,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0286",
+                      "x": 10,
+                      "y": 10,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0287",
+                      "x": 15,
+                      "y": 10,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0288",
+                      "x": 0,
+                      "y": 15,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0289",
+                      "x": 5,
+                      "y": 15,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0290",
+                      "x": 10,
+                      "y": 15,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    },
+                    {
+                      "type": "rectangle",
+                      "id": "sN0291",
+                      "x": 15,
+                      "y": 15,
+                      "name": "square",
+                      "fill": "$b-accent",
+                      "width": 4,
+                      "height": 4
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "sN0292",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Tars",
+                  "fontFamily": "Geist",
+                  "fontSize": 20,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.3
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sN0293",
+              "x": 93,
+              "y": 120,
+              "name": "scene agents · anim none",
+              "clip": true,
+              "width": 714,
+              "height": 714,
+              "layout": "none",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "sN0294",
+                  "x": 273.33,
+                  "y": 133.88,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0295",
+                  "x": 317.95,
+                  "y": 133.88,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0296",
+                  "x": 362.58,
+                  "y": 133.88,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0297",
+                  "x": 407.2,
+                  "y": 133.88,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0298",
+                  "x": 273.33,
+                  "y": 178.5,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0299",
+                  "x": 317.95,
+                  "y": 178.5,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0300",
+                  "x": 362.58,
+                  "y": 178.5,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0301",
+                  "x": 407.2,
+                  "y": 178.5,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0302",
+                  "x": 273.33,
+                  "y": 223.12,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0303",
+                  "x": 317.95,
+                  "y": 223.12,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0304",
+                  "x": 362.58,
+                  "y": 223.12,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0305",
+                  "x": 407.2,
+                  "y": 223.12,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0306",
+                  "x": 273.33,
+                  "y": 267.75,
+                  "name": "square lit",
+                  "fill": "$b-accent",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0307",
+                  "x": 317.95,
+                  "y": 267.75,
+                  "name": "square dim",
+                  "fill": "#2E2015",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0308",
+                  "x": 362.58,
+                  "y": 267.75,
+                  "name": "square dim",
+                  "fill": "#2E2015",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0309",
+                  "x": 407.2,
+                  "y": 267.75,
+                  "name": "square dim",
+                  "fill": "#2E2015",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0310",
+                  "x": 351.42,
+                  "y": 312.38,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 11.16,
+                  "height": 11.16
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0311",
+                  "x": 351.42,
+                  "y": 334.69,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 11.16,
+                  "height": 11.16
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0312",
+                  "x": 351.42,
+                  "y": 357,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 11.16,
+                  "height": 11.16
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0313",
+                  "x": 351.42,
+                  "y": 379.31,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 11.16,
+                  "height": 11.16
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0314",
+                  "x": 351.42,
+                  "y": 401.62,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 11.16,
+                  "height": 11.16
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0315",
+                  "x": 44.62,
+                  "y": 446.25,
+                  "name": "square ink",
+                  "fill": "$b-text-2",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0316",
+                  "x": 89.25,
+                  "y": 446.25,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0317",
+                  "x": 133.88,
+                  "y": 446.25,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0318",
+                  "x": 178.5,
+                  "y": 446.25,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0319",
+                  "x": 223.12,
+                  "y": 446.25,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0320",
+                  "x": 267.75,
+                  "y": 446.25,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0321",
+                  "x": 312.38,
+                  "y": 446.25,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0322",
+                  "x": 357,
+                  "y": 446.25,
+                  "name": "square ring",
+                  "width": 33.47,
+                  "height": 33.47,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2.8
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0323",
+                  "x": 401.62,
+                  "y": 446.25,
+                  "name": "square ring",
+                  "width": 33.47,
+                  "height": 33.47,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2.8
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0324",
+                  "x": 446.25,
+                  "y": 446.25,
+                  "name": "square ink",
+                  "fill": "$b-text-2",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0325",
+                  "x": 490.88,
+                  "y": 446.25,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0326",
+                  "x": 535.5,
+                  "y": 446.25,
+                  "name": "square ring",
+                  "width": 33.47,
+                  "height": 33.47,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2.8
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0327",
+                  "x": 580.12,
+                  "y": 446.25,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0328",
+                  "x": 624.75,
+                  "y": 446.25,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0329",
+                  "x": 44.62,
+                  "y": 513.19,
+                  "name": "square faint",
+                  "fill": "$b-line-strong",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0330",
+                  "x": 89.25,
+                  "y": 513.19,
+                  "name": "square ink",
+                  "fill": "$b-text-2",
+                  "width": 33.47,
+                  "height": 33.47
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0331",
+                  "x": 133.88,
+                  "y": 513.19,
+                  "name": "square ring",
+                  "width": 33.47,
+                  "height": 33.47,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2.8
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0332",
+                  "x": 178.5,
+                  "y": 513.19,
+                  "name": "square ring",
+                  "width": 33.47,
+                  "height": 33.47,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2.8
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0333",
+                  "x": 223.12,
+                  "y": 513.19,
+                  "name": "square ring",
+                  "width": 33.47,
+                  "height": 33.47,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2.8
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0334",
+                  "x": 267.75,
+                  "y": 513.19,
+                  "name": "square ring",
+                  "width": 33.47,
+                  "height": 33.47,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2.8
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0335",
+                  "x": 312.38,
+                  "y": 513.19,
+                  "name": "square ring",
+                  "width": 33.47,
+                  "height": 33.47,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2.8
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0336",
+                  "x": 357,
+                  "y": 513.19,
+                  "name": "square ring",
+                  "width": 33.47,
+                  "height": 33.47,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2.8
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0337",
+                  "x": 401.62,
+                  "y": 513.19,
+                  "name": "square ring",
+                  "width": 33.47,
+                  "height": 33.47,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2.8
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0338",
+                  "x": 446.25,
+                  "y": 513.19,
+                  "name": "square ring",
+                  "width": 33.47,
+                  "height": 33.47,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2.8
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0339",
+                  "x": 490.88,
+                  "y": 513.19,
+                  "name": "square ring",
+                  "width": 33.47,
+                  "height": 33.47,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2.8
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0340",
+                  "x": 535.5,
+                  "y": 513.19,
+                  "name": "square ring",
+                  "width": 33.47,
+                  "height": 33.47,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2.8
+                },
+                {
+                  "type": "rectangle",
+                  "id": "sN0341",
+                  "x": 580.12,
+                  "y": 513.19,
+                  "name": "square ring",
+                  "width": 33.47,
+                  "height": 33.47,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 2.8
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sN0342",
+              "x": 28,
+              "y": 888,
+              "name": "steps",
+              "width": 844,
+              "layout": "vertical",
+              "gap": 2,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "sN0343",
+                  "name": "step Welcome",
+                  "width": "fill_container",
+                  "height": 34,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sN0344",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "[x] 0  Welcome",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0345",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0346",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "done",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0347",
+                  "name": "step Tars account",
+                  "width": "fill_container",
+                  "height": 34,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sN0348",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "[x] 1  Tars account",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0349",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0350",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "done",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0351",
+                  "name": "step Agents",
+                  "width": "fill_container",
+                  "height": 34,
+                  "fill": "$b-accent-tint",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sN0352",
+                      "name": "t",
+                      "fill": "$b-accent-ink",
+                      "content": "[>] 2  Agents",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0353",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0354",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "required",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0355",
+                  "name": "step First project",
+                  "width": "fill_container",
+                  "height": 34,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sN0356",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "[ ] 3  First project",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0357",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0358",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "required",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0359",
+                  "name": "step Dictation",
+                  "width": "fill_container",
+                  "height": 34,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sN0360",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "[ ] 4  Dictation",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0361",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0362",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "optional",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0363",
+                  "name": "step Ready",
+                  "width": "fill_container",
+                  "height": 34,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    10
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sN0364",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "[ ] 5  Ready",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0365",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "sN0366",
+              "x": 28,
+              "y": 1402,
+              "name": "t",
+              "fill": "$b-text-3",
+              "content": "This Mac · Tars 3.0.0",
+              "fontFamily": "$font-mono",
+              "fontSize": 11.5,
+              "fontWeight": "normal"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "sN0367",
+          "name": "content",
+          "clip": true,
+          "width": 1660,
+          "height": 1440,
+          "layout": "vertical",
+          "gap": 14,
+          "padding": [
+            120,
+            200,
+            64,
+            140
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "sN0368",
+              "name": "t",
+              "fill": "$b-text-3",
+              "content": "2 / 5  ·  Agents",
+              "fontFamily": "$font-mono",
+              "fontSize": 12,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "sN0369",
+              "name": "t",
+              "fill": "$b-text",
+              "content": "Hermes",
+              "fontFamily": "Geist",
+              "fontSize": 44,
+              "fontWeight": "600",
+              "letterSpacing": -1
+            },
+            {
+              "type": "text",
+              "id": "sN0370",
+              "name": "t",
+              "fill": "$b-text-2",
+              "content": "Hermes Agent",
+              "fontFamily": "$font-mono",
+              "fontSize": 13.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "sN0371",
+              "name": "gap",
+              "width": 1,
+              "height": 14
+            },
+            {
+              "type": "frame",
+              "id": "sN0372",
+              "name": "back",
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "sN0373",
+                  "name": "arrow-left",
+                  "width": 14,
+                  "height": 14,
+                  "icon": "arrow-left",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "sN0374",
+                  "name": "t",
+                  "fill": "$b-text-2",
+                  "content": "All agents",
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sN0375",
+              "name": "steps of the agent",
+              "width": 1320,
+              "stroke": "$b-line",
+              "strokeWidth": {
+                "top": 1
+              },
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "sN0376",
+                  "name": "hstep Install",
+                  "width": 1320,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    14,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "sN0377",
+                      "name": "h",
+                      "width": "fill_container",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "sN0378",
+                          "name": "circle-check",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "circle-check",
+                          "library": "lucide",
+                          "fill": "$b-ok"
+                        },
+                        {
+                          "type": "text",
+                          "id": "sN0379",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "1  Install",
+                          "fontFamily": "Geist",
+                          "fontSize": 14.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0380",
+                      "name": "b",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": [
+                        2,
+                        0,
+                        0,
+                        26
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "sN0381",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "0.23.4",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0382",
+                  "name": "hstep Sign in",
+                  "width": 1320,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    14,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "sN0383",
+                      "name": "h",
+                      "width": "fill_container",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "sN0384",
+                          "name": "circle-x",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "circle-x",
+                          "library": "lucide",
+                          "fill": "$b-err"
+                        },
+                        {
+                          "type": "text",
+                          "id": "sN0385",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "2  Sign in",
+                          "fontFamily": "Geist",
+                          "fontSize": 14.5,
+                          "fontWeight": "600"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "sN0386",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "text",
+                          "id": "sN0387",
+                          "name": "t",
+                          "fill": "$b-err",
+                          "content": "no answer",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 13,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sN0388",
+                      "name": "b",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 10,
+                      "padding": [
+                        2,
+                        0,
+                        0,
+                        26
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "sN0389",
+                          "name": "actions",
+                          "width": "fill_container",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "sN0390",
+                              "name": "sp",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "frame",
+                              "id": "sN0391",
+                              "name": "button Try again",
+                              "height": 40,
+                              "fill": "$b-accent",
+                              "gap": 8,
+                              "padding": [
+                                0,
+                                16
+                              ],
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "sN0392",
+                                  "name": "rotate-ccw",
+                                  "width": 15,
+                                  "height": 15,
+                                  "icon": "rotate-ccw",
+                                  "library": "lucide",
+                                  "fill": "$b-on-accent"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "sN0393",
+                                  "name": "t",
+                                  "fill": "$b-on-accent",
+                                  "content": "Try again",
+                                  "fontFamily": "Geist",
+                                  "fontSize": 13.5,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0394",
+                  "name": "hstep Check",
+                  "width": 1320,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    14,
+                    0
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "sN0395",
+                      "name": "h",
+                      "width": "fill_container",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "sN0396",
+                          "name": "circle",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "circle",
+                          "library": "lucide",
+                          "fill": "$b-text-3"
+                        },
+                        {
+                          "type": "text",
+                          "id": "sN0397",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "3  Check",
+                          "fontFamily": "Geist",
+                          "fontSize": 14.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sN0398",
+              "name": "sp",
+              "width": 1,
+              "height": "fill_container"
+            },
+            {
+              "type": "frame",
+              "id": "sN0399",
+              "name": "footer",
+              "width": "fill_container",
+              "stroke": "$b-line",
+              "strokeWidth": {
+                "top": 1
+              },
+              "gap": 10,
+              "padding": [
+                16,
+                0,
+                0,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "sN0400",
+                  "name": "button Back",
+                  "height": 40,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "sN0401",
+                      "name": "arrow-left",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "arrow-left",
+                      "library": "lucide",
+                      "fill": "$b-text"
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0402",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "Back",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0403",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "sN0404",
+                  "name": "button Continue",
+                  "opacity": 0.4,
+                  "height": 40,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1,
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "sN0405",
+                      "name": "arrow-right",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "arrow-right",
+                      "library": "lucide",
+                      "fill": "$b-text"
+                    },
+                    {
+                      "type": "text",
+                      "id": "sN0406",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "Continue",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sN0407",
+      "type": "ref",
+      "ref": "sN0272",
+      "name": "1.90 · A program that does not answer · light · 2560×1440",
+      "x": 8760,
+      "y": 127500,
       "theme": {
         "mode": "light"
       }
