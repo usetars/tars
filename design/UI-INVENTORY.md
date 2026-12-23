@@ -82,9 +82,9 @@ Generated against the code, not from memory. Anything removed from the app
 (ClaudeMon, Support, the 3D view, Obsidian, Automations, Scheduled Tasks,
 custom dashboard boards, the sidebar collapse) is deliberately absent.
 
-Five documents of 3.0.0 in direction B, drawn before their code: `design/b/projects.pen` (8.01 to 8.29, 132 root frames),
-`design/b/kanban.pen` (9.01 to 9.64, 282), `design/b/schedules.pen` (10.01 to 10.31, 120), `design/b/usage.pen`
-(12.01 to 12.33, 168, with the Tars Cloud section) and `design/b/shell-home.pen` (the shell, Home and a chat, 4.01 to 5.28, 670). Each state is dark and light. They describe no surface the app renders
+Six documents of 3.0.0 in direction B, drawn before their code: `design/b/projects.pen` (8.01 to 8.29, 132 root frames),
+`design/b/kanban.pen` (9.01 to 9.64, 282), `design/b/schedules.pen` (10.01 to 10.31, 120), `design/b/vault.pen`
+(11.01 to 11.22, 120), `design/b/usage.pen` (12.01 to 12.33, 168, with the Tars Cloud section) and `design/b/shell-home.pen` (the shell, Home and a chat, 4.01 to 5.28, 670). Each state is dark and light. They describe no surface the app renders
 until their code lands.
 
 ## Chats per project: the new shell behind a switch, and what is still drawn only
