@@ -83,7 +83,7 @@ Generated against the code, not from memory. Anything removed from the app
 custom dashboard boards, the sidebar collapse) is deliberately absent.
 
 Four documents of 3.0.0 in direction B, drawn before their code: `design/b/projects.pen` (8.01 to 8.29, 132 root frames),
-`design/b/kanban.pen` (9.01 to 9.64, 282), `design/b/schedules.pen` (10.01 to 10.30, 114) and `design/b/shell-home.pen`
+`design/b/kanban.pen` (9.01 to 9.64, 282), `design/b/schedules.pen` (10.01 to 10.31, 120) and `design/b/shell-home.pen`
 (the shell, Home and a chat, 4.01 to 5.28, 670). Each state is dark and light. They describe no surface the app renders
 until their code lands.
 
