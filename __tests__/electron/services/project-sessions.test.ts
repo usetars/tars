@@ -313,6 +313,7 @@ describe('reading', () => {
     const r = await sessions().read({ key: `claude:${id(1)}` });
     if (!r.success) throw new Error(r.error);
     expect(r.total).toBe(5);
+    expect(r.session).toEqual((await sessions().list()).sessions[0]);
     expect(r.messages.map(m => [m.who, m.from])).toEqual([['you', undefined], ['agent', undefined], ['agent', 'Lead'], ['agent', undefined]]);
     expect(r.messages[0].text).toBe('sign in with [redacted]');
     expect(r.messages[1].text).not.toContain(FAKE_KEY);

@@ -593,8 +593,9 @@ export async function setHermesModel(
 export async function createHermesCron(
   conn: HermesConnection,
   job: { name: string; schedule: string; prompt: string; deliver?: string; model?: string; provider?: string },
+  profile?: string,
 ) {
-  const { status, body } = await gatewayCall(conn, '/api/cron/jobs', {
+  const { status, body } = await gatewayCall(conn, `/api/cron/jobs${profile ? `?profile=${encodeURIComponent(profile)}` : ''}`, {
     method: 'POST',
     // `model` and `provider` are accepted here and echoed back on the created
     // job, but measurement against the live gateway showed they are ignored at
@@ -614,6 +615,107 @@ export async function createHermesCron(
   });
   if (status < 300) return { success: true as const, job: body as { id?: string; [key: string]: unknown } };
   return refused(status, errorDetail(status, body));
+}
+
+const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/**
+ * A schedule made from the Schedules page, active or not. A creation has no word for "off" that every Hermes reads
+ * (`enabled` is not one of its fields, and newer versions alone have a route for a paused one), so one made off is made,
+ * then paused; when it cannot be, it is deleted again. `leftActive`: it could not be deleted either, and runs.
+ */
+export async function createHermesSchedule(
+  conn: HermesConnection,
+  draft: { name: string; schedule: string; prompt: string; profile?: string; deliver?: string; active?: boolean },
+): Promise<{ success: true; job: Record<string, unknown> } | { success: false; error: string; needsSignIn?: boolean; leftActive?: string }> {
+  const d = (draft && typeof draft === 'object' ? draft : {}) as Record<string, unknown>;
+  const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  const [name, schedule, prompt] = [text(d.name), text(d.schedule), text(d.prompt)];
+  if (!name) return { success: false, error: 'Give the schedule a name.' };
+  if (!schedule) return { success: false, error: 'Say when it runs.' };
+  if (!prompt) return { success: false, error: 'Write the prompt it runs.' };
+  const profile = text(d.profile) || undefined;
+
+  let made: Awaited<ReturnType<typeof createHermesCron>>;
+  try {
+    made = await createHermesCron(conn, { name, schedule, prompt, deliver: text(d.deliver) || undefined }, profile);
+  } catch (err) {
+    return { success: false, error: `Hermes did not answer (${messageOf(err)}). The schedule may have been created: look at the list before you try again.` };
+  }
+  if (!made.success) return made;
+  if (d.active !== false) return { success: true, job: made.job };
+
+  const id = typeof made.job?.id === 'string' ? made.job.id : '';
+  if (!id) return { success: false, error: 'Hermes created the schedule without giving its id, so Tars could not pause it: it is active. Pause it from the list.' };
+  /** Why the call did not go through, or null. */
+  const tried = async (call: () => Promise<{ success: boolean; error?: string }>): Promise<string | null> => {
+    try { const r = await call(); return r.success ? null : r.error ?? 'refused'; } catch (err) { return messageOf(err); }
+  };
+  let paused: unknown;
+  const why = await tried(async () => {
+    const r = await hermesCronAction(conn, 'pause', id, profile);
+    if (r.success) paused = r.job;
+    return r;
+  });
+  if (!why) return { success: true, job: paused && typeof paused === 'object' ? paused as Record<string, unknown> : made.job };
+  const kept = await tried(() => deleteHermesCron(conn, id, profile));
+  return kept
+    ? { success: false, error: `Hermes created the schedule but could not pause it (${why}), nor delete it (${kept}): it is active.`, leftActive: id }
+    : { success: false, error: `Hermes could not pause the new schedule (${why}), so it was deleted again.` };
+}
+
+export interface HermesProfile {
+  name: string;
+  label: string;
+  isDefault: boolean;
+  model: string | null;
+}
+
+/** The profiles a schedule can be given to. Their folders on the gateway stay there. */
+export async function fetchHermesProfiles(conn: HermesConnection): Promise<{ success: true; profiles: HermesProfile[] } | { success: false; error: string; needsSignIn?: boolean }> {
+  try {
+    const { status, body } = await gatewayCall(conn, '/api/profiles');
+    if (status !== 200) return refused(status, errorDetail(status, body));
+    const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+    return {
+      success: true,
+      profiles: listIn(body, 'profiles').flatMap(p => {
+        const name = text(p.name);
+        return name ? [{ name, label: text(p.display_name) ?? name, isDefault: p.is_default === true, model: text(p.model) }] : [];
+      }),
+    };
+  } catch (err) { return { success: false, error: messageOf(err) }; }
+}
+
+export interface HermesBoardSummary {
+  slug: string;
+  name: string;
+  /** Its cards, the archived ones left out; null when Hermes does not say. */
+  total: number | null;
+}
+
+/** Hermes's boards: what each kanban call takes as `board`. */
+export async function fetchHermesBoards(conn: HermesConnection): Promise<{ success: true; boards: HermesBoardSummary[] } | { success: false; error: string; needsSignIn?: boolean }> {
+  try {
+    const { status, body } = await gatewayCall(conn, `${KANBAN}/boards`);
+    if (status !== 200) return refused(status, errorDetail(status, body));
+    return {
+      success: true,
+      boards: listIn(body, 'boards').flatMap(b => {
+        if (typeof b.slug !== 'string' || !b.slug) return [];
+        const counts = b.counts && typeof b.counts === 'object' && !Array.isArray(b.counts) ? Object.entries(b.counts as Record<string, unknown>) : [];
+        const numbers = counts.filter((c): c is [string, number] => typeof c[1] === 'number');
+        const total = numbers.length ? numbers.reduce((n, [column, cards]) => (column === 'archived' ? n : n + cards), 0) : typeof b.total === 'number' ? b.total : null;
+        return [{ slug: b.slug, name: typeof b.name === 'string' && b.name.trim() ? b.name : b.slug, total }];
+      }),
+    };
+  } catch (err) { return { success: false, error: messageOf(err) }; }
+}
+
+/** The objects of a list the gateway answers, alone or under `key`. */
+function listIn(body: unknown, key: string): Array<Record<string, unknown>> {
+  const list = Array.isArray(body) ? body : (body as Record<string, unknown> | null)?.[key];
+  return Array.isArray(list) ? list.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)) : [];
 }
 
 /** A file that now lives on the gateway, ready to be named in a prompt. */
@@ -703,9 +805,23 @@ export async function uploadHermesAttachment(
 
 export interface HermesCronRun {
   id: string;
+  /** How it ended, in Hermes's own word: completed, failed, cancelled, missed. */
   status?: string;
   startedAt?: string;
   finishedAt?: string;
+  title?: string;
+  preview?: string;
+  /** Hermes says it is running now. */
+  active?: boolean;
+}
+
+/** Hermes's dates are seconds, as numbers; an older gateway's, text, which goes through as it is when it is a date. */
+function runDate(...values: unknown[]): string | undefined {
+  for (const v of values) {
+    if (typeof v === 'string' && Number.isFinite(Date.parse(v))) return v;
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e11) return new Date(v * 1000).toISOString();
+  }
+  return undefined;
 }
 
 /** Recent runs of one job, newest first (the gateway's own order). */
@@ -715,7 +831,8 @@ export async function fetchHermesCronRuns(
   opts: { limit?: number; profile?: string } = {},
 ): Promise<{ success: true; runs: HermesCronRun[] } | { success: false; error: string; needsSignIn?: boolean }> {
   const params = new URLSearchParams();
-  if (opts.limit) params.set('limit', String(opts.limit));
+  // Hermes takes 1 to 100, and refuses the rest.
+  if (opts.limit) params.set('limit', String(Math.min(100, Math.max(1, Math.floor(opts.limit)))));
   if (opts.profile) params.set('profile', opts.profile);
   const qs = params.toString() ? `?${params.toString()}` : '';
   const { status, body } = await gatewayCall(conn, `/api/cron/jobs/${encodeURIComponent(jobId)}/runs${qs}`);
@@ -724,11 +841,15 @@ export async function fetchHermesCronRuns(
   const raw = Array.isArray(body) ? body : (body as { runs?: unknown[] } | null)?.runs ?? [];
   const runs = raw.map(entry => {
     const r = (entry ?? {}) as Record<string, unknown>;
+    const outcome = (r.execution_outcome as { status?: unknown } | null | undefined)?.status;
     return {
       id: typeof r.id === 'string' ? r.id : '',
-      status: typeof r.status === 'string' ? r.status : undefined,
-      startedAt: typeof r.started_at === 'string' ? r.started_at : typeof r.startedAt === 'string' ? r.startedAt : undefined,
-      finishedAt: typeof r.finished_at === 'string' ? r.finished_at : typeof r.finishedAt === 'string' ? r.finishedAt : undefined,
+      status: typeof outcome === 'string' ? outcome : typeof r.status === 'string' ? r.status : undefined,
+      startedAt: runDate(r.started_at, r.startedAt),
+      finishedAt: runDate(r.ended_at, r.finished_at, r.finishedAt),
+      title: typeof r.title === 'string' && r.title ? r.title : undefined,
+      preview: typeof r.preview === 'string' && r.preview ? r.preview : undefined,
+      active: typeof r.is_active === 'boolean' ? r.is_active : undefined,
     };
   }).filter(r => r.id);
   return { success: true, runs };

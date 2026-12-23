@@ -52,10 +52,19 @@ export interface ChatRunnerView {
 export type ChatView = Chat & { runner: ChatRunnerView | null };
 
 let live: ChatStore | null = null;
+let settleLive: ((chatId: string, settled: boolean) => Chat | ChatError) | null = null;
 
 /** The store, once main.ts has registered the channels; null before that and in the tests of everything else. */
 export function liveChatStore(): ChatStore | null {
   return live;
+}
+
+/**
+ * A chat settled, or taken back, and told to every window; its runner is left as it is. For a project taken off Tars
+ * (handlers/projects-handlers.ts), which stops or deletes the runner itself.
+ */
+export function settleLiveChat(chatId: string, settled: boolean): Chat | ChatError {
+  return settleLive?.(chatId, settled) ?? { error: 'chats_unavailable', reason: 'The chats are not loaded yet.' };
 }
 
 const argsOf = (raw: unknown): Record<string, unknown> => (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {});
@@ -91,6 +100,7 @@ export function registerChatHandlers(deps: {
     publishChatEvent({ type: 'meta', chatId: result.id, chat: shown });
     return shown;
   };
+  settleLive = (chatId, settled) => answer(store.settle(chatId, settled));
   const tellChat = (chatId: string): void => {
     const chat = store.get(chatId);
     if (chat) publishChatEvent({ type: 'meta', chatId, chat: view(chat) });

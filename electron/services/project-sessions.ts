@@ -65,7 +65,7 @@ export interface SessionList {
 }
 export interface SessionMessage { who: 'you' | 'agent'; text: string; at: string | null; from?: string }
 export type SessionRead =
-  | { success: true; messages: SessionMessage[]; total: number }
+  | { success: true; session: ProjectSession; messages: SessionMessage[]; total: number }
   | { success: false; code: 'not-found' | 'unreadable'; error: string };
 
 const HEAD = 64 * 1024;
@@ -527,6 +527,11 @@ export function createProjectSessions(deps: ProjectSessionsDeps): ProjectSession
   };
 
   const keyOf = (s: Shown) => `${s.entry.provider}:${s.meta.id}`;
+  const titleOf = (s: Shown, secrets: string[]) => maskTitle((s.entry.provider === 'codex' ? codexNames.get(s.meta.id)?.name : s.meta.title) ?? s.meta.first, secrets);
+  const rowOf = (s: Shown, title: string | null): ProjectSession => ({
+    key: keyOf(s), provider: s.entry.provider, projectPath: s.projectPath, title, agent: s.agent,
+    messages: countOf(s.entry), lastActiveAt: new Date(s.at).toISOString(),
+  });
 
   const list = async (params: { projectPath?: unknown; query?: unknown; limit?: unknown }): Promise<SessionList> => {
     if (params.projectPath !== undefined && typeof params.projectPath !== 'string') return { sessions: [], total: 0, unread: [] };
@@ -538,7 +543,7 @@ export function createProjectSessions(deps: ProjectSessionsDeps): ProjectSession
       const providers = [...new Set(all.map(s => s.entry.provider))];
       return { sessions: [], total: 0, unread: providers.map(provider => ({ provider, error: `${LABEL[provider]}: its sessions are not shown, because Tars could not read the secrets it hides in them.` })) };
     }
-    const titled = all.map(s => ({ s, title: maskTitle((s.entry.provider === 'codex' ? codexNames.get(s.meta.id)?.name : s.meta.title) ?? s.meta.first, secrets) }));
+    const titled = all.map(s => ({ s, title: titleOf(s, secrets) }));
     const words = typeof params.query === 'string' ? plain(params.query).split(/\s+/).filter(Boolean) : [];
     const found = words.length ? titled.filter(({ s, title }) => {
       const where = plain([title ?? '', s.agent?.name ?? '', LABEL[s.entry.provider], s.entry.provider, path.basename(s.projectPath)].join('\n'));
@@ -560,10 +565,7 @@ export function createProjectSessions(deps: ProjectSessionsDeps): ProjectSession
     }
     const counting = page.some(({ s }) => toCount(s.entry));
     return {
-      sessions: page.map(({ s, title }) => ({
-        key: keyOf(s), provider: s.entry.provider, projectPath: s.projectPath, title, agent: s.agent,
-        messages: countOf(s.entry), lastActiveAt: new Date(s.at).toISOString(),
-      })),
+      sessions: page.map(({ s, title }) => rowOf(s, title)),
       total: found.length, unread, ...(counting ? { counting: true as const } : {}),
     };
   };
@@ -590,7 +592,7 @@ export function createProjectSessions(deps: ProjectSessionsDeps): ProjectSession
       }
       return messages.length >= limit;
     });
-    return { success: true, messages, total: countOf(s.entry) ?? messages.length };
+    return { success: true, session: rowOf(s, titleOf(s, secrets)), messages, total: countOf(s.entry) ?? messages.length };
   };
 
   return {

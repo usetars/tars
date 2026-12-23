@@ -56,6 +56,9 @@
  * 16. While the terminal's tree ends (the grace, about 1.5 s), the agent is still in the fleet: a start arriving
  *     then gives it a new terminal, which the removal leaves with no agent. The agent must be out of the fleet
  *     before anything is awaited.
+ * And found while a project's removal was written (BAC-1172, 2026-12-23):
+ * 17. A commit made on a detached HEAD, with nothing uncommitted beside it, is lost: the status is clean, so nothing
+ *     is saved, and once the worktree is gone no ref holds the commit.
  *
  * The handler and git are the real ones, on a repository in a throwaway folder.
  */
@@ -202,6 +205,19 @@ describe('the window\'s Delete', { timeout: 30_000 }, () => {
 
     expect(inFleetWhileEnded).toBe(false);
     expect(agents.has('w1')).toBe(false);
+  });
+
+  it('17. a commit made on a detached HEAD is still held by a branch, or by its worktree, once the agent is gone', async () => {
+    git(wt, 'checkout', '-q', '--detach');
+    fs.writeFileSync(path.join(wt, 'b.txt'), 'made here\n');
+    git(wt, 'add', '-A');
+    git(wt, 'commit', '-qm', 'work no branch names');
+    const sha = git(wt, 'rev-parse', 'HEAD');
+
+    const result = await handlers.get('agent:remove')!({}, 'w1') as { savedTo?: string; worktreeKept?: string };
+
+    expect(fs.existsSync(wt) || git(repo, 'for-each-ref', '--contains', sha) !== '').toBe(true);
+    expect(result.savedTo ?? result.worktreeKept).toBeTruthy();
   });
 
   it('removes a clean worktree and makes no branch', async () => {

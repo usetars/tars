@@ -2361,7 +2361,7 @@ export interface ElectronAPI {
     list: (params?: { projectPath?: string; query?: string; limit?: number }) => Promise<SessionList>;
     /** Its first messages, oldest first, for reading. */
     read: (params: { key: string; limit?: number }) => Promise<
-      | { success: true; messages: SessionMessage[]; total: number }
+      | { success: true; session: ProjectSession; messages: SessionMessage[]; total: number }
       | { success: false; code: 'not-found' | 'unreadable'; error: string }
     >;
   };
