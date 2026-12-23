@@ -480,6 +480,23 @@ rule's. So the PR that fixes a pair removes its rule.
 
 **The artefact:** `values.json` in the run directory holds every cell, its result and what was read, in both shells.
 
+### What a pull request plays: `scripts/choose-tests.mjs`
+
+`node scripts/choose-tests.mjs --base origin/<the branch it goes into>` says which tests the changed files can break,
+and why. It plays nothing. It is for a pull request only: the whole suite is played on each train's head and before
+each version, the whole matrix before each version, and on `main` or a `train/` branch it answers everything.
+
+- The types, the lints, the dashes, the names and `e2e:guard` are always in it.
+- A unit file is chosen when its imports reach a changed file. One that finds files another way (a folder walk, a path
+  of the repository, an import built at run time) is always chosen.
+- A spec is left out only for a file that a page or a handler of the `OWNERS` table is alone to reach, and only when
+  the spec does not name that page. A handler counts for every page that calls it through the preload bridge.
+- Anything else, and anything it cannot classify, plays everything.
+- It also names what no suite plays: the MCP servers' contract, the types of the changed tests, and the tests with the
+  real CLIs. One that is not in the repository is named as such: the gate asks for it.
+
+A new page or handler plays everything until someone adds it to `OWNERS`, with the words a spec that opens it uses.
+
 ### Coverage guard: `npm run e2e:guard`
 
 ```bash

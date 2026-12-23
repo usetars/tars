@@ -167,6 +167,11 @@ describe('what a change to the words alone plays (17)', () => {
     }
   });
 
+  it('plays no spec for a declaration file or the site, which the app never runs', () => {
+    const with2 = readTree({ files: [...Object.keys(APP), 'src/types/electron.d.ts', 'landing/src/page.tsx'], read: (x: string) => APP[x] ?? 'declare const a: 1;' });
+    for (const x of ['src/types/electron.d.ts', 'landing/src/page.tsx']) expect(choose([x], with2, { before: () => 'declare const a: 2;' }).e2e, x).toMatchObject({ all: false, files: [] });
+  });
+
   it('plays everything for a file that was not there, or whose old text nobody gives', () => {
     expect(choose([f], tree, { before: () => null }).e2e.all).toBe(true);
     expect(of(f).e2e.all).toBe(true);
