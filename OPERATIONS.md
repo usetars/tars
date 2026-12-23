@@ -1861,7 +1861,7 @@ Since 2.0.4 (`electron/core/one-task.ts`, after the cross-project guard):
 | a worker is answered `worker_may_not_order` | a worker does not hand work to another agent: it asks its orchestrator (`send_message` to `orchestrator`) |
 | a worker is answered `worker_may_not_stop` | a worker does not stop, restart or remove another agent: it asks its orchestrator, saying why |
 | a worker's message arrives as `[Note for information from ...]` after the recipient's turn | the rule, not a fault: a worker's message to another worker is a note |
-| a queued task is gone after a restart of Tars | the queue is in memory: what had not started was dropped. The asker's `delegate_task` says so (Tars restarted, never started, ask again), and `task_status` on its id answers with the time this Tars started. Delegate it again |
+| a queued task is gone after a restart of Tars | a task still waiting is kept, its agent's queue paused: `agent_queue` shows it, and resumes it. One no queue holds and that never started is answered "No such task" by `task_status`, with the time this Tars started: delegate it again. One a Tars before 3.0.0 ran may answer to its long id only |
 
 ## Orchestration: the gate loop and a worktree per task
 

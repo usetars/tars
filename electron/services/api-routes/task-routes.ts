@@ -1,7 +1,8 @@
 import { agents, saveAgents } from '../../core/agent-manager';
+import { hasOrchestratorPowers } from '../../core/agent-role';
 import { ptyProcesses, withdrawWaiting } from '../../core/pty-manager';
 import { requestDropped } from '../../core/task-requests';
-import { cancelRight, cancelVerdict } from '../../core/task-cancel';
+import { cancelRight, cancelVerdict, type CancelFleetMember } from '../../core/task-cancel';
 import { oneTaskQueue } from '../../core/one-task';
 import { envelopeValue } from '../../utils/envelope-value';
 import { liveChatStore } from '../../handlers/chat-handlers';
@@ -10,6 +11,8 @@ import { emitAgentStatus } from '../agent-events';
 import { announceTask } from '../task-banner';
 import type { RouteApp, RouteRequest } from './types';
 import { moveWithin, queueRight, queueView, type QueueCaller } from '../agent-queues';
+import { liveTaskLedger } from '../task-ledger';
+import { severalTasksText, taskIdsOf } from '../task-ids';
 
 /**
  * Taking back work asked of another agent before it went in
@@ -21,7 +24,11 @@ import { moveWithin, queueRight, queueView, type QueueCaller } from '../agent-qu
  * The request leaves the worker's queue, and the message that would have
  * handed it over is taken back from the worker's terminal, where it waited
  * behind a draft or a turn. A request already typed in answers
- * `already_delivered`: stopping the worker is the way to end it.
+ * `already_delivered`: stopping the worker is the way to end it. One that
+ * started answers `already_started`, and `already_ended` once it ended, to its
+ * asker and its agent only.
+ *
+ * `:ref` is either id of the task (services/task-ids.ts).
  */
 
 const STATUS = { not_found: 404, not_your_task: 403, reason_required: 400, already_delivered: 409 } as const;
@@ -31,6 +38,39 @@ function queueCaller(req: RouteRequest): QueueCaller | undefined {
   if (req.internal) return { kind: 'tars' };
   const agent = req.callerAgentId ? agents.get(req.callerAgentId) : undefined;
   return agent ? { kind: 'agent', agent } : undefined;
+}
+
+/** Its asker, or the agent it was for: who learns from a cancel or a move that a task started. */
+const isOf = (callerId: string | undefined, agentId: string, requesterId: string | null | undefined): boolean =>
+  !!callerId && (callerId === requesterId || callerId === agentId);
+
+/**
+ * Who may know of a task (services/task-ids.ts): its asker, the agent that runs it, its project's orchestrator
+ * (hasOrchestratorPowers, as readsAnswersOf has it) or Tars. Another project's agent, a same-project peer and the
+ * shared token may not: an id of theirs is answered as one no task has.
+ */
+function readsTaskOf(req: RouteRequest): (agentId: string, requesterId: string | null) => boolean {
+  if (req.internal) return () => true;
+  const callerId = req.callerAgentId;
+  if (!callerId) return () => false;
+  const caller = agents.get(callerId);
+  return (agentId, requesterId) => {
+    if (callerId === agentId || callerId === requesterId) return true;
+    const worker = agents.get(agentId);
+    return !!caller && !!worker && hasOrchestratorPowers(caller) && caller.projectPath === worker.projectPath;
+  };
+}
+
+/**
+ * The legacy requests a caller may know of: a request of a task the caller may not read is no request at all, and a
+ * cancel answers it as an id no task has.
+ */
+function readableFleet(req: RouteRequest): CancelFleetMember[] {
+  const reads = readsTaskOf(req);
+  return [...agents.values()].map((agent) => ({
+    ...agent,
+    taskQueue: (agent.taskQueue ?? []).filter((r) => reads(agent.id, r.requesterAgentId)),
+  }));
 }
 
 /**
@@ -87,7 +127,10 @@ function registerQueueRoutes(app_: RouteApp): void {
   // POST /api/tasks/:ref/move, `{ before? }`: to the head of its agent's queue, or just before another of its items.
   app_.post(/^\/api\/tasks\/([^/]+)\/move$/, (req, sendJson) => {
     const caller = queueCaller(req);
-    const item = oneTaskQueue.find(req.params.id);
+    const ids = caller ? taskIdsOf(req.params.id, readsTaskOf(req)) : {};
+    if (ids.several) { sendJson({ error: severalTasksText(req.params.id, ids.several) }, 409); return; }
+    // One that started is in no queue, though its short id may wait there again.
+    const item = ids.taskId ? undefined : oneTaskQueue.find(ids.ref ?? '');
     const worker = item ? agents.get(item.agentId) : undefined;
     if (!caller || !item || !worker) { sendJson({ error: 'not_found', reason: `No queue holds a task ${req.params.id}: it went in, ended, or was never asked.` }, 404); return; }
     const right = queueRight(caller, worker, 'move', item);
@@ -112,12 +155,17 @@ export function registerTaskRoutes(app_: RouteApp): void {
   app_.post(/^\/api\/tasks\/([^/]+)\/cancel$/, (req, sendJson) => {
     const callerId = req.callerAgentId;
     const { reason } = (req.body ?? {}) as { reason?: unknown };
+    const ids = taskIdsOf(req.params.id, readsTaskOf(req));
+    if (ids.several) {
+      sendJson({ error: severalTasksText(req.params.id, ids.several) }, 409);
+      return;
+    }
     // A task waiting its turn behind the agent's work in hand (core/one-task.ts):
     // taken out of the line as a request is (core/task-cancel.ts): by its
     // asker, by the project's orchestrator with a reason, which the chat that
     // asked is told, or by Tars. No other chat cuts its work (the Audit's L2
     // on #449: any chat's runner took any queued task back, with no reason).
-    const queued = oneTaskQueue.find(req.params.id);
+    const queued = ids.taskId ? undefined : oneTaskQueue.find(ids.ref ?? '');
     if (queued) {
       // The shared token names nobody: it cancels nothing.
       if (!req.internal && !callerId) {
@@ -143,11 +191,20 @@ export function registerTaskRoutes(app_: RouteApp): void {
       sendJson({ success: true, cancelled: queued.ref, queuedRun: true, worker: { id: queued.agentId, name: worker?.name } });
       return;
     }
-    const verdict = cancelVerdict(req.params.id, callerId, reason, agents.values());
+    // The task the id resolved to (services/task-ids.ts) decides its own answer: a legacy request with the same short
+    // id neither answers for it nor is acted on in its place.
+    const verdict = cancelVerdict(req.params.id, callerId, reason, ids.taskId ? [] : readableFleet(req));
     // Started already (its turn taken, or typed in), and no longer held anywhere: said so, not "no such task" (2.0.5,
     // the window's frames of #535). Its asker, or the agent it was for, only: anyone else learns nothing of it.
-    const was = !verdict.ok && verdict.error === 'not_found' ? oneTaskQueue.lookup(req.params.id) : undefined;
-    if (was && (was.state === 'starting' || was.state === 'started' || was.state === 'delivered') && callerId && (callerId === was.task.requesterId || callerId === was.task.agentId)) {
+    const gone = !verdict.ok && verdict.error === 'not_found';
+    const task = gone && ids.taskId ? liveTaskLedger()?.task(ids.taskId) : undefined;
+    const ran = task && isOf(callerId, task.agentId, task.requesterAgentId) ? task : undefined;
+    if (ran && ran.endedAt !== null) {
+      sendJson({ error: 'already_ended', reason: 'This task has ended: nothing of it is left to cancel. Read its answer with task_status.' }, 409);
+      return;
+    }
+    const was = gone && ids.ref ? oneTaskQueue.lookup(ids.ref) : undefined;
+    if (ran || (was && (was.state === 'starting' || was.state === 'started' || was.state === 'delivered') && isOf(callerId, was.task.agentId, was.task.requesterId))) {
       sendJson({ error: 'already_started', reason: 'This task has started: it is no longer waiting in the queue. Stop the agent, or its turn, to end it.' }, 409);
       return;
     }

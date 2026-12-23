@@ -111,6 +111,10 @@ import { EventEmitter } from 'node:events';
  * G1. A task the orchestrator hands with `gate: true` does not mark its request so, or a task handed without it does.
  * G2. `gate` from Tars itself or any caller without an orchestrator's powers over the agent's project is taken; or a
  *     `gate` that is not true or false is taken as one.
+ *
+ * Added with BAC-1109, before the code:
+ * T1. A task that starts its agent's session, by run-task or by a dispatch, from an agent or from Tars, is kept in the
+ *     ledger without the short id its asker was given: after a restart, that id finds nothing.
  */
 
 type FakePty = { pid: number; process: string; write: ReturnType<typeof vi.fn>; kill: ReturnType<typeof vi.fn>; resize: ReturnType<typeof vi.fn>; onData: ReturnType<typeof vi.fn>; onExit: ReturnType<typeof vi.fn> };
@@ -935,5 +939,33 @@ describe('a release gate is the orchestrator\'s to hand (G)', () => {
     expect(internal.answer(), JSON.stringify(internal.answer())).toMatchObject({ status: 403, data: { code: 'gate_is_the_orchestrators' } });
     expect(loose.answer(), JSON.stringify(loose.answer())).toMatchObject({ status: 400, data: { code: 'invalid_gate' } });
     expect(runs).toHaveLength(0);
+  });
+});
+
+describe('the short id a task was given, once it started (BAC-1109)', () => {
+  const kept = (ref: string) => liveTaskLedger()!.tasksOfRef(ref);
+
+  it('T1. run-task that starts the session: the ledger keeps it, asked by an agent or by Tars', async () => {
+    for (const [id, caller, opts] of [['w4', 'orch', {}], ['w5', undefined, { internal: true }]] as const) {
+      const agent = member(id);
+      const a = call('POST', `/api/agents/${id}/run-task`, { task: 'TASK-A review', answer: 'started' }, caller, opts);
+      await later(1500);
+      const ref = String(a.answer()?.data.taskId);
+      expect(ref, JSON.stringify(a.answer())).toMatch(/^t-[0-9a-f]{8}$/);
+      spawned.at(-1)!.process = '2.1.300';
+      begin(agent, 'TASK-A review');
+      expect(kept(ref), id).toEqual([expect.objectContaining({ agentId: id, requesterAgentId: caller ?? null })]);
+    }
+  });
+
+  it('T1. a dispatch that starts the session: the ledger keeps the id its answer names', async () => {
+    const agent = member('w4');
+    const a = call('POST', '/api/agents/w4/dispatch', { message: 'TASK-A review' }, 'orch');
+    await later(1500);
+    await a.done;
+    expect(a.answer()?.data, JSON.stringify(a.answer())).toMatchObject({ success: true, mode: 'start' });
+    const ref = String(a.answer()?.data.taskRef);
+    begin(agent, 'TASK-A review');
+    expect(kept(ref)).toEqual([expect.objectContaining({ agentId: 'w4', requesterAgentId: 'orch' })]);
   });
 });

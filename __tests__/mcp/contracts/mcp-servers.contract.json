@@ -505,7 +505,7 @@
               "properties": {
                 "taskId": {
                   "type": "string",
-                  "description": "The item's task id: t- and 8 hex characters"
+                  "description": "The item's task id, short (t-xxxxxxxx) or long"
                 },
                 "before": {
                   "type": "string",
@@ -530,7 +530,7 @@
               "properties": {
                 "taskId": {
                   "type": "string",
-                  "description": "The task's id: t- and 8 hex characters"
+                  "description": "The task's id, short (t-xxxxxxxx) or long"
                 },
                 "reason": {
                   "type": "string",
@@ -654,7 +654,7 @@
               "properties": {
                 "taskId": {
                   "type": "string",
-                  "description": "The task's id"
+                  "description": "The task's id, short (t-xxxxxxxx) or long"
                 },
                 "clientRequestId": {
                   "type": "string",
@@ -6934,7 +6934,7 @@
               "properties": {
                 "taskId": {
                   "type": "string",
-                  "description": "The item's task id: t- and 8 hex characters"
+                  "description": "The item's task id, short (t-xxxxxxxx) or long"
                 },
                 "before": {
                   "type": "string",
@@ -6959,7 +6959,7 @@
               "properties": {
                 "taskId": {
                   "type": "string",
-                  "description": "The task's id: t- and 8 hex characters"
+                  "description": "The task's id, short (t-xxxxxxxx) or long"
                 },
                 "reason": {
                   "type": "string",
@@ -7083,7 +7083,7 @@
               "properties": {
                 "taskId": {
                   "type": "string",
-                  "description": "The task's id"
+                  "description": "The task's id, short (t-xxxxxxxx) or long"
                 },
                 "clientRequestId": {
                   "type": "string",
@@ -8463,7 +8463,7 @@
               "properties": {
                 "taskId": {
                   "type": "string",
-                  "description": "The item's task id: t- and 8 hex characters"
+                  "description": "The item's task id, short (t-xxxxxxxx) or long"
                 },
                 "before": {
                   "type": "string",
@@ -8488,7 +8488,7 @@
               "properties": {
                 "taskId": {
                   "type": "string",
-                  "description": "The task's id: t- and 8 hex characters"
+                  "description": "The task's id, short (t-xxxxxxxx) or long"
                 },
                 "reason": {
                   "type": "string",
@@ -8612,7 +8612,7 @@
               "properties": {
                 "taskId": {
                   "type": "string",
-                  "description": "The task's id"
+                  "description": "The task's id, short (t-xxxxxxxx) or long"
                 },
                 "clientRequestId": {
                   "type": "string",
@@ -9920,7 +9920,7 @@
               "properties": {
                 "taskId": {
                   "type": "string",
-                  "description": "The item's task id: t- and 8 hex characters"
+                  "description": "The item's task id, short (t-xxxxxxxx) or long"
                 },
                 "before": {
                   "type": "string",
@@ -9945,7 +9945,7 @@
               "properties": {
                 "taskId": {
                   "type": "string",
-                  "description": "The task's id: t- and 8 hex characters"
+                  "description": "The task's id, short (t-xxxxxxxx) or long"
                 },
                 "reason": {
                   "type": "string",
@@ -10069,7 +10069,7 @@
               "properties": {
                 "taskId": {
                   "type": "string",
-                  "description": "The task's id"
+                  "description": "The task's id, short (t-xxxxxxxx) or long"
                 },
                 "clientRequestId": {
                   "type": "string",
