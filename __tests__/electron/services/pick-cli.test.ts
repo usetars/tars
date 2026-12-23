@@ -17,6 +17,8 @@ import type { AgentStatus, AppSettings } from '../../../electron/types';
  *    models the new agent does not get, and nothing says so.
  * 9. A program installed since the last look is refused as absent.
  * 10. Of several found, the one taken is not the window's first.
+ * 11. A CLI the user moved an agent to, in the window, is not their last choice: the agent was made earlier, or by an
+ *     agent.
  */
 
 const agent = (over: Partial<AgentStatus>): AgentStatus => ({
@@ -73,6 +75,12 @@ describe('the CLI of an agent made with none named', () => {
 
   it('9. looks again before it refuses, for a program installed since', async () => {
     expect(await pick({ detect: async (_saved, refresh) => (refresh ? { pi: '/b/pi' } : {}) })).toMatchObject({ provider: 'pi' });
+  });
+
+  it('11. an agent the user moved to another CLI is a choice, at the hour of the move, whoever made it', async () => {
+    const later = agent({ provider: 'claude', createdAt: '2026-12-05T00:00:00.000Z' });
+    const moved = { provider: 'pi' as const, createdAt: '2026-12-01T00:00:00.000Z', cliChosenAt: '2026-12-08T00:00:00.000Z' };
+    for (const over of [{}, { obsidianVaultPaths: undefined }]) expect(await pick({ fleet: [later, agent({ ...moved, ...over })], found: ALL })).toMatchObject({ provider: 'pi' });
   });
 
   it('10. of several, the window\'s first', async () => {

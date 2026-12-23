@@ -764,9 +764,11 @@ describe('when it applies: a running turn is never cut', () => {
     expect(shell.kill).toHaveBeenCalled();
     expect(consumeResumeSessionId(agents.get('w1')!)).toBeNull();
     // Not the user's choice of a CLI (services/pick-cli.ts), until they make it in the window.
-    expect(agents.get('w1')!.cliByAgent).toBe(true);
+    expect(agents.get('w1')).toMatchObject({ cliByAgent: true });
+    expect(agents.get('w1')!.cliChosenAt).toBeUndefined();
     await updateAgent({ id: 'w1', provider: 'codex' });
     expect(agents.get('w1')!.cliByAgent).toBeUndefined();
+    expect(agents.get('w1')!.cliChosenAt).toEqual(expect.any(String));
   });
 
   it('16f. a name or skills only: nothing restarted, its running session keeps the old ones until its next start', async () => {

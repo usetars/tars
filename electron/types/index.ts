@@ -416,6 +416,7 @@ export interface AgentStatus {
   obsidianVaultPaths?: string[]; // Obsidian vault paths to mount via --add-dir (read-only)
   createdAt?: string;         // ISO timestamp when the agent was created
   cliByAgent?: true;          // Its CLI was given over the local API (create_agent, update_agent), not by the user (3.0.0)
+  cliChosenAt?: string;       // When the user last moved it to another CLI, in the window (3.0.0)
   cliPath?: string;              // Custom CLI binary path override
   /** The inference endpoint this agent's harness runs on (with `model`, one of the endpoint's): Tars points the
    *  harness at its endpoint proxy. Only claude, codex, pi, qwen-code, opencode and kilo. services/inference-endpoints.ts. */

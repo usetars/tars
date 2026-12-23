@@ -336,7 +336,10 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
       agent.status = 'idle';
       agent.currentTask = undefined;
     }
-    if (params.provider !== agent.provider) agent.cliByAgent = opts.byAgent;
+    if (params.provider !== agent.provider) {
+      agent.cliByAgent = opts.byAgent;
+      agent.cliChosenAt = opts.byAgent ? undefined : new Date().toISOString();
+    }
     agent.provider = params.provider;
   }
   if (params.localModel !== undefined) {

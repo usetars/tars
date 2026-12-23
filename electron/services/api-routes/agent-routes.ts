@@ -2409,7 +2409,7 @@ const WAIT_TEXT: Record<RestartWait, string> = {
  * (`when-free`, and `waitingFor` says what), or at its next start; `session`
  * is `kept` or `new`. A new CLI, or one Tars cannot restart without cutting a
  * turn, applies at the next start; that start continues the last
- * conversation only on the claude binary, and only on an agent's first start
+ * conversation only on the claude binary and Qwen Code, and only on an agent's first start
  * since Tars opened (utils/resume-session.ts), never after a move to another
  * binary.
  */
