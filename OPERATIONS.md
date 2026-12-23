@@ -480,6 +480,23 @@ rule's. So the PR that fixes a pair removes its rule.
 
 **The artefact:** `values.json` in the run directory holds every cell, its result and what was read, in both shells.
 
+### Before a version: `scripts/plan-covers-tests.mjs`
+
+`node scripts/plan-covers-tests.mjs --head <the version's commit> <folder>[@<commit>]...` says which test files the
+runs of a version leave out. It plays nothing. Give it every plan and every run that counts, together.
+
+- A folder holds `passes.txt`, one pass a line: `type|name|patch|xdg|specs|args|env`. With a `manifest` it is a run, and
+  only its results count: a green on another commit is named, and does not count for the version.
+- A pass with a patch, a replay of the failures, a `-g`, a line number or a shard without the others covers no file.
+- A file this version does without is written in a plan, with its reason:
+  `# skip: e2e/quit-time.win32.spec.ts | Windows only`. No reason, or a file that is played after all, is red.
+- In a plan, a spec that would skip itself, for want of a real CLI or a packaged app, is named with what it needs. In a
+  run, every skipped test is shown, and one with no reason is red. Vitest's log gives no reason for a skipped test, so a
+  unit file skipped whole needs its `# skip` line; one skipped test in a unit file that played is not shown.
+- A test played twice for nothing is said, and is not red.
+
+It exits 1 when a file is missing or anything is in doubt.
+
 ### Coverage guard: `npm run e2e:guard`
 
 ```bash
