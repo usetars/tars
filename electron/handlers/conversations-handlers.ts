@@ -1,10 +1,10 @@
-import { ipcMain } from 'electron';
 import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { DATA_DIR } from '../constants';
 import type { AgentStatus, AppSettings } from '../types';
+import { host } from '../host/host';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { buildFullPath } from '../utils/path-builder';
 import { resolveCliBinary } from '../platform';
@@ -141,12 +141,12 @@ export function registerConversationsHandlers(deps: ConversationsDeps): {
     ...(progress ? { onProgress: e => broadcastToAllWindows('conversations:progress', e) } : {}),
   });
 
-  ipcMain.handle('conversations:listRecent', async (_event, params: unknown) => {
+  host().handle('conversations:listRecent', async (_event, params: unknown) => {
     const days = typeof (params as { days?: unknown })?.days === 'number' ? Math.min(Math.max(1, (params as { days: number }).days), 30) : 30;
     return list(days, true);
   });
 
-  ipcMain.handle('conversations:takeUp', async (_event, params: unknown) => {
+  host().handle('conversations:takeUp', async (_event, params: unknown) => {
     const p = (params ?? {}) as { keys?: unknown; accounts?: unknown };
     const keys = Array.isArray(p.keys) ? p.keys.filter((k): k is string => typeof k === 'string') : [];
     const picked: Record<string, string> = {};

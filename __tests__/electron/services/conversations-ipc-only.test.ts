@@ -5,8 +5,8 @@
  *    titles and folders of every conversation of the account. No file under electron/services/api-routes/ reaches the
  *    listing or the take-up.
  * 2. An MCP tool does the same: no MCP server's source names them.
- * 3. The channels are not registered at all, or registered somewhere an agent's call arrives: they are ipcMain
- *    handlers of electron/handlers/conversations-handlers.ts, and that file opens no route.
+ * 3. The channels are not registered at all, or registered somewhere an agent's call arrives: they are
+ *    host().handle handlers of electron/handlers/conversations-handlers.ts, and that file opens no route.
  */
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
@@ -43,12 +43,12 @@ describe('listing and taking up conversations are IPC only', () => {
     expect(hits).toEqual([]);
   });
 
-  it('3. registered as ipcMain handlers in conversations-handlers.ts, which opens no route', () => {
+  it('3. registered through host().handle in conversations-handlers.ts, which opens no route', () => {
     const file = path.join(ROOT, 'electron', 'handlers', 'conversations-handlers.ts');
     expect(fs.existsSync(file)).toBe(true);
     const text = fs.readFileSync(file, 'utf8');
-    expect(text).toMatch(/ipcMain\.handle\('conversations:listRecent'/);
-    expect(text).toMatch(/ipcMain\.handle\('conversations:takeUp'/);
+    expect(text).toMatch(/host\(\)\.handle\('conversations:listRecent'/);
+    expect(text).toMatch(/host\(\)\.handle\('conversations:takeUp'/);
     expect(text).not.toMatch(/api-routes|registerRoute|createServer/);
   });
 });
