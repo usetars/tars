@@ -22,7 +22,7 @@ const SHARE_NO_ADDRESS = 'Not available';
 const CLEARED = 'Tars forgot this install; the back-office never confirmed the deletion it waited for';
 const SHARE_OWED = 'Off until the back-office confirms the deletion, or you give it up.';
 function Value({ text, tone = 'idle', ...data }: { text: string; tone?: Tone } & Record<`data-${string}`, string>) {
-  return <span {...data} className={`font-mono text-[10.5px] ${INK[tone]}`}>{text}</span>;
+  return <span {...data} className={`font-mono text-[12px] ${INK[tone]}`}>{text}</span>;
 }
 
 /** The recording settings and the uploader's state, read again on every 'traces:changed', and the uploader's state
@@ -80,7 +80,7 @@ export const SessionRecordingSection = () => {
       <SettingsRow
         label="Record sessions"
         description={<Value tone="error" text={`could not read it · ${error}`} />}
-        control={<Button size="sm" onClick={() => { void read(); }}>Try again</Button>}
+        control={<Button onClick={() => { void read(); }}>Try again</Button>}
       />
     );
   }
@@ -212,11 +212,11 @@ export const SessionRecordingSection = () => {
           // What leaves this computer: the owner's sentence alone, as he approved it, readable without hovering.
           description={<>
             {shareValue.sentence
-              ? <span data-share-value="" className={`block text-[11.5px] leading-tight ${shareValue.tone === 'waiting' ? 'text-status-waiting' : 'text-text-secondary'}`}>{shareValue.text}</span>
+              ? <span data-share-value="" className={`block ${shareValue.tone === 'waiting' ? 'text-status-waiting' : 'text-text-secondary'}`}>{shareValue.text}</span>
               : <Value data-share-value="" text={shareValue.text} tone={shareValue.tone} />}
-            {address && <span data-share-what className="block mt-1 text-[11px] leading-snug text-text-secondary">{shareOnLine(address)}</span>}
+            {address && <span data-share-what className="block mt-[5px] text-text-secondary">{shareOnLine(address)}</span>}
             {(upload?.trainingNote ?? answerTrainingNote) && (
-              <span data-training-note className="block mt-1 font-mono text-[10.5px] text-status-waiting">{upload?.trainingNote ?? answerTrainingNote}</span>
+              <span data-training-note className="block mt-[5px] font-mono text-[12px] text-status-waiting">{upload?.trainingNote ?? answerTrainingNote}</span>
             )}
           </>}
           control={shareToggle}
@@ -242,10 +242,10 @@ export const SessionRecordingSection = () => {
             {cleared && (
               <span data-deletion-cleared className="flex items-center gap-3" title={ackError ? `not acknowledged: ${ackError}. OK tries again.` : CLEARED}>
                 <Value text="Not confirmed" tone={ackError ? 'error' : 'waiting'} />
-                <Button size="sm" onClick={() => { void ackCleared(); }}>OK</Button>
+                <Button onClick={() => { void ackCleared(); }}>OK</Button>
               </span>
             )}
-            <Button size="sm" variant="danger" disabled={!address || deleteBusy || deletionRunning} onClick={() => setConfirmDelete(true)}>Delete</Button>
+            <Button variant="danger" disabled={!address || deleteBusy || deletionRunning} onClick={() => setConfirmDelete(true)}>Delete</Button>
           </span>
         )}
       />

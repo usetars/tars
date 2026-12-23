@@ -11,18 +11,19 @@ import { PROVIDER_REGISTRY } from '../../src/lib/providers';
  * 2. A CLI is listed under the wrong command: Qwen Code showed as `qwen-code`, its command is `qwen`.
  * 3. A CLI the provider registry drives (New agent's list) is not in this one, or this one names a provider the
  *    registry does not have.
- * 4. A CLI listed as to come (oh-my-pi, Cline CLI) claims a provider, so New agent offers what Tars
+ * 4. A CLI listed as to come (Cursor, GitHub Copilot, Devin, Mistral Vibe, oh-my-pi, Cline CLI) claims a provider, so New agent offers what Tars
  *    cannot drive yet.
  * 5. Two CLIs share an id, a command or a key, so a key set for one reaches the other's agents.
  * 6. Looking a CLI up by its provider finds the wrong one, or one for a provider that is not a CLI.
  */
 
 describe('one list of CLIs (1, 2, 3)', () => {
-  it('names the ten CLIs Tars drives, then the two to come, each under its own command', () => {
+  it('names the ten CLIs Tars drives, then the six to come, each under its own command', () => {
     expect(CLIS.map((c) => [c.name, c.command, !!c.soon])).toEqual([
       ['Claude Code', 'claude', false], ['Codex', 'codex', false], ['Qwen Code', 'qwen', false], ['Gemini CLI', 'gemini', false],
-      ['Antigravity CLI', 'agy', false], ['Grok CLI', 'grok', false], ['OpenCode', 'opencode', false], ['Kilo', 'kilo', false],
+      ['Antigravity', 'agy', false], ['Grok', 'grok', false], ['OpenCode', 'opencode', false], ['Kilo', 'kilo', false],
       ['Pi', 'pi', false], ['Amp', 'amp', false],
+      ['Cursor', 'cursor-agent', true], ['GitHub Copilot', 'copilot', true], ['Devin', 'devin', true], ['Mistral Vibe', 'vibe', true],
       ['oh-my-pi', 'omp', true], ['Cline CLI', 'cline', true],
     ]);
   });
@@ -52,7 +53,7 @@ describe('nothing shared (5)', () => {
 describe('lookups (6)', () => {
   it('finds a CLI by its id and by its provider, and nothing for a provider that is not a CLI', () => {
     expect(cliById('qwen-code')?.command).toBe('qwen');
-    expect(cliForProvider('grok')?.name).toBe('Grok CLI');
+    expect(cliForProvider('grok')?.name).toBe('Grok');
     expect(cliForProvider('kilo')).toEqual({ id: 'kilo', name: 'Kilo', command: 'kilo', provider: 'kilo', keyId: 'kilo', pathKey: 'kilo' });
     expect(cliForProvider('openrouter')).toBeUndefined();
     expect(cliById('nope')).toBeUndefined();

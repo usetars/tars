@@ -244,8 +244,8 @@ test('Gemini CLI is offered to no new agent, and an agent already on it is kept'
     await expect.soft(agents, 'AI providers, with a key alone').toContainText('Gemini CLI', { timeout: 30_000 });
     await stepShot(page, '08-providers-key-alone');
     await page.locator('[data-provider-row="gemini"]').click();
-    await page.locator('[data-provider-page="gemini"]').getByRole('button', { name: 'clear', exact: true }).click();
-    await page.getByRole('alertdialog', { name: "Clear Gemini CLI's key" }).getByRole('button', { name: 'clear', exact: true }).click();
+    await page.locator('[data-provider-page="gemini"]').getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.getByRole('alertdialog', { name: "Remove Gemini CLI's key" }).getByRole('button', { name: 'Remove', exact: true }).click();
     await expect.poll(geminiKey, { timeout: 10_000 }).toBe(false);
     const after = await geminiKey();
     agents = await providersList();
@@ -255,7 +255,7 @@ test('Gemini CLI is offered to no new agent, and an agent already on it is kept'
     keep({ geminiKey: { before, after }, left, providersListed, errors });
     expect.soft({ before, after }).toEqual({ before: false, after: false });
     expect.soft(left).toEqual(['lead', 'w']);
-    expect.soft(providersListed).toContain('Antigravity CLI');
+    expect.soft(providersListed).toContain('Antigravity');
     expect.soft(providersListed).not.toContain('Gemini CLI');
 
     // 8.

@@ -82,8 +82,10 @@ test('the fonts, the chosen state and the fields of direction B, in both themes'
 
       // 2, 3.
       const segment = await drawn(page, '[role="radiogroup"][aria-label="Window colors"] [role="radio"][aria-checked="true"]');
-      const dropdown = await drawn(page, 'button[aria-haspopup="listbox"][aria-label="Text size in sessions"]');
       await stepShot(page, `${theme}-1-settings-general`);
+      // The text size is on the Chats tab since 3.0.0.
+      await page.getByTestId('settings-nav').locator('[data-settings-page="chats"]').click();
+      const dropdown = await drawn(page, 'button[aria-haspopup="listbox"][aria-label="Text size in sessions"]');
       // 5.
       const trigger = page.locator('button[aria-haspopup="listbox"][aria-label="Text size in sessions"]');
       const wordAt = () => trigger.locator('span').first().evaluate(n => n.getBoundingClientRect().top);

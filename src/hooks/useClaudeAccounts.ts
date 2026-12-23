@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { ClaudeAccountsResult, ClaudeAccountsView, ClaudeAccountId } from '@/types/electron';
-import { moveLine } from '@/lib/claude-accounts';
+import { DEFAULT_ACCOUNT_ID, moveLine } from '@/lib/claude-accounts';
 
 /**
  * The Claude accounts as main sees them (#263, DESIGN-COMPTES-CLAUDE.md B6),
@@ -68,14 +68,49 @@ async function run<T extends object>(call: (bridge: Bridge) => Promise<ClaudeAcc
   }
 }
 
+/**
+ * Adds an account, which is what turns several accounts on: Settings has no switch for it. On first, since main refuses
+ * that when Claude Code signs in with a key, and nothing may be added then; off again when the account itself is refused.
+ */
+async function add(p: { label: string }) {
+  const wasOff = snapshot.view?.settings.enabled !== true;
+  if (wasOff) {
+    const on = await run(b => b.setEnabled(true));
+    if (!on.success) return on;
+  }
+  const added = await run(b => b.add(p));
+  if (!added.success && wasOff) await run(b => b.setEnabled(false));
+  return added;
+}
+
+/**
+ * Puts one more account in use while the option is off, as somebody who turned it off in 2.1 has it: only account 1 is in
+ * use then, whatever each account's own switch was left on. Those are set first, so that no other account comes on with it.
+ */
+async function turnOnWith(id: ClaudeAccountId) {
+  for (const a of snapshot.view?.accounts ?? []) {
+    const enabled = a.id === DEFAULT_ACCOUNT_ID || a.id === id;
+    if (a.enabled === enabled) continue;
+    const r = await run(b => b.setAccountEnabled({ id: a.id, enabled }));
+    if (!r.success) return r;
+  }
+  return run(b => b.setEnabled(true));
+}
+
+/** Removes an account; back to account 1 alone, several accounts are off again, as before the second one was added. */
+async function remove(id: ClaudeAccountId) {
+  const r = await run(b => b.remove(id));
+  return r.success && r.accounts.length === 1 ? run(b => b.setEnabled(false)) : r;
+}
+
 export const claudeAccountActions = {
-  setEnabled: (enabled: boolean) => run(b => b.setEnabled(enabled)),
   setThresholds: (p: { fiveHour: number; weekly: number }) => run(b => b.setThresholds(p)),
-  add: (p: { label: string }) => run(b => b.add(p)),
+  add,
+  turnOnWith,
   rename: (p: { id: ClaudeAccountId; label: string }) => run(b => b.rename(p)),
   setAccountEnabled: (p: { id: ClaudeAccountId; enabled: boolean }) => run(b => b.setAccountEnabled(p)),
   reorder: (ids: ClaudeAccountId[]) => run(b => b.reorder(ids)),
-  remove: (id: ClaudeAccountId) => run(b => b.remove(id)),
+  remove,
   refresh: (id?: ClaudeAccountId) => run(b => b.refresh(id)),
   // The agent lists hear the pin from main, which says it to every window.
   setAgentAccount: (p: { agentId: string; accountId: ClaudeAccountId | null }) => run(b => b.setAgentAccount(p)),
