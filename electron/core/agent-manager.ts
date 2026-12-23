@@ -1240,6 +1240,21 @@ export function armTaskStartWatch(agent: AgentStatus, ptyId: string | undefined,
 }
 
 /**
+ * The task of a CLI that takes it typed in, amp, could not be typed (core/typed-task.ts): the agent says so, and whoever sent it is told by its end, instead of an agent `running` on
+ * nothing. Nothing for a terminal it has left, or an agent stopped or moved on since.
+ */
+export function taskNeverTyped(agent: AgentStatus, ptyId: string | undefined): void {
+  const live = agents.get(agent.id);
+  if (!live || !ptyId || live.ptyId !== ptyId || !ptyProcesses.has(ptyId) || live.status !== 'running') return;
+  live.status = 'error';
+  live.error = 'The CLI started but never took keys, so its task was not typed in and nothing was run. Send the task again.';
+  live.lastActivity = new Date().toISOString();
+  saveAgents();
+  scheduleTick();
+  emitAgentStatus(live.id);
+}
+
+/**
  * How long a registered session has to begin its turn before the task is taken
  * to have been lost on the way in.
  *

@@ -56,7 +56,7 @@ import { withoutRetiredSettings } from '../services/telegram-retired';
 import { messagesWaiting, oweToFirstMessage, writeHumanInput, writeWindowRaw } from '../core/pty-manager';
 import { killPty } from '../core/pty-kill';
 import { agentStatusOnExit, refuseWhileQuitting } from '../core/quit-state';
-import { killStalePty, notePtyKeys, ensureProjectTrusted, appendAgentOutput, armTaskStartWatch, launchIntoTerminal, cliStartRefusal, agentsRefusal } from '../core/agent-manager';
+import { killStalePty, notePtyKeys, ensureProjectTrusted, appendAgentOutput, armTaskStartWatch, launchIntoTerminal, cliStartRefusal, agentsRefusal, taskNeverTyped } from '../core/agent-manager';
 import { extractStatusLine } from '../utils/ansi';
 import { scheduleTick } from '../utils/agents-tick';
 import { emitAgentStatus } from '../services/agent-events';
@@ -970,7 +970,8 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     noteLaunch(cliProcess, launched);
     oweToFirstMessage(cliProcess, promptWithMemory ? '' : preamble);
     // amp takes its task typed in, once it runs (core/typed-task.ts).
-    typeLaunchTask(cliProvider, cliProcess, { prompt: promptWithMemory, skills: allAgentSkills, isSuperAgent: isSuperAgentCheck });
+    const cliPtyId = agent.ptyId;
+    typeLaunchTask(cliProvider, cliProcess, { prompt: promptWithMemory, skills: allAgentSkills, isSuperAgent: isSuperAgentCheck }, () => taskNeverTyped(agent, cliPtyId));
     if (start.platform === 'win32') armTaskStartWatch(agent, agent.ptyId, promptWithMemory, options?.sender);
 
     // Save updated status

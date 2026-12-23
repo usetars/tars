@@ -105,6 +105,7 @@ import { spawnAgentPty } from '../../../electron/core/agent-pty';
 import { resetResumeTracking, encodeProjectDirName } from '../../../electron/utils/resume-session';
 import { resetAgentRestarts } from '../../../electron/core/agent-restart';
 import { resetLaunches, CLI_BOOT_MS } from '../../../electron/core/agent-launch';
+import { stopAgent } from '../../../electron/core/agent-stop';
 import { registerAgentRoutes } from '../../../electron/services/api-routes/agent-routes';
 import { EventEmitter } from 'node:events';
 import { resetAgentWatch, startAgentWatch, stopAgentWatch, queueBusMessage } from '../../../electron/services/agent-watch';
@@ -806,5 +807,86 @@ describe("a Kilo agent's first task waits for its TUI (BAC-906)", () => {
     else expect(answer.body.success, JSON.stringify(answer.body)).toBe(true);
     expect(spawned.length, 'a session was started over the launch').toBe(before + 1);
     expect(typedInto(terminal).split('KILO-OK').length - 1, 'typed into Kilo more than once').toBe(1);
+  });
+});
+
+/**
+ * Every other CLI (3.0.0, #862): up the moment its process ran, it was typed into before it read, the text was lost and
+ * its sender told it was sent. The ways a message to a starting agent fails, written before the code; core/cli-ready.test.ts
+ * holds the rule each CLI is up by, and e2e/start-message.spec.ts the whole chain in the app:
+ * 1. it is typed before the CLI has drawn anything, and lost;
+ * 2. of two sent meanwhile, one is lost, or they go in the wrong order;
+ * 3. the CLI never draws: the sender is told it was sent, or never answered inside the MCP tools' 30 s;
+ * 4. the agent is stopped meanwhile: the message starts it again behind whoever stopped it;
+ * 5. it goes in twice: held, then typed again, or the same request sent again after its answer was lost.
+ */
+describe.each(['dispatch', 'message'] as const)('a /%s to an agent whose CLI has no hook, sent while it starts', (endpoint) => {
+  async function opencodeStarting(): Promise<{ agent: AgentStatus; terminal: FakePty; before: number }> {
+    agents.set('orch', {
+      id: 'orch', role: 'orchestrator', name: 'Orchestrator', status: 'running', provider: 'claude', projectPath: project,
+      skills: [], output: [], lastActivity: new Date().toISOString(),
+    } as AgentStatus);
+    const agent = {
+      id: 'agent-a', name: 'Opencode Worker', status: 'idle', provider: 'opencode', projectPath: project,
+      skills: [], output: [], lastActivity: new Date().toISOString(), permissionMode: 'auto',
+    } as AgentStatus;
+    agents.set(agent.id, agent);
+    const before = spawned.length;
+    const started = handlers.get('agent:start')!({}, { id: agent.id, prompt: '' }) as Promise<{ success: boolean }>;
+    await vi.advanceTimersByTimeAsync(600);
+    expect((await started).success).toBe(true);
+    const terminal = newTerminal(before);
+    terminal.process = 'opencode';
+    return { agent, terminal, before };
+  }
+
+  it('waits for its screen, then types each once, in order (1, 2, 5)', async () => {
+    const { agent, terminal, before } = await opencodeStarting();
+    const first = dispatch(agent.id, 'MARK-ONE', endpoint);
+    const second = dispatch(agent.id, 'MARK-TWO', endpoint);
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(typedInto(terminal), 'typed before it drew anything').not.toContain('MARK-');
+
+    terminal.emit('opencode\r\n> ');
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect((await first).status).toBe(200);
+    expect((await second).status).toBe(200);
+    const typed = typedInto(terminal);
+    expect(typed.split('MARK-ONE').length - 1).toBe(1);
+    expect(typed.split('MARK-TWO').length - 1).toBe(1);
+    expect(typed.indexOf('MARK-ONE')).toBeLessThan(typed.indexOf('MARK-TWO'));
+    expect(spawned.length, 'a session was started over the launch').toBe(before + 1);
+  });
+
+  it('is refused, and typed nowhere, when it never draws (3)', async () => {
+    const { agent, terminal, before } = await opencodeStarting();
+    const answered = dispatch(agent.id, 'MARK-NEVER', endpoint);
+    await vi.advanceTimersByTimeAsync(20_500);
+    expect(await answered).toMatchObject({ status: 409, body: { starting: true } });
+    terminal.emit('opencode\r\n> ');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(typedInto(terminal), 'refused, then typed all the same').not.toContain('MARK-NEVER');
+    expect(spawned.length).toBe(before + 1);
+  });
+
+  it('is refused, and starts nothing, when the agent is stopped meanwhile (4)', async () => {
+    const { agent, terminal, before } = await opencodeStarting();
+    const answered = dispatch(agent.id, 'MARK-STOPPED', endpoint);
+    await vi.advanceTimersByTimeAsync(1_000);
+    void stopAgent(agent, { by: 'Orchestrator', reason: 'not needed' }, { save: vi.fn(), announce: vi.fn() });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await answered).toMatchObject({ status: 409, body: { stopped: true } });
+    expect(agent.status).toBe('stopped');
+    expect(typedInto(terminal)).not.toContain('MARK-STOPPED');
+    expect(spawned.length, 'started again behind whoever stopped it').toBe(before + 1);
+  });
+
+  it('starts an agent stopped before it was sent, as ever (4)', async () => {
+    const { agent, before } = await opencodeStarting();
+    void stopAgent(agent, { by: 'Orchestrator' }, { save: vi.fn(), announce: vi.fn() });
+    await vi.advanceTimersByTimeAsync(1_000);
+    void dispatch(agent.id, 'MARK-AFTER', endpoint);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(spawned.length).toBe(before + 2);
   });
 });
