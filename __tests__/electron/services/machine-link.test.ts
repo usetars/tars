@@ -4,7 +4,7 @@ import * as path from 'path';
 import { spawnSync } from 'child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  createMachineLinks, decodeLinkCommand, shortCode, LINK_TTL_MS,
+  createMachineLinks, decodeLinkCommand, formatCode, shortCode, LINK_TTL_MS,
   type MachineTransport, type MachineTarget,
 } from '../../../electron/services/machine-link';
 
@@ -24,6 +24,8 @@ import {
  * 9. Two machines may carry the same name.
  * 10. An address or a name holding a quote, a space, a dash first or a line break reaches ssh or a file.
  * 11. The three-method interface (connect, run, close) does not carry the linked machine's key and pinned fingerprint.
+ * 12. The code is printed in one run of eight, or a code typed with the space the machine shows, without it or in
+ *     another case does not complete.
  */
 
 let tmp: string;
@@ -183,7 +185,8 @@ describe('the line to copy', () => {
     });
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toContain('agent@buildbox');
-    expect(r.stdout).toContain(`code: ${shortCode(link.secret)}`);
+    expect(r.stdout).toContain(`code: ${formatCode(shortCode(link.secret))}`);
+    expect(r.stdout).toMatch(/code: [0-9A-F]{4} [0-9A-F]{4}\n/);
     expect(r.stdout).toContain('fingerprint: SHA256:machinekey');
     const ak = fs.readFileSync(path.join(host.home, '.ssh', 'authorized_keys'), 'utf8');
     expect(ak).toContain(`restrict,pty,port-forwarding,expiry-time="20261222180000Z" ${link.pub} tars-link-${link.id}`);
@@ -417,5 +420,23 @@ describe('names, addresses and the transport', () => {
     expect(wrongPrint).toMatchObject({ ok: false, code: 'link_mismatch' });
     expect(links.list()).toEqual([]);
     expect(await links.complete({ linkId: link.id, address: 'agent@buildbox', fingerprint: host.fingerprint, code: shortCode(link.secret) })).toMatchObject({ ok: true });
+  });
+
+  it('19. the machine prints the code in two groups of four, and complete accepts it typed with or without the space, in either case', async () => {
+    const links = engine();
+    const link = await beginFor(links, 'workshop-pc');
+    const host = makeHost('agent@buildbox');
+    plant(host, link);
+    const seen = await links.inspect({ linkId: link.id, address: 'agent@buildbox', fingerprint: host.fingerprint });
+    expect(seen).toMatchObject({ ok: true, code: formatCode(shortCode(link.secret)) });
+    const shown = formatCode(shortCode(link.secret));
+    expect(shown).toMatch(/^[0-9A-F]{4} [0-9A-F]{4}$/);
+    const flipped = (shown[0] === '0' ? '1' : '0') + shown.slice(1);
+    expect(await links.complete({ linkId: link.id, address: 'agent@buildbox', fingerprint: host.fingerprint, code: flipped })).toMatchObject({ ok: false, code: 'codes_did_not_match' });
+    expect(await links.complete({ linkId: link.id, address: 'agent@buildbox', fingerprint: host.fingerprint, code: shown.replace(' ', '').toLowerCase() })).toMatchObject({ ok: true });
+    const second = await beginFor(links, 'workshop-pc-2');
+    const host2 = makeHost('agent@buildbox2');
+    plant(host2, second);
+    expect(await links.complete({ linkId: second.id, address: 'agent@buildbox2', fingerprint: host2.fingerprint, code: formatCode(shortCode(second.secret)).toLowerCase() })).toMatchObject({ ok: true });
   });
 });
