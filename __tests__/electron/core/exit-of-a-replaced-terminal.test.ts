@@ -89,11 +89,11 @@ describe("a terminal's exit", () => {
   it('1, 3. after the agent got another terminal, says nothing and changes nothing', async () => {
     const a = agent();
     const status = vi.fn();
-    const first = await initAgentPty(a, null, status, vi.fn());
+    const first = await initAgentPty(a, status, vi.fn());
     a.ptyId = first;
     // The restart: the new terminal is the agent's before the old one ends.
     a.ptyId = undefined;
-    const second = await initAgentPty(a, null, status, vi.fn());
+    const second = await initAgentPty(a, status, vi.fn());
     a.ptyId = second;
     a.status = 'running';
 
@@ -106,7 +106,7 @@ describe("a terminal's exit", () => {
 
   it('4. of the terminal a stop ended, with no other one, sends no agent:complete', async () => {
     const a = agent();
-    await initAgentPty(a, null, vi.fn(), vi.fn());
+    await initAgentPty(a, vi.fn(), vi.fn());
     a.ptyId = undefined;
     a.status = 'stopped';
 
@@ -118,7 +118,7 @@ describe("a terminal's exit", () => {
 
   it("2. of the agent's own terminal, is still its news", async () => {
     const a = agent();
-    const ptyId = await initAgentPty(a, null, vi.fn(), vi.fn());
+    const ptyId = await initAgentPty(a, vi.fn(), vi.fn());
     a.ptyId = ptyId;
 
     exit(0, 0);

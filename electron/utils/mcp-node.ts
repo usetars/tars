@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { app } from 'electron';
 import { DATA_DIR } from '../constants';
+import { host } from '../host/host';
 
 /**
  * The program Tars's own MCP servers run on: the Node inside the app.
@@ -45,13 +45,13 @@ import { DATA_DIR } from '../constants';
 export function mcpNodeCommand(
   appBinary: string = lastingAppBinary(),
   platform: NodeJS.Platform = process.platform,
-  mayWrite: boolean = isPackaged() && !isTransientAppPath(appBinary),
+  mayWrite: boolean = host().isPackaged && !isTransientAppPath(appBinary),
 ): string {
   return launcherCommand('tars-mcp-node', app => [
     '# Written by a packaged Tars: its MCP servers run on the Node inside the app,',
     '# or on the node on the PATH once that app is gone.',
     `APP=${app}`,
-    '[ -x "$APP" ] && ELECTRON_RUN_AS_NODE=1 exec "$APP" "$@"',
+    `[ -x "$APP" ] && ${asNode()}exec "$APP" "$@"`,
     'exec node "$@"',
   ], appBinary, platform, mayWrite);
 }
@@ -81,7 +81,7 @@ const USER_NODE_FLOOR = 22;
 export function userMcpNodeCommand(
   appBinary: string = lastingAppBinary(),
   platform: NodeJS.Platform = process.platform,
-  mayWrite: boolean = isPackaged() && !isTransientAppPath(appBinary),
+  mayWrite: boolean = host().isPackaged && !isTransientAppPath(appBinary),
 ): string {
   return launcherCommand('tars-user-mcp-node', app => [
     `# Written by a packaged Tars: a server the user named runs on the node on the PATH when it is ${USER_NODE_FLOOR}`,
@@ -96,7 +96,7 @@ export function userMcpNodeCommand(
     `APP=${app}`,
     'if [ -x "$APP" ]; then',
     '  echo "tars-user-mcp-node: running on Tars\'s own Node ($WHY): native modules of the server\'s own node_modules will not load" >&2',
-    '  ELECTRON_RUN_AS_NODE=1 exec "$APP" "$@"',
+    `  ${asNode()}exec "$APP" "$@"`,
     'fi',
     'echo "tars-user-mcp-node: Tars is gone, running on the node on the PATH ($WHY)" >&2',
     'exec node "$@"',
@@ -140,9 +140,9 @@ function launcherCommand(
   }
 }
 
-/** Whether this is a packaged Tars. Undefined outside Electron, as in a plain node test. */
-function isPackaged(): boolean {
-  return (app as { isPackaged?: boolean } | undefined)?.isPackaged === true;
+/** What makes the app's binary a Node, as a shell writes it before `exec`: `ELECTRON_RUN_AS_NODE=1 `. */
+function asNode(): string {
+  return Object.entries(host().nodeForChildren.env).map(([name, value]) => `${name}=${value} `).join('');
 }
 
 /** The app's path as it will still be once it quits: an AppImage's file, not its mount. $APPIMAGE is set by the AppImage runtime only. */

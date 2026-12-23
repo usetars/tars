@@ -17,10 +17,10 @@ const TerminalsView = dynamic(() => import('@/components/TerminalsView'), {
 
 export default function Dashboard() {
   return (
-    <div className="h-[calc(100vh-7rem)] lg:h-[calc(100vh-44px)] flex flex-col">
+    <div className="h-[calc(100vh-7rem-var(--band,0px))] lg:h-[calc(100vh-44px-var(--band,0px))] flex flex-col">
       <PageHeader
-        title="Dashboard"
-        subtitle="Every terminal you have open, side by side."
+        title="Workspace"
+        subtitle="Your agents, side by side."
         actions={<div id={DASHBOARD_HEADER_ACTIONS_SLOT_ID} className="flex items-center gap-2" />}
       />
 

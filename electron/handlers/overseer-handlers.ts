@@ -1,7 +1,6 @@
-import { ipcMain, dialog } from 'electron';
+import { host } from '../host/host';
 import * as fs from 'fs';
 import * as path from 'path';
-import { getMainWindow } from '../core/window-manager';
 import { MIME_TYPES } from '../constants';
 import {
   askOverseer,
@@ -60,7 +59,7 @@ function mimeTypeFor(filePath: string): string {
  * (electron/services/overseer.ts).
  */
 export function registerOverseerHandlers(): void {
-  ipcMain.handle('overseer:send', async (
+  host().handle('overseer:send', async (
     _event,
     message: string,
     attachments?: OverseerAttachment[],
@@ -82,22 +81,18 @@ export function registerOverseerHandlers(): void {
    * go from "the user chose this" to "the gateway has it" without the file
    * making a pointless detour through the window.
    */
-  ipcMain.handle('overseer:attachFiles', async () => {
+  host().handle('overseer:attachFiles', async () => {
     const conn = usableHermesConnection();
     if (!conn) return { success: false, error: 'Hermes is not configured. Set it up in Settings.' };
 
-    const win = getMainWindow();
-    const picked = await dialog.showOpenDialog(win!, {
-      title: 'Attach to the message',
-      properties: ['openFile', 'multiSelections'],
-    });
-    if (picked.canceled || picked.filePaths.length === 0) {
+    const picked = await host().pickFiles({ title: 'Attach to the message', several: true });
+    if (!picked) {
       return { success: true, attachments: [], canceled: true };
     }
 
     const attachments: OverseerAttachment[] = [];
     const errors: string[] = [];
-    for (const filePath of picked.filePaths) {
+    for (const filePath of picked) {
       const name = path.basename(filePath);
       try {
         const stat = await fs.promises.stat(filePath);
@@ -133,7 +128,7 @@ export function registerOverseerHandlers(): void {
    * The renderer has its bytes (File.arrayBuffer()) and no path, so they come
    * over IPC, capped as the dialog's files are.
    */
-  ipcMain.handle('overseer:attachData', async (_event, files: unknown) => {
+  host().handle('overseer:attachData', async (_event, files: unknown) => {
     const conn = usableHermesConnection();
     if (!conn) return { success: false, attachments: [], error: 'Hermes is not configured. Set it up in Settings.' };
 
@@ -170,46 +165,46 @@ export function registerOverseerHandlers(): void {
     };
   });
 
-  ipcMain.handle('overseer:history', async () => ({
+  host().handle('overseer:history', async () => ({
     messages: getOverseerHistory(),
     busy: isOverseerBusy(),
   }));
 
-  ipcMain.handle('overseer:clearHistory', async () => {
+  host().handle('overseer:clearHistory', async () => {
     if (isOverseerBusy()) {
       return { success: false, cleared: 0, error: 'The overseer is answering right now. Try again in a moment.' };
     }
     return { success: true, ...clearOverseerHistory() };
   });
 
-  ipcMain.handle('overseer:fleet', async () => buildFleetSnapshot());
+  host().handle('overseer:fleet', async () => buildFleetSnapshot());
 
-  ipcMain.handle('overseer:confirmAction', async (_event, params: { action: OverseerAction; approve: boolean }) => {
+  host().handle('overseer:confirmAction', async (_event, params: { action: OverseerAction; approve: boolean }) => {
     return confirmPendingAction(params.action, params.approve);
   });
 
-  ipcMain.handle('overseer:pause', async () => {
+  host().handle('overseer:pause', async () => {
     pauseOverseerWatch();
     return { success: true, paused: true };
   });
 
-  ipcMain.handle('overseer:resume', async () => {
+  host().handle('overseer:resume', async () => {
     resumeOverseerWatch();
     return { success: true, paused: false };
   });
 
-  ipcMain.handle('overseer:watchStatus', async () => ({
+  host().handle('overseer:watchStatus', async () => ({
     paused: isOverseerWatchPaused(),
     lastFailure: getLastWatchFailure(),
   }));
 
-  ipcMain.handle('overseer:settings', async () => getOverseerSettings());
+  host().handle('overseer:settings', async () => getOverseerSettings());
 
   /** The rules that can be turned on, described in the words that decide it. */
-  ipcMain.handle('overseer:autoActions', async () =>
+  host().handle('overseer:autoActions', async () =>
     AUTO_ACTION_RULES.map(r => ({ id: r.id, label: r.label, description: r.description })));
 
-  ipcMain.handle('overseer:setSettings', async (_event, patch: Partial<OverseerSettings>) => {
+  host().handle('overseer:setSettings', async (_event, patch: Partial<OverseerSettings>) => {
     const settings = setOverseerSettings(patch ?? {});
     // Choosing a model has to reach the gateway, not just this file: the
     // overseer runs on whatever the gateway's main slot is set to.
@@ -229,14 +224,14 @@ export function registerOverseerHandlers(): void {
    * dashboard and Tars with the same effort. Keeping a copy in app-settings
    * would only create two answers to one question.
    */
-  ipcMain.handle('overseer:effort', async () => {
+  host().handle('overseer:effort', async () => {
     const conn = usableHermesConnection();
     if (!conn) return { success: false, error: 'Hermes is not configured. Set it up in Settings.' };
     const effort = await getReasoningEffort(conn);
     return { success: true, effort, options: [...REASONING_EFFORTS] };
   });
 
-  ipcMain.handle('overseer:setEffort', async (_event, effort: string) => {
+  host().handle('overseer:setEffort', async (_event, effort: string) => {
     const conn = usableHermesConnection();
     if (!conn) return { success: false, error: 'Hermes is not configured. Set it up in Settings.' };
     if (typeof effort !== 'string' || !effort.trim()) {
@@ -250,7 +245,7 @@ export function registerOverseerHandlers(): void {
    * compiled in, because which providers it has credentials for is a property
    * of that install, not of Tars.
    */
-  ipcMain.handle('overseer:modelOptions', async () => {
+  host().handle('overseer:modelOptions', async () => {
     const conn = usableHermesConnection();
     if (!conn) return { success: false, error: 'Hermes is not configured. Set it up in Settings.' };
     return fetchHermesModelOptions(conn);

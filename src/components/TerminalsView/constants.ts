@@ -48,7 +48,6 @@ export const KEYBOARD_SHORTCUTS: KeyboardShortcut[] = [
   { key: 'n', ctrl: true, shift: true, description: 'New agent', action: 'new-agent' },
   { key: 'f', ctrl: true, shift: true, description: 'Toggle fullscreen', action: 'toggle-fullscreen' },
   { key: 'b', ctrl: true, shift: true, description: 'Toggle broadcast', action: 'toggle-broadcast' },
-  { key: 's', ctrl: true, shift: true, description: 'Toggle sidebar', action: 'toggle-sidebar' },
   { key: 'Escape', description: 'Exit fullscreen', action: 'exit-fullscreen' },
 ];
 

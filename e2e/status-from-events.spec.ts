@@ -10,10 +10,10 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * resources plan), in the real app.
  *
  * Measured on 28/10 with Tars 2.0.4 and 19 live agents (reports/db-status-and-sleep-2810.md):
- * - Kotsna-QA's Stop reached Tars at 19:23:30.659Z, Tars typed the next queued task in the same millisecond and
+ * - A QA agent's Stop reached Tars at 19:23:30.659Z, Tars typed the next queued task in the same millisecond and
  *   read it `running`; the CLI never took it (no UserPromptSubmit, nothing in its transcript). Tars showed it
  *   running at its prompt for 42 minutes and its six queued tasks waited for an end of turn that had come.
- * - Parallel-Frontend's claude exited mid-turn on 25/10 23:24:26Z (no Stop; SessionEnd's post never landed) and
+ * - birch-hollow-Frontend's claude exited mid-turn on 25/10 23:24:26Z (no Stop; SessionEnd's post never landed) and
  *   left its shell in the terminal: Tars read it `running` for two days.
  * - agents.json writes every `running` agent as `idle` with the running's own statusSince: 15 of 19 working
  *   agents read idle there, and an orchestrator nearly stopped them on it.
@@ -131,11 +131,9 @@ const lines = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'ut
 
 test.skip(process.platform === 'win32', 'the stand-ins are typed into a POSIX shell and the sleep pass reads ps, which Windows has none of (agent-sleep.ts); on Windows the terminal is the CLI, so a CLI that dies ends its terminal (F3 is the PTY exit there). The status rules themselves read the transcript and are platform-free: __tests__/electron/services/status-truth.test.ts runs them everywhere');
 
-// Both shells, the classic one and the new interface (JeanBrasse's rule of 16/10).
-for (const newInterface of [false, true]) {
-test(`the status follows the CLI's own record, and the sleep acts on it${newInterface ? ' (new interface)' : ''}`, async () => {
+test(`the status follows the CLI's own record, and the sleep acts on it`, async () => {
   test.setTimeout(300_000);
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), `dorothy-e2e-status-${newInterface ? 'ni' : 'classic'}-`));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), `dorothy-e2e-status-ni-`));
   const project = path.join(home, 'projects', 'demo');
   const dir = path.join(home, '.tars');
   const bin = path.join(home, 'bin');
@@ -153,8 +151,8 @@ test(`the status follows the CLI's own record, and the sleep acts on it${newInte
   ], null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
-  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface }));
-  const port = apiPort(31506 + (newInterface ? 1 : 0));
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
+  const port = apiPort(31506 + 1);
   // The status pass every 500 ms (its grace is four passes: 2 s), the sleep after 45 s of rest: every scenario below
   // starts within the first seconds, so none of their agents can fall asleep before its own check.
   const SLEEP_AFTER_MS = 45_000;
@@ -166,7 +164,7 @@ test(`the status follows the CLI's own record, and the sleep acts on it${newInte
   const mainLog = fs.createWriteStream(test.info().outputPath('main.log'));
   app.process().stdout?.on('data', (d) => mainLog.write(d));
   app.process().stderr?.on('data', (d) => mainLog.write(d));
-  const seen: Record<string, unknown> = { newInterface };
+  const seen: Record<string, unknown> = {};
   try {
     const page = await app.firstWindow();
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
@@ -262,4 +260,3 @@ test(`the status follows the CLI's own record, and the sleep acts on it${newInte
     mainLog.end();
   }
 });
-}

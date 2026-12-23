@@ -1,8 +1,8 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { app } from 'electron';
 import { privatePath } from '../constants';
+import { host } from '../host/host';
 import { LESSONS_KEY_FILE, loadLessonsKey } from './lessons-key';
 import { agents } from '../core/agent-manager';
 import type { AgentStatus, AppSettings } from '../types';
@@ -30,7 +30,7 @@ let loading: Promise<void> | undefined;
  */
 export function ensureLessonsKey(make: boolean, env: NodeJS.ProcessEnv = process.env): Promise<void> {
   if (key) return Promise.resolve();
-  const testKey = env.DOROTHY_E2E === '1' && !app.isPackaged ? env.DOROTHY_E2E_LESSONS_KEY : undefined;
+  const testKey = env.DOROTHY_E2E === '1' && !host().isPackaged ? env.DOROTHY_E2E_LESSONS_KEY : undefined;
   if (testKey && /^[0-9a-f]{64}$/i.test(testKey)) {
     key = Buffer.from(testKey, 'hex');
     return Promise.resolve();
@@ -183,7 +183,7 @@ export async function deliverLessonNotice(n: LessonNotice, deps: LessonDeliveryD
 }
 
 /** The test week this run may take (services/lesson-summary.ts testWeekOf): never a packaged build's. */
-const testWeek = (deps: LessonDeliveryDeps): number | undefined => testWeekOf(deps.env ?? process.env, app.isPackaged);
+const testWeek = (deps: LessonDeliveryDeps): number | undefined => testWeekOf(deps.env ?? process.env, host().isPackaged);
 
 let summarising: Promise<LessonSummary[]> | undefined;
 

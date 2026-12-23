@@ -75,7 +75,7 @@ import type { IPty } from 'node-pty';
  * 12. darwin/linux: anything is held or registered, or node-pty is read.
  * 13. win32, no terminal left to wait for (none ended, or each already
  *     exited, or not node-pty 1.1's inbox ConPTY): the quit is held.
- * 14. win32: the app exits (will-quit goes through, or app.exit is called)
+ * 14. win32: the app exits (the quit goes through, or its wait is over)
  *     before every terminal it waits for has reported its exit.
  * 15. win32: once they have, the app does not exit, or exits more than once.
  * 16. win32: a terminal that never reports holds the quit for ever; past
@@ -243,22 +243,17 @@ describe('killPty', () => {
   });
 });
 
-/** Electron's app as far as the quit goes: will-quit listeners, and exit(). */
+/** The engine's host as far as the quit goes: it exits once what onQuit was given is done (host/electron-host.ts). */
 function fakeApp() {
-  const listeners: ((event: { preventDefault(): void }) => void)[] = [];
+  const listeners: (() => void | Promise<void>)[] = [];
   const app = {
     exits: [] as number[],
-    once(event: 'will-quit', listener: (event: { preventDefault(): void }) => void) {
-      expect(event).toBe('will-quit');
-      listeners.push(listener);
-      return app;
-    },
-    exit(code = 0) { app.exits.push(code); },
-    /** Emits will-quit as Electron does, and says whether a listener prevented the quit. */
+    onQuit(fn: () => void | Promise<void>) { listeners.push(fn); },
+    /** Quits as the desktop app does, and says whether the quit was held. */
     willQuit(): boolean {
-      let prevented = false;
-      for (const listener of listeners.splice(0)) listener({ preventDefault() { prevented = true; } });
-      return prevented;
+      const pending = listeners.splice(0).map(fn => fn()).filter(result => result instanceof Promise);
+      if (pending.length) void Promise.all(pending).then(() => { app.exits.push(0); });
+      return pending.length > 0;
     },
     listenerCount: () => listeners.length,
   };

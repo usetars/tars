@@ -11,7 +11,6 @@ const router = vi.hoisted(() => ({ push: () => {} }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/', useRouter: () => router }));
 const store = vi.hoisted(() => ({
   mobileMenuOpen: false, setMobileMenuOpen: () => {}, darkMode: true, setDarkMode: () => {}, setVaultUnreadCount: () => {},
-  updateBannerDismissed: false, setUpdateBannerDismissed: () => {}, setPendingUpdateVersion: () => {},
 }));
 vi.mock('../../src/store', () => ({ useStore: Object.assign(() => store, { getState: () => store }) }));
 vi.mock('../../src/lib/error-reports', () => ({

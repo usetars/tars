@@ -7,7 +7,7 @@ import { Button, DialogShell, Input, PasswordInput } from '@/components/ui';
 import { secretIsSet } from '@/lib/secret-settings';
 import type { MemorySourceStatus } from '@/types/electron';
 import { SettingsRow } from './SettingsRow';
-import { Toggle } from './Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import type { AppSettings } from './types';
 
 interface MemorySectionProps {

@@ -16,7 +16,7 @@ import { hasOrchestratorPowers } from './agent-role';
  *   the task over), in whatever project it works: an orchestrator of another
  *   project hands work across projects with allowCrossProject, and its answer
  *   goes back to it (2.0.7: it went to the caller's own project's orchestrator,
- *   the caller itself when it was that orchestrator, Kotsna's report). With no
+ *   the caller itself when it was that orchestrator, reported 08/12). With no
  *   agent behind the current task (the user typed it, or Tars handed it: a bot,
  *   the relay, the window, a notice), a worker's "requester" is its project's
  *   orchestrator, and an orchestrator's is nobody (`self`).

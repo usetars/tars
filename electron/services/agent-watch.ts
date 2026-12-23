@@ -384,7 +384,7 @@ export function tellTakenBack(requesterId: string, workerId: string, why: string
  * A message typed into a worker's field that its CLI never took: no turn began
  * on it, and the worker is back at its prompt (services/status-truth.ts,
  * `not-taken`). Whoever handed it is told it never ran, since no turn means no
- * end of turn and no other note: Kotsna-QA's six queued tasks of 28/10 waited
+ * end of turn and no other note: a QA agent's six queued tasks of 28/10 waited
  * 42 minutes for one.
  */
 export function tellNotTaken(worker: AgentStatus): void {

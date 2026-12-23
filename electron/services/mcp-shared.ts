@@ -3,6 +3,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { host as engineHost } from '../host/host';
 import { updateSharedJsonSync, type SharedJsonOutcome } from '../utils/shared-file';
 
 /**
@@ -64,11 +65,12 @@ function startOne(name: string, host: Host, env: { apiUrl: string; instanceId: s
   const secret = crypto.randomBytes(32).toString('hex');
   // On the app's own Node (as tars-slot and the hooks run), with nothing of Tars's environment but what it needs: no
   // agent's identity and no token, which come with each call.
+  const node = engineHost().nodeForChildren;
   const childEnv: NodeJS.ProcessEnv = {
     NODE_ENV: process.env.NODE_ENV, PATH: process.env.PATH ?? '', HOME: os.homedir(), ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-    ELECTRON_RUN_AS_NODE: '1', TARS_MCP_SHARED: '1', CLAUDE_MGR_API_URL: env.apiUrl, TARS_INSTANCE_ID: env.instanceId,
+    ...node.env, TARS_MCP_SHARED: '1', CLAUDE_MGR_API_URL: env.apiUrl, TARS_INSTANCE_ID: env.instanceId,
   };
-  const child: ChildProcess = spawn(process.execPath, [host.bundle], {
+  const child: ChildProcess = spawn(node.command, [host.bundle], {
     env: childEnv,
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,

@@ -22,7 +22,7 @@ import { agentInbox } from './agent-inbox';
 import { recordLaunched } from './agent-inbox-recorder';
 import { cliRunningIn, shellReady, agentPtyEnv } from '../core/agent-pty';
 import { stopAcpRuns } from './acp/delegate';
-import { killStalePty, armTaskStartWatch, launchIntoTerminal, cliStartRefusal } from '../core/agent-manager';
+import { killStalePty, armTaskStartWatch, launchIntoTerminal, cliStartRefusal, taskNeverTyped } from '../core/agent-manager';
 import { toLaunch, projectName, type Launch } from '../platform';
 import { consumeResumeSessionId } from '../utils/resume-session';
 import { noteWaker } from '../core/agent-asleep';
@@ -410,7 +410,8 @@ export async function startWithTask(
     const cli = await typeLaunch(fleet, agent, ptyProcess, start, task, before, from, task);
     // The message this session starts on is in the agent's inbox, typed into its terminal (the Audit's M1 on #713).
     recordLaunched(agentInbox(), agent.id, agent.ptyId, { sender: { kind: 'channel', channel: from }, text: task });
-    typeLaunchTask(provider, cli, { prompt: withGuide(agent, provider, launchPrompt({ kind: 'channel', channel: from }, task)), skills: [...new Set(agent.skills || [])], isSuperAgent: hasOrchestratorPowers(agent) });
+    const cliPtyId = agent.ptyId;
+    typeLaunchTask(provider, cli, { prompt: withGuide(agent, provider, launchPrompt({ kind: 'channel', channel: from }, task)), skills: [...new Set(agent.skills || [])], isSuperAgent: hasOrchestratorPowers(agent) }, () => taskNeverTyped(agent, cliPtyId));
     await opts.reply('started');
   } catch (err) {
     if (launch) launchAbandoned(agent.id, launch);
@@ -541,7 +542,8 @@ export async function forwardToOrchestrator(
     const cli = await typeLaunch(fleet, orchestrator, ptyProcess, start, prompt, before, from, opts.message);
     // The message this session starts on is in the orchestrator's inbox, typed into its terminal (the Audit's M1 on #713).
     recordLaunched(agentInbox(), orchestrator.id, orchestrator.ptyId, { sender: opts.sender ?? { kind: 'channel', channel: from }, text: prompt });
-    typeLaunchTask(provider, cli, { prompt: withGuide(orchestrator, provider, launchPrompt(opts.sender ?? { kind: 'channel', channel: from }, prompt)), skills: [...new Set(orchestrator.skills || [])], isSuperAgent: true });
+    const cliPtyId = orchestrator.ptyId;
+    typeLaunchTask(provider, cli, { prompt: withGuide(orchestrator, provider, launchPrompt(opts.sender ?? { kind: 'channel', channel: from }, prompt)), skills: [...new Set(orchestrator.skills || [])], isSuperAgent: true }, () => taskNeverTyped(orchestrator, cliPtyId));
     await opts.reply('started');
   } catch (err) {
     if (launch) launchAbandoned(orchestrator.id, launch);

@@ -294,7 +294,7 @@ function deps(overrides: Record<string, unknown> = {}): IpcHandlerDependencies {
     ptyProcesses,
     saveAgents: vi.fn(),
     getAppSettings: () => settings,
-    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, null, vi.fn(), vi.fn()),
+    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, vi.fn(), vi.fn()),
     ...overrides,
     isSuperAgent: () => false,
     getSuperAgentTelegramTask: () => false,
@@ -426,7 +426,7 @@ describe.each(['darwin', 'linux'] as const)('1. on %s, what each call site start
 
   it('initAgentPty opens /bin/bash -l', async () => {
     const agent = { id: 'restored', name: 'R', status: 'idle', provider: 'claude', projectPath: project, skills: [], output: [], lastActivity: '' } as unknown as AgentStatus;
-    await initAgentPty(agent, null, vi.fn(), vi.fn());
+    await initAgentPty(agent, vi.fn(), vi.fn());
     expect([spawned[0].file, spawned[0].args, spawned[0].opts.cwd]).toEqual(['/bin/bash', ['-l'], project]);
     expect(spawned[0].opts.env.PATH).toBe(withSlotBin(POSIX_PATH));
   });
@@ -434,7 +434,7 @@ describe.each(['darwin', 'linux'] as const)('1. on %s, what each call site start
   it('a bot start types the same line into a fresh terminal', async () => {
     const agent = { id: 'bot-agent', name: 'Bot', status: 'idle', provider: 'claude', projectPath: project, skills: [], output: [], lastActivity: '', permissionMode: 'normal' } as unknown as AgentStatus;
     agents.set(agent.id, agent);
-    const fleet: BotFleet = { agents, ptyProcesses, settings: () => settings, saveAgents: vi.fn(), initAgentPty: (a) => initAgentPty(a, null, vi.fn(), vi.fn()) };
+    const fleet: BotFleet = { agents, ptyProcesses, settings: () => settings, saveAgents: vi.fn(), initAgentPty: (a) => initAgentPty(a, vi.fn(), vi.fn()) };
     await startWithTask(fleet, agent, TASK, 'Telegram', { resume: false, reply: vi.fn() });
     expect(spawned).toHaveLength(1);
     // Under Telegram's line (the Audit's M3 on #569): a line with a line break goes in through a launch script.
@@ -509,7 +509,7 @@ describe.each(['darwin', 'linux'] as const)('1. on %s, what each call site start
     const inbox = freshInbox();
     const agent = { id: 'bot-agent', name: 'Bot', status: 'idle', provider: 'claude', projectPath: project, skills: [], output: [], lastActivity: '', permissionMode: 'normal' } as unknown as AgentStatus;
     agents.set(agent.id, agent);
-    const fleet: BotFleet = { agents, ptyProcesses, settings: () => settings, saveAgents: vi.fn(), initAgentPty: (a) => initAgentPty(a, null, vi.fn(), vi.fn()) };
+    const fleet: BotFleet = { agents, ptyProcesses, settings: () => settings, saveAgents: vi.fn(), initAgentPty: (a) => initAgentPty(a, vi.fn(), vi.fn()) };
     await startWithTask(fleet, agent, TASK, 'Telegram', { resume: false, reply: vi.fn() });
     const telegram = { kind: 'channel' as const, channel: 'Telegram' };
     expect(inbox.list(agent.id)).toEqual([expect.objectContaining({
@@ -522,7 +522,7 @@ describe.each(['darwin', 'linux'] as const)('1. on %s, what each call site start
     const inbox = freshInbox();
     const lead = { id: 'bot-lead', name: 'Lead', status: 'idle', provider: 'claude', projectPath: project, role: 'orchestrator', skills: [], output: [], lastActivity: '', permissionMode: 'normal' } as unknown as AgentStatus;
     agents.set(lead.id, lead);
-    const fleet: BotFleet = { agents, ptyProcesses, settings: () => settings, saveAgents: vi.fn(), initAgentPty: (a) => initAgentPty(a, null, vi.fn(), vi.fn()) };
+    const fleet: BotFleet = { agents, ptyProcesses, settings: () => settings, saveAgents: vi.fn(), initAgentPty: (a) => initAgentPty(a, vi.fn(), vi.fn()) };
     const reply = vi.fn();
     await forwardToOrchestrator(fleet, lead, 'Slack', {
       message: 'ship the fix', context: '', permissionMode: 'normal', resume: false, systemPromptFile: () => undefined, reply,
@@ -545,7 +545,7 @@ describe.each(['darwin', 'linux'] as const)('1. on %s, what each call site start
   it('pty:create, shell:startPty and createQuickPty open the login shell with -l', async () => {
     await handlers.get('pty:create')!({}, { cwd: project });
     await handlers.get('shell:startPty')!({}, { cwd: project });
-    createQuickPty(project, 80, 24, null);
+    createQuickPty(project, 80, 24);
     expect(spawned.map(t => [t.file, t.args])).toEqual([[loginShell, ['-l']], [loginShell, ['-l']], [loginShell, ['-l']]]);
   });
 
@@ -556,7 +556,7 @@ describe.each(['darwin', 'linux'] as const)('1. on %s, what each call site start
       await createAgent();
       await handlers.get('pty:create')!({}, { cwd: project });
       await handlers.get('shell:startPty')!({}, { cwd: project });
-      createQuickPty(project, 80, 24, null);
+      createQuickPty(project, 80, 24);
       expect(spawned.map(modulePathOf)).toEqual([[PWSH7_MODULES], [PWSH7_MODULES], [PWSH7_MODULES], [PWSH7_MODULES]]);
     } finally {
       if (before === undefined) delete process.env.PSModulePath; else process.env.PSModulePath = before;
@@ -689,7 +689,7 @@ describe('2-6. on win32', () => {
     expect(result).toMatchObject({ success: false, cliRunning: true });
     expect(result.error).toMatch(/typed into its terminal by hand/);
 
-    const fleet: BotFleet = { agents, ptyProcesses, settings: () => settings, saveAgents: vi.fn(), initAgentPty: (a) => initAgentPty(a, null, vi.fn(), vi.fn()) };
+    const fleet: BotFleet = { agents, ptyProcesses, settings: () => settings, saveAgents: vi.fn(), initAgentPty: (a) => initAgentPty(a, vi.fn(), vi.fn()) };
     await expect(startWithTask(fleet, agent, TASK, 'Telegram', { resume: false, reply: vi.fn() })).rejects.toThrow(/typed into its terminal by hand/);
 
     expect(shell.kill).not.toHaveBeenCalled();
@@ -745,7 +745,7 @@ describe('2-6. on win32', () => {
       agents, ptyProcesses, settings: () => settings, saveAgents: vi.fn(),
       // The shell opens; the CLI's terminal then does not.
       initAgentPty: async (a) => {
-        if (opened++ === 0) return initAgentPty(a, null, vi.fn(), vi.fn());
+        if (opened++ === 0) return initAgentPty(a, vi.fn(), vi.fn());
         throw new Error('another terminal was being opened for this agent');
       },
     };
@@ -789,7 +789,7 @@ describe('2-6. on win32', () => {
   it('2. a bot start launches the CLI instead of typing', async () => {
     const agent = { id: 'bot-agent', name: 'Bot', status: 'idle', provider: 'claude', projectPath: project, skills: [], output: [], lastActivity: '', permissionMode: 'normal' } as unknown as AgentStatus;
     agents.set(agent.id, agent);
-    const fleet: BotFleet = { agents, ptyProcesses, settings: () => settings, saveAgents: vi.fn(), initAgentPty: (a) => initAgentPty(a, null, vi.fn(), vi.fn()) };
+    const fleet: BotFleet = { agents, ptyProcesses, settings: () => settings, saveAgents: vi.fn(), initAgentPty: (a) => initAgentPty(a, vi.fn(), vi.fn()) };
     const reply = vi.fn();
     await startWithTask(fleet, agent, TASK, 'Telegram', { resume: false, reply });
     expect(reply).toHaveBeenCalledWith('started');
@@ -812,7 +812,7 @@ describe('2-6. on win32', () => {
     await handlers.get('pty:create')!({}, { cwd: project });
     settings = { terminalShell: 'C:\\Program Files\\Git\\bin\\bash.exe' } as AppSettings;
     await handlers.get('shell:startPty')!({}, { cwd: project });
-    createQuickPty(project, 80, 24, null);
+    createQuickPty(project, 80, 24);
     expect(spawned.map(t => [t.file, t.args])).toEqual([
       [WIN_POWERSHELL, ['-NoLogo']],
       ['C:\\Program Files\\Git\\bin\\bash.exe', ['-l']],
@@ -825,7 +825,7 @@ describe('2-6. on win32', () => {
     process.env.PSModulePath = PWSH7_MODULES;
     const agent = await createAgent();
     await handlers.get('pty:create')!({}, { cwd: project });
-    createQuickPty(project, 80, 24, null);
+    createQuickPty(project, 80, 24);
     settings = { terminalShell: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' } as AppSettings;
     await handlers.get('shell:startPty')!({}, { cwd: project });
     settings = { terminalShell: 'C:\\Program Files\\Git\\bin\\bash.exe' } as AppSettings;

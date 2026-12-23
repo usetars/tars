@@ -79,7 +79,7 @@ beforeAll(() => {
 afterAll(() => { Object.defineProperty(process, 'platform', hostPlatform); });
 
 const project = path.join(tmpHome, 'tars');
-const otherProject = path.join(tmpHome, 'sakartvelo');
+const otherProject = path.join(tmpHome, 'maple-creek');
 
 function deps(): IpcHandlerDependencies {
   const fixed: Record<string, unknown> = {
@@ -87,7 +87,7 @@ function deps(): IpcHandlerDependencies {
     ptyProcesses,
     saveAgents: vi.fn(),
     getAppSettings: () => ({} as AppSettings),
-    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, null, vi.fn(), vi.fn()),
+    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, vi.fn(), vi.fn()),
     isSuperAgent,
   };
   return new Proxy(fixed, {

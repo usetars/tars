@@ -103,7 +103,7 @@ describe('before the first spec', () => {
   it('8. reads the repository\'s own specs: the bundle and the ports note-message needs', async () => {
     fs.copyFileSync(path.join(REPO, 'e2e', 'note-message.spec.ts'), path.join(root, 'e2e', 'note-message.spec.ts'));
     const own = net.createServer();
-    const at = Number(/apiPort\(newInterface \? \d+ : (\d+)\)/.exec(fs.readFileSync(path.join(REPO, 'e2e', 'note-message.spec.ts'), 'utf8'))![1]);
+    const at = Number(/apiPort\((\d+)\)/.exec(fs.readFileSync(path.join(REPO, 'e2e', 'note-message.spec.ts'), 'utf8'))![1]);
     // Its base moved to a free port of this machine, so the case holds whatever else runs here.
     await new Promise<void>(resolve => { own.listen(0, '127.0.0.1', () => resolve()); });
     try {

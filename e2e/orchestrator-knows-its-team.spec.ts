@@ -30,7 +30,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
 /** A CLI that stays up: it logs its command line, then every message typed into it, at its Enter. */
 const STAND_IN = (log: string) => String.raw`
 const fs = require('fs');
+const path = require('path');
 const args = process.argv.slice(2);
+const kind = path.basename(process.argv[1]);
 const log = (entry) => fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ agent: process.env.CLAUDE_AGENT_ID || null, ...entry }) + '\n');
 // What Tars asks a CLI before it starts it: answered, and no launch.
 if (args[0] === 'login') { process.stdout.write('Logged in using ChatGPT\n'); process.exit(0); }
@@ -38,11 +40,45 @@ if (args[0] === 'models') { process.stdout.write('Error: Please sign in to view 
 if (args.includes('--help') || args.includes('-h')) { process.stdout.write('Usage: [OPTIONS] [PROMPT]\n  -c, --config <key=value>\n  -m, --model <MODEL>\n  -s, --sandbox <MODE>\n  -a, --ask-for-approval <POLICY>\n      --add-dir <DIR>\n'); process.exit(0); }
 if (args.includes('--version') || args.includes('-V')) { process.stdout.write('0.163.0\n'); process.exit(0); }
 log({ argv: args });
+// The opencode worker draws its bar and writes its turns in its database, where Tars reads them.
+const db = kind === 'opencode' ? require(${JSON.stringify(path.resolve('e2e', 'opencode-db.cjs'))}) : null;
+let chain = Promise.resolve();
+const answer = (prompt) => {
+  if (!db) return;
+  chain = chain.then(() => new Promise((resolve) => {
+    db.beginTurn(prompt);
+    setTimeout(() => { db.endTurn('opencode stand-in answer'); resolve(); }, 80);
+  }));
+};
+if (kind === 'opencode') {
+  process.stdout.write('\n  ' + path.basename(process.cwd()) + '  tab agents  ctrl+p commands\n');
+  const promptAt = args.indexOf('--prompt');
+  if (promptAt >= 0 && args[promptAt + 1]) answer(args[promptAt + 1]);
+}
 let typed = '';
+let pasting = false;
 process.stdin.setRawMode(true);
 process.stdin.on('data', (chunk) => {
-  for (const ch of String(chunk)) {
-    if (ch === '\r') { log({ typed }); typed = ''; } else typed += ch;
+  let data = String(chunk);
+  if (kind !== 'opencode') {
+    for (const ch of data) {
+      if (ch === '\r') { log({ typed }); typed = ''; } else typed += ch;
+    }
+    return;
+  }
+  while (data.length) {
+    if (pasting) {
+      const end = data.indexOf('\x1b[201~');
+      if (end === -1) { typed += data; data = ''; } else { typed += data.slice(0, end); data = data.slice(end + 6); pasting = false; }
+      continue;
+    }
+    const start = data.indexOf('\x1b[200~');
+    const keys = start === -1 ? data : data.slice(0, start);
+    data = start === -1 ? '' : data.slice(start + 6);
+    if (start !== -1) pasting = true;
+    for (const ch of keys) {
+      if (ch === '\r') { log({ typed }); if (typed.trim()) answer(typed); typed = ''; } else typed += ch;
+    }
   }
 });
 process.stdin.resume();

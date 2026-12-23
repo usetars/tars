@@ -4,7 +4,7 @@ import type { ChatLimit } from '@/types/electron';
 /**
  * What a chat's page makes of a send (chat:send, PR D): its answer read for
  * the page, the strip across the composer while a message is on its way and
- * after it, whether the words leave the field, "N of M working" above the
+ * after it, whether the words leave the field, "N of M chats working" above the
  * list, and a new chat's name from its first message. Frames: `Chat · chats ·
  * the composer, sending`, `· every slot working` and `· a new chat, its first
  * message`, in chat-redesign-a.pen. Tests: __tests__/lib/chat-send.test.ts.
@@ -74,7 +74,7 @@ export function stripOf(state: { outcome: SendOutcome | null; sending: boolean; 
 /** "N of M working" above the chat list, its square idle at 0; nothing before the limit is read. */
 export function workingLine(limit: Pick<ChatLimit, 'limit' | 'working'> | null): { text: string; tone: 'running' | 'idle' } | null {
   if (!limit) return null;
-  return { text: `${limit.working} of ${limit.limit} working`, tone: limit.working > 0 ? 'running' : 'idle' };
+  return { text: `${limit.working} of ${limit.limit} chats working`, tone: limit.working > 0 ? 'running' : 'idle' };
 }
 
 /** A new chat's name from its first message: its first line, spaces folded, 80 characters at most. */

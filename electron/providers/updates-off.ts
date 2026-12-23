@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { app } from 'electron';
+import { host } from '../host/host';
 
 /**
  * What turns each CLI's own updater off, for the runs Tars starts (2.1.0).
@@ -73,7 +73,7 @@ function geminiAdministratorFile(platform: NodeJS.Platform): string {
  * Audit's note on #907).
  */
 function geminiSettingsDir(): string {
-  return path.join(app.getPath('userData'), 'gemini');
+  return path.join(host().paths.userData, 'gemini');
 }
 
 /** What the file says, and nothing else. */

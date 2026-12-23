@@ -516,7 +516,7 @@ export default function ProjectsPage() {
                   size="sm"
                   className={ROW_ACTION}
                   disabled={!custom}
-                  title={custom ? undefined : 'Only folders you added yourself can be removed'}
+                  disabledReason={custom ? undefined : 'Only folders you added yourself can be removed'}
                   onClick={(e) => handleRemoveProject(project.path, e)}
                 >
                   remove
@@ -619,11 +619,13 @@ export default function ProjectsPage() {
                   <Button
                     size="md"
                     className="flex-1"
-                    disabled={!hasElectron || terminalOpening}
+                    disabled={!hasElectron}
+                    busy={terminalOpening}
+                    busyLabel="Opening"
                     onClick={() => openProjectTerminal(selectedProject.path)}
                     title="Open a terminal in this folder"
                   >
-                    {terminalOpening ? 'Opening…' : 'Terminal'}
+                    Terminal
                   </Button>
                   {hasElectron && (
                     <Button

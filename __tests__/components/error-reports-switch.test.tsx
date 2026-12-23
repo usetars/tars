@@ -2,13 +2,18 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mount, ofType, textOf, type Mount } from './hook-runtime';
 import { GeneralPrivacy } from '../../src/components/Settings/GeneralSection';
 import { SettingsRow } from '../../src/components/Settings/SettingsRow';
-import { Toggle } from '../../src/components/Settings/Toggle';
+import { Toggle } from '../../src/components/ui/Toggle';
 import { DEFAULT_APP_SETTINGS } from '../../src/components/Settings/constants';
 import type { AppSettings } from '../../src/components/Settings/types';
 
 vi.mock('react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react')>()),
   ...(await import('./hook-runtime')).hooks,
+}));
+// GeneralSection reads the theme from the zustand store since 3.0.0 (its Appearance row, #653). zustand, from
+// node_modules, calls the real React, which the hook runtime does not stand in for: the store is, at its default.
+vi.mock('../../src/store', () => ({
+  useStore: <T,>(select: (s: { darkMode: boolean; setDarkMode: (dark: boolean) => void }) => T) => select({ darkMode: true, setDarkMode: () => {} }),
 }));
 
 /**

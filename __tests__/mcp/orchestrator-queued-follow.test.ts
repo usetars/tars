@@ -24,6 +24,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * 5. (the Audit's M1 on #453) A delegated task that left work running in the
  *    background is answered without saying so: its asker believes it done
  *    and cannot tell a server still runs.
+ * 6. task_status of an ended task leaves out its tokens and cost, or shows an unknown price as 0.
  */
 
 vi.mock('../../mcp-orchestrator/src/utils/api.js', () => ({
@@ -117,6 +118,24 @@ describe('a task queued behind another, as the tools say to follow it', () => {
     expect(said.isError).toBeFalsy();
     expect(said.content[0].text).toContain('The server runs on :3000.');
     expect(said.content[0].text).toContain('still running in the background: bgserver2');
+  });
+
+  it('6. task_status of an ended task: its tokens, its cost, and cost unknown when the price is unknown', async () => {
+    mockApiRequest.mockResolvedValueOnce({
+      task: { id: 't-0000beef', agentId: 'a1', outcome: 'completed', stopReason: 'end_turn', result: 'done', usage: { totalTokens: 42, costUSD: null } },
+    });
+    const unknown = ((await (await tool('task_status'))({ taskId: 't-0000beef' })) as Result).content[0].text;
+    expect(unknown).toContain('done');
+    expect(unknown).toContain('42 tokens');
+    expect(unknown).toContain('cost unknown');
+    expect(unknown).not.toContain('$0');
+
+    mockApiRequest.mockResolvedValueOnce({
+      task: { id: 't-0000beef', agentId: 'a1', outcome: 'completed', stopReason: 'end_turn', result: 'done', usage: { totalTokens: 42, costUSD: 0.5 } },
+    });
+    const known = ((await (await tool('task_status'))({ taskId: 't-0000beef' })) as Result).content[0].text;
+    expect(known).toContain('$0.5000');
+    expect(known).not.toContain('cost unknown');
   });
 });
 

@@ -3,7 +3,7 @@ import { RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { ipcReason } from '@/lib/ipc-error';
 import { SettingsRow } from './SettingsRow';
-import { Toggle } from './Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import type { ClaudeSettings } from './types';
 import type { OverseerAutoRule } from '@/types/electron';
 

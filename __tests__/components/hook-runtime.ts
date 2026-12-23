@@ -20,7 +20,7 @@ import type { ReactElement, ReactNode } from 'react';
  *   }));
  *
  * Only the hooks those components call are served: useState, useRef, useMemo,
- * useCallback, useEffect, useLayoutEffect. The others throw, so a component
+ * useCallback, useEffect, useLayoutEffect, useId. The others throw, so a component
  * that starts depending on one fails loudly instead of reading a wrong value.
  * This module must not import from 'react' at run time: under that mock it
  * would import itself while the mock is still being built. Elements are
@@ -148,6 +148,11 @@ function useMemo<T>(factory: () => T, deps: Deps): T {
   return memoized('useMemo', factory, deps);
 }
 
+let ids = 0;
+function useId(): string {
+  return useRef(`:h${ids++}:`).current;
+}
+
 function useCallback<T>(fn: T, deps: Deps): T {
   return memoized('useCallback', () => fn, deps);
 }
@@ -180,7 +185,7 @@ export const hooks = {
   useSyncExternalStore: unsupported('useSyncExternalStore'),
   useTransition: unsupported('useTransition'),
   useDeferredValue: unsupported('useDeferredValue'),
-  useId: unsupported('useId'),
+  useId,
   useImperativeHandle: unsupported('useImperativeHandle'),
   useInsertionEffect: unsupported('useInsertionEffect'),
   useOptimistic: unsupported('useOptimistic'),

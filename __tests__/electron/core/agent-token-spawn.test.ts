@@ -101,7 +101,7 @@ describe('the token an agent process starts with', () => {
       lastActivity: new Date().toISOString(),
     } as AgentStatus;
 
-    await initAgentPty(agent, null, vi.fn(), vi.fn());
+    await initAgentPty(agent, vi.fn(), vi.fn());
 
     expect(spawnCalls).toHaveLength(1);
     const env = spawnCalls[0].env;

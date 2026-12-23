@@ -46,7 +46,7 @@ function ChatsPageInner() {
   // No agent in any project: a new user's first run (frames `First run (2.0.7)` and `First run (2.1.0)`).
   if (held || (!agentsLoading && agents.length === 0)) {
     return (
-      <div className="h-[calc(100vh-44px)] flex flex-col">
+      <div className="h-[calc(100vh-44px-var(--band,0px))] flex flex-col">
         <PageHeader title="Chats" subtitle="A conversation with the orchestrator of a project, on one topic." />
         <div className="flex-1 min-h-0 border border-border bg-card"><FirstRun /></div>
       </div>
@@ -54,7 +54,7 @@ function ChatsPageInner() {
   }
 
   return (
-    <div className="h-[calc(100vh-44px)] flex flex-col">
+    <div className="h-[calc(100vh-44px-var(--band,0px))] flex flex-col">
       <PageHeader title="Chats" subtitle="A conversation with the orchestrator of a project, on one topic." />
       <div className="flex-1 min-h-0 border border-border bg-card flex flex-col items-center justify-center gap-3 pb-[60px]">
         <BrandMark className="w-2.5 h-2.5" />

@@ -158,6 +158,10 @@ export interface AgentStatus {
    *  at least) and its CLI runs no tool (services/stall-watch.ts). Cleared by
    *  a write or by any other status. Not saved. */
   stalledSince?: string;
+  /** Grok only: its current session has sent a hook. Off at each session start,
+   *  turned on by the first hook, turned off when the stall watch finds the
+   *  turn silent. Not saved. */
+  hooksHeard?: boolean;
   /** Why the sleep pass last left it awake, and when it read it (services/agent-sleep.ts,
    *  SleepRefusal): set on each agent with a terminal, gone once asleep. */
   sleepHeld?: { why: string; at: string };
@@ -376,7 +380,7 @@ export interface AgentStatus {
   stopProcesses?: { ended: string[]; kept: string[]; containers: string[] };
   /** What the agent's CLI last said of itself in its terminal, over OSC 7501 (the Program Status Protocol,
    *  services/program-status): its root record, from its current terminal only, gone with a clear, a new shell
-   *  prompt or a reset. It drives `status` only for a CLI Tars follows no other way (amp, opencode); on
+   *  prompt or a reset. It drives `status` only for a CLI Tars follows no other way (amp); on
    *  the others the hooks or the session log win, and this adds the reason of a blocked state. Not saved. */
   programStatus?: {
     state: 'idle' | 'working' | 'done' | 'blocked' | 'error';
@@ -416,6 +420,12 @@ export interface AgentStatus {
    * created by Tars from the owner's grant and kept between windows. services/load-window.ts.
    */
   load?: boolean;
+  /** 2.0.7: its CLI runs on a remote host of the owner's, over ssh (core/remote-launch.ts): the host's id and the folder there. */
+  remote?: { hostId: string; folder: string };
+  /** 2.0.7: for an agent on a remote host, whether its terminal is attached to the host right now. The supervisor
+   *  prints OSC 7502 (services/remote-link.ts): 'down' when ssh ended while the host's tmux session outlives it,
+   *  'up' when Tars re-attached. Not saved; absent on a local agent or with no terminal. */
+  remoteLink?: 'up' | 'down';
 }
 
 /**
@@ -596,9 +606,6 @@ export interface AppSettings {
   /** Resume idle agents once, when the app launches. Not on navigation - that
    *  was the old behaviour and it spawned sessions on every visit home. */
   autoStartAgentsOnLaunch?: boolean;
-  /** The 2.0 interface (PLAN-2.0.0). Off unless chosen: a file written before
-   *  the switch existed reads false. */
-  newInterface: boolean;
   /**
    * A project's chats may read one another (ORCHESTRATOR-PER-CHAT.md v2.2,
    * 4.4 item 5): chat_list and chat_read, given to a chat's runner and to the
@@ -847,8 +854,8 @@ export interface BusMessage {
  *
  * `queued` waits for the target to leave `running`, `delivered` was written
  * into its session, `dropped` will never be sent and says why. `not_sent` is
- * the fourth state and the one that needs saying: amp, opencode
- * and pi never leave `running` in an interactive session, so nothing can be
+ * the fourth state and the one that needs saying: amp never leaves
+ * `running` in an interactive session, so nothing can be
  * delivered to them at rest. A message aimed at one of those is neither queued
  * nor delivered on its own: it is kept, shown as NOT SENT with its reason, and
  * moves only on an explicit human action. Never inferred from silence, which
@@ -867,8 +874,8 @@ export type BusDeliveryState = 'queued' | 'held' | 'not_sent' | 'delivered' | 'd
  * wording change silently turns a visible state invisible. The sentence stays
  * beside it for a human to read.
  *
- * `no_end_of_turn` is the one that names the three: amp, opencode
- * and pi never leave `running` in an interactive session. `session_replaced`
+ * `no_end_of_turn` is the one that names it: amp never leaves
+ * `running` in an interactive session. `session_replaced`
  * is a message queued for a session that was killed before it drained: it
  * belongs to that session and is not handed to whatever took its place.
  */

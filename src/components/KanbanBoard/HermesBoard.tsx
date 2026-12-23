@@ -342,8 +342,8 @@ export default function HermesBoard({ subtitle }: { subtitle?: string } = {}) {
           footerRight={
             <>
               <Button variant="secondary" onClick={() => setNewTaskOpen(false)}>Cancel</Button>
-              <Button variant="primary" onClick={submitNewTask} disabled={creating}>
-                {creating ? 'Creating…' : 'Create'}
+              <Button variant="primary" onClick={submitNewTask} busy={creating} busyLabel="Creating">
+                Create
               </Button>
             </>
           }

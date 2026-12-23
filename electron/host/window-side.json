@@ -1,0 +1,22 @@
+[
+  "main.ts",
+  "preload.ts",
+  "uncaught.ts",
+  "host/desktop-events.ts",
+  "host/desktop-requests.ts",
+  "host/electron-host.ts",
+  "host/install.ts",
+  "core/agents-load-notice.ts",
+  "core/compile-cache.ts",
+  "core/desktop-lifecycle.ts",
+  "core/devtools-policy.ts",
+  "core/edit-context-menu.ts",
+  "core/packaged-guard.ts",
+  "core/sandbox-guard.ts",
+  "core/tray-manager.ts",
+  "core/tray-panel-manager.ts",
+  "core/window-manager.ts",
+  "core/window-permissions.ts",
+  "services/error-reports/window-bridge.ts",
+  "services/update-checker.ts"
+]

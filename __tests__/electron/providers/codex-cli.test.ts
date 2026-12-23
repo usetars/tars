@@ -326,6 +326,8 @@ describe("the account's models, from codex's own cache", () => {
     fs.writeFileSync(path.join(home, 'models_cache.json'), JSON.stringify(CACHE));
     expect(readCodexModels(home).map(m => m.id)).toEqual(['gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-luna']);
     expect(codexHome({ CODEX_HOME: home } as NodeJS.ProcessEnv)).toBe(home);
+    expect(codexHome({ CODEX_HOME: './codex-alt' } as NodeJS.ProcessEnv)).toBe(path.resolve('./codex-alt'));
+    expect(codexHome({ CODEX_HOME: '   ' } as NodeJS.ProcessEnv)).toBe(path.join(os.homedir(), '.codex'));
     expect(codexHome({} as NodeJS.ProcessEnv)).toBe(path.join(os.homedir(), '.codex'));
   });
 });

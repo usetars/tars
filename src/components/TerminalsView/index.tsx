@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { Suspense, useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { lastPathPart } from '@/lib/display-path';
 import { ipcReason } from '@/lib/ipc-error';
@@ -32,6 +32,7 @@ import StatusBar from './components/StatusBar';
 import BroadcastIndicator from './components/BroadcastIndicator';
 import ContextMenu from './components/ContextMenu';
 import BoardLayoutSwitch from './components/BoardLayoutSwitch';
+import AskedAgent from './components/AskedAgent';
 import 'xterm/css/xterm.css';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
@@ -520,7 +521,6 @@ export default function TerminalsView() {
     onFocusPanel: handleFocusPanel,
     onToggleFullscreen: () => grid.toggleFullscreen(focusedPanelId || undefined),
     onToggleBroadcast: broadcast.toggleBroadcast,
-    onToggleSidebar: () => { },
     onNewAgent: () => setShowNewChatModal(true),
     onExitFullscreen: grid.exitFullscreen,
     onCycleTab: handleCycleTab,
@@ -544,6 +544,31 @@ export default function TerminalsView() {
     pendingFocusRef.current = orchestratorId;
     focusTerminal(orchestratorId);
   }, [orchestratorId, tabId, focusTerminal]);
+
+  // An agent asked for by its address (src/lib/open-agent.ts): its project's board, its panel brought back if it was
+  // hidden there, and the keys. After the two effects that choose a board and give the keys to its orchestrator, so it
+  // has the last word; each step waits for the render that shows the one before.
+  const [askedAgent, setAskedAgent] = useState<string | null>(null);
+  const showHidden = hiddenAgents.show;
+  const exitFullscreen = grid.exitFullscreen;
+  useEffect(() => {
+    if (!askedAgent || isLoading) return;
+    const agent = agents.find(a => a.id === askedAgent);
+    if (agent && (activeTab.type !== 'project' || activeTab.projectPath !== agent.projectPath)) {
+      setActiveTab({ type: 'project', projectPath: agent.projectPath });
+      return;
+    }
+    if (agent && !visibleAgents.some(a => a.id === agent.id)) {
+      showHidden(agent.id);
+      return;
+    }
+    setAskedAgent(null);
+    if (!agent) return;
+    exitFullscreen();
+    setFocusedPanelId(agent.id);
+    pendingFocusRef.current = agent.id;
+    focusTerminal(agent.id);
+  }, [askedAgent, agents, isLoading, activeTab, setActiveTab, visibleAgents, showHidden, exitFullscreen, focusTerminal]);
 
   const handleClosePanel = useCallback(() => setPanelOpen(false), []);
 
@@ -699,6 +724,7 @@ export default function TerminalsView() {
   return (
     <DndContext sensors={dnd.sensors} onDragEnd={dnd.handleDragEnd}>
       <div className={`flex flex-col overflow-hidden ${viewFullscreen ? 'fixed inset-0 z-[100] bg-background window-no-drag pt-7' : 'h-full w-full relative'}`}>
+        <Suspense fallback={null}><AskedAgent onAsked={setAskedAgent} /></Suspense>
         {/* Broadcast overlay */}
         <BroadcastIndicator active={broadcast.broadcastMode} />
 

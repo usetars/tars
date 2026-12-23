@@ -1,15 +1,15 @@
 /**
- * The new shell (plan 2.0.0), shown while Settings, Preferences, "New
- * interface" is on. Frames: `Shell · chats · empty`, `· project page`,
+ * The shell (plan 2.0.0), the only one since 3.0.0. Frames: `Shell · chats · empty`, `· project page`,
  * `· More open`, `· Settings card` (tars-redesign.pen) and `Chat · chats ·
  * Tars, all projects` (chat-redesign-a.pen).
  */
 
 /** The sidebar's entries that open a page in the main column. */
-export type ShellPlace = 'tars' | 'chat' | 'projects' | 'dashboard' | 'kanban' | 'schedules';
+export type ShellPlace = 'home' | 'tars' | 'chat' | 'projects' | 'dashboard' | 'kanban' | 'schedules';
 
 /** Each entry and the path it owns, along with what is under it. */
 const OWNERS: Array<[ShellPlace, string]> = [
+  ['home', '/home'],
   ['tars', '/chat'],
   ['chat', '/chats'],
   ['projects', '/projects'],

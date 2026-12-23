@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { host } from '../host/host';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -46,21 +46,21 @@ const UNKNOWN = 'projectPath is not one of Tars\'s projects: add it on the Proje
 export function registerProjectSetupHandlers(): void {
   // `members`: the team the window will deploy (2.1.0). Given, the AGENTS.md offered names it as the deploy will write
   // it, byte for byte (claudeMdTeam, the deploy's own); the window asks again whenever the team changes.
-  ipcMain.handle('project:setupOffer', async (_event, projectPath: unknown, members?: unknown) => {
+  host().handle('project:setupOffer', async (_event, projectPath: unknown, members?: unknown) => {
     const project = projectOf(projectPath);
     if (!project) return { success: false, error: UNKNOWN };
     const planned = Array.isArray(members) ? plannedTeam(members as TeamTemplateMember[], project) : [];
     return { success: true, ...(await setupOffer(project, claudeMdTeam(project, agents.values(), planned), instructionsFileFor(installedClaudeVersion()))) };
   });
 
-  ipcMain.handle('project:writeCi', async (_event, projectPath: unknown) => {
+  host().handle('project:writeCi', async (_event, projectPath: unknown) => {
     const project = projectOf(projectPath);
     if (!project) return { success: false, error: UNKNOWN };
     const written = await writeCi(project, { protectedPaths: agentFolders() });
     return 'code' in written ? { success: false, ...written } : { success: true, ...written };
   });
 
-  ipcMain.handle('project:writeClaudeMd', async (_event, projectPath: unknown) => {
+  host().handle('project:writeClaudeMd', async (_event, projectPath: unknown) => {
     const project = projectOf(projectPath);
     if (!project) return { success: false, error: UNKNOWN };
     const written = await writeClaudeMd(project, teamOf(project, agents.values()), instructionsFileFor(installedClaudeVersion()));
@@ -69,7 +69,7 @@ export function registerProjectSetupHandlers(): void {
 
   // The owner chooses once for the whole team (W5): each agent through agent:update's own path, which restarts a
   // live CLI at a moment that cuts nothing (core/agent-restart.ts), and its chats' runners with it.
-  ipcMain.handle('project:setTeamPermissionMode', async (_event, params: { projectPath?: unknown; permissionMode?: unknown }) => {
+  host().handle('project:setTeamPermissionMode', async (_event, params: { projectPath?: unknown; permissionMode?: unknown }) => {
     const project = projectOf(params?.projectPath);
     const mode = params?.permissionMode as AgentPermissionMode;
     if (!project) return { success: false, error: UNKNOWN };

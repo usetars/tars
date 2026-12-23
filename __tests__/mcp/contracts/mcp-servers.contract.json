@@ -324,6 +324,29 @@
                   ],
                   "additionalProperties": false,
                   "description": "Its own worktree, in your project's .worktrees only"
+                },
+                "remote": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "hostId": {
+                          "type": "string"
+                        },
+                        "folder": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hostId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Run its CLI on one of the owner's remote Linux hosts, over ssh: the host's id (only the owner adds hosts, in Tars's window) and a folder under that host's work root (its project's folder name there when omitted); null to run it on this computer again. Refused while a CLI runs in its terminal (cli_running)."
                 }
               },
               "required": [
@@ -6753,6 +6776,29 @@
                   ],
                   "additionalProperties": false,
                   "description": "Its own worktree, in your project's .worktrees only"
+                },
+                "remote": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "hostId": {
+                          "type": "string"
+                        },
+                        "folder": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hostId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Run its CLI on one of the owner's remote Linux hosts, over ssh: the host's id (only the owner adds hosts, in Tars's window) and a folder under that host's work root (its project's folder name there when omitted); null to run it on this computer again. Refused while a CLI runs in its terminal (cli_running)."
                 }
               },
               "required": [
@@ -8282,6 +8328,29 @@
                   ],
                   "additionalProperties": false,
                   "description": "Its own worktree, in your project's .worktrees only"
+                },
+                "remote": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "hostId": {
+                          "type": "string"
+                        },
+                        "folder": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hostId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Run its CLI on one of the owner's remote Linux hosts, over ssh: the host's id (only the owner adds hosts, in Tars's window) and a folder under that host's work root (its project's folder name there when omitted); null to run it on this computer again. Refused while a CLI runs in its terminal (cli_running)."
                 }
               },
               "required": [
@@ -9739,6 +9808,29 @@
                   ],
                   "additionalProperties": false,
                   "description": "Its own worktree, in your project's .worktrees only"
+                },
+                "remote": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "hostId": {
+                          "type": "string"
+                        },
+                        "folder": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "hostId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Run its CLI on one of the owner's remote Linux hosts, over ssh: the host's id (only the owner adds hosts, in Tars's window) and a folder under that host's work root (its project's folder name there when omitted); null to run it on this computer again. Refused while a CLI runs in its terminal (cli_running)."
                 }
               },
               "required": [
@@ -10886,7 +10978,7 @@
                 },
                 "project_path": {
                   "type": "string",
-                  "description": "Defaults to this agent's project"
+                  "description": "Always this agent's own project; another one named here is not read"
                 }
               },
               "required": [
@@ -10908,7 +11000,7 @@
               "properties": {
                 "project_path": {
                   "type": "string",
-                  "description": "Defaults to this agent's project"
+                  "description": "Always this agent's own project; another one named here is not read"
                 }
               },
               "additionalProperties": false,
@@ -11739,7 +11831,7 @@
                 },
                 "project_path": {
                   "type": "string",
-                  "description": "Defaults to this agent's project"
+                  "description": "Always this agent's own project; another one named here is not read"
                 }
               },
               "required": [
@@ -11761,7 +11853,7 @@
               "properties": {
                 "project_path": {
                   "type": "string",
-                  "description": "Defaults to this agent's project"
+                  "description": "Always this agent's own project; another one named here is not read"
                 }
               },
               "additionalProperties": false,

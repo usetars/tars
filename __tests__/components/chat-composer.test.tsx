@@ -182,7 +182,7 @@ describe('the menu picker', () => {
     (rowAt(index).props.onMouseMove as ((e: unknown) => void) | undefined)?.({ screenX, screenY });
   };
   const lit = () => (elements(page!.result) as unknown as El[])
-    .filter(el => el.props.role === 'option' && String(el.props.className).includes('bg-secondary'))
+    .filter(el => el.props.role === 'option' && el.props['data-active'])
     .map(el => el.props['data-index']);
 
   it('keeps the keys on the current choice when the menu opens under a pointer at rest', () => {
@@ -201,8 +201,11 @@ describe('the menu picker', () => {
     pointerOn(2, 400, 300);
     expect(lit()).toEqual([0]);
     (rowAt(2).props.onMouseMove as (e: unknown) => void)({ screenX: 401, screenY: 304 });
-    // C takes the fill; A, the current choice, keeps its check and not the fill.
+    // C takes the raised fill, the row Enter picks; A, the current choice, keeps the tint, its ink and its check
+    // (row 14 of design/b/components.pen), so the two never look alike.
     expect(lit()).toEqual([2]);
+    const fills = (i: number) => String(rowAt(i).props.className).split(/\s+/).filter(c => ['bg-secondary', 'bg-accent-dim', 'text-accent-ink'].includes(c));
+    expect([0, 1, 2].map(fills)).toEqual([['bg-accent-dim', 'text-accent-ink'], [], ['bg-secondary']]);
     expect(rowAt(0).props['aria-selected']).toBe(true);
     key('Enter');
     expect(onChange).toHaveBeenCalledWith('c');

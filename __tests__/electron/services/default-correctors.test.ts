@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { startSource } from '../../setup/start-source';
 import { createLessons } from '../../../electron/services/lessons';
 import { resetLessonsStore } from '../../../electron/services/lessons-runtime';
 import {
@@ -265,7 +266,7 @@ describe('M1 to M8. the migration at the version\'s first launch', () => {
   });
 
   it('M6: main.ts runs it after the agents are loaded and before the API server starts', () => {
-    const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'electron', 'main.ts'), 'utf8');
+    const main = startSource();
     const load = main.indexOf('\n  loadAgents();');
     const run = main.indexOf('\n  migrateDefaultCorrectors(');
     const api = main.indexOf('\n  initApiServer();');

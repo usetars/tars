@@ -5,6 +5,28 @@ import importPlugin from "eslint-plugin-import";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 import tseslint from "typescript-eslint";
 import globals from "globals";
+import { readFileSync } from "node:fs";
+
+// The files under electron/ that are the window's, and alone may use Electron: every other one is the engine's
+// (3.0.0). One list, which __tests__/electron/engine-boundary.test.ts reads too.
+const windowSide = JSON.parse(readFileSync(new URL("./electron/host/window-side.json", import.meta.url), "utf8"));
+
+const ELECTRON_MODULES = "^(electron|electron-updater|@sentry\\u002Felectron)(\\u002F.*)?$";
+const askTheHost = "The engine runs without a window: ask its host instead (electron/host/engine-host.ts). A file that is the window's own is named in electron/host/window-side.json.";
+const usesOfElectron = [
+  { selector: `CallExpression[callee.name='require'][arguments.0.value=/${ELECTRON_MODULES}/]`, message: askTheHost },
+  { selector: `CallExpression[callee.property.name='require'][arguments.0.value=/${ELECTRON_MODULES}/]`, message: askTheHost },
+  { selector: `ImportExpression[source.value=/${ELECTRON_MODULES}/]`, message: askTheHost },
+  { selector: `TSImportType[source.value=/${ELECTRON_MODULES}/]`, message: askTheHost },
+  { selector: "TSQualifiedName[left.name='Electron']", message: askTheHost },
+  { selector: "MemberExpression[object.name='process']:matches([property.name='resourcesPath'], [property.value='resourcesPath'])", message: askTheHost },
+];
+const runsAsNode = [
+  { selector: ":matches(Identifier[name='ELECTRON_RUN_AS_NODE'], Literal[value=/ELECTRON_RUN_AS_NODE/], TemplateElement[value.raw=/ELECTRON_RUN_AS_NODE/])", message: `${askTheHost} Its nodeForChildren holds this variable.` },
+];
+const sendsToAWindow = [
+  { selector: "CallExpression[callee.property.name='send'][callee.object.property.name=/^(webContents|sender)$/]", message: "The engine says what happened to whoever listens: emit() or notify(), electron/host/events.ts." },
+];
 
 // What eslint-config-next 16.3 (core-web-vitals + typescript) applied, built
 // from the plugins it bundled, less its own @next/next rules: its plugin pins
@@ -124,6 +146,28 @@ const eslintConfig = defineConfig([
     rules: {
       "@typescript-eslint/no-explicit-any": "off",
     },
+  },
+
+  {
+    // The engine does not know Electron: the lint each way to reach it is given is
+    // __tests__/electron/engine-lint.test.ts.
+    files: ["electron/**/*.ts"],
+    ignores: ["electron/host/__mocks__/**", "electron/dist/**", ...windowSide.map((file) => `electron/${file}`)],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": ["error", { patterns: [{ regex: ELECTRON_MODULES, message: askTheHost }] }],
+      "no-restricted-syntax": ["error", ...usesOfElectron, ...runsAsNode, ...sendsToAWindow],
+    },
+  },
+  {
+    // The one exception, removed once BAC-990 is in: these routes still send through the window's shape their context
+    // has, which api-server.ts turns into emit().
+    files: ["electron/services/api-routes/vault-routes.ts"],
+    rules: { "no-restricted-syntax": ["error", ...usesOfElectron, ...runsAsNode] },
+  },
+  {
+    // The two shims this file writes set the variable for whatever Node runs them, where a plain Node ignores it.
+    files: ["electron/services/heavy-slot-cli.ts"],
+    rules: { "no-restricted-syntax": ["error", ...usesOfElectron, ...sendsToAWindow] },
   },
 
   {

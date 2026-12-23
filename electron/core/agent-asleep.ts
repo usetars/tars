@@ -2,6 +2,7 @@ import type { AgentStatus, AgentWakeVia, AgentWaking } from '../types';
 import { resumeOnNextStart } from '../utils/resume-session';
 import { launchAgent, sessionStarting } from './agent-launch';
 import { isKeystroke } from './input-draft';
+import { resetHooksHeard } from './end-of-turn';
 
 /**
  * An agent asleep, and how it wakes (JeanBrasse's choices 5 and 6 of 2026-10-05;
@@ -36,6 +37,7 @@ export function fallAsleep(agent: AgentStatus, screen: string | undefined, now: 
   agent.asleepSince = new Date(now).toISOString();
   agent.waking = undefined;
   agent.ptyId = undefined;
+  agent.remoteLink = undefined;
   agent.currentTask = undefined;
   agent.waitingReason = undefined;
   if (agent.currentSessionId) {
@@ -43,6 +45,7 @@ export function fallAsleep(agent: AgentStatus, screen: string | undefined, now: 
     sleptIn.set(agent.id, agent.currentSessionId);
   }
   agent.currentSessionId = undefined;
+  resetHooksHeard(agent);
   if (screen) screens.set(agent.id, screen);
   else screens.delete(agent.id);
   resumeOnNextStart(agent.id);

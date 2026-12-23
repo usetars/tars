@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { SettingsCard } from './SettingsCard';
 import { SettingsRow } from './SettingsRow';
-import { Toggle } from './Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import type { OverseerAutoRule, OverseerSettings } from '@/types/electron';
 
 /**
@@ -50,7 +50,7 @@ export function OverseerAutonomy() {
         <SettingsRow
           key={rule.id}
           label={rule.label}
-          control={<Toggle enabled={enabled.includes(rule.id)} onChange={() => toggle(rule.id)} />}
+          control={<Toggle label={rule.label} enabled={enabled.includes(rule.id)} onChange={() => toggle(rule.id)} />}
         />
       ))}
       {error && <p className="px-4 py-3 font-mono text-[11px] text-danger">{error}</p>}

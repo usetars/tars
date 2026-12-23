@@ -170,9 +170,11 @@ function fromAnotherCli(agent: AgentStatus, req: RouteRequest): boolean | Promis
   const postedBy = typeof header === 'string' ? header : undefined;
   const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
   const execLaunch = terminalIsTheCli(terminal) === true;
-  const atOnce = ownCliAtOnce(terminal?.pid, postedBy, process.platform, execLaunch);
+  // A CLI on a remote host has a pid of the host's, never this terminal's: its token is the proof (remote-agents.ts).
+  const terminalPid = agent.remote ? undefined : terminal?.pid;
+  const atOnce = ownCliAtOnce(terminalPid, postedBy, process.platform, execLaunch);
   // Answered at once when it can be: a route then goes on in the same tick, as it always did.
-  return atOnce === undefined ? isTerminalsOwnCli(terminal?.pid, postedBy, { execLaunch }).then((own) => !own) : !atOnce;
+  return atOnce === undefined ? isTerminalsOwnCli(terminalPid, postedBy, { execLaunch }).then((own) => !own) : !atOnce;
 }
 
 /**
@@ -385,7 +387,9 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       // inside it (a `claude -p` from its Bash tool) inherits the agent's id,
       // token and hooks, and took the agent's session (core/terminal-cli.ts).
       const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
-      const terminalPid = terminal?.pid;
+      // A CLI on a remote host (2.0.7, services/remote-agents.ts) runs under a pid of the host's, which no process of
+      // this computer has: its token is the proof, as for any post. A run nested in it there is not told apart.
+      const terminalPid = agent.remote ? undefined : terminal?.pid;
       const execLaunch = terminalIsTheCli(terminal) === true;
       const refuse = () => {
         console.log(`[hooks] Refused session ${session_id} for ${agent.id}: its CLI (pid ${String(cli_pid)}) is not its terminal's (pid ${terminalPid})`);
@@ -419,6 +423,7 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     function registerSession(): void {
       if (!agent) return;
       agent.currentSessionId = session_id;
+      if (agent.provider === 'grok') agent.hooksHeard = true;
       // What the task-start watch reads, instead of an emptied ownership field.
       agent.sessionRegisteredAt = new Date().toISOString();
       agent.sessionPtyId = agent.ptyId;
@@ -500,6 +505,14 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       agent.resumableSessionId = session_id;
     }
 
+    // A hook post is the CLI speaking again: the stall is over, and the error
+    // the stall watch set goes with it (a real StopFailure sets its own below).
+    const wasStalled = !!agent.stalledSince;
+
+    // The first hook received from a Grok session proves its hooks are heard,
+    // including the end hook that follows a stall; the normal path closes it.
+    if (agent.provider === 'grok') agent.hooksHeard = true;
+
     // The one post that proves a task reached the CLI. It cannot be read off
     // `status: 'running'`: PostToolUse sends that too, and a dispatch has
     // already set that status at spawn, so the hook names the event instead.
@@ -531,10 +544,6 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     const oldWaitingReason = agent.waitingReason;
     const oldWaitingOn = agent.waitingOn;
     const oldDialogSince = agent.dialogSince;
-
-    // A hook post is the CLI speaking again: the stall is over, and the error
-    // the stall watch set goes with it (a real StopFailure sets its own below).
-    const wasStalled = !!agent.stalledSince;
 
     // The late word of the question the turn's end just took from Tars (BAC-1092): nothing would ever end that wait.
     // That question alone, once, with no dialog on the screen. Any other post is a dialog somebody has to answer, at

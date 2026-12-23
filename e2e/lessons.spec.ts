@@ -116,7 +116,7 @@ test('an agent keeps a lesson from a real correction, its project is given it, a
     id: MAIN, projectPath: alpha, number: 1, title: 'Main', titleSource: 'user', runnerId: 'lead',
     sessionIds: [], pinned: false, snoozedUntil: null, settledAt: null, inbox: true, createdAt: at, updatedAt: at, lastActivityAt: at,
   }] }, null, 2));
-  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface: true }));
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
   const port = apiPort(31387);
   const distDir = path.resolve('electron', 'dist');
   const values: Record<string, unknown> = {};

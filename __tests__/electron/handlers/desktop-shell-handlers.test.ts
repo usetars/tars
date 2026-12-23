@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
  * The renderer's two calls into the Windows desktop shell, through the real
- * handlers (desktop-shell-handlers.ts).
+ * handlers: the overlay is the window's side's (host/desktop-requests.ts),
+ * the shells the engine's (desktop-shell-handlers.ts).
  *
  * How it fails, written before the handlers took the platform as an argument:
  * 1. darwin/linux: `desktop:setTitleBarOverlay` acts on the window, which has
@@ -20,7 +21,9 @@ const handlers = vi.hoisted(() => new Map<string, (event: unknown, ...args: unkn
 vi.mock('electron', () => ({
   ipcMain: { handle: (channel: string, fn: (event: unknown, ...args: unknown[]) => unknown) => { handlers.set(channel, fn); } },
 }));
+vi.mock('../../../electron/services/update-checker', () => ({ checkForUpdates: vi.fn(), downloadUpdate: vi.fn(), quitAndInstall: vi.fn() }));
 
+import { registerDesktopRequests } from '../../../electron/host/desktop-requests';
 import { registerDesktopShellHandlers } from '../../../electron/handlers/desktop-shell-handlers';
 import { TITLE_BAR_OVERLAY_HEIGHT } from '../../../electron/platform/desktop-shell';
 
@@ -39,7 +42,8 @@ const COLOURS = { color: '#121212', symbolColor: '#F5F4F2' };
 
 function register(platform: NodeJS.Platform, win: ReturnType<typeof fakeWindow>['win'] | null) {
   handlers.clear();
-  registerDesktopShellHandlers({ getMainWindow: () => win as unknown as Electron.BrowserWindow | null, platform });
+  registerDesktopRequests({ getMainWindow: () => win as unknown as Electron.BrowserWindow | null, platform });
+  registerDesktopShellHandlers({ platform });
   return {
     overlay: (sender: unknown, colours: unknown) => handlers.get('desktop:setTitleBarOverlay')!({ sender }, colours) as { success: boolean; error?: string },
     shells: () => handlers.get('desktop:detectShells')!({}),

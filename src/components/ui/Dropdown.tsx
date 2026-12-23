@@ -2,9 +2,10 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ChevronDown, Search } from 'lucide-react';
+import { Check, ChevronDown, Search } from 'lucide-react';
 import { filterOptions, initialIndex, stepIndex } from './dropdown-logic';
 import { FloatingPanel } from './FloatingPanel';
+import { useDisabledReason, type DisabledReason } from './Tooltip';
 
 export interface DropdownOption<T extends string = string> {
   value: T;
@@ -54,6 +55,7 @@ export function Dropdown<T extends string = string>({
   caption,
   footer,
   panelMinWidth,
+  disabledReason,
 }: {
   value: T | '';
   options: DropdownOption<T>[];
@@ -70,7 +72,7 @@ export function Dropdown<T extends string = string>({
   ariaLabel?: string;
   /** Native tooltip on the trigger, for a consequence the label cannot hold. */
   title?: string;
-  /** 32px (default) or the 26px row used in dense tables, e.g. a team's member grid. */
+  /** 40px (default), or 32 in dense rows, e.g. a team's member grid or the Pager. */
   size?: 'sm' | 'md';
   /** Which way the panel opens first. `up` for a control near the bottom of the
    *  window: the Chat composer sits on the last row of the page. Either way it
@@ -91,6 +93,8 @@ export function Dropdown<T extends string = string>({
   footer?: ReactNode;
   /** The panel's width at least, when its frame draws it wider than its rows. */
   panelMinWidth?: number;
+  /** Why it is greyed, said in a tooltip (ui/Tooltip). Its list then stays shut. */
+  disabledReason?: DisabledReason;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -164,7 +168,19 @@ export function Dropdown<T extends string = string>({
     if (next >= 0) setActiveIndex(next);
   }
 
+  const { control, tip } = useDisabledReason<HTMLButtonElement, { title?: string; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void }>({
+    title,
+    onClick: e => {
+      // Take the caret out of whatever was focused before opening. The
+      // Chat pickers sit inside the composer, so the message box kept
+      // focus and typing a filter went into the message instead.
+      if (!open) e.currentTarget.focus();
+      setOpen(o => !o);
+    },
+  }, disabledReason);
+
   function onKeyDown(e: React.KeyboardEvent) {
+    if (disabledReason) return;
     if (!open) {
       if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
         e.preventDefault();
@@ -214,35 +230,32 @@ export function Dropdown<T extends string = string>({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={ariaLabel}
-        onClick={e => {
-          // Take the caret out of whatever was focused before opening. The
-          // Chat pickers sit inside the composer, so the message box kept
-          // focus and typing a filter went into the message instead.
-          if (!open) (e.currentTarget as HTMLButtonElement).focus();
-          setOpen(o => !o);
-        }}
-        title={title}
-        className={`w-full flex items-center justify-between gap-2 transition-colors ${
+        {...control}
+        className={`w-full flex items-center justify-between gap-2 transition-colors aria-disabled:opacity-40 aria-disabled:cursor-not-allowed ${
           quiet
             ? 'bg-transparent border border-transparent text-muted-foreground hover:text-foreground hover:border-border'
-            : 'bg-secondary border text-foreground'
+            // The line under a field (ui/Field), 2px in the accent on focus or while the list is open; the pixel of
+            // padding is the second one's room, so the words do not move.
+            : 'bg-transparent border-0 focus-visible:outline-none text-foreground'
         } ${
-          size === 'sm' ? 'h-[26px] px-2 text-xs' : 'h-8 px-3 text-sm'
+          // The control scale (DESIGN.md): 32 small, 40 standard, as ui/Field.
+          size === 'sm' ? 'h-8 px-3 text-[13.5px]' : 'h-10 px-3.5 text-[15px]'
         } ${
           open
-            ? 'border-primary'
-            : quiet ? '' : 'border-border hover:border-border-accent'
+            ? quiet ? 'border-primary' : 'border-b-2 pb-0 border-primary'
+            : quiet ? '' : 'border-b pb-px border-field focus-visible:border-b-2 focus-visible:pb-0 focus-visible:border-primary'
         } ${mono ? 'font-mono' : ''}`}
       >
         <span className={`truncate ${current || quiet ? '' : 'text-muted-foreground'}`}>
           {triggerLabel ?? current?.label ?? placeholder}
         </span>
         <ChevronDown
-          className={`w-3 h-3 text-muted-foreground shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+          className={`${size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-muted-foreground shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
         />
       </button>
+      {tip}
 
-      {open && (
+      {open && !disabledReason && (
         <FloatingPanel
           anchor={ref}
           panelRef={panelRef}
@@ -276,7 +289,7 @@ export function Dropdown<T extends string = string>({
           {caption && (
             <p className="shrink-0 h-7 px-3 flex items-center text-[10px] uppercase tracking-[0.08em] text-muted-foreground">{caption}</p>
           )}
-          <div ref={listRef} role="listbox" className="max-h-64 min-h-0 overflow-y-auto">
+          <div ref={listRef} role="listbox" className="max-h-64 min-h-0 overflow-y-auto p-1">
             {visible.length === 0 ? (
               <p className="px-3 py-2 text-xs text-muted-foreground">No match for “{query}”.</p>
             ) : visible.map((o, i) => (
@@ -291,20 +304,22 @@ export function Dropdown<T extends string = string>({
                 disabled={o.disabled}
                 onMouseEnter={() => setActiveIndex(i)}
                 onClick={() => commit(o)}
-                className={`w-full h-8 px-3 flex items-center gap-2 text-left text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                className={`w-full h-8 px-2.5 flex items-center gap-2 text-left text-[13px] transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                   o.value === value
-                    ? 'bg-accent-dim text-foreground'
+                    ? 'bg-accent-dim text-accent-ink'
                     : i === activeIndex
                       ? 'bg-secondary text-foreground'
-                      : 'text-muted-foreground'
+                      : 'text-foreground'
                 }`}
               >
-                {/* 4px accent square marks the selection; kept in flow when unselected so labels stay aligned */}
-                <span className={`w-1 h-1 shrink-0 ${o.value === value ? 'bg-primary' : 'opacity-0'}`} />
                 <span className={`min-w-0 truncate ${mono === true ? 'font-mono' : ''}`}>{o.label}</span>
                 {o.hint && (
                   <span className={`ml-auto shrink-0 text-[10px] ${o.hintClassName ?? 'text-muted-foreground'}`}>{o.hint}</span>
                 )}
+                {/* The one mark of the current value, as MenuPicker's. */}
+                <span className={`w-3.5 h-3.5 shrink-0 flex items-center justify-center ${o.hint ? '' : 'ml-auto'}`}>
+                  {o.value === value && <Check className="w-3.5 h-3.5" />}
+                </span>
               </button>
               </Fragment>
             ))}

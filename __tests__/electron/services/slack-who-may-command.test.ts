@@ -77,7 +77,7 @@ beforeEach(() => {
   } as AgentStatus);
   ptyProcesses.set('pty-w1', terminal as never);
   live = settings([]);
-  initSlackBot(() => live, s => { live = s; saved.push(s); }, null);
+  initSlackBot(() => live, s => { live = s; saved.push(s); });
 });
 
 describe('a mention', () => {
