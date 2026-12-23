@@ -1,3 +1,75 @@
+/** When a scheduled task is due (electron/services/schedule-times.ts), on the wall of its own time zone. */
+export type ScheduleRule =
+  /** Five fields: minute, hour, day of the month, month, day of the week. */
+  | { kind: 'cron'; expr: string }
+  /** Five minutes at least, counted from when it was made active. */
+  | { kind: 'every'; minutes: number }
+  /** `YYYY-MM-DDTHH:MM`. */
+  | { kind: 'once'; at: string };
+
+/** One run of a scheduled task (electron/services/schedules.ts). Times are milliseconds. */
+export interface ScheduleRunEntry {
+  n: number;
+  plannedAt: number;
+  startedAt: number | null;
+  endedAt: number | null;
+  /**
+   * `waiting`: for its agent's turn. `given`: handed to an agent whose CLI does not say how a task ends; never shown as
+   * done. `skipped`: the run before it was still open. `not-started`: called off before anything was handed over.
+   */
+  outcome: 'waiting' | 'running' | 'done' | 'given' | 'failed' | 'stopped' | 'skipped' | 'not-started';
+  /** A sentence. */
+  why?: string;
+  taskId?: string;
+  /** Caught up: how many hours before it were missed too, and are not. */
+  missed?: number;
+  byHand?: true;
+}
+
+/** A task of Tars's own schedules (schedules.list). */
+export interface ScheduleEntry {
+  id: string;
+  name: string;
+  text: string;
+  agentId: string;
+  /** Null when that agent is there no more. */
+  agentName: string | null;
+  rule: ScheduleRule;
+  /** An IANA name, `Europe/Paris`. */
+  timeZone: string;
+  /** The computer that keeps the hour: this one, today the only one. */
+  machine: 'this-computer';
+  /** `why` is a sentence to show as it is. */
+  paused: { code: 'you' | 'failures' | 'agent-removed' | 'hermes-running' | 'hermes-unreadable'; why: string; at: number } | null;
+  nextAt: number | null;
+  since: number;
+  nextRun: number;
+  /** In a row. At three, it is paused. */
+  failures: number;
+  createdAt: number;
+  hermes?: { jobId: string; profile?: string; address: string; stopped: boolean };
+  /** The last hundred, the oldest first. */
+  runs: ScheduleRunEntry[];
+}
+
+/** `problem`: why no task starts at its hour, a sentence, when that is so. */
+export interface ScheduleList { schedules: ScheduleEntry[]; problem?: string }
+
+/** A task of the user's Hermes that Tars can take over (schedules.fromHermes). Tars reads it, and changes nothing there. */
+export interface HermesScheduleOffer {
+  jobId: string;
+  profile?: string;
+  name: string;
+  text: string;
+  /** Null: Tars has no such schedule, and it cannot be taken over. */
+  rule: ScheduleRule | null;
+  /** Null: Tars cannot read it. */
+  running: boolean | null;
+  /** What Hermes does for it and Tars does not: `skills`, `deliver`, `script`... */
+  leftOut: string[];
+  takenOver: boolean;
+}
+
 /**
  * A message in an agent's inbox (agent.inbox; electron/services/agent-inbox.ts InboxEntry). `header` is the line Tars
  * typed before it, its sender as Tars verified it; `reads`, each time the agent read it with inbox_read, and in which
@@ -3562,6 +3634,26 @@ export interface ElectronAPI {
     /** Refused with `code: 'host_in_use'` and an error naming them while agents are placed on the host (the Audit's M1 on PR 600). */
     remove: (id: string) => Promise<{ success: boolean; error?: string; code?: 'host_in_use' }>;
     onChanged: (callback: (hosts: RemoteHost[]) => void) => () => void;
+  };
+
+  /**
+   * Tars's own schedules (3.0.0, electron/services/schedules.ts): a text given to an agent at an hour. Made, changed and
+   * started by the window only. Every refusal's `error` is a sentence to show as it is.
+   */
+  schedules: {
+    list: () => Promise<ScheduleList>;
+    create: (input: { name: string; text: string; agentId: string; rule: ScheduleRule; timeZone: string }) => Promise<{ success: true; id: string } | { success: false; error: string }>;
+    update: (input: { id: string; name?: string; text?: string; agentId?: string; rule?: ScheduleRule; timeZone?: string }) => Promise<{ success: true } | { success: false; error: string }>;
+    pause: (id: string) => Promise<{ success: true } | { success: false; error: string }>;
+    /** Active from now: no hour gone by is caught up. One from Hermes stays paused, with why, unless it is stopped there. */
+    resume: (id: string) => Promise<{ success: true } | { success: false; error: string }>;
+    /** Now, once, its next hour kept. A paused one can be tried too. */
+    runNow: (id: string) => Promise<{ success: true } | { success: false; error: string }>;
+    remove: (id: string) => Promise<{ success: true } | { success: false; error: string }>;
+    fromHermes: () => Promise<{ success: true; jobs: HermesScheduleOffer[] } | { success: false; error: string }>;
+    /** Copied into Tars, paused until Tars reads in Hermes that it is stopped there, by the user's own hand. */
+    takeOver: (input: { jobId: string; agentId: string; timeZone: string }) => Promise<{ success: true; id: string } | { success: false; error: string }>;
+    onChanged: (callback: (list: ScheduleList) => void) => () => void;
   };
 
   /**

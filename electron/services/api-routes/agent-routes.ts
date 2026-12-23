@@ -65,6 +65,7 @@ import { answerToRead, readFinalAnswer, readFinalAnswerWhenReady, type AnswerRea
 import { typeLaunchTask } from '../../core/typed-task';
 import { accountDir } from '../claude-accounts/registry';
 import { announceTask, firstLineOf } from '../task-banner';
+import type { RunEnd } from '../schedules';
 import { keptSender, queueRight, queueView, replayJobOf, type RunTaskReplay } from '../agent-queues';
 import { isTaskRef, taskOfPrompt, requestTitle, enqueueRequest, requestDelivered, requestDropped, requestStartsSession, requestGivenUp, mayInterrupt, mayRestart, cutWorkOf, projectLeadMayRestart, projectLeadMaySteer } from '../../core/task-requests';
 import { clientRequestIdOf, liveReceipts, payloadHash, type ReceiptOutcome } from '../request-receipts';
@@ -1483,7 +1484,7 @@ async function runInTerminal(
       // noted here too, a second one, with no id when the line had none, was
       // left over for the agent's next turn with none, and that turn was filed
       // under this task's asker (the QA's CLI matrix, H1).
-      ...(requester ? { taskId: job.ref } : {}),
+      ...(requester ? { taskId: job.ref } : { heldAs: job.ref }),
       onDropped: () => { gaveUp = true; },
       // Taken back by its asker while held in the terminal (a draft): the
       // turn it kept is given back at once, not after TURN_START_MAX_MS (the
@@ -1765,6 +1766,8 @@ export interface DispatchOpts {
    * QA's CLI matrix, H1).
    */
   taskId?: string;
+  /** What a task with no id on its line is taken back by while its terminal holds it (WriteOrigin.heldAs). */
+  heldAs?: string;
   /**
    * Typed into a live session: once it is written into the terminal, once the
    * terminal gives it up, or once a cancel takes it back before it went in
@@ -1947,6 +1950,7 @@ async function performDispatchLocked(
       // Cancelled before it went in (task-routes.ts): whoever cancelled it tells the asker.
       onWithdrawn: () => { cancelRetell?.(); opts.onWithdrawn?.(); },
       taskRef: taskRef ?? opts.taskId,
+      heldAs: opts.heldAs,
       untilRest,
       mark: opts.mark,
       note: !!opts.noteOnly,
@@ -2078,6 +2082,46 @@ export function replayQueuedItem(item: QueuedTask): void {
     return;
   }
   oneTaskQueue.cancel(item.ref, 'Tars could not hand it over again', 'not_handed_again');
+}
+
+/**
+ * A task of the user's own schedule (services/schedules.ts), handed over as any task is: in the agent's line, one at a
+ * time, into its own terminal, in its own mode, and followed to its end. `beginning` is asked once its turn has come and
+ * before anything is typed: false, and nothing is. It is not kept across a restart of Tars (no `replay`): the schedule
+ * keeps its own hour, and both would hand it over.
+ */
+export async function runScheduledTask(agentId: string, task: string, heard: { beginning(): boolean }): Promise<RunEnd> {
+  const ctx = replayContext;
+  const agent = agents.get(agentId);
+  if (!ctx || !agent) return { outcome: 'failed', why: agent ? 'Tars was not ready.' : 'Its agent was removed.' };
+  const { ref } = oneTaskQueue.enqueue(agent.id, { title: firstLineOf(task), how: 'task', from: 'Tars' });
+  announceTask(agent.id);
+  if (!(await waitTurn(agent, ref))) {
+    announceTask(agent.id);
+    const was = oneTaskQueue.lookup(ref);
+    return { outcome: 'not-started', why: `It left its agent's queue: ${was?.state === 'failed' ? was.error : 'it was cancelled while it waited'}.` };
+  }
+  const giveBackTurn = turnToGiveBack(agent);
+  try {
+    if (!heard.beginning()) {
+      oneTaskQueue.notStarted(ref, 'its schedule was paused, changed or removed');
+      return { outcome: 'not-started', why: 'It was called off before it began.' };
+    }
+    announceTask(agent.id);
+    const { body } = await runInTerminal(agent, replayRequest(undefined), ctx, { task, ref, asSent: { from: 'Tars', sender: { kind: 'tars' } } }, () => undefined, giveBackTurn);
+    const said = typeof body.error === 'string' ? { why: body.error } : {};
+    const taskId = typeof body.taskId === 'string' ? { taskId: body.taskId } : {};
+    if (body.started === false) {
+      // Said never started, it must not go in later from behind a draft or a dialog.
+      const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
+      if (terminal) withdrawWaiting(terminal, ref);
+      return { outcome: body.code === 'cancelled' ? 'not-started' : 'failed', ...said, ...taskId };
+    }
+    if (body.outcome === 'delivered') return { outcome: 'given', why: `${agent.name || agent.id}'s CLI does not tell Tars when a task ends.`, ...taskId };
+    return { outcome: body.outcome === 'completed' ? 'done' : body.outcome === 'error' ? 'failed' : 'stopped', ...said, ...taskId };
+  } finally {
+    giveBackTurn();
+  }
 }
 
 /** Waits for a queued dispatch's turn, then hands it over, its turn kept until it is in the terminal or given up. */

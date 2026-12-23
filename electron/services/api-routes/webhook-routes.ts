@@ -21,8 +21,8 @@ const MODE_WIDER =
   'A gateway\'s message may keep an agent\'s mode, or lower it for the session it starts, never raise it.';
 
 /**
- * Incoming webhooks: an external scheduler, the user's Hermes, gives Tars agents work. Tars deliberately has no
- * scheduler of its own: Hermes cron jobs and automation blueprints call this endpoint instead.
+ * Incoming webhooks: an external scheduler, the user's Hermes, gives Tars agents work. Its cron jobs and
+ * automation blueprints call this endpoint; Tars's own schedules (services/schedules.ts) do not.
  *
  * Each Hermes gateway has its own route and its own secret (services/hermes-gateways.ts): the default one,
  * `/api/webhooks/hermes`, with `~/.tars-private/hermes-webhook-secret`, the one Hermes had before 2.0.4; another,

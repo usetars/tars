@@ -2263,3 +2263,18 @@ line and the secret on the machine.
   `machine-link-revoke.test.ts` cover the link, the placement bridge and revoking (failed stops, revoking anyway,
   changed fingerprints, revoked machines, IPv6 brackets, bound `complete`). A real Linux machine and the app's E2E are
   not run yet.
+
+## 16. Tars's own schedules
+
+A scheduled task is work given to an agent with nobody there (3.0.0, `services/schedules.ts`), so who may write one is
+the boundary.
+
+- **The window alone** makes, changes, starts or removes one. No route of the local API and no MCP tool does, for an
+  agent's token, the shared one or a gateway's secret (`schedules-runtime.test.ts`, "who may").
+- **No wider than the agent.** The task goes in as any task Tars hands over, in the agent's own mode: a schedule sets
+  neither a mode nor a model.
+- **The file** is `~/.tars-private/schedules.json`, 0600, in no agent's `--add-dir`. As for every file there, that
+  folder is not a wall against a program running as the same user.
+- **Three failures in a row** pause a task, so one that cannot work does not go on every hour unseen.
+- **Hermes is read, never written**: the schedules are handed a function that fetches its list, and no other.
+

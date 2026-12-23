@@ -24,7 +24,7 @@ import './core/packaged-guard';
 import './host/install';
 import {
   createIpcDependencies, handleStatusChangeNotificationWrapper, initApiServer, memoryGuardEveryMs, openEngine, prepareEngine, runStartupStep,
-  startDiscordBot, startHermesSessionWatch, startKeepAwake, startSlackBot, startupNotice,
+  startDiscordBot, startHermesSessionWatch, startKeepAwake, startSlackBot, startedInSafeMode, startupNotice,
 } from './host/engine';
 
 import { startGithubWatch } from './services/github-watch';
@@ -81,6 +81,7 @@ import { agentInbox } from './services/agent-inbox';
 import { inboxRecorder } from './services/agent-inbox-recorder';
 import { deliverLessonNotice, flushLessons, setLessonNotifier, startLessonSummaries, type LessonDeliveryDeps } from './services/lessons-runtime';
 import { registerLessonsHandlers } from './handlers/lessons-handlers';
+import { registerSchedulesHandlers } from './handlers/schedules-handlers';
 import { guardRendererBridge } from './services/error-reports/window-bridge';
 import { lastLocalCommandAt } from './services/agent-truth';
 
@@ -148,6 +149,7 @@ import { cliPathDirs } from './utils/cli-path-dirs';
 import { terminalTokenOf } from './core/agent-tokens';
 import { agyDialogOnScreen, askQuestionOnScreen, codexDialogOnScreen, screenText } from './core/terminal-mirror';
 import { startSleepWatch, stopSleepWatch } from './services/agent-sleep';
+import { startScheduleWatch, stopScheduleWatch } from './services/schedules-runtime';
 import { startStatusWatch, stopStatusWatch } from './services/status-truth';
 import { startBornWatch, stopBornWatch } from './services/born-watch';
 import { endUsageProbes } from './services/claude-accounts/usage-probe';
@@ -338,6 +340,8 @@ app.whenReady().then(async () => {
   // Review: every repository of every project, scanned and searched (services/review-repositories.ts).
   registerReviewHandlers();
   registerAgentQueueHandlers();
+  // The user's own schedules: made and changed by the window alone (3.0.0, services/schedules.ts).
+  registerSchedulesHandlers();
   // The owner's acts on the lessons agents draw from their corrections: the window's only (handlers/lessons-handlers.ts).
   registerLessonsHandlers({
     typeNote: (agentId, text) => {
@@ -446,6 +450,8 @@ app.whenReady().then(async () => {
   void restarted.resumed.then((outcomes) => {
     endUnresumed(agents.values(), outcomes);
     saveAgents();
+    // Only now: a task given to an agent the resume was about to start would open its session a second time.
+    startScheduleWatch(startedInSafeMode());
   });
   // The tasks the Usage page prices: who handed what, from turn to rest
   // (services/task-ledger.ts).
@@ -898,6 +904,7 @@ app.on('before-quit', (event) => {
       ['stopStatusNotifications', () => stopStatusNotifications()],
       ['stopErrorTriage', stopErrorTriage],
       ['stopSleepWatch', stopSleepWatch],
+      ['stopScheduleWatch', stopScheduleWatch],
       ['stopStatusWatch', stopStatusWatch],
       ['stopBornWatch', stopBornWatch],
       ['stopHeavySlot', stopHeavySlot],

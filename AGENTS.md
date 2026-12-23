@@ -333,6 +333,7 @@ DOROTHY_TELEGRAM_API_URL # read by nothing since 2.0.5 (2.0.4's bot read it unde
 DOROTHY_HEALTH_EVERY_MS  # under DOROTHY_E2E only: how often the health samples are taken (200 ms at least; else every 5 minutes)
 DOROTHY_STATUS_EVERY_MS  # under DOROTHY_E2E only: how often a status is set against its CLI's own record (200 ms at least; else every 30 s, services/status-truth.ts)
 DOROTHY_SLEEP_AFTER_MS   # under DOROTHY_E2E only: an agent's rest before it is put to sleep (2 s at least; else 30 minutes, services/agent-sleep.ts)
+DOROTHY_SCHEDULES_EVERY_MS # under DOROTHY_E2E only: how often the scheduled tasks are looked at (200 ms at least; else every minute, services/schedules-runtime.ts)
 DOROTHY_HERMES_SESSION_EVERY_MS # under DOROTHY_E2E only: how often Tars asks its Hermes session (200 ms at least; else every 30 minutes)
 DOROTHY_WAITS_MINUTE_MS  # under DOROTHY_E2E only: a minute of the waits' clock (200 ms at least; else 60 s): a held message's 3, a message behind work's 10, and the 30 of the digest that tells its sender (services/waits-digest.ts)
 DOROTHY_API_RETRY_MS     # under DOROTHY_E2E only: each delay between the bind attempts of the local API and of the endpoint proxy (200 ms at least; else 1 s growing to 30 s, about 90 s in all, services/port-retry.ts)

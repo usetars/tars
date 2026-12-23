@@ -148,6 +148,9 @@ let previousRun: PreviousRun | null = null;
 let startupSafeMode = false;
 const startupSkipped: string[] = [];
 
+/** Whether Tars closed abruptly several times in a row before this launch. */
+export const startedInSafeMode = (): boolean => startupSafeMode;
+
 /** Whether this launch leaves a heavy startup step out: every one in safe mode, else those the last launch died in. */
 function skipsStartupStep(name: string): boolean {
   return startupSafeMode || previousRun?.diedInSteps.includes(name) === true;
