@@ -23,7 +23,7 @@ import { samePath } from '../platform/path-compare';
 import { worktreeFolderOf } from '../utils/worktree-path';
 import type { AgentStatus, AppSettings, WorktreeConfig, AgentCharacter, AgentProvider, AgentPermissionMode, AgentEffort, AgentRole } from '../types';
 import { parseAgentRemote, type AgentRemote } from './remote-launch';
-import { remoteHosts } from '../services/remote-hosts';
+import { allRemoteHosts } from '../services/placement-hosts';
 import { endRemoteSession, type RemoteEnd } from '../services/remote-agents';
 
 /**
@@ -206,7 +206,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
   // Where its CLI runs (2.0.7): a remote host of the owner's, checked against the hosts the owner added.
   let remote: AgentRemote | null | undefined;
   if (params.remote !== undefined) {
-    const asked = parseAgentRemote(params.remote, remoteHosts().list(), params.projectPath ?? agent.projectPath);
+    const asked = parseAgentRemote(params.remote, allRemoteHosts(), params.projectPath ?? agent.projectPath);
     if (!asked.ok) return { success: false, error: `Not saved: ${asked.error}` };
     remote = asked.remote;
   }

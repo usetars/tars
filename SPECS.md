@@ -163,6 +163,34 @@ A worker can run its CLI on one of the owner's Linux hosts instead of this compu
   - the window's views.
 - **The proof.** `e2e/remote-agents.spec.ts` runs it against a container on this computer (`e2e/remote-host/Dockerfile`, about 250 MB). The units are in `__tests__/electron/core/remote-launch.test.ts` (the wrapper among them) and `__tests__/electron/services/remote-agents.test.ts`.
 
+### Agents on a linked machine (3.0.0): `services/machine-link.ts`, `services/placement-hosts.ts`
+
+The owner links a Linux machine to Tars from the window (BAC-968 and BAC-881): one key made by Tars, one ten-minute
+line to paste there, a fingerprint pinned after the user confirms both short codes match. A linked machine is a
+placement target for agents, beside the owner's remote hosts.
+
+- **One bridge.** `placement-hosts.ts` (`allRemoteHosts`, `remoteHostById`) merges the old `remote-hosts.json` hosts and
+  the linked machines behind one `RemoteHost`. Placement, the launch, ending a session and the "next start runs on"
+  message all read hosts through it. A machine linked after Tars started is seen at once: `defaultMachineLinks` is one
+  instance per process, shared with the window's handlers.
+- **Its own key.** A linked machine's host carries its `keyFile` and `knownHostsFile`. Every ssh to it runs with
+  `-F /dev/null`, `-i <keyFile>`, `IdentitiesOnly=yes`, `IdentityAgent=none`, `UserKnownHostsFile="<knownHostsFile>"`,
+  `GlobalKnownHostsFile=/dev/null` and `StrictHostKeyChecking=yes`, and skips the sandbox ssh config. No user ssh
+  config, key or known_hosts file is read. Bracketed IPv6 addresses are stored and passed to ssh without brackets.
+- **Its work folder.** `/home/<account>/tars`, or `/root/tars` for root, with the account taken from the address.
+  Preparation refuses an account whose home on the machine is anywhere else with a clear sentence
+  (`remote_home_unknown`).
+- **Refusals before launch.** An unknown or revoked machine is refused with `remote_host_gone` and a sentence saying
+  why. A machine whose pinned fingerprint changed is refused with `fingerprint_mismatch` before any terminal starts.
+  `complete` refuses an address or fingerprint other than the ones `inspect` bound (`link_mismatch`).
+- **Revoking.** Stops every agent placed on the machine first, counting only the agents actually stopped. A stop that
+  fails deletes nothing locally or remotely, and the answer names each agent that could not be stopped and why
+  (`stop_failed`). The owner may revoke anyway (`anyway: true`): the machine is revoked on Tars's side, and the answer
+  says which agents may still run there and, when the key line could not be removed, that it may still be on that
+  machine. Otherwise the key line and secret are removed on the machine, and the record and key directory are deleted.
+- **The proof.** `__tests__/electron/services/machine-link.test.ts`, `__tests__/electron/services/linked-placement.test.ts`
+  and `__tests__/electron/handlers/machine-link-revoke.test.ts`.
+
 ### Renderer
 
 Next.js 16.4 App Router, static-exported (`ELECTRON_BUILD=1 next build` with `src/app/api` temporarily moved aside). React 19, Tailwind 4, Zustand, xterm 5.3, framer-motion. Served from `app://-/index.html` in production, `http://localhost:3000` in dev. The app:// scheme has the `codeCache` privilege: V8 keeps the compiled bundle in the profile, and a later launch does not compile it again (OPERATIONS.md, "Run the app").

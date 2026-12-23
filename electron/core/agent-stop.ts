@@ -78,6 +78,14 @@ export function watchEnds(agent: AgentStatus): () => string | undefined {
     : `${agent.name || agent.id} was stopped or deleted while it waited to start: nothing was started.`);
 }
 
+const stopsInFlight = new Map<string, Set<Promise<boolean>>>();
+
+/** Resolves once every stop of this agent now under way has ended. */
+export function stopsInFlightOf(agentId: string): Promise<void> {
+  const runs = stopsInFlight.get(agentId);
+  return runs && runs.size ? Promise.allSettled([...runs]).then(() => undefined) : Promise.resolve();
+}
+
 export async function stopAgent(
   agent: AgentStatus,
   request: StopRequest,
@@ -88,6 +96,22 @@ export async function stopAgent(
   // Stopped already: the first stop's who and why stand, and false says so.
   // A second caller used to replace them (the Frontend, on #281).
   if (agent.status === 'stopped') return false;
+  const run = stopAgentNow(agent, request, notify, opts);
+  let runs = stopsInFlight.get(agent.id);
+  if (!runs) stopsInFlight.set(agent.id, runs = new Set());
+  runs.add(run);
+  try { return await run; } finally {
+    runs.delete(run);
+    if (!runs.size) stopsInFlight.delete(agent.id);
+  }
+}
+
+async function stopAgentNow(
+  agent: AgentStatus,
+  request: StopRequest,
+  notify: { save(): void; announce(agent: AgentStatus): void },
+  opts: { dropQueue?: boolean; outcome?: StopQueueOutcome } = {},
+): Promise<boolean> {
   // Its delegated run too, which has no terminal (the Audit's table, #6).
   await stopAcpRuns(agent.id, 'the agent was stopped');
   // And a permission question it left with Tars: its CLI is being ended.

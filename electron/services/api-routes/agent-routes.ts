@@ -84,7 +84,7 @@ import { assignRole, hasOrchestratorPowers, requestedRole } from '../../core/age
 import { callerId as resolveCallerId, callerProject } from './utils';
 import { mcpConfigPathFor } from '../mcp-roles';
 import { prepareRemoteProject, remoteLaunchFor } from '../remote-agents';
-import { remoteHosts } from '../remote-hosts';
+import { remoteHostById } from '../placement-hosts';
 import { tunnelListenerPort } from '../api-tunnel';
 import { envelopeValue } from '../../utils/envelope-value';
 import { agentWritten, selfOrderRefusal, sharedNameText, teamOf, unknownAgentText } from '../../core/agent-names';
@@ -2416,7 +2416,7 @@ function whenItApplies(
   if (how.newCli) return nextStart(`Its next start runs ${cli.displayName}${agent.cliPath ? ` (${agent.cliPath})` : ''}`);
   // A new place (2.0.7, services/remote-agents.ts): refused while a CLI runs, so it is read at the next start, there.
   if (how.changed.includes('remote')) {
-    const host = agent.remote ? remoteHosts().get(agent.remote.hostId) : undefined;
+    const host = agent.remote ? remoteHostById(agent.remote.hostId) : undefined;
     return nextStart(agent.remote
       ? `Its next start runs on the remote host ${host?.name ?? agent.remote.hostId}, in ${agent.remote.folder}`
       : 'Its next start runs on this computer');

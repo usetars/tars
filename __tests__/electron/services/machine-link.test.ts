@@ -4,9 +4,19 @@ import * as path from 'path';
 import { spawnSync } from 'child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  createMachineLinks, decodeLinkCommand, shortCode, LINK_TTL_MS,
+  createMachineLinks, decodeLinkCommand, formatCode, shortCode, sshTransport, LINK_TTL_MS,
   type MachineTransport, type MachineTarget,
 } from '../../../electron/services/machine-link';
+
+const held = vi.hoisted(() => ({ calls: [] as { file: string; args: string[] }[] }));
+vi.mock('../../../electron/core/held-exec', () => ({
+  execFileHeldAsync: async (file: string, args: readonly string[] = []) => {
+    held.calls.push({ file, args: [...args] });
+    return { stdout: '', stderr: '' };
+  },
+  execFileHeld: () => { throw new Error('not used in these tests'); },
+  execHeldAsync: () => { throw new Error('not used in these tests'); },
+}));
 
 /**
  * Linking a Linux machine to Tars (3.0.0, BAC-968/BAC-881). Written failures first.
@@ -24,6 +34,9 @@ import {
  * 9. Two machines may carry the same name.
  * 10. An address or a name holding a quote, a space, a dash first or a line break reaches ssh or a file.
  * 11. The three-method interface (connect, run, close) does not carry the linked machine's key and pinned fingerprint.
+ * 12. The code is printed in one run of eight, or a code typed with the space the machine shows, without it or in
+ *     another case does not complete.
+ * 13. A machine with agents is revoked without stopping them when no stop is attached.
  */
 
 let tmp: string;
@@ -183,7 +196,8 @@ describe('the line to copy', () => {
     });
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toContain('agent@buildbox');
-    expect(r.stdout).toContain(`code: ${shortCode(link.secret)}`);
+    expect(r.stdout).toContain(`code: ${formatCode(shortCode(link.secret))}`);
+    expect(r.stdout).toMatch(/code: [0-9A-F]{4} [0-9A-F]{4}\n/);
     expect(r.stdout).toContain('fingerprint: SHA256:machinekey');
     const ak = fs.readFileSync(path.join(host.home, '.ssh', 'authorized_keys'), 'utf8');
     expect(ak).toContain(`restrict,pty,port-forwarding,expiry-time="20261222180000Z" ${link.pub} tars-link-${link.id}`);
@@ -277,7 +291,7 @@ describe('linking', () => {
 
 describe('revoking', () => {
   it('9. stops the agents there first, removes the key on both sides, and deletes the pinned fingerprint and private half', async () => {
-    const stopAgents = vi.fn(async () => {});
+    const stopAgents = vi.fn(async () => ({ stopped: 2, failed: [] }));
     const links = engine({ agentsOn: () => ['a1', 'a2'], stopAgents });
     const { link, host } = await linkMachine(links, 'workshop-pc', 'agent@buildbox');
     const r = await links.revoke(link.id);
@@ -304,6 +318,64 @@ describe('revoking', () => {
     expect(script).toContain('rm -f');
     expect(links.list()).toEqual([]);
     expect(fs.existsSync(path.join(dir, link.id))).toBe(false);
+  });
+
+  it('14. reports only the agents it actually stopped, not the ones already stopped', async () => {
+    const links = engine({ agentsOn: () => ['a1', 'a2'], stopAgents: async () => ({ stopped: 1, failed: [] }) });
+    const { link } = await linkMachine(links, 'workshop-pc', 'agent@buildbox');
+    const r = await links.revoke(link.id);
+    expect(r).toMatchObject({ ok: true, agents: 2, stopped: 1, remote: 'removed' });
+  });
+
+  it('15. a stop that fails is named and deletes nothing; revoking anyway revokes here and says who may still run there', async () => {
+    const failed = [{ id: 'a2', name: 'Builder', why: 'the host did not answer in 20 s' }];
+    const stopAgents = vi.fn(async () => ({ stopped: 1, failed }));
+    const links = engine({ agentsOn: () => ['a1', 'a2'], stopAgents });
+    const { link, host } = await linkMachine(links, 'workshop-pc', 'agent@buildbox');
+    const first = await links.revoke(link.id);
+    expect(first).toMatchObject({ ok: false, code: 'stop_failed', failed });
+    expect(first.ok === false && first.error).toContain('Builder');
+    expect(first.ok === false && first.error).toContain('the host did not answer in 20 s');
+    expect(links.list()).toHaveLength(1);
+    expect(fs.existsSync(path.join(dir, link.id))).toBe(true);
+    expect(fs.readFileSync(path.join(host.home, '.ssh', 'authorized_keys'), 'utf8')).toContain(`tars-link-${link.id}`);
+
+    const again = await links.revoke(link.id, { anyway: true });
+    expect(again).toMatchObject({ ok: true, id: link.id, agents: 2, stopped: 1, failed });
+    if (!again.ok) throw new Error(again.error);
+    expect(again.warning).toContain('Builder');
+    expect(again.warning).toMatch(/may still run/i);
+    expect(again.warning).toMatch(/key line may still be on that machine/i);
+    expect(links.list()).toEqual([]);
+    expect(fs.existsSync(path.join(dir, link.id))).toBe(false);
+  });
+
+  it('16. a stop that throws is caught and named, and nothing is deleted until anyway', async () => {
+    const links = engine({
+      agentsOn: () => ['a1'],
+      stopAgents: async () => { throw new Error('the terminal would not end'); },
+    });
+    const { link } = await linkMachine(links, 'workshop-pc', 'agent@buildbox');
+    const first = await links.revoke(link.id);
+    expect(first).toMatchObject({ ok: false, code: 'stop_failed' });
+    expect(first.ok === false && first.failed).toEqual([{ id: 'a1', name: 'a1', why: 'the terminal would not end' }]);
+    expect(links.list()).toHaveLength(1);
+    expect(fs.existsSync(path.join(dir, link.id))).toBe(true);
+    expect(await links.revoke(link.id, { anyway: true })).toMatchObject({ ok: true, id: link.id });
+    expect(links.list()).toEqual([]);
+  });
+
+  it('17. a machine with agents is not revoked unless its agents are stopped first', async () => {
+    const links = engine({ agentsOn: () => ['a1'] });
+    const { link, host } = await linkMachine(links, 'workshop-pc', 'agent@buildbox');
+    const r = await links.revoke(link.id);
+    expect(r).toMatchObject({ ok: false, code: 'stop_failed' });
+    if (r.ok) throw new Error('revoked without stopping its agents');
+    expect(r.failed).toEqual([{ id: 'a1', name: 'a1', why: 'its agents must be stopped before the machine is revoked' }]);
+    expect(r.error).toMatch(/not revoked/i);
+    expect(links.list()).toHaveLength(1);
+    expect(fs.existsSync(path.join(dir, link.id))).toBe(true);
+    expect(fs.readFileSync(path.join(host.home, '.ssh', 'authorized_keys'), 'utf8')).toContain(`tars-link-${link.id}`);
   });
 });
 
@@ -343,5 +415,67 @@ describe('names, addresses and the transport', () => {
     expect(last.keyFile).toBe(links.get(link.id)!.keyFile);
     expect(last.knownHostsFile).toBe(links.get(link.id)!.knownHostsFile);
     expect(last.fingerprint).toBe(host.fingerprint);
+    held.calls = [];
+    const real = sshTransport();
+    await real.run({ address: 'agent@buildbox', keyFile: last.keyFile, knownHostsFile: last.knownHostsFile, fingerprint: host.fingerprint }, ['sh', '-c', 'true']);
+    const ssh = held.calls.find((c) => c.file === 'ssh');
+    expect(ssh).toBeDefined();
+    const args = ssh!.args;
+    const nullDevice = process.platform === 'win32' ? 'NUL' : '/dev/null';
+    expect(args[args.indexOf('-F') + 1]).toBe(nullDevice);
+    expect(args[args.indexOf('-i') + 1]).toBe(last.keyFile);
+    expect(args).toContain('IdentitiesOnly=yes');
+    expect(args).toContain('IdentityAgent=none');
+    expect(args).toContain('BatchMode=yes');
+    expect(args).toContain('StrictHostKeyChecking=yes');
+    expect(args).toContain(`UserKnownHostsFile="${last.knownHostsFile}"`);
+    expect(args).toContain(`GlobalKnownHostsFile=${nullDevice}`);
+  });
+
+  it('17. bracketed IPv6 is accepted and stored, pinned and passed to ssh without its brackets', async () => {
+    const links = engine();
+    const link = await beginFor(links, 'workshop-pc');
+    const host = makeHost('agent@::1');
+    plant(host, link);
+    expect(await links.inspect({ linkId: link.id, address: 'agent@[::1]', fingerprint: host.fingerprint })).toMatchObject({ ok: true });
+    expect(await links.complete({ linkId: link.id, address: 'agent@[::1]', fingerprint: host.fingerprint, code: shortCode(link.secret) })).toMatchObject({ ok: true });
+    expect(links.get(link.id)).toMatchObject({ address: 'agent@::1' });
+    expect(fs.readFileSync(links.get(link.id)!.knownHostsFile, 'utf8')).toContain('::1 ssh-ed25519');
+    expect(fs.readFileSync(links.get(link.id)!.knownHostsFile, 'utf8')).not.toContain('[::1]');
+    expect(host.address).toBe('agent@::1');
+  });
+
+  it('18. complete refuses an address or fingerprint other than the one inspect bound, and the line stays usable', async () => {
+    const links = engine();
+    const link = await beginFor(links, 'workshop-pc');
+    const host = makeHost('agent@buildbox');
+    plant(host, link);
+    expect(await links.inspect({ linkId: link.id, address: 'agent@buildbox', fingerprint: host.fingerprint })).toMatchObject({ ok: true });
+    const otherHost = makeHost('agent@otherbox', { fingerprint: 'SHA256:othermachine' });
+    const wrongAddress = await links.complete({ linkId: link.id, address: 'agent@otherbox', fingerprint: host.fingerprint, code: shortCode(link.secret) });
+    expect(wrongAddress).toMatchObject({ ok: false, code: 'link_mismatch' });
+    expect(wrongAddress.ok === false && wrongAddress.error).toMatch(/not the machine you confirmed/i);
+    const wrongPrint = await links.complete({ linkId: link.id, address: 'agent@buildbox', fingerprint: otherHost.fingerprint, code: shortCode(link.secret) });
+    expect(wrongPrint).toMatchObject({ ok: false, code: 'link_mismatch' });
+    expect(links.list()).toEqual([]);
+    expect(await links.complete({ linkId: link.id, address: 'agent@buildbox', fingerprint: host.fingerprint, code: shortCode(link.secret) })).toMatchObject({ ok: true });
+  });
+
+  it('19. the machine prints the code in two groups of four, and complete accepts it typed with or without the space, in either case', async () => {
+    const links = engine();
+    const link = await beginFor(links, 'workshop-pc');
+    const host = makeHost('agent@buildbox');
+    plant(host, link);
+    const seen = await links.inspect({ linkId: link.id, address: 'agent@buildbox', fingerprint: host.fingerprint });
+    expect(seen).toMatchObject({ ok: true, code: formatCode(shortCode(link.secret)) });
+    const shown = formatCode(shortCode(link.secret));
+    expect(shown).toMatch(/^[0-9A-F]{4} [0-9A-F]{4}$/);
+    const flipped = (shown[0] === '0' ? '1' : '0') + shown.slice(1);
+    expect(await links.complete({ linkId: link.id, address: 'agent@buildbox', fingerprint: host.fingerprint, code: flipped })).toMatchObject({ ok: false, code: 'codes_did_not_match' });
+    expect(await links.complete({ linkId: link.id, address: 'agent@buildbox', fingerprint: host.fingerprint, code: shown.replace(' ', '').toLowerCase() })).toMatchObject({ ok: true });
+    const second = await beginFor(links, 'workshop-pc-2');
+    const host2 = makeHost('agent@buildbox2');
+    plant(host2, second);
+    expect(await links.complete({ linkId: second.id, address: 'agent@buildbox2', fingerprint: host2.fingerprint, code: formatCode(shortCode(second.secret)).toLowerCase() })).toMatchObject({ ok: true });
   });
 });

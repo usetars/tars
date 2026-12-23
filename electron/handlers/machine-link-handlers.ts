@@ -1,7 +1,8 @@
 import { ipcMain } from 'electron';
 import { agents, saveAgents } from '../core/agent-manager';
-import { stopAgent } from '../core/agent-stop';
+import { stopAgent, stopsInFlightOf } from '../core/agent-stop';
 import { defaultMachineLinks } from '../services/machine-link';
+import { endRemoteSession } from '../services/remote-agents';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { scheduleTick } from '../utils/agents-tick';
 
@@ -17,28 +18,62 @@ import { scheduleTick } from '../utils/agents-tick';
  * machineLink:cancel(linkId)          -> { success: boolean }
  * machineLink:rename(id, name)        -> { success: true, machine } | { success: false, error, code }
  * machineLink:agents(id)              -> { success: true, count } | { success: false, error, code }
- * machineLink:revoke(id)              -> { success: true, id, name, agents, stopped, remote, removeLine?, error? } | { success: false, error, code }
+ * machineLink:revoke(id, { anyway? }) -> { success: true, id, name, agents, stopped, failed?, warning?, remote, removeLine?, error? } | { success: false, error, code, failed? }
  * machineLink:changed (pushed)        -> LinkedMachine[]
  */
 export function registerMachineLinkHandlers(): void {
   const links = defaultMachineLinks({
     agentsOn: (machineId) => [...agents.values()].filter((a) => a.remote?.hostId === machineId).map((a) => a.id),
     stopAgents: async (machineId) => {
+      let stopped = 0;
+      const failed: { id: string; name: string; why: string }[] = [];
+      const leftLineOf = (a: { stopProcesses?: { kept?: string[] } }) =>
+        (a.stopProcesses?.kept ?? []).find((line) => /^its CLI's session on /.test(line));
+      const whyOf = (left: string) => /goes on there: (.*?)\. End it on that host/.exec(left)?.[1] ?? left;
       for (const agent of [...agents.values()].filter((a) => a.remote?.hostId === machineId)) {
-        if (agent.status === 'stopped') continue;
-        await stopAgent(agent, { by: 'you', reason: 'its machine was revoked' }, {
-          save: saveAgents,
-          announce: (stopped) => {
-            broadcastToAllWindows('agent:status', {
-              type: 'status',
-              agentId: stopped.id,
-              status: stopped.status,
-              timestamp: stopped.lastActivity,
-            });
-            scheduleTick();
-          },
-        });
+        const name = agent.name || agent.id;
+        if (agent.status === 'stopped') {
+          await stopsInFlightOf(agent.id);
+          const left = leftLineOf(agent);
+          if (!left) continue;
+          const end = await endRemoteSession(agent);
+          if (end.ended) {
+            const kept = (agent.stopProcesses?.kept ?? []).filter((line) => !/^its CLI's session on /.test(line));
+            const ended = agent.stopProcesses?.ended ?? [];
+            const containers = agent.stopProcesses?.containers ?? [];
+            agent.stopProcesses = ended.length || kept.length || containers.length ? { ended, kept, containers } : undefined;
+            saveAgents();
+            stopped += 1;
+          } else {
+            failed.push({ id: agent.id, name, why: end.why });
+          }
+          continue;
+        }
+        try {
+          const did = await stopAgent(agent, { by: 'you', reason: 'its machine was revoked' }, {
+            save: saveAgents,
+            announce: (ended) => {
+              broadcastToAllWindows('agent:status', {
+                type: 'status',
+                agentId: ended.id,
+                status: ended.status,
+                timestamp: ended.lastActivity,
+              });
+              scheduleTick();
+            },
+          });
+          if (!did) await stopsInFlightOf(agent.id);
+          const left = leftLineOf(agent);
+          if (left) {
+            failed.push({ id: agent.id, name, why: whyOf(left) });
+          } else if (did) {
+            stopped += 1;
+          }
+        } catch (err) {
+          failed.push({ id: agent.id, name, why: err instanceof Error && err.message ? err.message : String(err) });
+        }
       }
+      return { stopped, failed };
     },
   });
   const publicMachine = (m: { id: string; name: string; address: string; fingerprint: string; linkedAt: string }) => ({
@@ -82,10 +117,11 @@ export function registerMachineLinkHandlers(): void {
     }
     return { success: true as const, count: links.countAgents(id) };
   });
-  ipcMain.handle('machineLink:revoke', async (_e, id: unknown) => {
+  ipcMain.handle('machineLink:revoke', async (_e, id: unknown, opts: unknown) => {
     if (typeof id !== 'string') return { success: false as const, error: 'No machine was named.', code: 'unknown_machine' };
-    const r = await links.revoke(id);
-    if (!r.ok) return fail(r);
+    const anyway = !!(opts && typeof opts === 'object' && (opts as { anyway?: unknown }).anyway === true);
+    const r = await links.revoke(id, { anyway });
+    if (!r.ok) return { ...fail(r), ...(r.failed ? { failed: r.failed } : {}) };
     changed();
     return {
       success: true as const,
@@ -94,6 +130,8 @@ export function registerMachineLinkHandlers(): void {
       agents: r.agents,
       stopped: r.stopped,
       remote: r.remote,
+      ...(r.failed ? { failed: r.failed } : {}),
+      ...(r.warning ? { warning: r.warning } : {}),
       ...(r.removeLine ? { removeLine: r.removeLine } : {}),
       ...(r.error ? { error: r.error } : {}),
     };

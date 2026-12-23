@@ -59,6 +59,13 @@ export interface MachineRecord {
   linkedAt: string;
 }
 
+/** An agent that could not be stopped when its machine was revoked: named, with why it may still run there. */
+export interface RevokeFailure {
+  id: string;
+  name: string;
+  why: string;
+}
+
 export type RevokeResult =
   | {
     ok: true;
@@ -66,11 +73,15 @@ export type RevokeResult =
     name: string;
     agents: number;
     stopped: number;
+    /** Agents that could not be stopped and may still run there; only with revoke(id, { anyway: true }). */
+    failed?: RevokeFailure[];
+    /** With anyway: true and failed agents, the sentence saying who may still run there and about the key line. */
+    warning?: string;
     remote: 'removed' | 'left';
     removeLine?: string;
     error?: string;
   }
-  | { ok: false; code: 'unknown_machine'; error: string };
+  | { ok: false; code: 'unknown_machine' | 'stop_failed'; error: string; failed?: RevokeFailure[] };
 
 export interface MachineLinkOptions {
   dir: string;
@@ -78,7 +89,7 @@ export interface MachineLinkOptions {
   now?: () => number;
   makeKey?: (id: string) => Promise<{ publicKey: string; privateKey: string }>;
   agentsOn?: (machineId: string) => string[];
-  stopAgents?: (machineId: string) => Promise<void>;
+  stopAgents?: (machineId: string) => Promise<{ stopped: number; failed: RevokeFailure[] }>;
 }
 
 interface PendingLink {
@@ -118,12 +129,26 @@ export function parseMachineAddress(raw: unknown): { ok: true; address: string }
   if (typeof raw !== 'string' || raw.length < 1 || raw.length > 200 || raw.startsWith('-') || !ADDRESS.test(raw)) {
     return { ok: false, code: 'invalid_address', error: 'The address is user@machine or a host name, with no space, quote, line break or leading dash.' };
   }
-  return { ok: true, address: raw };
+  const at = raw.indexOf('@');
+  const user = at >= 0 ? raw.slice(0, at + 1) : '';
+  const host = at >= 0 ? raw.slice(at + 1) : raw;
+  const bare = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
+  return { ok: true, address: `${user}${bare}` };
 }
 
 /** The short code the user compares on both screens; derived from the one-time secret without showing it. */
 export function shortCode(secret: string): string {
   return crypto.createHash('sha256').update(secret).digest('hex').slice(0, 8).toUpperCase();
+}
+
+/** The short code as both screens show it: two groups of four. */
+export function formatCode(code: string): string {
+  return `${code.slice(0, 4)} ${code.slice(4)}`;
+}
+
+function sameCode(typed: string, expected: string): boolean {
+  const clean = (s: string) => s.replace(/\s+/g, '').toUpperCase();
+  return clean(typed) === clean(expected);
 }
 
 /** A line that downloads nothing: it decodes the script already inside it. */
@@ -298,6 +323,7 @@ export function sshTransport(): MachineTransport {
       const remote = argv.map(posixQuote).join(' ');
       const args = [
         '-T',
+        '-F', process.platform === 'win32' ? 'NUL' : '/dev/null',
         '-i', target.keyFile,
         '-o', 'IdentitiesOnly=yes',
         '-o', 'IdentityAgent=none',
@@ -505,7 +531,7 @@ export function createMachineLinks(options: MachineLinkOptions) {
       });
       return {
         ok: true, id, expiresAt,
-        command: linkCommand(linkScript({ id, publicKey: made.publicKey, secret, code })),
+        command: linkCommand(linkScript({ id, publicKey: made.publicKey, secret, code: formatCode(code) })),
       };
     },
 
@@ -566,7 +592,7 @@ export function createMachineLinks(options: MachineLinkOptions) {
         return { ok: false, code: 'link_mismatch', error: 'The machine answered with a different secret: this is not the machine that received this line.' };
       }
       p.bound = { address: address.address, fingerprint: connected.fingerprint, hostKey: connected.hostKey };
-      return { ok: true, fingerprint: connected.fingerprint, code: shortCode(secret) };
+      return { ok: true, fingerprint: connected.fingerprint, code: formatCode(shortCode(secret)) };
     },
 
     /** After the user confirms both codes match: compares, removes the expiry, deletes the secret, pins the machine. */
@@ -590,6 +616,12 @@ export function createMachineLinks(options: MachineLinkOptions) {
         expired.add(p.id);
         forgetKey(p.id);
         return { ok: false, code: 'link_expired', error: 'This link has expired.' };
+      }
+      if (p.bound && (address.address !== p.bound.address || input.fingerprint !== p.bound.fingerprint)) {
+        return {
+          ok: false, code: 'link_mismatch',
+          error: 'This is not the machine you confirmed: its address or fingerprint changed since Tars inspected it. Inspect the link again and confirm the new machine.',
+        };
       }
       const existing = machines.find((m) => m.id === p.id);
       if (!existing && machines.some((m) => m.name === p.name)) {
@@ -624,10 +656,10 @@ export function createMachineLinks(options: MachineLinkOptions) {
         if (secret.length !== p.secret.length || !crypto.timingSafeEqual(Buffer.from(secret), Buffer.from(p.secret))) {
           return { ok: false, code: 'link_mismatch', error: 'The machine answered with a different secret: this is not the machine that received this line.' };
         }
-        if (input.code.trim().toUpperCase() !== shortCode(secret)) {
+        if (!sameCode(input.code, shortCode(secret))) {
           return { ok: false, code: 'codes_did_not_match', error: 'Codes did not match.' };
         }
-      } else if (input.code.trim().toUpperCase() !== p.code) {
+      } else if (!sameCode(input.code, p.code)) {
         return { ok: false, code: 'codes_did_not_match', error: 'Codes did not match.' };
       }
 
@@ -700,19 +732,37 @@ export function createMachineLinks(options: MachineLinkOptions) {
       return { ok: true, machine: { ...updated } };
     },
 
-    /** One act: stops the agents there, removes the key on both sides, deletes the pinned fingerprint and private half. */
-    async revoke(id: string): Promise<RevokeResult> {
+    /**
+     * One act: stops the agents there, removes the key on both sides, deletes the pinned fingerprint and private half.
+     * A stop that fails deletes nothing and names the agents that could not be stopped; the owner may revoke anyway,
+     * which revokes on Tars's side and says who may still run there and that the key line may still be on the machine.
+     */
+    async revoke(id: string, opts: { anyway?: boolean } = {}): Promise<RevokeResult> {
       const m = machines.find((x) => x.id === id);
       if (!m) return { ok: false, code: 'unknown_machine', error: 'No machine is linked under this id.' };
       const agents = options.agentsOn?.(id) ?? [];
       let stopped = 0;
-      if (agents.length && options.stopAgents) {
-        try {
-          await options.stopAgents(id);
-          stopped = agents.length;
-        } catch {
-          stopped = 0;
+      let failed: RevokeFailure[] = [];
+      if (agents.length) {
+        if (!options.stopAgents) {
+          failed = agents.map((agentId) => ({ id: agentId, name: agentId, why: 'its agents must be stopped before the machine is revoked' }));
+        } else {
+          try {
+            const r = await options.stopAgents(id);
+            stopped = r.stopped;
+            failed = r.failed ?? [];
+          } catch (err) {
+            const why = err instanceof Error && err.message ? err.message : String(err);
+            failed = agents.map((agentId) => ({ id: agentId, name: agentId, why }));
+          }
         }
+      }
+      if (failed.length && !opts.anyway) {
+        const named = failed.map((f) => `${f.name} (${f.why})`).join(', ');
+        return {
+          ok: false, code: 'stop_failed', failed,
+          error: `Could not stop ${named}. The machine was not revoked; try again, or revoke anyway.`,
+        };
       }
       const target = targetFor(m);
       let remote: 'removed' | 'left' = 'removed';
@@ -736,7 +786,16 @@ export function createMachineLinks(options: MachineLinkOptions) {
       pending.delete(id);
       forgetKey(id);
       try { await transport.close(target); } catch { /* nothing left to close */ }
-      return { ok: true, id, name: m.name, agents: agents.length, stopped, remote, ...(removeLine ? { removeLine } : {}), ...(error ? { error } : {}) };
+      const warning = failed.length
+        ? `The machine was revoked on this computer. ${failed.map((f) => `${f.name} (${f.why})`).join(', ')} could not be stopped and may still run on ${m.name}.${remote === 'left' ? ' The key line may still be on that machine.' : ''}`
+        : undefined;
+      return {
+        ok: true, id, name: m.name, agents: agents.length, stopped, remote,
+        ...(failed.length ? { failed } : {}),
+        ...(warning ? { warning } : {}),
+        ...(removeLine ? { removeLine } : {}),
+        ...(error ? { error } : {}),
+      };
     },
 
     /** The three methods the rest of Tars uses, whatever runs the connection. */
@@ -764,7 +823,24 @@ export function createMachineLinks(options: MachineLinkOptions) {
 
 export type MachineLinks = ReturnType<typeof createMachineLinks>;
 
-/** The one for the process: linked machines under ~/.tars-private/machines, reached with Tars's own key. */
+const processLinks = new Map<string, { links: MachineLinks; options: MachineLinkOptions }>();
+
+/**
+ * The one for the process: linked machines under ~/.tars-private/machines, reached with Tars's own key. The window's
+ * handlers and the placement bridge share this instance, so a machine linked after Tars started is seen at once and a
+ * pending link's key is never mistaken for an orphan. Options given on a later call (the handlers' agentsOn and
+ * stopAgents) are attached to the same instance.
+ */
 export function defaultMachineLinks(extra: Partial<MachineLinkOptions> = {}): MachineLinks {
-  return createMachineLinks({ dir: privatePath('machines'), transport: sshTransport(), ...extra });
+  const dir = extra.dir ?? privatePath('machines');
+  const existing = processLinks.get(dir);
+  if (existing) {
+    if (extra.agentsOn) existing.options.agentsOn = extra.agentsOn;
+    if (extra.stopAgents) existing.options.stopAgents = extra.stopAgents;
+    return existing.links;
+  }
+  const options: MachineLinkOptions = { dir, transport: sshTransport(), ...extra };
+  const links = createMachineLinks(options);
+  processLinks.set(dir, { links, options });
+  return links;
 }

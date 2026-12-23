@@ -2204,7 +2204,7 @@ an argument list passed to `execFileHeldAsync`, never a shell string; a remote c
 
 **The line to copy** is `sh -c "$(echo <base64> | base64 -d)"`; it downloads nothing and holds the public key, a
 one-time 16-byte random secret and the short code derived from that secret (the first 8 hex characters of its SHA-256,
-shown uppercase). On the machine it refuses any system but Linux before writing anything, then appends one line to
+shown uppercase in two groups of four). On the machine it refuses any system but Linux before writing anything, then appends one line to
 `~/.ssh/authorized_keys` with `restrict,pty,port-forwarding,expiry-time="<ten minutes ahead, UTC>"`, the public key and
 the marker `tars-link-<id>`, stores the secret at `~/.tars-link/<id>.secret` (`0600`, in a `0700` folder), and prints
 `account@address`, `code: <code>` and the fingerprint of the machine's own host key. A line works once and for ten
@@ -2213,18 +2213,36 @@ memory only: a restart of Tars forgets an unconfirmed line and removes its key, 
 closes by itself.
 
 **The first connection** reads the machine's host-key fingerprint and changes nothing (`probe`). The user confirms that
-fingerprint; only then does Tars connect with its own key (`inspect`), read the one-time secret, compare it in constant
-time and show the short code. Only after the user confirms both codes match does Tars rewrite the authorized_keys line
-without its expiry, delete the secret on the machine, pin the fingerprint and write Tars's `known_hosts` (`complete`).
+fingerprint; only then does Tars connect with its own key (`inspect`), write its own `known_hosts` for that fingerprint,
+read the one-time secret, compare it in constant time and show the short code. Only after the user confirms both codes
+match does Tars rewrite the authorized_keys line without its expiry, delete the secret on the machine and pin the
+machine (`complete`). A code typed with or without the space, in either case, matches the one the machine printed.
+Matching codes prove that the machine Tars reached holds this line's one-time secret; they are not a machine identity
+(a copy of the line prints the same code), the fingerprint confirmed before `inspect` is what identifies the machine.
+`complete` refuses an address or fingerprint other than the ones `inspect` bound. Brackets around an IPv6 address are
+stripped for the pinned known-hosts line and for the ssh target.
 From then on every connection (`connect`, `run`) compares the fingerprint with the pinned one and refuses a different
 one with a sentence the user can read; `StrictHostKeyChecking=yes` against Tars's known-hosts file backs that up. A
 connection cut in the middle leaves the line usable and no half-linked machine; retrying completes.
 
+**A linked machine is a placement target** (`electron/services/placement-hosts.ts`): the same bridge serves the
+window, agent placement and every launch, so an agent placed on a linked machine starts there with that machine's own
+key and pinned known-hosts file, and no user ssh config, key or known_hosts file is read. Its work folder is
+`/home/<account>/tars`, or `/root/tars` for root; preparation refuses an account whose home is anywhere else with a
+sentence saying so. Before a launch the pinned fingerprint is checked again (`connect`), and a different one refuses
+the launch before any terminal starts. Every ssh to a linked machine passes `-F /dev/null`, `-i <keyFile>`,
+`IdentitiesOnly=yes`, `IdentityAgent=none`, `UserKnownHostsFile="<knownHostsFile>"` and `GlobalKnownHostsFile=/dev/null`,
+and skips the sandbox ssh config. A machine linked after Tars started is seen at once, and a revoked machine is
+refused with a sentence saying why.
+
 **Revoking is one act** (`revoke`): it stops the agents on that machine first (the count is given before, so the
-confirmation can name it), removes the key line and the secret on the machine, and deletes the machine record and its
-key directory (private half, public half, known_hosts). A machine that does not answer is revoked on Tars's side at
-once, and the answer says what is left there and gives a copyable line that removes the key line and the secret on the
-machine.
+confirmation can name it, and only agents actually stopped are counted), removes the key line and the secret on the
+machine, and deletes the machine record and its key directory (private half, public half, known_hosts). A stop that
+fails deletes nothing and names each agent that could not be stopped, with why. The owner may revoke anyway
+(`anyway: true`): the machine is then revoked on Tars's side, and the answer says which agents may still run there and,
+when the key line could not be removed, that it may still be on that machine. A machine that does not answer is
+revoked on Tars's side at once, and the answer says what is left there and gives a copyable line that removes the key
+line and the secret on the machine.
 
 **What it is not.**
 - Not a boundary against the linked machine's account or root: while a link is pending the machine's account can read
@@ -2240,8 +2258,8 @@ machine.
   its own side, and never uses the user's own key for a linked machine.
 - Not reachable from the local API: only the window's IPC channels (`machineLink:*` in `electron/preload.ts` and
   `src/types/electron.d.ts`) link, rename or revoke a machine; no `/api/*` route does. The private half and the
-  one-time secret never appear in a log, an error or a command line.
-- Not proven end to end yet: `__tests__/electron/services/machine-link.test.ts` covers thirteen failures (line used
-  twice, expired, cancelled, wrong fingerprint, non-Linux system, cut connection, revoke while agents run, revoke while
-  the machine is away, duplicate names, bad names and addresses, the three-method interface). A real Linux machine and
-  the app's E2E are not run yet.
+  one-time secret never appear in any command line Tars runs, any log or any error.
+- Not proven end to end yet: `__tests__/electron/services/machine-link.test.ts`, `linked-placement.test.ts` and
+  `machine-link-revoke.test.ts` cover the link, the placement bridge and revoking (failed stops, revoking anyway,
+  changed fingerprints, revoked machines, IPv6 brackets, bound `complete`). A real Linux machine and the app's E2E are
+  not run yet.

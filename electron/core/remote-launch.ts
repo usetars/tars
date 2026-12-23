@@ -24,6 +24,9 @@ export interface RemoteHost {
   sshTarget: string;
   /** An absolute path on the host where the agents' folders are made. */
   workRoot: string;
+  /** A linked machine's own key and known-hosts file (services/machine-link.ts): ssh uses them and reads no ssh config. */
+  keyFile?: string;
+  knownHostsFile?: string;
 }
 
 export type RemoteHostParse =
@@ -217,9 +220,12 @@ export function remoteWrapperInstall(content: string): string {
  * Mac's API open past the agent's terminal), a host key already known (an `accept-new` or `no` there would trust any
  * key on a first connection), and no RemoteCommand (it would refuse the command Tars gives).
  */
-export function sshArgv(host: Pick<RemoteHost, 'sshTarget'>, o: { rport?: number | string; apiPort: number; tty: boolean; command: string }): string[] {
+export function sshArgv(host: Pick<RemoteHost, 'sshTarget' | 'keyFile' | 'knownHostsFile'>, o: { rport?: number | string; apiPort: number; tty: boolean; command: string }): string[] {
+  const nullDevice = process.platform === 'win32' ? 'NUL' : '/dev/null';
   return [
     ...(o.tty ? ['-tt'] : ['-T']),
+    ...(host.keyFile ? ['-F', nullDevice, '-i', host.keyFile, '-o', 'IdentitiesOnly=yes', '-o', 'IdentityAgent=none'] : []),
+    ...(host.knownHostsFile ? ['-o', `UserKnownHostsFile="${host.knownHostsFile}"`, '-o', `GlobalKnownHostsFile=${nullDevice}`] : []),
     '-o', 'BatchMode=yes',
     '-o', 'ForwardAgent=no',
     '-o', 'ForwardX11=no',
