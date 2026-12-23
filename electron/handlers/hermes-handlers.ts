@@ -42,10 +42,6 @@ function refusing<T extends object>(call: () => T): ({ success: true } & T) | { 
 }
 import {
   fetchHermesCrons,
-  fetchHermesCronRuns,
-  createHermesSchedule,
-  fetchHermesProfiles,
-  fetchHermesBoards,
   hermesCronAction,
   updateHermesCron,
   deleteHermesCron,
@@ -491,21 +487,10 @@ export function registerHermesHandlers(): void {
   host().handle('hermes:crons:delete', async (_event, params: { jobId: string; profile?: string }) =>
     viaGateway(conn => deleteHermesCron(conn, params.jobId, params.profile)));
 
-  host().handle('hermes:crons:create', async (_event, draft: Parameters<typeof createHermesSchedule>[1]) =>
-    viaGateway(conn => createHermesSchedule(conn, draft)));
-
-  host().handle('hermes:crons:runs', async (_event, params: { jobId: string; profile?: string; limit?: number }) => {
-    if (typeof params?.jobId !== 'string' || !params.jobId) return { success: false as const, error: 'Say which schedule.' };
-    const { jobId, profile, limit } = params;
-    return viaGateway(async conn => {
-      try { return await fetchHermesCronRuns(conn, jobId, { limit, profile }); } catch (err) {
-        return { success: false as const, error: err instanceof Error ? err.message : String(err) };
-      }
-    });
-  });
-
-  host().handle('hermes:profiles:list', async () => viaGateway(fetchHermesProfiles));
-  host().handle('hermes:kanban:boards', async () => viaGateway(fetchHermesBoards));
+  host().handle('hermes:crons:create', async () => ({ success: false as const, error: 'This build cannot create a schedule yet.' }));
+  host().handle('hermes:crons:runs', async () => ({ success: false as const, error: "This build cannot read a schedule's runs yet." }));
+  host().handle('hermes:profiles:list', async () => ({ success: false as const, error: "This build cannot list Hermes's profiles yet." }));
+  host().handle('hermes:kanban:boards', async () => ({ success: false as const, error: "This build cannot list Hermes's boards yet." }));
 
   // ── Kanban (the board lives in Hermes; Tars is a client) ──
   host().handle('hermes:kanban:board', async (_event, params: { board?: string } = {}) => {
