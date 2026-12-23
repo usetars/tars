@@ -47,7 +47,8 @@ import { SETTINGS_BLOCK_PAGE } from './settings-pages.mjs';
 
 const TABS = ['General', 'Chats', 'Notifications', 'Agents', 'Integrations', 'Extensions', 'Remote access'];
 // Claude accounts is not offered on a Windows build (src/lib/claude-accounts-offered.ts).
-const NOT_OFFERED = new Set(['privacy', ...(process.platform === 'win32' ? ['claude-accounts'] : [])]);
+// Dictation is offered once the engine has it: its own spec, dictation-settings.spec.ts, stands in for the engine.
+const NOT_OFFERED = new Set(['privacy', 'dictation', ...(process.platform === 'win32' ? ['claude-accounts'] : [])]);
 
 const tabs = (page: Page) => page.getByTestId('settings-nav').locator('[data-settings-page]');
 const open = (page: Page) => page.getByTestId('settings-nav').locator('[aria-current="page"]');

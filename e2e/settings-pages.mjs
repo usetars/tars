@@ -33,6 +33,7 @@ export const SETTINGS_BLOCK_PAGE = {
   'google-workspace': 'integrations',
   slack: 'integrations',
   discord: 'integrations',
+  dictation: 'integrations',
   skills: 'extensions',
   mcp: 'extensions',
   memory: 'extensions',
