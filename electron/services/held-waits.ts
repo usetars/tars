@@ -9,7 +9,7 @@ import { retentionLog } from './agent-tmp';
  * One line per wait in ~/.tars/logs/held-messages.log, written when it ends: the agent, when it began and ended, each
  * way the field held it, how many messages waited, how long the text was, what ended the wait, and whether the person
  * was told. Never the text: HeldWait has no place for it. No date of expiry: past 256 KB the file moves to .1, in
- * place of the one before, so about the last 1,500 to 3,000 waits are kept.
+ * place of the one before, so about the last 1,000 to 2,000 waits are kept.
  */
 export const HELD_WAITS_LOG = path.join(DATA_DIR, 'logs', 'held-messages.log');
 
