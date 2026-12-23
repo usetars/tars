@@ -25,7 +25,7 @@ const notice = (tone: 'error' | 'waiting', text: string) => (
  * Settings, Agents, Claude Code, Accounts (15.194, 15.196, 15.198 and 15.199 of design/b/settings.pen): one Claude Code
  * folder per subscription, signed in by Claude Code itself, and the two thresholds that move agents between them. With one
  * account there is nothing to choose, so its row has no switch and no menu; adding a second one is what turns several
- * accounts on. On #263's channels (DESIGN-COMPTES-CLAUDE.md, B6).
+ * accounts on, and removing the last one added turns them off. On #263's channels (DESIGN-COMPTES-CLAUDE.md, B6).
  */
 export const ClaudeAccountsSection = () => {
   const { view, error, actions } = useClaudeAccounts();
@@ -110,7 +110,7 @@ export const ClaudeAccountsSection = () => {
           onClose={() => setRemoving(null)}
           width={460}
           title={`Remove ${removing.label}?`}
-          subtitle="Claude Code signs its folder out, and Tars moves the folder to the Trash. Its agents move to another account as their turns end."
+          subtitle="Claude Code signs its folder out, and Tars moves the folder to the Trash. Its agents run on another account from their next start."
           footerRight={
             <>
               <Button variant="secondary" onClick={() => setRemoving(null)}>Cancel</Button>
