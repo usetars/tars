@@ -26,7 +26,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *   header, since in the orchestrator layout (2.0.4) Frontend Engineer's pane is
  *   in its column, a third of the board wide as in a grid of three columns,
  *   where the header leaves this line no room but its title;
- * - the Projects page offers resume and start, as for an idle agent;
+ * - the project's page says stopped, who stopped it and why, and offers Start, as for an idle agent;
  * - after a reload of the window, then a restart of Tars with the agents
  *   started at launch, both still say it, and neither is resumed while the
  *   idle Project Lead is.
@@ -228,19 +228,14 @@ test('a stopped agent says stopped, who stopped it, when and why, and still does
   await expect(page.locator('.xterm-rows').filter({ hasText: '(Session stopped)' })).toHaveCount(2, { timeout: 30_000 });
   await stepShot(page, '05-dashboard');
 
-  // The Projects page: a stopped agent offers resume and start, as an idle one does.
+  // The project's page, from its row: a stopped agent offers Start.
   await page.goto(`${DEV_URL}/projects`, { waitUntil: 'domcontentloaded' });
-  // The project's card, then its own `open`, which shows its agents.
-  await page.getByRole('button', { name: 'open', exact: true }).first().click();
-  // Every agent at rest offers resume: the idle Project Lead and both stopped ones.
-  await expect(page.getByRole('button', { name: 'resume', exact: true })).toHaveCount(3, { timeout: 30_000 });
-  const row = page.locator('div')
-    .filter({ has: page.getByText('Frontend Engineer', { exact: true }) })
-    .filter({ has: page.getByRole('button', { name: 'resume', exact: true }) })
-    .last();
-  await expect(row).toBeVisible({ timeout: 30_000 });
-  await expect(row.getByText('stopped', { exact: true })).toBeVisible();
-  await expect(row.getByRole('button', { name: 'start', exact: true })).toBeVisible();
+  await page.locator('[data-project-row]').getByRole('link').first().click({ timeout: 60_000 });
+  const row = page.locator('[data-team-member="w1"]');
+  await expect(row.locator('[data-state="stopped"]')).toHaveText('stopped', { timeout: 30_000 });
+  await expect(row).toContainText(byLead);
+  await expect(row.getByRole('button', { name: 'Start', exact: true })).toBeEnabled();
+  await expect(page.locator('[data-team-member="y1"]').getByRole('button', { name: 'Start', exact: true })).toBeEnabled();
   await stepShot(page, '06-projects-page');
 
   // A reload of the window: the state is the main process's, and it says the same.

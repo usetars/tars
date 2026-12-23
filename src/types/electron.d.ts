@@ -1918,6 +1918,32 @@ export type ChatSendAnswer =
     working?: Array<{ chatId: string; title: string; since: string }>;
   };
 
+/** A mark of one query word in a hit's excerpt: its UTF-16 range in `excerpt`. */
+export interface MessageSearchMark {
+  start: number;
+  end: number;
+}
+
+/** One hit of search:messages: where the words were said, and the marked excerpt around them. */
+export interface MessageSearchHit {
+  chatId: string;
+  chatTitle: string;
+  itemId: string;
+  at: string | null;
+  /** Who said it: You, an agent's name, a channel, Tars. */
+  speaker: string;
+  /** A short window of the message around the first word found, scrubbed of secrets. */
+  excerpt: string;
+  marks: MessageSearchMark[];
+}
+
+/** What search:messages answers: available is false when the index cannot be read this session; filling while it fills. */
+export interface MessageSearchAnswer {
+  available: boolean;
+  filling: boolean;
+  hits: MessageSearchHit[];
+}
+
 /** chats.json could not be read as it was: what was done, and where the file as it was is kept. */
 export interface ChatsProblem {
   kind: 'corrupt' | 'repaired' | 'newer' | 'unreadable' | 'write_failed';
@@ -1968,6 +1994,64 @@ export interface HermesGatewayView {
   projects: string[];
   /** Its webhook route on the local API, /api/webhooks/hermes or /api/webhooks/hermes/<id>. */
   path: string;
+}
+
+/** What projects.remove did: the folder itself is left as it is. */
+export interface ProjectRemoved {
+  success: true;
+  path: string;
+  /** How many agents were deleted, or stopped. */
+  agents: number;
+  /** How many chats this call settled. */
+  chats: number;
+  /** An agent whose work was saved on a wip/ branch, or whose worktree was kept: agent:remove's own words. */
+  kept: Array<{ name: string; savedTo?: string; worktreeKept?: string }>;
+}
+
+export interface ProjectNotRemoved {
+  success: false;
+  code: 'invalid' | 'not-added' | 'chats-unavailable' | 'busy' | 'partial';
+  /** One sentence the window shows as it is. */
+  error: string;
+  /** partial only: the names of the agents still there. */
+  left?: string[];
+}
+
+export interface SessionList {
+  /** Newest first. */
+  sessions: ProjectSession[];
+  /** How many match, those past `limit` included. */
+  total: number;
+  /** The CLIs whose sessions could not be read, and why, in one sentence each. */
+  unread: Array<{ provider: AgentProvider; error: string }>;
+  /** Some `messages` are null only because Tars is still counting them: the same call, a little later, gives them. */
+  counting?: true;
+}
+
+export interface ProjectSession {
+  /** Opaque, stable from one call to the next, unique across CLIs: what `read` takes. Never a file path. */
+  key: string;
+  provider: AgentProvider;
+  /** The project it is shown under: the agent's project when it ran in a worktree. */
+  projectPath: string;
+  /** The CLI's own title, or the first thing the user wrote, on one line, secrets masked; null when neither is known. */
+  title: string | null;
+  /** The agent of Tars that had it, while it is still in the fleet; null otherwise. */
+  agent: { id: string; name: string } | null;
+  /** What the user and the agent wrote, tool calls left out; null when the CLI's record does not say. */
+  messages: number | null;
+  /** ISO. */
+  lastActiveAt: string;
+}
+
+export interface SessionMessage {
+  who: 'you' | 'agent';
+  /** Who wrote it when it is neither the user at the window nor the session's own agent: another agent's name, or a channel (Telegram). */
+  from?: string;
+  /** Secrets masked, tool calls left out, cut at 2000 characters. */
+  text: string;
+  /** ISO; null when the record does not say. */
+  at: string | null;
 }
 
 export interface ElectronAPI {
@@ -2211,6 +2295,29 @@ export interface ElectronAPI {
     readProjectFiles: (params: { paths: string[]; relative: string[] }) => Promise<{ files: Record<string, string> }>;
     addCustomProject: (projectPath: string) => Promise<{ success: boolean; projects?: string[]; error?: string }>;
     removeCustomProject: (projectPath: string) => Promise<{ success: boolean; projects?: string[]; error?: string }>;
+  };
+
+  /** A project taken off Tars, its folder left as it is. Mirror of the `projects` namespace in electron/preload.ts. */
+  projects?: {
+    /**
+     * Settles the project's chats, takes its agents away or stops them, then drops its folder from Tars's list.
+     * `agents`: 'remove' deletes them, their uncommitted work saved on a wip/ branch first; 'stop' leaves them in Agents.
+     */
+    remove: (params: { path: string; agents: 'remove' | 'stop' }) => Promise<ProjectRemoved | ProjectNotRemoved>;
+    /** The paths removed and not added again since. */
+    removed: () => Promise<string[]>;
+    /** After each removal, and after a removed project is added again: the whole list. */
+    onRemovedChanged: (callback: (removed: string[]) => void) => () => void;
+  };
+
+  /** The conversations the CLIs keep of a project, read only. Mirror of the `sessions` namespace in electron/preload.ts. */
+  sessions?: {
+    list: (params?: { projectPath?: string; query?: string; limit?: number }) => Promise<SessionList>;
+    /** Its first messages, oldest first, for reading. */
+    read: (params: { key: string; limit?: number }) => Promise<
+      | { success: true; session: ProjectSession; messages: SessionMessage[]; total: number }
+      | { success: false; code: 'not-found' | 'unreadable'; error: string }
+    >;
   };
 
   // Claude data
@@ -3496,6 +3603,12 @@ export interface ElectronAPI {
     send: (params: { chatId: string; text: string; clientRequestId: string; mode?: 'auto' | 'queue' | 'steer' | 'restart' }) => Promise<ChatSendAnswer>;
     history: (params: { chatId: string; before?: number; limit?: number }) => Promise<ChatHistory | (ChatError & { seq: number })>;
     onEvent: (callback: (event: ChatEvent) => void) => () => void;
+  };
+
+  /** Searching the chats' messages. Mirror of the `search` namespace in electron/preload.ts. */
+  search: {
+    /** Words in the chats' messages; `available` false when the index cannot be read this session, `filling` while it fills. */
+    messages: (params: { query: string; limit?: number }) => Promise<MessageSearchAnswer>;
   };
 
   // Obsidian vault browsing & editing

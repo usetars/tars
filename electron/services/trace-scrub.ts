@@ -519,6 +519,8 @@ const ENV_SKIP = new Set(['node_modules', '.git', '.next', 'dist', 'build', 'out
 /** How deep under the project, and how many folders at most, the .env files are looked for (tars-scrub-3). */
 const ENV_DEPTH = 4;
 const ENV_FOLDERS_MAX = 2000;
+const ENV_BYTES_MAX = 64 * 1024;
+const isEnvFile = (name: string): boolean => /^\.env(\..+)?$/.test(name) && !/\.(example|sample|template|dist)$/i.test(name);
 
 /**
  * The values of the .env-like files of a project (64 KiB each at most), examples and templates left out: at its root,
@@ -539,12 +541,39 @@ export function projectEnvValues(projectPath: string): string[] {
         if (depth < ENV_DEPTH && !ENV_SKIP.has(e.name)) queue.push({ dir: path.join(dir, e.name), depth: depth + 1 });
         continue;
       }
-      if (!e.isFile() || !/^\.env(\..+)?$/.test(e.name) || /\.(example|sample|template|dist)$/i.test(e.name)) continue;
+      if (!e.isFile() || !isEnvFile(e.name)) continue;
       const file = path.join(dir, e.name);
       try {
         const st = fs.lstatSync(file);
-        if (!st.isFile() || st.size > 64 * 1024) continue;
+        if (!st.isFile() || st.size > ENV_BYTES_MAX) continue;
         values.push(...envValuesFrom(fs.readFileSync(file, 'utf8')));
+      } catch { /* unreadable: skipped */ }
+    }
+  }
+  return [...new Set(values)];
+}
+
+/** The same values, one asynchronous read at a time: the main thread is free between two folders. */
+export async function projectEnvValuesAsync(projectPath: string): Promise<string[]> {
+  const values: string[] = [];
+  const queue: Array<{ dir: string; depth: number }> = [{ dir: projectPath, depth: 0 }];
+  let folders = 0;
+  while (queue.length && folders < ENV_FOLDERS_MAX) {
+    const { dir, depth } = queue.shift()!;
+    folders++;
+    let entries: fs.Dirent[];
+    try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { continue; }
+    for (const e of entries) {
+      if (e.isDirectory()) {
+        if (depth < ENV_DEPTH && !ENV_SKIP.has(e.name)) queue.push({ dir: path.join(dir, e.name), depth: depth + 1 });
+        continue;
+      }
+      if (!e.isFile() || !isEnvFile(e.name)) continue;
+      const file = path.join(dir, e.name);
+      try {
+        const st = await fs.promises.lstat(file);
+        if (!st.isFile() || st.size > ENV_BYTES_MAX) continue;
+        values.push(...envValuesFrom(await fs.promises.readFile(file, 'utf8')));
       } catch { /* unreadable: skipped */ }
     }
   }

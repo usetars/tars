@@ -2,19 +2,21 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ComponentType, KeyboardEvent } from 'react';
-import { Bot, FileText, LayoutGrid, MessageSquare, PanelLeft, Search, Settings, SquarePen } from 'lucide-react';
-import { SegmentedControl } from '@/components/ui';
+import { Bot, FileText, History, LayoutGrid, MessageSquare, PanelLeft, Search, Settings, SquarePen } from 'lucide-react';
+import { AgentMark, SegmentedControl } from '@/components/ui';
 import { projectNameOf, useChats } from '@/hooks/useChats';
 import { useElectronAgents, useElectronFS } from '@/hooks/useElectron';
 import { useFileSearch } from '@/hooks/useFileSearch';
-import { countWord, filesFound, paletteGroups, PALETTE_TABS, stepTo, type PaletteFound, type PaletteGroup, type PaletteOpen, type PaletteTab } from '@/lib/palette';
-import { sidebarList } from '@/lib/sidebar-rows';
+import { useMessageSearch, useSessionSearch } from '@/hooks/useKeptSearch';
+import { useProjectPrefs } from '@/hooks/useProjectPrefs';
+import { countWord, filesFound, messagesFound, messagesWord, paletteGroups, PALETTE_TABS, sessionsFound, sessionsWord, stepTo, type PaletteFound, type PaletteGroup, type PaletteOpen, type PaletteTab } from '@/lib/palette';
+import { cliWord, sidebarList } from '@/lib/sidebar-rows';
 import { rendererPlatform } from '@/lib/terminal-keys';
 import { FOOT_PAGES, MORE_MENU, PAGE_KEYS } from './more-pages';
 
 type Icon = ComponentType<{ className?: string }>;
 
-const KIND: Record<PaletteFound['kind'], Icon> = { chat: MessageSquare, agent: Bot, page: LayoutGrid, action: SquarePen, file: FileText };
+const KIND: Record<PaletteFound['kind'], Icon> = { chat: MessageSquare, agent: Bot, page: LayoutGrid, action: SquarePen, file: FileText, message: MessageSquare, session: History };
 /** A page keeps the icon it has at the foot or under More. */
 const OWN: Record<string, Icon> = {
   ...Object.fromEntries([...FOOT_PAGES.map(page => [`page:${page.href}`, page.icon]), ...MORE_MENU.map(entry => [`page:${entry.id}`, entry.icon])]),
@@ -44,7 +46,7 @@ const pagesFor = (mac: boolean) => {
 };
 
 /**
- * The search over the app (4.43 to 4.45 of design/b/shell-home.pen, the tabs of 4.75), opened by Cmd+K: what was typed
+ * The search over the app (4.43 to 4.45 of design/b/shell-home.pen, the tabs of 4.75, 8.29 of design/b/projects.pen), opened by Cmd+K: what was typed
  * keeps the focus wherever the window is pressed, the arrows choose, Enter opens. `onOpen` answers why a result did not
  * open, or null.
  */
@@ -61,23 +63,41 @@ export function SearchWindow({ folded, onOpen, onClose }: { folded: boolean; onO
   const { chats, at } = useChats();
   const { agents } = useElectronAgents();
   const { projects } = useElectronFS();
+  const { removed } = useProjectPrefs();
 
   const list = useMemo(
-    () => sidebarList({ chats: chats ?? [], agents, added: projects.filter(p => p.custom).map(p => p.path), now: at || opened }),
-    [chats, agents, projects, at, opened],
+    () => sidebarList({ chats: chats ?? [], agents, added: projects.filter(p => p.custom).map(p => p.path), without: removed, now: at || opened }),
+    [chats, agents, projects, removed, at, opened],
   );
   const pages = useMemo(() => pagesFor(mac), [mac]);
   const inFiles = tab === 'files';
+  /** The window's own lists answer at once; the files, the messages and the sessions are asked of main. */
+  const ofMain = tab === 'files' || tab === 'messages' || tab === 'sessions';
   const files = useFileSearch(inFiles ? query : '', list.projects.map(project => project.path));
+  const said = useMessageSearch(tab === 'messages' ? query : '');
+  const past = useSessionSearch(tab === 'sessions' ? query : '');
 
   const typed = query.trim();
-  const reading = inFiles && typed.length >= 2 && files.query !== typed && list.projects.length > 0;
-  const { groups, count } = useMemo((): { groups: PaletteGroup[]; count: number } => {
-    if (!inFiles) return paletteGroups({ query, tab, list, agents, pages, settingsKeys: mac ? '⌘,' : '', sidebar: { folded, keys: mac ? '⌘B' : 'Ctrl ⇧ S' } });
-    if (typed.length < 2 || files.query !== typed) return { groups: [], count: 0 };
-    const found = filesFound(files.answers, typed);
-    return { groups: found.length > 0 ? [{ head: 'Files', found }] : [], count: found.length };
-  }, [inFiles, query, typed, tab, list, agents, pages, mac, files, folded]);
+  const asked = ofMain ? typed.length >= 2 : typed.length > 0;
+  const answered = { files: files.query === typed || list.projects.length === 0, messages: said.query === typed && !(said.answer?.available && said.answer.filling && said.answer.hits.length === 0), sessions: past.query === typed };
+  const reading = asked && ofMain && !answered[tab];
+  const { groups, word } = useMemo((): { groups: PaletteGroup[]; word: string } => {
+    if (tab === 'everything' || tab === 'chats') {
+      const { groups, count } = paletteGroups({ query, tab, list, agents, pages, settingsKeys: mac ? '⌘,' : '', sidebar: { folded, keys: mac ? '⌘B' : 'Ctrl ⇧ S' } });
+      return { groups, word: countWord(count) };
+    }
+    if (!asked || reading) return { groups: [], word: '' };
+    if (tab === 'files') {
+      const found = filesFound(files.answers, typed);
+      return { groups: found.length > 0 ? [{ head: 'Files', found }] : [], word: countWord(found.length, files.more) };
+    }
+    const now = new Date(at || opened);
+    if (tab === 'messages') {
+      const hits = said.answer?.hits ?? [];
+      return { groups: hits.length > 0 ? [{ head: 'Messages', found: messagesFound(hits, chats ?? [], now) }] : [], word: said.answer?.available ? messagesWord(hits) : '' };
+    }
+    return { groups: sessionsFound(past.answer?.sessions ?? [], now), word: past.answer ? sessionsWord(past.answer.total) : '' };
+  }, [tab, query, typed, asked, reading, list, agents, pages, mac, folded, files, said, past, chats, at, opened]);
 
   const all = groups.flatMap(group => group.found);
   const ids = all.map(found => found.id);
@@ -136,8 +156,15 @@ export function SearchWindow({ folded, onOpen, onClose }: { folded: boolean; onO
     }
   };
 
-  const asked = inFiles ? typed.length >= 2 : typed.length > 0;
-  const nothing = asked && !reading && (inFiles || chats !== null) ? `Nothing matches "${typed}".` : null;
+  let unread: string[] = [];
+  if (asked && !reading) {
+    if (inFiles) unread = files.unread.map(projectNameOf);
+    if (tab === 'messages' && !said.answer?.available) unread = ['the messages'];
+    if (tab === 'sessions') unread = past.answer ? past.answer.unread.map(one => cliWord(one.provider)) : ['the sessions'];
+  }
+  // Where nothing at all could be read, nobody knows whether it matches.
+  const blind = (tab === 'messages' && !said.answer?.available) || (tab === 'sessions' && !past.answer);
+  const nothing = asked && !reading && !blind && (ofMain || chats !== null) ? `Nothing matches "${typed}".` : null;
 
   return (
     <div className="fixed inset-0 z-[90] bg-scrim motion-safe:animate-[fade-in_120ms_ease-out]" onMouseDown={onClose}>
@@ -177,13 +204,13 @@ export function SearchWindow({ folded, onOpen, onClose }: { folded: boolean; onO
         <div className="shrink-0 px-3 py-2.5 flex items-center gap-2">
           <SegmentedControl ariaLabel="What to search" options={PALETTE_TABS} value={tab} onChange={next => { setTab(next); setChosen(null); setProblem(null); }} />
           <span className="flex-1" />
-          <span role="status" className="shrink-0 font-mono text-[11.5px] text-text-muted">{reading ? 'searching' : asked ? countWord(count, inFiles && files.more) : ''}</span>
+          <span role="status" className="shrink-0 font-mono text-[11.5px] text-text-muted">{reading ? 'searching' : asked ? word : ''}</span>
         </div>
 
         <div id={listId} role="listbox" aria-label="Results" className="min-h-0 overflow-y-auto px-1.5 pb-1.5">
           {groups.map(group => (
-            <div key={group.head} role="group" aria-label={group.head}>
-              <p aria-hidden className="h-7 px-2.5 flex items-center text-[12px] font-medium text-text-muted">{group.head}</p>
+            <div key={group.id ?? group.head} role="group" aria-label={group.head}>
+              {tab !== 'messages' && <p aria-hidden className="h-7 px-2.5 flex items-center text-[12px] font-medium text-text-muted">{group.head}</p>}
               {group.found.map(found => {
                 const on = found.id === active;
                 const Glyph = OWN[found.id] ?? KIND[found.kind];
@@ -196,11 +223,27 @@ export function SearchWindow({ folded, onOpen, onClose }: { folded: boolean; onO
                     // The pointer's move, not its place: rows that scroll or change under it choose nothing.
                     onMouseMove={() => { if (!on) setChosen(found.id); }}
                     onClick={() => void open(found)}
-                    className={`h-10 px-3 flex items-center gap-3 cursor-pointer ${on ? 'bg-accent-dim' : ''}`}
+                    className={`cursor-pointer ${found.excerpt ? 'px-3 py-2.5 flex flex-col gap-1.5 border-b border-border' : 'h-10 px-3 flex items-center gap-3'} ${on ? 'bg-accent-dim' : ''}`}
                   >
-                    <Glyph className={`w-4 h-4 shrink-0 ${on ? 'text-accent-ink' : 'text-text-secondary'}`} />
-                    <span title={found.title} className={`min-w-0 truncate text-[14.5px] ${on ? 'text-accent-ink' : 'text-foreground'}`}>{found.title}</span>{' '}
-                    <span title={found.note} className="ml-auto max-w-[55%] shrink-0 truncate font-mono text-[11.5px] text-text-muted">{found.note}</span>
+                    {found.excerpt ? (
+                      <>
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <AgentMark name={found.note} />
+                          <span title={found.title} className="min-w-0 truncate text-[14px] font-medium text-foreground">{found.title}</span>{' '}
+                          <span title={found.note} className="min-w-0 shrink-[2] truncate font-mono text-[11.5px] text-text-muted">{found.note}</span>{' '}
+                          <span className="ml-auto shrink-0 font-mono text-[11.5px] text-text-muted">{found.when}</span>
+                        </span>{' '}
+                        <span className="text-[13.5px] leading-[1.45] text-text-secondary [overflow-wrap:anywhere]">
+                          {found.excerpt.map((part, i) => (part.marked ? <mark key={i} className="px-[3px] bg-accent-dim font-medium text-accent-ink">{part.text}</mark> : <span key={i}>{part.text}</span>))}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Glyph className={`w-4 h-4 shrink-0 ${on ? 'text-accent-ink' : 'text-text-secondary'}`} />
+                        <span title={found.title} className={`min-w-0 truncate text-[14.5px] ${on ? 'text-accent-ink' : 'text-foreground'}`}>{found.title}</span>{' '}
+                        <span title={found.note} className="ml-auto max-w-[55%] shrink-0 truncate font-mono text-[11.5px] text-text-muted">{found.note}</span>
+                      </>
+                    )}
                   </div>
                 );
               })}
@@ -208,9 +251,7 @@ export function SearchWindow({ folded, onOpen, onClose }: { folded: boolean; onO
           ))}
         </div>
         {groups.length === 0 && nothing && <p className="px-[18px] pt-3 pb-6 text-[15px] text-text-secondary [overflow-wrap:anywhere]">{nothing}</p>}
-        {inFiles && asked && !reading && files.unread.length > 0 && (
-          <p className="shrink-0 px-[18px] pb-3 text-[13px] text-text-muted [overflow-wrap:anywhere]">Not read: {files.unread.map(projectNameOf).join(', ')}.</p>
-        )}
+        {unread.length > 0 && <p className="shrink-0 px-[18px] pb-3 text-[13px] text-text-muted [overflow-wrap:anywhere]">Not read: {unread.join(', ')}.</p>}
         {problem && <p role="alert" className="shrink-0 px-[18px] pb-3 text-[13.5px] text-danger [overflow-wrap:anywhere]">{problem}</p>}
 
         <div aria-hidden className="shrink-0 h-10 px-4 flex items-center gap-1.5 border-t border-border font-mono text-[11.5px] text-text-muted">

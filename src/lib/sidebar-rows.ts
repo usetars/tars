@@ -70,20 +70,26 @@ function modelWord(agent: Named): string {
   return /^(fable|mythos|opus|sonnet|haiku)\b/.test(family) ? family[0].toUpperCase() + family.slice(1) : id;
 }
 
-/** An agent's line: its CLI, its model, its branch. A provider reached with a key runs on claude. */
+/** The CLI a provider runs on: one reached with a key runs on claude. */
+export function cliWord(provider: AgentStatus['provider']): string {
+  const def = provider ? getProviderDef(provider) : undefined;
+  return def && !def.requiresCli ? 'claude' : providerWord(provider);
+}
+
+/** An agent's line: its CLI, its model, its branch. */
 export function agentLine(agent: Named & Pick<AgentStatus, 'branchName'>): string {
-  const def = agent.provider ? getProviderDef(agent.provider) : undefined;
-  const cli = def && !def.requiresCli ? 'claude' : providerWord(agent.provider);
-  return [cli, modelWord(agent), agent.branchName].filter(Boolean).join(' · ');
+  return [cliWord(agent.provider), modelWord(agent), agent.branchName].filter(Boolean).join(' · ');
 }
 
 const said = (state: RowState, since: string | undefined, now: number) => (state === 'rest' ? ago(since, now) : WORDS[state]);
 
-export function sidebarList({ chats, agents, added, now }: {
+export function sidebarList({ chats, agents, added, without = [], now }: {
   chats: readonly ChatView[];
   agents: readonly AgentStatus[];
   /** The projects the user added to Tars, which show with nothing in them. */
   added: readonly string[];
+  /** The projects that get no group: those removed, and in the sidebar those hidden. Their settled chats stay. */
+  without?: readonly string[];
   now: number;
 }): SidebarList {
   const byId = new Map(agents.map(agent => [agent.id, agent]));
@@ -132,7 +138,9 @@ export function sidebarList({ chats, agents, added, now }: {
   const team = agents.filter(agent => agent.kind !== 'chat' && !running.has(agent.id));
 
   const paths = new Set([...added, ...agents.map(agent => agent.projectPath), ...chats.map(chat => chat.projectPath)].filter(Boolean).map(pathOf));
+  const out = new Set(without.map(pathOf));
   const projects = [...paths]
+    .filter(path => !out.has(path))
     .map(path => ({ path, name: projectNameOf(path) }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path))
     .map(({ path, name }) => {

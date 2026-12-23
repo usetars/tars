@@ -1,18 +1,22 @@
-import type { AgentStatus } from '@/types/electron';
+import type { AgentStatus, ChatView, MessageSearchHit, MessageSearchMark, ProjectSession } from '@/types/electron';
 import { projectNameOf } from '@/hooks/useChats';
 import { agentHref } from './open-agent';
-import type { SidebarList, SidebarRow } from './sidebar-rows';
+import { pathOf } from './project-counts';
+import { activeWords, foundWhen, sessionTitle } from './projects-page';
+import { cliWord, type SidebarList, type SidebarRow } from './sidebar-rows';
 
 /**
  * What the search window finds (4.43 to 4.45 of design/b/shell-home.pen): the sidebar's chats and agents, the pages, the
- * actions, and the projects' files. The agents have no tab of their own, so they are under Chats too. Messages, the
- * second tab of 4.75, goes between Everything and Chats once the app can search what was said.
+ * actions, and the projects' files; what was said in the chats (4.75) and the conversations the CLIs keep (8.29 of
+ * design/b/projects.pen). The agents have no tab of their own, so they are under Chats too.
  */
 
 export const PALETTE_TABS = [
   { value: 'everything', label: 'Everything' },
+  { value: 'messages', label: 'Messages' },
   { value: 'chats', label: 'Chats' },
   { value: 'files', label: 'Files' },
+  { value: 'sessions', label: 'Sessions' },
 ] as const;
 export type PaletteTab = (typeof PALETTE_TABS)[number]['value'];
 
@@ -21,13 +25,18 @@ export type PaletteOpen = { href: string } | { card: string } | { act: 'new-agen
 
 export interface PaletteFound {
   id: string;
-  kind: 'chat' | 'agent' | 'page' | 'action' | 'file';
+  kind: 'chat' | 'agent' | 'page' | 'action' | 'file' | 'message' | 'session';
   title: string;
   /** At its right: its project, or the key that opens it. */
   note: string;
   open: PaletteOpen;
+  /** A message's: when it was said, and the words around what was found. */
+  when?: string;
+  excerpt?: ExcerptPart[];
 }
-export interface PaletteGroup { head: string; found: PaletteFound[] }
+export interface ExcerptPart { text: string; marked: boolean }
+/** `id` where two groups can have one head: the projects of the sessions. */
+export interface PaletteGroup { id?: string; head: string; found: PaletteFound[] }
 
 export interface PalettePage {
   id: string;
@@ -41,7 +50,7 @@ export interface PalettePage {
 
 export interface PaletteInput {
   query: string;
-  tab: Exclude<PaletteTab, 'files'>;
+  tab: 'everything' | 'chats';
   list: SidebarList;
   agents: readonly AgentStatus[];
   pages: readonly PalettePage[];
@@ -147,6 +156,74 @@ export function filesFound(answers: ReadonlyArray<{ root: string; files: readonl
   const depth = (file: PaletteFound) => file.note.split('/').length + (file.note.includes(' · ') ? 1 : 0);
   return best(files.sort((a, b) => depth(a) - depth(b)), fold(query), file => [file.title, file.note]);
 }
+
+/** An excerpt cut at its marks, whatever their order; two that overlap are one, and what falls outside is dropped. */
+export function excerptParts(excerpt: string, marks: readonly MessageSearchMark[]): ExcerptPart[] {
+  const parts: ExcerptPart[] = [];
+  const add = (from: number, to: number, marked: boolean) => {
+    if (to <= from) return;
+    const last = parts[parts.length - 1];
+    if (last?.marked === marked) last.text += excerpt.slice(from, to);
+    else parts.push({ text: excerpt.slice(from, to), marked });
+  };
+  let at = 0;
+  for (const mark of [...marks].sort((a, b) => a.start - b.start)) {
+    const start = Math.max(at, mark.start);
+    const end = Math.min(excerpt.length, mark.end);
+    if (end <= start) continue;
+    add(at, start, false);
+    add(start, end, true);
+    at = end;
+  }
+  add(at, excerpt.length, false);
+  return parts;
+}
+
+/** The messages the app found, the best first as it gave them. Main has its project's name: every project has one. */
+export function messagesFound(hits: readonly MessageSearchHit[], chats: readonly ChatView[], now: Date): PaletteFound[] {
+  const byId = new Map(chats.map(chat => [chat.id, chat]));
+  return hits.map(hit => {
+    const chat = byId.get(hit.chatId);
+    return {
+      id: `message:${hit.chatId}:${hit.itemId}`,
+      kind: 'message',
+      title: chat && chat.number === 1 && hit.chatTitle === 'Main' ? projectNameOf(chat.projectPath) : hit.chatTitle,
+      note: hit.speaker,
+      open: { href: `/chats?chat=${encodeURIComponent(hit.chatId)}` },
+      when: foundWhen(Date.parse(hit.at ?? ''), now),
+      excerpt: excerptParts(hit.excerpt, hit.marks),
+    };
+  });
+}
+
+/** `12 messages in 4 chats`. */
+export function messagesWord(hits: readonly MessageSearchHit[]): string {
+  const chats = new Set(hits.map(hit => hit.chatId)).size;
+  const said = `${hits.length} ${hits.length === 1 ? 'message' : 'messages'}`;
+  return chats === 0 ? said : `${said} in ${chats} ${chats === 1 ? 'chat' : 'chats'}`;
+}
+
+/** The sessions by project, each project where its first one came. A session opens on its project's page, to be read. */
+export function sessionsFound(sessions: readonly ProjectSession[], now: Date): PaletteGroup[] {
+  const groups = new Map<string, PaletteGroup>();
+  for (const session of sessions) {
+    const path = pathOf(session.projectPath);
+    const head = projectNameOf(path);
+    const when = activeWords(Date.parse(session.lastActiveAt), now);
+    const group = groups.get(path) ?? { id: path, head, found: [] };
+    groups.set(path, group);
+    group.found.push({
+      id: `session:${session.key}`,
+      kind: 'session',
+      title: sessionTitle(session, now),
+      note: [cliWord(session.provider), session.agent?.name, session.messages !== null && `${session.messages} ${session.messages === 1 ? 'message' : 'messages'}`, when].filter(Boolean).join(' · '),
+      open: { href: `/project?path=${encodeURIComponent(path)}&session=${encodeURIComponent(session.key)}` },
+    });
+  }
+  return [...groups.values()];
+}
+
+export const sessionsWord = (count: number) => `${count} ${count === 1 ? 'session' : 'sessions'}`;
 
 /** The result an arrow goes to, round from one end to the other; from the first when the chosen one went away. */
 export function stepTo(ids: readonly string[], from: string | null, by: 1 | -1): string | null {

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { countWord, filesFound, paletteGroups, stepTo, type PaletteInput } from '../../src/lib/palette';
+import { countWord, excerptParts, filesFound, messagesFound, messagesWord, paletteGroups, PALETTE_TABS, sessionsFound, stepTo, type PaletteInput } from '../../src/lib/palette';
 import { sidebarList } from '../../src/lib/sidebar-rows';
-import type { AgentStatus, ChatView } from '../../src/types/electron';
+import type { AgentStatus, ChatView, MessageSearchHit, ProjectSession } from '../../src/types/electron';
 
 /**
  * What the search window finds (src/lib/palette.ts). Frames: 4.43 to 4.45 of design/b/shell-home.pen. Written before the
@@ -19,7 +19,11 @@ import type { AgentStatus, ChatView } from '../../src/types/electron';
  * 10. a file reads without its project or its folder, a folder with a trailing slash doubles it, or a Windows root gives
  *     a path that opens nothing;
  * 11. the arrows stop at an end, or start from nowhere when the chosen result went away;
- * 12. folding the sidebar is not found, says it folds when it unfolds, or joins the actions shown before anything is typed.
+ * 12. folding the sidebar is not found, says it folds when it unfolds, or joins the actions shown before anything is typed;
+ * 13. a message is found without its chat, its speaker or its moment, or opens another chat; Main reads "Main" and not its
+ *     project; the words found are marked one letter off, or marks that overlap or fall outside the excerpt break it;
+ * 14. a session reads "null messages", "1 messages" or no title at all; two projects of one name are one group; its address
+ *     loses a key that holds a sign.
  */
 
 const NOW = Date.parse('2026-12-22T10:00:00.000Z');
@@ -129,5 +133,61 @@ describe('stepTo and countWord', () => {
   });
   it('counts in words (5)', () => {
     expect([countWord(0), countWord(1), countWord(6), countWord(50, true)]).toEqual(['0 results', '1 result', '6 results', '50+ results']);
+  });
+});
+
+describe('messagesFound (13)', () => {
+  const now = new Date(2026, 11, 10, 10, 49);
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 21).toISOString();
+  const hit = (o: Partial<MessageSearchHit>): MessageSearchHit => ({ chatId: 'c', chatTitle: 'The export e2e', itemId: 'i', at: at(10, 9), speaker: 'QA', excerpt: 'It returns Retry-After: 60.', marks: [{ start: 11, end: 22 }], ...o });
+
+  it('says its chat, who said it and when, and opens that chat', () => {
+    const [found, inMain, monday, old, undated] = messagesFound([hit({}), hit({ chatId: 'main', chatTitle: 'Main', at: at(9, 9) }), hit({ itemId: 'm', at: at(7, 9) }), hit({ itemId: 'o', at: at(1, 9) }), hit({ itemId: 'u', at: null })], [main, chat({})], now);
+    expect(found).toMatchObject({ kind: 'message', title: 'The export e2e', note: 'QA', when: '09:21', open: { href: '/chats?chat=c' } });
+    expect(inMain).toMatchObject({ title: 'atlas', when: 'yesterday' });
+    expect([monday.when, old.when, undated.when]).toEqual(['Mon', '1 Dec', '']);
+    expect(new Set([found, inMain, monday, old, undated].map(one => one.id)).size).toBe(5);
+  });
+
+  it('marks what was found, whatever the marks', () => {
+    const cut = (marks: MessageSearchHit['marks']) => excerptParts('0123456789', marks).map(part => (part.marked ? `[${part.text}]` : part.text)).join('');
+    expect(cut([{ start: 2, end: 4 }])).toBe('01[23]456789');
+    expect(cut([{ start: 6, end: 8 }, { start: 0, end: 2 }])).toBe('[01]2345[67]89');
+    expect(cut([{ start: 2, end: 5 }, { start: 4, end: 7 }])).toBe('01[23456]789');
+    expect(cut([{ start: 8, end: 99 }, { start: -3, end: 1 }, { start: 5, end: 5 }])).toBe('[0]1234567[89]');
+    expect(cut([])).toBe('0123456789');
+  });
+
+  it('counts the messages and their chats', () => {
+    expect(messagesWord([hit({}), hit({ itemId: 'j' }), hit({ chatId: 'd' })])).toBe('3 messages in 2 chats');
+    expect(messagesWord([hit({})])).toBe('1 message in 1 chat');
+    expect(messagesWord([])).toBe('0 messages');
+  });
+});
+
+describe('sessionsFound (14)', () => {
+  const now = new Date(2026, 11, 10, 10, 49);
+  const session = (o: Partial<ProjectSession>): ProjectSession => ({ key: 'claude:1', provider: 'claude', projectPath: '/p/atlas', title: 'Plan the inbox', agent: { id: 'orion', name: 'Orion' }, messages: 212, lastActiveAt: new Date(2026, 11, 10, 10, 48).toISOString(), ...o });
+
+  it('says its CLI, its agent, its messages and its moment, and only what is known', () => {
+    const [group] = sessionsFound([session({}), session({ key: 'codex:2', provider: 'codex', agent: null, messages: null, title: null }), session({ key: 'k', messages: 1 })], now);
+    expect(group.head).toBe('atlas');
+    expect(group.found.map(found => found.note)).toEqual(['claude · Orion · 212 messages · today 10:48', 'codex · today 10:48', 'claude · Orion · 1 message · today 10:48']);
+    expect(group.found[1].title).toBe('atlas, today 10:48');
+  });
+
+  it('opens it on its project\'s page, its key kept whole', () => {
+    const [{ found: [one] }] = sessionsFound([session({ key: 'claude:a&b=/c', projectPath: '/p/a b' })], now);
+    const url = new URL((one.open as { href: string }).href, 'http://x');
+    expect([url.pathname, url.searchParams.get('path'), url.searchParams.get('session')]).toEqual(['/project', '/p/a b', 'claude:a&b=/c']);
+  });
+
+  it('keeps two projects of one name apart, in the order they came', () => {
+    const groups = sessionsFound([session({}), session({ key: '2', projectPath: '/q/atlas' }), session({ key: '3' })], now);
+    expect(groups.map(group => [group.head, group.found.length])).toEqual([['atlas', 2], ['atlas', 1]]);
+  });
+
+  it('has its tab last, and Messages after Everything', () => {
+    expect(PALETTE_TABS.map(tab => tab.label)).toEqual(['Everything', 'Messages', 'Chats', 'Files', 'Sessions']);
   });
 });

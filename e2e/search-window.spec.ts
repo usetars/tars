@@ -19,6 +19,10 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 6. a very long name or query widens the window past the narrowest (1200), or covers the project;
  * 7. nothing found says nothing, or New agent opens under a card.
  *    a file whose path holds a space gives the field an id no reader follows;
+ * 8. (8.29 of design/b/projects.pen) Sessions misses a session older than 30 days, says another agent, count or project
+ *    than its own, or opens it elsewhere than on its project's page, to be read;
+ * 9. (4.75) a word said in a chat is not found under Messages, is not marked, or opens another chat; what the app cannot
+ *    read reads "Nothing matches".
  * Red on the build before (feat/v3-home): the keys open nothing. The keys kept: red on f1e5b10301.
  * The artefact: values.json (what each search found, where each result went) and a screenshot per step.
  * Reproduce: npx playwright test e2e/search-window.spec.ts --retries=0
@@ -40,6 +44,14 @@ test('the search window: opened by its keys, it finds chats, agents, pages, acti
   fs.writeFileSync(path.join(pier, 'inbox-notes.md'), '# notes\n');
   fs.mkdirSync(path.join(pier, 'my papers'));
   fs.writeFileSync(path.join(pier, 'my papers', 'ledger 2026.md'), '# ledger\n');
+  // 8. A session of October, which Claude Code keeps and no agent holds any more.
+  const old = '00000000-0000-4000-8000-000000000008';
+  const kept = path.join(home, '.claude', 'projects', pier.replace(/[^a-zA-Z0-9]/g, '-'));
+  fs.mkdirSync(kept, { recursive: true });
+  fs.writeFileSync(path.join(kept, `${old}.jsonl`), [
+    { type: 'user', uuid: `${old.slice(0, -1)}1`, message: { role: 'user', content: 'Plan the harvest of the ledger.' } },
+    { type: 'assistant', uuid: `${old.slice(0, -1)}2`, message: { role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'text', text: 'Three steps, the ledger first.' }] } },
+  ].map((line, i) => JSON.stringify({ parentUuid: null, sessionId: old, cwd: pier, timestamp: `2026-10-02T09:0${i}:00.000Z`, ...line })).join('\n') + '\n');
   const dir = path.join(home, '.tars');
   fs.mkdirSync(dir, { recursive: true });
   const T0 = '2026-12-10T08:00:00.000Z';
@@ -209,6 +221,48 @@ test('the search window: opened by its keys, it finds chats, agents, pages, acti
     await field.fill('docs');
     await options.filter({ hasText: 'Docs' }).click();
     await expect.poll(() => at(page), { timeout: 30_000 }).toBe('/?agent=docs');
+
+    // 8. An old session, by a word of its title, in its project, opened to be read.
+    await open();
+    await search.getByRole('radio', { name: 'Sessions' }).click();
+    await field.fill('harvest');
+    await expect(options).toHaveCount(1, { timeout: 30_000 });
+    await expect(search.getByRole('group', { name: 'pier-demo' })).toBeVisible();
+    await expect(search.getByRole('status')).toHaveText('1 session');
+    seen.sessions = await words();
+    expect(seen.sessions).toEqual([expect.stringMatching(/^Plan the harvest of the ledger\.? claude · 2 messages · 2 Oct( 2026)?$/)]);
+    await stepShot(page, '06-sessions');
+    await page.keyboard.press('Enter');
+    await expect(search).toHaveCount(0);
+    await expect.poll(() => new URL(page.url()).searchParams.get('path'), { timeout: 30_000 }).toBe(pier);
+    await expect(page.locator('[data-session]')).toContainText('Three steps, the ledger first.', { timeout: 30_000 });
+
+    // 9. The app's own answer to each question, as the main process gives it: a message found, then an index it cannot read.
+    const answers = (answer: unknown) => app.evaluate(({ ipcMain }, given) => {
+      ipcMain.removeHandler('search:messages');
+      ipcMain.handle('search:messages', () => given);
+    }, answer);
+    const main = await page.evaluate(async () => (await window.electronAPI!.chat.list()).chats[0].id);
+    await answers({ available: true, filling: false, hits: [{ chatId: main, chatTitle: 'Main', itemId: 'i1', at: '2026-10-02T09:00:00.000Z', speaker: 'Orion', excerpt: 'Backend sends Retry-After on every refusal.', marks: [{ start: 14, end: 25 }] }] });
+    await open();
+    await search.getByRole('radio', { name: 'Messages' }).click();
+    await field.fill('retry-after');
+    await expect(options).toHaveCount(1, { timeout: 30_000 });
+    await expect(options.first().locator('mark')).toHaveText('Retry-After');
+    await expect(options.first()).toContainText('atlas-demo');
+    await expect(options.first()).toContainText('Orion');
+    await expect(search.getByRole('status')).toHaveText('1 message in 1 chat');
+    seen.messages = await words();
+    await stepShot(page, '07-messages');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => at(page), { timeout: 30_000 }).toBe(`/chats?chat=${encodeURIComponent(main)}`);
+    await answers({ available: false, filling: false, hits: [] });
+    await open();
+    await search.getByRole('radio', { name: 'Messages' }).click();
+    await field.fill('retry');
+    await expect(search).toContainText('Not read: the messages.', { timeout: 30_000 });
+    await expect(search).not.toContainText('Nothing matches');
+    await page.keyboard.press('Escape');
 
     seen.errors = pageErrors;
     expect(pageErrors).toEqual([]);

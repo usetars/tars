@@ -117,10 +117,10 @@ test("a project added or opened on the Projects page is offered its setup, and i
     await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 90_000 });
 
     // 5. Added: its panel opens with its offers, and says why no CI.
-    await page.getByRole('button', { name: '+ Project' }).click();
+    await page.getByRole('button', { name: 'Add a project', exact: true }).click();
     let setup = page.locator('[data-project-setup]');
     await expect(setup).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('h2').filter({ hasText: 'dock' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'dock', exact: true })).toBeVisible();
     await expect(setup.locator('[data-setup="ci"]')).toContainText('The project has no remote: QA runs its checks locally at each gate.', { timeout: 30_000 });
     await expect(setup.locator('[data-setup="ci"]').getByRole('button')).toHaveCount(0);
     await expect(setup.locator('[data-setup="claude-md"]')).toContainText('A short AGENTS.md: the checks, each agent\'s area, and how a change is delivered.');
@@ -133,26 +133,28 @@ test("a project added or opened on the Projects page is offered its setup, and i
     expect(fs.readFileSync(path.join(dock, 'AGENTS.md'), 'utf8')).toContain('# dock');
     expect(fs.existsSync(path.join(dock, 'CLAUDE.md'))).toBe(false);
     await stepShot(page, '4-written');
-    await page.getByRole('button', { name: 'close' }).first().click();
-    await expect(setup).toHaveCount(0);
+    // Back to the list, and into another project's page.
+    const openProject = async (folder: string) => {
+      await page.getByRole('main').getByRole('link', { name: 'Projects', exact: true }).click();
+      await page.locator(`[data-project-row="${folder}"]`).getByRole('link').click({ timeout: 30_000 });
+    };
 
     // 10. What a project has is named as it is, and nothing is offered nor written.
     const present: Record<string, string> = {};
     for (const [name, files] of Object.entries(has)) {
-      await page.locator(`[data-project-card="${named(name)}"]`).getByRole('button', { name: 'open' }).click();
+      await openProject(named(name));
       const line = page.locator(`[data-project-setup="${named(name)}"] [data-setup="claude-md"]`);
       await expect(line).toHaveText(`Has its ${files[0]}.`, { timeout: 30_000 });
       await expect(line.getByRole('button')).toHaveCount(0);
       present[name] = await line.innerText();
       await stepShot(page, `4-has-${name}`);
-      await page.getByRole('button', { name: 'close' }).first().click();
       expect(['AGENTS.md', 'CLAUDE.md'].filter(f => fs.existsSync(path.join(named(name), f)))).toEqual(files);
       for (const f of files) expect(fs.readFileSync(path.join(named(name), f), 'utf8')).toBe(`# ${name}, in its ${f}\n`);
     }
     seen.present = present;
 
     // 6. harbor's panel: one level for its team.
-    await page.locator(`[data-project-card="${harbor}"]`).getByRole('button', { name: 'open' }).click();
+    await openProject(harbor);
     setup = page.locator('[data-project-setup]');
     const permission = setup.locator('[data-setup="permission"]');
     await expect(permission).toBeVisible({ timeout: 30_000 });
@@ -169,10 +171,9 @@ test("a project added or opened on the Projects page is offered its setup, and i
     seen.modes = modes();
     seen.panel = (await setup.innerText()).replace(/\s+/g, ' ');
     await stepShot(page, '5-team-level');
-    await page.getByRole('button', { name: 'close' }).first().click();
 
     // 9. The folder Claude Code has seen: add it to Tars, then its offers.
-    await page.locator(`[data-project-card="${oldwork}"]`).getByRole('button', { name: 'open' }).click();
+    await openProject(oldwork);
     setup = page.locator('[data-project-setup]');
     const unknown = setup.locator('[data-setup="unknown"]');
     await expect(unknown).toContainText('Tars does not know this folder yet: add it to Tars, and it is offered its CI and AGENTS.md.', { timeout: 30_000 });

@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { scrubValue, projectEnvValues, type ScrubContext } from '../../electron/services/trace-scrub';
+import { scrubValue, projectEnvValues, projectEnvValuesAsync, type ScrubContext } from '../../electron/services/trace-scrub';
 
 /**
  * The masking of tars-scrub-3 (BAC-877, from the end-to-end privacy test of 16/12): what tars-scrub-2 let through.
@@ -21,7 +21,10 @@ import { scrubValue, projectEnvValues, type ScrubContext } from '../../electron/
  *    node_modules or .git, or never ends on a large tree.
  * 5. An image, sent whole as base64 (a data URL, or a content block's base64 source): it leaves.
  * 6. Over-correction: a word that is no secret is masked: an identifier `tars_settings_file`, a flag `--token-file`
- *    with its path, the word password with no value, a JSON string with no secret, a plain key and value.
+ *    with its path, the word password with no value, a JSON string with no secret, a plain key and value. *
+ * Added before the fix of the Audit's reading of #1075 (2026-12-23):
+ * 7. The same values, looked for without holding the main thread, are not the same: one is missing, or one of
+ *    node_modules, a link, a template or a file too large is there; or a folder that is gone throws.
  */
 
 const ctx = (over: Partial<ScrubContext> = {}): ScrubContext => ({ homeDirs: ['/home/zoe'], knownSecrets: [], envValues: [], ...over });
@@ -99,6 +102,26 @@ describe('tars-scrub-3', () => {
     expect(values).toEqual(expect.arrayContaining(['Root9Value8x', 'Sub7Folder6Key', 'Web5Local4Key']));
     expect(values).not.toContain('Node3Mod2Key1');
     expect(values).not.toContain('Git1Dir0Key9z');
+  });
+
+  it('7. the values read without holding the main thread are the same ones', async () => {
+    tree = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-scrub-async-'));
+    const put = (file: string, text: string) => { fs.mkdirSync(path.dirname(path.join(tree!, file)), { recursive: true }); fs.writeFileSync(path.join(tree!, file), text); };
+    put('.env', 'ROOT_KEY=Root9Value8x\n');
+    put('apps/api/.env.local', 'SUB_KEY=Sub7Folder6Key\n');
+    put('a/b/c/d/.env', 'DEEP_KEY=Deep4Folder4Key\n');
+    put('a/b/c/d/e/.env', 'TOO_DEEP=Deep5Folder5Key\n');
+    put('.env.example', 'EX_KEY=Example1Value2\n');
+    put('node_modules/pkg/.env', 'NM_KEY=Node3Mod2Key1\n');
+    put('big/.env', `BIG_KEY=Big1File2Key3\n${'#'.repeat(70 * 1024)}`);
+    if (process.platform !== 'win32') {
+      put('elsewhere/secret', 'LINK_KEY=Link1File2Key3\n');
+      fs.symlinkSync(path.join(tree, 'elsewhere', 'secret'), path.join(tree, 'apps', '.env'));
+    }
+    const values = await projectEnvValuesAsync(tree);
+    expect([...values].sort()).toEqual(['Deep4Folder4Key', 'Root9Value8x', 'Sub7Folder6Key']);
+    expect([...values].sort()).toEqual([...projectEnvValues(tree)].sort());
+    expect(await projectEnvValuesAsync(path.join(tree, 'gone'))).toEqual([]);
   });
 
   it('5. an image is left out, as a data URL or a base64 content block', () => {

@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -96,6 +97,27 @@ interface FileState { ino: number; offset: number; lines: number; items: ChatIte
 const files = new Map<string, FileState>();
 const reading = new Map<string, Promise<ChatItem[] | null>>();
 
+/**
+ * Of `files`, those kept for the message index alone (message-search.ts), the
+ * one read the longest ago first, with their bytes: it reads every chat of
+ * every project, and only what a window follows is kept without a bound.
+ */
+const keptForIndex = new Map<string, number>();
+const INDEX_KEEP_BYTES = 64 * 1024 * 1024;
+
+function keepForIndex(file: string, bytes: number, max: number): void {
+  keptForIndex.delete(file);
+  keptForIndex.set(file, bytes);
+  let total = 0;
+  for (const kept of keptForIndex.values()) total += kept;
+  for (const [oldest, kept] of keptForIndex) {
+    if (total <= max) break;
+    keptForIndex.delete(oldest);
+    files.delete(oldest);
+    total -= kept;
+  }
+}
+
 /** What a read did, for the bench and the tests: bytes read, and how many slices. */
 export interface ReadStats { bytes: number; slices: number }
 
@@ -111,8 +133,9 @@ const yieldToLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
  * appended, and a first read (a 100 MB history) goes by slices of a megabyte,
  * read asynchronously, with the main thread free between them. A line still
  * being written waits for its end; one read call at a time per file.
+ * `keep: false` leaves nothing in memory of a file not already there.
  */
-export function readTranscript(file: string, sessionId: string, opts: { nameOf?: (agentId: string) => string | undefined; chunkBytes?: number; stats?: ReadStats } = {}): Promise<ChatItem[] | null> {
+export function readTranscript(file: string, sessionId: string, opts: { nameOf?: (agentId: string) => string | undefined; chunkBytes?: number; stats?: ReadStats; keep?: boolean } = {}): Promise<ChatItem[] | null> {
   const running = reading.get(file);
   if (running) return running;
   const read = readGained(file, sessionId, opts).finally(() => reading.delete(file));
@@ -120,7 +143,7 @@ export function readTranscript(file: string, sessionId: string, opts: { nameOf?:
   return read;
 }
 
-async function readGained(file: string, sessionId: string, opts: { nameOf?: (agentId: string) => string | undefined; chunkBytes?: number; stats?: ReadStats }): Promise<ChatItem[] | null> {
+async function readGained(file: string, sessionId: string, opts: { nameOf?: (agentId: string) => string | undefined; chunkBytes?: number; stats?: ReadStats; keep?: boolean }): Promise<ChatItem[] | null> {
   let st: fs.Stats;
   try {
     st = await fs.promises.stat(file);
@@ -128,10 +151,11 @@ async function readGained(file: string, sessionId: string, opts: { nameOf?: (age
     files.delete(file);
     return null;
   }
-  let state = files.get(file);
+  const known = files.get(file);
+  let state = known;
   if (!state || state.ino !== st.ino || st.size < state.offset) {
     state = { ino: st.ino, offset: 0, lines: 0, items: [] };
-    files.set(file, state);
+    if (known || opts.keep !== false) files.set(file, state);
   }
   if (st.size === state.offset) return state.items;
   const chunk = opts.chunkBytes ?? CHUNK_BYTES;
@@ -177,34 +201,76 @@ function countLines(text: string): number {
 /** The numbered items last made for each chat, and what they were made from. */
 const numbered = new Map<string, { key: string; items: NumberedItem[] }>();
 
+/** Each of a chat's sessions, in order, with its transcript's file and whether it may still be written. */
+function* sessionFilesOf(chat: Chat, runner: AgentStatus | undefined, homeDir: string): Generator<{ sessionId: string; file: string | null; mayBeWritten: boolean }> {
+  const ids = sessionsOf(chat, runner);
+  const live = new Set([ids[ids.length - 1], runner?.currentSessionId, runner?.resumableSessionId]);
+  for (const sessionId of ids) {
+    // Where it ran first, as recorded when it was taken: a former runner's worktree (GATE-PR371-DELTA5).
+    const file = sessionFile(sessionId, [...sessionFoldersToRead(chat, sessionId), runner?.worktreePath, chat.projectPath], homeDir);
+    yield { sessionId, file, mayBeWritten: live.has(sessionId) };
+  }
+}
+
+/**
+ * A chat's transcripts as they are on the disk, in one short text: the same as
+ * the last time, the chat gained nothing and need not be read. A file that
+ * cannot be read is not the same as once it can.
+ */
+export async function chatFilesKey(chat: Chat, deps: { runner?: AgentStatus; homeDir?: string }): Promise<string> {
+  const key = createHash('sha256');
+  for (const { sessionId, file, mayBeWritten } of sessionFilesOf(chat, deps.runner, deps.homeDir ?? os.homedir())) {
+    let seen = 'none';
+    if (file) {
+      try {
+        const st = await fs.promises.stat(file);
+        await fs.promises.access(file, fs.constants.R_OK);
+        seen = `${file}:${st.ino}:${st.size}`;
+      } catch {
+        seen = `${file}:unreadable`;
+      }
+    }
+    key.update(JSON.stringify([sessionId, seen, mayBeWritten]));
+  }
+  return key.digest('hex');
+}
+
 /**
  * A chat's items across its sessions, numbered. Each transcript is read by
  * what it gained (readTranscript). A session whose file does not exist yet is
  * empty while it may still be written (the chat's newest, or the runner's
  * own): Claude Code creates the file lazily (the gate of #371, M1).
+ *
+ * What it read stays in memory, for the window that follows the chat. The
+ * message index, which reads every chat, says otherwise with `keep`: 'none',
+ * or 'recent' for a chat that gains at each turn, up to `keepBytes` of
+ * transcripts for all of them.
  */
 export async function readChatItems(chat: Chat, deps: {
   runner?: AgentStatus;
   nameOf?: (agentId: string) => string | undefined;
   homeDir?: string;
+  keep?: 'none' | 'recent';
+  keepBytes?: number;
 }): Promise<NumberedItem[]> {
-  const homeDir = deps.homeDir ?? os.homedir();
-  const ids = sessionsOf(chat, deps.runner);
-  const live = new Set([ids[ids.length - 1], deps.runner?.currentSessionId, deps.runner?.resumableSessionId]);
   const sessions: Array<{ sessionId: string; items: ChatItem[] | null; mayBeWritten: boolean }> = [];
   const key: string[] = [];
-  for (const sessionId of ids) {
-    // Where it ran first, as recorded when it was taken: a former runner's worktree (GATE-PR371-DELTA5).
-    const file = sessionFile(sessionId, [...sessionFoldersToRead(chat, sessionId), deps.runner?.worktreePath, chat.projectPath], homeDir);
-    const items = file ? await readTranscript(file, sessionId, { nameOf: deps.nameOf }) : null;
-    sessions.push({ sessionId, items, mayBeWritten: live.has(sessionId) });
-    key.push(`${file ?? '-'}:${items?.length ?? -1}:${items?.[items.length - 1]?.id ?? ''}:${live.has(sessionId)}`);
+  for (const { sessionId, file, mayBeWritten } of sessionFilesOf(chat, deps.runner, deps.homeDir ?? os.homedir())) {
+    // A window's: in memory, and not for the index.
+    const followed = file !== null && files.has(file) && !keptForIndex.has(file);
+    const items = file ? await readTranscript(file, sessionId, { nameOf: deps.nameOf, keep: deps.keep !== 'none' }) : null;
+    if (file && !deps.keep) keptForIndex.delete(file);
+    else if (file && deps.keep === 'recent' && !followed && items) keepForIndex(file, files.get(file)?.offset ?? 0, deps.keepBytes ?? INDEX_KEEP_BYTES);
+    sessions.push({ sessionId, items, mayBeWritten });
+    key.push(`${file ?? '-'}:${items?.length ?? -1}:${items?.[items.length - 1]?.id ?? ''}:${mayBeWritten}`);
   }
   const joined = key.join('|');
   const hit = numbered.get(chat.id);
   if (hit && hit.key === joined) return hit.items;
+  // Joining goes over the whole chat at once: not in the same go as the last slice read.
+  if (deps.keep) await yieldToLoop();
   const items = joinSessions(sessions).map((item, n) => ({ ...item, n }));
-  numbered.set(chat.id, { key: joined, items });
+  if (!deps.keep) numbered.set(chat.id, { key: joined, items });
   return items;
 }
 
@@ -238,6 +304,7 @@ export function noteChatSnapshot(chatId: string, items: NumberedItem[]): void {
 export function resetChatHistory(): void {
   files.clear();
   reading.clear();
+  keptForIndex.clear();
   numbered.clear();
   told.clear();
 }

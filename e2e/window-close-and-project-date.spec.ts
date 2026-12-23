@@ -18,7 +18,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *   handed a permission question back to the CLI: the seeded orchestrator runs
  *   the chat Main on a stand-in that asks Tars about a call;
  * - every custom project Claude Code has not run in showed "Invalid Date" on
- *   its card and in its own view: projects.json keeps bare paths, and
+ *   its row and on its own page: projects.json keeps bare paths, and
  *   fs:list-projects sends no date. The seeded projects are two of those.
  *
  * The artefact: a screenshot per step, and values.json with the chunk held,
@@ -132,22 +132,16 @@ test('a custom project Claude Code has not run in shows no Invalid Date', async 
   test.setTimeout(120_000);
   const from = errors.length;
   await page.goto(`${DEV_URL}/projects`, { waitUntil: 'domcontentloaded' });
-  const title = page.getByRole('heading', { name: 'tars', exact: true });
-  await expect(title).toBeVisible({ timeout: 60_000 });
-  const card = page.locator('div')
-    .filter({ has: title })
-    .filter({ has: page.getByRole('button', { name: 'open', exact: true }) })
-    .last();
-  await expect(card.getByText('0 sessions', { exact: true })).toBeVisible();
-  await expect(card.getByText('custom', { exact: true })).toBeVisible();
+  const card = page.locator('[data-project-row]').filter({ has: page.getByText('tars', { exact: true }) });
+  await expect(card).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText('Invalid Date')).toHaveCount(0);
   const cardText = await card.innerText();
   await stepShot(page, '03-projects');
 
-  // Its own view says the last activity is not known.
-  await card.getByRole('button', { name: 'open', exact: true }).click();
-  const tile = page.locator('div').filter({ has: page.getByText('Last active', { exact: true }) }).last();
-  await expect(tile.getByText('unknown', { exact: true })).toBeVisible({ timeout: 30_000 });
+  // Its own page: a date, or that there is none yet.
+  await card.getByRole('link').click();
+  const tile = page.locator('[data-project-tile="Last active"]');
+  await expect(tile).toHaveText(/^Last active\s*(none yet|\d.*)$/, { timeout: 30_000 });
   await expect(page.getByText('Invalid Date')).toHaveCount(0);
   await stepShot(page, '04-project-view');
 

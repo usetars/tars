@@ -30,7 +30,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * why and names Backend; Triage cannot be deleted, being the inbox. Release
  * notes is deleted: asked first, kept on cancel, gone on delete, and from the
  * file. The search finds a settled chat by its project; tars-demo's name in the
- * list opens its page: its chats by number, its team.
+ * list opens its page: its chats as the sidebar lists them, its team.
  *
  * The artefact: a screenshot per state and values.json with what each read.
  */
@@ -219,13 +219,13 @@ test('the chat list from the records: sections, a new chat, rename, pin, snooze,
     await stepShot(page, '09-search');
     await search.press('Escape');
 
-    // tars-demo's page, from its name in the sidebar: its chats by number, its team.
+    // tars-demo's page, from its name in the sidebar: its chats, its team.
     await section('tars-demo').getByRole('link', { name: 'tars-demo', exact: true }).click();
     await expect(page).toHaveURL(/\/project\/?\?path=/);
     await expect(main.getByRole('heading', { name: 'tars-demo', exact: true })).toBeVisible({ timeout: 30_000 });
-    const chatsPanel = main.getByRole('region', { name: 'Chats in tars-demo', exact: true });
+    const chatsPanel = main.getByRole('region', { name: 'Chats', exact: true });
     seen.projectChats = await texts(chatsPanel.locator('[data-project-chat]'));
-    expect((seen.projectChats as string[]).map(t => t.split(' ')[0])).toEqual(['#1', '#3']);
+    expect((seen.projectChats as string[]).map(t => ['Triage', 'Lead', 'Backend'].find(name => t.startsWith(name))).sort()).toEqual(['Backend', 'Lead', 'Triage']);
     const team = main.getByRole('region', { name: 'Team', exact: true });
     seen.team = await texts(team.locator('[data-team-member]'));
     expect((seen.team as string[]).join(' ')).toContain('Lead');
