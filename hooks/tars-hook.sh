@@ -62,7 +62,13 @@ tars_cap_log "$HOOK_DEBUG_LOG"
 # runs in a subshell of its own for each post, where nothing it learnt would
 # be kept.
 TARS_TOKEN_OK=no
-if [ -n "${CLAUDE_MGR_API_TOKEN:-}" ] && [ -n "${TARS_INSTANCE_ID:-}" ]; then
+# On a remote host (2.0.7, services/remote-agents.ts), told so by Tars's wrapper there and by nothing else: the port
+# is the tunnel's end, held by sshd for as long as the agent's terminal and so its token live, and its listener on this
+# side answers nothing without an agent's token, /api/health included. The check would never pass there; skipping it
+# gives a squatter nothing the check would keep from it, since any other agent's tunnel on that host answers it.
+if [ "${TARS_API_TUNNEL:-}" = 1 ] && [ -n "${CLAUDE_MGR_API_TOKEN:-}" ]; then
+  TARS_TOKEN_OK=yes
+elif [ -n "${CLAUDE_MGR_API_TOKEN:-}" ] && [ -n "${TARS_INSTANCE_ID:-}" ]; then
   tars_challenge=$(od -An -tx1 -N16 /dev/urandom 2>/dev/null | tr -d ' \n')
   if [ ${#tars_challenge} -eq 32 ]; then
     tars_proof=$(curl -s --max-time 5 "${CLAUDE_MGR_API_URL:-http://127.0.0.1:31415}/api/health?challenge=$tars_challenge" 2>/dev/null \
@@ -107,6 +113,34 @@ tars_auth() {
     printf "Authorization: Bearer %s" "$CLAUDE_MGR_API_TOKEN"
     if [ -n "$TARS_CLI_PID" ]; then printf "\nX-Tars-Cli-Pid: %s" "$TARS_CLI_PID"; fi
   fi
+}
+
+# Posts a JSON body to a hook route on the Tars that started this CLI, and
+# keeps it in the agent's spool on a remote host when the tunnel cannot carry
+# it (2.0.7, reports/remote-agents/PLAN.md): `tars-remote attach` replays the
+# spool in order once the link is back. Only a transport failure is kept: an
+# answer from Tars, whatever its status, is Tars's. A local agent has no
+# TARS_API_TUNNEL and keeps nothing. The spool is one JSON line per post,
+# readable and writable by this user only.
+tars_post_raw() {
+  local path="$1" body="$2"
+  printf '%s' "$body" | curl -s --max-time 3 -X POST "$API_URL$path" -H @<(tars_auth) \
+    -H "Content-Type: application/json" -d @- 2>/dev/null
+}
+tars_spool() {
+  local path="$1" body="$2" dir="${TARS_REMOTE_AGENT_DIR:-}"
+  [ "${TARS_API_TUNNEL:-}" = 1 ] || return 0
+  [ -n "$dir" ] && [ -d "$dir" ] || return 0
+  (umask 077 && jq -cn --arg path "$path" --argjson body "$body" '{path: $path, body: $body}' >> "$dir/spool.jsonl") 2>/dev/null
+  return 0
+}
+tars_post() {
+  local path="$1" body="$2" out rc
+  out=$(tars_post_raw "$path" "$body")
+  rc=$?
+  [ -n "$out" ] && printf '%s' "$out"
+  if [ "$rc" -ne 0 ]; then tars_spool "$path" "$body"; fi
+  return "$rc"
 }
 
 # The token a hook's reads present (the bootstrap, the memory context, the

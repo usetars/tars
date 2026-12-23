@@ -53,14 +53,12 @@ PROJECT_PATH="${CLAUDE_PROJECT_PATH:-$CWD}"
 # `claude -p` run from inside it, which inherits all the rest. Digits or empty.
 CLI_PID="${CLAUDE_PID:-}"
 [[ "$CLI_PID" =~ ^[0-9]+$ ]] || CLI_PID=""
-RESULT=$(curl -s --max-time 3 -X POST "$API_URL/api/hooks/status" -H @<(tars_auth) \
-  -H "Content-Type: application/json" \
-  -d "{\"agent_id\": \"$AGENT_ID\", \"session_id\": \"$SESSION_ID\", \"status\": \"idle\", \"source\": \"$SOURCE\", \"hook\": \"SessionStart\", \"cli_pid\": \"$CLI_PID\"}" 2>&1)
+STATUS_BODY="{\"agent_id\": \"$AGENT_ID\", \"session_id\": \"$SESSION_ID\", \"status\": \"idle\", \"source\": \"$SOURCE\", \"hook\": \"SessionStart\", \"cli_pid\": \"$CLI_PID\"}"
+RESULT=$(tars_post_raw /api/hooks/status "$STATUS_BODY")
 if [ -z "$RESULT" ]; then
   sleep 1
-  RESULT=$(curl -s --max-time 3 -X POST "$API_URL/api/hooks/status" -H @<(tars_auth) \
-    -H "Content-Type: application/json" \
-    -d "{\"agent_id\": \"$AGENT_ID\", \"session_id\": \"$SESSION_ID\", \"status\": \"idle\", \"source\": \"$SOURCE\", \"hook\": \"SessionStart\", \"cli_pid\": \"$CLI_PID\"}" 2>&1)
+  RESULT=$(tars_post_raw /api/hooks/status "$STATUS_BODY")
+  if [ -z "$RESULT" ]; then tars_spool /api/hooks/status "$STATUS_BODY"; fi
 fi
 echo "[$(date)] SESSION_START curl result: $RESULT" >> "$HOOK_LOG"
 
