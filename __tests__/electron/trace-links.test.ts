@@ -5,6 +5,7 @@ import * as path from 'path';
 import { createHash } from 'crypto';
 import Database from 'better-sqlite3';
 import { TraceStore, type TraceMeta, type WireRecord } from '../../electron/services/trace-store';
+import { sessionDocument, traceExportLines } from '../../electron/services/trace-export';
 
 /**
  * BAC-1118: the links from a request to its messages are stored once, as a prefix chain per trace (message_links).
@@ -114,9 +115,8 @@ function orphans(): number {
 }
 
 /** Turns the store's new rows back into the 2.1.1/2.1.2 shape: request_messages rows, no message_links, no migration. */
-function downgradeToOld(): void {
-  store.close();
-  const db = new Database(file);
+function downgradeFile(p: string): void {
+  const db = new Database(p);
   const requests = db.prepare('SELECT request_id, links_version, link_head, input_links FROM requests').all() as Array<{
     request_id: string; links_version: number; link_head: number | null; input_links: number | null;
   }>;
@@ -136,6 +136,11 @@ function downgradeToOld(): void {
     db.prepare(`DELETE FROM meta WHERE k LIKE 'links_mig_%'`).run();
   }).immediate();
   db.close();
+}
+
+function downgradeToOld(): void {
+  store.close();
+  downgradeFile(file);
   store = new TraceStore(file);
 }
 
@@ -423,5 +428,108 @@ describe('BAC-1118: the links of a request, stored once', () => {
     fix.close();
     expect(store.ingest(rec('t1', [u], clock + 40, { answer }))).toBeTruthy();
     expect(requestCount()).toBe(before.requests + 1);
+  });
+
+  it('11: the same session reads, exports and deletes the same before and after the conversion', () => {
+    const seed = (s: TraceStore) => {
+      let at = 2_000_000;
+      for (const id of ['t1', 't2']) {
+        s.openTrace(meta(id));
+        const shared = [user('shared one'), assistant('shared two')];
+        s.ingest(rec(id, [...shared, user(`only ${id}`)], at));
+        s.ingest(rec(id, [...shared, user(`only ${id}`), assistant(`done ${id}`), user('more')], at + 20));
+        at += 100;
+      }
+    };
+    const readAll = (s: TraceStore, id: string) => s.session(id)!.turns.flatMap(t => t.requests).map(r => [r.requestId, s.requestMessages(r.requestId)]);
+    const exportOf = (s: TraceStore, id: string) => [...traceExportLines(s, { traceId: id })];
+
+    // Control: the same old store, deleting t1 before any conversion.
+    const controlFile = path.join(dir, 'control.db');
+    let control = new TraceStore(controlFile);
+    seed(control);
+    control.close();
+    downgradeFile(controlFile);
+    control = new TraceStore(controlFile);
+    const controlDelete = control.remove({ traceIds: ['t1'] });
+    const controlT2 = { doc: sessionDocument(control, 't2'), export: exportOf(control, 't2') };
+    control.close();
+
+    seed(store);
+    downgradeToOld();
+    const before = {
+      t1: readAll(store, 't1'),
+      t2: readAll(store, 't2'),
+      doc: sessionDocument(store, 't1'),
+      export: exportOf(store, 't1'),
+      exportAll: [...traceExportLines(store, {})],
+    };
+    const m = migrator(store);
+    while (!m.piece(2).done) { /* to its end */ }
+    expect(m.done()).toBe(true);
+    expect(readAll(store, 't1'), 'the same requests read the same after conversion').toEqual(before.t1);
+    expect(readAll(store, 't2'), 'the other session reads the same too').toEqual(before.t2);
+    expect(sessionDocument(store, 't1'), 'the session document is identical').toEqual(before.doc);
+    expect(exportOf(store, 't1'), 'the export is identical').toEqual(before.export);
+    expect([...traceExportLines(store, {})], 'the whole export is identical').toEqual(before.exportAll);
+
+    const after = store.remove({ traceIds: ['t1'] });
+    expect(after.deleted).toBe(controlDelete.deleted);
+    expect(sessionDocument(store, 't2'), 'deleting after conversion leaves t2 exactly as deleting before did').toEqual(controlT2.doc);
+    expect(exportOf(store, 't2')).toEqual(controlT2.export);
+    expect(nodes('t1'), 'no links of the deleted session stay').toBe(0);
+    expect(oldLinks('t1')).toBe(0);
+    expect(orphans(), 'no blob is left unused').toBe(0);
+    expect(blobCount(), 'only the blobs t2 still uses stay').toBe(controlT2.doc!.messages.length);
+  });
+
+  it('12: going back to 2.1.1 or 2.1.2 after conversion opens the file, shows converted sessions without messages, and coming forward shows everything', () => {
+    store.openTrace(meta('t1'));
+    const history: unknown[] = [];
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      history.push(user(`m${i}`));
+      const answer = assistant(`a${i}`);
+      ids.push(store.ingest(rec('t1', [...history], clock, { answer }))!);
+      history.push(answer);
+      clock += 20;
+    }
+    const beforeDoc = sessionDocument(store, 't1');
+    const beforeExport = [...traceExportLines(store, {})];
+    downgradeToOld();
+    const m = migrator(store);
+    while (!m.piece(2).done) { /* to its end */ }
+    expect(m.done()).toBe(true);
+
+    // What a 2.1.1 or 2.1.2 binary opens: the same file, valid, with the sessions and their requests still there.
+    const oldReader = new Database(file, { readonly: true });
+    expect((oldReader.prepare('PRAGMA integrity_check').get() as { integrity_check: string }).integrity_check).toBe('ok');
+    expect((oldReader.prepare('SELECT COUNT(*) AS n FROM traces').get() as { n: number }).n).toBe(1);
+    expect((oldReader.prepare('SELECT COUNT(*) AS n FROM requests').get() as { n: number }).n).toBe(5);
+    expect((oldReader.prepare(`SELECT COUNT(*) AS n FROM request_messages WHERE request_id IN (SELECT request_id FROM requests WHERE trace_id = 't1')`).get() as { n: number }).n,
+      'a previous version sees no links for the converted requests: their messages read empty').toBe(0);
+    oldReader.close();
+
+    // A previous version keeps recording in its own shape: requests without links_version, their links in request_messages.
+    const hash = beforeDoc!.messages[0].message_hash;
+    const db = new Database(file);
+    db.transaction(() => {
+      db.prepare(`INSERT INTO traces (trace_id, project_path, agent_id, harness, endpoint_id, model, started_at) VALUES ('t2', '/p/one', 'a1', 'qwen-code', 'ep-1', 'm', ?)`).run(clock + 1000);
+      db.prepare(`INSERT INTO turns (turn_id, trace_id, turn_index, started_at, author) VALUES ('turn_t2', 't2', 0, ?, 'user')`).run(clock + 1000);
+      db.prepare(`INSERT INTO requests (request_id, trace_id, turn_id, seq, surface, started_at, new_messages) VALUES ('treq_old', 't2', 'turn_t2', 0, 'openai_chat', ?, 1)`).run(clock + 1000);
+      db.prepare(`INSERT INTO request_messages (request_id, position, message_hash, direction) VALUES ('treq_old', 0, ?, 'input')`).run(hash);
+    }).immediate();
+    db.close();
+
+    // Coming forward again: the converted session is whole, and the previous version's own rows stay readable.
+    store.close();
+    store = new TraceStore(file);
+    expect(sessionDocument(store, 't1'), 'every converted message is shown again').toEqual(beforeDoc);
+    expect([...traceExportLines(store, { traceId: 't1' })]).toEqual(beforeExport);
+    const oldRow = store.requestMessages('treq_old');
+    expect(oldRow!.raw.input, 'a request recorded by the previous version is read by the fallback').toEqual([beforeDoc!.messages[0].content]);
+    expect(one('SELECT links_version AS n FROM requests WHERE request_id = ?', 'treq_old'), 'left on the old path').toBe(0);
+    expect(store.list({}).sessions.map(s => s.traceId).sort(), 'both sessions are shown').toEqual(['t1', 't2']);
+    expect(migrator(store).done(), 'the finished conversion is not run again').toBe(true);
   });
 });

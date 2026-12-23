@@ -49,9 +49,11 @@ vi.mock('../../../electron/services/session-environment', async (orig) => {
 
 import { createEndpointProxy } from '../../../electron/services/endpoint-proxy';
 import {
-  TRACES_DB_FILE, TRACES_MIN_FREE_BYTES, liveTraceOf, notePowerEvent, noteToolCall, openEndpointSession,
+  TRACES_DB_FILE, TRACES_MIN_FREE_BYTES, TRACES_RESUME_FREE_BYTES, liveTraceOf, notePowerEvent, noteToolCall, openEndpointSession,
   startTracesRuntime, stopTracesRuntime, traceRecordingAllowed, traceRecordingState, traceStore,
 } from '../../../electron/services/traces-runtime';
+import { nextRecordingPaused, traceMigrationAllowed } from '../../../electron/services/trace-floor';
+import { driveLinksMigration } from '../../../electron/services/trace-db-local';
 
 const GIB = 1024 ** 3;
 const project = path.join(DATA_DIR, '..', 'work', 'project-floor');
@@ -126,7 +128,9 @@ afterEach(() => {
 describe('recording under the free-space floor', () => {
   it('1: above the floor a request is recorded and the state says recording is not paused', async () => {
     const { traceId } = openSession();
-    expect(traceRecordingState()).toEqual({ recordingPaused: false, freeBytes: 10 * GIB, floorBytes: TRACES_MIN_FREE_BYTES });
+    expect(traceRecordingState()).toEqual({ recordingPaused: false, freeBytes: 10 * GIB, floorBytes: TRACES_MIN_FREE_BYTES, resumeBytes: TRACES_RESUME_FREE_BYTES });
+    expect(TRACES_MIN_FREE_BYTES, 'the pause floor is 5 GiB').toBe(5 * GIB);
+    expect(TRACES_RESUME_FREE_BYTES, 'recording resumes at 6 GiB').toBe(6 * GIB);
     proxy.deps!.record!(rec(traceId, Date.now(), 'kept'));
     await settle();
     expect(requests(), 'a request above the floor is recorded').toBe(1);
@@ -146,7 +150,7 @@ describe('recording under the free-space floor', () => {
     emitted.length = 0;
     expect(traceRecordingAllowed(), 'recording is paused under the floor').toBe(false);
     expect(emitted, 'the window is told once').toEqual(['traces:changed']);
-    expect(traceRecordingState()).toEqual({ recordingPaused: true, freeBytes: GIB, floorBytes: TRACES_MIN_FREE_BYTES });
+    expect(traceRecordingState()).toEqual({ recordingPaused: true, freeBytes: GIB, floorBytes: TRACES_MIN_FREE_BYTES, resumeBytes: TRACES_RESUME_FREE_BYTES });
 
     emitted.length = 0;
     proxy.deps!.record!(rec(traceId, Date.now() + 1000, 'dropped'));
@@ -157,7 +161,7 @@ describe('recording under the free-space floor', () => {
     expect({ requests: requests(), blobs: blobs(), links: links(), toolCalls: toolCalls() }, 'nothing was written while paused').toEqual(before);
     expect(emitted, 'no new change while the state and free space stay the same').toEqual([]);
     expect(recordingPausedOf(traceRecordingState()), 'the user gets one plain line').toBe(
-      'Recording paused: only 1.0 GB free on this disk. Tars resumes when 2.0 GB is free.',
+      'Recording paused: only 1.0 GB free on this disk. Tars resumes when 6.0 GB is free.',
     );
   });
 
@@ -167,11 +171,11 @@ describe('recording under the free-space floor', () => {
     expect(traceRecordingAllowed()).toBe(false);
     emitted.length = 0;
 
-    free = 3 * GIB;
+    free = 6 * GIB;
     proxy.deps!.record!(rec(traceId, Date.now() + 5000, 'after'));
     await settle();
     expect(requests(), 'the next request after the floor is back is recorded').toBe(1);
-    expect(traceRecordingState()).toEqual({ recordingPaused: false, freeBytes: 3 * GIB, floorBytes: TRACES_MIN_FREE_BYTES });
+    expect(traceRecordingState()).toEqual({ recordingPaused: false, freeBytes: 6 * GIB, floorBytes: TRACES_MIN_FREE_BYTES, resumeBytes: TRACES_RESUME_FREE_BYTES });
     expect(emitted, 'the window is told recording resumed').toContain('traces:changed');
     expect(recordingPausedOf(traceRecordingState()), 'the paused line is gone').toBeNull();
     const session = await traceStore().session(traceId);
@@ -218,13 +222,72 @@ describe('recording under the free-space floor', () => {
   });
 
   it('5: the paused line is absent when nothing is paused or the disk cannot be read, and has no dash', () => {
-    expect(recordingPausedOf({ recordingPaused: false, freeBytes: GIB, floorBytes: TRACES_MIN_FREE_BYTES })).toBeNull();
-    expect(recordingPausedOf({ recordingPaused: true, freeBytes: null, floorBytes: TRACES_MIN_FREE_BYTES })).toBeNull();
-    const line = recordingPausedOf({ recordingPaused: true, freeBytes: 512 * 1024 ** 2, floorBytes: TRACES_MIN_FREE_BYTES });
-    expect(line).toBe('Recording paused: only 512 MB free on this disk. Tars resumes when 2.0 GB is free.');
+    expect(recordingPausedOf({ recordingPaused: false, freeBytes: GIB, resumeBytes: TRACES_RESUME_FREE_BYTES })).toBeNull();
+    expect(recordingPausedOf({ recordingPaused: true, freeBytes: null, resumeBytes: TRACES_RESUME_FREE_BYTES })).toBeNull();
+    const line = recordingPausedOf({ recordingPaused: true, freeBytes: 512 * 1024 ** 2, resumeBytes: TRACES_RESUME_FREE_BYTES });
+    expect(line).toBe('Recording paused: only 512 MB free on this disk. Tars resumes when 6.0 GB is free.');
     expect(line).not.toMatch(/[\u2013\u2014]/);
 
     free = null;
     expect(traceRecordingState().recordingPaused, 'an unreadable disk pauses nothing').toBe(false);
+  });
+
+  it('6: recording does not switch back and forth between 5 and 6 GiB: paused under 5, resumed at 6', async () => {
+    const { traceId } = openSession();
+    free = 5 * GIB + 1;
+    expect(traceRecordingAllowed(), 'just above the pause floor, recording stays on').toBe(true);
+
+    free = 5 * GIB - 1;
+    expect(traceRecordingAllowed(), 'under 5 GiB recording pauses').toBe(false);
+    emitted.length = 0;
+    free = 5 * GIB + 512 * 1024 ** 2;
+    expect(traceRecordingAllowed(), '5.5 GiB is not enough to resume').toBe(false);
+    expect(emitted, 'staying paused emits nothing').toEqual([]);
+    proxy.deps!.record!(rec(traceId, Date.now() + 1000, 'still paused'));
+    await settle();
+    expect(requests(), 'no request is recorded at 5.5 GiB while paused').toBe(0);
+
+    free = 6 * GIB;
+    expect(traceRecordingAllowed(), 'at 6 GiB recording resumes').toBe(true);
+    expect(emitted, 'the window is told recording resumed').toEqual(['traces:changed']);
+    proxy.deps!.record!(rec(traceId, Date.now() + 2000, 'resumed'));
+    await settle();
+    expect(requests(), 'the next request is recorded once resumed').toBe(1);
+
+    expect(nextRecordingPaused(false, 5 * GIB + 1), 'above 5 GiB, recording stays on').toBe(false);
+    expect(nextRecordingPaused(true, 6 * GIB - 1), 'paused stays paused below 6 GiB').toBe(true);
+    expect(nextRecordingPaused(true, 6 * GIB), 'paused resumes at 6 GiB').toBe(false);
+    expect(nextRecordingPaused(true, null), 'an unreadable disk pauses nothing').toBe(false);
+  });
+
+  it('7: the links conversion waits under the 5 GiB floor and goes on from where it stopped when the space is back', async () => {
+    expect(traceMigrationAllowed(5 * GIB), 'at the floor the conversion may run').toBe(true);
+    expect(traceMigrationAllowed(5 * GIB - 1), 'under the floor it waits').toBe(false);
+    expect(traceMigrationAllowed(null), 'an unreadable disk refuses nothing').toBe(true);
+
+    let free: number | null = 6 * GIB;
+    let pieces = 0;
+    const piecesGenerator = (function* () {
+      for (let i = 0; i < 4; i++) { pieces++; yield undefined; }
+      return { converted: 4 };
+    })();
+    let waits = 0;
+    const opts = {
+      pieces: piecesGenerator,
+      allowed: () => traceMigrationAllowed(free),
+      closing: () => false,
+      wait: async () => { waits++; if (waits === 1) free = 4 * GIB; },
+      lockWaitMs: 1,
+    };
+    expect(await driveLinksMigration(opts), 'the floor dropped after one piece').toBe('waiting');
+    expect(pieces, 'no piece ran while under the floor').toBe(1);
+
+    free = 5 * GIB + 512 * 1024 ** 2;
+    expect(await driveLinksMigration(opts), 'still under 5 GiB, it waits again').toBe('waiting');
+    expect(pieces, 'still no piece under the floor').toBe(1);
+
+    free = 5 * GIB;
+    expect(await driveLinksMigration(opts), 'at 5 GiB it goes on to the end').toBe('done');
+    expect(pieces, 'each piece ran once, none twice').toBe(4);
   });
 });
