@@ -3,9 +3,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode, RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { typeaheadIndex } from '@/lib/menu-typeahead';
 
 /** The least room kept between the panel and the window's edge. */
 const EDGE = 8;
+/** Letters typed in a menu closer than this are one word. */
+const WORD_MS = 500;
 
 type Side = 'down' | 'up';
 type Place = { side: Side; style: CSSProperties };
@@ -32,13 +35,18 @@ if (typeof window !== 'undefined') window.addEventListener('click', (e) => { cli
  * it closes, unless something else has it. That button is `opener`, or the anchor, or the first one in the anchor. Up,
  * Down, Home and End move in it, Tab past either end closes it and goes on from its button, and Escape closes it alone,
  * never the dialog or the fullscreen around it. A key typed elsewhere (a terminal) is left be.
+ *
+ * In a `role="menu"` (ui/Menu), a letter is a row's: the one that shows it as its key (`aria-keyshortcuts`) is pressed,
+ * else the focus goes to the next row whose word starts with what was typed.
  */
+
 function useMenuKeys(on: boolean, box: RefObject<HTMLElement | null>, from: RefObject<HTMLElement | null>, leave: RefObject<() => void>) {
   useEffect(() => {
     const panel = box.current;
     if (!on || !panel) return;
     const opener = from.current?.matches('button') ? from.current : from.current?.querySelector('button');
     if (!clickedByMouse) panel.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+    const typed = { text: '', at: 0 };
     const onKey = (e: KeyboardEvent) => {
       const at = document.activeElement as HTMLElement | null;
       if (at !== document.body && at !== opener && !panel.contains(at)) return;
@@ -66,7 +74,23 @@ function useMenuKeys(on: boolean, box: RefObject<HTMLElement | null>, from: RefO
       if (at?.tagName === 'INPUT') return;
       const last = stops.length - 1;
       const moves: Record<string, number | undefined> = { ArrowDown: i < last ? i + 1 : 0, ArrowUp: i > 0 ? i - 1 : last, Home: 0, End: last };
-      const to = moves[e.key];
+      let to = moves[e.key];
+      if (to === undefined && panel.getAttribute('role') === 'menu' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+        const word = e.timeStamp - typed.at < WORD_MS ? typed.text : '';
+        const key = e.key.length === 1 ? e.key.toUpperCase() : e.key;
+        const own = word ? undefined : stops.find(row => row.getAttribute('aria-keyshortcuts')?.split(' ').includes(key));
+        if (own) {
+          // Prevented, or the letter lands in the field the row opens.
+          e.preventDefault();
+          own.click();
+          return;
+        }
+        if (e.key.length !== 1 || (e.key === ' ' && !word)) return;
+        typed.text = word + e.key;
+        typed.at = e.timeStamp;
+        e.preventDefault();
+        to = typeaheadIndex(stops.map(row => row.textContent ?? ''), i, typed.text);
+      }
       if (to === undefined) return;
       e.preventDefault();
       stops[to]?.focus();

@@ -205,7 +205,7 @@ test('the chat list from the records: sections, a new chat, rename, pin, snooze,
 
     // The filter keeps tars-demo's chats.
     await sidebar.getByRole('button', { name: 'Project filter', exact: true }).click();
-    await page.getByRole('menu', { name: 'Project filter', exact: true }).getByRole('menuitem', { name: 'tars-demo', exact: true }).click();
+    await page.getByRole('menu', { name: 'Project filter', exact: true }).getByRole('menuitemradio', { name: 'tars-demo', exact: true }).click();
     seen.filtered = await texts(sidebar.locator('[data-chat-row]'));
     for (const text of seen.filtered as string[]) expect(text).toContain('tars-demo');
     await stepShot(page, '09-filter');

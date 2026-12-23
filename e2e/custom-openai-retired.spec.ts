@@ -292,24 +292,25 @@ test('a link to a block of Settings still waiting is forgotten when the window g
       });
     });
     const reads = () => app!.evaluate(() => (globalThis as unknown as { __settingsReads?: number }).__settingsReads ?? 0);
-    // The page calls settings:get from an effect: its call proves the window is hydrated and the sidebar's link is live.
+    // The page calls settings:get from an effect: its call proves the window is hydrated and follows its address.
     const openWhileReading = async (section: string) => {
       const before = await reads();
       await page.goto(`${DEV_URL}/settings?section=${section}`, { waitUntil: 'domcontentloaded' });
       await expect.poll(reads, { timeout: 15_000 }).toBeGreaterThan(before);
     };
-    const sidebarSettings = page.locator('aside').getByRole('link', { name: 'Settings', exact: true });
+    // Until 3.0.0 this was the classic sidebar's Settings link: the same change of the address, the window kept.
+    const toPlainSettings = () => page.evaluate(() => { window.history.pushState(null, '', '/settings'); });
     const keepWindow = () => page.evaluate(() => { (window as unknown as { __qaSameWindow?: boolean }).__qaSameWindow = true; });
     const sameWindow = () => page.evaluate(() => (window as unknown as { __qaSameWindow?: boolean }).__qaSameWindow === true);
     const system = page.locator('#settings-block-system');
     const inViewport = (locator: typeof system) => locator.evaluate(el => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; });
 
-    // 1. A link to system, still waiting, then Settings in the global sidebar: the page stays at the top of General.
+    // 1. A link to system, still waiting, then the address without a section: the page stays at the top of General.
     await openWhileReading('system');
     await keepWindow();
-    await sidebarSettings.click();
+    await toPlainSettings();
     await expect(page).toHaveURL(/\/settings\/?$/);
-    expect(await sameWindow(), 'the sidebar click reloaded the window instead of changing the query in place').toBe(true);
+    expect(await sameWindow(), 'the new address reloaded the window instead of changing the query in place').toBe(true);
     await expect(system).toBeAttached({ timeout: 30_000 });
     await sleep(700);
     keep({ systemAfterSidebar: await inViewport(system) });
@@ -317,12 +318,12 @@ test('a link to a block of Settings still waiting is forgotten when the window g
     await expect.soft(page.locator('#settings-block-general'), 'the page did not stay at the top of General').toBeInViewport();
     await stepShot(page, 'forgot-system-sidebar');
 
-    // 2. A link to inference-endpoints, still waiting, then Settings in the sidebar: the AI providers list opens.
+    // 2. A link to inference-endpoints, still waiting, then the address without a section: the AI providers list opens.
     await openWhileReading('inference-endpoints');
     await keepWindow();
-    await sidebarSettings.click();
+    await toPlainSettings();
     await expect(page).toHaveURL(/\/settings\/?$/);
-    expect(await sameWindow(), 'the sidebar click reloaded the window instead of changing the query in place').toBe(true);
+    expect(await sameWindow(), 'the new address reloaded the window instead of changing the query in place').toBe(true);
     await expect(page.locator('[data-provider-page]')).toBeVisible({ timeout: 30_000 });
     await sleep(700);
     keep({ pageAfterSidebar: await page.locator('[data-provider-page]').first().getAttribute('data-provider-page') });

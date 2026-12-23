@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { ChatList } from './ChatList';
 import { Brand, BrandMark } from '@/components/Brand';
-import { Button, FloatingPanel } from '@/components/ui';
+import { Button, Menu, MenuItem, MenuRule } from '@/components/ui';
 import { useWhatsNewBadge } from '@/hooks/useWhatsNewBadge';
 import { useAppPathname } from '@/hooks/useAppPathname';
 import { useElectronAgents } from '@/hooks/useElectron';
@@ -69,10 +69,7 @@ export default function NewSidebar({ onOpenPage }: { onOpenPage: (id: MorePageId
   const whatsNewHasNew = useWhatsNewBadge();
   const { vaultUnreadCount, pendingUpdateVersion, setUpdateBannerDismissed } = useStore();
   const [moreOpen, setMoreOpen] = useState(false);
-  const moreArea = useRef<HTMLDivElement>(null);
-  // The menu floats up over the sidebar from the More button (FloatingPanel), outside moreArea: a press in it is not elsewhere.
   const moreButton = useRef<HTMLButtonElement>(null);
-  const morePanel = useRef<HTMLDivElement | null>(null);
   const router = useRouter();
   const [filter, setFilter] = useState<string | null>(null);
   useEffect(() => setFilter(readFilter()), []);
@@ -90,17 +87,6 @@ export default function NewSidebar({ onOpenPage }: { onOpenPage: (id: MorePageId
   const canMakeChat = agents.some(agent => agent.role === 'orchestrator' && !!agent.projectPath);
   const hrefOf = (item: (typeof MAIN)[number]) =>
     item.place === 'projects' && filter ? `/project?path=${encodeURIComponent(filter)}` : item.href;
-
-  // A click anywhere else puts the menu away; Escape does too, in FloatingPanel.
-  useEffect(() => {
-    if (!moreOpen) return;
-    const onDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (!moreArea.current?.contains(target) && !morePanel.current?.contains(target)) setMoreOpen(false);
-    };
-    window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
-  }, [moreOpen]);
 
   const tarsCurrent = place === 'tars';
 
@@ -189,48 +175,29 @@ export default function NewSidebar({ onOpenPage }: { onOpenPage: (id: MorePageId
         </div>
       )}
 
-      <div ref={moreArea} className="relative px-2 pt-2 pb-0.5 border-t border-border shrink-0">
+      <div className="relative px-2 pt-2 pb-0.5 border-t border-border shrink-0">
         {moreOpen && (
-          <FloatingPanel
-            anchor={moreButton}
-            panelRef={morePanel}
-            drop="up"
-            gap={6}
-            fitAnchor={false}
-            takeFocus
-            onLeave={() => setMoreOpen(false)}
-            role="menu"
-            ariaLabel="More"
-            className="w-[224px] p-1 bg-secondary border border-border-accent flex flex-col gap-px overflow-y-auto"
-          >
+          <Menu anchor={moreButton} drop="up" gap={6} width={224} label="More" onClose={() => setMoreOpen(false)}>
             {MORE_PAGES.map(page => (
               <Fragment key={page.id}>
-                {page.id === 'settings' && (
-                  <div aria-hidden className="px-2.5 py-1">
-                    <div className="h-px bg-border" />
-                  </div>
-                )}
-                <button
-                  type="button"
-                  role="menuitem"
+                {page.id === 'settings' && <MenuRule />}
+                <MenuItem
+                  icon={<page.icon className={iconClass(false)} />}
                   onPointerEnter={() => hoverStart(ROUTE_OF[page.id])}
                   onPointerLeave={hoverEnd}
                   onClick={() => {
                     setMoreOpen(false);
                     onOpenPage(page.id);
                   }}
-                  className="flex items-center gap-[10px] h-8 px-2.5 border border-transparent hover:bg-card transition-colors"
+                  trailing={page.id === 'vault' && vaultUnreadCount > 0
+                    ? <span className="font-mono text-[11.5px] text-text-muted">{vaultUnreadCount}</span>
+                    : page.id === 'whats-new' && whatsNewHasNew && <span aria-hidden className="w-1.5 h-1.5 bg-primary shrink-0" />}
                 >
-                  <page.icon className={iconClass(false)} />
-                  <span className={labelClass(false)}>{page.label}</span>
-                  {page.id === 'vault' && vaultUnreadCount > 0 && (
-                    <span className="font-mono text-[10.5px] text-status-idle">{vaultUnreadCount}</span>
-                  )}
-                  {page.id === 'whats-new' && whatsNewHasNew && <span aria-hidden className="w-1.5 h-1.5 bg-primary shrink-0" />}
-                </button>
+                  {page.label}
+                </MenuItem>
               </Fragment>
             ))}
-          </FloatingPanel>
+          </Menu>
         )}
         <button
           ref={moreButton}
