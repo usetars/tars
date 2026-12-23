@@ -36,6 +36,8 @@ import { spawnSync } from 'node:child_process';
  * 22. One very long line takes minutes.
  * 23. A text piped by something slow is refused, because it had not come yet.
  * 24. A `\n` typed as two characters hides the word that follows it, or a `\u` escape takes the letters after its four.
+ * 26. Words that begin as a flag does, given to a flag that takes words, are taken for that flag: they go unread, or a
+ *     clean text is refused. Or the reverse: a flag after them is taken for words.
  * 25. A file goes out by a flag that is not known to name one: `--add=x`, `-ab.md`, a template, a recovered draft.
  */
 
@@ -258,6 +260,18 @@ describe.runIf(posix)('gh, with every text read first', () => {
     const zeros = path.join(home, 'zeros.md');
     fs.writeFileSync(zeros, Buffer.from('a clean text', 'utf16le'));
     refused(gh(['pr', 'comment', '4', '-F', zeros]), 'could not be read');
+  });
+
+  it('26: words that look like a flag are read as words, and the flag after them as a flag', () => {
+    for (const args of [
+      ['repo', 'create', 'x', '-d', '-simple tool for Zorvath'], ['repo', 'create', 'x', '--description', '-s Zorvath'],
+      ['issue', 'create', '-t', 'x', '-b', '-Tell zorvath/now'], ['pr', 'comment', '4', '--body', '--template=zorvath/x'],
+    ]) refused(gh(args), 'a private name, line 1');
+    for (const args of [['pr', 'create', '-t', '-b', '-f'], ['pr', 'create', '-d', '-f'], ['pr', 'create', '-t', '-e', '--web']]) refused(gh(args), 'could not be read');
+    refused(gh(['pr', 'review', '4', '-c', '-F', file('b.md', 'for Zorvath')]), 'a private name, line 1');
+    for (const args of [['pr', 'comment', '4', '-b', '-w is a flag'], ['issue', 'create', '-t', 'x', '-b', '-e does it'], ['ext', 'list'], ['cs', 'list'], ['rs', 'list']]) {
+      expect(gh(args).status, args.join(' ')).toBe(7);
+    }
   });
 
   it('17: an alias or an extension is not run from here, and only their lists are plain reads', () => {
