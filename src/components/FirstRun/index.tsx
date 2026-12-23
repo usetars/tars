@@ -178,9 +178,10 @@ export default function FirstRun() {
   const deployed = !!said?.deployed && held;
 
   // Signed in: the projects found, on one screen (3.0.0, FirstProject.tsx). Back shows the steps below. A Tars without
-  // the conversations' channels keeps the steps.
+  // the conversations' channels keeps the steps, and so does a step at work: a dialog open, a deploy, what it said.
   const conversations = conversationsApi();
-  if (conversations && claude.done && !steps) {
+  const atWork = signingIn || ghSigningIn || editing || deploying || !!said;
+  if (conversations && claude.done && !steps && !atWork) {
     return <FirstProject api={conversations} folders={projects.filter(p => p.custom).map(p => p.path)} onBack={() => setSteps(true)} />;
   }
 
