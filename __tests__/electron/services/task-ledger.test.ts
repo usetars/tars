@@ -82,7 +82,8 @@ import { hasPosixModes } from '../../setup/platform-limits';
  * 39. A delegated task's task id (the ref on its sender line) is lost, so a transcript with several tasks cannot be
  *     told which answer is its own; or a forged ref that is not t-xxxxxxxx is kept.
  * 39b. (BAC-1109) A task that started its agent's session, whose first prompt carries no id, is kept without the short id
- *     its asker was given; or that id makes its hand-off wait for a prompt that never comes; or one that is no id is kept.
+ *     its asker was given; or that id makes its hand-off wait for a prompt that never comes; or one that is no id is kept;
+ *     or its text is written a second time when the delegation that follows names it.
  * 40. (BAC-1059) The inference endpoint a task ran on is not kept, or is lost at a restart, or follows the agent when it
  *     is moved later: its model then takes the public price of the same name. A forged one that is not text is kept.
  */
@@ -867,6 +868,17 @@ describe('the short id of a task whose prompt carries none (BAC-1109)', () => {
     const id = ledger.turnStarted(agent(), { sessionId: 's1', text: 'a fresh job' })!;
     ledger.named(id, 'not-an-id');
     expect(ledger.task(id)!.ref).toBeUndefined();
+  });
+
+  it('39b. writes the text once when the delegation that follows names the task, and keeps it in memory and after a restart', () => {
+    const ledger = open();
+    const id = ledger.turnStarted(agent(), { sessionId: 's1', text: 'asked by Tars itself' })!;
+    ledger.named(id, 't-1234abcd');
+    ledger.named(id, 't-5678abcd');
+    const textLines = () => fs.readFileSync(textFile, 'utf8').split('\n').filter((line) => line.trim());
+    expect(textLines()).toHaveLength(1);
+    expect(ledger.task(id)!.text).toBe('asked by Tars itself');
+    expect(open().task(id)).toMatchObject({ ref: 't-1234abcd', text: 'asked by Tars itself' });
   });
 });
 

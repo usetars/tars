@@ -17,7 +17,13 @@
  * 6. another project's task is read, cancelled or moved by either id, or its answer differs from an unknown id's;
  * 7. cancelling a task that started, by either id, says no such task to whoever asked for it; or, once it ended, says to
  *    stop the agent, which works on something else by then;
- * 8. the call with no agent behind it (the shared token) learns of a task by either id.
+ * 8. the call with no agent behind it (the shared token) learns of a task by either id;
+ * 9. a task waiting in its agent's queue is answered as an id no task has to a caller who may not read it (a same-project
+ *    peer, another project's agent, the shared token), or the project's orchestrator loses its move and cancel-with-a-reason
+ *    rights on it;
+ * 10. a short id two tasks the caller may read have, one of them in the queue, is answered with one of them instead of
+ *     being refused with both long ids;
+ * 11. cancelling a task that started by its long id reaches and cancels a legacy request that has the same short id.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
@@ -168,6 +174,34 @@ describe('a short id two tasks have', () => {
     expect(JSON.stringify(reply)).not.toContain(theirs);
     expect((await read(ref, 'lead2')).data.task).toMatchObject({ id: theirs, result: 'theirs' });
   });
+
+  it('3. is refused with both long ids when one of them started from the queue', async () => {
+    const ref = newRef();
+    const [one, two] = [started('dev', 'lead', ref, 'one'), started('peer', 'lead', ref, 'two')];
+    oneTaskQueue.enqueue('dev', { title: 'again', requesterId: 'lead' }, 1, ref);
+    expect(oneTaskQueue.takeTurn('dev', ref, undefined, 2)).toBe(true);
+    oneTaskQueue.runNamed('dev', one);
+    try {
+      for (const reply of [await read(ref, 'lead'), await cancel(ref, 'lead'), await move(ref, 'lead')]) {
+        expect(reply.status).toBe(409);
+        expect(String(reply.data.error)).toContain(one);
+        expect(String(reply.data.error)).toContain(two);
+      }
+    } finally {
+      oneTaskQueue.runEnded('dev');
+    }
+  });
+
+  it('3. is refused with both long ids when two tasks of the ledger share it and one more waits in a queue', async () => {
+    const ref = newRef();
+    const [one, two] = [started('dev', 'lead', ref, 'one'), started('peer', 'lead', ref, 'two')];
+    oneTaskQueue.enqueue('dev', { title: 'waiting', requesterId: 'lead' }, 1, ref);
+    for (const reply of [await read(ref, 'lead'), await cancel(ref, 'lead'), await move(ref, 'lead')]) {
+      expect(reply.status).toBe(409);
+      expect(String(reply.data.error)).toContain(one);
+      expect(String(reply.data.error)).toContain(two);
+    }
+  });
 });
 
 describe('a task still waiting in its agent\'s queue', () => {
@@ -190,6 +224,32 @@ describe('a task still waiting in its agent\'s queue', () => {
     expect((await cancel(older, 'lead')).status).toBe(409);
     expect((await move(older, 'lead')).status).toBe(404);
     expect(oneTaskQueue.queued('dev').map((t) => t.ref)).toEqual([ref]);
+  });
+
+  it('9. is answered as an id no task has to a caller who may not read it', async () => {
+    const ref = newRef();
+    oneTaskQueue.enqueue('dev', { title: 'waiting', requesterId: 'lead' }, 1, ref);
+    const unknownRef = newRef();
+    for (const ask of [read, cancel, move]) {
+      for (const caller of ['peer', 'dev2', 'lead2', undefined]) {
+        const theirs = await ask(ref, caller);
+        const unknown = await ask(unknownRef, caller);
+        expect(theirs.status, `${ask.name} by ${caller}`).toBe(unknown.status);
+        expect(but(theirs, ref), `${ask.name} by ${caller}`).toBe(but(unknown, unknownRef));
+      }
+    }
+  });
+
+  it('9. keeps the project\'s orchestrator\'s move and cancel-with-a-reason rights', async () => {
+    const ref = newRef();
+    oneTaskQueue.enqueue('dev', { title: 'waiting', requesterId: 'peer' }, 1, ref);
+    expect(await cancel(ref, 'lead')).toMatchObject({ status: 400, data: { error: 'reason_required' } });
+    expect(await cancel(ref, 'lead', 'no longer needed')).toMatchObject({ status: 200, data: { cancelled: ref, queuedRun: true } });
+    const [first, second] = [newRef(), newRef()];
+    oneTaskQueue.enqueue('dev', { title: 'first', requesterId: 'peer' }, 2, first);
+    oneTaskQueue.enqueue('dev', { title: 'second', requesterId: 'peer' }, 3, second);
+    expect(await move(second, 'lead')).toMatchObject({ status: 200, data: { moved: second } });
+    expect(oneTaskQueue.queued('dev').map((t) => t.ref)).toEqual([second, first]);
   });
 });
 
@@ -249,5 +309,14 @@ describe('cancelling a task that started', () => {
         expect(String(reply.data.reason)).not.toMatch(/stop/i);
       }
     }
+  });
+
+  it('11. by its long id leaves a legacy request that has the same short id alone', async () => {
+    const ref = newRef();
+    const id = started('dev', 'lead', ref);
+    const dev = agents.get('dev')!;
+    dev.taskQueue = [{ ref, requesterAgentId: 'peer', queuedAt: new Date(1).toISOString(), state: 'queued' }];
+    expect(await cancel(id, 'lead', 'it is no longer needed')).toMatchObject({ status: 409, data: { error: 'already_started' } });
+    expect(dev.taskQueue).toEqual([expect.objectContaining({ ref, requesterAgentId: 'peer', state: 'queued' })]);
   });
 });
