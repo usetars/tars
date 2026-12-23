@@ -43,14 +43,14 @@ test('claude data store: a skill added since the last read shows when Settings i
     await toSkills();
     await expect(count()).toContainText('1 skill', { timeout: 20_000 });
     fs.mkdirSync(path.join(home, '.claude', 'skills', 'beta'), { recursive: true });
-    // Away by the main menu, the Settings route unmounted, then back to Settings as its card: client-side all the
+    // Away by the main menu, the Settings route unmounted, then back to Settings by its icon: client-side all the
     // way (until 3.0.0, the classic sidebar's Agents and Settings links).
     const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
     await sidebar.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Kanban', exact: true }).click();
     await page.waitForURL(/\/kanban/);
     await page.waitForTimeout(11_000);
-    await sidebar.getByRole('button', { name: 'Settings', exact: true }).click();
-    await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible({ timeout: 30_000 });
+    await sidebar.getByRole('link', { name: 'Settings', exact: true }).click();
+    await page.waitForURL(/\/settings/);
     await toSkills();
     await page.waitForTimeout(3_000);
     const text = await count().innerText();

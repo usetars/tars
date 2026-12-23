@@ -334,15 +334,14 @@ try {
   await guard(page, 'the project');
   await page.screenshot({ path: join(stage, 'project.png'), animations: 'disabled' });
 
-  // 3. Settings, as a card above the scroll lock's chat: General, its Window colors row first (the theme since
+  // 3. Settings, its page, from the scroll lock's chat: General, its Window colors row first (the theme since
   // 3.0.0, where the New interface switch was).
   await page.goto(`${DEV_URL}/chats?chat=${encodeURIComponent(scroll.id)}`, { waitUntil: 'domcontentloaded' });
   await thread.getByText('Both are in.', { exact: false }).waitFor({ timeout: 60_000 });
-  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('link', { name: 'Settings', exact: true }).click();
+  const settings = page.locator('[data-settings-page-body="general"]');
   const row = settings.locator('[data-settings-row]', { hasText: 'Window colors' });
   await row.getByRole('radiogroup', { name: 'Window colors' }).getByRole('radio', { name: 'Dark', checked: true }).waitFor({ timeout: 60_000 });
-  await settings.getByText('Opening the page').waitFor({ state: 'detached', timeout: 60_000 }).catch(() => {});
   await row.scrollIntoViewIfNeeded();
   await page.mouse.move(SIZE.width - 2, SIZE.height - 2);
   await page.addStyleTag({ content: hideDevIndicator });

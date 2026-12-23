@@ -10,13 +10,13 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * CLI · Codex`, design PR #457), on PR 459's key per CLI (cliKeys.list and cliKeys.set).
  *
  * The real app on a sandbox HOME. Asserted:
- * 1. the page lists the CLIs from the one list every page reads: those a new agent may run, Grok CLI among them (it was
+ * 1. the page lists the CLIs from the one list every page reads: those a new agent may run, Grok among them (it was
  *    missing from Providers); never Gemini CLI, which takes no new agent since 2.1.0 (gemini-not-offered.spec.ts), and
  *    never the id `qwen-code` for Qwen Code;
  * 2. Codex's panel has an API key row: with no key it asks for one; a key pasted and set is saved for Codex
  *    (cliKeys.list says it is set) and never shown back, in the page or its fields;
  * 3. clear asks once, then the key is gone (cliKeys.list says so);
- * 4. each CLI's panel says where its program is (Program location), Grok CLI's and Antigravity CLI's included;
+ * 4. each CLI's panel says where its program is (Program location), Grok's and Antigravity's included;
  * 5. Claude Code's panel has no key field: an Anthropic key an earlier version saved in app-settings.json (nothing in
  *    the main process reads it) is never shown back, in the page or its fields.
  * Red on 24469620 (PR 459's head): Providers has a row per CLI and a panel for Claude Code only, no key for Codex.
@@ -79,9 +79,10 @@ test(`providers: one panel per CLI from one list, a key set and cleared and neve
     await expect.soft(agents, 'the CLIs, in one group').toBeVisible({ timeout: 20_000 });
     const listed = (await agents.count()) ? await agents.innerText() : '';
     keep({ listed, before: await keys() });
-    for (const name of ['Claude Code', 'Codex', 'Qwen Code', 'Antigravity CLI', 'Grok CLI', 'OpenCode', 'Kilo', 'Pi', 'Amp']) expect.soft(listed, `${name} is listed`).toContain(name);
+    for (const name of ['Claude Code', 'Codex', 'Qwen Code', 'Antigravity', 'Grok', 'OpenCode', 'Kilo', 'Pi', 'Amp']) expect.soft(listed, `${name} is listed`).toContain(name);
     expect.soft(listed, 'Gemini CLI is not listed').not.toContain('Gemini');
     expect.soft(listed, 'never qwen-code').not.toContain('qwen-code');
+    for (const name of ['Antigravity CLI', 'Grok CLI']) expect.soft(listed, `one name in the window, not ${name}`).not.toContain(name);
     await stepShot(page, '01-providers-list');
 
     // 5. Claude Code: no key field, and the key saved by an earlier version never shown back.
@@ -102,7 +103,7 @@ test(`providers: one panel per CLI from one list, a key set and cleared and neve
     await stepShot(page, '02-codex-no-key');
     if (await field.count()) {
       await field.fill(KEY);
-      await codex.getByRole('button', { name: 'set', exact: true }).click();
+      await codex.getByRole('button', { name: 'Set', exact: true }).click();
     }
     await expect.soft(codex.getByText('a key is set'), 'the row says a key is set').toBeVisible({ timeout: 10_000 });
     await expect.poll(async () => (await keys()).find((k) => k.id === 'codex')?.hasKey ?? false, { timeout: 10_000 }).toBe(true);
@@ -115,11 +116,11 @@ test(`providers: one panel per CLI from one list, a key set and cleared and neve
     expect.soft(shown, 'the key is never shown back').toEqual({ inText: false, inFields: false });
     await stepShot(page, '03-codex-key-set');
 
-    // 3. Clear asks once.
-    if (await codex.count()) await codex.getByRole('button', { name: 'clear', exact: true }).first().click();
-    const ask = page.getByRole('alertdialog', { name: "Clear Codex's key" });
-    await expect.soft(ask, 'clear asks once').toBeVisible({ timeout: 10_000 });
-    if (await ask.count()) await ask.getByRole('button', { name: 'clear', exact: true }).click();
+    // 3. Remove asks once.
+    if (await codex.count()) await codex.getByRole('button', { name: 'Remove', exact: true }).first().click();
+    const ask = page.getByRole('alertdialog', { name: "Remove Codex's key" });
+    await expect.soft(ask, 'Remove asks once').toBeVisible({ timeout: 10_000 });
+    if (await ask.count()) await ask.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect.poll(async () => (await keys()).find((k) => k.id === 'codex')?.hasKey ?? true, { timeout: 10_000 }).toBe(false);
     await expect.soft(codex.getByLabel('Codex API key'), 'no key again: the field asks for one').toBeVisible({ timeout: 10_000 });
     keep({ afterClear: await keys() });

@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mount, settle, ofType, textOf, type Mount } from './hook-runtime';
 import { HermesSection } from '../../src/components/Settings/HermesSection';
-import { StateBlock } from '../../src/components/Settings/IntegrationParts';
-import { Button, PasswordInput, SegmentedControl } from '../../src/components/ui';
+import { Button, PasswordInput, SegmentedControl, StatusSquare, Input } from '../../src/components/ui';
 import type { AppSettings } from '../../src/components/Settings/types';
 
 vi.mock('react', async (importOriginal) => ({
@@ -36,6 +35,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
  * saved, and case 3's "an import run again brings the token" has no way left in the window: a second import cannot
  * be asked for once the first has set the gateway (QA's port of 18/12). The sign-in form appears once "Check again"
  * finds a gateway that asks for one.
+ * Since 3.0.0 (15.167 and 15.168 of design/b/settings.pen) the notice is a line of the page under Where Hermes runs, and
+ * "Check again" is Test.
  */
 
 const TITLE = 'Token not imported';
@@ -73,11 +74,11 @@ async function section(imports: Array<Record<string, unknown>>, signIn: { succes
   await settle();
   const button = (...words: string[]) => (ofType(page!.result, Button) as unknown as El[]).find(b => words.includes(textOf(b.props.children as never)))!;
   return {
-    notice: () => (ofType(page!.result, StateBlock) as unknown as El[]).find(el => el.props.title === TITLE) ?? null,
+    notice: () => (ofType(page!.result, 'div' as never) as unknown as El[]).find(el => 'data-hermes-notice' in el.props) ?? null,
     importIt: async () => { (button('Use Hermes Desktop').props.onClick as () => Promise<void>)(); await settle(); },
     /** Whether "No Hermes yet" still offers Hermes Desktop's settings. */
     importOffered: () => !!button('Use Hermes Desktop'),
-    checkAgain: async () => { (button('Check again').props.onClick as () => Promise<void>)(); await settle(); },
+    checkAgain: async () => { (button('Test').props.onClick as () => Promise<void>)(); await settle(); },
     typeToken: (value: string) => {
       const field = (ofType(page!.result, PasswordInput) as unknown as El[]).find(p => p.props['aria-label'] === 'Hermes session token')!;
       (field.props.onChange as (e: unknown) => void)({ target: { value } });
@@ -88,7 +89,16 @@ async function section(imports: Array<Record<string, unknown>>, signIn: { succes
       (control.props.onChange as (m: string) => void)(place);
       page!.rerender();
     },
-    signIn: async () => { (button('Sign in').props.onClick as () => Promise<void>)(); await settle(); },
+    signIn: async () => {
+      // The form's own fields are named by their visible labels, the page's others by an aria-label.
+      for (const [field, value] of [[Input, 'sam'], [PasswordInput, 'pass']] as const) {
+        const own = (ofType(page!.result, field) as unknown as El[]).find(f => !f.props['aria-label'])!;
+        (own.props.onChange as (e: unknown) => void)({ target: { value } });
+        page!.rerender();
+      }
+      ((ofType(page!.result, 'form' as never) as unknown as El[])[0].props.onSubmit as (e: unknown) => void)({ preventDefault: () => {} });
+      await settle();
+    },
   };
 }
 
@@ -102,9 +112,8 @@ describe('the notice that an import left the token behind', () => {
     await s.importIt();
     const notice = s.notice();
     expect(notice).not.toBeNull();
-    expect(notice!.props.tone).toBe('waiting');
-    // One label, nothing under it (series 2): the block's title says it all.
-    expect(notice!.props.children).toBeUndefined();
+    expect((ofType(notice as never, StatusSquare) as unknown as El[])[0].props.tone).toBe('waiting');
+    expect(textOf(notice as never)).toBe(TITLE);
   });
 
   it('is not shown for an import that brought its token, or had none (2)', async () => {

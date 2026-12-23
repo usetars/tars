@@ -102,8 +102,8 @@ folders it listed, one at a time, and keeps one a process works in, naming that
 process. A project whose worktrees git could not list is named, never counted as
 having none. Tars starts no agent while the disk has less than 2 GB free.
 
-**Several Claude subscriptions.** Turn on Claude accounts in Settings and Tars
-runs your Claude agents on up to five subscriptions. Each account signs in
+**Several Claude subscriptions.** Add an account in Settings, on Claude Code's
+page, and Tars runs your Claude agents on up to five subscriptions. Each account signs in
 through Claude Code's own login, in a terminal Tars opens, and Tars keeps none
 of it: account 1 is the `~/.claude` Claude Code already uses, and each other
 one gets a Claude Code folder of its own under `~/.claude-accounts`. Tars asks
@@ -346,9 +346,9 @@ conversation with the project's orchestrator on one topic.
 - **A project's page.** Its chats, its team and what each agent is on, its
   terminals and its room.
 - **More.** Projects opens its page; Agents, Review, Logs, Vault, Extensions, Usage,
-  Traces, Resources, Brain and What's New open as cards above the app, as Settings
-  does from its own icon. Tars, all projects is the
-  Chat: Hermes and a room per project.
+  Traces, Resources, Brain and What's New open as cards above the app. Settings is
+  a page, from its own icon. Tars, all projects is the Chat: Hermes and a room per
+  project.
 - **The theme.** Settings, Preferences, Appearance: Dark or Light.
 - **The keys.** Cmd and a digit (Ctrl on Windows): 1 Workspace, 3 Kanban,
   4 Schedules and 8 Projects open their page; 2 Agents, 5 Review, 6 Logs,

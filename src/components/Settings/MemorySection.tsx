@@ -1,8 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import type { KeyboardEvent } from 'react';
-import { FolderOpen } from 'lucide-react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { Button, DialogShell, Input, PasswordInput } from '@/components/ui';
 import { secretIsSet } from '@/lib/secret-settings';
 import type { MemorySourceStatus } from '@/types/electron';
@@ -27,14 +26,24 @@ const WORD: Record<Tone, string> = { ok: 'text-success', warn: 'text-warning', e
 /** Enter leaves the field, which is what writes it. */
 const blurOnEnter = (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') e.currentTarget.blur(); };
 
-/** A row of one source's own settings, under its head row. */
-const SubRow = (props: Parameters<typeof SettingsRow>[0]) => <SettingsRow {...props} className="pl-[34px]" />;
+/** The lines of a source that is on, under its row and inside the same hairlines (15.190). */
+const SourceLines = ({ children }: { children: ReactNode }) => <div className="-mt-1 pb-3.5 flex flex-col gap-2.5">{children}</div>;
+
+/** One of them: its name, small, then its field, or where a secret goes and its buttons. */
+const SourceLine = ({ label, description, children }: { label: string; description?: string; children: ReactNode }) => (
+  <div data-settings-row className="flex items-center gap-2.5">
+    <span data-settings-label className="shrink-0 text-[12px] text-text-muted">{label}</span>
+    {description && <span data-settings-hint className="min-w-0 flex-1 text-[13.5px] leading-[1.45] text-text-secondary">{description}</span>}
+    <div className={`${description ? 'max-w-[65%] shrink-0' : 'min-w-0 flex-1'} flex items-center gap-2.5`}>{children}</div>
+  </div>
+);
 
 /**
- * Settings, Memory (frames 7.05 to 7.11 of design/settings-1812/c7-workspace.pen).
+ * Settings, Extensions, Memory (15.190 of design/b/settings.pen; its states, 7.05 to 7.11 of
+ * design/settings-1812/c7-workspace.pen).
  *
- * The three sources an agent can be handed besides its files, in one card, all or nothing: each a head row with
- * one switch, its own rows shown while it is on. What the probe read (memoryHub.sources, the one the Brain page
+ * The three sources an agent can be handed besides its files, all or nothing: each a row with one
+ * switch, its own lines shown while it is on. What the probe read (memoryHub.sources, the one the Brain page
  * runs) is a mark beside the name; a step to take or a failure is also a short word at the right of the row, never
  * in a tooltip alone. Nothing is written under a row but the consents of 2.1.0. A field is written when it is left, or on Enter; a key by its own Save, through secrets.set.
  */
@@ -111,7 +120,7 @@ export const MemorySection = ({ appSettings, onSaveAppSettings, onSecretChanged 
     return (
       <SettingsRow
         label={
-          <span data-memory-source={id} className="inline-flex items-center gap-2 text-[13px] font-semibold">
+          <span data-memory-source={id} className="inline-flex items-center gap-2">
             {name}
             {state && <span data-memory-mark={state.tone} title={state.tip} aria-label={state.tip} className={`h-[7px] w-[7px] shrink-0 ${MARK[state.tone]}`} />}
           </span>
@@ -136,34 +145,32 @@ export const MemorySection = ({ appSettings, onSaveAppSettings, onSecretChanged 
     <>
       {head('gbrain', 'gbrain')}
       {on.gbrain && (
-        <>
-          <SubRow label="Address" wide control={
+        <SourceLines>
+          <SourceLine label="Address">
             <TextField key={`g-${gbrainUrl}`} value={gbrainUrl} placeholder="https://brain.example.com/mcp" label="gbrain address" onCommit={v => void save({ memoryGbrainMcpUrl: v })} />
-          } />
+          </SourceLine>
           <KeyRow field="memoryGbrainAuthToken" label="Token" set={gbrainToken} source="gbrain" onChanged={(f, s) => { onSecretChanged(f, s); void check(); }} />
-        </>
+        </SourceLines>
       )}
 
       {head('obsidian', 'Obsidian')}
       {on.obsidian && (
-        <SubRow label="Folder" wide control={
-          <div className="flex w-full items-center gap-2">
+        <SourceLines>
+          <SourceLine label="Folder">
             <TextField key={`o-${folder}`} value={folder} placeholder="~/Notes" label="Obsidian folder" onCommit={v => void save({ obsidianVaultPaths: v ? [v] : [] })} />
-            <Button size="sm" onClick={() => void chooseFolder()}><FolderOpen className="mr-1.5 h-3.5 w-3.5" />Browse</Button>
-          </div>
-        } />
+            <Button size="sm" className="shrink-0" onClick={() => void chooseFolder()}>Browse</Button>
+          </SourceLine>
+        </SourceLines>
       )}
 
       {head('honcho', 'Honcho')}
       {on.honcho && (
-        <>
+        <SourceLines>
           <KeyRow field="memoryHonchoApiKey" label="Key" set={honchoKey} source="Honcho" onChanged={(f, s) => { onSecretChanged(f, s); void check(); }} />
-          <SubRow
-            label="Workspace"
-            wide
-            control={<TextField key={`w-${workspace}`} value={workspace} placeholder="Workspace ID" label="Honcho workspace" error={!workspace} onCommit={v => void save({ memoryHonchoWorkspaceId: v })} />}
-          />
-        </>
+          <SourceLine label="Workspace">
+            <TextField key={`w-${workspace}`} value={workspace} placeholder="Workspace ID" label="Honcho workspace" error={!workspace} onCommit={v => void save({ memoryHonchoWorkspaceId: v })} />
+          </SourceLine>
+        </SourceLines>
       )}
     </>
   );
@@ -228,15 +235,9 @@ function KeyRow({ field, label, set, source, onChanged }: {
 
   // Where the secret goes, in 2.1.0's own words (consents are kept word for word): the one line under a row.
   const goes = field === 'memoryHonchoApiKey' ? 'Sent to Honcho\'s MCP server.' : 'Sent as a bearer token to gbrain\'s MCP server.';
-  const description = <span className="font-mono">{goes}</span>;
 
   return (
-    <>
-      <SubRow
-        label={label}
-        description={description}
-        wide
-        control={<div className="flex w-full items-center justify-end gap-2">
+    <SourceLine label={label} description={goes}>
         {error && <span data-settings-error title={error} className="shrink-0 font-mono text-[11px] whitespace-nowrap text-danger">Not saved</span>}
         {set && !replacing ? (
           <div className="flex items-center gap-2">
@@ -244,7 +245,7 @@ function KeyRow({ field, label, set, source, onChanged }: {
             <Button size="sm" onClick={() => setConfirming(true)}>Remove</Button>
           </div>
         ) : (
-          <form className="flex min-w-0 flex-1 items-center gap-2" onSubmit={e => { e.preventDefault(); if (draft.trim() && !busy) void write(draft.trim()); }}>
+          <form className="flex w-[358px] max-w-full items-center gap-2" onSubmit={e => { e.preventDefault(); if (draft.trim() && !busy) void write(draft.trim()); }}>
             <PasswordInput className="min-w-0 flex-1" aria-label={`${source} ${noun}`} value={draft} autoComplete="off" onChange={e => setDraft(e.target.value)} placeholder={`Paste a ${noun}`} />
             <Button type="submit" size="md" disabled={busy || !draft.trim()}>Save</Button>
             {replacing && <Button type="button" size="md" onClick={() => { setReplacing(false); setDraft(''); setError(null); }}>Cancel</Button>}
@@ -261,8 +262,6 @@ function KeyRow({ field, label, set, source, onChanged }: {
               </>}
             >{error && <p className="font-mono text-[11px] text-danger">{`Not removed: ${error}`}</p>}</DialogShell>
           )}
-    </div>}
-      />
-    </>
+    </SourceLine>
   );
 }

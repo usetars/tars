@@ -47,6 +47,11 @@ function seed(): { home: string; claudeDir: string; claudeSettings: string; appS
 
 const readJson = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const page_ = (page: Page, id: string) => page.getByTestId('settings-nav').locator(`[data-settings-page="${id}"]`);
+// Git is a block of the Agents tab since 3.0.0, and Memory the third tab of Extensions.
+const toMemory = async (page: Page) => {
+  await page_(page, 'extensions').click();
+  await page.getByRole('tab', { name: 'Memory', exact: true }).click();
+};
 
 test('settings, workspace: git keeps its switch across pages and says a failed write, gbrain on without an address can be turned off', async () => {
   test.setTimeout(240_000);
@@ -80,9 +85,9 @@ test('settings, workspace: git keeps its switch across pages and says a failed w
     const written = readJson(s.claudeSettings);
     expect(written, 'the one key written, the others as they were').toEqual({ ...before, includeCoAuthoredBy: true });
     expect(written).toMatchObject({ model: 'opus', theme: 'dark' });
-    await page_(page, 'memory').click();
+    await toMemory(page);
     await expect(page.locator('#settings-block-memory')).toBeVisible({ timeout: 15_000 });
-    await page_(page, 'git').click();
+    await page_(page, 'agents').click();
     await expect(coAuthor, 'B1: back on Git, the switch reads what the file says').toHaveAttribute('aria-checked', 'true', { timeout: 15_000 });
     await expect(trailer).toBeVisible();
     keep({ afterRoundTrip: { file: readJson(s.claudeSettings), switch: await coAuthor.getAttribute('aria-checked') } });
@@ -90,7 +95,7 @@ test('settings, workspace: git keeps its switch across pages and says a failed w
 
     // 2. Memory (series 2 of 18/12, Q5 Q6 Q12): one switch per source, its rows shown while on; no Advanced, no overseer
     //    switches, nothing under a row but 2.1.0's two consents. gbrain on with no address shows its empty address, turns off.
-    await page_(page, 'memory').click();
+    await toMemory(page);
     const memory = page.locator('#settings-block-memory');
     const gbrainOn = page.getByRole('switch', { name: 'gbrain on', exact: true });
     const gbrainAddress = page.getByRole('textbox', { name: 'gbrain address', exact: true });
@@ -125,7 +130,7 @@ test('settings, workspace: git keeps its switch across pages and says a failed w
     await stepShot(page, '03-gbrain-off');
 
     // 3. Git, a write that fails: its row says so, with Retry; Retry once the folder can be written writes it.
-    await page_(page, 'git').click();
+    await page_(page, 'agents').click();
     await expect(coAuthor).toHaveAttribute('aria-checked', 'true', { timeout: 15_000 });
     const beforeFail = readJson(s.claudeSettings);
     // The file is changed through a write beside it and a rename, never in place: a folder that cannot be written

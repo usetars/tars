@@ -6,6 +6,7 @@
  */
 
 import type { AgentProvider } from '@/types/electron';
+import { cliName } from '@/lib/clis';
 import { secretIsSet, type SecretsSet } from '@/lib/secret-settings';
 
 export type ProviderIconDef =
@@ -127,7 +128,7 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
   },
   {
     id: 'antigravity',
-    label: 'Antigravity',
+    label: cliName('antigravity'),
     // Google's Antigravity CLI (agy). No vector mark in the tree: a lettered badge, teal as the CLIs with no brand
     // colour of their own (Amp's rule above).
     icon: { type: 'text', content: 'AG' },
@@ -149,7 +150,7 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
   },
   {
     id: 'grok',
-    label: 'Grok',
+    label: cliName('grok'),
     icon: { type: 'svg-grok' },
     accent: 'foreground',
     requiresCli: true,
