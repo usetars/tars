@@ -7,7 +7,7 @@ import { updateSharedTextSync, writeSharedJsonSync } from '../utils/shared-file'
 import { removeTomlTable } from '../utils/toml-tables';
 import { parse as parseToml } from 'smol-toml';
 import { maskArgs, maskEnv, unmaskArgs, unmaskEnv } from '../utils/masked-env';
-import { describeSecretFileError } from '../utils/secret-file';
+import { describeSecretFileError, secretFileErrorForWindow } from '../utils/secret-file';
 
 // Tars-managed MCP servers, hidden from the Custom MCP UI
 const DOROTHY_MANAGED_MCPS = new Set([
@@ -212,61 +212,23 @@ function readCodexMcp(provider: string = 'codex'): McpServer[] {
 }
 
 /**
- * Parse [mcp_servers.X] sections from TOML content.
- * Uses regex-based parsing (same approach as codex-provider.ts).
+ * The [mcp_servers.X] tables, read by the parser that checks each write (writeCodexMcp): an argument holding a comma, a
+ * bracket, a quote or a Windows path is one argument, as the CLI reads it, and an env in a table of its own is the
+ * server's env.
  */
 function parseTomlMcpServers(content: string): McpServer[] {
-  const servers: McpServer[] = [];
-  // Match each [mcp_servers.NAME] section
-  const sectionRegex = /\[mcp_servers\.([^\]]+)\]/g;
-  let match: RegExpExecArray | null;
-
-  while ((match = sectionRegex.exec(content)) !== null) {
-    const rawName = match[1].replace(/^"|"$/g, ''); // strip TOML quotes
-    if (DOROTHY_MANAGED_MCPS.has(rawName)) continue;
-
-    // Extract content until next section header or EOF
-    const startIdx = match.index + match[0].length;
-    const nextSection = content.indexOf('\n[', startIdx);
-    const sectionContent = nextSection === -1
-      ? content.slice(startIdx)
-      : content.slice(startIdx, nextSection);
-
-    const command = extractTomlString(sectionContent, 'command');
-    const args = extractTomlArray(sectionContent, 'args');
-    const env = extractTomlTable(sectionContent, 'env');
-
-    servers.push({ name: rawName, command, args, env });
-  }
-
-  return servers;
-}
-
-function extractTomlString(section: string, key: string): string {
-  const match = section.match(new RegExp(`^${key}\\s*=\\s*"([^"]*)"`, 'm'));
-  return match ? match[1] : '';
-}
-
-function extractTomlArray(section: string, key: string): string[] {
-  const match = section.match(new RegExp(`^${key}\\s*=\\s*\\[([^\\]]*)\\]`, 'm'));
-  if (!match) return [];
-  return match[1]
-    .split(',')
-    .map(s => s.trim().replace(/^"|"$/g, ''))
-    .filter(Boolean);
-}
-
-function extractTomlTable(section: string, key: string): Record<string, string> {
-  // Look for inline table: env = { KEY = "val", ... }
-  const match = section.match(new RegExp(`^${key}\\s*=\\s*\\{([^}]*)\\}`, 'm'));
-  if (!match) return {};
-  const result: Record<string, string> = {};
-  const pairs = match[1].split(',');
-  for (const pair of pairs) {
-    const kv = pair.match(/\s*(\w+)\s*=\s*"([^"]*)"/);
-    if (kv) result[kv[1]] = kv[2];
-  }
-  return result;
+  const table = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<string, unknown>;
+  return Object.entries(table(parseToml(content).mcp_servers))
+    .filter(([name]) => !DOROTHY_MANAGED_MCPS.has(name))
+    .map(([name, raw]) => {
+      const cfg = table(raw);
+      return {
+        name,
+        command: typeof cfg.command === 'string' ? cfg.command : '',
+        args: Array.isArray(cfg.args) ? cfg.args as string[] : [],
+        env: table(cfg.env) as Record<string, string>,
+      };
+    });
 }
 
 /** A TOML basic string: JSON's escapes are TOML's, DEL aside (as codex-provider.ts writes them). */
@@ -288,7 +250,9 @@ function writeCodexMcp(action: 'update' | 'delete', server?: McpServer, deleteNa
   const configPath = getConfigPath(provider);
   const targetName = action === 'delete' ? deleteName! : server!.name;
   const outcome = updateSharedTextSync(configPath, current => {
-    let content = removeTomlTable(current ?? '', `mcp_servers.${escapeTomlKey(targetName)}`);
+    const header = `mcp_servers.${escapeTomlKey(targetName)}`;
+    // Its env may be a table of its own: written again inline, or gone with the server.
+    let content = removeTomlTable(removeTomlTable(current ?? '', `${header}.env`), header);
     if (action === 'update' && server) {
       let section = `\n[mcp_servers.${escapeTomlKey(server.name)}]\ncommand = ${tomlString(server.command)}\nargs = [${server.args.map(tomlString).join(', ')}]\n`;
       if (Object.keys(server.env).length > 0) {
@@ -411,7 +375,7 @@ export function registerMcpConfigHandlers(): void {
       return { servers };
     } catch (err) {
       console.error(`Failed to list MCP servers for ${params.provider}:`, describeSecretFileError(err));
-      return { servers: [], error: String(err) };
+      return { servers: [], error: secretFileErrorForWindow(err) };
     }
   });
 
@@ -439,7 +403,7 @@ export function registerMcpConfigHandlers(): void {
       return { success: true };
     } catch (err) {
       console.error(`Failed to update MCP server:`, describeSecretFileError(err));
-      return { success: false, error: String(err) };
+      return { success: false, error: secretFileErrorForWindow(err) };
     }
   });
 
@@ -449,7 +413,7 @@ export function registerMcpConfigHandlers(): void {
       return { success: true };
     } catch (err) {
       console.error(`Failed to delete MCP server:`, describeSecretFileError(err));
-      return { success: false, error: String(err) };
+      return { success: false, error: secretFileErrorForWindow(err) };
     }
   });
 }

@@ -47,7 +47,7 @@ import { projectFolders } from '../services/project-index';
 import { marketplaceListing } from '../services/skills-marketplace';
 import { skillsProblem } from '../utils/skill-name';
 import { landsUnderSafeRoot } from '../utils/real-target';
-import { describeSecretFileError, writeAtomicSync } from '../utils/secret-file';
+import { describeSecretFileError, secretFileErrorForWindow, writeAtomicSync } from '../utils/secret-file';
 import { getProvider, getAllProviders } from '../providers';
 import { notOfferedRefusal } from '../providers/not-offered';
 import { planModeRefusal } from '../providers/plan-mode';
@@ -1898,7 +1898,7 @@ function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
       return { success: true };
     } catch (err) {
       console.error('Failed to save settings:', describeSecretFileError(err));
-      return { success: false, error: String(err) };
+      return { success: false, error: secretFileErrorForWindow(err) };
     }
   });
 

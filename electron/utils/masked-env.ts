@@ -35,8 +35,9 @@ export function unmaskEnv(sent: unknown, stored: unknown): { env: Record<string,
 }
 
 /**
- * A server's arguments as the window sees them: the value after a secret flag (key, token, secret, password, any case)
- * and the value of a secret NAME=value are the mask; an empty value and every other argument stay as they are.
+ * A server's arguments as the window sees them: the value after a secret flag (key, token, secret, password, any case;
+ * `--name`, `-name` or Windows' `/name`) and the value of a secret NAME=value, or of a flag written `/name:value`, are
+ * the mask; an empty value and every other argument stay as they are.
  */
 export function maskArgs(args: unknown): unknown[] {
   if (!Array.isArray(args)) return [];
@@ -86,8 +87,30 @@ type SecretArgSlot =
   | { kind: 'flag'; key: string; label: string; index: number; valueIndex: number; value: unknown }
   | { kind: 'kv'; key: string; label: string; index: number; prefix: string; value: string };
 
+/**
+ * Whole words that hold one of the four and name no secret. A list of what is left alone, never of what is masked: a
+ * spelling nobody listed (`--apikey`, `--commonKey`) is masked, and a mask too many costs a display, not a value.
+ */
+const LOOK_ALIKES = /(?<![a-z])(?:monkeys?|donkeys?|turkeys?|hotkeys?|keyboards?|keymaps?|keyspaces?|keywords?|tokeni[sz](?:e|ers?|ation)|secretar(?:y|ies|iat))(?![a-z])/gi;
+
 function isSecretArgName(name: string): boolean {
-  return /(?:key|token|secret|password)/i.test(name);
+  return /key|token|secret|password/i.test(name.replace(LOOK_ALIKES, ' '));
+}
+
+/** `/name` alone is one of Windows' flags; a second separator makes it a path. */
+function isFlag(arg: string): boolean {
+  return arg.startsWith('-') || /^\/[A-Za-z][\w-]*$/.test(arg);
+}
+
+/**
+ * Whether what follows a secret flag is the next flag, the secret flag having no value: `--name`, one letter (`-v`),
+ * `/verbose` in lowercase, or one dash and a secret name (`-password`), whose own value is then the one to mask.
+ * Anything else that begins with a dash or a slash is a value, as a generated token may.
+ */
+function isNextFlag(arg: unknown): boolean {
+  if (typeof arg !== 'string') return false;
+  if (/^(?:--[A-Za-z][\w-]*|-[A-Za-z]|\/[a-z]+(?:-[a-z]+)*)(?:[:=][\s\S]*)?$/.test(arg)) return true;
+  return /^-[a-z]+(?:[-_][a-z]+)*(?:[:=][\s\S]*)?$/.test(arg) && isSecretArgName(arg.split(/[:=]/, 1)[0]);
 }
 
 function argKey(name: string): string {
@@ -100,20 +123,17 @@ function secretArgSlots(args: unknown): SecretArgSlot[] {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (typeof arg !== 'string') continue;
-    if (arg.startsWith('-') && !arg.includes('=')) {
-      if (!isSecretArgName(arg)) continue;
-      if (i + 1 < args.length) {
-        slots.push({ kind: 'flag', key: argKey(arg), label: arg, index: i, valueIndex: i + 1, value: args[i + 1] });
-        i++;
+    const named = /^((?:--?|\/)[A-Za-z][\w.-]*)([:=])([\s\S]*)$/.exec(arg) ?? /^([^=]+)(=)([\s\S]*)$/.exec(arg);
+    if (named) {
+      const [, name, separator, value] = named;
+      if (isSecretArgName(name)) {
+        slots.push({ kind: 'kv', key: argKey(name), label: name, index: i, prefix: `${name}${separator}`, value });
       }
       continue;
     }
-    const eq = arg.indexOf('=');
-    if (eq > 0) {
-      const name = arg.slice(0, eq);
-      if (!isSecretArgName(name)) continue;
-      slots.push({ kind: 'kv', key: argKey(name), label: name, index: i, prefix: `${name}=`, value: arg.slice(eq + 1) });
-    }
+    if (!isFlag(arg) || !isSecretArgName(arg) || i + 1 >= args.length || isNextFlag(args[i + 1])) continue;
+    slots.push({ kind: 'flag', key: argKey(arg), label: arg, index: i, valueIndex: i + 1, value: args[i + 1] });
+    i++;
   }
   return slots;
 }

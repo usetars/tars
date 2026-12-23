@@ -392,6 +392,15 @@ export function describeSecretFileError(err: unknown, source?: string): string {
 }
 
 /**
+ * The same rule for what a handler answers the window: a parser's error is its type and position, never its text, which
+ * may quote the file; any other error (a refusal Tars wrote, a system's) keeps its sentence, which the page shows.
+ */
+export function secretFileErrorForWindow(err: unknown): string {
+  const parser = err instanceof SyntaxError || (err instanceof Error && 'line' in err && 'column' in err);
+  return parser ? describeSecretFileError(err) : String(err);
+}
+
+/**
  * Narrow an existing file to 0600 if it is wider. Called at startup for the
  * files that predate this helper.
  */
