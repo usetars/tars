@@ -78,6 +78,22 @@ agent asking), the loading of six pages L2 (Home, Chats, Kanban, Usage, Vault, S
 composer 9b listening, its line carrying the voice (D3). The motion itself is not drawn: these
 are still moments of surfaces listed above, and add none.
 
+`design/b/machines.pen` holds the machines a user links to run agents on them (3.0.0, BAC-968), in direction B:
+35 states numbered 18.01 to 18.48, each at 1200 x 800, 1600 x 1000 and 2560 x 1440, dark and light, 210 root frames.
+They are drawn and not built: they describe no surface the app renders until its code lands, which adds the routed
+ones to `e2e/surfaces.mjs`. Draw anything for the machines there.
+
+| Frames | What they hold |
+|---|---|
+| 18.01 to 18.13 | Settings, Remote access, its Machines above the paired devices: none, one, three (connected, reconnecting, offline), the row's menu, renaming and a name not saved, revoking with and without agents, the agents stopping, revoked while it was off, another machine answering, loading, unreadable |
+| 18.20 to 18.28 | Link a machine: the command and the time left, reaching it, its name and the code to compare, linked, not reached, expired, another machine, already used, not a Linux machine |
+| 18.30 to 18.34 | New agent with its Machine line, the menu open and a machine picked; the machine and its link on the Agents page, in the sidebar and at the head of the chat |
+| 18.40 to 18.46 | The lost connection: reconnecting, connected again, the machine off, the agent stopped on it with Restart, the Agents page in both cases, a message waiting |
+| 18.48 | Settings, Remote access: revoking, an agent could not be stopped, so nothing is revoked yet |
+
+Settings has seven tabs and a search at their right (the owner, 23 December), never an eighth: the machines are in Remote access,
+above the paired devices. 18.47, the first drawing of that place, is gone and its number stays empty.
+
 Generated against the code, not from memory. Anything removed from the app
 (ClaudeMon, Support, the 3D view, Obsidian, Automations, Scheduled Tasks,
 custom dashboard boards, the sidebar collapse) is deliberately absent.
