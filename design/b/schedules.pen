@@ -7302,6 +7302,7 @@
               "type": "frame",
               "id": "sc060I",
               "name": "r",
+              "reusable": true,
               "width": "fill_container",
               "gap": 24,
               "alignItems": "center",
@@ -8491,6 +8492,17 @@
                   "alignItems": "center",
                   "children": [
                     {
+                      "type": "frame",
+                      "id": "sc07QZ",
+                      "layoutPosition": "absolute",
+                      "x": -12,
+                      "y": 0,
+                      "name": "tint",
+                      "width": 12,
+                      "height": 96,
+                      "fill": "$b-raised"
+                    },
+                    {
                       "type": "icon",
                       "id": "sc07M5",
                       "name": "calendar-clock",
@@ -8823,7 +8835,7 @@
                       "fill": "$b-text-2",
                       "textGrowth": "fixed-width",
                       "width": 436,
-                      "content": "Triaged 3 tasks: #51 to writer, #52 to researcher, #53 left in triage (no profile fits).",
+                      "content": "Triaged 3 tasks: #51 to writer, #52 to ops, #53 left in triage (no profile fits).",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
@@ -9199,7 +9211,7 @@
             },
             {
               "type": "frame",
-              "id": "sc07QZ",
+              "id": "sc07Qa",
               "name": "button Show 7 more",
               "height": 32,
               "stroke": "$b-line-strong",
@@ -9214,7 +9226,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "sc07Qb",
+                  "id": "sc07Qc",
                   "name": "t",
                   "fill": "$b-text",
                   "content": "Show 7 more",
@@ -9230,7 +9242,7 @@
       ]
     },
     {
-      "id": "sc07Qc",
+      "id": "sc07Qd",
       "type": "ref",
       "ref": "sc07J7",
       "name": "10.13 · Schedules: past runs · light · 1200×800 · anim 1D (le panneau glisse depuis son bord)",
@@ -9242,7 +9254,7 @@
     },
     {
       "type": "frame",
-      "id": "sc07Y7",
+      "id": "sc07Y9",
       "x": 2720,
       "y": 20160,
       "name": "10.13 · Schedules: past runs · dark · 1600×1000 · anim 1D (le panneau glisse depuis son bord)",
@@ -9256,20 +9268,20 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc07dG",
+          "id": "sc07dI",
           "type": "ref",
           "ref": "sc00Gy",
           "name": "Sidebar"
         },
         {
-          "id": "sc07aT",
+          "id": "sc07aV",
           "type": "ref",
           "ref": "sc07LT",
           "name": "Main"
         },
         {
           "type": "frame",
-          "id": "sc07cE",
+          "id": "sc07cG",
           "layoutPosition": "absolute",
           "x": 980,
           "y": 0,
@@ -9292,20 +9304,20 @@
           ],
           "children": [
             {
-              "id": "sc07cF",
+              "id": "sc07cH",
               "type": "ref",
               "ref": "sc07NF",
               "name": "h"
             },
             {
-              "id": "sc07cM",
+              "id": "sc07cO",
               "type": "ref",
               "ref": "sc07NM",
               "name": "f"
             },
             {
               "type": "frame",
-              "id": "sc07cW",
+              "id": "sc07cY",
               "name": "run",
               "reusable": true,
               "width": "fill_container",
@@ -9322,7 +9334,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "sc07cX",
+                  "id": "sc07cZ",
                   "name": "l1",
                   "width": "fill_container",
                   "gap": 10,
@@ -9330,7 +9342,7 @@
                   "children": [
                     {
                       "type": "rectangle",
-                      "id": "sc07cY",
+                      "id": "sc07ca",
                       "name": "square",
                       "fill": "$b-ok",
                       "width": 7,
@@ -9338,7 +9350,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sc07cZ",
+                      "id": "sc07cb",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "today 10:30",
@@ -9349,7 +9361,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sc07ca",
+                      "id": "sc07cc",
                       "name": "t",
                       "fill": "$b-text-3",
                       "content": "52s",
@@ -9360,7 +9372,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc07cc",
+                      "id": "sc07ce",
                       "name": "sp",
                       "width": "fill_container",
                       "height": 1
@@ -9369,7 +9381,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc07cd",
+                  "id": "sc07cf",
                   "name": "l2",
                   "padding": [
                     0,
@@ -9380,12 +9392,12 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "sc07ce",
+                      "id": "sc07cg",
                       "name": "t",
                       "fill": "$b-text-2",
                       "textGrowth": "fixed-width",
                       "width": 536,
-                      "content": "Triaged 3 tasks: #51 to writer, #52 to researcher, #53 left in triage (no profile fits).",
+                      "content": "Triaged 3 tasks: #51 to writer, #52 to ops, #53 left in triage (no profile fits).",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
@@ -9397,7 +9409,7 @@
             },
             {
               "type": "frame",
-              "id": "sc07cf",
+              "id": "sc07ch",
               "name": "run",
               "reusable": true,
               "width": "fill_container",
@@ -9414,7 +9426,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "sc07cg",
+                  "id": "sc07ci",
                   "name": "l1",
                   "width": "fill_container",
                   "gap": 10,
@@ -9422,7 +9434,7 @@
                   "children": [
                     {
                       "type": "rectangle",
-                      "id": "sc07ch",
+                      "id": "sc07cj",
                       "name": "square",
                       "fill": "$b-ok",
                       "width": 7,
@@ -9430,7 +9442,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sc07ci",
+                      "id": "sc07ck",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "today 10:00",
@@ -9441,7 +9453,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sc07cj",
+                      "id": "sc07cl",
                       "name": "t",
                       "fill": "$b-text-3",
                       "content": "48s",
@@ -9452,7 +9464,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc07cl",
+                      "id": "sc07cn",
                       "name": "sp",
                       "width": "fill_container",
                       "height": 1
@@ -9461,7 +9473,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc07cm",
+                  "id": "sc07co",
                   "name": "l2",
                   "padding": [
                     0,
@@ -9472,7 +9484,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "sc07cn",
+                      "id": "sc07cp",
                       "name": "t",
                       "fill": "$b-text-2",
                       "textGrowth": "fixed-width",
@@ -9489,7 +9501,7 @@
             },
             {
               "type": "frame",
-              "id": "sc07co",
+              "id": "sc07cq",
               "name": "run",
               "reusable": true,
               "width": "fill_container",
@@ -9506,7 +9518,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "sc07cp",
+                  "id": "sc07cr",
                   "name": "l1",
                   "width": "fill_container",
                   "gap": 10,
@@ -9514,7 +9526,7 @@
                   "children": [
                     {
                       "type": "rectangle",
-                      "id": "sc07cq",
+                      "id": "sc07cs",
                       "name": "square",
                       "fill": "$b-err",
                       "width": 7,
@@ -9522,7 +9534,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sc07cr",
+                      "id": "sc07ct",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "today 09:30",
@@ -9533,7 +9545,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sc07cs",
+                      "id": "sc07cu",
                       "name": "t",
                       "fill": "$b-text-3",
                       "content": "2m 01s",
@@ -9544,7 +9556,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc07cu",
+                      "id": "sc07cw",
                       "name": "sp",
                       "width": "fill_container",
                       "height": 1
@@ -9553,7 +9565,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc07cv",
+                  "id": "sc07cx",
                   "name": "l2",
                   "padding": [
                     0,
@@ -9564,7 +9576,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "sc07cw",
+                      "id": "sc07cy",
                       "name": "t",
                       "fill": "$b-text-2",
                       "textGrowth": "fixed-width",
@@ -9581,7 +9593,7 @@
             },
             {
               "type": "frame",
-              "id": "sc07cx",
+              "id": "sc07cz",
               "name": "run",
               "reusable": true,
               "width": "fill_container",
@@ -9598,7 +9610,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "sc07cy",
+                  "id": "sc07d0",
                   "name": "l1",
                   "width": "fill_container",
                   "gap": 10,
@@ -9606,7 +9618,7 @@
                   "children": [
                     {
                       "type": "rectangle",
-                      "id": "sc07cz",
+                      "id": "sc07d1",
                       "name": "square",
                       "fill": "$b-ok",
                       "width": 7,
@@ -9614,7 +9626,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sc07d0",
+                      "id": "sc07d2",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "today 09:00",
@@ -9625,7 +9637,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sc07d1",
+                      "id": "sc07d3",
                       "name": "t",
                       "fill": "$b-text-3",
                       "content": "1m 10s",
@@ -9636,7 +9648,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc07d3",
+                      "id": "sc07d5",
                       "name": "sp",
                       "width": "fill_container",
                       "height": 1
@@ -9645,7 +9657,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc07d4",
+                  "id": "sc07d6",
                   "name": "l2",
                   "padding": [
                     0,
@@ -9656,7 +9668,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "sc07d5",
+                      "id": "sc07d7",
                       "name": "t",
                       "fill": "$b-text-2",
                       "textGrowth": "fixed-width",
@@ -9673,7 +9685,7 @@
             },
             {
               "type": "frame",
-              "id": "sc07d6",
+              "id": "sc07d8",
               "name": "run",
               "reusable": true,
               "width": "fill_container",
@@ -9690,7 +9702,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "sc07d7",
+                  "id": "sc07d9",
                   "name": "l1",
                   "width": "fill_container",
                   "gap": 10,
@@ -9698,7 +9710,7 @@
                   "children": [
                     {
                       "type": "rectangle",
-                      "id": "sc07d8",
+                      "id": "sc07dA",
                       "name": "square",
                       "fill": "$b-text-3",
                       "width": 7,
@@ -9706,7 +9718,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sc07d9",
+                      "id": "sc07dB",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "today 08:30",
@@ -9717,7 +9729,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sc07dA",
+                      "id": "sc07dC",
                       "name": "t",
                       "fill": "$b-text-3",
                       "content": "skipped",
@@ -9728,7 +9740,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc07dC",
+                      "id": "sc07dE",
                       "name": "sp",
                       "width": "fill_container",
                       "height": 1
@@ -9737,7 +9749,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc07dD",
+                  "id": "sc07dF",
                   "name": "l2",
                   "padding": [
                     0,
@@ -9748,7 +9760,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "sc07dE",
+                      "id": "sc07dG",
                       "name": "t",
                       "fill": "$b-text-2",
                       "textGrowth": "fixed-width",
@@ -9765,7 +9777,7 @@
             },
             {
               "type": "frame",
-              "id": "sc07fZ",
+              "id": "sc07fc",
               "name": "button Show 7 more",
               "height": 32,
               "stroke": "$b-line-strong",
@@ -9780,7 +9792,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "sc07fb",
+                  "id": "sc07fe",
                   "name": "t",
                   "fill": "$b-text",
                   "content": "Show 7 more",
@@ -9796,9 +9808,9 @@
       ]
     },
     {
-      "id": "sc07fc",
+      "id": "sc07ff",
       "type": "ref",
-      "ref": "sc07Y7",
+      "ref": "sc07Y9",
       "name": "10.13 · Schedules: past runs · light · 1600×1000 · anim 1D (le panneau glisse depuis son bord)",
       "x": 4480,
       "y": 20160,
@@ -9808,7 +9820,7 @@
     },
     {
       "type": "frame",
-      "id": "sc07n7",
+      "id": "sc07nB",
       "x": 6240,
       "y": 20160,
       "name": "10.13 · Schedules: past runs · dark · 2560×1440 · anim 1D (le panneau glisse depuis son bord)",
@@ -9822,20 +9834,20 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc07sG",
+          "id": "sc07sK",
           "type": "ref",
           "ref": "sc00To",
           "name": "Sidebar"
         },
         {
-          "id": "sc07pT",
+          "id": "sc07pX",
           "type": "ref",
           "ref": "sc07LT",
           "name": "Main"
         },
         {
           "type": "frame",
-          "id": "sc07rE",
+          "id": "sc07rI",
           "layoutPosition": "absolute",
           "x": 1940,
           "y": 0,
@@ -9858,50 +9870,50 @@
           ],
           "children": [
             {
-              "id": "sc07rF",
+              "id": "sc07rJ",
               "type": "ref",
               "ref": "sc07NF",
               "name": "h"
             },
             {
-              "id": "sc07rM",
+              "id": "sc07rQ",
               "type": "ref",
               "ref": "sc07NM",
               "name": "f"
             },
             {
-              "id": "sc07rW",
+              "id": "sc07ra",
               "type": "ref",
-              "ref": "sc07cW",
+              "ref": "sc07cY",
               "name": "run"
             },
             {
-              "id": "sc07rf",
+              "id": "sc07rj",
               "type": "ref",
-              "ref": "sc07cf",
+              "ref": "sc07ch",
               "name": "run"
             },
             {
-              "id": "sc07ro",
+              "id": "sc07rs",
               "type": "ref",
-              "ref": "sc07co",
+              "ref": "sc07cq",
               "name": "run"
             },
             {
-              "id": "sc07rx",
+              "id": "sc07s1",
               "type": "ref",
-              "ref": "sc07cx",
+              "ref": "sc07cz",
               "name": "run"
             },
             {
-              "id": "sc07s6",
+              "id": "sc07sA",
               "type": "ref",
-              "ref": "sc07d6",
+              "ref": "sc07d8",
               "name": "run"
             },
             {
               "type": "frame",
-              "id": "sc07uZ",
+              "id": "sc07ue",
               "name": "button Show 7 more",
               "height": 32,
               "stroke": "$b-line-strong",
@@ -9916,7 +9928,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "sc07ub",
+                  "id": "sc07ug",
                   "name": "t",
                   "fill": "$b-text",
                   "content": "Show 7 more",
@@ -9932,9 +9944,9 @@
       ]
     },
     {
-      "id": "sc07uc",
+      "id": "sc07uh",
       "type": "ref",
-      "ref": "sc07n7",
+      "ref": "sc07nB",
       "name": "10.13 · Schedules: past runs · light · 2560×1440 · anim 1D (le panneau glisse depuis son bord)",
       "x": 8960,
       "y": 20160,
@@ -9944,7 +9956,7 @@
     },
     {
       "type": "frame",
-      "id": "sc0827",
+      "id": "sc082D",
       "x": 0,
       "y": 21840,
       "name": "10.14 · Schedules: an agent's result, by CLI · dark · 1200×800 · anim aucune",
@@ -9958,14 +9970,14 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc085q",
+          "id": "sc085w",
           "type": "ref",
           "ref": "sc0048",
           "name": "Sidebar"
         },
         {
           "type": "frame",
-          "id": "sc084T",
+          "id": "sc084Z",
           "name": "Main",
           "reusable": true,
           "clip": true,
@@ -9982,7 +9994,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "sc084U",
+              "id": "sc084a",
               "name": "Header",
               "width": "fill_container",
               "gap": 12,
@@ -9990,14 +10002,14 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "sc084V",
+                  "id": "sc084b",
                   "name": "t",
                   "layout": "vertical",
                   "gap": 6,
                   "children": [
                     {
                       "type": "text",
-                      "id": "sc084W",
+                      "id": "sc084c",
                       "name": "t",
                       "fill": "$b-text-3",
                       "content": "3 schedules · 3 active",
@@ -10008,7 +10020,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sc084X",
+                      "id": "sc084d",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Schedules",
@@ -10022,14 +10034,14 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc084Y",
+                  "id": "sc084e",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
                 },
                 {
                   "type": "frame",
-                  "id": "sc084Z",
+                  "id": "sc084f",
                   "name": "button Refresh",
                   "height": 40,
                   "stroke": "$b-line-strong",
@@ -10044,7 +10056,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc084a",
+                      "id": "sc084g",
                       "name": "refresh-cw",
                       "width": 14,
                       "height": 14,
@@ -10054,7 +10066,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sc084b",
+                      "id": "sc084h",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Refresh",
@@ -10067,7 +10079,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc084c",
+                  "id": "sc084i",
                   "name": "button New schedule",
                   "height": 40,
                   "fill": "$b-accent",
@@ -10083,7 +10095,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc084d",
+                      "id": "sc084j",
                       "name": "plus",
                       "width": 14,
                       "height": 14,
@@ -10093,7 +10105,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sc084e",
+                      "id": "sc084k",
                       "name": "t",
                       "fill": "$b-on-accent",
                       "content": "New schedule",
@@ -10108,14 +10120,14 @@
             },
             {
               "type": "frame",
-              "id": "sc084f",
+              "id": "sc084l",
               "name": "list",
               "width": "fill_container",
               "layout": "vertical",
               "children": [
                 {
                   "type": "frame",
-                  "id": "sc0886",
+                  "id": "sc088C",
                   "name": "job Nightly dependency audit",
                   "width": "fill_container",
                   "height": 96,
@@ -10128,7 +10140,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc0887",
+                      "id": "sc088D",
                       "name": "calendar-clock",
                       "width": 18,
                       "height": 18,
@@ -10138,7 +10150,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc0888",
+                      "id": "sc088E",
                       "name": "l",
                       "width": "fill_container",
                       "layout": "vertical",
@@ -10146,14 +10158,14 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "sc084j",
+                          "id": "sc084p",
                           "name": "t",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc084k",
+                              "id": "sc084q",
                               "name": "t",
                               "fill": "$b-text",
                               "content": "Nightly dependency audit",
@@ -10164,7 +10176,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "sc084l",
+                              "id": "sc084r",
                               "name": "profile",
                               "height": 22,
                               "stroke": "$b-line",
@@ -10178,7 +10190,7 @@
                               "children": [
                                 {
                                   "type": "icon",
-                                  "id": "sc084m",
+                                  "id": "sc084s",
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
@@ -10188,7 +10200,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "sc084n",
+                                  "id": "sc084t",
                                   "name": "t",
                                   "fill": "$b-text-2",
                                   "content": "ops",
@@ -10202,14 +10214,14 @@
                           ]
                         },
                         {
-                          "id": "sc088E",
+                          "id": "sc088K",
                           "type": "ref",
                           "ref": "sc002i",
                           "name": "s"
                         },
                         {
                           "type": "text",
-                          "id": "sc088K",
+                          "id": "sc088Q",
                           "name": "t",
                           "fill": "$b-text-2",
                           "content": "Opened 2 tasks: lodash 4.17.21 in atlas-api, undici 6.21 in harbor-billing.",
@@ -10221,7 +10233,7 @@
                       ]
                     },
                     {
-                      "id": "sc088L",
+                      "id": "sc088R",
                       "type": "ref",
                       "ref": "sc002p",
                       "name": "r"
@@ -10230,7 +10242,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc088Z",
+                  "id": "sc088f",
                   "name": "job Daily docs check",
                   "width": "fill_container",
                   "height": 96,
@@ -10243,7 +10255,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc088a",
+                      "id": "sc088g",
                       "name": "calendar-clock",
                       "width": 18,
                       "height": 18,
@@ -10253,7 +10265,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc088b",
+                      "id": "sc088h",
                       "name": "l",
                       "width": "fill_container",
                       "layout": "vertical",
@@ -10261,14 +10273,14 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "sc0851",
+                          "id": "sc0857",
                           "name": "t",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc0852",
+                              "id": "sc0858",
                               "name": "t",
                               "fill": "$b-text",
                               "content": "Daily docs check",
@@ -10279,7 +10291,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "sc0853",
+                              "id": "sc0859",
                               "name": "profile",
                               "height": 22,
                               "stroke": "$b-line",
@@ -10293,7 +10305,7 @@
                               "children": [
                                 {
                                   "type": "icon",
-                                  "id": "sc0854",
+                                  "id": "sc085A",
                                   "name": "bot",
                                   "width": 13,
                                   "height": 13,
@@ -10303,7 +10315,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "sc0855",
+                                  "id": "sc085B",
                                   "name": "t",
                                   "fill": "$b-text-2",
                                   "content": "Docs Writer · opencode",
@@ -10318,14 +10330,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sc088h",
+                          "id": "sc088n",
                           "name": "s",
                           "gap": 8,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc088x",
+                              "id": "sc0893",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "every day at 07:00",
@@ -10336,7 +10348,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc088y",
+                              "id": "sc0894",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -10347,7 +10359,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc088z",
+                              "id": "sc0895",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "next in 20h 11m",
@@ -10358,7 +10370,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc0890",
+                              "id": "sc0896",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -10369,7 +10381,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc0891",
+                              "id": "sc0897",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "last delivered · 07:00",
@@ -10382,7 +10394,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sc088n",
+                          "id": "sc088t",
                           "name": "t",
                           "fill": "$b-text-2",
                           "content": "No answer to show",
@@ -10394,7 +10406,7 @@
                       ]
                     },
                     {
-                      "id": "sc088o",
+                      "id": "sc088u",
                       "type": "ref",
                       "ref": "sc002p",
                       "name": "r"
@@ -10403,7 +10415,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc0892",
+                  "id": "sc0898",
                   "name": "job Export smoke test",
                   "width": "fill_container",
                   "height": 96,
@@ -10416,7 +10428,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc0893",
+                      "id": "sc0899",
                       "name": "calendar-clock",
                       "width": 18,
                       "height": 18,
@@ -10426,7 +10438,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc0894",
+                      "id": "sc089A",
                       "name": "l",
                       "width": "fill_container",
                       "layout": "vertical",
@@ -10434,14 +10446,14 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "sc085J",
+                          "id": "sc085P",
                           "name": "t",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc085K",
+                              "id": "sc085Q",
                               "name": "t",
                               "fill": "$b-text",
                               "content": "Export smoke test",
@@ -10452,7 +10464,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "sc085L",
+                              "id": "sc085R",
                               "name": "profile",
                               "height": 22,
                               "stroke": "$b-line",
@@ -10466,7 +10478,7 @@
                               "children": [
                                 {
                                   "type": "icon",
-                                  "id": "sc085M",
+                                  "id": "sc085S",
                                   "name": "bot",
                                   "width": 13,
                                   "height": 13,
@@ -10476,7 +10488,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "sc085N",
+                                  "id": "sc085T",
                                   "name": "t",
                                   "fill": "$b-text-2",
                                   "content": "Backend · codex",
@@ -10491,14 +10503,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sc089A",
+                          "id": "sc089G",
                           "name": "s",
                           "gap": 8,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc089Q",
+                              "id": "sc089W",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "every day at 07:30",
@@ -10509,7 +10521,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc089R",
+                              "id": "sc089X",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -10520,7 +10532,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc089S",
+                              "id": "sc089Y",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "next in 20h 41m",
@@ -10531,7 +10543,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc089T",
+                              "id": "sc089Z",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -10542,7 +10554,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc089U",
+                              "id": "sc089a",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "last ok · 07:30 · 3m 20s",
@@ -10555,7 +10567,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sc089G",
+                          "id": "sc089M",
                           "name": "t",
                           "fill": "$b-text-2",
                           "content": "14 export tests passed.",
@@ -10567,7 +10579,7 @@
                       ]
                     },
                     {
-                      "id": "sc089H",
+                      "id": "sc089N",
                       "type": "ref",
                       "ref": "sc002p",
                       "name": "r"
@@ -10581,9 +10593,9 @@
       ]
     },
     {
-      "id": "sc089V",
+      "id": "sc089b",
       "type": "ref",
-      "ref": "sc0827",
+      "ref": "sc082D",
       "name": "10.14 · Schedules: an agent's result, by CLI · light · 1200×800 · anim aucune",
       "x": 1360,
       "y": 21840,
@@ -10593,7 +10605,7 @@
     },
     {
       "type": "frame",
-      "id": "sc08Gt",
+      "id": "sc08Gz",
       "x": 2720,
       "y": 21840,
       "name": "10.14 · Schedules: an agent's result, by CLI · dark · 1600×1000 · anim aucune",
@@ -10607,23 +10619,23 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc08Kc",
+          "id": "sc08Ki",
           "type": "ref",
           "ref": "sc00Gy",
           "name": "Sidebar"
         },
         {
-          "id": "sc08JF",
+          "id": "sc08JL",
           "type": "ref",
-          "ref": "sc084T",
+          "ref": "sc084Z",
           "name": "Main"
         }
       ]
     },
     {
-      "id": "sc08OH",
+      "id": "sc08ON",
       "type": "ref",
-      "ref": "sc08Gt",
+      "ref": "sc08Gz",
       "name": "10.14 · Schedules: an agent's result, by CLI · light · 1600×1000 · anim aucune",
       "x": 4480,
       "y": 21840,
@@ -10633,7 +10645,7 @@
     },
     {
       "type": "frame",
-      "id": "sc08Vf",
+      "id": "sc08Vl",
       "x": 6240,
       "y": 21840,
       "name": "10.14 · Schedules: an agent's result, by CLI · dark · 2560×1440 · anim aucune",
@@ -10647,23 +10659,23 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc08ZO",
+          "id": "sc08ZU",
           "type": "ref",
           "ref": "sc00To",
           "name": "Sidebar"
         },
         {
-          "id": "sc08Y1",
+          "id": "sc08Y7",
           "type": "ref",
-          "ref": "sc084T",
+          "ref": "sc084Z",
           "name": "Main"
         }
       ]
     },
     {
-      "id": "sc08d3",
+      "id": "sc08d9",
       "type": "ref",
-      "ref": "sc08Vf",
+      "ref": "sc08Vl",
       "name": "10.14 · Schedules: an agent's result, by CLI · light · 2560×1440 · anim aucune",
       "x": 8960,
       "y": 21840,
@@ -10673,7 +10685,7 @@
     },
     {
       "type": "frame",
-      "id": "sc08kR",
+      "id": "sc08kX",
       "x": 0,
       "y": 23520,
       "name": "10.19 · Schedules: a paused row's menu · dark · 1200×800 · anim 2A (le menu se déroule en 120 ms)",
@@ -10687,14 +10699,14 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc08ov",
+          "id": "sc08p1",
           "type": "ref",
           "ref": "sc0048",
           "name": "Sidebar"
         },
         {
           "type": "frame",
-          "id": "sc08mn",
+          "id": "sc08mt",
           "name": "Main",
           "reusable": true,
           "clip": true,
@@ -10710,33 +10722,33 @@
           ],
           "children": [
             {
-              "id": "sc08mo",
+              "id": "sc08mu",
               "type": "ref",
               "ref": "sc002O",
               "name": "Header"
             },
             {
               "type": "frame",
-              "id": "sc08mz",
+              "id": "sc08n5",
               "name": "list",
               "width": "fill_container",
               "layout": "vertical",
               "children": [
                 {
-                  "id": "sc08n0",
+                  "id": "sc08n6",
                   "type": "ref",
                   "ref": "sc002a",
                   "name": "job Nightly dependency audit"
                 },
                 {
-                  "id": "sc08nO",
+                  "id": "sc08nU",
                   "type": "ref",
                   "ref": "sc002y",
                   "name": "job Kanban triage sweep"
                 },
                 {
                   "type": "frame",
-                  "id": "sc08nm",
+                  "id": "sc08ns",
                   "name": "job Weekly release notes",
                   "width": "fill_container",
                   "height": 96,
@@ -10749,7 +10761,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc08nn",
+                      "id": "sc08nt",
                       "name": "calendar-clock",
                       "width": 18,
                       "height": 18,
@@ -10758,28 +10770,28 @@
                       "fill": "$b-text-3"
                     },
                     {
-                      "id": "sc08no",
+                      "id": "sc08nu",
                       "type": "ref",
                       "ref": "sc003O",
                       "name": "l"
                     },
                     {
                       "type": "frame",
-                      "id": "sc08o1",
+                      "id": "sc08o7",
                       "name": "r",
                       "gap": 12,
                       "alignItems": "center",
                       "children": [
                         {
                           "type": "frame",
-                          "id": "sc08o2",
+                          "id": "sc08o8",
                           "name": "status paused",
                           "gap": 7,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "rectangle",
-                              "id": "sc08o3",
+                              "id": "sc08o9",
                               "name": "square",
                               "fill": "$b-text-3",
                               "width": 7,
@@ -10787,7 +10799,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc08o4",
+                              "id": "sc08oA",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "paused",
@@ -10800,7 +10812,7 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sc08o5",
+                          "id": "sc08oB",
                           "name": "button Run now",
                           "height": 32,
                           "stroke": "$b-line-strong",
@@ -10815,7 +10827,7 @@
                           "children": [
                             {
                               "type": "icon",
-                              "id": "sc08o6",
+                              "id": "sc08oC",
                               "name": "play",
                               "width": 14,
                               "height": 14,
@@ -10825,7 +10837,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc08o7",
+                              "id": "sc08oD",
                               "name": "t",
                               "fill": "$b-text",
                               "content": "Run now",
@@ -10838,7 +10850,7 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sc08o8",
+                          "id": "sc08oE",
                           "name": "icon button more",
                           "width": 32,
                           "height": 32,
@@ -10848,7 +10860,7 @@
                           "children": [
                             {
                               "type": "icon",
-                              "id": "sc08o9",
+                              "id": "sc08oF",
                               "name": "ellipsis",
                               "width": 16,
                               "height": 16,
@@ -10863,7 +10875,7 @@
                   ]
                 },
                 {
-                  "id": "sc08oA",
+                  "id": "sc08oG",
                   "type": "ref",
                   "ref": "sc003k",
                   "name": "job Backup of the gateway"
@@ -10874,7 +10886,7 @@
         },
         {
           "type": "frame",
-          "id": "sc08oY",
+          "id": "sc08oe",
           "layoutPosition": "absolute",
           "x": 876,
           "y": 395,
@@ -10890,7 +10902,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "sc08oZ",
+              "id": "sc08of",
               "name": "item Edit",
               "width": "fill_container",
               "height": 34,
@@ -10903,7 +10915,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sc08oa",
+                  "id": "sc08og",
                   "name": "pencil",
                   "width": 15,
                   "height": 15,
@@ -10913,7 +10925,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sc08ob",
+                  "id": "sc08oh",
                   "name": "t",
                   "fill": "$b-text",
                   "content": "Edit",
@@ -10924,7 +10936,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc08oc",
+                  "id": "sc08oi",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
@@ -10933,7 +10945,7 @@
             },
             {
               "type": "frame",
-              "id": "sc08od",
+              "id": "sc08oj",
               "name": "item Resume",
               "width": "fill_container",
               "height": 34,
@@ -10946,7 +10958,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sc08oe",
+                  "id": "sc08ok",
                   "name": "play",
                   "width": 15,
                   "height": 15,
@@ -10956,7 +10968,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sc08of",
+                  "id": "sc08ol",
                   "name": "t",
                   "fill": "$b-text",
                   "content": "Resume",
@@ -10967,7 +10979,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc08og",
+                  "id": "sc08om",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
@@ -10976,7 +10988,7 @@
             },
             {
               "type": "frame",
-              "id": "sc08oh",
+              "id": "sc08on",
               "name": "item Past runs",
               "width": "fill_container",
               "height": 34,
@@ -10989,7 +11001,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sc08oi",
+                  "id": "sc08oo",
                   "name": "history",
                   "width": 15,
                   "height": 15,
@@ -10999,7 +11011,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sc08oj",
+                  "id": "sc08op",
                   "name": "t",
                   "fill": "$b-text",
                   "content": "Past runs",
@@ -11010,14 +11022,14 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc08ok",
+                  "id": "sc08oq",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
                 },
                 {
                   "type": "text",
-                  "id": "sc08ol",
+                  "id": "sc08or",
                   "name": "t",
                   "fill": "$b-text-3",
                   "content": "8",
@@ -11030,7 +11042,7 @@
             },
             {
               "type": "frame",
-              "id": "sc08om",
+              "id": "sc08os",
               "name": "item Duplicate",
               "width": "fill_container",
               "height": 34,
@@ -11043,7 +11055,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sc08on",
+                  "id": "sc08ot",
                   "name": "copy",
                   "width": 15,
                   "height": 15,
@@ -11053,7 +11065,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sc08oo",
+                  "id": "sc08ou",
                   "name": "t",
                   "fill": "$b-text",
                   "content": "Duplicate",
@@ -11064,7 +11076,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc08op",
+                  "id": "sc08ov",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
@@ -11073,7 +11085,7 @@
             },
             {
               "type": "frame",
-              "id": "sc08oq",
+              "id": "sc08ow",
               "name": "rule",
               "width": "fill_container",
               "height": 1,
@@ -11081,7 +11093,7 @@
             },
             {
               "type": "frame",
-              "id": "sc08or",
+              "id": "sc08ox",
               "name": "item Delete",
               "width": "fill_container",
               "height": 34,
@@ -11094,7 +11106,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sc08os",
+                  "id": "sc08oy",
                   "name": "trash-2",
                   "width": 15,
                   "height": 15,
@@ -11104,7 +11116,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sc08ot",
+                  "id": "sc08oz",
                   "name": "t",
                   "fill": "$b-err",
                   "content": "Delete",
@@ -11115,7 +11127,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc08ou",
+                  "id": "sc08p0",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
@@ -11127,9 +11139,9 @@
       ]
     },
     {
-      "id": "sc08rE",
+      "id": "sc08rK",
       "type": "ref",
-      "ref": "sc08kR",
+      "ref": "sc08kX",
       "name": "10.19 · Schedules: a paused row's menu · light · 1200×800 · anim 2A (le menu se déroule en 120 ms)",
       "x": 1360,
       "y": 23520,
@@ -11139,7 +11151,7 @@
     },
     {
       "type": "frame",
-      "id": "sc08y1",
+      "id": "sc08y7",
       "x": 2720,
       "y": 23520,
       "name": "10.19 · Schedules: a paused row's menu · dark · 1600×1000 · anim 2A (le menu se déroule en 120 ms)",
@@ -11153,21 +11165,21 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc092V",
+          "id": "sc092b",
           "type": "ref",
           "ref": "sc00Gy",
           "name": "Sidebar"
         },
         {
-          "id": "sc090N",
+          "id": "sc090T",
           "type": "ref",
-          "ref": "sc08mn",
+          "ref": "sc08mt",
           "name": "Main"
         },
         {
-          "id": "sc0928",
+          "id": "sc092E",
           "type": "ref",
-          "ref": "sc08oY",
+          "ref": "sc08oe",
           "name": "job Weekly release notes (menu)",
           "x": 1276,
           "y": 395
@@ -11175,9 +11187,9 @@
       ]
     },
     {
-      "id": "sc094o",
+      "id": "sc094u",
       "type": "ref",
-      "ref": "sc08y1",
+      "ref": "sc08y7",
       "name": "10.19 · Schedules: a paused row's menu · light · 1600×1000 · anim 2A (le menu se déroule en 120 ms)",
       "x": 4480,
       "y": 23520,
@@ -11187,7 +11199,7 @@
     },
     {
       "type": "frame",
-      "id": "sc09Bb",
+      "id": "sc09Bh",
       "x": 6240,
       "y": 23520,
       "name": "10.19 · Schedules: a paused row's menu · dark · 2560×1440 · anim 2A (le menu se déroule en 120 ms)",
@@ -11201,21 +11213,21 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc09G5",
+          "id": "sc09GB",
           "type": "ref",
           "ref": "sc00To",
           "name": "Sidebar"
         },
         {
-          "id": "sc09Dx",
+          "id": "sc09E3",
           "type": "ref",
-          "ref": "sc08mn",
+          "ref": "sc08mt",
           "name": "Main"
         },
         {
-          "id": "sc09Fi",
+          "id": "sc09Fo",
           "type": "ref",
-          "ref": "sc08oY",
+          "ref": "sc08oe",
           "name": "job Weekly release notes (menu)",
           "x": 2236,
           "y": 395
@@ -11223,9 +11235,9 @@
       ]
     },
     {
-      "id": "sc09IO",
+      "id": "sc09IU",
       "type": "ref",
-      "ref": "sc09Bb",
+      "ref": "sc09Bh",
       "name": "10.19 · Schedules: a paused row's menu · light · 2560×1440 · anim 2A (le menu se déroule en 120 ms)",
       "x": 8960,
       "y": 23520,
@@ -11235,7 +11247,7 @@
     },
     {
       "type": "frame",
-      "id": "sc09PB",
+      "id": "sc09PH",
       "x": 0,
       "y": 25200,
       "name": "10.21 · Schedules: twelve, long names · dark · 1200×800 · anim aucune",
@@ -11249,14 +11261,14 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc09WO",
+          "id": "sc09WU",
           "type": "ref",
           "ref": "sc0048",
           "name": "Sidebar"
         },
         {
           "type": "frame",
-          "id": "sc09RX",
+          "id": "sc09Rd",
           "name": "Main",
           "clip": true,
           "width": "fill_container",
@@ -11272,7 +11284,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "sc09RY",
+              "id": "sc09Re",
               "name": "Header",
               "reusable": true,
               "width": "fill_container",
@@ -11281,14 +11293,14 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "sc09RZ",
+                  "id": "sc09Rf",
                   "name": "t",
                   "layout": "vertical",
                   "gap": 6,
                   "children": [
                     {
                       "type": "text",
-                      "id": "sc09Ra",
+                      "id": "sc09Rg",
                       "name": "t",
                       "fill": "$b-text-3",
                       "content": "12 schedules · 10 active",
@@ -11299,7 +11311,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sc09Rb",
+                      "id": "sc09Rh",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Schedules",
@@ -11313,14 +11325,14 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc09Rc",
+                  "id": "sc09Ri",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
                 },
                 {
                   "type": "frame",
-                  "id": "sc09Rd",
+                  "id": "sc09Rj",
                   "name": "button Refresh",
                   "height": 40,
                   "stroke": "$b-line-strong",
@@ -11335,7 +11347,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc09Re",
+                      "id": "sc09Rk",
                       "name": "refresh-cw",
                       "width": 14,
                       "height": 14,
@@ -11345,7 +11357,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sc09Rf",
+                      "id": "sc09Rl",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Refresh",
@@ -11358,7 +11370,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc09Rg",
+                  "id": "sc09Rm",
                   "name": "button New schedule",
                   "height": 40,
                   "fill": "$b-accent",
@@ -11374,7 +11386,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc09Rh",
+                      "id": "sc09Rn",
                       "name": "plus",
                       "width": 14,
                       "height": 14,
@@ -11384,7 +11396,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sc09Ri",
+                      "id": "sc09Ro",
                       "name": "t",
                       "fill": "$b-on-accent",
                       "content": "New schedule",
@@ -11399,38 +11411,38 @@
             },
             {
               "type": "frame",
-              "id": "sc09Rj",
+              "id": "sc09Rp",
               "name": "list",
               "width": "fill_container",
               "layout": "vertical",
               "children": [
                 {
-                  "id": "sc09Yk",
+                  "id": "sc09Yq",
                   "type": "ref",
                   "ref": "sc002a",
                   "name": "job Nightly dependency audit"
                 },
                 {
-                  "id": "sc09Z8",
+                  "id": "sc09ZE",
                   "type": "ref",
                   "ref": "sc002y",
                   "name": "job Kanban triage sweep"
                 },
                 {
-                  "id": "sc09ZW",
+                  "id": "sc09Zc",
                   "type": "ref",
                   "ref": "sc003M",
                   "name": "job Weekly release notes"
                 },
                 {
-                  "id": "sc09Zx",
+                  "id": "sc09a3",
                   "type": "ref",
                   "ref": "sc003k",
                   "name": "job Backup of the gateway"
                 },
                 {
                   "type": "frame",
-                  "id": "sc09TI",
+                  "id": "sc09TO",
                   "name": "job Nightly dependency audit for every repository of cu…",
                   "width": "fill_container",
                   "height": 96,
@@ -11443,7 +11455,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc09TJ",
+                      "id": "sc09TP",
                       "name": "calendar-clock",
                       "width": 18,
                       "height": 18,
@@ -11453,7 +11465,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc09TK",
+                      "id": "sc09TQ",
                       "name": "l",
                       "clip": true,
                       "width": "fill_container",
@@ -11462,14 +11474,14 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "sc09TL",
+                          "id": "sc09TR",
                           "name": "t",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc09TM",
+                              "id": "sc09TS",
                               "name": "t",
                               "fill": "$b-text",
                               "content": "Nightly dependency audit for every repository of customer-onbo…",
@@ -11480,7 +11492,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "sc09TN",
+                              "id": "sc09TT",
                               "name": "profile",
                               "height": 22,
                               "stroke": "$b-line",
@@ -11494,7 +11506,7 @@
                               "children": [
                                 {
                                   "type": "icon",
-                                  "id": "sc09TO",
+                                  "id": "sc09TU",
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
@@ -11504,7 +11516,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "sc09TP",
+                                  "id": "sc09TV",
                                   "name": "t",
                                   "fill": "$b-text-2",
                                   "content": "ops",
@@ -11519,7 +11531,7 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sc09TQ",
+                          "id": "sc09TW",
                           "name": "s",
                           "reusable": true,
                           "gap": 8,
@@ -11527,7 +11539,7 @@
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc09TR",
+                              "id": "sc09TX",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "every day at 02:15",
@@ -11538,7 +11550,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09TS",
+                              "id": "sc09TY",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -11549,7 +11561,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09TT",
+                              "id": "sc09TZ",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "next in 15h 26m",
@@ -11560,7 +11572,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09TU",
+                              "id": "sc09Ta",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -11571,7 +11583,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09TV",
+                              "id": "sc09Tb",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "last ok · 02:15 · 7m 02s",
@@ -11584,7 +11596,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sc09TW",
+                          "id": "sc09Tc",
                           "name": "t",
                           "fill": "$b-text-2",
                           "content": "Audit the lockfiles of every package of customer-onboarding-service-v2-migration, co…",
@@ -11596,7 +11608,7 @@
                       ]
                     },
                     {
-                      "id": "sc09TX",
+                      "id": "sc09Td",
                       "type": "ref",
                       "ref": "sc002p",
                       "name": "r"
@@ -11605,8 +11617,9 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc09Tg",
+                  "id": "sc09Tm",
                   "name": "job Stale branch sweep",
+                  "reusable": true,
                   "width": "fill_container",
                   "height": 96,
                   "stroke": "$b-line",
@@ -11618,7 +11631,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc09Th",
+                      "id": "sc09Tn",
                       "name": "calendar-clock",
                       "width": 18,
                       "height": 18,
@@ -11628,7 +11641,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc09Ti",
+                      "id": "sc09To",
                       "name": "l",
                       "clip": true,
                       "width": "fill_container",
@@ -11637,14 +11650,14 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "sc09Tj",
+                          "id": "sc09Tp",
                           "name": "t",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc09Tk",
+                              "id": "sc09Tq",
                               "name": "t",
                               "fill": "$b-text",
                               "content": "Stale branch sweep",
@@ -11655,7 +11668,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "sc09Tl",
+                              "id": "sc09Tr",
                               "name": "profile",
                               "height": 22,
                               "stroke": "$b-line",
@@ -11669,7 +11682,7 @@
                               "children": [
                                 {
                                   "type": "icon",
-                                  "id": "sc09Tm",
+                                  "id": "sc09Ts",
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
@@ -11679,7 +11692,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "sc09Tn",
+                                  "id": "sc09Tt",
                                   "name": "t",
                                   "fill": "$b-text-2",
                                   "content": "ops",
@@ -11694,15 +11707,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sc09To",
+                          "id": "sc09Tu",
                           "name": "s",
-                          "reusable": true,
                           "gap": 8,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc09Tp",
+                              "id": "sc09Tv",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "Fridays at 18:00",
@@ -11713,7 +11725,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09Tq",
+                              "id": "sc09Tw",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -11724,7 +11736,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09Tr",
+                              "id": "sc09Tx",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "next in 7h 11m",
@@ -11735,7 +11747,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09Ts",
+                              "id": "sc09Ty",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -11746,7 +11758,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09Tt",
+                              "id": "sc09Tz",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "last ok · Fri 18:00 · 31s",
@@ -11759,7 +11771,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sc09Tu",
+                          "id": "sc09U0",
                           "name": "t",
                           "fill": "$b-text-2",
                           "content": "List the branches merged more than 14 days ago and open a task to delete them",
@@ -11771,7 +11783,7 @@
                       ]
                     },
                     {
-                      "id": "sc09Tv",
+                      "id": "sc09U1",
                       "type": "ref",
                       "ref": "sc002p",
                       "name": "r"
@@ -11780,7 +11792,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc09U4",
+                  "id": "sc09UA",
                   "name": "job Support macros refresh",
                   "reusable": true,
                   "width": "fill_container",
@@ -11794,7 +11806,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc09U5",
+                      "id": "sc09UB",
                       "name": "calendar-clock",
                       "width": 18,
                       "height": 18,
@@ -11804,7 +11816,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc09U6",
+                      "id": "sc09UC",
                       "name": "l",
                       "clip": true,
                       "width": "fill_container",
@@ -11813,14 +11825,14 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "sc09U7",
+                          "id": "sc09UD",
                           "name": "t",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc09U8",
+                              "id": "sc09UE",
                               "name": "t",
                               "fill": "$b-text",
                               "content": "Support macros refresh",
@@ -11831,7 +11843,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "sc09U9",
+                              "id": "sc09UF",
                               "name": "profile",
                               "height": 22,
                               "stroke": "$b-line",
@@ -11845,7 +11857,7 @@
                               "children": [
                                 {
                                   "type": "icon",
-                                  "id": "sc09UA",
+                                  "id": "sc09UG",
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
@@ -11855,7 +11867,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "sc09UB",
+                                  "id": "sc09UH",
                                   "name": "t",
                                   "fill": "$b-text-2",
                                   "content": "writer",
@@ -11870,14 +11882,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sc09UC",
+                          "id": "sc09UI",
                           "name": "s",
                           "gap": 8,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc09UD",
+                              "id": "sc09UJ",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "every 6 hours",
@@ -11888,7 +11900,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09UE",
+                              "id": "sc09UK",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -11899,7 +11911,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09UF",
+                              "id": "sc09UL",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "next in 1h 11m",
@@ -11910,7 +11922,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09UG",
+                              "id": "sc09UM",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -11921,7 +11933,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09UH",
+                              "id": "sc09UN",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "last ok · 06:00 · 1m 12s",
@@ -11934,7 +11946,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sc09UI",
+                          "id": "sc09UO",
                           "name": "t",
                           "fill": "$b-text-2",
                           "content": "Rewrite the support macros that mention a changed setting",
@@ -11946,7 +11958,7 @@
                       ]
                     },
                     {
-                      "id": "sc09UJ",
+                      "id": "sc09UP",
                       "type": "ref",
                       "ref": "sc002p",
                       "name": "r"
@@ -11955,7 +11967,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc09US",
+                  "id": "sc09UY",
                   "name": "job Invoice export",
                   "reusable": true,
                   "width": "fill_container",
@@ -11969,7 +11981,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc09UT",
+                      "id": "sc09UZ",
                       "name": "calendar-clock",
                       "width": 18,
                       "height": 18,
@@ -11979,7 +11991,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc09UU",
+                      "id": "sc09Ua",
                       "name": "l",
                       "clip": true,
                       "width": "fill_container",
@@ -11988,14 +12000,14 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "sc09UV",
+                          "id": "sc09Ub",
                           "name": "t",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc09UW",
+                              "id": "sc09Uc",
                               "name": "t",
                               "fill": "$b-text",
                               "content": "Invoice export",
@@ -12006,7 +12018,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "sc09UX",
+                              "id": "sc09Ud",
                               "name": "profile",
                               "height": 22,
                               "stroke": "$b-line",
@@ -12020,7 +12032,7 @@
                               "children": [
                                 {
                                   "type": "icon",
-                                  "id": "sc09UY",
+                                  "id": "sc09Ue",
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
@@ -12030,7 +12042,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "sc09UZ",
+                                  "id": "sc09Uf",
                                   "name": "t",
                                   "fill": "$b-text-2",
                                   "content": "billing",
@@ -12045,7 +12057,7 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sc09Ua",
+                          "id": "sc09Ug",
                           "name": "s",
                           "reusable": true,
                           "gap": 8,
@@ -12053,7 +12065,7 @@
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc09Ub",
+                              "id": "sc09Uh",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "on the 1st of each month at 07:00",
@@ -12064,7 +12076,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09Uc",
+                              "id": "sc09Ui",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -12075,7 +12087,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09Ud",
+                              "id": "sc09Uj",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "next 1 Jan 07:00",
@@ -12086,7 +12098,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09Ue",
+                              "id": "sc09Uk",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -12097,7 +12109,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09Uf",
+                              "id": "sc09Ul",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "last ok · 1 Dec 07:00 · 3m",
@@ -12110,7 +12122,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sc09Ug",
+                          "id": "sc09Um",
                           "name": "t",
                           "fill": "$b-text-2",
                           "content": "Export last month's invoices to the accounting folder",
@@ -12122,7 +12134,7 @@
                       ]
                     },
                     {
-                      "id": "sc09Uh",
+                      "id": "sc09Un",
                       "type": "ref",
                       "ref": "sc002p",
                       "name": "r"
@@ -12131,7 +12143,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc09Uq",
+                  "id": "sc09Uw",
                   "name": "job Docs link check",
                   "reusable": true,
                   "width": "fill_container",
@@ -12145,7 +12157,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc09Ur",
+                      "id": "sc09Ux",
                       "name": "calendar-clock",
                       "width": 18,
                       "height": 18,
@@ -12155,7 +12167,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc09Us",
+                      "id": "sc09Uy",
                       "name": "l",
                       "clip": true,
                       "width": "fill_container",
@@ -12164,14 +12176,14 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "sc09Ut",
+                          "id": "sc09Uz",
                           "name": "t",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc09Uu",
+                              "id": "sc09V0",
                               "name": "t",
                               "fill": "$b-text",
                               "content": "Docs link check",
@@ -12182,7 +12194,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "sc09Uv",
+                              "id": "sc09V1",
                               "name": "profile",
                               "height": 22,
                               "stroke": "$b-line",
@@ -12196,7 +12208,7 @@
                               "children": [
                                 {
                                   "type": "icon",
-                                  "id": "sc09Uw",
+                                  "id": "sc09V2",
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
@@ -12206,7 +12218,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "sc09Ux",
+                                  "id": "sc09V3",
                                   "name": "t",
                                   "fill": "$b-text-2",
                                   "content": "writer",
@@ -12221,14 +12233,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sc09Uy",
+                          "id": "sc09V4",
                           "name": "s",
                           "gap": 8,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc09Uz",
+                              "id": "sc09V5",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "every day at 04:00",
@@ -12239,7 +12251,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09V0",
+                              "id": "sc09V6",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -12250,7 +12262,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09V1",
+                              "id": "sc09V7",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "next in 17h 11m",
@@ -12261,7 +12273,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09V2",
+                              "id": "sc09V8",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -12272,7 +12284,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09V3",
+                              "id": "sc09V9",
                               "name": "t",
                               "fill": "$b-err",
                               "content": "last failed · 04:00 · 18 broken links",
@@ -12285,7 +12297,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sc09V4",
+                          "id": "sc09VA",
                           "name": "t",
                           "fill": "$b-text-2",
                           "content": "Check every link of lighthouse-docs and open a task per broken one",
@@ -12297,7 +12309,7 @@
                       ]
                     },
                     {
-                      "id": "sc09V5",
+                      "id": "sc09VB",
                       "type": "ref",
                       "ref": "sc002p",
                       "name": "r"
@@ -12306,7 +12318,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc09VE",
+                  "id": "sc09VK",
                   "name": "job Translation sync",
                   "reusable": true,
                   "width": "fill_container",
@@ -12320,7 +12332,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc09VF",
+                      "id": "sc09VL",
                       "name": "calendar-clock",
                       "width": 18,
                       "height": 18,
@@ -12330,7 +12342,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc09VG",
+                      "id": "sc09VM",
                       "name": "l",
                       "clip": true,
                       "width": "fill_container",
@@ -12339,14 +12351,14 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "sc09VH",
+                          "id": "sc09VN",
                           "name": "t",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc09VI",
+                              "id": "sc09VO",
                               "name": "t",
                               "fill": "$b-text",
                               "content": "Translation sync",
@@ -12357,7 +12369,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "sc09VJ",
+                              "id": "sc09VP",
                               "name": "profile",
                               "height": 22,
                               "stroke": "$b-line",
@@ -12371,7 +12383,7 @@
                               "children": [
                                 {
                                   "type": "icon",
-                                  "id": "sc09VK",
+                                  "id": "sc09VQ",
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
@@ -12381,7 +12393,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "sc09VL",
+                                  "id": "sc09VR",
                                   "name": "t",
                                   "fill": "$b-text-2",
                                   "content": "writer",
@@ -12396,14 +12408,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sc09VM",
+                          "id": "sc09VS",
                           "name": "s",
                           "gap": 8,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc09Yh",
+                              "id": "sc09Yn",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "every 2 hours",
@@ -12414,7 +12426,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09Yi",
+                              "id": "sc09Yo",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -12425,7 +12437,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09Yj",
+                              "id": "sc09Yp",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "last ok · 10:00 · 2m",
@@ -12438,7 +12450,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sc09VS",
+                          "id": "sc09VY",
                           "name": "t",
                           "fill": "$b-text-2",
                           "content": "Pull the new strings and hand them to the translators",
@@ -12450,7 +12462,7 @@
                       ]
                     },
                     {
-                      "id": "sc09VT",
+                      "id": "sc09VZ",
                       "type": "ref",
                       "ref": "sc003b",
                       "name": "r"
@@ -12459,7 +12471,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc09Vc",
+                  "id": "sc09Vi",
                   "name": "job Queue depth report",
                   "reusable": true,
                   "width": "fill_container",
@@ -12473,7 +12485,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc09Vd",
+                      "id": "sc09Vj",
                       "name": "calendar-clock",
                       "width": 18,
                       "height": 18,
@@ -12483,7 +12495,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc09Ve",
+                      "id": "sc09Vk",
                       "name": "l",
                       "clip": true,
                       "width": "fill_container",
@@ -12492,14 +12504,14 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "sc09Vf",
+                          "id": "sc09Vl",
                           "name": "t",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc09Vg",
+                              "id": "sc09Vm",
                               "name": "t",
                               "fill": "$b-text",
                               "content": "Queue depth report",
@@ -12510,7 +12522,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "sc09Vh",
+                              "id": "sc09Vn",
                               "name": "profile",
                               "height": 22,
                               "stroke": "$b-line",
@@ -12524,7 +12536,7 @@
                               "children": [
                                 {
                                   "type": "icon",
-                                  "id": "sc09Vi",
+                                  "id": "sc09Vo",
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
@@ -12534,7 +12546,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "sc09Vj",
+                                  "id": "sc09Vp",
                                   "name": "t",
                                   "fill": "$b-text-2",
                                   "content": "ops",
@@ -12549,14 +12561,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sc09Vk",
+                          "id": "sc09Vq",
                           "name": "s",
                           "gap": 8,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc09Vl",
+                              "id": "sc09Vr",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "every hour",
@@ -12567,7 +12579,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09Vm",
+                              "id": "sc09Vs",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -12578,7 +12590,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09Vn",
+                              "id": "sc09Vt",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "next in 11m",
@@ -12589,7 +12601,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09Vo",
+                              "id": "sc09Vu",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -12600,7 +12612,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09Vp",
+                              "id": "sc09Vv",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "last ok · 10:00 · 12s",
@@ -12613,7 +12625,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sc09Vq",
+                          "id": "sc09Vw",
                           "name": "t",
                           "fill": "$b-text-2",
                           "content": "Post the depth of each queue to the ops channel",
@@ -12625,7 +12637,7 @@
                       ]
                     },
                     {
-                      "id": "sc09Vr",
+                      "id": "sc09Vx",
                       "type": "ref",
                       "ref": "sc002p",
                       "name": "r"
@@ -12634,7 +12646,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc09W0",
+                  "id": "sc09W6",
                   "name": "job Weekly usage digest",
                   "reusable": true,
                   "width": "fill_container",
@@ -12648,7 +12660,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc09W1",
+                      "id": "sc09W7",
                       "name": "calendar-clock",
                       "width": 18,
                       "height": 18,
@@ -12658,7 +12670,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc09W2",
+                      "id": "sc09W8",
                       "name": "l",
                       "clip": true,
                       "width": "fill_container",
@@ -12667,14 +12679,14 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "sc09W3",
+                          "id": "sc09W9",
                           "name": "t",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc09W4",
+                              "id": "sc09WA",
                               "name": "t",
                               "fill": "$b-text",
                               "content": "Weekly usage digest",
@@ -12685,7 +12697,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "sc09W5",
+                              "id": "sc09WB",
                               "name": "profile",
                               "height": 22,
                               "stroke": "$b-line",
@@ -12699,7 +12711,7 @@
                               "children": [
                                 {
                                   "type": "icon",
-                                  "id": "sc09W6",
+                                  "id": "sc09WC",
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
@@ -12709,7 +12721,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "sc09W7",
+                                  "id": "sc09WD",
                                   "name": "t",
                                   "fill": "$b-text-2",
                                   "content": "writer",
@@ -12724,14 +12736,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sc09W8",
+                          "id": "sc09WE",
                           "name": "s",
                           "gap": 8,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc09W9",
+                              "id": "sc09WF",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "Sundays at 20:00",
@@ -12742,7 +12754,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09WA",
+                              "id": "sc09WG",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -12753,7 +12765,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09WB",
+                              "id": "sc09WH",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "next Sun 20:00",
@@ -12764,7 +12776,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09WC",
+                              "id": "sc09WI",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "·",
@@ -12775,7 +12787,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sc09WD",
+                              "id": "sc09WJ",
                               "name": "t",
                               "fill": "$b-text-3",
                               "content": "last ok · Sun 20:00 · 54s",
@@ -12788,7 +12800,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sc09WE",
+                          "id": "sc09WK",
                           "name": "t",
                           "fill": "$b-text-2",
                           "content": "Sum the week's tokens and spend per project",
@@ -12800,7 +12812,7 @@
                       ]
                     },
                     {
-                      "id": "sc09WF",
+                      "id": "sc09WL",
                       "type": "ref",
                       "ref": "sc002p",
                       "name": "r"
@@ -12814,9 +12826,9 @@
       ]
     },
     {
-      "id": "sc09aL",
+      "id": "sc09aR",
       "type": "ref",
-      "ref": "sc09PB",
+      "ref": "sc09PH",
       "name": "10.21 · Schedules: twelve, long names · light · 1200×800 · anim aucune",
       "x": 1360,
       "y": 25200,
@@ -12826,7 +12838,7 @@
     },
     {
       "type": "frame",
-      "id": "sc09lV",
+      "id": "sc09lb",
       "x": 2720,
       "y": 25200,
       "name": "10.21 · Schedules: twelve, long names · dark · 1600×1000 · anim aucune",
@@ -12840,14 +12852,14 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc09si",
+          "id": "sc09so",
           "type": "ref",
           "ref": "sc00Gy",
           "name": "Sidebar"
         },
         {
           "type": "frame",
-          "id": "sc09nr",
+          "id": "sc09nx",
           "name": "Main",
           "clip": true,
           "width": "fill_container",
@@ -12862,45 +12874,45 @@
           ],
           "children": [
             {
-              "id": "sc09ns",
+              "id": "sc09ny",
               "type": "ref",
-              "ref": "sc09RY",
+              "ref": "sc09Re",
               "name": "Header"
             },
             {
               "type": "frame",
-              "id": "sc09o3",
+              "id": "sc09o9",
               "name": "list",
               "width": "fill_container",
               "layout": "vertical",
               "children": [
                 {
-                  "id": "sc09v4",
+                  "id": "sc09vA",
                   "type": "ref",
                   "ref": "sc002a",
                   "name": "job Nightly dependency audit"
                 },
                 {
-                  "id": "sc09vS",
+                  "id": "sc09vY",
                   "type": "ref",
                   "ref": "sc002y",
                   "name": "job Kanban triage sweep"
                 },
                 {
-                  "id": "sc09vq",
+                  "id": "sc09vw",
                   "type": "ref",
                   "ref": "sc003M",
                   "name": "job Weekly release notes"
                 },
                 {
-                  "id": "sc09wH",
+                  "id": "sc09wN",
                   "type": "ref",
                   "ref": "sc003k",
                   "name": "job Backup of the gateway"
                 },
                 {
                   "type": "frame",
-                  "id": "sc09pc",
+                  "id": "sc09pi",
                   "name": "job Nightly dependency audit for every repository of customer-onboarding-service-v2-migration",
                   "width": "fill_container",
                   "height": 96,
@@ -12913,7 +12925,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc09pd",
+                      "id": "sc09pj",
                       "name": "calendar-clock",
                       "width": 18,
                       "height": 18,
@@ -12923,7 +12935,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc09pe",
+                      "id": "sc09pk",
                       "name": "l",
                       "clip": true,
                       "width": "fill_container",
@@ -12932,7 +12944,7 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "sc09pf",
+                          "id": "sc09pl",
                           "name": "t",
                           "reusable": true,
                           "gap": 10,
@@ -12940,7 +12952,7 @@
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc09pg",
+                              "id": "sc09pm",
                               "name": "t",
                               "fill": "$b-text",
                               "content": "Nightly dependency audit for every repository of customer-onboarding-service-v2-migration",
@@ -12951,7 +12963,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "sc09ph",
+                              "id": "sc09pn",
                               "name": "profile",
                               "height": 22,
                               "stroke": "$b-line",
@@ -12965,7 +12977,7 @@
                               "children": [
                                 {
                                   "type": "icon",
-                                  "id": "sc09pi",
+                                  "id": "sc09po",
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
@@ -12975,7 +12987,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "sc09pj",
+                                  "id": "sc09pp",
                                   "name": "t",
                                   "fill": "$b-text-2",
                                   "content": "ops",
@@ -12989,14 +13001,14 @@
                           ]
                         },
                         {
-                          "id": "sc09pk",
+                          "id": "sc09pq",
                           "type": "ref",
-                          "ref": "sc09TQ",
+                          "ref": "sc09TW",
                           "name": "s"
                         },
                         {
                           "type": "text",
-                          "id": "sc09pq",
+                          "id": "sc09pw",
                           "name": "t",
                           "fill": "$b-text-2",
                           "content": "Audit the lockfiles of every package of customer-onboarding-service-v2-migration, compare them with the advisories of the week, open a task per ad…",
@@ -13008,7 +13020,7 @@
                       ]
                     },
                     {
-                      "id": "sc09pr",
+                      "id": "sc09px",
                       "type": "ref",
                       "ref": "sc002p",
                       "name": "r"
@@ -13016,156 +13028,45 @@
                   ]
                 },
                 {
-                  "type": "frame",
-                  "id": "sc09q0",
-                  "name": "job Stale branch sweep",
-                  "reusable": true,
-                  "width": "fill_container",
-                  "height": 96,
-                  "stroke": "$b-line",
-                  "strokeWidth": {
-                    "bottom": 1
-                  },
-                  "gap": 14,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "sc09q1",
-                      "name": "calendar-clock",
-                      "width": 18,
-                      "height": 18,
-                      "icon": "calendar-clock",
-                      "library": "lucide",
-                      "fill": "$b-text-3"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "sc09q2",
-                      "name": "l",
-                      "clip": true,
-                      "width": "fill_container",
-                      "layout": "vertical",
-                      "gap": 5,
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "sc09q3",
-                          "name": "t",
-                          "gap": 10,
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "sc09q4",
-                              "name": "t",
-                              "fill": "$b-text",
-                              "content": "Stale branch sweep",
-                              "lineHeight": 1.45,
-                              "fontFamily": "Geist",
-                              "fontSize": 15.5,
-                              "fontWeight": "500"
-                            },
-                            {
-                              "type": "frame",
-                              "id": "sc09q5",
-                              "name": "profile",
-                              "height": 22,
-                              "stroke": "$b-line",
-                              "strokeWidth": 1,
-                              "gap": 5,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "icon",
-                                  "id": "sc09q6",
-                                  "name": "circle-user",
-                                  "width": 13,
-                                  "height": 13,
-                                  "icon": "circle-user",
-                                  "library": "lucide",
-                                  "fill": "$b-text-2"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "sc09q7",
-                                  "name": "t",
-                                  "fill": "$b-text-2",
-                                  "content": "ops",
-                                  "lineHeight": 1.45,
-                                  "fontFamily": "Geist Mono",
-                                  "fontSize": 11.5,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            }
-                          ]
-                        },
-                        {
-                          "id": "sc09q8",
-                          "type": "ref",
-                          "ref": "sc09To",
-                          "name": "s"
-                        },
-                        {
-                          "type": "text",
-                          "id": "sc09qE",
-                          "name": "t",
-                          "fill": "$b-text-2",
-                          "content": "List the branches merged more than 14 days ago and open a task to delete them",
-                          "lineHeight": 1.45,
-                          "fontFamily": "Geist",
-                          "fontSize": 13.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "id": "sc09qF",
-                      "type": "ref",
-                      "ref": "sc002p",
-                      "name": "r"
-                    }
-                  ]
-                },
-                {
-                  "id": "sc09qO",
+                  "id": "sc09q6",
                   "type": "ref",
-                  "ref": "sc09U4",
+                  "ref": "sc09Tm",
+                  "name": "job Stale branch sweep"
+                },
+                {
+                  "id": "sc09qU",
+                  "type": "ref",
+                  "ref": "sc09UA",
                   "name": "job Support macros refresh"
                 },
                 {
-                  "id": "sc09qm",
+                  "id": "sc09qs",
                   "type": "ref",
-                  "ref": "sc09US",
+                  "ref": "sc09UY",
                   "name": "job Invoice export"
                 },
                 {
-                  "id": "sc09rA",
+                  "id": "sc09rG",
                   "type": "ref",
-                  "ref": "sc09Uq",
+                  "ref": "sc09Uw",
                   "name": "job Docs link check"
                 },
                 {
-                  "id": "sc09rY",
+                  "id": "sc09re",
                   "type": "ref",
-                  "ref": "sc09VE",
+                  "ref": "sc09VK",
                   "name": "job Translation sync"
                 },
                 {
-                  "id": "sc09rw",
+                  "id": "sc09s2",
                   "type": "ref",
-                  "ref": "sc09Vc",
+                  "ref": "sc09Vi",
                   "name": "job Queue depth report"
                 },
                 {
-                  "id": "sc09sK",
+                  "id": "sc09sQ",
                   "type": "ref",
-                  "ref": "sc09W0",
+                  "ref": "sc09W6",
                   "name": "job Weekly usage digest"
                 }
               ]
@@ -13175,9 +13076,9 @@
       ]
     },
     {
-      "id": "sc09wf",
+      "id": "sc09wl",
       "type": "ref",
-      "ref": "sc09lV",
+      "ref": "sc09lb",
       "name": "10.21 · Schedules: twelve, long names · light · 1600×1000 · anim aucune",
       "x": 4480,
       "y": 25200,
@@ -13187,7 +13088,7 @@
     },
     {
       "type": "frame",
-      "id": "sc0A7p",
+      "id": "sc0A7v",
       "x": 6240,
       "y": 25200,
       "name": "10.21 · Schedules: twelve, long names · dark · 2560×1440 · anim aucune",
@@ -13201,14 +13102,14 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc0AF2",
+          "id": "sc0AF8",
           "type": "ref",
           "ref": "sc00To",
           "name": "Sidebar"
         },
         {
           "type": "frame",
-          "id": "sc0AAB",
+          "id": "sc0AAH",
           "name": "Main",
           "clip": true,
           "width": "fill_container",
@@ -13223,45 +13124,45 @@
           ],
           "children": [
             {
-              "id": "sc0AAC",
+              "id": "sc0AAI",
               "type": "ref",
-              "ref": "sc09RY",
+              "ref": "sc09Re",
               "name": "Header"
             },
             {
               "type": "frame",
-              "id": "sc0AAN",
+              "id": "sc0AAT",
               "name": "list",
               "width": "fill_container",
               "layout": "vertical",
               "children": [
                 {
-                  "id": "sc0AHO",
+                  "id": "sc0AHU",
                   "type": "ref",
                   "ref": "sc002a",
                   "name": "job Nightly dependency audit"
                 },
                 {
-                  "id": "sc0AHm",
+                  "id": "sc0AHs",
                   "type": "ref",
                   "ref": "sc002y",
                   "name": "job Kanban triage sweep"
                 },
                 {
-                  "id": "sc0AIA",
+                  "id": "sc0AIG",
                   "type": "ref",
                   "ref": "sc003M",
                   "name": "job Weekly release notes"
                 },
                 {
-                  "id": "sc0AIb",
+                  "id": "sc0AIh",
                   "type": "ref",
                   "ref": "sc003k",
                   "name": "job Backup of the gateway"
                 },
                 {
                   "type": "frame",
-                  "id": "sc0ABw",
+                  "id": "sc0AC2",
                   "name": "job Nightly dependency audit for every repository of customer-onboarding-service-v2-migration",
                   "width": "fill_container",
                   "height": 96,
@@ -13274,7 +13175,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc0ABx",
+                      "id": "sc0AC3",
                       "name": "calendar-clock",
                       "width": 18,
                       "height": 18,
@@ -13284,7 +13185,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc0ABy",
+                      "id": "sc0AC4",
                       "name": "l",
                       "clip": true,
                       "width": "fill_container",
@@ -13292,20 +13193,20 @@
                       "gap": 5,
                       "children": [
                         {
-                          "id": "sc0ABz",
+                          "id": "sc0AC5",
                           "type": "ref",
-                          "ref": "sc09pf",
+                          "ref": "sc09pl",
                           "name": "t"
                         },
                         {
-                          "id": "sc0AC4",
+                          "id": "sc0ACA",
                           "type": "ref",
-                          "ref": "sc09TQ",
+                          "ref": "sc09TW",
                           "name": "s"
                         },
                         {
                           "type": "text",
-                          "id": "sc0ACA",
+                          "id": "sc0ACG",
                           "name": "t",
                           "fill": "$b-text-2",
                           "content": "Audit the lockfiles of every package of customer-onboarding-service-v2-migration, compare them with the advisories of the week, open a task per advisory and post the total to the ops channel",
@@ -13317,7 +13218,7 @@
                       ]
                     },
                     {
-                      "id": "sc0ACB",
+                      "id": "sc0ACH",
                       "type": "ref",
                       "ref": "sc002p",
                       "name": "r"
@@ -13325,45 +13226,45 @@
                   ]
                 },
                 {
-                  "id": "sc0ACK",
+                  "id": "sc0ACQ",
                   "type": "ref",
-                  "ref": "sc09q0",
+                  "ref": "sc09Tm",
                   "name": "job Stale branch sweep"
                 },
                 {
-                  "id": "sc0ACi",
+                  "id": "sc0ACo",
                   "type": "ref",
-                  "ref": "sc09U4",
+                  "ref": "sc09UA",
                   "name": "job Support macros refresh"
                 },
                 {
-                  "id": "sc0AD6",
+                  "id": "sc0ADC",
                   "type": "ref",
-                  "ref": "sc09US",
+                  "ref": "sc09UY",
                   "name": "job Invoice export"
                 },
                 {
-                  "id": "sc0ADU",
+                  "id": "sc0ADa",
                   "type": "ref",
-                  "ref": "sc09Uq",
+                  "ref": "sc09Uw",
                   "name": "job Docs link check"
                 },
                 {
-                  "id": "sc0ADs",
+                  "id": "sc0ADy",
                   "type": "ref",
-                  "ref": "sc09VE",
+                  "ref": "sc09VK",
                   "name": "job Translation sync"
                 },
                 {
-                  "id": "sc0AEG",
+                  "id": "sc0AEM",
                   "type": "ref",
-                  "ref": "sc09Vc",
+                  "ref": "sc09Vi",
                   "name": "job Queue depth report"
                 },
                 {
-                  "id": "sc0AEe",
+                  "id": "sc0AEk",
                   "type": "ref",
-                  "ref": "sc09W0",
+                  "ref": "sc09W6",
                   "name": "job Weekly usage digest"
                 }
               ]
@@ -13373,9 +13274,9 @@
       ]
     },
     {
-      "id": "sc0AIz",
+      "id": "sc0AJ5",
       "type": "ref",
-      "ref": "sc0A7p",
+      "ref": "sc0A7v",
       "name": "10.21 · Schedules: twelve, long names · light · 2560×1440 · anim aucune",
       "x": 8960,
       "y": 25200,
@@ -13385,7 +13286,7 @@
     },
     {
       "type": "frame",
-      "id": "sc0AU9",
+      "id": "sc0AUF",
       "x": 0,
       "y": 26880,
       "name": "10.28 · New schedule: given to a Hermes profile or to an agent · dark · 1200×800 · anim 1B (le dialogue au centre, en fondu seul)",
@@ -13399,20 +13300,20 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc0AYv",
+          "id": "sc0AZ1",
           "type": "ref",
           "ref": "sc0048",
           "name": "Sidebar"
         },
         {
-          "id": "sc0AWV",
+          "id": "sc0AWb",
           "type": "ref",
           "ref": "sc04Yv",
           "name": "Main"
         },
         {
           "type": "frame",
-          "id": "sc0AYG",
+          "id": "sc0AYM",
           "layoutPosition": "absolute",
           "x": 0,
           "y": 0,
@@ -13423,7 +13324,7 @@
         },
         {
           "type": "frame",
-          "id": "sc0AYH",
+          "id": "sc0AYN",
           "layoutPosition": "absolute",
           "x": 372,
           "y": 40,
@@ -13438,14 +13339,14 @@
           "padding": 40,
           "children": [
             {
-              "id": "sc0AYI",
+              "id": "sc0AYO",
               "type": "ref",
               "ref": "sc060C",
               "name": "head"
             },
             {
               "type": "frame",
-              "id": "sc0AYO",
+              "id": "sc0AYU",
               "name": "r",
               "width": "fill_container",
               "gap": 24,
@@ -13453,7 +13354,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "sc0AYP",
+                  "id": "sc0AYV",
                   "name": "field Name",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -13461,7 +13362,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "sc0AYQ",
+                      "id": "sc0AYW",
                       "name": "t",
                       "fill": "$b-text-2",
                       "content": "Name",
@@ -13472,7 +13373,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc0AYR",
+                      "id": "sc0AYX",
                       "name": "value",
                       "width": "fill_container",
                       "height": 40,
@@ -13489,7 +13390,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sc0AYS",
+                          "id": "sc0AYY",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Morning standup notes",
@@ -13500,7 +13401,7 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sc0AYT",
+                          "id": "sc0AYZ",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
@@ -13511,7 +13412,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc0AYU",
+                  "id": "sc0AYa",
                   "name": "field Given to",
                   "width": 240,
                   "layout": "vertical",
@@ -13519,7 +13420,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "sc0AYV",
+                      "id": "sc0AYb",
                       "name": "t",
                       "fill": "$b-text-2",
                       "content": "Given to",
@@ -13530,7 +13431,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc0AYW",
+                      "id": "sc0AYc",
                       "name": "value",
                       "width": "fill_container",
                       "height": 40,
@@ -13547,7 +13448,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sc0AYX",
+                          "id": "sc0AYd",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "writer",
@@ -13558,14 +13459,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sc0AYY",
+                          "id": "sc0AYe",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
                         },
                         {
                           "type": "icon",
-                          "id": "sc0AYZ",
+                          "id": "sc0AYf",
                           "name": "chevron-down",
                           "width": 16,
                           "height": 16,
@@ -13580,14 +13481,14 @@
               ]
             },
             {
-              "id": "sc0AYa",
+              "id": "sc0AYg",
               "type": "ref",
               "ref": "sc060U",
               "name": "field Schedule"
             },
             {
               "type": "frame",
-              "id": "sc0AYg",
+              "id": "sc0AYm",
               "name": "field Prompt",
               "width": "fill_container",
               "layout": "vertical",
@@ -13595,7 +13496,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "sc0AYh",
+                  "id": "sc0AYn",
                   "name": "t",
                   "fill": "$b-text-2",
                   "content": "Prompt",
@@ -13606,7 +13507,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc0AYi",
+                  "id": "sc0AYo",
                   "name": "value",
                   "width": "fill_container",
                   "height": 84,
@@ -13622,7 +13523,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "sc0AYj",
+                      "id": "sc0AYp",
                       "name": "t",
                       "fill": "$b-text",
                       "textGrowth": "fixed-width",
@@ -13639,14 +13540,14 @@
             },
             {
               "type": "frame",
-              "id": "sc0AYl",
+              "id": "sc0AYr",
               "name": "en",
               "gap": 10,
               "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
-                  "id": "sc0AYm",
+                  "id": "sc0AYs",
                   "name": "toggle on",
                   "width": 46,
                   "height": 26,
@@ -13655,7 +13556,7 @@
                   "children": [
                     {
                       "type": "rectangle",
-                      "id": "sc0AYn",
+                      "id": "sc0AYt",
                       "layoutPosition": "absolute",
                       "x": 24,
                       "y": 3,
@@ -13668,7 +13569,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sc0AYo",
+                  "id": "sc0AYu",
                   "name": "t",
                   "fill": "$b-text",
                   "content": "Active",
@@ -13680,7 +13581,7 @@
               ]
             },
             {
-              "id": "sc0AYp",
+              "id": "sc0AYv",
               "type": "ref",
               "ref": "sc060j",
               "name": "foot"
@@ -13689,7 +13590,7 @@
         },
         {
           "type": "frame",
-          "id": "sc0AcJ",
+          "id": "sc0AcP",
           "layoutPosition": "absolute",
           "x": 811,
           "y": 212,
@@ -13704,7 +13605,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "sc0Abf",
+              "id": "sc0Abl",
               "name": "h Hermes profiles",
               "width": "fill_container",
               "height": 28,
@@ -13716,7 +13617,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "sc0Abe",
+                  "id": "sc0Abk",
                   "name": "t",
                   "fill": "$b-text-3",
                   "content": "Hermes profiles",
@@ -13729,7 +13630,7 @@
             },
             {
               "type": "frame",
-              "id": "sc0Abj",
+              "id": "sc0Abp",
               "name": "item ops",
               "width": "fill_container",
               "height": 34,
@@ -13742,7 +13643,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sc0Abg",
+                  "id": "sc0Abm",
                   "name": "circle-user",
                   "width": 15,
                   "height": 15,
@@ -13752,7 +13653,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sc0Abh",
+                  "id": "sc0Abn",
                   "name": "t",
                   "fill": "$b-text",
                   "content": "ops",
@@ -13763,7 +13664,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc0Abi",
+                  "id": "sc0Abo",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
@@ -13772,7 +13673,7 @@
             },
             {
               "type": "frame",
-              "id": "sc0Abn",
+              "id": "sc0Abt",
               "name": "item writer",
               "width": "fill_container",
               "height": 34,
@@ -13786,7 +13687,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sc0Abk",
+                  "id": "sc0Abq",
                   "name": "circle-user",
                   "width": 15,
                   "height": 15,
@@ -13796,7 +13697,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sc0Abl",
+                  "id": "sc0Abr",
                   "name": "t",
                   "fill": "$b-accent-ink",
                   "content": "writer",
@@ -13807,7 +13708,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc0Abm",
+                  "id": "sc0Abs",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
@@ -13816,7 +13717,7 @@
             },
             {
               "type": "frame",
-              "id": "sc0Abr",
+              "id": "sc0Abx",
               "name": "item billing",
               "width": "fill_container",
               "height": 34,
@@ -13829,7 +13730,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sc0Abo",
+                  "id": "sc0Abu",
                   "name": "circle-user",
                   "width": 15,
                   "height": 15,
@@ -13839,7 +13740,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sc0Abp",
+                  "id": "sc0Abv",
                   "name": "t",
                   "fill": "$b-text",
                   "content": "billing",
@@ -13850,7 +13751,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc0Abq",
+                  "id": "sc0Abw",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
@@ -13859,7 +13760,7 @@
             },
             {
               "type": "frame",
-              "id": "sc0Abt",
+              "id": "sc0Abz",
               "name": "h Agents",
               "width": "fill_container",
               "height": 28,
@@ -13871,7 +13772,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "sc0Abs",
+                  "id": "sc0Aby",
                   "name": "t",
                   "fill": "$b-text-3",
                   "content": "Agents",
@@ -13884,7 +13785,7 @@
             },
             {
               "type": "frame",
-              "id": "sc0Aby",
+              "id": "sc0Ac4",
               "name": "item Orion",
               "width": "fill_container",
               "height": 34,
@@ -13897,7 +13798,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sc0Abu",
+                  "id": "sc0Ac0",
                   "name": "bot",
                   "width": 15,
                   "height": 15,
@@ -13907,7 +13808,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sc0Abv",
+                  "id": "sc0Ac1",
                   "name": "t",
                   "fill": "$b-text",
                   "content": "Orion",
@@ -13918,14 +13819,14 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc0Abw",
+                  "id": "sc0Ac2",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
                 },
                 {
                   "type": "text",
-                  "id": "sc0Abx",
+                  "id": "sc0Ac3",
                   "name": "t",
                   "fill": "$b-text-3",
                   "content": "claude",
@@ -13938,7 +13839,7 @@
             },
             {
               "type": "frame",
-              "id": "sc0Ac3",
+              "id": "sc0Ac9",
               "name": "item Frontend",
               "width": "fill_container",
               "height": 34,
@@ -13951,7 +13852,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sc0Abz",
+                  "id": "sc0Ac5",
                   "name": "bot",
                   "width": 15,
                   "height": 15,
@@ -13961,7 +13862,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sc0Ac0",
+                  "id": "sc0Ac6",
                   "name": "t",
                   "fill": "$b-text",
                   "content": "Frontend",
@@ -13972,14 +13873,14 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc0Ac1",
+                  "id": "sc0Ac7",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
                 },
                 {
                   "type": "text",
-                  "id": "sc0Ac2",
+                  "id": "sc0Ac8",
                   "name": "t",
                   "fill": "$b-text-3",
                   "content": "claude",
@@ -13992,7 +13893,7 @@
             },
             {
               "type": "frame",
-              "id": "sc0Ac8",
+              "id": "sc0AcE",
               "name": "item Backend",
               "width": "fill_container",
               "height": 34,
@@ -14005,7 +13906,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sc0Ac4",
+                  "id": "sc0AcA",
                   "name": "bot",
                   "width": 15,
                   "height": 15,
@@ -14015,7 +13916,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sc0Ac5",
+                  "id": "sc0AcB",
                   "name": "t",
                   "fill": "$b-text",
                   "content": "Backend",
@@ -14026,14 +13927,14 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc0Ac6",
+                  "id": "sc0AcC",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
                 },
                 {
                   "type": "text",
-                  "id": "sc0Ac7",
+                  "id": "sc0AcD",
                   "name": "t",
                   "fill": "$b-text-3",
                   "content": "codex",
@@ -14046,7 +13947,7 @@
             },
             {
               "type": "frame",
-              "id": "sc0AcD",
+              "id": "sc0AcJ",
               "name": "item QA",
               "width": "fill_container",
               "height": 34,
@@ -14059,7 +13960,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sc0Ac9",
+                  "id": "sc0AcF",
                   "name": "bot",
                   "width": 15,
                   "height": 15,
@@ -14069,7 +13970,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sc0AcA",
+                  "id": "sc0AcG",
                   "name": "t",
                   "fill": "$b-text",
                   "content": "QA",
@@ -14080,14 +13981,14 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc0AcB",
+                  "id": "sc0AcH",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
                 },
                 {
                   "type": "text",
-                  "id": "sc0AcC",
+                  "id": "sc0AcI",
                   "name": "t",
                   "fill": "$b-text-3",
                   "content": "kilo",
@@ -14100,7 +14001,7 @@
             },
             {
               "type": "frame",
-              "id": "sc0AcI",
+              "id": "sc0AcO",
               "name": "item Docs Writer",
               "width": "fill_container",
               "height": 34,
@@ -14113,7 +14014,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sc0AcE",
+                  "id": "sc0AcK",
                   "name": "bot",
                   "width": 15,
                   "height": 15,
@@ -14123,7 +14024,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sc0AcF",
+                  "id": "sc0AcL",
                   "name": "t",
                   "fill": "$b-text",
                   "content": "Docs Writer",
@@ -14134,14 +14035,14 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc0AcG",
+                  "id": "sc0AcM",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
                 },
                 {
                   "type": "text",
-                  "id": "sc0AcH",
+                  "id": "sc0AcN",
                   "name": "t",
                   "fill": "$b-text-3",
                   "content": "opencode",
@@ -14157,9 +14058,9 @@
       ]
     },
     {
-      "id": "sc0AcK",
+      "id": "sc0AcQ",
       "type": "ref",
-      "ref": "sc0AU9",
+      "ref": "sc0AUF",
       "name": "10.28 · New schedule: given to a Hermes profile or to an agent · light · 1200×800 · anim 1B (le dialogue au centre, en fondu seul)",
       "x": 1360,
       "y": 26880,
@@ -14169,7 +14070,7 @@
     },
     {
       "type": "frame",
-      "id": "sc0AkV",
+      "id": "sc0Akb",
       "x": 2720,
       "y": 26880,
       "name": "10.28 · New schedule: given to a Hermes profile or to an agent · dark · 1600×1000 · anim 1B (le dialogue au centre, en fondu seul)",
@@ -14183,20 +14084,20 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc0ApH",
+          "id": "sc0ApN",
           "type": "ref",
           "ref": "sc00Gy",
           "name": "Sidebar"
         },
         {
-          "id": "sc0Amr",
+          "id": "sc0Amx",
           "type": "ref",
           "ref": "sc04Yv",
           "name": "Main"
         },
         {
           "type": "frame",
-          "id": "sc0Aoc",
+          "id": "sc0Aoi",
           "layoutPosition": "absolute",
           "x": 0,
           "y": 0,
@@ -14206,17 +14107,17 @@
           "fill": "$b-scrim"
         },
         {
-          "id": "sc0Aod",
+          "id": "sc0Aoj",
           "type": "ref",
-          "ref": "sc0AYH",
+          "ref": "sc0AYN",
           "name": "dialog New schedule",
           "x": 572,
           "y": 80
         },
         {
-          "id": "sc0Asf",
+          "id": "sc0Asl",
           "type": "ref",
-          "ref": "sc0AcJ",
+          "ref": "sc0AcP",
           "name": "list Given to",
           "x": 1011,
           "y": 252
@@ -14224,9 +14125,9 @@
       ]
     },
     {
-      "id": "sc0Asg",
+      "id": "sc0Asm",
       "type": "ref",
-      "ref": "sc0AkV",
+      "ref": "sc0Akb",
       "name": "10.28 · New schedule: given to a Hermes profile or to an agent · light · 1600×1000 · anim 1B (le dialogue au centre, en fondu seul)",
       "x": 4480,
       "y": 26880,
@@ -14236,7 +14137,7 @@
     },
     {
       "type": "frame",
-      "id": "sc0B0r",
+      "id": "sc0B0x",
       "x": 6240,
       "y": 26880,
       "name": "10.28 · New schedule: given to a Hermes profile or to an agent · dark · 2560×1440 · anim 1B (le dialogue au centre, en fondu seul)",
@@ -14250,20 +14151,20 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc0B5d",
+          "id": "sc0B5j",
           "type": "ref",
           "ref": "sc00To",
           "name": "Sidebar"
         },
         {
-          "id": "sc0B3D",
+          "id": "sc0B3J",
           "type": "ref",
           "ref": "sc04Yv",
           "name": "Main"
         },
         {
           "type": "frame",
-          "id": "sc0B4y",
+          "id": "sc0B54",
           "layoutPosition": "absolute",
           "x": 0,
           "y": 0,
@@ -14273,17 +14174,17 @@
           "fill": "$b-scrim"
         },
         {
-          "id": "sc0B4z",
+          "id": "sc0B55",
           "type": "ref",
-          "ref": "sc0AYH",
+          "ref": "sc0AYN",
           "name": "dialog New schedule",
           "x": 1052,
           "y": 80
         },
         {
-          "id": "sc0B91",
+          "id": "sc0B97",
           "type": "ref",
-          "ref": "sc0AcJ",
+          "ref": "sc0AcP",
           "name": "list Given to",
           "x": 1491,
           "y": 252
@@ -14291,9 +14192,9 @@
       ]
     },
     {
-      "id": "sc0B92",
+      "id": "sc0B98",
       "type": "ref",
-      "ref": "sc0B0r",
+      "ref": "sc0B0x",
       "name": "10.28 · New schedule: given to a Hermes profile or to an agent · light · 2560×1440 · anim 1B (le dialogue au centre, en fondu seul)",
       "x": 8960,
       "y": 26880,
@@ -14303,7 +14204,7 @@
     },
     {
       "type": "frame",
-      "id": "sc0BHD",
+      "id": "sc0BHJ",
       "x": 0,
       "y": 28560,
       "name": "10.29 · New schedule: given to a Hermes profile · dark · 1200×800 · anim 1B (le dialogue au centre, en fondu seul)",
@@ -14317,20 +14218,20 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc0BLz",
+          "id": "sc0BM5",
           "type": "ref",
           "ref": "sc0048",
           "name": "Sidebar"
         },
         {
-          "id": "sc0BJZ",
+          "id": "sc0BJf",
           "type": "ref",
           "ref": "sc04Yv",
           "name": "Main"
         },
         {
           "type": "frame",
-          "id": "sc0BLK",
+          "id": "sc0BLQ",
           "layoutPosition": "absolute",
           "x": 0,
           "y": 0,
@@ -14340,16 +14241,16 @@
           "fill": "$b-scrim"
         },
         {
-          "id": "sc0BLL",
+          "id": "sc0BLR",
           "type": "ref",
-          "ref": "sc0AYH",
+          "ref": "sc0AYN",
           "name": "dialog New schedule",
           "x": 372,
           "y": 40
         },
         {
           "type": "frame",
-          "id": "sc0BOw",
+          "id": "sc0BP2",
           "layoutPosition": "absolute",
           "x": 811,
           "y": 212,
@@ -14364,7 +14265,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "sc0BOj",
+              "id": "sc0BOp",
               "name": "h Hermes profiles",
               "width": "fill_container",
               "height": 28,
@@ -14376,7 +14277,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "sc0BOi",
+                  "id": "sc0BOo",
                   "name": "t",
                   "fill": "$b-text-3",
                   "content": "Hermes profiles",
@@ -14389,7 +14290,7 @@
             },
             {
               "type": "frame",
-              "id": "sc0BOn",
+              "id": "sc0BOt",
               "name": "item ops",
               "width": "fill_container",
               "height": 34,
@@ -14402,7 +14303,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sc0BOk",
+                  "id": "sc0BOq",
                   "name": "circle-user",
                   "width": 15,
                   "height": 15,
@@ -14412,7 +14313,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sc0BOl",
+                  "id": "sc0BOr",
                   "name": "t",
                   "fill": "$b-text",
                   "content": "ops",
@@ -14423,7 +14324,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc0BOm",
+                  "id": "sc0BOs",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
@@ -14432,7 +14333,7 @@
             },
             {
               "type": "frame",
-              "id": "sc0BOr",
+              "id": "sc0BOx",
               "name": "item writer",
               "width": "fill_container",
               "height": 34,
@@ -14446,7 +14347,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sc0BOo",
+                  "id": "sc0BOu",
                   "name": "circle-user",
                   "width": 15,
                   "height": 15,
@@ -14456,7 +14357,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sc0BOp",
+                  "id": "sc0BOv",
                   "name": "t",
                   "fill": "$b-accent-ink",
                   "content": "writer",
@@ -14467,7 +14368,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc0BOq",
+                  "id": "sc0BOw",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
@@ -14476,7 +14377,7 @@
             },
             {
               "type": "frame",
-              "id": "sc0BOv",
+              "id": "sc0BP1",
               "name": "item billing",
               "width": "fill_container",
               "height": 34,
@@ -14489,7 +14390,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sc0BOs",
+                  "id": "sc0BOy",
                   "name": "circle-user",
                   "width": 15,
                   "height": 15,
@@ -14499,7 +14400,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sc0BOt",
+                  "id": "sc0BOz",
                   "name": "t",
                   "fill": "$b-text",
                   "content": "billing",
@@ -14510,7 +14411,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc0BOu",
+                  "id": "sc0BP0",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
@@ -14522,9 +14423,9 @@
       ]
     },
     {
-      "id": "sc0BOx",
+      "id": "sc0BP3",
       "type": "ref",
-      "ref": "sc0BHD",
+      "ref": "sc0BHJ",
       "name": "10.29 · New schedule: given to a Hermes profile · light · 1200×800 · anim 1B (le dialogue au centre, en fondu seul)",
       "x": 1360,
       "y": 28560,
@@ -14534,7 +14435,7 @@
     },
     {
       "type": "frame",
-      "id": "sc0BWh",
+      "id": "sc0BWn",
       "x": 2720,
       "y": 28560,
       "name": "10.29 · New schedule: given to a Hermes profile · dark · 1600×1000 · anim 1B (le dialogue au centre, en fondu seul)",
@@ -14548,20 +14449,20 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc0BbT",
+          "id": "sc0BbZ",
           "type": "ref",
           "ref": "sc00Gy",
           "name": "Sidebar"
         },
         {
-          "id": "sc0BZ3",
+          "id": "sc0BZ9",
           "type": "ref",
           "ref": "sc04Yv",
           "name": "Main"
         },
         {
           "type": "frame",
-          "id": "sc0Bao",
+          "id": "sc0Bau",
           "layoutPosition": "absolute",
           "x": 0,
           "y": 0,
@@ -14571,17 +14472,17 @@
           "fill": "$b-scrim"
         },
         {
-          "id": "sc0Bap",
+          "id": "sc0Bav",
           "type": "ref",
-          "ref": "sc0AYH",
+          "ref": "sc0AYN",
           "name": "dialog New schedule",
           "x": 572,
           "y": 80
         },
         {
-          "id": "sc0BeQ",
+          "id": "sc0BeW",
           "type": "ref",
-          "ref": "sc0BOw",
+          "ref": "sc0BP2",
           "name": "list Given to",
           "x": 1011,
           "y": 252
@@ -14589,9 +14490,9 @@
       ]
     },
     {
-      "id": "sc0BeR",
+      "id": "sc0BeX",
       "type": "ref",
-      "ref": "sc0BWh",
+      "ref": "sc0BWn",
       "name": "10.29 · New schedule: given to a Hermes profile · light · 1600×1000 · anim 1B (le dialogue au centre, en fondu seul)",
       "x": 4480,
       "y": 28560,
@@ -14601,7 +14502,7 @@
     },
     {
       "type": "frame",
-      "id": "sc0BmB",
+      "id": "sc0BmH",
       "x": 6240,
       "y": 28560,
       "name": "10.29 · New schedule: given to a Hermes profile · dark · 2560×1440 · anim 1B (le dialogue au centre, en fondu seul)",
@@ -14615,20 +14516,20 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc0Bqx",
+          "id": "sc0Br3",
           "type": "ref",
           "ref": "sc00To",
           "name": "Sidebar"
         },
         {
-          "id": "sc0BoX",
+          "id": "sc0Bod",
           "type": "ref",
           "ref": "sc04Yv",
           "name": "Main"
         },
         {
           "type": "frame",
-          "id": "sc0BqI",
+          "id": "sc0BqO",
           "layoutPosition": "absolute",
           "x": 0,
           "y": 0,
@@ -14638,17 +14539,17 @@
           "fill": "$b-scrim"
         },
         {
-          "id": "sc0BqJ",
+          "id": "sc0BqP",
           "type": "ref",
-          "ref": "sc0AYH",
+          "ref": "sc0AYN",
           "name": "dialog New schedule",
           "x": 1052,
           "y": 80
         },
         {
-          "id": "sc0Btu",
+          "id": "sc0Bu0",
           "type": "ref",
-          "ref": "sc0BOw",
+          "ref": "sc0BP2",
           "name": "list Given to",
           "x": 1491,
           "y": 252
@@ -14656,9 +14557,9 @@
       ]
     },
     {
-      "id": "sc0Btv",
+      "id": "sc0Bu1",
       "type": "ref",
-      "ref": "sc0BmB",
+      "ref": "sc0BmH",
       "name": "10.29 · New schedule: given to a Hermes profile · light · 2560×1440 · anim 1B (le dialogue au centre, en fondu seul)",
       "x": 8960,
       "y": 28560,
@@ -14668,7 +14569,7 @@
     },
     {
       "type": "frame",
-      "id": "sc0C1f",
+      "id": "sc0C1l",
       "x": 0,
       "y": 30240,
       "name": "10.30 · Schedules: edit, a schedule the three choices cannot say · dark · 1200×800 · anim 1B (le dialogue au centre, en fondu seul)",
@@ -14682,14 +14583,14 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc0C6R",
+          "id": "sc0C6X",
           "type": "ref",
           "ref": "sc0048",
           "name": "Sidebar"
         },
         {
           "type": "frame",
-          "id": "sc0C41",
+          "id": "sc0C47",
           "name": "Main",
           "reusable": true,
           "clip": true,
@@ -14705,27 +14606,27 @@
           ],
           "children": [
             {
-              "id": "sc0C42",
+              "id": "sc0C48",
               "type": "ref",
               "ref": "sc04Yw",
               "name": "Header"
             },
             {
               "type": "frame",
-              "id": "sc0C4D",
+              "id": "sc0C4J",
               "name": "list",
               "width": "fill_container",
               "layout": "vertical",
               "children": [
                 {
-                  "id": "sc0C4E",
+                  "id": "sc0C4K",
                   "type": "ref",
                   "ref": "sc002a",
                   "name": "job Nightly dependency audit"
                 },
                 {
                   "type": "frame",
-                  "id": "sc0C4c",
+                  "id": "sc0C4i",
                   "name": "job Invoice export",
                   "width": "fill_container",
                   "height": 96,
@@ -14738,7 +14639,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sc0C4d",
+                      "id": "sc0C4j",
                       "name": "calendar-clock",
                       "width": 18,
                       "height": 18,
@@ -14748,7 +14649,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc0C4e",
+                      "id": "sc0C4k",
                       "name": "l",
                       "width": "fill_container",
                       "layout": "vertical",
@@ -14756,14 +14657,14 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "sc0C4f",
+                          "id": "sc0C4l",
                           "name": "t",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
                             {
                               "type": "text",
-                              "id": "sc0C4g",
+                              "id": "sc0C4m",
                               "name": "t",
                               "fill": "$b-text",
                               "content": "Invoice export",
@@ -14774,7 +14675,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "sc0C4h",
+                              "id": "sc0C4n",
                               "name": "profile",
                               "height": 22,
                               "stroke": "$b-line",
@@ -14788,7 +14689,7 @@
                               "children": [
                                 {
                                   "type": "icon",
-                                  "id": "sc0C4i",
+                                  "id": "sc0C4o",
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
@@ -14798,7 +14699,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "sc0C4j",
+                                  "id": "sc0C4p",
                                   "name": "t",
                                   "fill": "$b-text-2",
                                   "content": "billing",
@@ -14812,14 +14713,14 @@
                           ]
                         },
                         {
-                          "id": "sc0C4k",
+                          "id": "sc0C4q",
                           "type": "ref",
-                          "ref": "sc09Ua",
+                          "ref": "sc09Ug",
                           "name": "s"
                         },
                         {
                           "type": "text",
-                          "id": "sc0C4q",
+                          "id": "sc0C4w",
                           "name": "t",
                           "fill": "$b-text-2",
                           "content": "Export last month's invoices to the accounting folder",
@@ -14831,7 +14732,7 @@
                       ]
                     },
                     {
-                      "id": "sc0C4r",
+                      "id": "sc0C4x",
                       "type": "ref",
                       "ref": "sc002p",
                       "name": "r"
@@ -14839,13 +14740,13 @@
                   ]
                 },
                 {
-                  "id": "sc0C50",
+                  "id": "sc0C56",
                   "type": "ref",
                   "ref": "sc003M",
                   "name": "job Weekly release notes"
                 },
                 {
-                  "id": "sc0C5O",
+                  "id": "sc0C5U",
                   "type": "ref",
                   "ref": "sc003k",
                   "name": "job Backup of the gateway"
@@ -14856,7 +14757,7 @@
         },
         {
           "type": "frame",
-          "id": "sc0C5m",
+          "id": "sc0C5s",
           "layoutPosition": "absolute",
           "x": 0,
           "y": 0,
@@ -14867,7 +14768,7 @@
         },
         {
           "type": "frame",
-          "id": "sc0C5n",
+          "id": "sc0C5t",
           "layoutPosition": "absolute",
           "x": 372,
           "y": 40,
@@ -14882,14 +14783,14 @@
           "padding": 40,
           "children": [
             {
-              "id": "sc0C5o",
+              "id": "sc0C5u",
               "type": "ref",
               "ref": "sc04ai",
               "name": "head"
             },
             {
               "type": "frame",
-              "id": "sc0C5u",
+              "id": "sc0C60",
               "name": "r",
               "width": "fill_container",
               "gap": 24,
@@ -14897,7 +14798,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "sc0C5v",
+                  "id": "sc0C61",
                   "name": "field Name",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -14905,7 +14806,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "sc0C5w",
+                      "id": "sc0C62",
                       "name": "t",
                       "fill": "$b-text-2",
                       "content": "Name",
@@ -14916,7 +14817,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc0C5x",
+                      "id": "sc0C63",
                       "name": "value",
                       "width": "fill_container",
                       "height": 40,
@@ -14933,7 +14834,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sc0C5y",
+                          "id": "sc0C64",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Invoice export",
@@ -14944,7 +14845,7 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sc0C5z",
+                          "id": "sc0C65",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
@@ -14955,7 +14856,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc0C60",
+                  "id": "sc0C66",
                   "name": "field Profile",
                   "width": 240,
                   "layout": "vertical",
@@ -14963,7 +14864,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "sc0C61",
+                      "id": "sc0C67",
                       "name": "t",
                       "fill": "$b-text-2",
                       "content": "Profile",
@@ -14974,7 +14875,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc0C62",
+                      "id": "sc0C68",
                       "name": "value",
                       "width": "fill_container",
                       "height": 40,
@@ -14991,7 +14892,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sc0C63",
+                          "id": "sc0C69",
                           "name": "t",
                           "fill": "$b-text-2",
                           "content": "billing",
@@ -15002,7 +14903,7 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sc0C64",
+                          "id": "sc0C6A",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
@@ -15015,7 +14916,7 @@
             },
             {
               "type": "frame",
-              "id": "sc0C65",
+              "id": "sc0C6B",
               "name": "field Schedule",
               "width": "fill_container",
               "layout": "vertical",
@@ -15023,7 +14924,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "sc0C66",
+                  "id": "sc0C6C",
                   "name": "t",
                   "fill": "$b-text-2",
                   "content": "Schedule",
@@ -15034,7 +14935,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc0C67",
+                  "id": "sc0C6D",
                   "name": "value kept",
                   "width": "fill_container",
                   "height": 40,
@@ -15047,7 +14948,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "sc0C8v",
+                      "id": "sc0C91",
                       "name": "t",
                       "fill": "$b-text-2",
                       "content": "on the 1st of each month at 07:00",
@@ -15058,7 +14959,107 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sc0C8w",
+                      "id": "sc0C92",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "sc0C9B",
+                  "name": "when",
+                  "width": "fill_container",
+                  "gap": 16,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "sc0C99",
+                      "name": "segmented",
+                      "stroke": "$b-line-strong",
+                      "strokeWidth": 1,
+                      "gap": 2,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "sc0C94",
+                          "name": "seg Every day at",
+                          "height": 40,
+                          "padding": [
+                            0,
+                            14
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "sc0C93",
+                              "name": "t",
+                              "fill": "$b-text-2",
+                              "content": "Every day at",
+                              "lineHeight": 1.45,
+                              "fontFamily": "Geist",
+                              "fontSize": 14,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "sc0C96",
+                          "name": "seg Every week on",
+                          "height": 40,
+                          "padding": [
+                            0,
+                            14
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "sc0C95",
+                              "name": "t",
+                              "fill": "$b-text-2",
+                              "content": "Every week on",
+                              "lineHeight": 1.45,
+                              "fontFamily": "Geist",
+                              "fontSize": 14,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "sc0C98",
+                          "name": "seg Every … minutes",
+                          "height": 40,
+                          "padding": [
+                            0,
+                            14
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "sc0C97",
+                              "name": "t",
+                              "fill": "$b-text-2",
+                              "content": "Every … minutes",
+                              "lineHeight": 1.45,
+                              "fontFamily": "Geist",
+                              "fontSize": 14,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sc0C9A",
                       "name": "sp",
                       "width": "fill_container",
                       "height": 1
@@ -15069,7 +15070,7 @@
             },
             {
               "type": "frame",
-              "id": "sc0C6B",
+              "id": "sc0C6H",
               "name": "field Prompt",
               "width": "fill_container",
               "layout": "vertical",
@@ -15077,7 +15078,7 @@
               "children": [
                 {
                   "type": "text",
-                  "id": "sc0C6C",
+                  "id": "sc0C6I",
                   "name": "t",
                   "fill": "$b-text-2",
                   "content": "Prompt",
@@ -15088,7 +15089,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sc0C6D",
+                  "id": "sc0C6J",
                   "name": "value",
                   "width": "fill_container",
                   "height": 84,
@@ -15104,7 +15105,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "sc0C6E",
+                      "id": "sc0C6K",
                       "name": "t",
                       "fill": "$b-text",
                       "textGrowth": "fixed-width",
@@ -15121,14 +15122,14 @@
             },
             {
               "type": "frame",
-              "id": "sc0C6G",
+              "id": "sc0C6M",
               "name": "en",
               "gap": 10,
               "alignItems": "center",
               "children": [
                 {
                   "type": "frame",
-                  "id": "sc0C6H",
+                  "id": "sc0C6N",
                   "name": "toggle on",
                   "width": 46,
                   "height": 26,
@@ -15137,7 +15138,7 @@
                   "children": [
                     {
                       "type": "rectangle",
-                      "id": "sc0C6I",
+                      "id": "sc0C6O",
                       "layoutPosition": "absolute",
                       "x": 24,
                       "y": 3,
@@ -15150,7 +15151,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sc0C6J",
+                  "id": "sc0C6P",
                   "name": "t",
                   "fill": "$b-text",
                   "content": "Active",
@@ -15162,7 +15163,7 @@
               ]
             },
             {
-              "id": "sc0C6L",
+              "id": "sc0C6R",
               "type": "ref",
               "ref": "sc04bF",
               "name": "foot"
@@ -15172,9 +15173,9 @@
       ]
     },
     {
-      "id": "sc0C92",
+      "id": "sc0C9H",
       "type": "ref",
-      "ref": "sc0C1f",
+      "ref": "sc0C1l",
       "name": "10.30 · Schedules: edit, a schedule the three choices cannot say · light · 1200×800 · anim 1B (le dialogue au centre, en fondu seul)",
       "x": 1360,
       "y": 30240,
@@ -15184,7 +15185,7 @@
     },
     {
       "type": "frame",
-      "id": "sc0CGP",
+      "id": "sc0CGn",
       "x": 2720,
       "y": 30240,
       "name": "10.30 · Schedules: edit, a schedule the three choices cannot say · dark · 1600×1000 · anim 1B (le dialogue au centre, en fondu seul)",
@@ -15198,20 +15199,20 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc0CLB",
+          "id": "sc0CLZ",
           "type": "ref",
           "ref": "sc00Gy",
           "name": "Sidebar"
         },
         {
-          "id": "sc0CIl",
+          "id": "sc0CJ9",
           "type": "ref",
-          "ref": "sc0C41",
+          "ref": "sc0C47",
           "name": "Main"
         },
         {
           "type": "frame",
-          "id": "sc0CKW",
+          "id": "sc0CKu",
           "layoutPosition": "absolute",
           "x": 0,
           "y": 0,
@@ -15221,9 +15222,9 @@
           "fill": "$b-scrim"
         },
         {
-          "id": "sc0CKX",
+          "id": "sc0CKv",
           "type": "ref",
-          "ref": "sc0C5n",
+          "ref": "sc0C5t",
           "name": "dialog Edit schedule",
           "x": 572,
           "y": 80
@@ -15231,9 +15232,9 @@
       ]
     },
     {
-      "id": "sc0CNm",
+      "id": "sc0COJ",
       "type": "ref",
-      "ref": "sc0CGP",
+      "ref": "sc0CGn",
       "name": "10.30 · Schedules: edit, a schedule the three choices cannot say · light · 1600×1000 · anim 1B (le dialogue au centre, en fondu seul)",
       "x": 4480,
       "y": 30240,
@@ -15243,7 +15244,7 @@
     },
     {
       "type": "frame",
-      "id": "sc0CV9",
+      "id": "sc0CVp",
       "x": 6240,
       "y": 30240,
       "name": "10.30 · Schedules: edit, a schedule the three choices cannot say · dark · 2560×1440 · anim 1B (le dialogue au centre, en fondu seul)",
@@ -15257,20 +15258,20 @@
       "fill": "$b-bg",
       "children": [
         {
-          "id": "sc0CZv",
+          "id": "sc0Cab",
           "type": "ref",
           "ref": "sc00To",
           "name": "Sidebar"
         },
         {
-          "id": "sc0CXV",
+          "id": "sc0CYB",
           "type": "ref",
-          "ref": "sc0C41",
+          "ref": "sc0C47",
           "name": "Main"
         },
         {
           "type": "frame",
-          "id": "sc0CZG",
+          "id": "sc0CZw",
           "layoutPosition": "absolute",
           "x": 0,
           "y": 0,
@@ -15280,9 +15281,9 @@
           "fill": "$b-scrim"
         },
         {
-          "id": "sc0CZH",
+          "id": "sc0CZx",
           "type": "ref",
-          "ref": "sc0C5n",
+          "ref": "sc0C5t",
           "name": "dialog Edit schedule",
           "x": 1052,
           "y": 80
@@ -15290,12 +15291,369 @@
       ]
     },
     {
-      "id": "sc0CcW",
+      "id": "sc0CdL",
       "type": "ref",
-      "ref": "sc0CV9",
+      "ref": "sc0CVp",
       "name": "10.30 · Schedules: edit, a schedule the three choices cannot say · light · 2560×1440 · anim 1B (le dialogue au centre, en fondu seul)",
       "x": 8960,
       "y": 30240,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "sc0Ckr",
+      "x": 0,
+      "y": 31920,
+      "name": "10.31 · Schedules: new, the schedule typed · dark · 1200×800 · anim 1B (le dialogue au centre, en fondu seul)",
+      "theme": {
+        "mode": "dark"
+      },
+      "reusable": true,
+      "clip": true,
+      "width": 1200,
+      "height": 800,
+      "fill": "$b-bg",
+      "children": [
+        {
+          "id": "sc0Cpd",
+          "type": "ref",
+          "ref": "sc0048",
+          "name": "Sidebar"
+        },
+        {
+          "id": "sc0CnD",
+          "type": "ref",
+          "ref": "sc04Yv",
+          "name": "Main"
+        },
+        {
+          "type": "frame",
+          "id": "sc0Coy",
+          "layoutPosition": "absolute",
+          "x": 0,
+          "y": 0,
+          "name": "scrim",
+          "width": 1200,
+          "height": 800,
+          "fill": "$b-scrim"
+        },
+        {
+          "type": "frame",
+          "id": "sc0Coz",
+          "layoutPosition": "absolute",
+          "x": 372,
+          "y": 40,
+          "name": "dialog New schedule",
+          "reusable": true,
+          "width": 720,
+          "fill": "$b-surface",
+          "stroke": "$b-line-strong",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "gap": 24,
+          "padding": 40,
+          "children": [
+            {
+              "id": "sc0Cp0",
+              "type": "ref",
+              "ref": "sc060C",
+              "name": "head"
+            },
+            {
+              "id": "sc0Cp6",
+              "type": "ref",
+              "ref": "sc060I",
+              "name": "r"
+            },
+            {
+              "type": "frame",
+              "id": "sc0CsM",
+              "name": "field Schedule",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sc0CsN",
+                  "name": "t",
+                  "fill": "$b-text-2",
+                  "content": "Schedule",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "500"
+                },
+                {
+                  "type": "frame",
+                  "id": "sc0CsO",
+                  "name": "value",
+                  "width": "fill_container",
+                  "height": 40,
+                  "stroke": "$b-field",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 10,
+                  "padding": [
+                    0,
+                    2
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sc0CsP",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "0 9 * * 1-5",
+                      "lineHeight": 1.45,
+                      "fontFamily": "Geist Mono",
+                      "fontSize": 15,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sc0CsQ",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sc0CpO",
+              "name": "field Prompt",
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sc0CpP",
+                  "name": "t",
+                  "fill": "$b-text-2",
+                  "content": "Prompt",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "500"
+                },
+                {
+                  "type": "frame",
+                  "id": "sc0CpQ",
+                  "name": "value",
+                  "width": "fill_container",
+                  "height": 84,
+                  "stroke": "$b-field",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 10,
+                  "padding": [
+                    8,
+                    2
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "sc0CpR",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
+                      "content": "Summarise yesterday's merged PRs and open tasks for each project",
+                      "lineHeight": 1.45,
+                      "fontFamily": "Geist",
+                      "fontSize": 15,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sc0CpT",
+              "name": "en",
+              "gap": 10,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "sc0CpU",
+                  "name": "toggle on",
+                  "width": 46,
+                  "height": 26,
+                  "fill": "$b-accent",
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "sc0CpV",
+                      "layoutPosition": "absolute",
+                      "x": 24,
+                      "y": 3,
+                      "name": "square",
+                      "fill": "$b-on-accent",
+                      "width": 18,
+                      "height": 18
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "sc0CpW",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Active",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 14,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "id": "sc0CpX",
+              "type": "ref",
+              "ref": "sc060j",
+              "name": "foot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sc0CsS",
+      "type": "ref",
+      "ref": "sc0Ckr",
+      "name": "10.31 · Schedules: new, the schedule typed · light · 1200×800 · anim 1B (le dialogue au centre, en fondu seul)",
+      "x": 1360,
+      "y": 31920,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "sc0D03",
+      "x": 2720,
+      "y": 31920,
+      "name": "10.31 · Schedules: new, the schedule typed · dark · 1600×1000 · anim 1B (le dialogue au centre, en fondu seul)",
+      "theme": {
+        "mode": "dark"
+      },
+      "reusable": true,
+      "clip": true,
+      "width": 1600,
+      "height": 1000,
+      "fill": "$b-bg",
+      "children": [
+        {
+          "id": "sc0D4p",
+          "type": "ref",
+          "ref": "sc00Gy",
+          "name": "Sidebar"
+        },
+        {
+          "id": "sc0D2P",
+          "type": "ref",
+          "ref": "sc04Yv",
+          "name": "Main"
+        },
+        {
+          "type": "frame",
+          "id": "sc0D4A",
+          "layoutPosition": "absolute",
+          "x": 0,
+          "y": 0,
+          "name": "scrim",
+          "width": 1600,
+          "height": 1000,
+          "fill": "$b-scrim"
+        },
+        {
+          "id": "sc0D4B",
+          "type": "ref",
+          "ref": "sc0Coz",
+          "name": "dialog New schedule",
+          "x": 572,
+          "y": 80
+        }
+      ]
+    },
+    {
+      "id": "sc0D7e",
+      "type": "ref",
+      "ref": "sc0D03",
+      "name": "10.31 · Schedules: new, the schedule typed · light · 1600×1000 · anim 1B (le dialogue au centre, en fondu seul)",
+      "x": 4480,
+      "y": 31920,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "sc0DFF",
+      "x": 6240,
+      "y": 31920,
+      "name": "10.31 · Schedules: new, the schedule typed · dark · 2560×1440 · anim 1B (le dialogue au centre, en fondu seul)",
+      "theme": {
+        "mode": "dark"
+      },
+      "reusable": true,
+      "clip": true,
+      "width": 2560,
+      "height": 1440,
+      "fill": "$b-bg",
+      "children": [
+        {
+          "id": "sc0DK1",
+          "type": "ref",
+          "ref": "sc00To",
+          "name": "Sidebar"
+        },
+        {
+          "id": "sc0DHb",
+          "type": "ref",
+          "ref": "sc04Yv",
+          "name": "Main"
+        },
+        {
+          "type": "frame",
+          "id": "sc0DJM",
+          "layoutPosition": "absolute",
+          "x": 0,
+          "y": 0,
+          "name": "scrim",
+          "width": 2560,
+          "height": 1440,
+          "fill": "$b-scrim"
+        },
+        {
+          "id": "sc0DJN",
+          "type": "ref",
+          "ref": "sc0Coz",
+          "name": "dialog New schedule",
+          "x": 1052,
+          "y": 80
+        }
+      ]
+    },
+    {
+      "id": "sc0DMq",
+      "type": "ref",
+      "ref": "sc0DFF",
+      "name": "10.31 · Schedules: new, the schedule typed · light · 2560×1440 · anim 1B (le dialogue au centre, en fondu seul)",
+      "x": 8960,
+      "y": 31920,
       "theme": {
         "mode": "light"
       }
@@ -16022,5 +16380,5 @@
       ]
     }
   },
-  "fileToken": "3b1fd625-eef5-4fcf-889a-c4c312685de4"
+  "fileToken": "2fde457d-60c0-43f9-813a-d063c2ee778f"
 }
