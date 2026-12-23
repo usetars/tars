@@ -115,11 +115,14 @@ export function hermesFacts({ installed, version, session, sessionVersion }: {
 const NO_CLAUDE = 'claude is not installed';
 
 /** Ollama's models run on the claude program, whose own sign-in they do not need. */
-export function ollamaFacts({ installed, version, running, claude }: {
+export function ollamaFacts({ installed, version, running, claude, models }: {
   installed: boolean | null; version: string | null; running: boolean | null; claude: boolean | null;
+  /** How many models an agent could run on it has; absent when it did not say. */
+  models?: number;
 }): ProgramFacts {
   if (running === null || (running && claude === null) || (!running && installed === null)) return { found: null, version: null, connected: null };
   if (running && !claude) return { found: false, version, connected: null, lack: NO_CLAUDE };
+  if (running && models === 0) return { found: true, version, connected: false, lack: 'no model' };
   return { found: running || !!installed, version, connected: running, lack: running || !installed ? undefined : 'not running' };
 }
 
@@ -140,7 +143,7 @@ export function keysFacts({ named, server, claude }: {
 type States = Readonly<Record<ProgramId, ProgramState>>;
 
 /** Ready, or installed with nothing that says it cannot work: Tars cannot ask most programs whether they are signed in. */
-const usable = (s: ProgramState) => s.kind === 'ready' || s.kind === 'installed';
+export const usable = (s: ProgramState) => s.kind === 'ready' || s.kind === 'installed';
 
 /** Any one program Tars starts is enough. */
 export const canContinue = (states: States): boolean => PROGRAMS.some(p => p.starts && usable(states[p.id]));

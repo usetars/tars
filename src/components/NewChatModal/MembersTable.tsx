@@ -19,6 +19,8 @@ function MemberModelPicker({ provider, value, onChange }: {
   onChange: (value: string) => void;
 }) {
   const { models, loading } = useModelCatalog(provider);
+  // One its server or its Ollama has, which no catalogue lists.
+  const own = value && !loading && !models.some(m => m.id === value) ? [{ value, label: value }] : [];
   return (
     <Dropdown
       size="sm"
@@ -26,7 +28,7 @@ function MemberModelPicker({ provider, value, onChange }: {
       ariaLabel="Model"
       value={value}
       placeholder={loading ? 'loading…' : 'default'}
-      options={[{ value: '', label: 'default' }, ...models.map(m => ({ value: m.id, label: m.name, hint: m.description }))]}
+      options={[{ value: '', label: 'default' }, ...own, ...models.map(m => ({ value: m.id, label: m.name, hint: m.description }))]}
       onChange={onChange}
     />
   );
@@ -100,12 +102,12 @@ export function MembersTable({ members, projectPath, selected, onToggleSelect, o
                 size="sm"
                 value={m.provider || 'claude'}
                 options={optionsFor(m.provider)}
-                onChange={(v) => onPatch(i, { provider: v as AgentProvider, model: undefined })}
+                onChange={(v) => onPatch(i, { provider: v as AgentProvider, model: undefined, endpointId: undefined })}
               />
               <MemberModelPicker
                 provider={m.provider || 'claude'}
                 value={m.model || ''}
-                onChange={(v) => onPatch(i, { model: v || undefined })}
+                onChange={(v) => onPatch(i, { model: v || undefined, endpointId: undefined })}
               />
               <Dropdown
                 size="sm"

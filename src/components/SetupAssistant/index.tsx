@@ -78,7 +78,7 @@ function Assistant({ agents }: { agents: ReturnType<typeof useElectronAgents>['a
   if (progress.at === 'project' && conversations) {
     page = (
       <FirstProject
-        api={conversations} kicker={above} folders={projects.filter(p => p.custom).map(p => p.path)}
+        api={conversations} kicker={above} starting={setup.starting} folders={projects.filter(p => p.custom).map(p => p.path)}
         taken={[...new Set(agents.map(a => a.projectPath))]}
         onBack={() => setProgress(p => goBack(p, STEPS))} onAdded={() => setAdded(true)} onContinue={next}
       />

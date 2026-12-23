@@ -2831,7 +2831,13 @@ function registerOllamaHandlers(deps: IpcHandlerDependencies): void {
       // cheap to call and answers only when the server is actually up, unlike
       // pinging the Anthropic-compat surface which would need a real request.
       const res = await fetch(`${base}/api/tags`, { signal: AbortSignal.timeout(3000) });
-      return { reachable: res.ok };
+      if (!res.ok) return { reachable: false };
+      // What it has pulled: an agent can be made on one of these, and on no other.
+      const listed = await res.json().catch(() => null) as { models?: unknown } | null;
+      const models = Array.isArray(listed?.models)
+        ? listed.models.map((m: { name?: unknown } | null) => m?.name).filter((name): name is string => typeof name === 'string')
+        : undefined;
+      return { reachable: true, models };
     } catch {
       return { reachable: false };
     }

@@ -76,6 +76,7 @@ export interface MemberAgentConfig {
   provider: AgentProvider;
   model?: string;
   localModel?: string;
+  endpointId?: string;
   role?: AgentRole;
   worktree?: { enabled: true; branchName: string };
 }
@@ -127,7 +128,8 @@ export function plannedTeam(members: readonly TeamTemplateMember[], projectPath:
     .map(m => ({ name: deployedName(m.name, projectPath), role: m.role, savedPrompt: m.savedPrompt, projectPath }));
 }
 
-const isClaude = (m: TeamTemplateMember) => !m.provider || m.provider === 'claude';
+/** Claude Code on an account of its own: on a server of models it signs in to nothing. */
+const isClaude = (m: TeamTemplateMember) => (!m.provider || m.provider === 'claude') && !m.endpointId;
 const reasonOf = (err: unknown) => (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
 /** Projects with a deploy running: a second one on the same project would make the team twice. */
@@ -231,7 +233,7 @@ export async function deployTeam(params: TeamDeployParams, deps: TeamDeployDeps)
         const { id } = await deps.create({
           projectPath, name: deployedName(m.name, projectPath), skills: m.skills ?? [], character: m.character,
           permissionMode: m.permissionMode, effort: m.effort, provider: m.provider, model: m.model, localModel: m.localModel,
-          role: m.role, ...(m.worktreeBranch ? { worktree: { enabled: true, branchName: m.worktreeBranch } } : {}),
+          ...(m.endpointId ? { endpointId: m.endpointId } : {}), role: m.role, ...(m.worktreeBranch ? { worktree: { enabled: true, branchName: m.worktreeBranch } } : {}),
         });
         made.push({ member: m, id });
       } catch (err) {

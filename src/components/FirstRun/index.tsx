@@ -16,6 +16,7 @@ import { useSetupPrograms } from '@/hooks/useSetupPrograms';
 import { lastPathPart } from '@/lib/display-path';
 import { ipcReason } from '@/lib/ipc-error';
 import { agentStep } from '@/lib/setup-programs';
+import { onStartingTeam } from '@/lib/starting-cli';
 import type { TeamTemplateMember } from '@/types/electron';
 import {
   deployOutcome, githubLine, readinessLines, setupChoice, setupItems, setupLines, teamLine, teamSummary,
@@ -62,11 +63,12 @@ export default function FirstRun() {
   // gone through once. The steps below stay for a Tars without them, and for one whose every agent was removed since.
   const assistant = useSetupFirst(true);
   const router = useRouter();
-  const agent = agentStep(useSetupPrograms().states);
+  const { states, starting } = useSetupPrograms();
+  const agent = agentStep(states);
   const { projects, openFolderDialog, refresh } = useElectronFS();
   const { createAgent, startAgent } = useElectronAgents();
   const { teams } = useElectronTeamTemplates();
-  const team = teams[0] ?? null;
+  const team = teams[0] ? onStartingTeam(teams[0], starting.run) : null;
   const { held, hold } = useFirstRunHold();
   const [added, setAdded] = useState<string | null>(null);
   // The folder this run works on: the one added here, else one added to Tars before. Never a folder Claude Code has
@@ -236,7 +238,7 @@ export default function FirstRun() {
           action={deployed
             ? <Button variant="primary" onClick={() => hold(false)}>Continue</Button>
             : (
-              <Button variant={folder && team ? 'primary' : undefined} disabled={!folder || !team} busy={deploying} busyLabel="Deploying" onClick={() => { void deploy(); }}>
+              <Button variant={folder && team ? 'primary' : undefined} disabled={!folder || !team || starting.pending} busy={deploying} busyLabel="Deploying" onClick={() => { void deploy(); }}>
                 {buttons.deploy}
               </Button>
             )}

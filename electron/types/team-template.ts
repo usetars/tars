@@ -19,6 +19,8 @@ export interface TeamTemplateMember {
   /** The toggle's old name, equal to `role === 'orchestrator'`, for the
    *  renderer that still reads it. */
   orchestratorMode?: boolean;
+  /** The user's server of models it runs on (services/inference-endpoints.ts), with `model` one of its models. */
+  endpointId?: string;
 }
 
 export interface TeamTemplate {
