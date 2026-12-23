@@ -186,7 +186,7 @@ function viewOf(fields: Record<string, string>): { fields: Record<string, string
 }
 
 /** How an answer typed at a CLI's dialog went: typed, or not, and why (the screen changed, the dialog had gone). */
-export type TypedDelivery = { delivered: 'typed' | 'not-delivered'; why?: string; /** The person's keys dropped meanwhile (N1). */ dropped?: number };
+export type TypedDelivery = { delivered: 'typed' | 'not-delivered'; why?: string; /** Its key was typed, and nothing said in time what the CLI did with it. */ unconfirmed?: true; /** The person's keys dropped meanwhile (N1). */ dropped?: number };
 
 /** Where a question came from and how its answer goes back: the CLI's hook (the default), or typed at its dialog. */
 export type HoldOptions = {
@@ -197,6 +197,8 @@ export type HoldOptions = {
   screen?: string;
   /** For a typed answer: types the CLI's own choice for this decision, the screen read again first. */
   deliver?: (decision: 'allow' | 'deny') => TypedDelivery | Promise<TypedDelivery>;
+  /** For a typed answer: whether the dialog shows a choice for this decision. One it does not show is never taken. */
+  offers?: (decision: 'allow' | 'deny') => boolean;
 };
 
 /** What Tars tells besides the window: the lead, of a question now its to answer, and lead and person at the delay. */
@@ -229,6 +231,7 @@ type Held = {
   cli: string;
   answerVia: 'hook' | 'typed';
   deliver?: (decision: 'allow' | 'deny') => TypedDelivery | Promise<TypedDelivery>;
+  offers?: (decision: 'allow' | 'deny') => boolean;
   /** The person took it back: no lead answers it. */
   keptByPerson: boolean;
 };
@@ -250,9 +253,14 @@ const held = new Map<string, Held>();
 /** A decision no ask was waiting for, kept for the next ask of that very call. */
 const kept = new Map<string, { toolUseId: string; fingerprint: string; answer: PermissionAnswer; timer: ReturnType<typeof setTimeout> }>();
 
-function close(agent: AgentStatus | undefined, entry: Held, answer: PermissionAnswer, by: string, who?: PermissionDecisionEntry['by']): void {
+/** Ends a question. For an answer typed at a dialog: how that went, once it is known, and only then written. */
+function close(agent: AgentStatus | undefined, entry: Held, answer: PermissionAnswer, by: string, who?: PermissionDecisionEntry['by']): Promise<TypedDelivery> | undefined {
+  let arrived: Promise<TypedDelivery> | undefined;
+  const log = (what: string) => logPermission(agent, entry.agentId, entry.tool, what, by, entry.subject);
   clearTimeout(entry.timer);
-  logPermission(agent, entry.agentId, entry.tool, answer.decision === 'ask' ? 'back to its dialog' : answer.decision, by, entry.subject);
+  if (answer.decision === 'ask') log('back to its dialog');
+  else if (entry.answerVia !== 'typed') log(answer.decision);
+  else if (who?.kind === 'delay') log('left at its dialog');
   if (held.get(entry.agentId) === entry) held.delete(entry.agentId);
   // A decision, whoever made it, goes to the register; a typed one is typed first, the screen read again.
   if (who && answer.decision !== 'ask') {
@@ -272,11 +280,14 @@ function close(agent: AgentStatus | undefined, entry: Held, answer: PermissionAn
     else if (who.kind === 'delay') { /* nothing decided */ }
     // Written once the keys are typed, or once Tars knows it typed nothing.
     else {
-      Promise.resolve().then(() => entry.deliver!(decision)).then(write, (err) => write({ delivered: 'not-delivered', why: String(err) }));
+      arrived = Promise.resolve().then(() => entry.deliver!(decision))
+        .catch((err): TypedDelivery => ({ delivered: 'not-delivered', why: String(err) }))
+        .then((typed) => { log(typed.why ? `${decision} (${typed.why})` : decision); write(typed); return typed; });
     }
   }
   const decided: PermissionAnswer = answer.decision === 'ask' ? answer : { ...answer, fingerprint: entry.fingerprint };
-  if (entry.waiters.size === 0) {
+  // Kept for the hook that asks again. A dialog asks nothing again: held once more, it is a question to answer.
+  if (entry.waiters.size === 0 && entry.answerVia !== 'typed') {
     const timer = setTimeout(() => kept.delete(entry.agentId), ANSWER_KEPT_MS);
     kept.set(entry.agentId, { toolUseId: entry.toolUseId, fingerprint: entry.fingerprint, answer: decided, timer });
   }
@@ -288,6 +299,7 @@ function close(agent: AgentStatus | undefined, entry: Held, answer: PermissionAn
     agent.permissionAsk = undefined;
     entry.changed(agent);
   }
+  return arrived;
 }
 
 /** One ask's wait: the decision, or `pending` after the poll. */
@@ -366,6 +378,7 @@ export function holdPermissionAsk(
     cli: opts.cli ?? agent.provider ?? 'claude',
     answerVia: opts.answerVia ?? 'hook',
     ...(opts.deliver ? { deliver: opts.deliver } : {}),
+    ...(opts.offers ? { offers: opts.offers } : {}),
     keptByPerson: false,
   };
   held.set(agent.id, entry);
@@ -443,6 +456,8 @@ const REFUSALS: Record<PermissionRefusal, string> = {
   'withheld': 'Tars could not receive this question whole, so it cannot be allowed here: refuse it, or answer it in the terminal',
   'not-a-decision': 'An answer is allow, deny or ask',
 };
+/** An answer the dialog on the CLI's screen shows no choice for: Tars would type nothing, so the question stays. */
+const NO_CHOICE = 'The dialog on its screen shows no choice for this answer, so Tars would type nothing: give another, or answer it in the terminal';
 
 /**
  * The window's answer to the agent's held question: allow or deny decide the
@@ -465,6 +480,7 @@ export function decidePermission(
   // Content the window never showed is never allowed from it: refused, or handed back to the dialog.
   if (decision === 'allow' && entry.withheld) return refuse('withheld');
   if (decision === 'allow' && named === undefined) return refuse('read-first');
+  if (decision !== 'ask' && entry.offers?.(decision) === false) return { ok: false, code: 'not-a-decision', error: NO_CHOICE };
   const agent = agents.get(agentId);
   if (agent && decision !== 'ask') running(agent);
   const text = reasonFor(decision, by, reason);
@@ -473,7 +489,7 @@ export function decidePermission(
 }
 
 /** Why a lead's answer changed nothing (api-routes/lead-routes.ts), each with the status the route answers. */
-export type LeadRefusal = 'switch-off' | 'not-your-worker' | 'no-question' | 'another-question' | 'kept-by-person' | 'withheld' | 'not-a-decision';
+export type LeadRefusal = 'switch-off' | 'not-your-worker' | 'no-question' | 'another-question' | 'kept-by-person' | 'withheld' | 'no-choice' | 'not-a-decision';
 const LEAD_REFUSALS: Record<LeadRefusal, { status: number; error: string }> = {
   'switch-off': { status: 403, error: "The owner turned off orchestrators answering their workers' questions: only the person answers, in Tars's window" },
   'not-your-worker': { status: 403, error: "Only this worker's orchestrator answers its questions: its project's orchestrator, or the agent with an orchestrator's powers in that project that handed it its task" },
@@ -481,6 +497,7 @@ const LEAD_REFUSALS: Record<LeadRefusal, { status: number; error: string }> = {
   'another-question': { status: 409, error: 'This fingerprint is not the question held for this worker: read it again with worker_questions, and answer the one it shows' },
   'kept-by-person': { status: 409, error: 'The person took this question back in the window: it is theirs to answer' },
   'withheld': { status: 409, error: 'Tars could not receive this question whole, so nobody can allow it from Tars: deny it, or leave it to the person at the terminal' },
+  'no-choice': { status: 409, error: 'The dialog on its screen shows no choice for this answer, so Tars would type nothing: the question still stands. Answer it otherwise, or leave it to the person at the terminal' },
   'not-a-decision': { status: 400, error: 'An answer is allow or deny, for one question named by its fingerprint, and nothing else: no "always", no changed input' },
 };
 
@@ -488,11 +505,12 @@ const LEAD_REFUSALS: Record<LeadRefusal, { status: number; error: string }> = {
  * A lead's answer to its worker's question (BAC-906): the caller is the agent its token names, never a header; it has
  * to be this worker's lead in the fleet now, the owner's switch on, the question the one held now (its fingerprint,
  * required), not taken back by the person, and the decision allow or deny. A withheld question may be denied, never
- * allowed: the lead never saw it whole either.
+ * allowed: the lead never saw it whole either. `arrived`, for an answer typed at the CLI's dialog: how that went, once
+ * Tars knows it, 10 s at most, and the lead is answered only then (leadToldOf).
  */
 export function leadDecides(
   callerId: string | undefined, workerId: string, decision: unknown, fingerprint: unknown, reason?: unknown,
-): { ok: true; note?: string } | { ok: false; code: LeadRefusal; status: number; error: string } {
+): { ok: true; note?: string; arrived?: Promise<TypedDelivery> } | { ok: false; code: LeadRefusal; status: number; error: string } {
   const refuse = (code: LeadRefusal) => ({ ok: false as const, code, ...LEAD_REFUSALS[code] });
   const said: 'allow' | 'deny' | undefined = decision === 'allow' ? 'allow' : decision === 'deny' ? 'deny' : undefined;
   if (!said) return refuse('not-a-decision');
@@ -505,14 +523,25 @@ export function leadDecides(
   if (typeof fingerprint !== 'string' || fingerprint !== entry.fingerprint) return refuse('another-question');
   if (entry.keptByPerson) return refuse('kept-by-person');
   if (said === 'allow' && entry.withheld) return refuse('withheld');
+  if (entry.offers?.(said) === false) return refuse('no-choice');
   running(worker);
   const name = lead.name || lead.id;
   const text = reasonFor(said, `Your orchestrator "${name}"`, typeof reason === 'string' ? reason : undefined);
   // A no typed at codex's dialog is "No, and tell Codex what to do differently": the turn ends there, and the lead's
   // reason never reaches the worker. The lead is told, and what to do (the Audit's M4 on #926).
   const typedNo = said === 'deny' && entry.answerVia === 'typed';
-  close(worker, entry, text ? { decision: said, reason: text } : { decision: said }, `the orchestrator ${name} (${lead.id})`, { kind: 'chef', id: lead.id, name });
-  return typedNo ? { ok: true, note: CODEX_NO_NOTE } : { ok: true };
+  const arrived = close(worker, entry, text ? { decision: said, reason: text } : { decision: said }, `the orchestrator ${name} (${lead.id})`, { kind: 'chef', id: lead.id, name });
+  return { ok: true, ...(typedNo ? { note: CODEX_NO_NOTE } : {}), ...(arrived ? { arrived } : {}) };
+}
+
+/** What a lead is told of an answer not known to have been taken by its worker's CLI: why, and what to do now. */
+export function leadToldOf(workerId: string, went: TypedDelivery): string {
+  // A call longer than the 10 s, most often: an answer given again would be one too many.
+  if (went.unconfirmed) return `Your answer's key was typed, and the worker's CLI has not noted yet what it did with it (${went.why}). Do not answer a second time: if the question still stands, Tars asks it again and tells you`;
+  const next = held.has(workerId)
+    ? 'The question is asked again: read it with worker_questions, and answer the one it shows'
+    : 'Tars holds no question of this worker now: if it asks again, you are told';
+  return `Your answer did not reach the worker: ${went.why ?? 'nothing was typed'}. ${next}`;
 }
 
 /** What a lead is told after its no to a codex worker (the Audit's M4 on #926). */

@@ -2,6 +2,7 @@ import { createHash } from 'crypto';
 import type { IPty } from 'node-pty';
 import { codexDialogCut, codexDialogOnScreen, codexDialogWhole } from '../core/terminal-mirror';
 import type { AgentWaitingOn } from '../types';
+import type { CodexLogged } from './codex-sessions';
 import type { HoldOptions, TypedDelivery } from './permission-asks';
 import { oneLine } from '../utils/waiting-on';
 
@@ -25,6 +26,8 @@ import { oneLine } from '../utils/waiting-on';
  *   the command with no Enter, the dialog still drawn 2 to 4 s on). The answer is in once the dialog is gone or another
  *   one stands in its place; Enter is never typed, since once the dialog went it would go into codex's field. A digit
  *   is harmless as a character if the dialog went in between.
+ * What codex kept of the answer is then read in its session's log (confirmTyped), 10 s in all at most: a refusal is one
+ * once codex stopped that turn, an allow once that turn's calls have their output. Otherwise it is typed, not confirmed.
  * A refusal no key could deliver (no safe choice) is not held again for that same dialog.
  * From before that read to after the last key, the terminal's input is held (core/pty-manager.ts holdForAnswer): no key
  * or raw write from the window goes in between, and the read waits for a second without one, so that the dialog read is
@@ -73,8 +76,11 @@ export function optionFor(block: string, decision: 'allow' | 'deny'): { key: str
 
 /** The dialog without its mark: which choice is marked aside, the same dialog. */
 const unmarked = (block: string) => block.split('\n').map((row) => row.replace(/^(\s*)[›>](\s?)/, '$1 $2')).join('\n');
-/** How many waits codex gets to take the key and redraw: 2 to 4 s measured on 0.178 (17/12), 10 s at 500 ms each. */
-const TAKEN_WAITS = 20;
+/** How long an answer takes at most, from its read of the screen to what Tars says of it. */
+const ANSWER_MS = 10_000;
+/** How many waits codex gets to take the key and redraw: 2 to 4 s measured on 0.178 (17/12), 8 s at 500 ms each. */
+const TAKEN_WAITS = 16;
+const HALF_SECOND = () => new Promise<void>((r) => setTimeout(r, 500));
 
 /**
  * The terminal's input held while an answer is typed (core/pty-manager.ts holdForAnswer). `release(typed)`: once Tars
@@ -86,7 +92,7 @@ const QUIET_MS = 1000;
 
 /** Types `decision` into the codex dialog `held`, as said above. Never throws. */
 export async function typeAnswer(
-  pty: IPty | undefined, held: string, decision: 'allow' | 'deny', wait: () => Promise<void> = () => new Promise((r) => setTimeout(r, 500)),
+  pty: IPty | undefined, held: string, decision: 'allow' | 'deny', wait: () => Promise<void> = HALF_SECOND,
   holdInput?: (pty: IPty) => InputHold | undefined,
 ): Promise<TypedDelivery> {
   const choice = optionFor(held, decision);
@@ -121,10 +127,36 @@ async function typeInto(
       const now = codexDialogWhole(pty);
       if (now === undefined || unmarked(now) !== unmarked(held)) return { delivered: 'typed' };
     }
-    return { delivered: 'not-delivered', why: `codex did not take ${choice.key} ("${choice.text}"): its dialog was still on its screen 10 s on` };
+    return { delivered: 'not-delivered', unconfirmed: true, why: `${choice.key} ("${choice.text}") was typed, and codex's dialog was still on its screen 8 s on` };
   } catch (err) {
     return { delivered: 'not-delivered', why: `its terminal could not be written to: ${err instanceof Error ? err.message : String(err)}` };
   }
+}
+
+/**
+ * What codex did with the key typed, from its session's log: the turn that asked, in that session, and no other. Looked
+ * at while `more`; with no word of it by then, the answer is typed and not confirmed, neither taken nor refused.
+ */
+export async function confirmTyped(
+  typed: TypedDelivery, decision: 'allow' | 'deny', before: CodexLogged | undefined, logged: () => CodexLogged | undefined,
+  more: () => boolean, wait: () => Promise<void> = HALF_SECOND,
+): Promise<TypedDelivery> {
+  const { dropped } = typed;
+  const said = (went: TypedDelivery): TypedDelivery => ({ ...went, ...(dropped ? { dropped } : {}) });
+  for (;;) {
+    const now = logged();
+    if (before?.turn && now?.session === before.session) {
+      const stopped = now.stopped === before.turn;
+      const ended = now.ended === before.turn;
+      const answered = before.open > 0 && now.turn === before.turn && now.outputs > before.outputs && now.open === 0;
+      if (decision === 'deny' ? stopped : !stopped && (ended || answered)) return said({ delivered: 'typed' });
+      if (stopped) return said({ delivered: 'not-delivered', why: 'codex stopped its turn instead' });
+      if (ended) return said({ delivered: 'not-delivered', why: 'codex went on with its turn instead' });
+    }
+    if (!more()) break;
+    await wait();
+  }
+  return said({ delivered: 'typed', unconfirmed: true, why: `typed, not confirmed: within 10 s, codex's log did not say ${decision === 'deny' ? 'that its turn stopped' : 'what the call gave, which a long one says at its end'}` });
 }
 
 export type ScreenQuestion = {
@@ -140,6 +172,8 @@ export interface ScreenQuestionsDeps {
   hold: (agent: ScreenAgent, question: ScreenQuestion, opts: HoldOptions) => void;
   /** dropPermissionAsks: the dialog went, answered at the terminal or ended. */
   drop: (agentId: string) => void;
+  /** What codex logged of the agent's turn (codex-sessions.ts loggedOf): what confirms an answer typed. */
+  logged?: (agentId: string) => CodexLogged | undefined;
   /** The terminal's input held while an answer is typed (core/pty-manager.ts holdForAnswer). */
   holdInput?: (pty: IPty) => InputHold | undefined;
   /** The person's keys dropped because Tars typed an answer meanwhile (N1): the person is told how many. */
@@ -182,7 +216,10 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
       ...(cut ? { withheld: true as const, withheldWhy: `dialog: ${cut}`, notAllowedBecause: `nobody saw this codex dialog whole (${cut})` } : {}),
     }, {
       cli: 'codex', answerVia: 'typed', screen: block,
+      offers: (decision) => !!optionFor(block, decision),
       deliver: async (decision) => {
+        const until = Date.now() + ANSWER_MS;
+        const before = deps.logged?.(agent.id);
         delivering.add(agent.id);
         let typed: TypedDelivery;
         try {
@@ -196,6 +233,11 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
           set.add(block);
           stuck.set(agent.id, set);
         }
+        if (deps.logged && (typed.delivered === 'typed' || typed.unconfirmed)) {
+          typed = await confirmTyped(typed, decision, before, () => deps.logged!(agent.id), () => Date.now() < until);
+        }
+        // Not known to be answered: if that same dialog still stands, the next pass holds it afresh.
+        if ((typed.delivered === 'not-delivered' || typed.unconfirmed) && held.get(agent.id) === block) held.set(agent.id, '');
         return typed;
       },
     });

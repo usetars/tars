@@ -167,7 +167,7 @@ import { beginRun, endStep, noteSkipped, noteStep, recordHeld, startNotice, type
 import { endRestartRecovery, startRestartRecovery } from './services/restart-recovery';
 import { startStallWatch, stopStallWatch, readProcesses, cliProcess, processTreeOf } from './services/stall-watch';
 import { filesOpenBy, openFilesReadable } from './platform/open-files';
-import { startCodexSessionWatch, type HookPost } from './services/codex-sessions';
+import { codexSessionWatch, startCodexSessionWatch, type HookPost } from './services/codex-sessions';
 import { startAgyDialogWatch } from './services/agy-dialogs';
 import { startPiSessionWatch, piSessionDir } from './services/pi-sessions';
 import { codexHome, codexSignInGap, loginShellCodexHome } from './providers/codex-cli';
@@ -1182,6 +1182,7 @@ app.whenReady().then(async () => {
       if (agent) void holdPermissionAsk(agent, question, askChanged, permissionHoldMs(appSettings), PERMISSION_POLL_MS, opts).catch(() => undefined);
     },
     drop: (agentId) => dropPermissionAsks(agentId),
+    logged: (agentId) => codexSessionWatch.loggedOf(agentId),
     // Nothing from the window goes into its terminal while the answer is typed (the Audit's M3 on #926).
     holdInput: (pty) => holdForAnswer(pty),
     // The person's keys Tars dropped because it typed the answer meanwhile (the Audit's N1 on #926): said, never lost silently.

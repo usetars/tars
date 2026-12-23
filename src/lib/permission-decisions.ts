@@ -75,7 +75,7 @@ export function decisionLine(e: PermissionDecisionEntry, now = new Date()): Deci
     word: e.decision === 'allow' ? 'allowed' : 'denied',
     what: subject ? `${tool} · ${subject}` : tool,
     who: who(e),
-    delivered: late ? (why ? `not delivered · ${why}` : 'not delivered') : e.delivered === 'typed' ? `typed at ${cli}'s dialog` : `reached ${cli} by its hook`,
+    delivered: late ? (why ? `not delivered · ${why}` : 'not delivered') : e.delivered === 'typed' ? (why ? 'typed, not confirmed' : `typed at ${cli}'s dialog`) : `reached ${cli} by its hook`,
     late,
     at: shortTime(e.at, now),
   };
