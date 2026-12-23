@@ -1,68 +1,131 @@
 'use client';
 
-import { Fragment, Suspense, useEffect, useRef, useState } from 'react';
+import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import type { ComponentType, HTMLAttributes } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import {
-  ArrowDownToLine, CalendarClock, ChevronDown, ChevronUp, Columns, Ellipsis, FolderKanban,
-  LayoutDashboard, MessageSquare, Plus,
-} from 'lucide-react';
-import { ChatList } from './ChatList';
-import { Brand, BrandMark } from '@/components/Brand';
-import { Button, Menu, MenuItem, MenuRule } from '@/components/ui';
+import { ArrowDownToLine, CalendarClock, Ellipsis, FolderPlus, LayoutGrid, Search, Settings, SquareKanban, SquarePen, X } from 'lucide-react';
+import { Brand } from '@/components/Brand';
+import { Menu, MenuItem, MenuRule, useDisabledReason, useNameTip, type DisabledReason } from '@/components/ui';
 import { useWhatsNewBadge } from '@/hooks/useWhatsNewBadge';
 import { useAppPathname } from '@/hooks/useAppPathname';
-import { useElectronAgents } from '@/hooks/useElectron';
+import { useElectronAgents, useElectronFS } from '@/hooks/useElectron';
 import { shellPlaceFor, type ShellPlace } from '@/lib/new-shell';
+import { rendererPlatform } from '@/lib/terminal-keys';
 import { useStore } from '@/store';
-import { MORE_PAGES, type MorePageId } from './more-pages';
+import { MORE_MENU, type MorePageId } from './more-pages';
+import { SidebarList } from './SidebarList';
 import { hoverEnd, hoverStart } from '@/lib/prefetch-on-hover';
 
-/** The route each page of More shows, for what prefetch-on-hover starts reading while the pointer rests on it. */
-const ROUTE_OF: Record<MorePageId, string> = {
-  agents: '/agents', review: '/review', logs: '/logs', vault: '/vault', extensions: '/skills', usage: '/usage',
-  traces: '/traces', resources: '/resources', brain: '/memory', settings: '/settings', 'whats-new': '/whats-new',
-};
+type Icon = ComponentType<{ className?: string }>;
 
-/** The main menu of `Shell · chats · empty`: Chat and Projects, then the three pages kept for now. */
-const MAIN: Array<{ place: ShellPlace; href: string; label: string; icon: typeof MessageSquare }> = [
-  { place: 'chat', href: '/chats', label: 'Chat', icon: MessageSquare },
-  { place: 'projects', href: '/projects', label: 'Projects', icon: FolderKanban },
-  { place: 'dashboard', href: '/', label: 'Dashboard', icon: LayoutDashboard },
-  { place: 'kanban', href: '/kanban', label: 'Kanban', icon: Columns },
-  { place: 'schedules', href: '/crons', label: 'Schedules', icon: CalendarClock },
+/** The pages of the row at the foot. Home comes first in it, once it has its page. */
+const PAGES: Array<{ place: ShellPlace; href: string; label: string; icon: Icon; digit: string }> = [
+  { place: 'dashboard', href: '/', label: 'Workspace', icon: LayoutGrid, digit: '1' },
+  { place: 'kanban', href: '/kanban', label: 'Kanban', icon: SquareKanban, digit: '3' },
+  { place: 'schedules', href: '/crons', label: 'Schedules', icon: CalendarClock, digit: '4' },
 ];
 
-// The current entry is a box, tinted, with the accent edge the frames draw.
-const rowClass = (current: boolean) =>
-  `flex items-center gap-[10px] h-8 px-2.5 border transition-colors ${
-    current ? 'bg-accent-dim border-primary' : 'border-transparent hover:bg-secondary'
+const footClass = (current: boolean, open = false) =>
+  `relative w-9 h-9 shrink-0 flex items-center justify-center transition-colors ${
+    current ? 'bg-accent-dim text-accent-ink' : open ? 'bg-secondary text-foreground' : 'text-text-muted hover:bg-secondary hover:text-foreground'
   }`;
-const iconClass = (current: boolean) => `w-3.5 h-3.5 shrink-0 ${current ? 'text-primary' : 'text-status-idle'}`;
-const labelClass = (current: boolean) => `text-[13px] flex-1 truncate text-left ${current ? 'text-foreground' : 'text-text-secondary'}`;
+const headClass = 'window-no-drag w-8 h-8 flex items-center justify-center text-text-muted hover:text-foreground transition-colors aria-disabled:opacity-40 aria-disabled:cursor-not-allowed';
 
-/** Where the sidebar keeps its project filter, for this window only. */
-const FILTER_KEY = 'tars-chats-filter';
-
-function readFilter(): string | null {
-  try {
-    return localStorage.getItem(FILTER_KEY) || null;
-  } catch {
-    return null;
-  }
+/** A page's icon, its name and the keys that open it in a tip. */
+function PageLink({ page, current, keys }: { page: (typeof PAGES)[number]; current: boolean; keys: string }) {
+  const { control, tip } = useNameTip<HTMLAnchorElement, HTMLAttributes<HTMLAnchorElement>>({}, page.label, keys);
+  return (
+    <>
+      <Link href={page.href} aria-current={current ? 'page' : undefined} className={footClass(current)} {...control}>
+        <page.icon aria-hidden className="w-[18px] h-[18px]" />
+      </Link>
+      {tip}
+    </>
+  );
 }
 
-/** The chat list, with the chat the page shows as its current row. */
-function ListOfChats({ filter, onFilter }: { filter: string | null; onFilter: (path: string | null) => void }) {
-  const selectedId = useSearchParams().get('chat');
-  return <ChatList filter={filter} onFilter={onFilter} selectedId={selectedId} />;
+/** An action drawn as an icon alone, its name in a tip, or why it is greyed. */
+function IconButton({ name, icon: Glyph, className, disabledReason, onClick, ...hover }: {
+  name: string;
+  icon: Icon;
+  className: string;
+  disabledReason?: DisabledReason;
+  onClick: () => void;
+  onPointerEnter?: () => void;
+  onPointerLeave?: () => void;
+}) {
+  const props = { ...hover, onClick };
+  const named = useNameTip<HTMLButtonElement, HTMLAttributes<HTMLButtonElement>>(props, name);
+  const greyed = useDisabledReason<HTMLButtonElement, HTMLAttributes<HTMLButtonElement>>({ ...props, 'aria-label': name }, disabledReason);
+  const { control, tip } = disabledReason ? greyed : named;
+  return (
+    <>
+      <button type="button" className={className} {...control}>
+        <Glyph aria-hidden className="w-[18px] h-[18px]" />
+      </button>
+      {tip}
+    </>
+  );
+}
+
+/** Whether a "/" typed there is a character and not the search's key: a field, a terminal, an open dialog. */
+const takesText = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || !!target.closest('input, textarea, select, [role="dialog"], [role="menu"]'));
+
+function SearchBox({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || takesText(e.target)) return;
+      e.preventDefault();
+      field.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  return (
+    <label className="shrink-0 h-10 px-0.5 flex items-center gap-2.5 border-b border-field focus-within:border-primary transition-colors">
+      <Search aria-hidden className="w-4 h-4 shrink-0 text-text-muted" />
+      <input
+        ref={field}
+        type="text"
+        role="searchbox"
+        aria-label="Search chats"
+        placeholder="Search chats"
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        onKeyDown={e => {
+          if (e.key !== 'Escape') return;
+          e.preventDefault();
+          onChange('');
+          field.current?.blur();
+        }}
+        className="flex-1 min-w-0 bg-transparent text-[14.5px] text-foreground placeholder:text-text-muted outline-none"
+      />
+      {value
+        ? <button type="button" aria-label="Clear the search" onClick={() => onChange('')} className="shrink-0 w-6 h-6 flex items-center justify-center text-text-muted hover:text-foreground"><X aria-hidden className="w-3.5 h-3.5" /></button>
+        : <span aria-hidden className="shrink-0 font-mono text-[11.5px] text-text-muted">/</span>}
+    </label>
+  );
+}
+
+/** The list, with the chat and the project the page shows as its current rows. */
+function List({ place, ...rest }: { place: ShellPlace | null } & Pick<Parameters<typeof SidebarList>[0], 'agents' | 'added' | 'query'>) {
+  const params = useSearchParams();
+  return (
+    <SidebarList
+      {...rest}
+      tarsCurrent={place === 'tars'}
+      selectedChat={place === 'chat' ? params.get('chat') : null}
+      selectedProject={place === 'projects' ? params.get('path') : null}
+    />
+  );
 }
 
 /**
- * The new shell's sidebar (`Shell · chats · empty`, `· More open`, `· list, a
- * chat open`). The chats are their records (#361): the list, its project
- * filter, New chat making a chat's record. Nothing is made up of what a chat
- * says: that comes with PR D and E.
+ * The 3.0.0 sidebar, 264 wide (4.01 to 4.08 of design/b/shell-home.pen): a project or a chat to add, the search, the
+ * chats and agents by project, and the pages as icons at its foot, More and Settings with them.
  */
 export default function NewSidebar({ onOpenPage }: { onOpenPage: (id: MorePageId) => void }) {
   const place = shellPlaceFor(useAppPathname());
@@ -70,156 +133,103 @@ export default function NewSidebar({ onOpenPage }: { onOpenPage: (id: MorePageId
   const { vaultUnreadCount, pendingUpdateVersion, setUpdateBannerDismissed } = useStore();
   const [moreOpen, setMoreOpen] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
+  const [query, setQuery] = useState('');
   const router = useRouter();
-  const [filter, setFilter] = useState<string | null>(null);
-  useEffect(() => setFilter(readFilter()), []);
-  const chooseFilter = (path: string | null) => {
-    setFilter(path);
-    try {
-      if (path) localStorage.setItem(FILTER_KEY, path);
-      else localStorage.removeItem(FILTER_KEY);
-    } catch { /* storage blocked: the filter lasts the page */ }
-    // On a project's page, the filter chooses the project.
-    if (path && place === 'projects') router.push(`/project?path=${encodeURIComponent(path)}`);
-  };
-  // A chat is with a project's orchestrator: with none in any project, New chat has nothing to make (Shell · chats · empty draws it dimmed).
   const { agents } = useElectronAgents();
+  const { projects, openFolderDialog, refresh } = useElectronFS();
+  const added = useMemo(() => projects.filter(project => project.custom).map(project => project.path), [projects]);
+  // A chat is with a project's orchestrator: with none in any project, New chat has nothing to make.
   const canMakeChat = agents.some(agent => agent.role === 'orchestrator' && !!agent.projectPath);
-  const hrefOf = (item: (typeof MAIN)[number]) =>
-    item.place === 'projects' && filter ? `/project?path=${encodeURIComponent(filter)}` : item.href;
+  const [windows, setWindows] = useState(false);
+  useEffect(() => setWindows(rendererPlatform() === 'win32'), []);
 
-  const tarsCurrent = place === 'tars';
+  const addProject = async () => {
+    try {
+      const picked = await openFolderDialog();
+      if (!picked) return;
+      const path = picked.replace(/[\\/]+$/, '') || picked;
+      await window.electronAPI?.fs?.addCustomProject(path);
+      await refresh();
+      router.push(`/project?path=${encodeURIComponent(path)}`);
+    } catch (error) {
+      console.error('Failed to add a project:', error);
+    }
+  };
+
+  const more = useNameTip<HTMLButtonElement, HTMLAttributes<HTMLButtonElement>>({ onClick: () => setMoreOpen(open => !open) }, 'More');
 
   return (
-    <aside aria-label="Sidebar" className="fixed left-0 top-0 h-screen w-[240px] bg-card border-r border-border flex flex-col z-50">
-      <div className="window-drag flex items-center h-[54px] px-[18px] shrink-0">
-        <Brand
-          markClassName="w-[13px] h-[13px]"
-          wordmarkClassName="font-serif text-xl text-foreground"
-          markSlotClassName="w-3.5"
-          gapClassName="gap-[10px]"
-        />
+    <aside aria-label="Sidebar" className="fixed left-0 top-0 h-screen w-[264px] px-3 pt-6 bg-background flex flex-col gap-4 z-50">
+      <div className="window-drag shrink-0 h-9 pl-3 flex items-center">
+        <Brand markClassName="w-[19px] h-[19px]" wordmarkClassName="text-[22px] font-semibold tracking-[-0.02em] text-foreground" gapClassName="gap-3" />
+        <span className="flex-1" />
+        <span className="flex items-center gap-[11px]">
+          <IconButton name="Add a project" icon={FolderPlus} className={headClass} onClick={() => void addProject()} />
+          <IconButton
+            name="New chat"
+            icon={SquarePen}
+            className={headClass}
+            disabledReason={canMakeChat ? undefined : 'A chat is with the orchestrator of a project, and no project has one yet.'}
+            onClick={() => router.push('/chats?new=1')}
+          />
+        </span>
       </div>
 
-      <nav aria-label="Main menu" className="px-2 pt-1 pb-1 space-y-px shrink-0">
-        {MAIN.map((item, index) => {
-          const page = place === item.place;
-          // Tars, all projects is a chat too, the first of Chat's: on /chat the Chat row is boxed beside it, as
-          // `Chat · chats · Tars, all projects` (hongt) draws it, the page itself being Tars's own entry.
-          const section = item.place === 'chat' && place === 'tars';
-          const current = page || section;
-          return (
-            <Fragment key={item.href}>
-              {index === 2 && (
-                <div aria-hidden className="px-2.5 py-1">
-                  <div className="h-px bg-border" />
-                </div>
-              )}
-              <Link href={hrefOf(item)} aria-current={page ? 'page' : section ? 'true' : undefined} className={rowClass(current)}
-                onPointerEnter={() => hoverStart(item.href)} onPointerLeave={hoverEnd}>
-                <item.icon className={iconClass(current)} />
-                <span className={labelClass(current)}>{item.label}</span>
-              </Link>
-            </Fragment>
-          );
-        })}
-      </nav>
+      <SearchBox value={query} onChange={setQuery} />
 
-      <div className="px-2 pt-2 pb-0.5 shrink-0">
-        <Button
-          className="w-full"
-          disabled={!canMakeChat}
-          disabledReason={canMakeChat ? undefined : 'A chat is with the orchestrator of a project, and no project has one yet.'}
-          onClick={() => router.push(`/chats?new=1${filter ? `&project=${encodeURIComponent(filter)}` : ''}`)}
-        >
-          <Plus className="w-3.5 h-3.5" />
-          New chat
-        </Button>
-      </div>
+      <Suspense fallback={<div className="flex-1" />}>
+        <List place={place} agents={agents} added={added} query={query} />
+      </Suspense>
 
-      <div className="px-2 pt-2 shrink-0">
-        <Link
-          href="/chat"
-          aria-label="Tars, all projects"
-          aria-current={tarsCurrent ? 'page' : undefined}
-          className={`flex items-center gap-[10px] px-2.5 py-[7px] border transition-colors ${
-            tarsCurrent ? 'bg-accent-dim border-primary' : 'bg-secondary border-border hover:border-border-accent'
-          }`}
-        >
-          <BrandMark className="w-2.5 h-2.5 shrink-0" />
-          <span className="min-w-0 flex flex-col">
-            <span className="text-[12.5px] leading-[1.4] font-semibold text-foreground">Tars</span>
-            <span className="font-mono text-[10.5px] leading-[1.35] text-status-idle">all projects</span>
-          </span>
-        </Link>
-      </div>
-
-      {/* The list takes the height left, and scrolls in it; without one, it is the gap above the foot. */}
-      <div className="flex-1 min-h-0 flex flex-col">
-        <Suspense fallback={null}>
-          <ListOfChats filter={filter} onFilter={chooseFilter} />
-        </Suspense>
-      </div>
-
-      {/* Only while there is one to install, as in the sidebar before. */}
+      {/* Only while there is one to install. */}
       {pendingUpdateVersion && (
-        <div className="px-2 pb-1 shrink-0">
-          <button
-            onClick={() => setUpdateBannerDismissed(false)}
-            title={`Update to ${pendingUpdateVersion}`}
-            className={`w-full ${rowClass(false)} bg-primary/10 border-primary/30`}
-          >
-            <ArrowDownToLine className="w-[13px] h-[13px] shrink-0 text-primary" />
-            <span className="text-[13px] text-primary truncate">Update to {pendingUpdateVersion}</span>
-          </button>
-        </div>
+        <button
+          onClick={() => setUpdateBannerDismissed(false)}
+          title={`Update to ${pendingUpdateVersion}`}
+          className="shrink-0 h-10 px-3 flex items-center gap-2.5 bg-accent-dim text-accent-ink text-[13.5px]"
+        >
+          <ArrowDownToLine aria-hidden className="w-[15px] h-[15px] shrink-0" />
+          <span className="truncate">Update to {pendingUpdateVersion}</span>
+        </button>
       )}
 
-      <div className="relative px-2 pt-2 pb-0.5 border-t border-border shrink-0">
+      {/* Tars Cloud's account goes here, above the pages, once the app has one. */}
+      <nav aria-label="Main menu" className="shrink-0 h-[60px] flex items-center gap-0.5 border-t border-border">
+        {PAGES.map(page => (
+          <PageLink key={page.href} page={page} current={place === page.place} keys={windows ? `Ctrl ${page.digit}` : `⌘${page.digit}`} />
+        ))}
+        <button ref={moreButton} type="button" aria-haspopup="menu" aria-expanded={moreOpen} className={footClass(false, moreOpen)} {...more.control}>
+          <Ellipsis aria-hidden className="w-[18px] h-[18px]" />
+          {whatsNewHasNew && <span aria-hidden className="absolute top-1 right-1 w-1.5 h-1.5 bg-primary" />}
+        </button>
+        {!moreOpen && more.tip}
         {moreOpen && (
-          <Menu anchor={moreButton} drop="up" gap={6} width={224} label="More" onClose={() => setMoreOpen(false)}>
-            {MORE_PAGES.map(page => (
-              <Fragment key={page.id}>
-                {page.id === 'settings' && <MenuRule />}
+          <Menu anchor={moreButton} drop="up" gap={6} width={248} label="More" onClose={() => setMoreOpen(false)}>
+            {MORE_MENU.map(entry => (
+              <Fragment key={entry.id}>
+                {entry.ruled && <MenuRule />}
                 <MenuItem
-                  icon={<page.icon className={iconClass(false)} />}
-                  onPointerEnter={() => hoverStart(ROUTE_OF[page.id])}
+                  icon={<entry.icon className="w-[15px] h-[15px] shrink-0 text-text-secondary" />}
+                  onPointerEnter={() => hoverStart(entry.route)}
                   onPointerLeave={hoverEnd}
                   onClick={() => {
                     setMoreOpen(false);
-                    onOpenPage(page.id);
+                    if (entry.id === 'projects') router.push(entry.route);
+                    else onOpenPage(entry.id);
                   }}
-                  trailing={page.id === 'vault' && vaultUnreadCount > 0
-                    ? <span className="font-mono text-[11.5px] text-text-muted">{vaultUnreadCount}</span>
-                    : page.id === 'whats-new' && whatsNewHasNew && <span aria-hidden className="w-1.5 h-1.5 bg-primary shrink-0" />}
+                  trailing={entry.id === 'vault' && vaultUnreadCount > 0
+                    ? <span className="font-mono text-[11.5px] text-accent-ink">{vaultUnreadCount}</span>
+                    : entry.id === 'whats-new' && whatsNewHasNew && <span aria-hidden className="w-1.5 h-1.5 bg-primary shrink-0" />}
                 >
-                  {page.label}
+                  {entry.label}
                 </MenuItem>
               </Fragment>
             ))}
           </Menu>
         )}
-        <button
-          ref={moreButton}
-          type="button"
-          aria-haspopup="menu"
-          aria-expanded={moreOpen}
-          onClick={() => setMoreOpen(open => !open)}
-          className={`w-full flex items-center gap-[10px] h-8 px-2.5 border transition-colors ${
-            moreOpen ? 'bg-secondary border-border-accent' : 'border-transparent hover:bg-secondary'
-          }`}
-        >
-          <Ellipsis className={`w-3.5 h-3.5 shrink-0 ${moreOpen ? 'text-foreground' : 'text-status-idle'}`} />
-          <span className={`text-[13px] flex-1 text-left ${moreOpen ? 'text-foreground' : 'text-text-secondary'}`}>More</span>
-          {whatsNewHasNew && <span aria-hidden className="w-1.5 h-1.5 bg-primary shrink-0" />}
-          {moreOpen ? <ChevronDown className="w-3 h-3 text-status-idle" /> : <ChevronUp className="w-3 h-3 text-status-idle" />}
-        </button>
-      </div>
-
-      <div className="flex items-center gap-2 pl-[18px] pt-3 pb-[14px] shrink-0">
-        <span className="w-1.5 h-1.5 bg-status-running shrink-0" />
-        <span className="font-mono text-[11px] text-status-idle">Connected</span>
-      </div>
+        <span className="flex-1" />
+        <IconButton name="Settings" icon={Settings} className={footClass(false)} onClick={() => onOpenPage('settings')} onPointerEnter={() => hoverStart('/settings')} onPointerLeave={hoverEnd} />
+      </nav>
     </aside>
   );
 }

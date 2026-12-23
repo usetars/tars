@@ -106,9 +106,9 @@ test.afterAll(async ({}, testInfo) => {
 const list = () => page.evaluate(() => (window as unknown as Api).electronAPI.agent.list());
 const byId = async (id: string) => (await list()).find(a => a.id === id);
 
-/** An Agents card: the smallest block holding the name and its row of actions. */
+/** An Agents card: the smallest block of the page holding the name and its row of actions. The sidebar names the agents too. */
 function card(name: string): Locator {
-  return page.locator('div')
+  return page.getByRole('main').locator('div')
     .filter({ has: page.getByText(name, { exact: true }) })
     .filter({ has: page.getByRole('button', { name: 'edit', exact: true }) })
     .last();

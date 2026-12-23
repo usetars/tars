@@ -128,6 +128,7 @@ function TerminalPanel({
     <div
       ref={setDropRef}
       data-agent-panel={agent.id}
+      data-focused={isFocused}
       className={`
         flex flex-col overflow-hidden h-full bg-background border transition-colors
         ${isOver ? 'border-primary' : isFocused ? 'border-border-accent' : 'border-border'}

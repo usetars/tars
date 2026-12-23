@@ -19,13 +19,13 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * prompt, and hold a turn whose prompt says HOLD until told to end it. The RAM figure is the E2E's:
  * 10 GB, so two chats work at once.
  *
- * The person opens the chats: Main's page, its composer open, and above the list 0 of 2 working.
+ * The person opens the chats: Main's page, its composer open, and above the list 0 of 2 chats working.
  * 1. They write in Main and send: Lead starts with those words, which come back into the thread from
- *    its transcript; the list reads 1 of 2 working, and while Lead works the strip says the words go in
+ *    its transcript; the list reads 1 of 2 chats working, and while Lead works the strip says the words go in
  *    when its turn ends.
  * 2. A second message while it works: typed into it, the field cleared; Lead takes it after its turn.
  * 3. New chat, named Release: its page says its conversation starts with its first message; that
- *    message makes its runner and starts it with those words; 2 of 2 working; the name stays.
+ *    message makes its runner and starts it with those words; 2 of 2 chats working; the name stays.
  * 4. New chat, unnamed, while both work: its first message is refused, the page says why with the
  *    limit's sentence and the two chats working, each with its Stop, and the words stay in the field.
  * 5. Stop on Release: the next send of those words starts the new chat's runner, and its first
@@ -181,7 +181,7 @@ test("a chat's page sends: Main and a new chat start with the words written ther
 
     // Main's page: its composer open, and how many chats work of the most this Mac runs.
     await expect(field).toBeEnabled({ timeout: 90_000 });
-    await expect(count).toHaveText('0 of 2 working', { timeout: 30_000 });
+    await expect(count).toHaveText('0 of 2 chats working', { timeout: 30_000 });
     await stepShot(page, '01-main-composer');
 
     // 1. A send in Main starts Lead with those words; they come back into the thread from its transcript.
@@ -190,7 +190,7 @@ test("a chat's page sends: Main and a new chat start with the words written ther
     await expect.poll(() => launchesOf('o1').map((l) => l.prompt).join('\n'), { timeout: 60_000 }).toContain('Look at the release script.');
     await expect(said('Look at the release script.')).toHaveCount(1, { timeout: 60_000 });
     await expect(field).toHaveValue('');
-    await expect(count).toHaveText('1 of 2 working', { timeout: 30_000 });
+    await expect(count).toHaveText('1 of 2 chats working', { timeout: 30_000 });
     await expect(composer.getByText('The orchestrator is working: your message goes in when its turn ends.')).toBeVisible({ timeout: 30_000 });
     await stepShot(page, '02-main-working');
 
@@ -213,7 +213,7 @@ test("a chat's page sends: Main and a new chat start with the words written ther
     runners = [releaseRunner];
     await expect.poll(() => launchesOf(releaseRunner).map((l) => l.prompt).join('\n'), { timeout: 60_000 }).toContain('Write the release notes.');
     await expect(said('Write the release notes.')).toHaveCount(1, { timeout: 60_000 });
-    await expect(count).toHaveText('2 of 2 working', { timeout: 30_000 });
+    await expect(count).toHaveText('2 of 2 chats working', { timeout: 30_000 });
     expect((await chats()).find((c) => c.id === releaseChat.id)?.title, 'a chat its user named keeps its name').toBe('Release');
     await stepShot(page, '03-release-started');
 
@@ -241,7 +241,7 @@ test("a chat's page sends: Main and a new chat start with the words written ther
 
     // 5. Stop on Release frees a slot: the same words, sent again, start this chat's runner and name it.
     await limit.locator('[data-chat-limit-row]').filter({ hasText: 'Release' }).getByRole('button', { name: 'Stop', exact: true }).click();
-    await expect(count).toHaveText('1 of 2 working', { timeout: 30_000 });
+    await expect(count).toHaveText('1 of 2 chats working', { timeout: 30_000 });
     await send.click();
     await expect.poll(async () => (await runnerOf(docsChat.id))?.id ?? null, { timeout: 90_000 }).not.toBeNull();
     const docsRunner = (await runnerOf(docsChat.id))!.id;
@@ -265,7 +265,7 @@ test("a chat's page sends: Main and a new chat start with the words written ther
     const rowLink = (id: string) => sidebar.locator(`[data-chat-row] ${linkTo(id)}`);
     const mainId = (await chats()).find((c) => c.number === 1)!.id;
     await call('agent', 'stop', docsRunner);
-    await expect(count).toHaveText('1 of 2 working', { timeout: 30_000 });
+    await expect(count).toHaveText('1 of 2 chats working', { timeout: 30_000 });
     const sockets = new Set<net.Socket>();
     const silent = net.createServer((socket) => { sockets.add(socket); });
     await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
@@ -316,7 +316,7 @@ test("a chat's page sends: Main and a new chat start with the words written ther
     await releaseRow.hover();
     await releaseRow.getByRole('button', { name: 'Actions for Release', exact: true }).click();
     await page.getByRole('menu', { name: 'Actions for Release', exact: true }).getByRole('menuitem', { name: 'Delete', exact: true }).click();
-    await sidebar.getByRole('alertdialog').getByRole('button', { name: 'delete', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Delete demo #2, Release?' }).getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(releaseRow).toHaveCount(0, { timeout: 30_000 });
     const deleted = sidebar.locator('[data-chat-deleted]');
     await expect(deleted).toBeVisible({ timeout: 30_000 });
@@ -329,7 +329,7 @@ test("a chat's page sends: Main and a new chat start with the words written ther
     expect(execFileSync('git', ['show', '--name-only', '--format=', 'wip/lead-release'], { cwd: project, encoding: 'utf8' }), 'the branch it names holds the work').toContain('.gitignore');
     expect((await chats()).some((c) => c.id === releaseChat.id), 'the chat is gone').toBe(false);
     await stepShot(page, '08-deleted-what-stays');
-    await deleted.getByRole('button', { name: 'ok', exact: true }).click();
+    await deleted.getByRole('button', { name: 'OK', exact: true }).click();
     await expect(deleted).toHaveCount(0);
 
     recordValues(seen);

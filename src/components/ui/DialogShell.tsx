@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useId } from 'react';
 import type { ReactNode } from 'react';
 
 /**
@@ -47,6 +47,7 @@ export function DialogShell({
   children?: ReactNode;
   className?: string;
 }) {
+  const titleId = useId();
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -66,6 +67,7 @@ export function DialogShell({
       <div
         role="dialog"
         aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
         onClick={(e) => e.stopPropagation()}
         // Height comes from the content. The max only exists so a long body
         // scrolls inside the dialog instead of running off the bottom of the
@@ -76,7 +78,7 @@ export function DialogShell({
         {hasHead && (
           <div className="px-10 pt-9 shrink-0 flex items-start justify-between gap-4">
             <div className="min-w-0">
-              {title && <h2 className="text-[32px] font-semibold leading-[1.1] tracking-[-0.03em] text-foreground">{title}</h2>}
+              {title && <h2 id={titleId} className="text-[32px] font-semibold leading-[1.1] tracking-[-0.03em] text-foreground">{title}</h2>}
               {subtitle && (
                 <p className="mt-2 text-[16px] leading-[1.4] text-text-secondary">{subtitle}</p>
               )}

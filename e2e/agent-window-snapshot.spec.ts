@@ -74,7 +74,7 @@ test('the agent window of a gemini agent shows the rows its CLI placed with curs
     expect(handed, 'one chunk: the screen').toHaveLength(1);
     expect(handed[0].startsWith('\x1bc'), 'the screen opens with RIS').toBe(true);
 
-    await page.getByText(AGENT.name, { exact: true }).first().click();
+    await page.locator('[data-agent-card]').getByText(AGENT.name, { exact: true }).click();
     await expect(page.locator('.xterm')).toHaveCount(1, { timeout: 15_000 });
     const rows = page.locator('.xterm .xterm-rows > div');
     await expect(rows.filter({ hasText: 'the third row' })).toHaveCount(1, { timeout: 15_000 });

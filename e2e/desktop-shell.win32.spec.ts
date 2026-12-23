@@ -247,8 +247,11 @@ test.describe('the Windows desktop shell', () => {
       return c ? { color: c.color.toLowerCase(), symbolColor: c.symbolColor.toLowerCase(), height: c.height } : null;
     });
     const openCard = async (label: string) => {
-      await sidebar.getByRole('button', { name: 'More' }).click();
-      await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: label, exact: true }).click();
+      if (label === 'Settings') await sidebar.getByRole('button', { name: label, exact: true }).click();
+      else {
+        await sidebar.getByRole('button', { name: 'More' }).click();
+        await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: label, exact: true }).click();
+      }
       const card = page.getByRole('dialog', { name: label });
       await expect(card).toBeVisible({ timeout: 30_000 });
       return card;

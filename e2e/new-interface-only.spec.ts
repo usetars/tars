@@ -39,21 +39,22 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 /** The launch splash, over the page on every document load until its checks answer (4 s at most). */
 const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
-const MAIN = ['Chat', 'Projects', 'Dashboard', 'Kanban', 'Schedules'];
+const MAIN = ['Workspace', 'Kanban', 'Schedules'];
 const SETTINGS = (dir: string) => path.join(dir, 'app-settings.json');
 const QUIET = { autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' };
 const THEME_LABEL = 'Window colors';
 /** Cmd on macOS and Linux, Ctrl on Windows (pageShortcutDigit). */
 const MOD = process.platform === 'win32' ? 'Control' : 'Meta';
-const DIGITS: Array<{ digit: string; label: string; kind: 'main' | 'more'; href?: string }> = [
-  { digit: '1', label: 'Dashboard', kind: 'main', href: '/' },
+const DIGITS: Array<{ digit: string; label: string; kind: 'main' | 'page' | 'more'; href?: string }> = [
+  { digit: '1', label: 'Workspace', kind: 'main', href: '/' },
   { digit: '2', label: 'Agents', kind: 'more' },
   { digit: '3', label: 'Kanban', kind: 'main', href: '/kanban' },
   { digit: '4', label: 'Schedules', kind: 'main', href: '/crons' },
   { digit: '5', label: 'Review', kind: 'more' },
   { digit: '6', label: 'Logs', kind: 'more' },
   { digit: '7', label: 'Vault', kind: 'more' },
-  { digit: '8', label: 'Projects', kind: 'main', href: '/projects' },
+  // Its way in is More: no icon of the main menu is the current one there.
+  { digit: '8', label: 'Projects', kind: 'page', href: '/projects' },
   { digit: '9', label: 'Extensions', kind: 'more' },
   { digit: '0', label: 'Usage', kind: 'more' },
 ];
@@ -88,10 +89,11 @@ const menuOf = (page: Page) => sidebarOf(page).getByRole('navigation', { name: '
 /** The new shell, and nothing of the classic one: its main menu, More, and no sidebar theme button. */
 async function expectNewShell(page: Page): Promise<string[]> {
   await expect(menuOf(page), 'the new shell: its main menu').toBeVisible({ timeout: 90_000 });
-  await expect(menuOf(page).getByRole('link')).toHaveText(MAIN);
+  const names = () => menuOf(page).getByRole('link').evaluateAll(links => links.map(l => l.getAttribute('aria-label') ?? ''));
+  await expect.poll(names).toEqual(MAIN);
   await expect(sidebarOf(page).getByRole('button', { name: 'More' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^(Light|Dark) Mode$/ }), 'the classic sidebar\'s theme button').toHaveCount(0);
-  return (await menuOf(page).getByRole('link').allInnerTexts()).map(s => s.trim());
+  return names();
 }
 
 const readFile = (dir: string): Record<string, unknown> | null =>
@@ -100,17 +102,11 @@ const pathOf = (page: Page) => new URL(page.url()).pathname.replace(/(.)\/$/, '$
 const isDark = (page: Page) => page.evaluate(() => document.documentElement.classList.contains('dark'));
 const storedTheme = (page: Page) => page.evaluate(() => localStorage.getItem('tars-theme'));
 
-async function openMorePage(page: Page, label: string): Promise<Locator> {
-  await sidebarOf(page).getByRole('button', { name: 'More' }).click();
-  await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: label, exact: true }).click();
-  const card = page.getByRole('dialog', { name: label });
-  await expect(card).toBeVisible({ timeout: 30_000 });
-  return card;
-}
-
-/** Settings, opened from More, at General, which it opens on. */
+/** Settings, opened from the sidebar, at General, which it opens on. */
 async function openGeneral(page: Page): Promise<Locator> {
-  const card = await openMorePage(page, 'Settings');
+  await sidebarOf(page).getByRole('button', { name: 'Settings', exact: true }).click();
+  const card = page.getByRole('dialog', { name: 'Settings' });
+  await expect(card).toBeVisible({ timeout: 30_000 });
   await expect(card.locator('[data-settings-row]', { hasText: 'Resume my agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
   return card;
 }
@@ -257,9 +253,11 @@ test('every digit shortcut keeps its page: a main menu page is navigated to, a p
       const before = pathOf(page);
       await page.keyboard.press(`${MOD}+${d.digit}`);
       let ok: boolean;
-      if (d.kind === 'main') {
-        const entry = menuOf(page).getByRole('link', { name: d.label, exact: true });
-        ok = await expect.poll(async () => pathOf(page) === d.href && (await entry.getAttribute('aria-current')) === 'page', { timeout: 8_000 })
+      if (d.kind !== 'more') {
+        const current = menuOf(page).locator('[aria-current="page"]');
+        const want = d.kind === 'main' ? [d.label] : [];
+        ok = await expect.poll(async () => pathOf(page) === d.href
+          && JSON.stringify(await current.evaluateAll(links => links.map(l => l.getAttribute('aria-label')))) === JSON.stringify(want), { timeout: 8_000 })
           .toBe(true).then(() => true, () => false);
       } else {
         const card = page.getByRole('dialog', { name: d.label });
@@ -270,7 +268,7 @@ test('every digit shortcut keeps its page: a main menu page is navigated to, a p
           await expect(card).toHaveCount(0);
         }
       }
-      results.push({ key: `${MOD}+${d.digit}`, expected: d.kind === 'main' ? `navigates to ${d.href}` : `opens the ${d.label} card`, from: before, at: pathOf(page), ok });
+      results.push({ key: `${MOD}+${d.digit}`, expected: d.kind !== 'more' ? `navigates to ${d.href}` : `opens the ${d.label} card`, from: before, at: pathOf(page), ok });
     }
     recordValues({ digits: results });
     expect(results.map(r => [r.key, r.ok])).toEqual(DIGITS.map(d => [`${MOD}+${d.digit}`, true]));

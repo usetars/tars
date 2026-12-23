@@ -70,7 +70,8 @@ test(`qwen code in the window: its models from the cli, its name on the card`, a
 
     // 2. Its name on the card.
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
-    const card = page.getByText('Qwen Worker', { exact: true }).first();
+    // In the page: the sidebar names every agent too.
+    const card = page.getByRole('main').getByText('Qwen Worker', { exact: true }).first();
     await expect(card).toBeVisible({ timeout: 30_000 });
     const text = await page.locator('main').innerText();
     keep({ agentsPage: text.slice(0, 2000), pageErrors });
