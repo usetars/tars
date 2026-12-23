@@ -18,9 +18,6 @@ interface SettingsRowProps {
   /** A description that must be read whole: it wraps, 560 wide as the frames
    *  set their hints, and the row grows with it instead of cutting it. */
   wrap?: boolean;
-  /** A control column for an address and its copy (Settings, Hermes, Gateways): 358px, 458 from 1280 wide, as the
-   *  frames set it at the narrowest window and at 1440. */
-  wide?: boolean;
   /** A row of a list, a skill's agent, a tool server, a rule (15.187, 15.188): 52 high, its name at 15. On the page only. */
   list?: boolean;
   className?: string;
@@ -44,7 +41,6 @@ export const SettingsRow = ({
   control,
   secondaryControl,
   wrap = false,
-  wide = false,
   list = false,
   className = '',
 }: SettingsRowProps) => useContext(OnPage) ? (
@@ -53,7 +49,7 @@ export const SettingsRow = ({
       <p data-settings-label className={`${list ? 'text-[15px]' : 'text-[16px]'} font-medium leading-[1.45] text-foreground break-words`}>{label}</p>
       {description && <p data-settings-hint className="text-[13.5px] leading-[1.45] text-muted-foreground break-words">{description}</p>}
     </div>
-    {control && <div className={`${wide ? 'w-[358px] xl:w-[458px]' : ''} max-w-[65%] shrink-0 flex items-center justify-end`}>{control}</div>}
+    {control && <div className="max-w-[65%] shrink-0 flex items-center justify-end">{control}</div>}
     {secondaryControl && <div className="shrink-0 flex items-center">{secondaryControl}</div>}
   </div>
 ) : (
@@ -67,7 +63,7 @@ export const SettingsRow = ({
     </div>
 
     {(control || secondaryControl) && (
-      <div className={`${wide ? 'w-[358px] xl:w-[458px]' : 'w-[300px]'} shrink-0 flex items-center justify-end gap-2`}>
+      <div className="w-[300px] shrink-0 flex items-center justify-end gap-2">
         {control && <div className="min-w-0 flex-1 flex items-center justify-end">{control}</div>}
         {secondaryControl && (
           <div className="w-[30px] shrink-0 flex items-center justify-end">{secondaryControl}</div>

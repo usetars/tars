@@ -218,6 +218,8 @@ test('settings: seven tabs, a search at their right, and every setting of 2.1.0 
     await page.locator('[data-provider-row="hermes"]').click();
     await expect(page.locator('#settings-block-hermes')).toBeVisible();
     await expect(page.locator('#settings-block-hermes-gateways')).toHaveCount(0);
+    const hermesRows = page.locator('#settings-block-hermes [data-settings-label]');
+    await expect(hermesRows, 'where it runs, then its state').toHaveText(['Where Hermes runs', 'Port', 'Status']);
     const connections = page.locator('[data-provider-row="hermes-gateways"]');
     await expect(connections).toHaveText('Hermes connections1');
     await stepShot(page, '04-hermes');

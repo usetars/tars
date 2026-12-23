@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
-import { Download, RotateCw } from 'lucide-react';
-import { Button, Input, PasswordInput, SegmentedControl } from '@/components/ui';
-import type { AnyTone, StatusTone } from '@/components/ui';
+import { Download } from 'lucide-react';
+import { Button, Input, PasswordInput, SegmentedControl, StatusBadge, StatusSquare } from '@/components/ui';
+import type { AnyTone } from '@/components/ui';
 import { SECRET_MASK } from '@/lib/secret-settings';
 import { SettingsRow } from './SettingsRow';
-import { SectionState, StateBlock } from './IntegrationParts';
+import { StateBlock } from './IntegrationParts';
 import type { HermesConnection } from '@/types/electron';
 
 /** A whole address only: an http or https URL with a host, or an SSH host with no space; a local Hermes always. */
@@ -65,12 +65,11 @@ export function gatewayStatus(
 }
 
 export const HermesSection = () => {
-  const [version, setVersion] = useState<string | null>(null);
   const [conn, setConn] = useState<HermesConnection>({ mode: 'local', localPort: 9119, authMode: 'token' });
   const [savedConn, setSavedConn] = useState<string>('');
   const [desktopAvailable, setDesktopAvailable] = useState(false);
   const [gatewayTesting, setGatewayTesting] = useState(false);
-  const [gatewayResult, setGatewayResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [gatewayResult, setGatewayResult] = useState<{ success: boolean; message: string; notSaved?: boolean } | null>(null);
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   // Until the first probe lands we do not know whether we are signed in, and
@@ -149,7 +148,6 @@ export const HermesSection = () => {
         setSignedIn(true);
         setTokenNotImported(false);
         setPassword('');
-        if (r.version) setVersion(r.version);
         setGatewayResult({ success: true, message: `Signed in - Hermes ${r.version ?? ''} ${r.gatewayState ?? ''}`.trim() });
       } else {
         setGatewayResult({ success: false, message: r?.error || 'Sign-in failed' });
@@ -180,7 +178,7 @@ export const HermesSection = () => {
     saving.current = true;
     try {
       const r = await window.electronAPI?.hermes?.saveConnection(target);
-      if (!r?.success) { setGatewayResult({ success: false, message: `Not saved: ${r?.error || 'Tars could not save it.'}` }); return; }
+      if (!r?.success) { setGatewayResult({ success: false, notSaved: true, message: r?.error || 'Tars could not save it.' }); return; }
       // Read back as main hands it: a token typed in comes back as the mask.
       const saved = await window.electronAPI?.hermes?.getConnection();
       const form = saved?.connection ?? target;
@@ -231,7 +229,6 @@ export const HermesSection = () => {
         setGatewayResult({ success: false, message: `${r.baseUrl || ''} - ${r.error || `HTTP ${r.status}`}` });
         return;
       }
-      setVersion(r.version ?? null);
       const bits = [`Hermes ${r.version ?? '?'}`];
       if (r.gatewayState) bits.push(r.gatewayState);
       setNeedsSignIn(!!r.needsSignIn);
@@ -248,22 +245,12 @@ export const HermesSection = () => {
 
   const handleTestGateway = () => probeGateway(conn);
 
-  // The gateway URL is only typed in for remote and cloud; for local and SSH it
-  // falls out of the port, so the row shows the address Tars will actually call.
-  const derivedUrl = conn.mode === 'ssh'
-    ? `http://127.0.0.1:${conn.ssh?.localPort ?? conn.ssh?.remotePort ?? 9119}`
-    : `http://127.0.0.1:${conn.localPort ?? 9119}`;
+  // The gateway URL is only typed in for remote and cloud; for local and SSH it falls out of the port.
   const typedUrl = conn.mode === 'remote' || conn.mode === 'cloud';
-  const address = typedUrl ? (conn.url || '') : derivedUrl;
-
-  const { word: statusWord, tone: statusTone } = gatewayStatus(gatewayTesting, gatewayResult, needsSignIn);
   const notSetUp = !savedConn && !gatewayResult && authChecked;
-  const unreachable = !gatewayTesting && !!gatewayResult && !gatewayResult.success && !needsSignIn;
-  const stateLine = notSetUp
-    ? 'not connected'
-    : [statusWord === 'unreachable' ? 'does not answer' : statusWord === 'signed out' ? 'answers · sign-in needed' : statusWord,
-      signedIn ? 'signed in' : null, version ? `version ${version}` : null].filter(Boolean).join(' · ');
-
+  const status = notSetUp ? { word: 'not connected', tone: 'idle' as const }
+    : !gatewayTesting && gatewayResult?.notSaved ? { word: 'not saved', tone: 'error' as const }
+      : gatewayStatus(gatewayTesting, gatewayResult, needsSignIn);
   const place = conn.mode === 'local' ? 'here' : conn.mode === 'cloud' ? 'cloud' : 'other';
   // Another computer is reached through SSH, its host typed in; Hermes Cloud by its address. Moving to either empties
   // the address of the other place (PR 957's BAS 7), and nothing is saved until the new one is typed.
@@ -274,36 +261,22 @@ export const HermesSection = () => {
     else choose({ mode: 'ssh', url: '', ssh: { user: '', ...conn.ssh, host: '' } });
   };
 
-  const checkAgain = (
-    <Button size="sm" onClick={handleTestGateway} busy={gatewayTesting} busyLabel="Checking">
-      <RotateCw className="w-3.5 h-3.5" />Check again
-    </Button>
-  );
-
   const sshField = (field: 'host' | 'user' | 'keyPath', label: string, placeholder: string, value?: string | null) => (
     <SettingsRow
       label={label}
-      wide={!!value}
       control={
-        <div className="flex w-full items-center justify-end gap-2">
-          <Input mono width="control" aria-label={`SSH ${label.toLowerCase()}`} value={conn.ssh?.[field] || ''} {...fieldSaves} onChange={e => patchSsh({ [field]: e.target.value })} placeholder={placeholder} />
+        <div className="flex w-[320px] max-w-full items-center justify-end gap-2">
+          <Input aria-label={`SSH ${label.toLowerCase()}`} value={conn.ssh?.[field] || ''} {...fieldSaves} onChange={e => patchSsh({ [field]: e.target.value })} placeholder={placeholder} />
           {value && <span data-hermes-ports className="shrink-0 font-mono text-[11px] text-muted-foreground">{value}</span>}
         </div>
       }
     />
   );
 
-  // Frames c4 4.11 to 4.15 and 4.18: the state on top, the sign-in when Hermes asks for one, then where Hermes runs in
-  // three simple choices, each showing only its own rows. One label per row, nothing under it, no Advanced.
+  // Frames 15.165 to 15.170 of design/b/settings.pen: where Hermes runs, the rows of that place only, the sign-in when
+  // Hermes asks for one, then its state. What it answered, its address and version, is in the state's tip.
   return (
     <>
-      <SectionState
-        tone={notSetUp ? 'idle' : statusTone as StatusTone}
-        actions={!notSetUp && checkAgain}
-      >
-        {stateLine}
-      </SectionState>
-
       {notSetUp && (
         <StateBlock
           tone="idle"
@@ -314,44 +287,20 @@ export const HermesSection = () => {
           </>}
         />
       )}
-      {unreachable && (
-        <StateBlock tone="error" title={`Hermes does not answer at ${address || 'this address'}`} />
-      )}
-      {tokenNotImported && <StateBlock tone="waiting" title="Token not imported" />}
-
-      {/* Cookie-gated gateways need a real sign-in; the session lives in the main process and is reused for every
-          Hermes call (kanban included). The form shows only when Hermes asks for one. */}
-      {authChecked && needsSignIn && !signedIn && (
-        <SettingsRow
-          label="Sign in to Hermes"
-          wide
-          control={
-            <div className="flex items-center gap-2 w-full">
-              <Input mono className="min-w-0 flex-1" aria-label="Hermes user" value={username} onChange={e => setUsername(e.target.value)} placeholder="user" />
-              <PasswordInput
-                className="min-w-0 flex-1"
-                aria-label="Hermes password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') handleSignIn(); }}
-                placeholder="password"
-              />
-              <Button variant="primary" onClick={handleSignIn} disabled={!username.trim() || !password} busy={signingIn} busyLabel="Signing in">
-                Sign in
-              </Button>
-            </div>
-          }
-        />
-      )}
 
       <SettingsRow
         label="Where Hermes runs"
         control={<SegmentedControl size="md" className="flex-wrap justify-end" ariaLabel="Where Hermes runs" options={PLACES} value={place} onChange={choosePlace} />}
       />
+      {tokenNotImported && (
+        <div data-hermes-notice className="py-3 flex items-center gap-3 border-t border-border text-[14px] text-status-waiting">
+          <StatusSquare tone="waiting" />Token not imported
+        </div>
+      )}
       {conn.mode === 'local' && (
         <SettingsRow
           label="Port"
-          control={<Input mono width="control" type="number" aria-label="Hermes port" value={conn.localPort ?? 9119} {...fieldSaves} onChange={e => patchConn({ localPort: Number(e.target.value) || 9119 })} />}
+          control={<div className="w-[120px]"><Input type="number" aria-label="Hermes port" value={conn.localPort ?? 9119} {...fieldSaves} onChange={e => patchConn({ localPort: Number(e.target.value) || 9119 })} /></div>}
         />
       )}
       {conn.mode === 'ssh' && (
@@ -365,57 +314,89 @@ export const HermesSection = () => {
         <SettingsRow
           label="Address"
           control={
-            <Input
-              mono
-              width="control"
-              aria-label="Hermes address"
-              value={conn.url || ''}
-              {...fieldSaves} onChange={e => patchConn({ url: e.target.value })}
-              placeholder={conn.mode === 'cloud' ? 'https://gateway.hermes.cloud' : 'http://100.x.y.z:9119'}
-            />
+            <div className="w-[380px] max-w-full">
+              <Input
+                aria-label="Hermes address"
+                value={conn.url || ''}
+                {...fieldSaves} onChange={e => patchConn({ url: e.target.value })}
+                placeholder={conn.mode === 'cloud' ? 'https://gateway.hermes.cloud' : 'http://100.x.y.z:9119'}
+              />
+            </div>
           }
         />
       )}
       {conn.mode === 'cloud' && (
         <SettingsRow
           label="Organisation"
-          control={<Input mono width="control" aria-label="Hermes organisation" value={conn.org || ''} {...fieldSaves} onChange={e => patchConn({ org: e.target.value })} placeholder="my-org" />}
+          control={<div className="w-[240px] max-w-full"><Input aria-label="Hermes organisation" value={conn.org || ''} {...fieldSaves} onChange={e => patchConn({ org: e.target.value })} placeholder="my-org" /></div>}
         />
       )}
-      {typedUrl && (conn.authMode || 'token') === 'token' && (
-        <SettingsRow
-          label="Token"
-          control={tokenSaved && !replacingToken ? (
-            <Button size="sm" onClick={() => { setReplacingToken(true); patchConn({ token: '' }); }}>Replace</Button>
-          ) : (
-            <div className="flex w-[300px] max-w-full items-center gap-2">
-              <PasswordInput
-                className="min-w-0 flex-1"
-                aria-label="Hermes session token"
-                autoComplete="off"
-                value={conn.token === SECRET_MASK ? '' : conn.token || ''}
-                onChange={e => patchConn({ token: e.target.value })}
-                placeholder="Paste a token"
-              />
-              {/* A secret has its own Save, never a save on leaving the field (PR 957's M3). */}
-              <Button size="sm" onClick={() => void saveConn()} disabled={!conn.token || conn.token === SECRET_MASK}>Save</Button>
-              {replacingToken && (
-                <Button size="sm" onClick={() => { setReplacingToken(false); patchConn({ token: SECRET_MASK }); }}>Cancel</Button>
-              )}
-            </div>
-          )}
-        />
+      {typedUrl && (conn.authMode || 'token') === 'token' && (tokenSaved && !replacingToken ? (
+        <SettingsRow list label="Token" control={<Button size="sm" onClick={() => { setReplacingToken(true); patchConn({ token: '' }); }}>Replace</Button>} />
+      ) : (
+        <div data-settings-row className="py-3.5 flex flex-col gap-2 border-t border-border">
+          <p data-settings-label className="text-[15px] font-medium leading-[1.45] text-foreground">Token</p>
+          <div className="flex items-center gap-2.5">
+            <PasswordInput
+              className="min-w-0 flex-1"
+              aria-label="Hermes session token"
+              autoComplete="off"
+              value={conn.token === SECRET_MASK ? '' : conn.token || ''}
+              onChange={e => patchConn({ token: e.target.value })}
+              placeholder="Paste a token"
+            />
+            {replacingToken && (
+              <Button onClick={() => { setReplacingToken(false); patchConn({ token: SECRET_MASK }); }}>Cancel</Button>
+            )}
+            {/* A secret has its own Save, never a save on leaving the field (PR 957's M3). */}
+            <Button onClick={() => void saveConn()} disabled={!conn.token || conn.token === SECRET_MASK}>Save</Button>
+          </div>
+        </div>
+      ))}
+
+      {/* Cookie-gated gateways need a real sign-in; the session lives in the main process and is reused for every
+          Hermes call (kanban included). The form shows only when Hermes asks for one. */}
+      {authChecked && needsSignIn && !signedIn && (
+        <form
+          aria-label="Sign in to Hermes"
+          className="py-[18px] flex flex-col gap-2.5 border-t border-border"
+          onSubmit={e => { e.preventDefault(); if (username.trim() && password) void handleSignIn(); }}
+        >
+          <h3 className="text-[16px] font-semibold text-foreground">Sign in to Hermes</h3>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="w-[200px] flex flex-col gap-1.5">
+              <span className="text-[12.5px] font-medium text-muted-foreground">User</span>
+              <Input value={username} onChange={e => setUsername(e.target.value)} />
+            </label>
+            <label className="w-[220px] flex flex-col gap-1.5">
+              <span className="text-[12.5px] font-medium text-muted-foreground">Password</span>
+              <PasswordInput value={password} onChange={e => setPassword(e.target.value)} />
+            </label>
+            <Button type="submit" variant="primary" disabled={!username.trim() || !password} busy={signingIn} busyLabel="Signing in">Sign in</Button>
+          </div>
+        </form>
       )}
       {signedIn && (
         <SettingsRow
           label="Signed in"
           control={
-            <Button size="sm" onClick={async () => { await window.electronAPI?.hermes?.signOut(conn); setSignedIn(false); setNeedsSignIn(true); }}>
+            <Button size="sm" onClick={async () => { await window.electronAPI?.hermes?.signOut(conn); setSignedIn(false); setNeedsSignIn(true); setGatewayResult({ success: false, message: 'Signed out' }); }}>
               Sign out
             </Button>
           }
         />
       )}
+      <SettingsRow
+        label="Status"
+        control={
+          <div className="flex items-center gap-3">
+            <span data-hermes-status title={gatewayTesting ? undefined : gatewayResult?.message}>
+              <StatusBadge tone={status.tone}><StatusSquare tone={status.tone} />{status.word}</StatusBadge>
+            </span>
+            {!notSetUp && <Button size="sm" onClick={handleTestGateway} busy={gatewayTesting} busyLabel="Testing">Test</Button>}
+          </div>
+        }
+      />
     </>
   );
 };
