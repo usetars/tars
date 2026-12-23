@@ -39,9 +39,10 @@ same change. Draw anything for the site in `landing.pen`.
 
 `design/b/first-launch.pen` holds the installation and the setup assistant of 3.0.0, in direction B: 75 states numbered 1.10 to 1.86,
 then A1 to A15 for the first project, 450 root frames. `design/b/settings.pen` holds its Settings, a whole page with seven tabs and a
-search at their right: 35 states numbered 15.159 to 15.197, 202 root frames. 15.179 to 15.181, the answers Tars keeps for you, are in
-`design/b/protections.pen`, and 15.186 is gone: its number stays empty. 15.194 to 15.197 are the detail of a coding agent, the same page
-for each: Claude Code's holds its accounts, its rules and its co-author line, Codex's has two rows. Every state is dark and light, at
+search at their right: 37 states numbered 15.159 to 15.199, 214 root frames. 15.179 to 15.181, the answers Tars keeps for you, are in
+`design/b/protections.pen`, and 15.186 is gone: its number stays empty. 15.194 to 15.199 are the detail of a coding agent, the same page
+for each: Claude Code's holds its accounts, its co-author line and its rules, with one account in 15.198 and accounts that need you in
+15.199; Codex's has two rows. Every state is dark and light, at
 1200 x 800, 1600 x 1000 and 2560 x 1440, a few at one size only. They describe no surface the app renders until their code lands.
 
 `design/modern-a.pen` is a proposal, not a specification: a modern direction for the
