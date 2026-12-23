@@ -4,12 +4,16 @@
  * un ecran porte aussi la consigne, donc le mot attendu, meme quand la reponse n'est pas revenue (run du 20/12).
  *
  * - Une session est lue par sa structure (codex, claude, qwen, pi), jamais par le nom de son fichier ; celles d'opencode et
- *   de kilo, son derive, dans leur base SQLite.
+ *   de kilo, son derive, dans leur base SQLite ; celles de grok et d'Antigravity a la place que leur CLI leur donne,
+ *   car elles ne portent pas leur identifiant : il est dans leur chemin.
  * - Elle appartient a l'agent que `.tars/agents.json` lui donne (`currentSessionId`, `resumableSessionId`). Une session
  *   que deux agents reclament n'est a personne. Tars ne connait pas les sessions d'opencode : la leur va a l'agent
  *   opencode du meme dossier dont le banc a ecrit le premier message (`noterEnvoi`). Un sous-agent suit sa mere.
  *   Tars donne a chaque agent pi un dossier de sessions a lui : tout ce qui s'y trouve est a cet agent.
- * - Un appel et son resultat vont ensemble par leur identifiant.
+ * - Un appel et son resultat vont ensemble par leur identifiant ; Antigravity n'en ecrit pas : la, c'est par leur ordre, et
+ *   une etape qui manque se dit.
+ * - Le dossier de grok ou d'Antigravity peut etre celui d'un compte, ou d'autres sessions sont deja : seules celles ecrites
+ *   depuis la naissance du bac sont lues.
  * - Ce qui n'a pas pu etre lu est note (`Bac.anomalies`), avec la cause et le fichier : une ligne jugee la-dessus est
  *   « illisible », jamais verte ni rouge.
  *
@@ -18,7 +22,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-export const CLIS_LUES = ['claude', 'codex', 'qwen-code', 'opencode', 'kilo', 'pi'] as const;
+export const CLIS_LUES = ['claude', 'codex', 'qwen-code', 'opencode', 'kilo', 'pi', 'grok', 'antigravity'] as const;
 export type CliLue = (typeof CLIS_LUES)[number];
 /** Le banc sait lire les sessions de cette CLI ; sans cela, rien ne prouve un retour et ses lignes ne sont pas jouees. */
 export const sessionsLues = (cli: string): boolean => (CLIS_LUES as readonly string[]).includes(cli);
@@ -58,7 +62,7 @@ export type Session = {
   id: string; cli: CliLue; fichier: string; textes: Texte[]; appels: Appel[];
   /** Ce que le banc n'a pas su y lire. */
   anomalies: string[];
-  /** D'une base SQLite, ou plusieurs sessions ont un seul fichier : ses lignes en JSONL, son dossier, sa mere, sa naissance. */
+  /** Quand son fichier ne la dit pas toute, ou en dit plusieurs (une base SQLite) : ses lignes en JSONL, son dossier, sa mere, sa naissance. */
   brut?: string; dossier?: string; mere?: string; creee?: number;
   /** L'agent dont c'est le dossier de sessions (pi). */
   proprietaire?: string;
@@ -252,6 +256,174 @@ const lireFichier = (fichier: string, racine: CliLue): Session | undefined => {
   return { id, cli: cli ?? racine, fichier, textes: l.textes, appels: l.appels, anomalies: l.anomalies, ...proprietaire };
 };
 
+type ResultatLu = { texte: string; echec: boolean };
+type TourLu = { debut: number; fin: number };
+
+/** Ce que grok s'ecrit a lui-meme : l'agent n'a pas recu de message, et son tour continue (terminal-answer.ts, GROK_SYNTHETIC_PROMPTS). */
+const GROK_A_LUI_MEME = /^(<system_notification>|Briefly inform the user about the task result|The beginning of the above subagent|(A worker|Workers|A background command|Background commands|A teammate's agent|Teammates' agents)\b|Perform any necessary follow-up|The user is actively driving|These notifications arrived)/;
+
+/** Un message de grok : ce qui a ete tape, et sa minute, la seule heure que sa session en garde. */
+const messageGrok = (brut: string): { texte: string; minute: number } => {
+  const h = /<timestamp>\w+, (\w{3})\w* (\d+), (\d{4}), (\d+):(\d+) (AM|PM) \(UTC(?:([+-]\d+)(?::(\d+))?)?\)<\/timestamp>/.exec(brut);
+  const mois = h ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].indexOf(h[1]) : -1;
+  const decalage = h?.[7] ? Number(h[7]) * 60 + (h[7].startsWith('-') ? -1 : 1) * Number(h[8] ?? 0) : 0;
+  const minute = h && mois >= 0 ? Date.UTC(Number(h[3]), mois, Number(h[2]), (Number(h[4]) % 12) + (h[6] === 'PM' ? 12 : 0), Number(h[5]) - decalage) : NaN;
+  return { texte: (/<user_query>\n?([\s\S]*?)\n?<\/user_query>/.exec(brut)?.[1] ?? brut.replace(/<timestamp>[^<]*<\/timestamp>\s*/, '')).trim(), minute };
+};
+
+/** Les tours de chaque session de grok, a la milliseconde, d'apres son journal ; vide sans lui. */
+const toursGrok = (journal: string): Map<string, TourLu[]> => {
+  const out = new Map<string, TourLu[]>();
+  if (!fs.existsSync(journal)) return out;
+  const ouverts = new Map<string, TourLu>();
+  for (const ligne of fs.readFileSync(journal, 'utf8').split('\n')) {
+    if (!ligne.includes('agent-host live turn ')) continue;
+    const j = objet(json(ligne));
+    const tour = `${chaine(j.sid)} ${chaine(objet(j.ctx).turn_id)}`;
+    const quand = Date.parse(chaine(j.ts));
+    if (j.msg === 'agent-host live turn started') {
+      const t = { debut: quand, fin: NaN };
+      ouverts.set(tour, t);
+      out.set(chaine(j.sid), [...(out.get(chaine(j.sid)) ?? []), t]);
+    }
+    const ouvert = ouverts.get(tour);
+    if (ouvert && j.msg === 'agent-host live turn settled') ouvert.fin = quand;
+  }
+  return out;
+};
+
+/** Les resultats d'outils d'une session de grok, par identifiant d'appel : sa base en tient d'autres, qui ne sont pas du JSON. */
+const resultatsGrok = (fichier: string): Map<string, ResultatLu> => {
+  const out = new Map<string, ResultatLu>();
+  const db = ouvrirBase(fichier);
+  try {
+    for (const { value } of db.prepare('SELECT value FROM cursorDiskKV').all()) {
+      const j = json(typeof value === 'string' ? value : new TextDecoder().decode(value as Uint8Array));
+      if (j?.role !== 'tool') continue;
+      for (const b of liste(j.content).map(objet)) {
+        if (b.type !== 'tool-result') continue;
+        // Un outil MCP peut rendre son texte, ou l'objet du protocole ecrit en JSON.
+        const mcp = typeof b.result === 'string' ? json(b.result) : objet(b.result);
+        const texte = (Array.isArray(mcp?.content) ? texteDe(mcp?.content) : texteDe(b.result)) || texteDe(b.experimental_content);
+        out.set(chaine(b.toolCallId), { texte, echec: b.isError === true || mcp?.isError === true || /^(Error|Rejected): /.test(texte) });
+      }
+    }
+  } finally { db.close(); }
+  return out;
+};
+
+/** Une session de grok : ses mots et ses appels dans sa transcription, leurs resultats dans sa base, ses heures dans le journal. */
+const lireGrok = (fichier: string, home: string, tours: Map<string, TourLu[]>): Session => {
+  const l = new Lecture();
+  const id = path.basename(fichier, '.jsonl');
+  const morceaux = fichier.split(path.sep);
+  const sous = morceaux.lastIndexOf('subagents');
+  l.lateral = sous > 0;
+  const base = path.join(home, '.grok', 'agent-host', 'sessions', id, 'session.sqlite');
+  let resultats: Map<string, ResultatLu> | undefined;
+  let pourquoi = 'absente';
+  if (fs.existsSync(base)) {
+    try { resultats = resultatsGrok(base); } catch (err) { pourquoi = `illisible (${err instanceof Error ? err.message : String(err)})`; }
+  }
+  const texteFichier = fs.readFileSync(fichier, 'utf8');
+  const lignes = texteFichier.split('\n');
+  const siens = [...(tours.get(id) ?? [])];
+  let tour: TourLu | undefined;
+  /** Les appels de la derniere ligne qui en a, sans resultat dans la base. */
+  let attendus: string[] = [];
+  const gardes: string[] = [];
+  for (const [n, ligne] of lignes.entries()) {
+    if (!ligne.trim()) continue;
+    const j = json(ligne);
+    if (!j) { l.anomalies.push(n === lignes.length - 1 ? 'derniere ligne ecrite a moitie' : `ligne ${n + 1} illisible (JSON invalide)`); continue; }
+    if (j.type !== undefined && j.role === undefined) continue;
+    l.porteuses++;
+    const content = objet(j.message).content;
+    if ((j.role !== 'user' && j.role !== 'assistant') || !(Array.isArray(content) || typeof content === 'string')) continue;
+    l.connues++;
+    if (j.role === 'user') {
+      attendus = [];
+      const { texte, minute } = messageGrok(texteDe(content));
+      // Le tour que ce message ouvre commence dans sa minute ; un tour plus ancien n'est pas le sien.
+      while (siens.length && siens[0].debut < minute - 5_000) siens.shift();
+      tour = siens.length && siens[0].debut < minute + 65_000 ? siens.shift() : undefined;
+      l.ts = tour?.debut ?? NaN;
+      l.texte('utilisateur', texte, GROK_A_LUI_MEME.test(texte));
+      continue;
+    }
+    // La fin du tour : grok ne dit pas l'heure d'une phrase.
+    l.ts = tour?.fin ?? NaN;
+    if (resultats) for (const a of attendus) l.anomalies.push(`appel sans resultat dans la base (${a})`);
+    attendus = [];
+    if (typeof content === 'string') l.texte('assistant', content);
+    for (const b of liste(content).map(objet)) {
+      if (b.type === 'text') l.texte('assistant', chaine(b.text));
+      if (b.type !== 'tool_use') continue;
+      const appel = chaine(b.id);
+      const input = objet(b.input);
+      // Les outils MCP de grok passent par `CallDynamicTool`, qui porte le serveur, le vrai nom et les vrais arguments.
+      if (b.name === 'CallDynamicTool') l.appel(appel, chaine(input.toolName), input.arguments, input.namespace ? `mcp__${chaine(input.namespace)}` : '');
+      else l.appel(appel, chaine(b.name), b.input);
+      const r = resultats?.get(appel);
+      if (!r) { attendus.push(appel); continue; }
+      l.resultat(appel, r.texte, r.echec);
+      gardes.push(JSON.stringify({ resultat: appel, ...r }));
+    }
+  }
+  if (l.porteuses > 0 && l.connues === 0) l.anomalies.unshift('format de session inconnu');
+  if (!resultats && l.appels.length) l.anomalies.push(`base des resultats ${pourquoi}`);
+  return {
+    id, cli: 'grok', fichier, textes: l.textes, appels: l.appels, anomalies: l.anomalies,
+    brut: `${texteFichier}${gardes.map((g) => `${g}\n`).join('')}`, ...(sous > 0 ? { mere: morceaux[sous - 1] } : {}),
+  };
+};
+
+/** Une conversation d'Antigravity : des etapes numerotees, ou le resultat d'un appel est une etape qui le suit sans le nommer. */
+const lireAgy = (fichier: string): Session => {
+  const l = new Lecture();
+  const id = path.basename(path.resolve(fichier, '..', '..', '..'));
+  if (path.basename(fichier) !== 'transcript_full.jsonl') l.anomalies.push('transcript_full.jsonl absent : il ne reste que la version raccourcie');
+  const lignes = l.anomalies.length ? [] : fs.readFileSync(fichier, 'utf8').split('\n');
+  let attendus: string[] = [];
+  let suivante = 0;
+  for (const [n, ligne] of lignes.entries()) {
+    if (!ligne.trim()) continue;
+    const j = json(ligne);
+    if (!j) { l.anomalies.push(n === lignes.length - 1 ? 'derniere ligne ecrite a moitie' : `ligne ${n + 1} illisible (JSON invalide)`); suivante = NaN; continue; }
+    l.porteuses++;
+    const etape = Number(j.step_index);
+    if (!Number.isInteger(etape)) continue;
+    l.connues++;
+    // Apres un trou, rien ne dit plus a quel appel va un resultat : ceux d'avant n'en recoivent plus.
+    if (!Number.isNaN(suivante) && etape !== suivante) { l.anomalies.push(`etape ${suivante} de la conversation absente`); attendus = []; }
+    suivante = etape + 1;
+    if (liste(j.truncated_fields).length) l.anomalies.push(`etape ${etape} coupee (${liste(j.truncated_fields).join(', ')})`);
+    l.ts = Date.parse(chaine(j.created_at));
+    const texte = chaine(j.content);
+    if (j.type === 'USER_INPUT') {
+      attendus = [];
+      l.texte('utilisateur', (/<USER_REQUEST>\n?([\s\S]*?)\n?<\/USER_REQUEST>/.exec(texte)?.[1] ?? texte).trim());
+    } else if (j.source === 'MODEL' && j.type === 'PLANNER_RESPONSE') {
+      for (const a of attendus) l.anomalies.push(`appel sans resultat (${a})`);
+      l.texte('assistant', texte);
+      attendus = liste(j.tool_calls).map((x, k) => {
+        const t = objet(x);
+        const args = objet(t.args);
+        const appel = `${etape}:${k}`;
+        if (t.name === 'call_mcp_tool') l.appel(appel, chaine(args.ToolName), args.Arguments, `mcp__${chaine(args.ServerName)}`);
+        else l.appel(appel, chaine(t.name), t.args);
+        return appel;
+      });
+    } else if (j.source === 'MODEL') {
+      const appel = attendus.shift() ?? '';
+      if (j.status === 'RUNNING' && appel) continue;
+      l.resultat(appel, texte.replace(/^Created At: [^\n]*\n(?:Completed At: [^\n]*\n)?(?:\(?Duration: [^\n]*\n)?/, ''), j.status !== 'DONE');
+    }
+  }
+  if (l.porteuses > 0 && l.connues === 0) l.anomalies.unshift('format de session inconnu');
+  return { id, cli: 'antigravity', fichier, textes: l.textes, appels: l.appels, anomalies: l.anomalies };
+};
+
 type Rangee = Record<string, unknown>;
 type Base = { prepare(sql: string): { all(...p: unknown[]): Rangee[] }; exec(sql: string): void; close(): void };
 
@@ -312,31 +484,50 @@ const lireBase = (fichier: string, cli: CliLue): Session[] => {
 
 /** Les bases SQLite des CLI qui en ont une, depuis le bac. */
 const BASES: Partial<Record<CliLue, string[]>> = { opencode: ['.local', 'share', 'opencode', 'opencode.db'], kilo: ['.local', 'share', 'kilo', 'kilo.db'] };
-const RACINES: Partial<Record<CliLue, string[]>> = { codex: ['.codex', 'sessions'], claude: ['.claude', 'projects'], 'qwen-code': ['.qwen', 'projects'], pi: ['.tars', 'pi', 'sessions'] };
+const RACINES: Partial<Record<CliLue, string[]>> = { codex: ['.codex', 'sessions'], claude: ['.claude', 'projects'], 'qwen-code': ['.qwen', 'projects'], pi: ['.tars', 'pi', 'sessions'],
+  grok: ['.grok', 'agent-host', 'projects'], antigravity: ['.gemini', 'antigravity-cli', 'brain'],
+};
+/** Ce qui est une session dans ces dossiers, qui tiennent aussi des copies : le sous-agent de grok, la version courte d'Antigravity. */
+const EST_SESSION: Partial<Record<CliLue, (fichier: string) => boolean>> = {
+  grok: (f) => path.basename(path.dirname(f)) !== 'subagents' || !fs.existsSync(path.join(f.replace(/\.jsonl$/, ''), path.basename(f))),
+  antigravity: (f) => path.basename(path.dirname(f)) === 'logs'
+    && (path.basename(f) === 'transcript_full.jsonl' || (path.basename(f) === 'transcript.jsonl' && !fs.existsSync(path.join(path.dirname(f), 'transcript_full.jsonl')))),
+};
 
 /** Tous les fichiers de session du bac, lisibles ou non, hors des bases SQLite. */
 export function fichiersDeSession(home: string): { fichier: string; cli: CliLue }[] {
   const out: { fichier: string; cli: CliLue }[] = [];
-  const walk = (dir: string, cli: CliLue) => {
+  // Le dossier d'un compte, mis dans le bac par un lien (matrix-live.ts), garde les sessions d'avant.
+  const depuis = (cli: CliLue): number => {
+    const lien = path.join(home, (RACINES[cli] ?? [''])[0]);
+    return fs.lstatSync(lien, { throwIfNoEntry: false })?.isSymbolicLink() ? fs.statSync(home).birthtimeMs : 0;
+  };
+  const walk = (dir: string, cli: CliLue, seuil: number) => {
     if (!fs.existsSync(dir)) return;
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) walk(full, cli);
-      else if (ent.name.endsWith('.jsonl')) out.push({ fichier: full, cli });
+      if (ent.isDirectory()) walk(full, cli, seuil);
+      else if (ent.name.endsWith('.jsonl') && (EST_SESSION[cli]?.(full) ?? true) && fs.statSync(full).mtimeMs >= seuil) out.push({ fichier: full, cli });
     }
   };
-  for (const cli of CLIS_LUES) { const racine = RACINES[cli]; if (racine) walk(path.join(home, ...racine), cli); }
+  for (const cli of CLIS_LUES) { const racine = RACINES[cli]; if (racine) walk(path.join(home, ...racine), cli, depuis(cli)); }
   return out;
 }
 
 /** Toutes les sessions des CLI du bac. */
-export const lireSessions = (home: string): Session[] => [
-  ...fichiersDeSession(home).map(({ fichier, cli }) => lireFichier(fichier, cli)).filter((s): s is Session => !!s),
-  ...CLIS_LUES.flatMap((cli) => {
-    const base = BASES[cli] && path.join(home, ...BASES[cli]);
-    return base && fs.existsSync(base) ? lireBase(base, cli) : [];
-  }),
-];
+export const lireSessions = (home: string): Session[] => {
+  const fichiers = fichiersDeSession(home);
+  const tours = fichiers.some((f) => f.cli === 'grok') ? toursGrok(path.join(home, '.grok', 'logs', 'unified.jsonl')) : new Map<string, TourLu[]>();
+  const lire = ({ fichier, cli }: { fichier: string; cli: CliLue }) =>
+    (cli === 'grok' ? lireGrok(fichier, home, tours) : cli === 'antigravity' ? lireAgy(fichier) : lireFichier(fichier, cli));
+  return [
+    ...fichiers.map(lire).filter((s): s is Session => !!s),
+    ...CLIS_LUES.flatMap((cli) => {
+      const base = BASES[cli] && path.join(home, ...BASES[cli]);
+      return base && fs.existsSync(base) ? lireBase(base, cli) : [];
+    }),
+  ];
+};
 
 /** Ce que le banc ecrit a chaque agent, avant de le taper : la preuve de qui a ouvert une session que Tars ne connait pas. */
 type Envoi = { agent: string; texte: string; a: number };

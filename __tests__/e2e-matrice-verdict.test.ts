@@ -19,11 +19,15 @@
  * V12. The session nobody could read is the one the run does not keep; or agents.json is not kept, or a secret in them.
  * V13. claude asked to run on the endpoint runs on a subscription, or the other way round; or it is not played for want of
  *      a token it does not use; or its report does not say which of the two was proved; or a mistyped value is taken for no.
+ * V14. grok or Antigravity is played without the account it needs, or its sign-in is copied, or its folder is left with the
+ *      settings of a Tars that is gone, or removed with the sandbox.
+ * V15. The model that answered is told from the matrix, or from an old session, for a CLI whose sessions say it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { CLI_DEF, apprendreSecrets, buildReport, copierSessions, echecDuRun, ecrireTotal, loadMatrice, masquer, planCli, portDuBanc, redactSecrets, renderSummary, seedSandbox, type CliReport, type Etat, type Update } from '../e2e/qa-matrice/matrix-live';
+import { CLI_DEF, apprendreSecrets, buildReport, copierSessions, echecDuRun, ecrireTotal, loadMatrice, masquer, planCli, portDuBanc, redactSecrets, rendreComptes, renderSummary, seedSandbox, type CliReport, type Etat, type Update } from '../e2e/qa-matrice/matrix-live';
+import { MODELE_NON_PRUVE, modeleQuiARepondu } from '../e2e/qa-matrice/lignes/modele';
 import { matrixEnv } from '../e2e/qa-matrice/matrix-run';
 import { abimer, ecrireAgents, ecrireSession, nouveauBac } from './fixtures/matrice/bac-factice';
 
@@ -118,6 +122,13 @@ describe('V11: what a run did not verify', () => {
   });
 });
 
+it.each([['grok', 'grok-de-test'], ['antigravity', 'gemini-de-test']] as const)('V15: %s, the model is the one its session names, once it answered', (cli, modele) => {
+  expect(modeleQuiARepondu(home, '', cli)).toBe(MODELE_NON_PRUVE);
+  ecrireSession(home, cli, 'sess-1', [{ recoit: 'x' }, { dit: 'ok' }]);
+  expect(modeleQuiARepondu(home, '', cli)).toBe(modele);
+  expect(modeleQuiARepondu(home, '', 'codex')).toBe(MODELE_NON_PRUVE);
+});
+
 describe('V12: the sessions a run keeps', () => {
   it('are all of them, the unreadable first of all, with agents.json, their cause and no secret', () => {
     const out = path.join(home, 'sortie');
@@ -199,14 +210,54 @@ it('V5: Kilo is a CLI of the bench, and is no longer said to be missing', () => 
   expect(JSON.stringify(kilo)).not.toMatch(/missing|fournisseur absent/);
 });
 
-it.each(['grok'])('V6: %s, whose sessions the bench does not read, is not played, and says so', (cli) => {
-  vi.stubEnv(`TARS_CLI_MATRIX_${cli.toUpperCase()}`, '/bin/sh');
-  const plan = planDe(cli);
+it('V6: a CLI whose sessions the bench does not read is not played, and says so', () => {
+  vi.stubEnv('TARS_CLI_MATRIX_NOUVELLE', '/bin/sh');
+  const matrice = loadMatrice();
+  const plan = planCli({ ...matrice.clis.find((c) => c.cli === 'pi')!, cli: 'nouvelle' }, matrice, home, new Set([1, 2, 4, 5]));
   expect(plan.playable).toBe(false);
   for (const c of plan.cases.filter((x) => [1, 2, 4, 5].includes(x.cas.ligne))) {
     expect(c.etat).toBe('pas joue');
     expect(c.raison).toContain('sessions');
   }
+});
+
+describe.each([['grok', '.grok', 'config.toml'], ['antigravity', '.gemini', path.join('config', 'mcp_config.json')]])('V14: %s, whose sign-in is the owner\'s', (cli, dossier, reglages) => {
+  const variable = `TARS_CLI_MATRIX_${cli.toUpperCase()}_HOME`;
+  let compte = '';
+  beforeEach(() => {
+    vi.stubEnv(`TARS_CLI_MATRIX_${cli.toUpperCase()}`, '/bin/sh');
+    compte = path.join(home, 'compte', dossier);
+    fs.mkdirSync(path.dirname(path.join(compte, reglages)), { recursive: true });
+    fs.writeFileSync(path.join(compte, reglages), 'avant');
+  });
+  it.each([['not given', ''], ['given a folder that is not there', '/nulle/part']])('%s, is not played, and names the variable', (_quoi, valeur) => {
+    vi.stubEnv(variable, valeur);
+    const plan = planDe(cli);
+    expect(plan.playable).toBe(false);
+    for (const c of plan.cases.filter((x) => [1, 2, 4, 5].includes(x.cas.ligne))) expect(c).toMatchObject({ etat: 'pas joue', raison: expect.stringContaining(variable) });
+  });
+  it('given it, runs in that very folder, copies none of it, and puts its settings back as they were', () => {
+    vi.stubEnv(variable, compte);
+    const plan = planDe(cli);
+    expect(plan.playable).toBe(true);
+    const seme = seedSandbox(home, plan);
+    expect(fs.realpathSync(path.join(home, dossier))).toBe(fs.realpathSync(compte));
+    expect(fs.lstatSync(path.join(home, dossier)).isSymbolicLink()).toBe(true);
+    fs.writeFileSync(path.join(home, dossier, reglages), 'ecrit par le Tars du banc');
+    const neuf = path.join(compte, cli === 'grok' ? path.join('hooks', 'tars.json') : path.join('config', 'hooks.json'));
+    fs.mkdirSync(path.dirname(neuf), { recursive: true });
+    fs.writeFileSync(neuf, '{}');
+    rendreComptes(seme);
+    expect(fs.readFileSync(path.join(compte, reglages), 'utf8')).toBe('avant');
+    expect(fs.existsSync(neuf)).toBe(false);
+    fs.rmSync(path.join(home, dossier), { recursive: true, force: true });
+    expect(fs.existsSync(path.join(compte, reglages))).toBe(true);
+  });
+  it('is not opened by the run of another CLI alone', () => {
+    vi.stubEnv(variable, compte);
+    seedSandbox(home, planDe('codex'));
+    expect(fs.existsSync(path.join(home, dossier))).toBe(false);
+  });
 });
 
 describe('V7: what the files of a run hide', () => {

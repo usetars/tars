@@ -13,7 +13,8 @@ import { matrixEnv, runCli, selectedClis } from './qa-matrice/matrix-run';
  *
  * Quatre lignes sur quinze sont outillees : 1 (chaque chef avec chaque ouvrier, d'une meme CLI et de deux CLI
  * differentes), 2 (trois niveaux), 4 (deux ou trois taches cote a cote) et 5 (le role et l'equipe). Les autres sont
- * « pas joue », avec leur raison. Les CLI jouees sont claude, codex et qwen-code, dont le banc lit les sessions.
+ * « pas joue », avec leur raison. Le banc lit les sessions des huit CLI de la matrice ; grok et antigravity
+ * ne se jouent que dans le dossier du compte qu'on lui donne, sans rien en copier.
  *
  * Les lignes 1, 2 et 4 ne sont vertes que si la reponse finale de l'ouvrier est dans le resultat de `delegate_task` ou de
  * `task_status`, chez l'agent qui l'a demandee : lue dans leurs sessions (qa-matrice/sessions.ts), jamais a l'ecran.

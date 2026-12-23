@@ -123,8 +123,8 @@ const lireSessions = (home: string): Session[] => {
   return out;
 };
 
-/** Les sessions que ce fichier ne lit pas lui-meme : celles d'une base SQLite (opencode, kilo), et celles de pi. */
-const autresSessions = (home: string) => lireToutes(home).filter((s) => s.brut !== undefined || s.cli === 'pi');
+/** Les sessions que ce fichier ne lit pas lui-meme : celles de toute autre CLI que codex, claude et qwen. */
+const autresSessions = (home: string) => lireToutes(home).filter((s) => !['codex', 'claude', 'qwen-code'].includes(s.cli));
 
 /** La derniere place prise dans une de ces sessions. */
 const dernierRang = (s: { textes: { rang: number }[]; appels: { rang: number; rangResultat?: number }[] }): number =>

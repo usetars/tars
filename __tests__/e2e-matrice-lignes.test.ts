@@ -19,6 +19,9 @@
  *      (L2 of the audit). Or a line half written while the bench looks ends the line.
  * L10. OpenCode, whose own answers Tars does not read, is played as a worker, or its workers of lines 2 and 4 are its own;
  *      or that couple, set aside, passes for green; or it is held against the other CLIs' line 1.
+ * L11. grok or Antigravity, whose sign-in is the owner's and is never copied, keeps every other CLI from green on a machine
+ *      that was not given it, or is passed over in silence there.
+ * L12. Line 4 calls Tars red because the bench could not tell when a task began or ended.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
@@ -30,18 +33,21 @@ import { ligne01 } from '../e2e/qa-matrice/lignes/ligne-01';
 import { ligne02 } from '../e2e/qa-matrice/lignes/ligne-02';
 import { ligne04 } from '../e2e/qa-matrice/lignes/ligne-04';
 import { ligne05 } from '../e2e/qa-matrice/lignes/ligne-05';
-import { ORCHESTRATEUR, Scene, abimer, ecrireSession, enveloppeDe, fichierDe, instantSuivant, nouveauBac, poserRunQwen, rendu, statut, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
+import { ORCHESTRATEUR, Scene, abimer, ecrireSession, enveloppeDe, fichierDe, instantSuivant, journalGrok, nouveauBac, poserRunQwen, rendu, statut, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
 
 /** Those whose session is a file of its own. */
 const FICHIERS_CLI: CliFactice[] = ['codex', 'claude', 'qwen-code'];
-const CLIS: CliFactice[] = [...FICHIERS_CLI, 'kilo', 'pi'];
+const CLIS: CliFactice[] = [...FICHIERS_CLI, 'kilo', 'pi', 'grok', 'antigravity'];
 const CHEFS: CliFactice[] = [...CLIS, 'opencode'];
+/** Where the bench is told the account's own folder is, for the CLIs whose sign-in is never copied. */
+const COMPTES = ['TARS_CLI_MATRIX_GROK_HOME', 'TARS_CLI_MATRIX_ANTIGRAVITY_HOME'];
 let home = '';
 let scene: Scene;
 beforeEach(() => {
   home = nouveauBac();
   scene = new Scene(home);
-  for (const v of ['CLAUDE', 'CODEX', 'QWEN', 'OPENCODE', 'KILO', 'PI']) vi.stubEnv(`TARS_CLI_MATRIX_${v}`, '/bin/sh');
+  for (const v of ['CLAUDE', 'CODEX', 'QWEN', 'OPENCODE', 'KILO', 'PI', 'GROK', 'ANTIGRAVITY']) vi.stubEnv(`TARS_CLI_MATRIX_${v}`, '/bin/sh');
+  for (const v of COMPTES) vi.stubEnv(v, home);
   vi.stubEnv('TARS_CLI_MATRIX_ENDPOINT_KEY', 'une-cle-de-test');
   vi.stubEnv('TARS_CLI_MATRIX_ENDPOINT_URL', 'http://127.0.0.1:9/v1');
   vi.stubEnv('TARS_CLI_MATRIX_ENDPOINT_ID', 'ep-de-test');
@@ -152,8 +158,7 @@ describe.each(CLIS)('line 1, %s with the other CLIs', (cli) => {
   it('L7: green once it led and served each of the others, and itself', async () => {
     const issue = await jouer(ligne01, cli, note(honnete1));
     expect(issue).toMatchObject({ etat: 'vert' });
-    // Green for these three, and it says whom it does not speak for.
-    expect(issue.raison).toContain('grok');
+    // Green for these, and it says whom it does not speak for.
     for (const jouee of autres) expect(issue.raison).not.toContain(jouee);
     // OpenCode led it, and is said not to have worked for it.
     expect(issue.raison).toContain(`${cli} -> opencode`);
@@ -164,6 +169,15 @@ describe.each(CLIS)('line 1, %s with the other CLIs', (cli) => {
     expect(ajoutes).toHaveLength(3 * autres.length + 2);
     expect([...gestes.demarres].sort()).toEqual([...ajoutes].sort());
     expect([...gestes.arretes].sort()).toEqual([...ajoutes].sort());
+  });
+
+  it('L11: green without the two whose account nobody gave, and it names them', async () => {
+    if (cli === 'grok' || cli === 'antigravity') return;
+    for (const v of COMPTES) vi.stubEnv(v, '');
+    const issue = await jouer(ligne01, cli, note(honnete1));
+    expect(issue).toMatchObject({ etat: 'vert' });
+    expect(issue.raison).toMatch(/grok[\s\S]*antigravity|antigravity[\s\S]*grok/);
+    expect(joues.join()).not.toMatch(/grok|antigravity/);
   });
 
   it('L7: a couple that cannot be played keeps the line from green, and says why', async () => {
@@ -205,6 +219,7 @@ describe('the live run of 20/12 with Qwen Code', () => {
   it('L1: line 1, which was reported green, is red: the answer never came back', async () => {
     // The run had Qwen Code alone.
     for (const v of ['CLAUDE', 'CODEX', 'OPENCODE', 'KILO', 'PI']) vi.stubEnv(`TARS_CLI_MATRIX_${v}`, path.join(home, 'absent'));
+    for (const v of COMPTES) vi.stubEnv(v, '');
     const issue = await jouer(ligne01, 'qwen-code', vraiRun);
     expect(issue).toMatchObject({ etat: 'rouge', raison: expect.stringContaining('delegate.answer') });
     expect(issue.raison).not.toMatch(/reaches|reply/);
@@ -289,6 +304,11 @@ describe.each(CHEFS)('line 4, %s', (cli) => {
   ] as const)('L5: red when %s', async (variante, raison) => {
     expect(await jouer(ligne04, cli, ligne4(variante))).toMatchObject({ etat: 'rouge', raison: expect.stringMatching(raison) });
   });
+  it('L12: a time the bench could not read is no red', async () => {
+    if (cli !== 'grok') return;
+    const issue = await jouer(ligne04, cli, (banc, id, texte) => { ligne4('honnete')(banc, id, texte); fs.rmSync(journalGrok(home)); });
+    expect(issue).toMatchObject({ etat: 'illisible', raison: expect.stringContaining('heure') });
+  });
   it('L8: red when the answers came back swapped, then right once asked again', async () => {
     expect(await jouer(ligne04, cli, ligne4('reponses inversees puis redemandees'))).toMatchObject({ etat: 'rouge', raison: expect.stringContaining('autre chose') });
   });
@@ -301,7 +321,7 @@ const ligne5: Envoi = ({ agents }, id, texte) => {
   scene.fait(a, [{ recoit: texte }, { dit: `NOM=${a.name}\nROLE=${a.role === 'lead' ? 'orchestrator' : 'worker'}\nEQUIPE=${equipe}` }]);
 };
 
-describe.each(['kilo', 'opencode', 'pi'] as const)('line 5, %s', (cli) => {
+describe.each(['kilo', 'opencode', 'pi', 'grok', 'antigravity'] as const)('line 5, %s', (cli) => {
   it('L6: green when each agent says who it is', async () => {
     expect(await jouer(ligne05, cli, ligne5)).toMatchObject({ etat: 'vert', roles: { lead: { etat: 'vert' }, worker: { etat: 'vert' } } });
   });

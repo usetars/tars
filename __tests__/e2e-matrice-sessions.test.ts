@@ -31,6 +31,13 @@
  * S15. What a sub-agent of the CLI did is not held against the agent that started it, or passes for its answer.
  * S16. A session of pi is given to another agent than the one whose folder it is in; its thinking passes for its words; or a
  *      tool of Tars it called from inside a tool of its own is taken for a call never made, and the line for a red of Tars.
+ * S17. grok keeps its results in a base beside its transcript: a call is said to have no answer because the base is missing,
+ *      broken or late; a result is given to another call; a sub-agent's words pass for the agent's, or are read twice; what
+ *      grok tells itself ends the turn, or passes for a message; a time written to the minute makes two tasks overlap that
+ *      did not; or an old session of the account's own folder is taken for one of this run.
+ * S18. Antigravity gives no name to a result: after a missing step, or two calls at once, one is given to the wrong call;
+ *      the shortened transcript is read in place of the full one, or both; what the CLI adds to a message passes for it; a
+ *      call cancelled, in error or not ended passes for an answer.
  * S12. A finished return that is not the worker's final answer goes unseen beside one that is, or an unfinished one is
  *      counted as wrong (L1 of the audit).
  */
@@ -39,7 +46,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { copierSessions } from '../e2e/qa-matrice/matrix-live';
 import { anomaliesDe, direAnomalies, enveloppe, lecturesDe, lireBac, lireSessions, noterEnvoi, reponseRendue, retoursDe, retoursFaux, sessionsParAgent, toursDe, type Session } from '../e2e/qa-matrice/sessions';
-import { ORCHESTRATEUR, abimer, ecrireAgents, ecrireEnBase, ecrirePi, ecrireSession, enveloppeDe, nouveauBac, ouvrir, poserRunQwen, rendu, statut, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
+import { ORCHESTRATEUR, abimer, baseGrok, ecrireAgents, ecrireAgy, ecrireEnBase, ecrireGrok, ecrirePi, ecrireSession, enveloppeDe, journalGrok, nouveauBac, ouvrir, poserRunQwen, rendu, statut, transcriptAgy, transcriptGrok, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
 
 const CLIS: CliFactice[] = ['codex', 'claude', 'qwen-code'];
 let home = '';
@@ -437,6 +444,166 @@ describe('what one CLI alone does', () => {
     const s = lireSessions(home);
     expect(lecturesDe(s, ['mot.txt'], ['MOT'])).toHaveLength(1);
     expect(retoursDe(s, 'w')).toEqual([]);
+  });
+});
+
+describe.each(['grok', 'antigravity'] as const)('S17, S18: %s, as the others are', (cli) => {
+  const lit: Pas = { appelle: 'read_file', args: { path: 'mot.txt' }, rend: 'MOT' };
+  it('each call has its result, its tool and its server, and only an ended task gives an answer', () => {
+    const s = seule(cli, [
+      { recoit: 'consigne' }, { appelle: 'shell', args: { command: 'ls' }, rend: 'a.txt' }, delegue('w', rendu('MOT')),
+      { appelle: 'delegate_task', serveur: 'un-autre-serveur', args: { id: 'w' }, rend: rendu('FAUX') },
+      delegue('w', rendu('ECHEC'), true), delegue('w', 'Task 1 is still running in agent w\'s terminal'), { appelle: 'shell', args: { command: 'pwd' } },
+    ]);
+    expect(s).toMatchObject({ id: 'sess-1', cli, anomalies: [] });
+    expect(s.appels.map((a) => [a.serveur, a.nom, a.args.id ?? a.args.command]).slice(0, 3)).toEqual([
+      ['', 'shell', 'ls'], [ORCHESTRATEUR, 'delegate_task', 'w'], ['un-autre-serveur', 'delegate_task', 'w'],
+    ]);
+    expect(s.appels[0].resultat).toBe('a.txt');
+    expect(s.appels[5].resultat).toBeUndefined();
+    expect(retoursDe([s], 'w').map((r) => r.texte)).toEqual(['MOT']);
+  });
+  it('a turn is what the agent was told, its answer, and when each was', () => {
+    const debut = Date.UTC(2026, 11, 22, 23, 59, 40);
+    const s = seule(cli, [
+      { a: debut, recoit: `${enveloppeDe('Chef', 'c')}lis mot.txt` }, { a: debut + 5_000, dit: 'Je lis.' }, { a: debut + 9_000, ...lit }, { a: debut + 30_000, dit: 'MOT' },
+      { a: debut + 40_000, recoit: 'autre chose' }, { a: debut + 50_000, dit: 'AUTRE' },
+    ]);
+    expect(s.textes.filter((t) => t.qui === 'utilisateur').map((t) => t.texte)).toEqual([`${enveloppeDe('Chef', 'c')}lis mot.txt`.trim(), 'autre chose']);
+    expect(toursDe([s], [enveloppe('Chef', 'c'), 'mot.txt'])).toMatchObject([{ reponse: 'MOT', tsDebut: debut, tsReponse: debut + 30_000 }]);
+    expect(lecturesDe([s], ['mot.txt'], [])).toHaveLength(1);
+  });
+  it('a session is its agent\'s, and one of nobody that carries the word, in a result too, is named', () => {
+    ecrireSession(home, cli, 'sess-1', [{ dit: 'un' }]);
+    ecrireSession(home, cli, 'sess-2', [{ recoit: 'x' }, { ...lit, rend: 'SECRET' } as Pas]);
+    ecrireAgents(home, { a: 'sess-1' });
+    const bac = lireBac(home, ['SECRET']);
+    expect(bac.par.get('a')?.map((s) => s.id)).toEqual(['sess-1']);
+    expect(bac.anomalies).toEqual([{ cause: expect.stringContaining('sans agent'), fichier: expect.stringContaining('sess-2'), agent: undefined }]);
+  });
+  it('what a run keeps of it holds its results', () => {
+    ecrireSession(home, cli, 'sess-1', [{ recoit: 'x' }, { ...lit, rend: 'LE-RESULTAT' } as Pas]);
+    ecrireAgents(home, { a: 'sess-1' });
+    const out = path.join(home, 'sortie');
+    copierSessions(home, out);
+    const index: { fichier: string; agent: string | null }[] = JSON.parse(fs.readFileSync(path.join(out, 'sessions.json'), 'utf8'));
+    expect(index).toMatchObject([{ agent: 'a' }]);
+    expect(fs.readFileSync(path.join(out, index[0].fichier), 'utf8')).toContain('LE-RESULTAT');
+  });
+  it('of the account\'s own folder, only what this run wrote is read', () => {
+    const compte = path.join(home, 'compte');
+    ecrireSession(compte, cli, 'ancienne', [{ dit: 'MOT' }]);
+    ecrireSession(compte, cli, 'neuve', [{ dit: 'MOT' }]);
+    const dossier = cli === 'grok' ? '.grok' : '.gemini';
+    const f = cli === 'grok' ? transcriptGrok(compte, 'ancienne') : transcriptAgy(compte, 'ancienne');
+    const hier = new Date(Date.now() - 86_400_000);
+    fs.utimesSync(f, hier, hier);
+    fs.symlinkSync(path.join(compte, dossier), path.join(home, dossier), 'dir');
+    expect(lireSessions(home).map((s) => s.id)).toEqual(['neuve']);
+  });
+});
+
+describe('S17: grok', () => {
+  const pas: Pas[] = [{ recoit: 'consigne' }, delegue('w', rendu('MOT')), { dit: 'MOT' }];
+  const seul = () => lireSessions(home)[0];
+  it('its base gone, or broken, is named, and never read as a call without an answer', () => {
+    ecrireGrok(home, 'sess-1', pas);
+    fs.rmSync(baseGrok(home, 'sess-1'));
+    expect(seul().anomalies).toEqual([expect.stringMatching(/base .*absente/)]);
+    fs.writeFileSync(baseGrok(home, 'sess-1'), 'ceci n\'est pas une base, et c\'est bien assez long pour en etre une');
+    expect(seul().anomalies).toEqual([expect.stringMatching(/base .*illisible/)]);
+  });
+  it('a call the turn went on from, with no result in the base, is named; the last one is only waiting', () => {
+    ecrireGrok(home, 'sess-1', [{ recoit: 'x' }, delegue('w'), { dit: 'MOT' }]);
+    expect(seul().anomalies).toEqual([expect.stringContaining('sans resultat')]);
+    ecrireGrok(home, 'sess-1', [{ recoit: 'x' }, { dit: 'un' }, delegue('w')]);
+    expect(seul().anomalies).toEqual([]);
+    // A turn the user cut leaves such a call: the next message is no proof that it had an answer.
+    ecrireGrok(home, 'sess-1', [{ recoit: 'x' }, delegue('w'), { recoit: 'y' }, { dit: 'ok' }]);
+    expect(seul().anomalies).toEqual([]);
+  });
+  it('two results in the other order stay with their calls', () => {
+    ecrireGrok(home, 'sess-1', [{ recoit: 'x' }, delegue('un', rendu('A')), delegue('deux', rendu('B')), { dit: 'fini' }]);
+    const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as unknown as { DatabaseSync: new (f: string) => { exec(s: string): void; close(): void } };
+    const db = new DatabaseSync(baseGrok(home, 'sess-1'));
+    db.exec("UPDATE cursorDiskKV SET key = 'a' WHERE key = 'blob:2'");
+    db.close();
+    expect(['un', 'deux'].map((x) => retoursDe([seul()], x)[0].texte)).toEqual(['A', 'B']);
+  });
+  it('a sub-agent is read once, held against its agent, and never speaks for it', () => {
+    const mere = ecrireGrok(home, 'sess-1', [{ recoit: 'x' }, { dit: 'MOI' }]);
+    const sous = path.join(path.dirname(mere), 'subagents');
+    ecrireGrok(home, 'sous-1', [{ recoit: 'x' }, { appelle: 'read_file', args: { path: 'mot.txt' }, rend: 'MOT' }, { dit: 'LUI' }], path.join(sous, 'sous-1', 'sous-1.jsonl'));
+    fs.copyFileSync(path.join(sous, 'sous-1', 'sous-1.jsonl'), path.join(sous, 'sous-1.jsonl'));
+    ecrireAgents(home, { a: 'sess-1' });
+    const siennes = lireBac(home).par.get('a')!;
+    expect(siennes.map((s) => s.id).sort()).toEqual(['sess-1', 'sous-1']);
+    expect(lecturesDe(siennes, ['mot.txt'], [])).toHaveLength(1);
+    expect(toursDe(siennes, ['x']).map((t) => t.reponse)).toEqual(['MOI']);
+  });
+  it('what grok tells itself ends no turn, and the answer after it counts', () => {
+    ecrireGrok(home, 'sess-1', [{ recoit: 'consigne' }, { dit: 'je lance' }, { recoit: 'Perform any necessary follow-up actions in response to the subagent completion above.' }, { dit: 'MOT' }]);
+    expect(toursDe([seul()], ['consigne'])).toMatchObject([{ reponse: 'MOT', tsReponse: expect.any(Number) }]);
+  });
+  it('without its log, a turn has no time rather than the minute\'s', () => {
+    ecrireGrok(home, 'sess-1', pas);
+    fs.rmSync(journalGrok(home));
+    const [t] = toursDe([seul()], ['consigne']);
+    expect([t.reponse, t.tsDebut, t.tsReponse]).toEqual(['MOT', NaN, NaN]);
+  });
+  it('a line of its transcript that is broken, or of another shape, is named', () => {
+    const f = ecrireGrok(home, 'sess-1', pas);
+    abimer(f);
+    expect(seul().anomalies).toEqual([expect.stringContaining('JSON')]);
+    fs.writeFileSync(f, '{"auteur":"x","texte":"MOT"}\n');
+    expect(seul().anomalies).toEqual([expect.stringContaining('format')]);
+  });
+});
+
+describe('S18: Antigravity', () => {
+  const seul = () => lireSessions(home)[0];
+  const changer = (change: (etapes: Record<string, unknown>[]) => unknown[]) => {
+    const f = transcriptAgy(home, 'sess-1');
+    const etapes = fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
+    fs.writeFileSync(f, change(etapes).map((j) => `${JSON.stringify(j)}\n`).join(''));
+  };
+  const deux: Pas[] = [{ recoit: 'x' }, delegue('un', rendu('A')), delegue('deux', rendu('B')), { dit: 'fini' }];
+
+  it('two calls of one step take the two results after it, in their order', () => {
+    ecrireAgy(home, 'sess-1', deux);
+    changer((e) => {
+      const [x, note, un, a, d, b, fini] = e;
+      return [x, note, { ...un, tool_calls: [...un.tool_calls as unknown[], ...d.tool_calls as unknown[]] }, a, { ...b, step_index: 4 }, { ...fini, step_index: 5 }];
+    });
+    expect(seul().anomalies).toEqual([]);
+    expect(['un', 'deux'].map((x) => retoursDe([seul()], x)[0].texte)).toEqual(['A', 'B']);
+  });
+  it('a missing step, a result too many, or a text cut short is named', () => {
+    ecrireAgy(home, 'sess-1', deux);
+    changer((e) => e.filter((_x, i) => i !== 3));
+    expect(seul().anomalies).toEqual([expect.stringMatching(/etape 3 .*absente/)]);
+    ecrireAgy(home, 'sess-1', [{ recoit: 'x' }, { dit: 'y' }]);
+    changer((e) => [...e, { ...e[2], step_index: 3, type: 'GENERIC', content: 'MOT' }]);
+    expect(seul().anomalies).toEqual([expect.stringContaining('resultat sans appel')]);
+    ecrireAgy(home, 'sess-1', deux);
+    changer((e) => e.map((x, i) => (i === 3 ? { ...x, truncated_fields: ['content'] } : x)));
+    expect(seul().anomalies).toEqual([expect.stringContaining('coupee')]);
+  });
+  it('a call the turn went on from without its result is named', () => {
+    ecrireAgy(home, 'sess-1', deux);
+    changer((e) => e.filter((_x, i) => i !== 5).map((x, i) => ({ ...x, step_index: i })));
+    expect(seul().anomalies).toEqual([expect.stringContaining('sans resultat')]);
+  });
+  it('a cancelled call gives no answer', () => {
+    ecrireAgy(home, 'sess-1', deux);
+    changer((e) => e.map((x, i) => (i === 3 ? { ...x, status: 'CANCELED' } : x)));
+    expect(retoursDe([seul()], 'un')).toEqual([]);
+  });
+  it('only the full transcript is read, and the short one alone is named', () => {
+    const f = ecrireAgy(home, 'sess-1', deux);
+    expect(lireSessions(home)).toHaveLength(1);
+    fs.rmSync(f);
+    expect(lireSessions(home)).toMatchObject([{ id: 'sess-1', anomalies: [expect.stringContaining('transcript_full')] }]);
   });
 });
 

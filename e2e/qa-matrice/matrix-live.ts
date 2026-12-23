@@ -2,7 +2,7 @@
  * Le banc live de la matrice 2.1.1 : e2e/qa-matrice/matrice.json est la source des cas, une CLI a la fois.
  *
  * TARS_CLI_MATRIX_LIVE=1 lance le banc. TARS_CLI_MATRIX_CLI=<cli> filtre sur une seule CLI, chef et ouvrier.
- * Chaque cas est rapporte vert, rouge ou pas joue avec sa raison : fournisseur absent, mac seulement, sessions que le banc
+ * Chaque cas est rapporte vert, rouge ou pas joue avec sa raison : fournisseur absent, compte non donne, sessions que le banc
  * ne lit pas (./sessions.ts), ligne 15 et ligne non outillee ne sont jamais verts. Une ligne est outillee quand
  * e2e/qa-matrice/lignes/ en fournit le module ; le rapport porte aussi `modeleRepondu`, lu dans le journal du relais ou
  * les sessions des CLI, jamais dans la configuration.
@@ -12,6 +12,7 @@
  * sont pas joues (ecrites dans le bac, jamais dans les artefacts) ; TARS_CLI_MATRIX_CLAUDE_TOKEN, sans lequel claude ne
  * l'est pas (passee au bac en CLAUDE_CODE_OAUTH_TOKEN), ou TARS_CLI_MATRIX_CLAUDE_VIA=endpoint, qui joue claude sur
  * l'endpoint et sans compte ; TARS_CLI_MATRIX_<CLI> (chemin d'un binaire) ;
+ * TARS_CLI_MATRIX_GROK_HOME et TARS_CLI_MATRIX_ANTIGRAVITY_HOME (le dossier du compte, voir COMPTES) ;
  * TARS_CLI_MATRIX_API_PORT (jamais celui du Tars installe) ; TARS_CLI_MATRIX_SHELL (classic pour l'ancienne interface) ;
  * TARS_CLI_MATRIX_DELEGATE_S, TARS_CLI_MATRIX_TIMEOUT_MIN, TARS_CLI_MATRIX_RELAY_JOURNAL.
  * Une ligne dont une session n'a pas pu etre lue est « illisible » : ni verte ni rouge, et le run echoue.
@@ -85,6 +86,24 @@ export const CLI_DEF: Record<string, CliDef> = {
   antigravity: { bin: 'agy', provider: 'antigravity', env: 'TARS_CLI_MATRIX_ANTIGRAVITY', pathKey: 'antigravity' },
 };
 
+/**
+ * Les CLI qui ne repondent qu'avec le compte de quelqu'un, dont la connexion n'est jamais copiee ni ouverte : le banc
+ * travaille dans son dossier meme, donne par cette variable, par un lien dans le bac. `reglages` : ce que le Tars du banc y
+ * ecrit, remis comme avant a la fin.
+ */
+export const COMPTES: Record<string, { env: string; dossier: string; reglages: string[] }> = {
+  grok: { env: 'TARS_CLI_MATRIX_GROK_HOME', dossier: '.grok', reglages: ['config.toml', 'trusted_folders.toml', 'hooks/tars.json'] },
+  antigravity: { env: 'TARS_CLI_MATRIX_ANTIGRAVITY_HOME', dossier: '.gemini', reglages: ['config/mcp_config.json', 'config/hooks.json', 'antigravity-cli/settings.json'] },
+};
+
+/** Pourquoi le compte de cette CLI n'est pas utilisable ici, ou vide. */
+export function compteAbsent(cli: string): string {
+  const compte = COMPTES[cli];
+  if (!compte) return '';
+  const dossier = (process.env[compte.env] ?? '').trim();
+  return dossier && path.isAbsolute(dossier) && fs.existsSync(dossier) ? '' : `compte de ${cli} non donne au banc (${compte.env}) : sa connexion n'est jamais copiee`;
+}
+
 export function which(bin: string): string {
   try { return fs.realpathSync(execFileSync('/usr/bin/which', [bin], { encoding: 'utf8' }).trim()); } catch { return ''; }
 }
@@ -101,13 +120,14 @@ export type Classification = { etat: 'a jouer' | 'pas joue'; raison: string };
 
 /** Un cas que la matrice interdit de jouer a l etape 1b : jamais vert, toujours pas joue avec sa raison. */
 export const neverGreen = (cas: Cas, cli: CliEntry): boolean =>
-  cas.ligne === 15 || cas.provider === 'missing' || cli.provider === 'missing' || cas.requires === 'mac' || cli.requires === 'mac' || !sessionsLues(cli.cli);
+  cas.ligne === 15 || cas.provider === 'missing' || cli.provider === 'missing' || !!compteAbsent(cli.cli) || !sessionsLues(cli.cli);
 
 /** Ce que matrice.json dit d'un cas, sans rien jouer : jamais vert. */
 export function classify(cas: Cas, cli: CliEntry, outillees: ReadonlySet<number> = new Set([1])): Classification {
   if (cas.ligne === 15) return { etat: 'pas joue', raison: cas.raison ?? 'modele local a installer sur la VM' };
   if (cas.provider === 'missing' || cli.provider === 'missing') return { etat: 'pas joue', raison: cas.raison ?? cli.raison ?? 'fournisseur absent' };
-  if (cas.requires === 'mac' || cli.requires === 'mac') return { etat: 'pas joue', raison: cas.raison ?? cli.raison ?? 'mac seulement' };
+  const sansCompte = compteAbsent(cli.cli);
+  if (sansCompte) return { etat: 'pas joue', raison: sansCompte };
   if (cas.statut !== 'a jouer') return { etat: 'pas joue', raison: cas.raison ?? 'statut pas joue dans matrice.json' };
   if (!outillees.has(cas.ligne)) return { etat: 'pas joue', raison: 'ligne non outillee (aucun module dans e2e/qa-matrice/lignes)' };
   // Sans ses sessions, rien ne prouve qu'une reponse est revenue : ni vert, ni rouge.
@@ -266,7 +286,11 @@ export function planCli(entry: CliEntry, matrice: Matrice, home: string, outille
   };
 }
 
-export type Seeded = { codexAuth: { real: string; copy: string }; authAtStart: string };
+export type Seeded = {
+  codexAuth: { real: string; copy: string }; authAtStart: string;
+  /** Les reglages des dossiers de COMPTES, tels qu'avant le run ; `avant` absent : le fichier n'y etait pas. */
+  reglages: { fichier: string; avant?: Buffer }[];
+};
 
 export type SeedOptions = {
   newInterface?: boolean;
@@ -299,6 +323,16 @@ export function seedSandbox(home: string, plan: CliPlan, opts: SeedOptions = {})
   const authAtStart = fs.existsSync(codexAuth.copy) ? fs.readFileSync(codexAuth.copy, 'utf8') : '';
   const specs = new Map<string, AgentSpec>();
   for (const a of [plan.lead, plan.worker, ...(opts.agents ?? [])]) specs.set(a.id, a);
+  const reglages: Seeded['reglages'] = [];
+  for (const [cli, compte] of Object.entries(COMPTES)) {
+    if (![...specs.values()].some((a) => a.provider === defDe(cli).provider) || compteAbsent(cli)) continue;
+    const dossier = lue(compte.env);
+    fs.symlinkSync(dossier, path.join(home, compte.dossier), 'dir');
+    for (const nom of compte.reglages) {
+      const fichier = path.join(dossier, nom);
+      reglages.push({ fichier, ...(fs.existsSync(fichier) ? { avant: fs.readFileSync(fichier) } : {}) });
+    }
+  }
   const surEndpoint = [...specs.values()].filter((a) => a.endpointId);
   const endpointId = surEndpoint[0]?.endpointId;
   const endpointKey = (process.env.TARS_CLI_MATRIX_ENDPOINT_KEY ?? '').trim();
@@ -325,7 +359,18 @@ export function seedSandbox(home: string, plan: CliPlan, opts: SeedOptions = {})
   fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify({ version: 3, savedAt: new Date().toISOString(), agents }, null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify(projets));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
-  return { codexAuth, authAtStart };
+  return { codexAuth, authAtStart, reglages };
+}
+
+/** Remet les reglages des dossiers de COMPTES comme avant le run, une fois l'application fermee. */
+export function rendreComptes(seeded: Seeded): void {
+  for (const { fichier, avant } of seeded.reglages) {
+    if (!avant) { fs.rmSync(fichier, { force: true }); continue; }
+    if (fs.existsSync(fichier) && fs.readFileSync(fichier).equals(avant)) continue;
+    const tmp = `${fichier}.tars-e2e-${process.pid}`;
+    fs.writeFileSync(tmp, avant, { mode: fs.statSync(fichier, { throwIfNoEntry: false })?.mode ?? 0o600 });
+    fs.renameSync(tmp, fichier);
+  }
 }
 
 /** Un login codex rafraichi dans le bac (meme compte) retourne dans le vrai ~/.codex, jamais par-dessus un fichier change. */
@@ -444,9 +489,9 @@ export function copierSessions(home: string, out: string): void {
   if (fs.existsSync(agentsJson)) copier(agentsJson, 'agents.json');
   const { sessions, par, anomalies } = lireBac(home);
   const agentDe = new Map([...par].flatMap(([agent, siennes]) => siennes.map((x) => [x, agent] as const)));
-  // Un fichier par session ; d'une base SQLite, qui en tient plusieurs, les lignes de chacune.
+  // Un fichier par session ; quand il n'en dit pas tout ou en dit plusieurs (une base SQLite), les lignes de chacune.
   const sources: { fichier: string; cli: string; s?: Session }[] = [
-    ...fichiersDeSession(home).map(({ fichier, cli }) => ({ fichier, cli, s: sessions.find((x) => x.fichier === fichier) })),
+    ...fichiersDeSession(home).map(({ fichier, cli }) => ({ fichier, cli, s: sessions.find((x) => x.fichier === fichier) })).filter(({ s }) => s?.brut === undefined),
     ...sessions.filter((s) => s.brut !== undefined).map((s) => ({ fichier: s.fichier, cli: s.cli, s })),
   ];
   const index = sources.map(({ fichier, cli, s }, i) => {

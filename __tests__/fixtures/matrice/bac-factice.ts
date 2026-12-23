@@ -2,13 +2,14 @@
  * A sandbox home as the live matrix leaves one, for its unit tests: `.tars/agents.json` and one session file per agent,
  * in the format of codex, claude or qwen, as read in the runs of 20/12 (qa-matrice's report), or one SQLite base for all
  * those of opencode, and of kilo, its fork (the columns and the parts that opencode 1.19.6 writes),
- * or a file in the agent's own folder for pi (the lines pi 1.5.2 writes). No CLI is started.
+ * or a file in the agent's own folder for pi (the lines pi 1.5.2 writes), or a transcript and a base beside it for grok
+ * 2.0.21, or the full transcript of a conversation for agy 1.5.27 (Antigravity). No CLI is started.
  */
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-export type CliFactice = 'codex' | 'claude' | 'qwen-code' | 'opencode' | 'kilo' | 'pi';
+export type CliFactice = 'codex' | 'claude' | 'qwen-code' | 'opencode' | 'kilo' | 'pi' | 'grok' | 'antigravity';
 /** Those whose sessions are rows of a base. */
 export const EN_BASE: readonly CliFactice[] = ['opencode', 'kilo'];
 
@@ -157,6 +158,8 @@ const DOSSIERS: Partial<Record<CliFactice, string[]>> = {
 
 /** Writes one session. Its file is numbered, never named after the session: nothing may be read from a file's name. */
 export function ecrireSession(home: string, cli: CliFactice, session: string, pas: Pas[], fichier = `s${++suite}`, dossier?: string): string {
+  if (cli === 'grok') return ecrireGrok(home, session, pas);
+  if (cli === 'antigravity') return ecrireAgy(home, session, pas);
   const racine = DOSSIERS[cli];
   if (!racine) return ecrireEnBase(home, cli, session, pas, { dossier });
   const ts = (p?: Pas) => new Date(p?.a ?? (horloge += 1000)).toISOString();
@@ -188,6 +191,92 @@ export function ecrirePi(home: string, agent: string, session: string, pas: Pas[
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${fichier}.jsonl`);
   fs.writeFileSync(file, `${out.map((j) => JSON.stringify(j)).join('\n')}\n`);
+  return file;
+}
+
+const deuxChiffres = (n: number) => String(n).padStart(2, '0');
+const JOURS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MOIS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** The time grok writes above a message: to the minute, in the machine's own zone (UTC+4 here). */
+export const heureGrok = (a: number): string => {
+  const d = new Date(a + 4 * 3_600_000);
+  const h = d.getUTCHours();
+  return `<timestamp>${JOURS[d.getUTCDay()]}, ${MOIS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}, ${h % 12 || 12}:${deuxChiffres(d.getUTCMinutes())} ${h < 12 ? 'AM' : 'PM'} (UTC+4)</timestamp>`;
+};
+
+export const transcriptGrok = (home: string, session: string): string => path.join(home, '.grok', 'agent-host', 'projects', '-bac', 'agent-transcripts', session, `${session}.jsonl`);
+export const baseGrok = (home: string, session: string): string => path.join(home, '.grok', 'agent-host', 'sessions', session, 'session.sqlite');
+export const journalGrok = (home: string): string => path.join(home, '.grok', 'logs', 'unified.jsonl');
+
+/** One session of grok: its transcript, which has no result and no exact time, the results in its base, the times in its log. */
+export function ecrireGrok(home: string, session: string, pas: Pas[], fichier = transcriptGrok(home, session)): string {
+  const lignes: unknown[] = [];
+  const blobs: (string | Uint8Array)[] = [new Uint8Array([10, 3, 255, 0])];
+  const journal: unknown[] = [];
+  let tour = '';
+  let dernier = 0;
+  const evenement = (msg: string, a: number, turn_id: string) => journal.push({ ts: new Date(a).toISOString(), src: 'grok-pager', sid: session, msg, ctx: { turn_id } });
+  const finir = () => { if (tour) evenement('agent-host live turn settled', dernier, tour); tour = ''; };
+  const assistant = (content: unknown[]) => lignes.push({ role: 'assistant', message: { content } });
+  for (const p of pas) {
+    const a = p.a ?? instantSuivant();
+    if ('recoit' in p) {
+      if (!p.enCours) { finir(); tour = `turn-${++suite}`; evenement('agent-host live turn started', a, tour); }
+      lignes.push({ role: 'user', message: { content: [{ type: 'text', text: `${heureGrok(a)}\n<user_query>\n${p.recoit}\n</user_query>` }] } });
+    } else if ('dit' in p) assistant([{ type: 'text', text: p.dit }]);
+    else {
+      const id = `call-${++suite}`;
+      assistant([{ type: 'text', text: 'I call a tool.' }, p.serveur
+        ? { type: 'tool_use', id, name: 'CallDynamicTool', input: { namespace: p.serveur, toolName: p.appelle, arguments: p.args } }
+        : { type: 'tool_use', id, name: p.appelle, input: p.args }]);
+      if (p.rend !== undefined) blobs.push(JSON.stringify({ role: 'tool', content: [{ type: 'tool-result', toolCallId: id, toolName: p.appelle, result: p.echec ? `Error: ${p.rend}` : p.rend }] }));
+    }
+    dernier = a;
+  }
+  // An instruction whose answer is not written yet is a turn still open.
+  if (pas.length && !('recoit' in pas[pas.length - 1])) finir();
+  fs.mkdirSync(path.dirname(fichier), { recursive: true });
+  fs.writeFileSync(fichier, lignes.map((j) => `${JSON.stringify(j)}\n`).join(''));
+  const base = baseGrok(home, session);
+  fs.mkdirSync(path.dirname(base), { recursive: true });
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as unknown as { DatabaseSync: new (f: string) => Base };
+  const db = new DatabaseSync(base);
+  db.exec('PRAGMA journal_mode = WAL; CREATE TABLE IF NOT EXISTS cursorDiskKV (key TEXT PRIMARY KEY, value BLOB); DELETE FROM cursorDiskKV;');
+  for (const [i, b] of blobs.entries()) db.prepare('INSERT INTO cursorDiskKV VALUES (?, ?)').run(`blob:${i}`, typeof b === 'string' ? new TextEncoder().encode(b) : b);
+  db.close();
+  fs.writeFileSync(path.join(path.dirname(base), 'usage.json'), JSON.stringify({ sessionId: session, session: { modelCalls: 1, primaryModelId: 'grok-de-test' } }));
+  const log = journalGrok(home);
+  fs.mkdirSync(path.dirname(log), { recursive: true });
+  const autres = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter((l) => l && !l.includes(`"${session}"`)) : [];
+  fs.writeFileSync(log, [...autres, ...journal.map((j) => JSON.stringify(j))].map((l) => `${l}\n`).join(''));
+  return fichier;
+}
+
+export const transcriptAgy = (home: string, session: string): string => path.join(home, '.gemini', 'antigravity-cli', 'brain', session, '.system_generated', 'logs', 'transcript_full.jsonl');
+
+/** One conversation of agy: numbered steps, the result of a call being a step after it that does not name it. */
+export function ecrireAgy(home: string, session: string, pas: Pas[]): string {
+  const etapes: Record<string, unknown>[] = [];
+  const etape = (a: number, source: string, type: string, reste: Record<string, unknown>) =>
+    etapes.push({ step_index: etapes.length, source, type, status: 'DONE', created_at: new Date(a).toISOString(), ...reste });
+  for (const p of pas) {
+    const a = p.a ?? instantSuivant();
+    if ('recoit' in p) {
+      etape(a, 'USER_EXPLICIT', 'USER_INPUT', { content: `<USER_REQUEST>\n${p.recoit}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: MOT.\n</ADDITIONAL_METADATA>` });
+      etape(a, 'SYSTEM', 'SYSTEM_MESSAGE', { content: 'added by the CLI: MOT' });
+    } else if ('dit' in p) etape(a, 'MODEL', 'PLANNER_RESPONSE', { content: p.dit, model: 'gemini-de-test' });
+    else {
+      const appel = p.serveur ? { name: 'call_mcp_tool', args: { ServerName: p.serveur, ToolName: p.appelle, Arguments: p.args } } : { name: p.appelle, args: p.args };
+      etape(a, 'MODEL', 'PLANNER_RESPONSE', { content: '', tool_calls: [appel], model: 'gemini-de-test' });
+      const entete = `Created At: ${new Date(a).toISOString()}\nCompleted At: ${new Date(a).toISOString()}\nDuration: 12s\n`;
+      if (p.rend === undefined) etape(a, 'MODEL', 'GENERIC', { status: 'RUNNING', content: '' });
+      else etape(a, 'MODEL', 'GENERIC', p.echec ? { status: 'ERROR', content: `${entete}Encountered error in step execution: ${p.rend}` } : { content: `${entete}${p.rend}` });
+    }
+  }
+  const file = transcriptAgy(home, session);
+  fs.mkdirSync(path.join(path.dirname(file), 'chunks', 'transcript_full'), { recursive: true });
+  const texte = etapes.map((j) => `${JSON.stringify(j)}\n`).join('');
+  for (const f of [file, path.join(path.dirname(file), 'chunks', 'transcript_full', '00000000.jsonl'), path.join(path.dirname(file), 'transcript.jsonl')]) fs.writeFileSync(f, texte);
   return file;
 }
 

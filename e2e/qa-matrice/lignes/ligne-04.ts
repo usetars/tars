@@ -93,6 +93,7 @@ export function verifierPhase({ par: sessions }: Bac, chef: AgentSpec, phase: Ph
   }
 
   const fenetres: { debut: number; fin: number }[] = [];
+  const sansHeure: string[] = [];
   for (const t of taches) {
     const chezLui = sessions.get(t.worker) ?? [];
     const retours = retoursDe(chezChef, t.worker, consigne.debut);
@@ -114,7 +115,7 @@ export function verifierPhase({ par: sessions }: Bac, chef: AgentSpec, phase: Ph
       manques.push(`reponse de ${t.worker} pas revenue au chef par delegate_task ou task_status`);
     }
     if (Number.isFinite(fini.tsDebut) && Number.isFinite(fini.tsReponse)) fenetres.push({ debut: fini.tsDebut, fin: fini.tsReponse });
-    else manques.push(`horodatage manquant pour ${t.worker}`);
+    else sansHeure.push(t.worker);
   }
   if (fenetres.length === taches.length && !(Math.max(...fenetres.map((f) => f.debut)) < Math.min(...fenetres.map((f) => f.fin)))) {
     manques.push('les taches ne se chevauchent pas');
@@ -129,7 +130,9 @@ export function verifierPhase({ par: sessions }: Bac, chef: AgentSpec, phase: Ph
   }
 
   const detail = plain(`chef: ${(reponseAvecCodes || reponseChef).slice(-150)}`).slice(0, 400);
-  return { ok: manques.length === 0, manques, detail };
+  // Le banc ne sait pas quand elles ont tourne : ce n'est pas une faute de Tars, et cela n'en cache pas une.
+  const mal = !manques.length && sansHeure.length ? `heure du tour non lue chez ${sansHeure.join(', ')}` : '';
+  return { ok: manques.length === 0, manques, detail, mal };
 }
 
 export const ligne04: ModuleLigne = {
@@ -198,8 +201,9 @@ export const ligne04: ModuleLigne = {
       for (;;) {
         const bac = lireBac(ctx.home, ts.map((t) => t.code));
         const mal = direAnomalies(anomaliesDe(bac, [chef.id, ...ts.map((t) => t.worker)]));
-        bilan = { ...verifierPhase(bac, chef, phase, ts), mal };
-        if ((bilan.ok && !mal) || Date.now() >= until || bilan.manques.some((m) => m.startsWith('le chef a ouvert'))) break;
+        bilan = verifierPhase(bac, chef, phase, ts);
+        bilan.mal = mal || bilan.mal;
+        if ((bilan.ok && !bilan.mal) || Date.now() >= until || bilan.manques.some((m) => m.startsWith('le chef a ouvert'))) break;
         await ctx.page.waitForTimeout(2_000);
       }
       return bilan;

@@ -4,6 +4,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { fichiersDeSession } from '../sessions';
 
 export const MODELE_NON_PRUVE = 'non prouve';
 
@@ -86,6 +87,27 @@ const modeleAssistant = (file: string): string => {
   return '';
 };
 
+/** Le modele d'une session de grok, dans le compte de ses jetons : seulement s'il a repondu. */
+const modeleGrok = (home: string, file: string): string => {
+  try {
+    const { session } = JSON.parse(fs.readFileSync(path.join(home, '.grok', 'agent-host', 'sessions', path.basename(file, '.jsonl'), 'usage.json'), 'utf8')) as { session?: { modelCalls?: unknown; primaryModelId?: unknown } };
+    return Number(session?.modelCalls ?? 0) > 0 ? nomModele(session?.primaryModelId) : '';
+  } catch { return ''; /* pas encore de tour fini */ }
+};
+
+/** Le modele d'une conversation d'Antigravity, lu sur une de ses reponses. */
+const modeleAgy = (file: string): string => {
+  for (const ligne of fs.readFileSync(file, 'utf8').split('\n')) {
+    if (!ligne.trim()) continue;
+    try {
+      const j = JSON.parse(ligne) as { type?: string; model?: unknown };
+      const m = j.type === 'PLANNER_RESPONSE' ? nomModele(j.model) : '';
+      if (m) return m;
+    } catch { /* ligne en cours d ecriture */ }
+  }
+  return '';
+};
+
 /**
  * Toutes les preuves du modele qui a repondu dans ce bac : le relais d'abord, puis les sessions des CLI, ou de la seule
  * CLI nommee : apres la ligne 1, le bac porte aussi les sessions des autres.
@@ -100,6 +122,11 @@ export function preuvesModele(home: string, journal = journalRelais(), cli = '')
   for (const file of [...de('claude', '.claude', 'projects'), ...de('qwen-code', '.qwen', 'projects')]) {
     const m = modeleAssistant(file);
     if (m) out.push({ modele: m, source: 'session', fichier: file });
+  }
+  for (const { fichier, cli: sienne } of fichiersDeSession(home)) {
+    if ((sienne !== 'grok' && sienne !== 'antigravity') || (cli && cli !== sienne)) continue;
+    const m = sienne === 'grok' ? modeleGrok(home, fichier) : modeleAgy(fichier);
+    if (m) out.push({ modele: m, source: 'session', fichier });
   }
   return out;
 }

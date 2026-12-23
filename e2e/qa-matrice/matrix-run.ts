@@ -9,7 +9,7 @@ import * as path from 'path';
 import { launchSandboxed, recordValues, removeHome, stepShot } from '../fixture.mjs';
 import { DEV_URL, apiPort } from '../ports.mjs';
 import {
-  apprendreSecrets, buildReport, claudeSurEndpoint, copierSessions, ecrireTotal, masquer, plain, planCli, portDuBanc, redactSecrets, renderMarkdown, renderSummary, restoreCodexAuth, seedSandbox,
+  apprendreSecrets, buildReport, claudeSurEndpoint, copierSessions, ecrireTotal, masquer, plain, planCli, portDuBanc, redactSecrets, renderMarkdown, renderSummary, rendreComptes, restoreCodexAuth, seedSandbox,
   type AgentSpec, type CliEntry, type CliPlan, type CliReport, type CoupleState, type Matrice, type Seeded, type Update,
 } from './matrix-live';
 import { noterEnvoi } from './sessions';
@@ -64,7 +64,8 @@ export function reproduceText(entry: CliEntry, env: MatrixEnv): string {
   return [
     `# matrice 2.1.1, CLI ${entry.cli}, ${env.newInterface ? 'nouvelle interface' : 'ancienne interface'}`,
     '# variables : E2E_MATRIX=1 TARS_CLI_MATRIX_LIVE=1 TARS_CLI_MATRIX_CLI=<cli>',
-    '# plus TARS_CLI_MATRIX_ENDPOINT_URL, _ID et _KEY pour codex et qwen-code, TARS_CLI_MATRIX_CLAUDE_TOKEN pour claude (ou TARS_CLI_MATRIX_CLAUDE_VIA=endpoint)',
+    '# plus TARS_CLI_MATRIX_ENDPOINT_URL, _ID et _KEY pour codex et qwen-code, TARS_CLI_MATRIX_CLAUDE_TOKEN pour claude (ou TARS_CLI_MATRIX_CLAUDE_VIA=endpoint),',
+    '# TARS_CLI_MATRIX_GROK_HOME pour grok et TARS_CLI_MATRIX_ANTIGRAVITY_HOME pour antigravity : le dossier du compte',
     `E2E_MATRIX=1 TARS_CLI_MATRIX_LIVE=1 TARS_CLI_MATRIX_CLI=${entry.cli} npx playwright test e2e/cli-matrix.live.spec.ts --project=matrix`,
     '',
   ].join('\n');
@@ -300,6 +301,8 @@ export async function runCli(
     const lancee: ElectronApplication = await launchSandboxed(electron, home, {
       env: {
         NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: env.apiPort, DOROTHY_E2E: '1',
+        // Celui de qui lance le banc menerait grok, et le Tars du banc, dans son vrai dossier.
+        GROK_HOME: path.join(home, '.grok'),
         ...(env.claudeToken ? { CLAUDE_CODE_OAUTH_TOKEN: env.claudeToken } : {}),
       },
     });
@@ -354,6 +357,7 @@ export async function runCli(
   } finally {
     if (seeded) restoreCodexAuth(seeded);
     if (app) await app.close().catch(() => undefined);
+    if (seeded) rendreComptes(seeded);
     apprendreSecrets(home);
     nettoyerAppLog(testInfo);
     await removeHome(home);
