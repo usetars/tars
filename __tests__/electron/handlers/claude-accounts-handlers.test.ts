@@ -49,6 +49,13 @@
  *   and concurrent asks share one run;
  * - with the option off, the window coming to the front runs `claude auth
  *   status` all the same, though no row shows an address.
+ *
+ * And Claude Code's one line in the list of programs (3.0.0, programSignIn):
+ * - it is ready on an account its agents do not start on: one turned off, or a
+ *   second one while the option is off;
+ * - it says signed out when Claude Code did not answer;
+ * - an answer of less than a minute is asked again, unless a fresh one is
+ *   wanted; or a sign-in that changed is not said (onAuthChanged).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { claudeAccountsNotPorted } from '../../setup/platform-limits';
@@ -98,7 +105,7 @@ vi.mock('../../../electron/utils/broadcast', () => ({
 
 import { registerClaudeAccountsHandlers, CLAUDE_ACCOUNTS_CHANNELS } from '../../../electron/handlers/claude-accounts-handlers';
 import { accountsFile } from '../../../electron/services/claude-accounts/registry';
-import { resetAccountState } from '../../../electron/services/claude-accounts/state';
+import { onAuthChanged, resetAccountState } from '../../../electron/services/claude-accounts/state';
 import type { ClaudeAccountsView, ClaudeAccountState } from '../../../electron/types';
 
 let fake: FakeClaude;
@@ -108,6 +115,7 @@ let loginPtys: Map<string, unknown>;
 let accountChanged: string[];
 let clock: number;
 let whenShown: () => void;
+let programSignIn: ReturnType<typeof registerClaudeAccountsHandlers>['programSignIn'];
 
 function call<T = Record<string, unknown>>(channel: string, arg?: unknown): Promise<T> {
   const h = handlers.get(channel);
@@ -155,7 +163,7 @@ beforeEach(() => {
   loginPtys = new Map();
   accountChanged = [];
   clock = Date.UTC(2026, 9, 15, 15, 27, 0);
-  ({ idle, whenShown } = registerClaudeAccountsHandlers({
+  ({ idle, whenShown, programSignIn } = registerClaudeAccountsHandlers({
     now: () => clock,
     getAppSettings: () => ({ cliPaths: { claude: fake.bin } }) as never,
     agents: agents as never,
@@ -659,3 +667,35 @@ describe.skipIf(claudeAccountsNotPorted())('an answer Claude Code gave a while a
   });
 });
 
+describe.skipIf(claudeAccountsNotPorted())("Claude Code's line in the list of programs (3.0.0)", () => {
+  const home = () => path.join(os.homedir(), '.claude');
+
+  it('is its first account while the option is off, with its plan, and signed out without it', async () => {
+    expect(await programSignIn(false)).toEqual({ signedIn: false, plan: null });
+    signIn(home(), 'one@example.com');
+    expect(await programSignIn(false), 'less than a minute: not asked again').toEqual({ signedIn: false, plan: null });
+    expect(await programSignIn(true)).toEqual({ signedIn: true, plan: 'max' });
+  });
+
+  it('is an account its agents may start on, never one turned off', async () => {
+    const second = await add('second');
+    signIn(second.configDir!, 'two@example.com');
+    expect(await programSignIn(true), 'the option off: account 1 alone').toMatchObject({ signedIn: false });
+    await call('claude-accounts:set-enabled', true);
+    expect(await programSignIn(true)).toMatchObject({ signedIn: true });
+    await call('claude-accounts:set-account-enabled', { id: second.id, enabled: false });
+    expect(await programSignIn(true)).toMatchObject({ signedIn: false });
+  });
+
+  it('says a sign-in that changed, and neither the first answer nor the same one', async () => {
+    let changes = 0;
+    const off = onAuthChanged(() => { changes++; });
+    await programSignIn(true);
+    await programSignIn(true);
+    expect(changes).toBe(0);
+    signIn(home(), 'one@example.com');
+    await programSignIn(true);
+    expect(changes).toBe(1);
+    off();
+  });
+});

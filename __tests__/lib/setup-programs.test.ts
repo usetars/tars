@@ -10,13 +10,16 @@
 // 7. A key, or a server of models, counts with no program installed that can use it.
 // 8. The detail says "signed in" of a program Tars cannot ask, or marks a step done before the one above it.
 // 9. The first run asks for one program in particular, or offers its button while the programs are still looked for.
+// 10. What main says of a program's sign-in becomes another state on the page: "not known" read as signed out, or a program
+//    main has not answered about yet said anything but looked for.
 import { describe, expect, it } from 'vitest';
 import { CLIS } from '../../src/lib/clis';
 import { KEY_PROVIDERS } from '../../src/lib/key-providers';
 import {
-  agentStep, blockedLine, canContinue, hermesFacts, keysFacts, lookingLine, ollamaFacts, PROGRAMS, programAction, programSteps, programState, readyCount, readyNames, stateTone, stateWord, TOTAL,
+  agentStep, blockedLine, canContinue, hermesFacts, keysFacts, lookingLine, ollamaFacts, PROGRAMS, programAction, programSteps, programState, readyCount, readyNames, signInFacts, stateTone, stateWord, TOTAL,
   type ProgramFacts, type ProgramId, type ProgramState,
 } from '../../src/lib/setup-programs';
+import type { ProgramSignIn } from '../../src/types/electron';
 
 const SOON = ['cursor', 'copilot', 'devin', 'vibe'];
 const found = (o: Partial<ProgramFacts> = {}): ProgramFacts => ({ found: true, version: '1.2.3', connected: null, ...o });
@@ -50,6 +53,18 @@ describe('one state, the same for every program', () => {
     expect(words(found({ connected: true, who: 'Max' }))).toBe('ready · 1.2.3 · Max');
     expect(words(found({ connected: true, version: null }))).toBe('ready');
     expect(words(found({ error: 'did not answer' }))).toBe('did not answer');
+  });
+  it('is what main says of its sign-in, whichever program it is (2, 3, 10)', () => {
+    for (const id of ['claude', 'codex', 'pi'] as const) {
+      const word = (p?: Partial<ProgramSignIn>) => stateWord(programState(found(signInFacts(p && { id, state: 'unknown', version: '1.2.3', ...p }))));
+      expect(word()).toBe('checking');
+      expect(word({ state: 'ready', by: 'account', plan: 'Max' })).toBe('ready · 1.2.3 · Max');
+      expect(word({ state: 'ready', by: 'account' })).toBe('ready · 1.2.3');
+      expect(word({ state: 'ready', by: 'key' })).toBe('ready · 1.2.3 · key set');
+      expect(word({ state: 'not-signed-in' })).toBe('not signed in');
+      expect(word({ state: 'unknown' })).toBe('installed · 1.2.3');
+      expect(word({ state: 'not-installed' })).toBe('installed · 1.2.3');
+    }
   });
   it('has its tone from its kind alone (2)', () => {
     expect((['ready', 'installed', 'checking', 'to-install', 'to-connect', 'progress', 'refused'] as const).map(kind => stateTone({ kind })))
