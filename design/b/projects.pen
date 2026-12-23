@@ -35867,6 +35867,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
@@ -40395,12 +40396,14 @@
             },
             {
               "type": "frame",
+              "id": "pjS0412",
               "name": "setup",
               "width": "fill_container",
               "layout": "vertical",
               "children": [
                 {
                   "type": "frame",
+                  "id": "pjS0413",
                   "name": "h",
                   "width": "fill_container",
                   "height": 32,
@@ -40408,20 +40411,20 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS0414",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Setup",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 15,
-                      "fontWeight": "600",
-                      "id": "pjS0414"
+                      "fontWeight": "600"
                     }
-                  ],
-                  "id": "pjS0413"
+                  ]
                 },
                 {
                   "type": "frame",
+                  "id": "pjS0415",
                   "name": "setup Automatic checks",
                   "width": "fill_container",
                   "height": 48,
@@ -40434,53 +40437,53 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS0416",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Automatic checks",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 14,
-                      "fontWeight": "normal",
-                      "id": "pjS0416"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0417",
                       "name": "sp",
                       "width": "fill_container",
-                      "height": 1,
-                      "children": [],
-                      "id": "pjS0417"
+                      "height": 1
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0418",
                       "name": "state",
                       "gap": 6,
                       "alignItems": "center",
                       "children": [
                         {
                           "type": "rectangle",
+                          "id": "pjS0419",
                           "name": "square",
-                          "width": 7,
-                          "height": 7,
                           "fill": "$b-text-3",
-                          "id": "pjS0419"
+                          "width": 7,
+                          "height": 7
                         },
                         {
                           "type": "text",
+                          "id": "pjS0420",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "off",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist Mono",
                           "fontSize": 12,
-                          "fontWeight": "normal",
-                          "id": "pjS0420"
+                          "fontWeight": "normal"
                         }
-                      ],
-                      "id": "pjS0418"
+                      ]
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0421",
                       "name": "button See it",
                       "height": 32,
                       "stroke": "$b-line-strong",
@@ -40494,20 +40497,20 @@
                       "children": [
                         {
                           "type": "text",
+                          "id": "pjS0422",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "See it",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
-                          "fontWeight": "500",
-                          "id": "pjS0422"
+                          "fontWeight": "500"
                         }
-                      ],
-                      "id": "pjS0421"
+                      ]
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0423",
                       "name": "button Turn on",
                       "height": 32,
                       "stroke": "$b-line-strong",
@@ -40521,23 +40524,22 @@
                       "children": [
                         {
                           "type": "text",
+                          "id": "pjS0424",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Turn on",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
-                          "fontWeight": "500",
-                          "id": "pjS0424"
+                          "fontWeight": "500"
                         }
-                      ],
-                      "id": "pjS0423"
+                      ]
                     }
-                  ],
-                  "id": "pjS0415"
+                  ]
                 },
                 {
                   "type": "frame",
+                  "id": "pjS0425",
                   "name": "setup AGENTS.md",
                   "width": "fill_container",
                   "height": 48,
@@ -40550,53 +40552,53 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS0426",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "AGENTS.md",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 14,
-                      "fontWeight": "normal",
-                      "id": "pjS0426"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0427",
                       "name": "sp",
                       "width": "fill_container",
-                      "height": 1,
-                      "children": [],
-                      "id": "pjS0427"
+                      "height": 1
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0428",
                       "name": "state",
                       "gap": 6,
                       "alignItems": "center",
                       "children": [
                         {
                           "type": "rectangle",
+                          "id": "pjS0429",
                           "name": "square",
-                          "width": 7,
-                          "height": 7,
                           "fill": "$b-text-3",
-                          "id": "pjS0429"
+                          "width": 7,
+                          "height": 7
                         },
                         {
                           "type": "text",
+                          "id": "pjS0430",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "not written",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist Mono",
                           "fontSize": 12,
-                          "fontWeight": "normal",
-                          "id": "pjS0430"
+                          "fontWeight": "normal"
                         }
-                      ],
-                      "id": "pjS0428"
+                      ]
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0431",
                       "name": "button See it",
                       "height": 32,
                       "stroke": "$b-line-strong",
@@ -40610,20 +40612,20 @@
                       "children": [
                         {
                           "type": "text",
+                          "id": "pjS0432",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "See it",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
-                          "fontWeight": "500",
-                          "id": "pjS0432"
+                          "fontWeight": "500"
                         }
-                      ],
-                      "id": "pjS0431"
+                      ]
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0433",
                       "name": "button Write",
                       "height": 32,
                       "stroke": "$b-line-strong",
@@ -40637,23 +40639,22 @@
                       "children": [
                         {
                           "type": "text",
+                          "id": "pjS0434",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Write",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
-                          "fontWeight": "500",
-                          "id": "pjS0434"
+                          "fontWeight": "500"
                         }
-                      ],
-                      "id": "pjS0433"
+                      ]
                     }
-                  ],
-                  "id": "pjS0425"
+                  ]
                 },
                 {
                   "type": "frame",
+                  "id": "pjS0435",
                   "name": "setup Permission level of the team",
                   "width": "fill_container",
                   "height": 48,
@@ -40666,25 +40667,25 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS0436",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Permission level of the team",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 14,
-                      "fontWeight": "normal",
-                      "id": "pjS0436"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0437",
                       "name": "sp",
                       "width": "fill_container",
-                      "height": 1,
-                      "children": [],
-                      "id": "pjS0437"
+                      "height": 1
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0438",
                       "name": "segmented",
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
@@ -40692,6 +40693,7 @@
                       "children": [
                         {
                           "type": "frame",
+                          "id": "pjS0439",
                           "name": "seg plan",
                           "height": 32,
                           "gap": 8,
@@ -40703,20 +40705,20 @@
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS0440",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "plan",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "normal",
-                              "id": "pjS0440"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "id": "pjS0439"
+                          ]
                         },
                         {
                           "type": "frame",
+                          "id": "pjS0441",
                           "name": "seg normal",
                           "height": 32,
                           "gap": 8,
@@ -40728,46 +40730,46 @@
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS0442",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "normal",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "normal",
-                              "id": "pjS0442"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "id": "pjS0441"
+                          ]
                         },
                         {
                           "type": "frame",
+                          "id": "pjS0443",
                           "name": "seg auto [on]",
                           "height": 32,
+                          "fill": "$b-accent-tint",
                           "gap": 8,
                           "padding": [
                             0,
                             14
                           ],
                           "alignItems": "center",
-                          "fill": "$b-accent-tint",
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS0444",
                               "name": "t",
                               "fill": "$b-accent-ink",
                               "content": "auto",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "500",
-                              "id": "pjS0444"
+                              "fontWeight": "500"
                             }
-                          ],
-                          "id": "pjS0443"
+                          ]
                         },
                         {
                           "type": "frame",
+                          "id": "pjS0445",
                           "name": "seg bypass",
                           "height": 32,
                           "gap": 8,
@@ -40779,31 +40781,26 @@
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS0446",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "bypass",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "normal",
-                              "id": "pjS0446"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "id": "pjS0445"
+                          ]
                         }
-                      ],
-                      "id": "pjS0438"
+                      ]
                     }
-                  ],
-                  "id": "pjS0435"
+                  ]
                 }
-              ],
-              "id": "pjS0412"
+              ]
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "pjS0447",
@@ -40825,6 +40822,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
@@ -45510,12 +45508,14 @@
             },
             {
               "type": "frame",
+              "id": "pjS0874",
               "name": "setup",
               "width": "fill_container",
               "layout": "vertical",
               "children": [
                 {
                   "type": "frame",
+                  "id": "pjS0875",
                   "name": "h",
                   "width": "fill_container",
                   "height": 32,
@@ -45523,20 +45523,20 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS0876",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Setup",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 15,
-                      "fontWeight": "600",
-                      "id": "pjS0876"
+                      "fontWeight": "600"
                     }
-                  ],
-                  "id": "pjS0875"
+                  ]
                 },
                 {
                   "type": "frame",
+                  "id": "pjS0877",
                   "name": "setup Automatic checks",
                   "width": "fill_container",
                   "height": 48,
@@ -45549,53 +45549,53 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS0878",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Automatic checks",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 14,
-                      "fontWeight": "normal",
-                      "id": "pjS0878"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0879",
                       "name": "sp",
                       "width": "fill_container",
-                      "height": 1,
-                      "children": [],
-                      "id": "pjS0879"
+                      "height": 1
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0880",
                       "name": "state",
                       "gap": 6,
                       "alignItems": "center",
                       "children": [
                         {
                           "type": "rectangle",
+                          "id": "pjS0881",
                           "name": "square",
-                          "width": 7,
-                          "height": 7,
                           "fill": "$b-text-3",
-                          "id": "pjS0881"
+                          "width": 7,
+                          "height": 7
                         },
                         {
                           "type": "text",
+                          "id": "pjS0882",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "off",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist Mono",
                           "fontSize": 12,
-                          "fontWeight": "normal",
-                          "id": "pjS0882"
+                          "fontWeight": "normal"
                         }
-                      ],
-                      "id": "pjS0880"
+                      ]
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0883",
                       "name": "button See it",
                       "height": 32,
                       "stroke": "$b-line-strong",
@@ -45609,20 +45609,20 @@
                       "children": [
                         {
                           "type": "text",
+                          "id": "pjS0884",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "See it",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
-                          "fontWeight": "500",
-                          "id": "pjS0884"
+                          "fontWeight": "500"
                         }
-                      ],
-                      "id": "pjS0883"
+                      ]
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0885",
                       "name": "button Turn on",
                       "height": 32,
                       "stroke": "$b-line-strong",
@@ -45636,23 +45636,22 @@
                       "children": [
                         {
                           "type": "text",
+                          "id": "pjS0886",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Turn on",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
-                          "fontWeight": "500",
-                          "id": "pjS0886"
+                          "fontWeight": "500"
                         }
-                      ],
-                      "id": "pjS0885"
+                      ]
                     }
-                  ],
-                  "id": "pjS0877"
+                  ]
                 },
                 {
                   "type": "frame",
+                  "id": "pjS0887",
                   "name": "setup AGENTS.md",
                   "width": "fill_container",
                   "height": 48,
@@ -45665,53 +45664,53 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS0888",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "AGENTS.md",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 14,
-                      "fontWeight": "normal",
-                      "id": "pjS0888"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0889",
                       "name": "sp",
                       "width": "fill_container",
-                      "height": 1,
-                      "children": [],
-                      "id": "pjS0889"
+                      "height": 1
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0890",
                       "name": "state",
                       "gap": 6,
                       "alignItems": "center",
                       "children": [
                         {
                           "type": "rectangle",
+                          "id": "pjS0891",
                           "name": "square",
-                          "width": 7,
-                          "height": 7,
                           "fill": "$b-text-3",
-                          "id": "pjS0891"
+                          "width": 7,
+                          "height": 7
                         },
                         {
                           "type": "text",
+                          "id": "pjS0892",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "not written",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist Mono",
                           "fontSize": 12,
-                          "fontWeight": "normal",
-                          "id": "pjS0892"
+                          "fontWeight": "normal"
                         }
-                      ],
-                      "id": "pjS0890"
+                      ]
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0893",
                       "name": "button See it",
                       "height": 32,
                       "stroke": "$b-line-strong",
@@ -45725,20 +45724,20 @@
                       "children": [
                         {
                           "type": "text",
+                          "id": "pjS0894",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "See it",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
-                          "fontWeight": "500",
-                          "id": "pjS0894"
+                          "fontWeight": "500"
                         }
-                      ],
-                      "id": "pjS0893"
+                      ]
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0895",
                       "name": "button Write",
                       "height": 32,
                       "stroke": "$b-line-strong",
@@ -45752,23 +45751,22 @@
                       "children": [
                         {
                           "type": "text",
+                          "id": "pjS0896",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Write",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
-                          "fontWeight": "500",
-                          "id": "pjS0896"
+                          "fontWeight": "500"
                         }
-                      ],
-                      "id": "pjS0895"
+                      ]
                     }
-                  ],
-                  "id": "pjS0887"
+                  ]
                 },
                 {
                   "type": "frame",
+                  "id": "pjS0897",
                   "name": "setup Permission level of the team",
                   "width": "fill_container",
                   "height": 48,
@@ -45781,25 +45779,25 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS0898",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Permission level of the team",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 14,
-                      "fontWeight": "normal",
-                      "id": "pjS0898"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0899",
                       "name": "sp",
                       "width": "fill_container",
-                      "height": 1,
-                      "children": [],
-                      "id": "pjS0899"
+                      "height": 1
                     },
                     {
                       "type": "frame",
+                      "id": "pjS0900",
                       "name": "segmented",
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
@@ -45807,6 +45805,7 @@
                       "children": [
                         {
                           "type": "frame",
+                          "id": "pjS0901",
                           "name": "seg plan",
                           "height": 32,
                           "gap": 8,
@@ -45818,20 +45817,20 @@
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS0902",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "plan",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "normal",
-                              "id": "pjS0902"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "id": "pjS0901"
+                          ]
                         },
                         {
                           "type": "frame",
+                          "id": "pjS0903",
                           "name": "seg normal",
                           "height": 32,
                           "gap": 8,
@@ -45843,46 +45842,46 @@
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS0904",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "normal",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "normal",
-                              "id": "pjS0904"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "id": "pjS0903"
+                          ]
                         },
                         {
                           "type": "frame",
+                          "id": "pjS0905",
                           "name": "seg auto [on]",
                           "height": 32,
+                          "fill": "$b-accent-tint",
                           "gap": 8,
                           "padding": [
                             0,
                             14
                           ],
                           "alignItems": "center",
-                          "fill": "$b-accent-tint",
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS0906",
                               "name": "t",
                               "fill": "$b-accent-ink",
                               "content": "auto",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "500",
-                              "id": "pjS0906"
+                              "fontWeight": "500"
                             }
-                          ],
-                          "id": "pjS0905"
+                          ]
                         },
                         {
                           "type": "frame",
+                          "id": "pjS0907",
                           "name": "seg bypass",
                           "height": 32,
                           "gap": 8,
@@ -45894,26 +45893,22 @@
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS0908",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "bypass",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "normal",
-                              "id": "pjS0908"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "id": "pjS0907"
+                          ]
                         }
-                      ],
-                      "id": "pjS0900"
+                      ]
                     }
-                  ],
-                  "id": "pjS0897"
+                  ]
                 }
-              ],
-              "id": "pjS0874"
+              ]
             },
             {
               "type": "frame",
@@ -46211,8 +46206,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "pjS0934",
@@ -46234,6 +46228,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
@@ -51145,12 +51140,14 @@
             },
             {
               "type": "frame",
+              "id": "pjS1381",
               "name": "setup",
               "width": "fill_container",
               "layout": "vertical",
               "children": [
                 {
                   "type": "frame",
+                  "id": "pjS1382",
                   "name": "h",
                   "width": "fill_container",
                   "height": 32,
@@ -51158,20 +51155,20 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS1383",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Setup",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 15,
-                      "fontWeight": "600",
-                      "id": "pjS1383"
+                      "fontWeight": "600"
                     }
-                  ],
-                  "id": "pjS1382"
+                  ]
                 },
                 {
                   "type": "frame",
+                  "id": "pjS1384",
                   "name": "setup Automatic checks",
                   "width": "fill_container",
                   "height": 48,
@@ -51184,53 +51181,53 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS1385",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Automatic checks",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 14,
-                      "fontWeight": "normal",
-                      "id": "pjS1385"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "frame",
+                      "id": "pjS1386",
                       "name": "sp",
                       "width": "fill_container",
-                      "height": 1,
-                      "children": [],
-                      "id": "pjS1386"
+                      "height": 1
                     },
                     {
                       "type": "frame",
+                      "id": "pjS1387",
                       "name": "state",
                       "gap": 6,
                       "alignItems": "center",
                       "children": [
                         {
                           "type": "rectangle",
+                          "id": "pjS1388",
                           "name": "square",
-                          "width": 7,
-                          "height": 7,
                           "fill": "$b-text-3",
-                          "id": "pjS1388"
+                          "width": 7,
+                          "height": 7
                         },
                         {
                           "type": "text",
+                          "id": "pjS1389",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "off",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist Mono",
                           "fontSize": 12,
-                          "fontWeight": "normal",
-                          "id": "pjS1389"
+                          "fontWeight": "normal"
                         }
-                      ],
-                      "id": "pjS1387"
+                      ]
                     },
                     {
                       "type": "frame",
+                      "id": "pjS1390",
                       "name": "button See it",
                       "height": 32,
                       "stroke": "$b-line-strong",
@@ -51244,20 +51241,20 @@
                       "children": [
                         {
                           "type": "text",
+                          "id": "pjS1391",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "See it",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
-                          "fontWeight": "500",
-                          "id": "pjS1391"
+                          "fontWeight": "500"
                         }
-                      ],
-                      "id": "pjS1390"
+                      ]
                     },
                     {
                       "type": "frame",
+                      "id": "pjS1392",
                       "name": "button Turn on",
                       "height": 32,
                       "stroke": "$b-line-strong",
@@ -51271,23 +51268,22 @@
                       "children": [
                         {
                           "type": "text",
+                          "id": "pjS1393",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Turn on",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
-                          "fontWeight": "500",
-                          "id": "pjS1393"
+                          "fontWeight": "500"
                         }
-                      ],
-                      "id": "pjS1392"
+                      ]
                     }
-                  ],
-                  "id": "pjS1384"
+                  ]
                 },
                 {
                   "type": "frame",
+                  "id": "pjS1394",
                   "name": "setup AGENTS.md",
                   "width": "fill_container",
                   "height": 48,
@@ -51300,53 +51296,53 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS1395",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "AGENTS.md",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 14,
-                      "fontWeight": "normal",
-                      "id": "pjS1395"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "frame",
+                      "id": "pjS1396",
                       "name": "sp",
                       "width": "fill_container",
-                      "height": 1,
-                      "children": [],
-                      "id": "pjS1396"
+                      "height": 1
                     },
                     {
                       "type": "frame",
+                      "id": "pjS1397",
                       "name": "state",
                       "gap": 6,
                       "alignItems": "center",
                       "children": [
                         {
                           "type": "rectangle",
+                          "id": "pjS1398",
                           "name": "square",
-                          "width": 7,
-                          "height": 7,
                           "fill": "$b-text-3",
-                          "id": "pjS1398"
+                          "width": 7,
+                          "height": 7
                         },
                         {
                           "type": "text",
+                          "id": "pjS1399",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "not written",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist Mono",
                           "fontSize": 12,
-                          "fontWeight": "normal",
-                          "id": "pjS1399"
+                          "fontWeight": "normal"
                         }
-                      ],
-                      "id": "pjS1397"
+                      ]
                     },
                     {
                       "type": "frame",
+                      "id": "pjS1400",
                       "name": "button See it",
                       "height": 32,
                       "stroke": "$b-line-strong",
@@ -51360,20 +51356,20 @@
                       "children": [
                         {
                           "type": "text",
+                          "id": "pjS1401",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "See it",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
-                          "fontWeight": "500",
-                          "id": "pjS1401"
+                          "fontWeight": "500"
                         }
-                      ],
-                      "id": "pjS1400"
+                      ]
                     },
                     {
                       "type": "frame",
+                      "id": "pjS1402",
                       "name": "button Write",
                       "height": 32,
                       "stroke": "$b-line-strong",
@@ -51387,23 +51383,22 @@
                       "children": [
                         {
                           "type": "text",
+                          "id": "pjS1403",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Write",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
-                          "fontWeight": "500",
-                          "id": "pjS1403"
+                          "fontWeight": "500"
                         }
-                      ],
-                      "id": "pjS1402"
+                      ]
                     }
-                  ],
-                  "id": "pjS1394"
+                  ]
                 },
                 {
                   "type": "frame",
+                  "id": "pjS1404",
                   "name": "setup Permission level of the team",
                   "width": "fill_container",
                   "height": 48,
@@ -51416,25 +51411,25 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS1405",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Permission level of the team",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 14,
-                      "fontWeight": "normal",
-                      "id": "pjS1405"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "frame",
+                      "id": "pjS1406",
                       "name": "sp",
                       "width": "fill_container",
-                      "height": 1,
-                      "children": [],
-                      "id": "pjS1406"
+                      "height": 1
                     },
                     {
                       "type": "frame",
+                      "id": "pjS1407",
                       "name": "segmented",
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
@@ -51442,6 +51437,7 @@
                       "children": [
                         {
                           "type": "frame",
+                          "id": "pjS1408",
                           "name": "seg plan",
                           "height": 32,
                           "gap": 8,
@@ -51453,20 +51449,20 @@
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS1409",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "plan",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "normal",
-                              "id": "pjS1409"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "id": "pjS1408"
+                          ]
                         },
                         {
                           "type": "frame",
+                          "id": "pjS1410",
                           "name": "seg normal",
                           "height": 32,
                           "gap": 8,
@@ -51478,46 +51474,46 @@
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS1411",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "normal",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "normal",
-                              "id": "pjS1411"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "id": "pjS1410"
+                          ]
                         },
                         {
                           "type": "frame",
+                          "id": "pjS1412",
                           "name": "seg auto [on]",
                           "height": 32,
+                          "fill": "$b-accent-tint",
                           "gap": 8,
                           "padding": [
                             0,
                             14
                           ],
                           "alignItems": "center",
-                          "fill": "$b-accent-tint",
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS1413",
                               "name": "t",
                               "fill": "$b-accent-ink",
                               "content": "auto",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "500",
-                              "id": "pjS1413"
+                              "fontWeight": "500"
                             }
-                          ],
-                          "id": "pjS1412"
+                          ]
                         },
                         {
                           "type": "frame",
+                          "id": "pjS1414",
                           "name": "seg bypass",
                           "height": 32,
                           "gap": 8,
@@ -51529,26 +51525,22 @@
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS1415",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "bypass",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "normal",
-                              "id": "pjS1415"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "id": "pjS1414"
+                          ]
                         }
-                      ],
-                      "id": "pjS1407"
+                      ]
                     }
-                  ],
-                  "id": "pjS1404"
+                  ]
                 }
-              ],
-              "id": "pjS1381"
+              ]
             },
             {
               "type": "frame",
@@ -52218,8 +52210,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "pjS1473",
@@ -52241,6 +52232,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
@@ -56769,12 +56761,14 @@
             },
             {
               "type": "frame",
+              "id": "pjS1886",
               "name": "setup",
               "width": "fill_container",
               "layout": "vertical",
               "children": [
                 {
                   "type": "frame",
+                  "id": "pjS1887",
                   "name": "h",
                   "width": "fill_container",
                   "height": 32,
@@ -56782,20 +56776,20 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS1888",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Setup",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 15,
-                      "fontWeight": "600",
-                      "id": "pjS1888"
+                      "fontWeight": "600"
                     }
-                  ],
-                  "id": "pjS1887"
+                  ]
                 },
                 {
                   "type": "frame",
+                  "id": "pjS1889",
                   "name": "setup Automatic checks",
                   "width": "fill_container",
                   "height": 48,
@@ -56808,56 +56802,55 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS1890",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Automatic checks",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 14,
-                      "fontWeight": "normal",
-                      "id": "pjS1890"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "frame",
+                      "id": "pjS1891",
                       "name": "sp",
                       "width": "fill_container",
-                      "height": 1,
-                      "children": [],
-                      "id": "pjS1891"
+                      "height": 1
                     },
                     {
                       "type": "frame",
+                      "id": "pjS1892",
                       "name": "state",
                       "gap": 6,
                       "alignItems": "center",
                       "children": [
                         {
                           "type": "rectangle",
+                          "id": "pjS1893",
                           "name": "square",
-                          "width": 7,
-                          "height": 7,
                           "fill": "$b-ok",
-                          "id": "pjS1893"
+                          "width": 7,
+                          "height": 7
                         },
                         {
                           "type": "text",
+                          "id": "pjS1894",
                           "name": "t",
                           "fill": "$b-ok",
                           "content": "on",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist Mono",
                           "fontSize": 12,
-                          "fontWeight": "normal",
-                          "id": "pjS1894"
+                          "fontWeight": "normal"
                         }
-                      ],
-                      "id": "pjS1892"
+                      ]
                     }
-                  ],
-                  "id": "pjS1889"
+                  ]
                 },
                 {
                   "type": "frame",
+                  "id": "pjS1895",
                   "name": "setup AGENTS.md",
                   "width": "fill_container",
                   "height": 48,
@@ -56870,56 +56863,55 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS1896",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "AGENTS.md",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 14,
-                      "fontWeight": "normal",
-                      "id": "pjS1896"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "frame",
+                      "id": "pjS1897",
                       "name": "sp",
                       "width": "fill_container",
-                      "height": 1,
-                      "children": [],
-                      "id": "pjS1897"
+                      "height": 1
                     },
                     {
                       "type": "frame",
+                      "id": "pjS1898",
                       "name": "state",
                       "gap": 6,
                       "alignItems": "center",
                       "children": [
                         {
                           "type": "rectangle",
+                          "id": "pjS1899",
                           "name": "square",
-                          "width": 7,
-                          "height": 7,
                           "fill": "$b-ok",
-                          "id": "pjS1899"
+                          "width": 7,
+                          "height": 7
                         },
                         {
                           "type": "text",
+                          "id": "pjS1900",
                           "name": "t",
                           "fill": "$b-ok",
                           "content": "written",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist Mono",
                           "fontSize": 12,
-                          "fontWeight": "normal",
-                          "id": "pjS1900"
+                          "fontWeight": "normal"
                         }
-                      ],
-                      "id": "pjS1898"
+                      ]
                     }
-                  ],
-                  "id": "pjS1895"
+                  ]
                 },
                 {
                   "type": "frame",
+                  "id": "pjS1901",
                   "name": "setup Permission level of the team",
                   "width": "fill_container",
                   "height": 48,
@@ -56932,25 +56924,25 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS1902",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Permission level of the team",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 14,
-                      "fontWeight": "normal",
-                      "id": "pjS1902"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "frame",
+                      "id": "pjS1903",
                       "name": "sp",
                       "width": "fill_container",
-                      "height": 1,
-                      "children": [],
-                      "id": "pjS1903"
+                      "height": 1
                     },
                     {
                       "type": "frame",
+                      "id": "pjS1904",
                       "name": "button Apply to 4 agents",
                       "height": 32,
                       "stroke": "$b-line-strong",
@@ -56964,20 +56956,20 @@
                       "children": [
                         {
                           "type": "text",
+                          "id": "pjS1905",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Apply to 4 agents",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
-                          "fontWeight": "500",
-                          "id": "pjS1905"
+                          "fontWeight": "500"
                         }
-                      ],
-                      "id": "pjS1904"
+                      ]
                     },
                     {
                       "type": "frame",
+                      "id": "pjS1906",
                       "name": "segmented",
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
@@ -56985,6 +56977,7 @@
                       "children": [
                         {
                           "type": "frame",
+                          "id": "pjS1907",
                           "name": "seg plan",
                           "height": 32,
                           "gap": 8,
@@ -56996,46 +56989,46 @@
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS1908",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "plan",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "normal",
-                              "id": "pjS1908"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "id": "pjS1907"
+                          ]
                         },
                         {
                           "type": "frame",
+                          "id": "pjS1909",
                           "name": "seg normal [on]",
                           "height": 32,
+                          "fill": "$b-accent-tint",
                           "gap": 8,
                           "padding": [
                             0,
                             14
                           ],
                           "alignItems": "center",
-                          "fill": "$b-accent-tint",
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS1910",
                               "name": "t",
                               "fill": "$b-accent-ink",
                               "content": "normal",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "500",
-                              "id": "pjS1910"
+                              "fontWeight": "500"
                             }
-                          ],
-                          "id": "pjS1909"
+                          ]
                         },
                         {
                           "type": "frame",
+                          "id": "pjS1911",
                           "name": "seg auto",
                           "height": 32,
                           "gap": 8,
@@ -57047,20 +57040,20 @@
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS1912",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "auto",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "normal",
-                              "id": "pjS1912"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "id": "pjS1911"
+                          ]
                         },
                         {
                           "type": "frame",
+                          "id": "pjS1913",
                           "name": "seg bypass",
                           "height": 32,
                           "gap": 8,
@@ -57072,31 +57065,26 @@
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS1914",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "bypass",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "normal",
-                              "id": "pjS1914"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "id": "pjS1913"
+                          ]
                         }
-                      ],
-                      "id": "pjS1906"
+                      ]
                     }
-                  ],
-                  "id": "pjS1901"
+                  ]
                 }
-              ],
-              "id": "pjS1886"
+              ]
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "pjS1915",
@@ -57118,6 +57106,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
@@ -61803,12 +61792,14 @@
             },
             {
               "type": "frame",
+              "id": "pjS2342",
               "name": "setup",
               "width": "fill_container",
               "layout": "vertical",
               "children": [
                 {
                   "type": "frame",
+                  "id": "pjS2343",
                   "name": "h",
                   "width": "fill_container",
                   "height": 32,
@@ -61816,20 +61807,20 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS2344",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Setup",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 15,
-                      "fontWeight": "600",
-                      "id": "pjS2344"
+                      "fontWeight": "600"
                     }
-                  ],
-                  "id": "pjS2343"
+                  ]
                 },
                 {
                   "type": "frame",
+                  "id": "pjS2345",
                   "name": "setup Automatic checks",
                   "width": "fill_container",
                   "height": 48,
@@ -61842,56 +61833,55 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS2346",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Automatic checks",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 14,
-                      "fontWeight": "normal",
-                      "id": "pjS2346"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "frame",
+                      "id": "pjS2347",
                       "name": "sp",
                       "width": "fill_container",
-                      "height": 1,
-                      "children": [],
-                      "id": "pjS2347"
+                      "height": 1
                     },
                     {
                       "type": "frame",
+                      "id": "pjS2348",
                       "name": "state",
                       "gap": 6,
                       "alignItems": "center",
                       "children": [
                         {
                           "type": "rectangle",
+                          "id": "pjS2349",
                           "name": "square",
-                          "width": 7,
-                          "height": 7,
                           "fill": "$b-ok",
-                          "id": "pjS2349"
+                          "width": 7,
+                          "height": 7
                         },
                         {
                           "type": "text",
+                          "id": "pjS2350",
                           "name": "t",
                           "fill": "$b-ok",
                           "content": "on",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist Mono",
                           "fontSize": 12,
-                          "fontWeight": "normal",
-                          "id": "pjS2350"
+                          "fontWeight": "normal"
                         }
-                      ],
-                      "id": "pjS2348"
+                      ]
                     }
-                  ],
-                  "id": "pjS2345"
+                  ]
                 },
                 {
                   "type": "frame",
+                  "id": "pjS2351",
                   "name": "setup AGENTS.md",
                   "width": "fill_container",
                   "height": 48,
@@ -61904,56 +61894,55 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS2352",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "AGENTS.md",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 14,
-                      "fontWeight": "normal",
-                      "id": "pjS2352"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "frame",
+                      "id": "pjS2353",
                       "name": "sp",
                       "width": "fill_container",
-                      "height": 1,
-                      "children": [],
-                      "id": "pjS2353"
+                      "height": 1
                     },
                     {
                       "type": "frame",
+                      "id": "pjS2354",
                       "name": "state",
                       "gap": 6,
                       "alignItems": "center",
                       "children": [
                         {
                           "type": "rectangle",
+                          "id": "pjS2355",
                           "name": "square",
-                          "width": 7,
-                          "height": 7,
                           "fill": "$b-ok",
-                          "id": "pjS2355"
+                          "width": 7,
+                          "height": 7
                         },
                         {
                           "type": "text",
+                          "id": "pjS2356",
                           "name": "t",
                           "fill": "$b-ok",
                           "content": "written",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist Mono",
                           "fontSize": 12,
-                          "fontWeight": "normal",
-                          "id": "pjS2356"
+                          "fontWeight": "normal"
                         }
-                      ],
-                      "id": "pjS2354"
+                      ]
                     }
-                  ],
-                  "id": "pjS2351"
+                  ]
                 },
                 {
                   "type": "frame",
+                  "id": "pjS2357",
                   "name": "setup Permission level of the team",
                   "width": "fill_container",
                   "height": 48,
@@ -61966,25 +61955,25 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS2358",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Permission level of the team",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 14,
-                      "fontWeight": "normal",
-                      "id": "pjS2358"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "frame",
+                      "id": "pjS2359",
                       "name": "sp",
                       "width": "fill_container",
-                      "height": 1,
-                      "children": [],
-                      "id": "pjS2359"
+                      "height": 1
                     },
                     {
                       "type": "frame",
+                      "id": "pjS2360",
                       "name": "button Apply to 4 agents",
                       "height": 32,
                       "stroke": "$b-line-strong",
@@ -61998,20 +61987,20 @@
                       "children": [
                         {
                           "type": "text",
+                          "id": "pjS2361",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Apply to 4 agents",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
-                          "fontWeight": "500",
-                          "id": "pjS2361"
+                          "fontWeight": "500"
                         }
-                      ],
-                      "id": "pjS2360"
+                      ]
                     },
                     {
                       "type": "frame",
+                      "id": "pjS2362",
                       "name": "segmented",
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
@@ -62019,6 +62008,7 @@
                       "children": [
                         {
                           "type": "frame",
+                          "id": "pjS2363",
                           "name": "seg plan",
                           "height": 32,
                           "gap": 8,
@@ -62030,46 +62020,46 @@
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS2364",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "plan",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "normal",
-                              "id": "pjS2364"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "id": "pjS2363"
+                          ]
                         },
                         {
                           "type": "frame",
+                          "id": "pjS2365",
                           "name": "seg normal [on]",
                           "height": 32,
+                          "fill": "$b-accent-tint",
                           "gap": 8,
                           "padding": [
                             0,
                             14
                           ],
                           "alignItems": "center",
-                          "fill": "$b-accent-tint",
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS2366",
                               "name": "t",
                               "fill": "$b-accent-ink",
                               "content": "normal",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "500",
-                              "id": "pjS2366"
+                              "fontWeight": "500"
                             }
-                          ],
-                          "id": "pjS2365"
+                          ]
                         },
                         {
                           "type": "frame",
+                          "id": "pjS2367",
                           "name": "seg auto",
                           "height": 32,
                           "gap": 8,
@@ -62081,20 +62071,20 @@
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS2368",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "auto",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "normal",
-                              "id": "pjS2368"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "id": "pjS2367"
+                          ]
                         },
                         {
                           "type": "frame",
+                          "id": "pjS2369",
                           "name": "seg bypass",
                           "height": 32,
                           "gap": 8,
@@ -62106,26 +62096,22 @@
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS2370",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "bypass",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "normal",
-                              "id": "pjS2370"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "id": "pjS2369"
+                          ]
                         }
-                      ],
-                      "id": "pjS2362"
+                      ]
                     }
-                  ],
-                  "id": "pjS2357"
+                  ]
                 }
-              ],
-              "id": "pjS2342"
+              ]
             },
             {
               "type": "frame",
@@ -62423,8 +62409,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "pjS2396",
@@ -62446,6 +62431,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
@@ -67357,12 +67343,14 @@
             },
             {
               "type": "frame",
+              "id": "pjS2843",
               "name": "setup",
               "width": "fill_container",
               "layout": "vertical",
               "children": [
                 {
                   "type": "frame",
+                  "id": "pjS2844",
                   "name": "h",
                   "width": "fill_container",
                   "height": 32,
@@ -67370,20 +67358,20 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS2845",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Setup",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 15,
-                      "fontWeight": "600",
-                      "id": "pjS2845"
+                      "fontWeight": "600"
                     }
-                  ],
-                  "id": "pjS2844"
+                  ]
                 },
                 {
                   "type": "frame",
+                  "id": "pjS2846",
                   "name": "setup Automatic checks",
                   "width": "fill_container",
                   "height": 48,
@@ -67396,56 +67384,55 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS2847",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Automatic checks",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 14,
-                      "fontWeight": "normal",
-                      "id": "pjS2847"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "frame",
+                      "id": "pjS2848",
                       "name": "sp",
                       "width": "fill_container",
-                      "height": 1,
-                      "children": [],
-                      "id": "pjS2848"
+                      "height": 1
                     },
                     {
                       "type": "frame",
+                      "id": "pjS2849",
                       "name": "state",
                       "gap": 6,
                       "alignItems": "center",
                       "children": [
                         {
                           "type": "rectangle",
+                          "id": "pjS2850",
                           "name": "square",
-                          "width": 7,
-                          "height": 7,
                           "fill": "$b-ok",
-                          "id": "pjS2850"
+                          "width": 7,
+                          "height": 7
                         },
                         {
                           "type": "text",
+                          "id": "pjS2851",
                           "name": "t",
                           "fill": "$b-ok",
                           "content": "on",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist Mono",
                           "fontSize": 12,
-                          "fontWeight": "normal",
-                          "id": "pjS2851"
+                          "fontWeight": "normal"
                         }
-                      ],
-                      "id": "pjS2849"
+                      ]
                     }
-                  ],
-                  "id": "pjS2846"
+                  ]
                 },
                 {
                   "type": "frame",
+                  "id": "pjS2852",
                   "name": "setup AGENTS.md",
                   "width": "fill_container",
                   "height": 48,
@@ -67458,56 +67445,55 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS2853",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "AGENTS.md",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 14,
-                      "fontWeight": "normal",
-                      "id": "pjS2853"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "frame",
+                      "id": "pjS2854",
                       "name": "sp",
                       "width": "fill_container",
-                      "height": 1,
-                      "children": [],
-                      "id": "pjS2854"
+                      "height": 1
                     },
                     {
                       "type": "frame",
+                      "id": "pjS2855",
                       "name": "state",
                       "gap": 6,
                       "alignItems": "center",
                       "children": [
                         {
                           "type": "rectangle",
+                          "id": "pjS2856",
                           "name": "square",
-                          "width": 7,
-                          "height": 7,
                           "fill": "$b-ok",
-                          "id": "pjS2856"
+                          "width": 7,
+                          "height": 7
                         },
                         {
                           "type": "text",
+                          "id": "pjS2857",
                           "name": "t",
                           "fill": "$b-ok",
                           "content": "written",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist Mono",
                           "fontSize": 12,
-                          "fontWeight": "normal",
-                          "id": "pjS2857"
+                          "fontWeight": "normal"
                         }
-                      ],
-                      "id": "pjS2855"
+                      ]
                     }
-                  ],
-                  "id": "pjS2852"
+                  ]
                 },
                 {
                   "type": "frame",
+                  "id": "pjS2858",
                   "name": "setup Permission level of the team",
                   "width": "fill_container",
                   "height": 48,
@@ -67520,25 +67506,25 @@
                   "children": [
                     {
                       "type": "text",
+                      "id": "pjS2859",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Permission level of the team",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 14,
-                      "fontWeight": "normal",
-                      "id": "pjS2859"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "frame",
+                      "id": "pjS2860",
                       "name": "sp",
                       "width": "fill_container",
-                      "height": 1,
-                      "children": [],
-                      "id": "pjS2860"
+                      "height": 1
                     },
                     {
                       "type": "frame",
+                      "id": "pjS2861",
                       "name": "button Apply to 4 agents",
                       "height": 32,
                       "stroke": "$b-line-strong",
@@ -67552,20 +67538,20 @@
                       "children": [
                         {
                           "type": "text",
+                          "id": "pjS2862",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Apply to 4 agents",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
-                          "fontWeight": "500",
-                          "id": "pjS2862"
+                          "fontWeight": "500"
                         }
-                      ],
-                      "id": "pjS2861"
+                      ]
                     },
                     {
                       "type": "frame",
+                      "id": "pjS2863",
                       "name": "segmented",
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
@@ -67573,6 +67559,7 @@
                       "children": [
                         {
                           "type": "frame",
+                          "id": "pjS2864",
                           "name": "seg plan",
                           "height": 32,
                           "gap": 8,
@@ -67584,46 +67571,46 @@
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS2865",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "plan",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "normal",
-                              "id": "pjS2865"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "id": "pjS2864"
+                          ]
                         },
                         {
                           "type": "frame",
+                          "id": "pjS2866",
                           "name": "seg normal [on]",
                           "height": 32,
+                          "fill": "$b-accent-tint",
                           "gap": 8,
                           "padding": [
                             0,
                             14
                           ],
                           "alignItems": "center",
-                          "fill": "$b-accent-tint",
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS2867",
                               "name": "t",
                               "fill": "$b-accent-ink",
                               "content": "normal",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "500",
-                              "id": "pjS2867"
+                              "fontWeight": "500"
                             }
-                          ],
-                          "id": "pjS2866"
+                          ]
                         },
                         {
                           "type": "frame",
+                          "id": "pjS2868",
                           "name": "seg auto",
                           "height": 32,
                           "gap": 8,
@@ -67635,20 +67622,20 @@
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS2869",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "auto",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "normal",
-                              "id": "pjS2869"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "id": "pjS2868"
+                          ]
                         },
                         {
                           "type": "frame",
+                          "id": "pjS2870",
                           "name": "seg bypass",
                           "height": 32,
                           "gap": 8,
@@ -67660,26 +67647,22 @@
                           "children": [
                             {
                               "type": "text",
+                              "id": "pjS2871",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "bypass",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 14,
-                              "fontWeight": "normal",
-                              "id": "pjS2871"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "id": "pjS2870"
+                          ]
                         }
-                      ],
-                      "id": "pjS2863"
+                      ]
                     }
-                  ],
-                  "id": "pjS2858"
+                  ]
                 }
-              ],
-              "id": "pjS2843"
+              ]
             },
             {
               "type": "frame",
@@ -68349,8 +68332,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "pjS2929",
@@ -68372,6 +68354,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
@@ -73092,8 +73075,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "pjS3361",
@@ -73115,6 +73097,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
@@ -78013,8 +77996,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "pjS3809",
@@ -78036,6 +78018,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
@@ -83160,8 +83143,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "pjS4277",

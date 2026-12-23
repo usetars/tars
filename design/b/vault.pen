@@ -10,6 +10,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
@@ -19,6 +20,7 @@
           "type": "frame",
           "id": "va004A",
           "name": "Sidebar",
+          "reusable": true,
           "width": 264,
           "height": 800,
           "fill": "$b-bg",
@@ -35,6 +37,7 @@
               "type": "frame",
               "id": "va004B",
               "name": "Brand",
+              "reusable": true,
               "width": "fill_container",
               "height": 36,
               "gap": 12,
@@ -262,8 +265,7 @@
                   "library": "lucide",
                   "fill": "$b-text-3"
                 }
-              ],
-              "reusable": true
+              ]
             },
             {
               "type": "frame",
@@ -327,6 +329,7 @@
               "type": "frame",
               "id": "va004d",
               "name": "Chats",
+              "reusable": true,
               "clip": true,
               "width": "fill_container",
               "height": "fill_container",
@@ -371,6 +374,7 @@
                   "type": "frame",
                   "id": "va004h",
                   "name": "chat Tars",
+                  "reusable": true,
                   "width": "fill_container",
                   "height": 54,
                   "layout": "vertical",
@@ -453,8 +457,7 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "frame",
@@ -516,6 +519,7 @@
                   "type": "frame",
                   "id": "va004u",
                   "name": "chat Orion",
+                  "reusable": true,
                   "width": "fill_container",
                   "height": 54,
                   "layout": "vertical",
@@ -598,13 +602,13 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "frame",
                   "id": "va0052",
                   "name": "chat Frontend",
+                  "reusable": true,
                   "width": "fill_container",
                   "height": 54,
                   "layout": "vertical",
@@ -687,13 +691,13 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "frame",
                   "id": "va005A",
                   "name": "chat Backend",
+                  "reusable": true,
                   "width": "fill_container",
                   "height": 54,
                   "layout": "vertical",
@@ -776,13 +780,13 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "frame",
                   "id": "va005I",
                   "name": "chat Release notes 2.0.7",
+                  "reusable": true,
                   "width": "fill_container",
                   "height": 54,
                   "layout": "vertical",
@@ -865,13 +869,13 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "frame",
                   "id": "va005Q",
                   "name": "chat QA",
+                  "reusable": true,
                   "width": "fill_container",
                   "height": 54,
                   "layout": "vertical",
@@ -954,8 +958,7 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "frame",
@@ -1105,6 +1108,7 @@
                   "type": "frame",
                   "id": "va005l",
                   "name": "chat Invoice rounding",
+                  "reusable": true,
                   "width": "fill_container",
                   "height": 54,
                   "layout": "vertical",
@@ -1187,16 +1191,15 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 }
-              ],
-              "reusable": true
+              ]
             },
             {
               "type": "frame",
               "id": "va005t",
               "name": "Later",
+              "reusable": true,
               "width": "fill_container",
               "layout": "vertical",
               "children": [
@@ -1308,13 +1311,13 @@
                     }
                   ]
                 }
-              ],
-              "reusable": true
+              ]
             },
             {
               "type": "frame",
               "id": "va0064",
               "name": "Tars Cloud",
+              "reusable": true,
               "width": "fill_container",
               "stroke": "$b-line",
               "strokeWidth": {
@@ -1392,13 +1395,13 @@
                     }
                   ]
                 }
-              ],
-              "reusable": true
+              ]
             },
             {
               "type": "frame",
               "id": "va006B",
               "name": "Pages",
+              "reusable": true,
               "width": "fill_container",
               "height": 60,
               "stroke": "$b-line",
@@ -1502,6 +1505,7 @@
                   "name": "page more",
                   "width": 36,
                   "height": 36,
+                  "fill": "$b-accent-tint",
                   "layout": "none",
                   "children": [
                     {
@@ -1526,8 +1530,7 @@
                       "width": 6,
                       "height": 6
                     }
-                  ],
-                  "fill": "$b-accent-tint"
+                  ]
                 },
                 {
                   "type": "frame",
@@ -1558,16 +1561,15 @@
                     }
                   ]
                 }
-              ],
-              "reusable": true
+              ]
             }
-          ],
-          "reusable": true
+          ]
         },
         {
           "type": "frame",
           "id": "va002N",
           "name": "Main",
+          "reusable": true,
           "clip": true,
           "width": "fill_container",
           "height": "fill_container",
@@ -1584,6 +1586,7 @@
               "type": "frame",
               "id": "va002O",
               "name": "Header",
+              "reusable": true,
               "width": "fill_container",
               "gap": 12,
               "alignItems": "end",
@@ -1736,13 +1739,13 @@
                     }
                   ]
                 }
-              ],
-              "reusable": true
+              ]
             },
             {
               "type": "frame",
               "id": "va002c",
               "name": "panels",
+              "reusable": true,
               "width": "fill_container",
               "height": "fill_container",
               "children": [
@@ -1750,6 +1753,7 @@
                   "type": "frame",
                   "id": "va002d",
                   "name": "list",
+                  "reusable": true,
                   "width": 320,
                   "height": "fill_container",
                   "stroke": "$b-line",
@@ -2353,13 +2357,13 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "frame",
                   "id": "va0039",
                   "name": "body",
+                  "reusable": true,
                   "clip": true,
                   "width": "fill_container",
                   "height": "fill_container",
@@ -2479,6 +2483,7 @@
                       "type": "frame",
                       "id": "va003L",
                       "name": "tags",
+                      "reusable": true,
                       "gap": 6,
                       "alignItems": "center",
                       "children": [
@@ -2536,8 +2541,7 @@
                             }
                           ]
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
                       "type": "text",
@@ -2662,6 +2666,7 @@
                       "type": "frame",
                       "id": "va003c",
                       "name": "q",
+                      "width": "fill_container",
                       "stroke": "$b-line-strong",
                       "strokeWidth": {
                         "left": 2
@@ -2678,16 +2683,15 @@
                           "id": "va003d",
                           "name": "t",
                           "fill": "$b-text-2",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
                           "content": "Does the inbox count the messages of every project, or this one only?",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 15,
-                          "fontWeight": "normal",
-                          "width": "fill_container",
-                          "textGrowth": "fixed-width"
+                          "fontWeight": "normal"
                         }
-                      ],
-                      "width": "fill_container"
+                      ]
                     },
                     {
                       "type": "frame",
@@ -2714,6 +2718,7 @@
                       "type": "frame",
                       "id": "va003g",
                       "name": "att",
+                      "reusable": true,
                       "width": "fill_container",
                       "stroke": "$b-line",
                       "strokeWidth": {
@@ -2823,24 +2828,19 @@
                             }
                           ]
                         }
-                      ],
-                      "reusable": true
+                      ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 }
-              ],
-              "reusable": true
+              ]
             }
-          ],
-          "reusable": true
+          ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va006Q",
+      "type": "ref",
       "ref": "va0001",
       "name": "11.01 · Vault · light · 1200×800",
       "x": 1360,
@@ -2858,6 +2858,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
@@ -2867,6 +2868,7 @@
           "type": "frame",
           "id": "va00I9",
           "name": "Sidebar",
+          "reusable": true,
           "width": 264,
           "height": 1000,
           "fill": "$b-bg",
@@ -2880,8 +2882,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va00IA",
+              "type": "ref",
               "ref": "va004B",
               "name": "Brand"
             },
@@ -2944,36 +2946,36 @@
               ]
             },
             {
-              "type": "ref",
               "id": "va00Ic",
+              "type": "ref",
               "ref": "va004d",
               "name": "Chats"
             },
             {
-              "type": "ref",
               "id": "va00Js",
+              "type": "ref",
               "ref": "va005t",
               "name": "Later"
             },
             {
-              "type": "ref",
               "id": "va00K3",
+              "type": "ref",
               "ref": "va0064",
               "name": "Tars Cloud"
             },
             {
-              "type": "ref",
               "id": "va00KA",
+              "type": "ref",
               "ref": "va006B",
               "name": "Pages"
             }
-          ],
-          "reusable": true
+          ]
         },
         {
           "type": "frame",
           "id": "va00FB",
           "name": "Main",
+          "reusable": true,
           "clip": true,
           "width": "fill_container",
           "height": "fill_container",
@@ -2990,6 +2992,7 @@
               "type": "frame",
               "id": "va00FC",
               "name": "Header",
+              "reusable": true,
               "width": "fill_container",
               "gap": 12,
               "alignItems": "end",
@@ -3142,13 +3145,13 @@
                     }
                   ]
                 }
-              ],
-              "reusable": true
+              ]
             },
             {
               "type": "frame",
               "id": "va00FQ",
               "name": "panels",
+              "reusable": true,
               "width": "fill_container",
               "height": "fill_container",
               "children": [
@@ -3156,6 +3159,7 @@
                   "type": "frame",
                   "id": "va00FR",
                   "name": "folders",
+                  "reusable": true,
                   "width": 250,
                   "height": "fill_container",
                   "stroke": "$b-line",
@@ -3186,6 +3190,7 @@
                       "type": "frame",
                       "id": "va00FT",
                       "name": "p atlas-api",
+                      "reusable": true,
                       "width": "fill_container",
                       "height": 30,
                       "gap": 6,
@@ -3244,13 +3249,13 @@
                           "fontSize": 11.5,
                           "fontWeight": "normal"
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "va00FZ",
                       "name": "p harbor-billing",
+                      "reusable": true,
                       "width": "fill_container",
                       "height": 30,
                       "gap": 6,
@@ -3309,13 +3314,13 @@
                           "fontSize": 11.5,
                           "fontWeight": "normal"
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "va00Ff",
                       "name": "p lighthouse-docs",
+                      "reusable": true,
                       "width": "fill_container",
                       "height": 30,
                       "gap": 6,
@@ -3374,8 +3379,7 @@
                           "fontSize": 11.5,
                           "fontWeight": "normal"
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
                       "type": "frame",
@@ -3480,6 +3484,7 @@
                       "type": "frame",
                       "id": "va00Fu",
                       "name": "d Reports",
+                      "reusable": true,
                       "width": "fill_container",
                       "height": 32,
                       "gap": 8,
@@ -3554,13 +3559,13 @@
                           "fontSize": 11.5,
                           "fontWeight": "normal"
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "va00G1",
                       "name": "d Specs",
+                      "reusable": true,
                       "width": "fill_container",
                       "height": 32,
                       "gap": 8,
@@ -3635,8 +3640,7 @@
                           "fontSize": 11.5,
                           "fontWeight": "normal"
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
                       "type": "frame",
@@ -3781,13 +3785,13 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "frame",
                   "id": "va00GL",
                   "name": "list",
+                  "reusable": true,
                   "width": 320,
                   "height": "fill_container",
                   "stroke": "$b-line",
@@ -4565,13 +4569,13 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "frame",
                   "id": "va00Gr",
                   "name": "body",
+                  "reusable": true,
                   "clip": true,
                   "width": "fill_container",
                   "height": "fill_container",
@@ -4692,8 +4696,8 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va00H5",
+                      "type": "ref",
                       "ref": "va003L",
                       "name": "tags"
                     },
@@ -4866,26 +4870,22 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va00HQ",
+                      "type": "ref",
                       "ref": "va003g",
                       "name": "att"
                     }
-                  ],
-                  "reusable": true
+                  ]
                 }
-              ],
-              "reusable": true
+              ]
             }
-          ],
-          "reusable": true
+          ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va00KP",
+      "type": "ref",
       "ref": "va00Cp",
       "name": "11.01 · Vault · light · 1600×1000",
       "x": 4480,
@@ -4903,6 +4903,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
@@ -4912,6 +4913,7 @@
           "type": "frame",
           "id": "va00Xs",
           "name": "Sidebar",
+          "reusable": true,
           "width": 264,
           "height": 1440,
           "fill": "$b-bg",
@@ -4925,8 +4927,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va00Xt",
+              "type": "ref",
               "ref": "va004B",
               "name": "Brand"
             },
@@ -4989,36 +4991,36 @@
               ]
             },
             {
-              "type": "ref",
               "id": "va00YL",
+              "type": "ref",
               "ref": "va004d",
               "name": "Chats"
             },
             {
-              "type": "ref",
               "id": "va00Zb",
+              "type": "ref",
               "ref": "va005t",
               "name": "Later"
             },
             {
-              "type": "ref",
               "id": "va00Zm",
+              "type": "ref",
               "ref": "va0064",
               "name": "Tars Cloud"
             },
             {
-              "type": "ref",
               "id": "va00Zt",
+              "type": "ref",
               "ref": "va006B",
               "name": "Pages"
             }
-          ],
-          "reusable": true
+          ]
         },
         {
           "type": "frame",
           "id": "va00UL",
           "name": "Main",
+          "reusable": true,
           "clip": true,
           "width": "fill_container",
           "height": "fill_container",
@@ -5032,8 +5034,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va00UM",
+              "type": "ref",
               "ref": "va00FC",
               "name": "Header"
             },
@@ -5041,12 +5043,13 @@
               "type": "frame",
               "id": "va00Ua",
               "name": "panels",
+              "reusable": true,
               "width": "fill_container",
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va00Ub",
+                  "type": "ref",
                   "ref": "va00FR",
                   "name": "folders"
                 },
@@ -5054,6 +5057,7 @@
                   "type": "frame",
                   "id": "va00VV",
                   "name": "list",
+                  "reusable": true,
                   "width": 320,
                   "height": "fill_container",
                   "stroke": "$b-line",
@@ -6237,13 +6241,13 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "frame",
                   "id": "va00W1",
                   "name": "body",
+                  "reusable": true,
                   "clip": true,
                   "width": "fill_container",
                   "height": "fill_container",
@@ -6364,8 +6368,8 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va00WF",
+                      "type": "ref",
                       "ref": "va003L",
                       "name": "tags"
                     },
@@ -6538,26 +6542,22 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va00Wa",
+                      "type": "ref",
                       "ref": "va003g",
                       "name": "att"
                     }
-                  ],
-                  "reusable": true
+                  ]
                 }
-              ],
-              "reusable": true
+              ]
             }
-          ],
-          "reusable": true
+          ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va00a8",
+      "type": "ref",
       "ref": "va00Rz",
       "name": "11.01 · Vault · light · 2560×1440",
       "x": 8960,
@@ -6575,14 +6575,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va00lE",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
@@ -6771,6 +6772,7 @@
                   "type": "frame",
                   "id": "va00ks",
                   "name": "loading",
+                  "reusable": true,
                   "gap": 14,
                   "padding": [
                     32,
@@ -6995,8 +6997,7 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "frame",
@@ -7011,12 +7012,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va00nV",
+      "type": "ref",
       "ref": "va00iH",
       "name": "11.02 · Vault: loading · light · 1200×800",
       "x": 1360,
@@ -7034,14 +7034,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va00vh",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
@@ -7049,6 +7050,7 @@
           "type": "frame",
           "id": "va00v5",
           "name": "Main",
+          "reusable": true,
           "clip": true,
           "width": "fill_container",
           "height": "fill_container",
@@ -7236,8 +7238,8 @@
                   "gap": 8
                 },
                 {
-                  "type": "ref",
                   "id": "va00vL",
+                  "type": "ref",
                   "ref": "va00ks",
                   "name": "loading"
                 },
@@ -7252,15 +7254,13 @@
                 }
               ]
             }
-          ],
-          "reusable": true
+          ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va00xy",
+      "type": "ref",
       "ref": "va00sj",
       "name": "11.02 · Vault: loading · light · 1600×1000",
       "x": 4480,
@@ -7278,29 +7278,29 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va016B",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
         {
-          "type": "ref",
           "id": "va015Z",
+          "type": "ref",
           "ref": "va00v5",
           "name": "Main"
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va018S",
+      "type": "ref",
       "ref": "va013D",
       "name": "11.02 · Vault: loading · light · 2560×1440",
       "x": 8960,
@@ -7318,14 +7318,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va01Gi",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
@@ -7514,6 +7515,7 @@
                   "type": "frame",
                   "id": "va01GJ",
                   "name": "list",
+                  "reusable": true,
                   "width": 320,
                   "height": "fill_container",
                   "stroke": "$b-line",
@@ -7700,13 +7702,13 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "frame",
                   "id": "va01Ga",
                   "name": "body",
+                  "reusable": true,
                   "opacity": 0.6,
                   "width": "fill_container",
                   "layout": "vertical",
@@ -7774,19 +7776,17 @@
                       "width": 480,
                       "height": 10
                     }
-                  ],
-                  "reusable": true
+                  ]
                 }
               ]
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va01Iy",
+      "type": "ref",
       "ref": "va01Dh",
       "name": "11.03 · Vault: empty · light · 1200×800",
       "x": 1360,
@@ -7804,14 +7804,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va01RO",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
@@ -7819,6 +7820,7 @@
           "type": "frame",
           "id": "va01Qb",
           "name": "Main",
+          "reusable": true,
           "clip": true,
           "width": "fill_container",
           "height": "fill_container",
@@ -8095,28 +8097,26 @@
                   ]
                 },
                 {
-                  "type": "ref",
                   "id": "va01Qz",
+                  "type": "ref",
                   "ref": "va01GJ",
                   "name": "list"
                 },
                 {
-                  "type": "ref",
                   "id": "va01RG",
+                  "type": "ref",
                   "ref": "va01Ga",
                   "name": "body"
                 }
               ]
             }
-          ],
-          "reusable": true
+          ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va01Te",
+      "type": "ref",
       "ref": "va01OF",
       "name": "11.03 · Vault: empty · light · 1600×1000",
       "x": 4480,
@@ -8134,29 +8134,29 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va01cC",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
         {
-          "type": "ref",
           "id": "va01bP",
+          "type": "ref",
           "ref": "va01Qb",
           "name": "Main"
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va01eS",
+      "type": "ref",
       "ref": "va01Z3",
       "name": "11.03 · Vault: empty · light · 2560×1440",
       "x": 8960,
@@ -8174,14 +8174,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va01oV",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
@@ -8205,6 +8206,7 @@
               "type": "frame",
               "id": "va01mE",
               "name": "Header",
+              "reusable": true,
               "width": "fill_container",
               "gap": 12,
               "alignItems": "end",
@@ -8356,8 +8358,7 @@
                     }
                   ]
                 }
-              ],
-              "reusable": true
+              ]
             },
             {
               "type": "frame",
@@ -8367,8 +8368,8 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va01mT",
+                  "type": "ref",
                   "ref": "va002d",
                   "name": "list"
                 },
@@ -8392,6 +8393,7 @@
                       "type": "frame",
                       "id": "va01n0",
                       "name": "h",
+                      "reusable": true,
                       "width": "fill_container",
                       "gap": 8,
                       "alignItems": "center",
@@ -8490,8 +8492,7 @@
                             }
                           ]
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
                       "type": "frame",
@@ -8544,6 +8545,7 @@
                       "type": "frame",
                       "id": "va01nD",
                       "name": "r",
+                      "reusable": true,
                       "width": "fill_container",
                       "gap": 20,
                       "alignItems": "center",
@@ -8674,13 +8676,13 @@
                             }
                           ]
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "va01nP",
                       "name": "mode",
+                      "reusable": true,
                       "width": "fill_container",
                       "gap": 8,
                       "alignItems": "center",
@@ -8763,13 +8765,13 @@
                           "fontSize": 11.5,
                           "fontWeight": "normal"
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "va01nX",
                       "name": "toolbar",
+                      "reusable": true,
                       "width": "fill_container",
                       "stroke": "$b-line",
                       "strokeWidth": {
@@ -9072,13 +9074,13 @@
                             }
                           ]
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "va01o0",
                       "name": "area",
+                      "reusable": true,
                       "width": "fill_container",
                       "height": "fill_container",
                       "stroke": "$b-field",
@@ -9164,8 +9166,7 @@
                           "fontSize": 13.5,
                           "fontWeight": "normal"
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
                       "type": "frame",
@@ -9203,12 +9204,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va01ql",
+      "type": "ref",
       "ref": "va01jr",
       "name": "11.04 · Vault: a new document · light · 1200×800",
       "x": 1360,
@@ -9226,14 +9226,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va023S",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
@@ -9257,6 +9258,7 @@
               "type": "frame",
               "id": "va0202",
               "name": "Header",
+              "reusable": true,
               "width": "fill_container",
               "gap": 12,
               "alignItems": "end",
@@ -9408,8 +9410,7 @@
                     }
                   ]
                 }
-              ],
-              "reusable": true
+              ]
             },
             {
               "type": "frame",
@@ -9419,14 +9420,14 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va020H",
+                  "type": "ref",
                   "ref": "va00FR",
                   "name": "folders"
                 },
                 {
-                  "type": "ref",
                   "id": "va021B",
+                  "type": "ref",
                   "ref": "va00GL",
                   "name": "list"
                 },
@@ -9434,6 +9435,7 @@
                   "type": "frame",
                   "id": "va021h",
                   "name": "body",
+                  "reusable": true,
                   "clip": true,
                   "width": "fill_container",
                   "height": "fill_container",
@@ -9447,8 +9449,8 @@
                   ],
                   "children": [
                     {
-                      "type": "ref",
                       "id": "va021i",
+                      "type": "ref",
                       "ref": "va01n0",
                       "name": "h"
                     },
@@ -9500,14 +9502,14 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va021v",
+                      "type": "ref",
                       "ref": "va01nD",
                       "name": "r"
                     },
                     {
-                      "type": "ref",
                       "id": "va0227",
+                      "type": "ref",
                       "ref": "va01nP",
                       "name": "mode"
                     },
@@ -9515,6 +9517,7 @@
                       "type": "frame",
                       "id": "va022F",
                       "name": "toolbar",
+                      "reusable": true,
                       "width": "fill_container",
                       "stroke": "$b-line",
                       "strokeWidth": {
@@ -9817,12 +9820,11 @@
                             }
                           ]
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
-                      "type": "ref",
                       "id": "va022i",
+                      "type": "ref",
                       "ref": "va01o0",
                       "name": "area"
                     },
@@ -9856,19 +9858,17 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 }
               ]
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va025i",
+      "type": "ref",
       "ref": "va01xf",
       "name": "11.04 · Vault: a new document · light · 1600×1000",
       "x": 4480,
@@ -9886,14 +9886,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va02K7",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
@@ -9914,8 +9915,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va02G8",
+              "type": "ref",
               "ref": "va0202",
               "name": "Header"
             },
@@ -9927,20 +9928,20 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va02GN",
+                  "type": "ref",
                   "ref": "va00FR",
                   "name": "folders"
                 },
                 {
-                  "type": "ref",
                   "id": "va02HH",
+                  "type": "ref",
                   "ref": "va00VV",
                   "name": "list"
                 },
                 {
-                  "type": "ref",
                   "id": "va02Hn",
+                  "type": "ref",
                   "ref": "va021h",
                   "name": "body"
                 }
@@ -9948,12 +9949,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va02MN",
+      "type": "ref",
       "ref": "va02Dl",
       "name": "11.04 · Vault: a new document · light · 2560×1440",
       "x": 8960,
@@ -9971,14 +9971,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va02Z7",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
@@ -9999,8 +10000,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va02XM",
+              "type": "ref",
               "ref": "va01mE",
               "name": "Header"
             },
@@ -10012,8 +10013,8 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va02Xb",
+                  "type": "ref",
                   "ref": "va002d",
                   "name": "list"
                 },
@@ -10021,6 +10022,7 @@
                   "type": "frame",
                   "id": "va02Y7",
                   "name": "body",
+                  "reusable": true,
                   "clip": true,
                   "width": "fill_container",
                   "height": "fill_container",
@@ -10034,8 +10036,8 @@
                   ],
                   "children": [
                     {
-                      "type": "ref",
                       "id": "va02Y8",
+                      "type": "ref",
                       "ref": "va01n0",
                       "name": "h"
                     },
@@ -10087,8 +10089,8 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va02YL",
+                      "type": "ref",
                       "ref": "va01nD",
                       "name": "r"
                     },
@@ -10262,19 +10264,17 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 }
               ]
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va02bN",
+      "type": "ref",
       "ref": "va02Uz",
       "name": "11.05 · Vault: a new document, Preview · light · 1200×800",
       "x": 1360,
@@ -10292,14 +10292,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va02n2",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
@@ -10320,8 +10321,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va02k8",
+              "type": "ref",
               "ref": "va0202",
               "name": "Header"
             },
@@ -10333,20 +10334,20 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va02kN",
+                  "type": "ref",
                   "ref": "va00FR",
                   "name": "folders"
                 },
                 {
-                  "type": "ref",
                   "id": "va02lH",
+                  "type": "ref",
                   "ref": "va00GL",
                   "name": "list"
                 },
                 {
-                  "type": "ref",
                   "id": "va02ln",
+                  "type": "ref",
                   "ref": "va02Y7",
                   "name": "body"
                 }
@@ -10354,12 +10355,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va02pI",
+      "type": "ref",
       "ref": "va02hl",
       "name": "11.05 · Vault: a new document, Preview · light · 1600×1000",
       "x": 4480,
@@ -10377,14 +10377,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va032f",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
@@ -10405,8 +10406,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va02zC",
+              "type": "ref",
               "ref": "va0202",
               "name": "Header"
             },
@@ -10418,20 +10419,20 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va02zR",
+                  "type": "ref",
                   "ref": "va00FR",
                   "name": "folders"
                 },
                 {
-                  "type": "ref",
                   "id": "va030L",
+                  "type": "ref",
                   "ref": "va00VV",
                   "name": "list"
                 },
                 {
-                  "type": "ref",
                   "id": "va030r",
+                  "type": "ref",
                   "ref": "va02Y7",
                   "name": "body"
                 }
@@ -10439,12 +10440,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va034v",
+      "type": "ref",
       "ref": "va02wp",
       "name": "11.05 · Vault: a new document, Preview · light · 2560×1440",
       "x": 8960,
@@ -10462,14 +10462,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va03Hn",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
@@ -10490,8 +10491,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va03FO",
+              "type": "ref",
               "ref": "va01mE",
               "name": "Header"
             },
@@ -10503,8 +10504,8 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va03Fd",
+                  "type": "ref",
                   "ref": "va002d",
                   "name": "list"
                 },
@@ -10525,8 +10526,8 @@
                   ],
                   "children": [
                     {
-                      "type": "ref",
                       "id": "va03GA",
+                      "type": "ref",
                       "ref": "va01n0",
                       "name": "h"
                     },
@@ -10578,26 +10579,26 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va03GN",
+                      "type": "ref",
                       "ref": "va01nD",
                       "name": "r"
                     },
                     {
-                      "type": "ref",
                       "id": "va03GZ",
+                      "type": "ref",
                       "ref": "va01nP",
                       "name": "mode"
                     },
                     {
-                      "type": "ref",
                       "id": "va03Gh",
+                      "type": "ref",
                       "ref": "va01nX",
                       "name": "toolbar"
                     },
                     {
-                      "type": "ref",
                       "id": "va03HA",
+                      "type": "ref",
                       "ref": "va01o0",
                       "name": "area"
                     },
@@ -10635,6 +10636,7 @@
                       "type": "frame",
                       "id": "va03HL",
                       "name": "notice",
+                      "reusable": true,
                       "width": "fill_container",
                       "fill": "$b-surface",
                       "stroke": "$b-line",
@@ -10727,8 +10729,7 @@
                             }
                           ]
                         }
-                      ],
-                      "reusable": true
+                      ]
                     }
                   ]
                 }
@@ -10736,12 +10737,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va03K3",
+      "type": "ref",
       "ref": "va03D1",
       "name": "11.06 · Vault: a new document not saved · light · 1200×800",
       "x": 1360,
@@ -10759,14 +10759,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va03X0",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
@@ -10787,8 +10788,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va03TS",
+              "type": "ref",
               "ref": "va0202",
               "name": "Header"
             },
@@ -10800,14 +10801,14 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va03Th",
+                  "type": "ref",
                   "ref": "va00FR",
                   "name": "folders"
                 },
                 {
-                  "type": "ref",
                   "id": "va03Ub",
+                  "type": "ref",
                   "ref": "va00GL",
                   "name": "list"
                 },
@@ -10815,6 +10816,7 @@
                   "type": "frame",
                   "id": "va03V7",
                   "name": "body",
+                  "reusable": true,
                   "clip": true,
                   "width": "fill_container",
                   "height": "fill_container",
@@ -10828,8 +10830,8 @@
                   ],
                   "children": [
                     {
-                      "type": "ref",
                       "id": "va03V8",
+                      "type": "ref",
                       "ref": "va01n0",
                       "name": "h"
                     },
@@ -10881,26 +10883,26 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va03VL",
+                      "type": "ref",
                       "ref": "va01nD",
                       "name": "r"
                     },
                     {
-                      "type": "ref",
                       "id": "va03VX",
+                      "type": "ref",
                       "ref": "va01nP",
                       "name": "mode"
                     },
                     {
-                      "type": "ref",
                       "id": "va03Vf",
+                      "type": "ref",
                       "ref": "va022F",
                       "name": "toolbar"
                     },
                     {
-                      "type": "ref",
                       "id": "va03W8",
+                      "type": "ref",
                       "ref": "va01o0",
                       "name": "area"
                     },
@@ -10935,24 +10937,22 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va03WJ",
+                      "type": "ref",
                       "ref": "va03HL",
                       "name": "notice"
                     }
-                  ],
-                  "reusable": true
+                  ]
                 }
               ]
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va03ZG",
+      "type": "ref",
       "ref": "va03R5",
       "name": "11.06 · Vault: a new document not saved · light · 1600×1000",
       "x": 4480,
@@ -10970,14 +10970,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va03nv",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
@@ -10998,8 +10999,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va03jo",
+              "type": "ref",
               "ref": "va0202",
               "name": "Header"
             },
@@ -11011,20 +11012,20 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va03k3",
+                  "type": "ref",
                   "ref": "va00FR",
                   "name": "folders"
                 },
                 {
-                  "type": "ref",
                   "id": "va03kx",
+                  "type": "ref",
                   "ref": "va00VV",
                   "name": "list"
                 },
                 {
-                  "type": "ref",
                   "id": "va03lT",
+                  "type": "ref",
                   "ref": "va03V7",
                   "name": "body"
                 }
@@ -11032,12 +11033,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va03qB",
+      "type": "ref",
       "ref": "va03hR",
       "name": "11.06 · Vault: a new document not saved · light · 2560×1440",
       "x": 8960,
@@ -11055,20 +11055,21 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va043M",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
         {
-          "type": "ref",
           "id": "va041H",
+          "type": "ref",
           "ref": "va002N",
           "name": "Main"
         },
@@ -11079,6 +11080,7 @@
           "x": 896,
           "y": 176,
           "name": "document (menu)",
+          "reusable": true,
           "width": 240,
           "fill": "$b-surface",
           "stroke": "$b-line-strong",
@@ -11267,15 +11269,13 @@
                 }
               ]
             }
-          ],
-          "reusable": true
+          ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va045c",
+      "type": "ref",
       "ref": "va03yv",
       "name": "11.07 · Vault: the menu of a document · light · 1200×800",
       "x": 1360,
@@ -11293,37 +11293,37 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va04Hv",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
         {
-          "type": "ref",
           "id": "va04Ef",
+          "type": "ref",
           "ref": "va00FB",
           "name": "Main"
         },
         {
-          "type": "ref",
           "id": "va04H4",
+          "type": "ref",
           "ref": "va042k",
           "name": "document (menu)",
           "x": 1296,
           "y": 176
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va04KB",
+      "type": "ref",
       "ref": "va04CJ",
       "name": "11.07 · Vault: the menu of a document · light · 1600×1000",
       "x": 4480,
@@ -11341,37 +11341,37 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va04YE",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
         {
-          "type": "ref",
           "id": "va04UP",
+          "type": "ref",
           "ref": "va00UL",
           "name": "Main"
         },
         {
-          "type": "ref",
           "id": "va04Wo",
+          "type": "ref",
           "ref": "va042k",
           "name": "document (menu)",
           "x": 2256,
           "y": 176
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va04aU",
+      "type": "ref",
       "ref": "va04S3",
       "name": "11.07 · Vault: the menu of a document · light · 2560×1440",
       "x": 8960,
@@ -11389,20 +11389,21 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va04nK",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
         {
-          "type": "ref",
           "id": "va04lH",
+          "type": "ref",
           "ref": "va002N",
           "name": "Main"
         },
@@ -11424,6 +11425,7 @@
           "x": 422,
           "y": 280,
           "name": "dialog Delete Inbox panel, the review?",
+          "reusable": true,
           "width": 620,
           "fill": "$b-surface",
           "stroke": "$b-line-strong",
@@ -11507,6 +11509,7 @@
               "type": "frame",
               "id": "va04mt",
               "name": "foot",
+              "reusable": true,
               "width": "fill_container",
               "gap": 10,
               "alignItems": "center",
@@ -11584,18 +11587,15 @@
                     }
                   ]
                 }
-              ],
-              "reusable": true
+              ]
             }
-          ],
-          "reusable": true
+          ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va04pa",
+      "type": "ref",
       "ref": "va04iv",
       "name": "11.08 · Vault: deleting a document · light · 1200×800",
       "x": 1360,
@@ -11613,20 +11613,21 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va051p",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
         {
-          "type": "ref",
           "id": "va04yb",
+          "type": "ref",
           "ref": "va00FB",
           "name": "Main"
         },
@@ -11642,19 +11643,18 @@
           "fill": "$b-scrim"
         },
         {
-          "type": "ref",
           "id": "va0511",
+          "type": "ref",
           "ref": "va04ml",
           "name": "dialog Delete Inbox panel, the review?",
           "x": 622,
           "y": 380
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0545",
+      "type": "ref",
       "ref": "va04wF",
       "name": "11.08 · Vault: deleting a document · light · 1600×1000",
       "x": 4480,
@@ -11672,20 +11672,21 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va05I4",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
         {
-          "type": "ref",
           "id": "va05EH",
+          "type": "ref",
           "ref": "va00UL",
           "name": "Main"
         },
@@ -11701,19 +11702,18 @@
           "fill": "$b-scrim"
         },
         {
-          "type": "ref",
           "id": "va05Gh",
+          "type": "ref",
           "ref": "va04ml",
           "name": "dialog Delete Inbox panel, the review?",
           "x": 1102,
           "y": 600
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va05KK",
+      "type": "ref",
       "ref": "va05Bv",
       "name": "11.08 · Vault: deleting a document · light · 2560×1440",
       "x": 8960,
@@ -11731,14 +11731,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va05WU",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
@@ -11759,8 +11760,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va05V6",
+              "type": "ref",
               "ref": "va002O",
               "name": "Header"
             },
@@ -11775,6 +11776,7 @@
                   "type": "frame",
                   "id": "va05VL",
                   "name": "list",
+                  "reusable": true,
                   "width": 320,
                   "height": "fill_container",
                   "stroke": "$b-line",
@@ -11916,12 +11918,11 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
-                  "type": "ref",
                   "id": "va05VX",
+                  "type": "ref",
                   "ref": "va0039",
                   "name": "body"
                 }
@@ -11947,6 +11948,7 @@
           "x": 422,
           "y": 280,
           "name": "dialog Delete the folder Specs?",
+          "reusable": true,
           "width": 620,
           "fill": "$b-surface",
           "stroke": "$b-line-strong",
@@ -12027,20 +12029,18 @@
               "fontWeight": "normal"
             },
             {
-              "type": "ref",
               "id": "va05WN",
+              "type": "ref",
               "ref": "va04mt",
               "name": "foot"
             }
-          ],
-          "reusable": true
+          ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va05Yk",
+      "type": "ref",
       "ref": "va05Sj",
       "name": "11.09 · Vault: deleting a folder · light · 1200×800",
       "x": 1360,
@@ -12058,14 +12058,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va05jS",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
@@ -12086,8 +12087,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va05h8",
+              "type": "ref",
               "ref": "va00FC",
               "name": "Header"
             },
@@ -12102,6 +12103,7 @@
                   "type": "frame",
                   "id": "va05hN",
                   "name": "folders",
+                  "reusable": true,
                   "width": 250,
                   "height": "fill_container",
                   "stroke": "$b-line",
@@ -12129,20 +12131,20 @@
                       "fontWeight": "normal"
                     },
                     {
-                      "type": "ref",
                       "id": "va05hP",
+                      "type": "ref",
                       "ref": "va00FT",
                       "name": "p atlas-api"
                     },
                     {
-                      "type": "ref",
                       "id": "va05hV",
+                      "type": "ref",
                       "ref": "va00FZ",
                       "name": "p harbor-billing"
                     },
                     {
-                      "type": "ref",
                       "id": "va05hb",
+                      "type": "ref",
                       "ref": "va00Ff",
                       "name": "p lighthouse-docs"
                     },
@@ -12168,6 +12170,7 @@
                       "type": "frame",
                       "id": "va05hj",
                       "name": "d All Documents",
+                      "reusable": true,
                       "width": "fill_container",
                       "height": 32,
                       "gap": 8,
@@ -12242,12 +12245,11 @@
                           "fontSize": 11.5,
                           "fontWeight": "normal"
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
-                      "type": "ref",
                       "id": "va05hq",
+                      "type": "ref",
                       "ref": "va00Fu",
                       "name": "d Reports"
                     },
@@ -12475,18 +12477,17 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
-                  "type": "ref",
                   "id": "va05iH",
+                  "type": "ref",
                   "ref": "va05VL",
                   "name": "list"
                 },
                 {
-                  "type": "ref",
                   "id": "va05iT",
+                  "type": "ref",
                   "ref": "va00Gr",
                   "name": "body"
                 }
@@ -12506,19 +12507,18 @@
           "fill": "$b-scrim"
         },
         {
-          "type": "ref",
           "id": "va05jD",
+          "type": "ref",
           "ref": "va05WF",
           "name": "dialog Delete the folder Specs?",
           "x": 622,
           "y": 380
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va05li",
+      "type": "ref",
       "ref": "va05el",
       "name": "11.09 · Vault: deleting a folder · light · 1600×1000",
       "x": 4480,
@@ -12536,14 +12536,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va05xM",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
@@ -12564,8 +12565,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va05v2",
+              "type": "ref",
               "ref": "va00FC",
               "name": "Header"
             },
@@ -12577,20 +12578,20 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va05vH",
+                  "type": "ref",
                   "ref": "va05hN",
                   "name": "folders"
                 },
                 {
-                  "type": "ref",
                   "id": "va05wB",
+                  "type": "ref",
                   "ref": "va05VL",
                   "name": "list"
                 },
                 {
-                  "type": "ref",
                   "id": "va05wN",
+                  "type": "ref",
                   "ref": "va00W1",
                   "name": "body"
                 }
@@ -12610,19 +12611,18 @@
           "fill": "$b-scrim"
         },
         {
-          "type": "ref",
           "id": "va05x7",
+          "type": "ref",
           "ref": "va05WF",
           "name": "dialog Delete the folder Specs?",
           "x": 1102,
           "y": 600
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va05zc",
+      "type": "ref",
       "ref": "va05sf",
       "name": "11.09 · Vault: deleting a folder · light · 2560×1440",
       "x": 8960,
@@ -12640,14 +12640,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va06AU",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
@@ -12668,8 +12669,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va068w",
+              "type": "ref",
               "ref": "va002O",
               "name": "Header"
             },
@@ -12684,6 +12685,7 @@
                   "type": "frame",
                   "id": "va069B",
                   "name": "list",
+                  "reusable": true,
                   "width": 340,
                   "height": "fill_container",
                   "stroke": "$b-line",
@@ -13220,13 +13222,13 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "frame",
                   "id": "va06A0",
                   "name": "body",
+                  "reusable": true,
                   "clip": true,
                   "width": "fill_container",
                   "height": "fill_container",
@@ -13554,19 +13556,17 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 }
               ]
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va06Ck",
+      "type": "ref",
       "ref": "va066Z",
       "name": "11.10 · Vault: the files of a project · light · 1200×800",
       "x": 1360,
@@ -13584,14 +13584,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va06OE",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
@@ -13599,6 +13600,7 @@
           "type": "frame",
           "id": "va06LH",
           "name": "Main",
+          "reusable": true,
           "clip": true,
           "width": "fill_container",
           "height": "fill_container",
@@ -13612,8 +13614,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va06LI",
+              "type": "ref",
               "ref": "va00FC",
               "name": "Header"
             },
@@ -13628,6 +13630,7 @@
                   "type": "frame",
                   "id": "va06LX",
                   "name": "folders",
+                  "reusable": true,
                   "width": 250,
                   "height": "fill_container",
                   "stroke": "$b-line",
@@ -13658,6 +13661,7 @@
                       "type": "frame",
                       "id": "va06LZ",
                       "name": "p atlas-api",
+                      "reusable": true,
                       "width": "fill_container",
                       "height": 30,
                       "gap": 6,
@@ -13716,8 +13720,7 @@
                           "fontSize": 11.5,
                           "fontWeight": "normal"
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
                       "type": "frame",
@@ -14026,14 +14029,14 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va06M9",
+                      "type": "ref",
                       "ref": "va00FZ",
                       "name": "p harbor-billing"
                     },
                     {
-                      "type": "ref",
                       "id": "va06MF",
+                      "type": "ref",
                       "ref": "va00Ff",
                       "name": "p lighthouse-docs"
                     },
@@ -14056,20 +14059,20 @@
                       "fontWeight": "normal"
                     },
                     {
-                      "type": "ref",
                       "id": "va06MN",
+                      "type": "ref",
                       "ref": "va05hj",
                       "name": "d All Documents"
                     },
                     {
-                      "type": "ref",
                       "id": "va06MU",
+                      "type": "ref",
                       "ref": "va00Fu",
                       "name": "d Reports"
                     },
                     {
-                      "type": "ref",
                       "id": "va06Mb",
+                      "type": "ref",
                       "ref": "va00G1",
                       "name": "d Specs"
                     },
@@ -14216,32 +14219,29 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
-                  "type": "ref",
                   "id": "va06Mv",
+                  "type": "ref",
                   "ref": "va069B",
                   "name": "list"
                 },
                 {
-                  "type": "ref",
                   "id": "va06Nk",
+                  "type": "ref",
                   "ref": "va06A0",
                   "name": "body"
                 }
               ]
             }
-          ],
-          "reusable": true
+          ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va06QU",
+      "type": "ref",
       "ref": "va06Iv",
       "name": "11.10 · Vault: the files of a project · light · 1600×1000",
       "x": 4480,
@@ -14259,29 +14259,29 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va06dM",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
         {
-          "type": "ref",
           "id": "va06aP",
+          "type": "ref",
           "ref": "va06LH",
           "name": "Main"
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va06fc",
+      "type": "ref",
       "ref": "va06Y3",
       "name": "11.10 · Vault: the files of a project · light · 2560×1440",
       "x": 8960,
@@ -14299,14 +14299,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va06rY",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
@@ -14327,8 +14328,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va06pY",
+              "type": "ref",
               "ref": "va01mE",
               "name": "Header"
             },
@@ -14340,8 +14341,8 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va06pn",
+                  "type": "ref",
                   "ref": "va069B",
                   "name": "list"
                 },
@@ -14365,6 +14366,7 @@
                       "type": "frame",
                       "id": "va06qd",
                       "name": "h",
+                      "reusable": true,
                       "width": "fill_container",
                       "layout": "vertical",
                       "gap": 8,
@@ -14561,13 +14563,13 @@
                             }
                           ]
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "va06qv",
                       "name": "ed",
+                      "reusable": true,
                       "width": "fill_container",
                       "gap": 8,
                       "alignItems": "center",
@@ -14653,13 +14655,13 @@
                             }
                           ]
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "va06r3",
                       "name": "area",
+                      "reusable": true,
                       "width": "fill_container",
                       "stroke": "$b-field",
                       "strokeWidth": 1,
@@ -14671,6 +14673,7 @@
                           "type": "frame",
                           "id": "va06r4",
                           "name": "l",
+                          "width": "fill_container",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
@@ -14692,21 +14695,21 @@
                               "id": "va06r6",
                               "name": "t",
                               "fill": "$b-text",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
                               "content": "# Load test, 10 Dec",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist Mono",
                               "fontSize": 13.5,
-                              "fontWeight": "normal",
-                              "width": "fill_container",
-                              "textGrowth": "fixed-width"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "width": "fill_container"
+                          ]
                         },
                         {
                           "type": "frame",
                           "id": "va06r7",
                           "name": "l",
+                          "width": "fill_container",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
@@ -14728,21 +14731,21 @@
                               "id": "va06r9",
                               "name": "t",
                               "fill": "$b-text",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
                               "content": " ",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist Mono",
                               "fontSize": 13.5,
-                              "fontWeight": "normal",
-                              "width": "fill_container",
-                              "textGrowth": "fixed-width"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "width": "fill_container"
+                          ]
                         },
                         {
                           "type": "frame",
                           "id": "va06rA",
                           "name": "l",
+                          "width": "fill_container",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
@@ -14764,21 +14767,21 @@
                               "id": "va06rC",
                               "name": "t",
                               "fill": "$b-text",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
                               "content": "Two windows ran on atlas-api: 214 tasks, 211 passed.",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist Mono",
                               "fontSize": 13.5,
-                              "fontWeight": "normal",
-                              "width": "fill_container",
-                              "textGrowth": "fixed-width"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "width": "fill_container"
+                          ]
                         },
                         {
                           "type": "frame",
                           "id": "va06rD",
                           "name": "l",
+                          "width": "fill_container",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
@@ -14800,21 +14803,21 @@
                               "id": "va06rF",
                               "name": "t",
                               "fill": "$b-text",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
                               "content": " ",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist Mono",
                               "fontSize": 13.5,
-                              "fontWeight": "normal",
-                              "width": "fill_container",
-                              "textGrowth": "fixed-width"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "width": "fill_container"
+                          ]
                         },
                         {
                           "type": "frame",
                           "id": "va06rG",
                           "name": "l",
+                          "width": "fill_container",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
@@ -14836,21 +14839,21 @@
                               "id": "va06rI",
                               "name": "t",
                               "fill": "$b-text",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
                               "content": "## Window 1, codex",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist Mono",
                               "fontSize": 13.5,
-                              "fontWeight": "normal",
-                              "width": "fill_container",
-                              "textGrowth": "fixed-width"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "width": "fill_container"
+                          ]
                         },
                         {
                           "type": "frame",
                           "id": "va06rJ",
                           "name": "l",
+                          "width": "fill_container",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
@@ -14872,21 +14875,21 @@
                               "id": "va06rL",
                               "name": "t",
                               "fill": "$b-text",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
                               "content": "- 108 tasks · 1 at its cap · 0 errors",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist Mono",
                               "fontSize": 13.5,
-                              "fontWeight": "normal",
-                              "width": "fill_container",
-                              "textGrowth": "fixed-width"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "width": "fill_container"
+                          ]
                         },
                         {
                           "type": "frame",
                           "id": "va06rM",
                           "name": "l",
+                          "width": "fill_container",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
@@ -14908,21 +14911,21 @@
                               "id": "va06rO",
                               "name": "t",
                               "fill": "$b-text",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
                               "content": " ",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist Mono",
                               "fontSize": 13.5,
-                              "fontWeight": "normal",
-                              "width": "fill_container",
-                              "textGrowth": "fixed-width"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "width": "fill_container"
+                          ]
                         },
                         {
                           "type": "frame",
                           "id": "va06rP",
                           "name": "l",
+                          "width": "fill_container",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
@@ -14944,21 +14947,21 @@
                               "id": "va06rR",
                               "name": "t",
                               "fill": "$b-text",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
                               "content": "## Window 2, kilo",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist Mono",
                               "fontSize": 13.5,
-                              "fontWeight": "normal",
-                              "width": "fill_container",
-                              "textGrowth": "fixed-width"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "width": "fill_container"
+                          ]
                         },
                         {
                           "type": "frame",
                           "id": "va06rS",
                           "name": "l",
+                          "width": "fill_container",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
@@ -14980,21 +14983,21 @@
                               "id": "va06rU",
                               "name": "t",
                               "fill": "$b-text",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
                               "content": "- 106 tasks · 3 failed tests",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist Mono",
                               "fontSize": 13.5,
-                              "fontWeight": "normal",
-                              "width": "fill_container",
-                              "textGrowth": "fixed-width"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "width": "fill_container"
+                          ]
                         },
                         {
                           "type": "frame",
                           "id": "va06rV",
                           "name": "l",
+                          "width": "fill_container",
                           "gap": 10,
                           "alignItems": "center",
                           "children": [
@@ -15016,19 +15019,17 @@
                               "id": "va06rX",
                               "name": "t",
                               "fill": "$b-text",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
                               "content": "- Retry the 3 failed tests on Window 2",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist Mono",
                               "fontSize": 13.5,
-                              "fontWeight": "normal",
-                              "width": "fill_container",
-                              "textGrowth": "fixed-width"
+                              "fontWeight": "normal"
                             }
-                          ],
-                          "width": "fill_container"
+                          ]
                         }
-                      ],
-                      "reusable": true
+                      ]
                     }
                   ]
                 }
@@ -15036,12 +15037,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va06to",
+      "type": "ref",
       "ref": "va06nB",
       "name": "11.11 · Vault: a file being edited · light · 1200×800",
       "x": 1360,
@@ -15059,14 +15059,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va076C",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
@@ -15074,6 +15075,7 @@
           "type": "frame",
           "id": "va072n",
           "name": "Main",
+          "reusable": true,
           "clip": true,
           "width": "fill_container",
           "height": "fill_container",
@@ -15087,8 +15089,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va072o",
+              "type": "ref",
               "ref": "va0202",
               "name": "Header"
             },
@@ -15100,14 +15102,14 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va0733",
+                  "type": "ref",
                   "ref": "va06LX",
                   "name": "folders"
                 },
                 {
-                  "type": "ref",
                   "id": "va074R",
+                  "type": "ref",
                   "ref": "va069B",
                   "name": "list"
                 },
@@ -15128,14 +15130,14 @@
                   ],
                   "children": [
                     {
-                      "type": "ref",
                       "id": "va075H",
+                      "type": "ref",
                       "ref": "va06qd",
                       "name": "h"
                     },
                     {
-                      "type": "ref",
                       "id": "va075Z",
+                      "type": "ref",
                       "ref": "va06qv",
                       "name": "ed"
                     },
@@ -15143,6 +15145,7 @@
                       "type": "frame",
                       "id": "va075h",
                       "name": "area",
+                      "reusable": true,
                       "width": "fill_container",
                       "stroke": "$b-field",
                       "strokeWidth": 1,
@@ -15480,22 +15483,19 @@
                             }
                           ]
                         }
-                      ],
-                      "reusable": true
+                      ]
                     }
                   ]
                 }
               ]
             }
-          ],
-          "reusable": true
+          ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va078S",
+      "type": "ref",
       "ref": "va070R",
       "name": "11.11 · Vault: a file being edited · light · 1600×1000",
       "x": 4480,
@@ -15513,29 +15513,29 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va07ME",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
         {
-          "type": "ref",
           "id": "va07Ip",
+          "type": "ref",
           "ref": "va072n",
           "name": "Main"
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va07OU",
+      "type": "ref",
       "ref": "va07GT",
       "name": "11.11 · Vault: a file being edited · light · 2560×1440",
       "x": 8960,
@@ -15553,14 +15553,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va07b1",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
@@ -15581,8 +15582,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va07Ys",
+              "type": "ref",
               "ref": "va01mE",
               "name": "Header"
             },
@@ -15594,8 +15595,8 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va07Z7",
+                  "type": "ref",
                   "ref": "va069B",
                   "name": "list"
                 },
@@ -15616,8 +15617,8 @@
                   ],
                   "children": [
                     {
-                      "type": "ref",
                       "id": "va07Zx",
+                      "type": "ref",
                       "ref": "va06qd",
                       "name": "h"
                     },
@@ -15625,6 +15626,7 @@
                       "type": "frame",
                       "id": "va07aF",
                       "name": "notice",
+                      "reusable": true,
                       "width": "fill_container",
                       "fill": "$b-surface",
                       "stroke": "$b-line",
@@ -15735,18 +15737,17 @@
                             }
                           ]
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
-                      "type": "ref",
                       "id": "va07aO",
+                      "type": "ref",
                       "ref": "va06qv",
                       "name": "ed"
                     },
                     {
-                      "type": "ref",
                       "id": "va07aW",
+                      "type": "ref",
                       "ref": "va06r3",
                       "name": "area"
                     }
@@ -15756,12 +15757,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va07dH",
+      "type": "ref",
       "ref": "va07WV",
       "name": "11.12 · Vault: a file an agent changed meanwhile · light · 1200×800",
       "x": 1360,
@@ -15779,14 +15779,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va07px",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
@@ -15794,6 +15795,7 @@
           "type": "frame",
           "id": "va07mP",
           "name": "Main",
+          "reusable": true,
           "clip": true,
           "width": "fill_container",
           "height": "fill_container",
@@ -15807,8 +15809,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va07mQ",
+              "type": "ref",
               "ref": "va0202",
               "name": "Header"
             },
@@ -15820,14 +15822,14 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va07mf",
+                  "type": "ref",
                   "ref": "va06LX",
                   "name": "folders"
                 },
                 {
-                  "type": "ref",
                   "id": "va07o3",
+                  "type": "ref",
                   "ref": "va069B",
                   "name": "list"
                 },
@@ -15848,26 +15850,26 @@
                   ],
                   "children": [
                     {
-                      "type": "ref",
                       "id": "va07ot",
+                      "type": "ref",
                       "ref": "va06qd",
                       "name": "h"
                     },
                     {
-                      "type": "ref",
                       "id": "va07pB",
+                      "type": "ref",
                       "ref": "va07aF",
                       "name": "notice"
                     },
                     {
-                      "type": "ref",
                       "id": "va07pK",
+                      "type": "ref",
                       "ref": "va06qv",
                       "name": "ed"
                     },
                     {
-                      "type": "ref",
                       "id": "va07pS",
+                      "type": "ref",
                       "ref": "va075h",
                       "name": "area"
                     }
@@ -15875,15 +15877,13 @@
                 }
               ]
             }
-          ],
-          "reusable": true
+          ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va07sD",
+      "type": "ref",
       "ref": "va07k3",
       "name": "11.12 · Vault: a file an agent changed meanwhile · light · 1600×1000",
       "x": 4480,
@@ -15901,29 +15901,29 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va086H",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
         {
-          "type": "ref",
           "id": "va082j",
+          "type": "ref",
           "ref": "va07mP",
           "name": "Main"
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va088X",
+      "type": "ref",
       "ref": "va080N",
       "name": "11.12 · Vault: a file an agent changed meanwhile · light · 2560×1440",
       "x": 8960,
@@ -15941,14 +15941,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va08LC",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
@@ -15969,8 +15970,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va08J4",
+              "type": "ref",
               "ref": "va01mE",
               "name": "Header"
             },
@@ -15982,8 +15983,8 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va08JJ",
+                  "type": "ref",
                   "ref": "va069B",
                   "name": "list"
                 },
@@ -16004,8 +16005,8 @@
                   ],
                   "children": [
                     {
-                      "type": "ref",
                       "id": "va08K9",
+                      "type": "ref",
                       "ref": "va06qd",
                       "name": "h"
                     },
@@ -16013,6 +16014,7 @@
                       "type": "frame",
                       "id": "va08KR",
                       "name": "notice",
+                      "reusable": true,
                       "width": "fill_container",
                       "fill": "$b-surface",
                       "stroke": "$b-line",
@@ -16105,18 +16107,17 @@
                             }
                           ]
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
-                      "type": "ref",
                       "id": "va08KZ",
+                      "type": "ref",
                       "ref": "va06qv",
                       "name": "ed"
                     },
                     {
-                      "type": "ref",
                       "id": "va08Kh",
+                      "type": "ref",
                       "ref": "va06r3",
                       "name": "area"
                     }
@@ -16126,12 +16127,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va08NS",
+      "type": "ref",
       "ref": "va08Gh",
       "name": "11.13 · Vault: a file not saved · light · 1200×800",
       "x": 1360,
@@ -16149,14 +16149,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va08a6",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
@@ -16164,6 +16165,7 @@
           "type": "frame",
           "id": "va08WZ",
           "name": "Main",
+          "reusable": true,
           "clip": true,
           "width": "fill_container",
           "height": "fill_container",
@@ -16177,8 +16179,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va08Wa",
+              "type": "ref",
               "ref": "va0202",
               "name": "Header"
             },
@@ -16190,14 +16192,14 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va08Wp",
+                  "type": "ref",
                   "ref": "va06LX",
                   "name": "folders"
                 },
                 {
-                  "type": "ref",
                   "id": "va08YD",
+                  "type": "ref",
                   "ref": "va069B",
                   "name": "list"
                 },
@@ -16218,26 +16220,26 @@
                   ],
                   "children": [
                     {
-                      "type": "ref",
                       "id": "va08Z3",
+                      "type": "ref",
                       "ref": "va06qd",
                       "name": "h"
                     },
                     {
-                      "type": "ref",
                       "id": "va08ZL",
+                      "type": "ref",
                       "ref": "va08KR",
                       "name": "notice"
                     },
                     {
-                      "type": "ref",
                       "id": "va08ZT",
+                      "type": "ref",
                       "ref": "va06qv",
                       "name": "ed"
                     },
                     {
-                      "type": "ref",
                       "id": "va08Zb",
+                      "type": "ref",
                       "ref": "va075h",
                       "name": "area"
                     }
@@ -16245,15 +16247,13 @@
                 }
               ]
             }
-          ],
-          "reusable": true
+          ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va08cM",
+      "type": "ref",
       "ref": "va08UD",
       "name": "11.13 · Vault: a file not saved · light · 1600×1000",
       "x": 4480,
@@ -16271,29 +16271,29 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va08qO",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
         {
-          "type": "ref",
           "id": "va08mr",
+          "type": "ref",
           "ref": "va08WZ",
           "name": "Main"
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va08se",
+      "type": "ref",
       "ref": "va08kV",
       "name": "11.13 · Vault: a file not saved · light · 2560×1440",
       "x": 8960,
@@ -16311,14 +16311,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va094b",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
@@ -16339,8 +16340,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va093A",
+              "type": "ref",
               "ref": "va002O",
               "name": "Header"
             },
@@ -16355,6 +16356,7 @@
                   "type": "frame",
                   "id": "va093P",
                   "name": "list",
+                  "reusable": true,
                   "width": 340,
                   "height": "fill_container",
                   "stroke": "$b-line",
@@ -17063,13 +17065,13 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "frame",
                   "id": "va094T",
                   "name": "body",
+                  "reusable": true,
                   "width": "fill_container",
                   "layout": "vertical",
                   "gap": 12,
@@ -17159,19 +17161,17 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 }
               ]
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va096r",
+      "type": "ref",
       "ref": "va090n",
       "name": "11.14 · Vault: every kind of file · light · 1200×800",
       "x": 1360,
@@ -17189,14 +17189,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va09I7",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
@@ -17204,6 +17205,7 @@
           "type": "frame",
           "id": "va09FH",
           "name": "Main",
+          "reusable": true,
           "clip": true,
           "width": "fill_container",
           "height": "fill_container",
@@ -17217,8 +17219,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va09FI",
+              "type": "ref",
               "ref": "va00FC",
               "name": "Header"
             },
@@ -17260,8 +17262,8 @@
                       "fontWeight": "normal"
                     },
                     {
-                      "type": "ref",
                       "id": "va09FZ",
+                      "type": "ref",
                       "ref": "va06LZ",
                       "name": "p atlas-api"
                     },
@@ -17572,14 +17574,14 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va09G9",
+                      "type": "ref",
                       "ref": "va00FZ",
                       "name": "p harbor-billing"
                     },
                     {
-                      "type": "ref",
                       "id": "va09GF",
+                      "type": "ref",
                       "ref": "va00Ff",
                       "name": "p lighthouse-docs"
                     },
@@ -17602,20 +17604,20 @@
                       "fontWeight": "normal"
                     },
                     {
-                      "type": "ref",
                       "id": "va09GN",
+                      "type": "ref",
                       "ref": "va05hj",
                       "name": "d All Documents"
                     },
                     {
-                      "type": "ref",
                       "id": "va09GU",
+                      "type": "ref",
                       "ref": "va00Fu",
                       "name": "d Reports"
                     },
                     {
-                      "type": "ref",
                       "id": "va09Gb",
+                      "type": "ref",
                       "ref": "va00G1",
                       "name": "d Specs"
                     },
@@ -17765,28 +17767,26 @@
                   ]
                 },
                 {
-                  "type": "ref",
                   "id": "va09Gv",
+                  "type": "ref",
                   "ref": "va093P",
                   "name": "list"
                 },
                 {
-                  "type": "ref",
                   "id": "va09Hz",
+                  "type": "ref",
                   "ref": "va094T",
                   "name": "body"
                 }
               ]
             }
-          ],
-          "reusable": true
+          ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va09KN",
+      "type": "ref",
       "ref": "va09Cv",
       "name": "11.14 · Vault: every kind of file · light · 1600×1000",
       "x": 4480,
@@ -17804,29 +17804,29 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va09X1",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
         {
-          "type": "ref",
           "id": "va09UB",
+          "type": "ref",
           "ref": "va09FH",
           "name": "Main"
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va09ZH",
+      "type": "ref",
       "ref": "va09Rp",
       "name": "11.14 · Vault: every kind of file · light · 2560×1440",
       "x": 8960,
@@ -17844,14 +17844,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va09kH",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
@@ -18050,6 +18051,7 @@
                   "type": "frame",
                   "id": "va09jM",
                   "name": "list",
+                  "reusable": true,
                   "width": 320,
                   "height": "fill_container",
                   "stroke": "$b-line",
@@ -18079,6 +18081,10 @@
                       "id": "va09jO",
                       "name": "r",
                       "width": "fill_container",
+                      "stroke": "$b-line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
                       "layout": "vertical",
                       "gap": 4,
                       "padding": 10,
@@ -18118,17 +18124,14 @@
                           "fontSize": 13,
                           "fontWeight": "normal"
                         }
-                      ],
-                      "stroke": "$b-line",
-                      "strokeWidth": {
-                        "bottom": 1
-                      }
+                      ]
                     },
                     {
                       "type": "frame",
                       "id": "va09jS",
                       "name": "r",
                       "width": "fill_container",
+                      "fill": "$b-accent-tint",
                       "layout": "vertical",
                       "gap": 4,
                       "padding": 10,
@@ -18168,8 +18171,7 @@
                           "fontSize": 13,
                           "fontWeight": "normal"
                         }
-                      ],
-                      "fill": "$b-accent-tint"
+                      ]
                     },
                     {
                       "type": "frame",
@@ -18221,12 +18223,11 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
-                  "type": "ref",
                   "id": "va09ja",
+                  "type": "ref",
                   "ref": "va0039",
                   "name": "body"
                 }
@@ -18234,12 +18235,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va09mX",
+      "type": "ref",
       "ref": "va09gj",
       "name": "11.15 · Vault: searching in the page · light · 1200×800",
       "x": 1360,
@@ -18257,14 +18257,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va09wp",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
@@ -18288,6 +18289,7 @@
               "type": "frame",
               "id": "va09ui",
               "name": "Header",
+              "reusable": true,
               "width": "fill_container",
               "gap": 12,
               "alignItems": "end",
@@ -18450,8 +18452,7 @@
                     }
                   ]
                 }
-              ],
-              "reusable": true
+              ]
             },
             {
               "type": "frame",
@@ -18461,20 +18462,20 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va09uy",
+                  "type": "ref",
                   "ref": "va00FR",
                   "name": "folders"
                 },
                 {
-                  "type": "ref",
                   "id": "va09vs",
+                  "type": "ref",
                   "ref": "va09jM",
                   "name": "list"
                 },
                 {
-                  "type": "ref",
                   "id": "va09w6",
+                  "type": "ref",
                   "ref": "va00Gr",
                   "name": "body"
                 }
@@ -18482,12 +18483,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va09z5",
+      "type": "ref",
       "ref": "va09sL",
       "name": "11.15 · Vault: searching in the page · light · 1600×1000",
       "x": 4480,
@@ -18505,14 +18505,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va0AAJ",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
@@ -18533,8 +18534,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0A8C",
+              "type": "ref",
               "ref": "va09ui",
               "name": "Header"
             },
@@ -18546,20 +18547,20 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va0A8S",
+                  "type": "ref",
                   "ref": "va00FR",
                   "name": "folders"
                 },
                 {
-                  "type": "ref",
                   "id": "va0A9M",
+                  "type": "ref",
                   "ref": "va09jM",
                   "name": "list"
                 },
                 {
-                  "type": "ref",
                   "id": "va0A9a",
+                  "type": "ref",
                   "ref": "va00W1",
                   "name": "body"
                 }
@@ -18567,12 +18568,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0ACZ",
+      "type": "ref",
       "ref": "va0A5p",
       "name": "11.15 · Vault: searching in the page · light · 2560×1440",
       "x": 8960,
@@ -18590,14 +18590,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va0ANS",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
@@ -18618,8 +18619,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0ALg",
+              "type": "ref",
               "ref": "va002O",
               "name": "Header"
             },
@@ -19241,8 +19242,8 @@
                   ]
                 },
                 {
-                  "type": "ref",
                   "id": "va0AMW",
+                  "type": "ref",
                   "ref": "va0039",
                   "name": "body"
                 }
@@ -19250,12 +19251,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0APi",
+      "type": "ref",
       "ref": "va0AJJ",
       "name": "11.16 · Vault: a document just arrived · light · 1200×800",
       "x": 1360,
@@ -19273,14 +19273,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va0AbR",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
@@ -19301,8 +19302,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0AYU",
+              "type": "ref",
               "ref": "va00FC",
               "name": "Header"
             },
@@ -19314,8 +19315,8 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va0AYj",
+                  "type": "ref",
                   "ref": "va00FR",
                   "name": "folders"
                 },
@@ -20104,8 +20105,8 @@
                   ]
                 },
                 {
-                  "type": "ref",
                   "id": "va0AaE",
+                  "type": "ref",
                   "ref": "va00Gr",
                   "name": "body"
                 }
@@ -20113,12 +20114,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0Adh",
+      "type": "ref",
       "ref": "va0AW7",
       "name": "11.16 · Vault: a document just arrived · light · 1600×1000",
       "x": 4480,
@@ -20136,14 +20136,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va0ArA",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
@@ -20164,8 +20165,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0Ane",
+              "type": "ref",
               "ref": "va00FC",
               "name": "Header"
             },
@@ -20177,8 +20178,8 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va0Ant",
+                  "type": "ref",
                   "ref": "va00FR",
                   "name": "folders"
                 },
@@ -21373,8 +21374,8 @@
                   ]
                 },
                 {
-                  "type": "ref",
                   "id": "va0ApO",
+                  "type": "ref",
                   "ref": "va00W1",
                   "name": "body"
                 }
@@ -21382,12 +21383,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0AtQ",
+      "type": "ref",
       "ref": "va0AlH",
       "name": "11.16 · Vault: a document just arrived · light · 2560×1440",
       "x": 8960,
@@ -21405,14 +21405,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va0B50",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
@@ -21433,8 +21434,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0B3w",
+              "type": "ref",
               "ref": "va01mE",
               "name": "Header"
             },
@@ -21449,6 +21450,7 @@
                   "type": "frame",
                   "id": "va0B4B",
                   "name": "list",
+                  "reusable": true,
                   "width": 340,
                   "height": "fill_container",
                   "stroke": "$b-line",
@@ -21803,13 +21805,13 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "frame",
                   "id": "va0B4j",
                   "name": "body",
+                  "reusable": true,
                   "width": "fill_container",
                   "layout": "vertical",
                   "gap": 14,
@@ -21992,19 +21994,17 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 }
               ]
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0B7G",
+      "type": "ref",
       "ref": "va0B1Z",
       "name": "11.17 · Vault: the files of a chat · light · 1200×800",
       "x": 1360,
@@ -22022,14 +22022,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va0BHa",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
@@ -22037,6 +22038,7 @@
           "type": "frame",
           "id": "va0BFJ",
           "name": "Main",
+          "reusable": true,
           "clip": true,
           "width": "fill_container",
           "height": "fill_container",
@@ -22050,8 +22052,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0BFK",
+              "type": "ref",
               "ref": "va0202",
               "name": "Header"
             },
@@ -22093,8 +22095,8 @@
                       "fontWeight": "normal"
                     },
                     {
-                      "type": "ref",
                       "id": "va0BFb",
+                      "type": "ref",
                       "ref": "va06LZ",
                       "name": "p atlas-api"
                     },
@@ -22283,14 +22285,14 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va0BFz",
+                      "type": "ref",
                       "ref": "va00FZ",
                       "name": "p harbor-billing"
                     },
                     {
-                      "type": "ref",
                       "id": "va0BG5",
+                      "type": "ref",
                       "ref": "va00Ff",
                       "name": "p lighthouse-docs"
                     },
@@ -22313,20 +22315,20 @@
                       "fontWeight": "normal"
                     },
                     {
-                      "type": "ref",
                       "id": "va0BGD",
+                      "type": "ref",
                       "ref": "va05hj",
                       "name": "d All Documents"
                     },
                     {
-                      "type": "ref",
                       "id": "va0BGK",
+                      "type": "ref",
                       "ref": "va00Fu",
                       "name": "d Reports"
                     },
                     {
-                      "type": "ref",
                       "id": "va0BGR",
+                      "type": "ref",
                       "ref": "va00G1",
                       "name": "d Specs"
                     },
@@ -22476,28 +22478,26 @@
                   ]
                 },
                 {
-                  "type": "ref",
                   "id": "va0BGl",
+                  "type": "ref",
                   "ref": "va0B4B",
                   "name": "list"
                 },
                 {
-                  "type": "ref",
                   "id": "va0BHJ",
+                  "type": "ref",
                   "ref": "va0B4j",
                   "name": "body"
                 }
               ]
             }
-          ],
-          "reusable": true
+          ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0BJq",
+      "type": "ref",
       "ref": "va0BCx",
       "name": "11.17 · Vault: the files of a chat · light · 1600×1000",
       "x": 4480,
@@ -22515,29 +22515,29 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va0BVM",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
         {
-          "type": "ref",
           "id": "va0BT5",
+          "type": "ref",
           "ref": "va0BFJ",
           "name": "Main"
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0BXc",
+      "type": "ref",
       "ref": "va0BQj",
       "name": "11.17 · Vault: the files of a chat · light · 2560×1440",
       "x": 8960,
@@ -22555,14 +22555,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va0Bi0",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
@@ -22583,8 +22584,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0Bgs",
+              "type": "ref",
               "ref": "va002O",
               "name": "Header"
             },
@@ -22599,6 +22600,7 @@
                   "type": "frame",
                   "id": "va0Bh7",
                   "name": "list",
+                  "reusable": true,
                   "width": 320,
                   "height": "fill_container",
                   "stroke": "$b-line",
@@ -22740,12 +22742,11 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
-                  "type": "ref",
                   "id": "va0BhJ",
+                  "type": "ref",
                   "ref": "va0039",
                   "name": "body"
                 }
@@ -22753,12 +22754,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0BkG",
+      "type": "ref",
       "ref": "va0BeV",
       "name": "11.18 · Vault: a new subfolder · light · 1200×800",
       "x": 1360,
@@ -22776,14 +22776,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va0Bum",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
@@ -22804,8 +22805,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0BsO",
+              "type": "ref",
               "ref": "va00FC",
               "name": "Header"
             },
@@ -22820,6 +22821,7 @@
                   "type": "frame",
                   "id": "va0Bsd",
                   "name": "folders",
+                  "reusable": true,
                   "width": 250,
                   "height": "fill_container",
                   "stroke": "$b-line",
@@ -22847,20 +22849,20 @@
                       "fontWeight": "normal"
                     },
                     {
-                      "type": "ref",
                       "id": "va0Bsf",
+                      "type": "ref",
                       "ref": "va00FT",
                       "name": "p atlas-api"
                     },
                     {
-                      "type": "ref",
                       "id": "va0Bsl",
+                      "type": "ref",
                       "ref": "va00FZ",
                       "name": "p harbor-billing"
                     },
                     {
-                      "type": "ref",
                       "id": "va0Bsr",
+                      "type": "ref",
                       "ref": "va00Ff",
                       "name": "p lighthouse-docs"
                     },
@@ -22883,8 +22885,8 @@
                       "fontWeight": "normal"
                     },
                     {
-                      "type": "ref",
                       "id": "va0Bsz",
+                      "type": "ref",
                       "ref": "va05hj",
                       "name": "d All Documents"
                     },
@@ -22970,8 +22972,8 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va0BtD",
+                      "type": "ref",
                       "ref": "va00G1",
                       "name": "d Specs"
                     },
@@ -23336,18 +23338,17 @@
                         }
                       ]
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
-                  "type": "ref",
                   "id": "va0Btr",
+                  "type": "ref",
                   "ref": "va0Bh7",
                   "name": "list"
                 },
                 {
-                  "type": "ref",
                   "id": "va0Bu3",
+                  "type": "ref",
                   "ref": "va00Gr",
                   "name": "body"
                 }
@@ -23355,12 +23356,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0Bx2",
+      "type": "ref",
       "ref": "va0Bq1",
       "name": "11.18 · Vault: a new subfolder · light · 1600×1000",
       "x": 4480,
@@ -23378,14 +23378,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va0C8o",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
@@ -23406,8 +23407,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0C6Q",
+              "type": "ref",
               "ref": "va00FC",
               "name": "Header"
             },
@@ -23419,20 +23420,20 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va0C6f",
+                  "type": "ref",
                   "ref": "va0Bsd",
                   "name": "folders"
                 },
                 {
-                  "type": "ref",
                   "id": "va0C7t",
+                  "type": "ref",
                   "ref": "va0Bh7",
                   "name": "list"
                 },
                 {
-                  "type": "ref",
                   "id": "va0C85",
+                  "type": "ref",
                   "ref": "va00W1",
                   "name": "body"
                 }
@@ -23440,12 +23441,11 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0CB4",
+      "type": "ref",
       "ref": "va0C43",
       "name": "11.18 · Vault: a new subfolder · light · 2560×1440",
       "x": 8960,
@@ -23463,14 +23463,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va0CMU",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
@@ -23494,6 +23495,7 @@
               "type": "frame",
               "id": "va0CKS",
               "name": "Header",
+              "reusable": true,
               "width": "fill_container",
               "gap": 12,
               "alignItems": "end",
@@ -23599,28 +23601,26 @@
                     }
                   ]
                 }
-              ],
-              "reusable": true
+              ]
             },
             {
-              "type": "ref",
               "id": "va0CKg",
+              "type": "ref",
               "ref": "va002c",
               "name": "panels"
             }
           ]
         },
         {
-          "id": "va0CPF",
           "type": "frame",
-          "name": "scrim",
+          "id": "va0CPF",
+          "layoutPosition": "absolute",
           "x": 0,
           "y": 0,
+          "name": "scrim",
           "width": 1200,
           "height": 800,
-          "fill": "$b-scrim",
-          "children": [],
-          "layoutPosition": "absolute"
+          "fill": "$b-scrim"
         },
         {
           "type": "frame",
@@ -23629,6 +23629,7 @@
           "x": 372,
           "y": 110,
           "name": "Cmd+K",
+          "reusable": true,
           "width": 720,
           "fill": "$b-surface",
           "stroke": "$b-line-strong",
@@ -23981,15 +23982,13 @@
                 }
               ]
             }
-          ],
-          "reusable": true
+          ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0CPG",
+      "type": "ref",
       "ref": "va0CI5",
       "name": "11.21 · Vault: searching with Cmd+K · light · 1200×800",
       "x": 1360,
@@ -24007,14 +24006,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va0Cc1",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
@@ -24035,45 +24035,43 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0CYo",
+              "type": "ref",
               "ref": "va0CKS",
               "name": "Header"
             },
             {
-              "type": "ref",
               "id": "va0CZ2",
+              "type": "ref",
               "ref": "va00FQ",
               "name": "panels"
             }
           ]
         },
         {
-          "id": "va0Cem",
           "type": "frame",
-          "name": "scrim",
+          "id": "va0Cem",
+          "layoutPosition": "absolute",
           "x": 0,
           "y": 0,
+          "name": "scrim",
           "width": 1600,
           "height": 1000,
-          "fill": "$b-scrim",
-          "children": [],
-          "layoutPosition": "absolute"
+          "fill": "$b-scrim"
         },
         {
-          "type": "ref",
           "id": "va0CeH",
+          "type": "ref",
           "ref": "va0COk",
           "name": "Cmd+K",
           "x": 572,
           "y": 110
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0Cen",
+      "type": "ref",
       "ref": "va0CWR",
       "name": "11.21 · Vault: searching with Cmd+K · light · 1600×1000",
       "x": 4480,
@@ -24091,14 +24089,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va0CtI",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
@@ -24119,45 +24118,43 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0CpW",
+              "type": "ref",
               "ref": "va0CKS",
               "name": "Header"
             },
             {
-              "type": "ref",
               "id": "va0Cpk",
+              "type": "ref",
               "ref": "va00Ua",
               "name": "panels"
             }
           ]
         },
         {
-          "id": "va0Cw3",
           "type": "frame",
-          "name": "scrim",
+          "id": "va0Cw3",
+          "layoutPosition": "absolute",
           "x": 0,
           "y": 0,
+          "name": "scrim",
           "width": 2560,
           "height": 1440,
-          "fill": "$b-scrim",
-          "children": [],
-          "layoutPosition": "absolute"
+          "fill": "$b-scrim"
         },
         {
-          "type": "ref",
           "id": "va0CvY",
+          "type": "ref",
           "ref": "va0COk",
           "name": "Cmd+K",
           "x": 1052,
           "y": 110
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0Cw4",
+      "type": "ref",
       "ref": "va0Cn9",
       "name": "11.21 · Vault: searching with Cmd+K · light · 2560×1440",
       "x": 8960,
@@ -24175,14 +24172,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va0D9Q",
+          "type": "ref",
           "ref": "va004A",
           "name": "Sidebar"
         },
@@ -24203,8 +24201,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0D7M",
+              "type": "ref",
               "ref": "va002O",
               "name": "Header"
             },
@@ -24216,8 +24214,8 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va0D7b",
+                  "type": "ref",
                   "ref": "va002d",
                   "name": "list"
                 },
@@ -24323,6 +24321,7 @@
                           "name": "icon button Send to an agent [open]",
                           "width": 32,
                           "height": 32,
+                          "fill": "$b-raised",
                           "stroke": "$b-line-strong",
                           "strokeWidth": 1,
                           "justifyContent": "center",
@@ -24338,8 +24337,7 @@
                               "library": "lucide",
                               "fill": "$b-text-2"
                             }
-                          ],
-                          "fill": "$b-raised"
+                          ]
                         },
                         {
                           "type": "frame",
@@ -24365,8 +24363,8 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va0D8J",
+                      "type": "ref",
                       "ref": "va003L",
                       "name": "tags"
                     },
@@ -24493,6 +24491,7 @@
                       "type": "frame",
                       "id": "va0D8a",
                       "name": "q",
+                      "width": "fill_container",
                       "stroke": "$b-line-strong",
                       "strokeWidth": {
                         "left": 2
@@ -24509,16 +24508,15 @@
                           "id": "va0D8b",
                           "name": "t",
                           "fill": "$b-text-2",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
                           "content": "Does the inbox count the messages of every project, or this one only?",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 15,
-                          "fontWeight": "normal",
-                          "width": "fill_container",
-                          "textGrowth": "fixed-width"
+                          "fontWeight": "normal"
                         }
-                      ],
-                      "width": "fill_container"
+                      ]
                     },
                     {
                       "type": "frame",
@@ -24542,8 +24540,8 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va0D8e",
+                      "type": "ref",
                       "ref": "va003g",
                       "name": "att"
                     }
@@ -24556,9 +24554,11 @@
         {
           "type": "frame",
           "id": "va0DBg",
+          "layoutPosition": "absolute",
           "x": 836,
           "y": 176,
           "name": "menu agents (role listbox)",
+          "reusable": true,
           "width": 260,
           "fill": "$b-surface",
           "stroke": "$b-line-strong",
@@ -25424,6 +25424,7 @@
                   "type": "frame",
                   "id": "va0DDA",
                   "name": "mark Docs Writer",
+                  "reusable": true,
                   "width": 15,
                   "height": 15,
                   "layout": "none",
@@ -25588,8 +25589,7 @@
                       "width": 3,
                       "height": 3
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "text",
@@ -25618,16 +25618,13 @@
                 }
               ]
             }
-          ],
-          "layoutPosition": "absolute",
-          "reusable": true
+          ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0DDa",
+      "type": "ref",
       "ref": "va0D4z",
       "name": "11.22 · Vault: giving a document to an agent · light · 1200×800",
       "x": 1360,
@@ -25645,14 +25642,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va0DRn",
+          "type": "ref",
           "ref": "va00I9",
           "name": "Sidebar"
         },
@@ -25673,8 +25671,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0DOY",
+              "type": "ref",
               "ref": "va00FC",
               "name": "Header"
             },
@@ -25686,14 +25684,14 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va0DOn",
+                  "type": "ref",
                   "ref": "va00FR",
                   "name": "folders"
                 },
                 {
-                  "type": "ref",
                   "id": "va0DPh",
+                  "type": "ref",
                   "ref": "va00GL",
                   "name": "list"
                 },
@@ -25802,6 +25800,7 @@
                           "id": "va0DQM",
                           "name": "button Send to an agent [open]",
                           "height": 32,
+                          "fill": "$b-raised",
                           "stroke": "$b-line-strong",
                           "strokeWidth": 1,
                           "gap": 8,
@@ -25833,8 +25832,7 @@
                               "fontSize": 13,
                               "fontWeight": "500"
                             }
-                          ],
-                          "fill": "$b-raised"
+                          ]
                         },
                         {
                           "type": "frame",
@@ -25860,8 +25858,8 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va0DQR",
+                      "type": "ref",
                       "ref": "va003L",
                       "name": "tags"
                     },
@@ -26034,8 +26032,8 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va0DQm",
+                      "type": "ref",
                       "ref": "va003g",
                       "name": "att"
                     }
@@ -26046,19 +26044,18 @@
           ]
         },
         {
-          "type": "ref",
           "id": "va0DU3",
+          "type": "ref",
           "ref": "va0DBg",
           "name": "menu agents (role listbox)",
           "x": 1236,
           "y": 176
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0DVx",
+      "type": "ref",
       "ref": "va0DMB",
       "name": "11.22 · Vault: giving a document to an agent · light · 1600×1000",
       "x": 4480,
@@ -26076,14 +26073,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "va0Dlu",
+          "type": "ref",
           "ref": "va00Xs",
           "name": "Sidebar"
         },
@@ -26104,8 +26102,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0Di6",
+              "type": "ref",
               "ref": "va00FC",
               "name": "Header"
             },
@@ -26117,14 +26115,14 @@
               "height": "fill_container",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va0DiL",
+                  "type": "ref",
                   "ref": "va00FR",
                   "name": "folders"
                 },
                 {
-                  "type": "ref",
                   "id": "va0DjF",
+                  "type": "ref",
                   "ref": "va00VV",
                   "name": "list"
                 },
@@ -26233,6 +26231,7 @@
                           "id": "va0Dju",
                           "name": "button Send to an agent [open]",
                           "height": 32,
+                          "fill": "$b-raised",
                           "stroke": "$b-line-strong",
                           "strokeWidth": 1,
                           "gap": 8,
@@ -26264,8 +26263,7 @@
                               "fontSize": 13,
                               "fontWeight": "500"
                             }
-                          ],
-                          "fill": "$b-raised"
+                          ]
                         },
                         {
                           "type": "frame",
@@ -26291,8 +26289,8 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va0Djz",
+                      "type": "ref",
                       "ref": "va003L",
                       "name": "tags"
                     },
@@ -26465,8 +26463,8 @@
                       ]
                     },
                     {
-                      "type": "ref",
                       "id": "va0DkK",
+                      "type": "ref",
                       "ref": "va003g",
                       "name": "att"
                     }
@@ -26477,19 +26475,18 @@
           ]
         },
         {
-          "type": "ref",
           "id": "va0DoA",
+          "type": "ref",
           "ref": "va0DBg",
           "name": "menu agents (role listbox)",
           "x": 2196,
           "y": 176
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0Dq4",
+      "type": "ref",
       "ref": "va0Dfj",
       "name": "11.22 · Vault: giving a document to an agent · light · 2560×1440",
       "x": 8960,
@@ -26507,6 +26504,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
@@ -26516,6 +26514,8 @@
         {
           "type": "frame",
           "id": "va0E63",
+          "x": 0,
+          "y": 0,
           "name": "Sidebar",
           "width": 264,
           "height": 800,
@@ -26530,8 +26530,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0E64",
+              "type": "ref",
               "ref": "va004B",
               "name": "Brand"
             },
@@ -26597,6 +26597,7 @@
               "type": "frame",
               "id": "va0E6W",
               "name": "Chats",
+              "reusable": true,
               "clip": true,
               "width": "fill_container",
               "height": "fill_container",
@@ -26638,8 +26639,8 @@
                   ]
                 },
                 {
-                  "type": "ref",
                   "id": "va0E6a",
+                  "type": "ref",
                   "ref": "va004h",
                   "name": "chat Tars"
                 },
@@ -26700,32 +26701,32 @@
                   ]
                 },
                 {
-                  "type": "ref",
                   "id": "va0E6n",
+                  "type": "ref",
                   "ref": "va004u",
                   "name": "chat Orion"
                 },
                 {
-                  "type": "ref",
                   "id": "va0E6v",
+                  "type": "ref",
                   "ref": "va0052",
                   "name": "chat Frontend"
                 },
                 {
-                  "type": "ref",
                   "id": "va0E73",
+                  "type": "ref",
                   "ref": "va005A",
                   "name": "chat Backend"
                 },
                 {
-                  "type": "ref",
                   "id": "va0E7B",
+                  "type": "ref",
                   "ref": "va005I",
                   "name": "chat Release notes 2.0.7"
                 },
                 {
-                  "type": "ref",
                   "id": "va0E7J",
+                  "type": "ref",
                   "ref": "va005Q",
                   "name": "chat QA"
                 },
@@ -26791,6 +26792,7 @@
                   "name": "chat Docs Writer",
                   "width": "fill_container",
                   "height": 54,
+                  "fill": "$b-accent-tint",
                   "layout": "vertical",
                   "gap": 3,
                   "padding": [
@@ -26871,27 +26873,25 @@
                         }
                       ]
                     }
-                  ],
-                  "fill": "$b-accent-tint"
+                  ]
                 },
                 {
-                  "type": "ref",
                   "id": "va0E7e",
+                  "type": "ref",
                   "ref": "va005l",
                   "name": "chat Invoice rounding"
                 }
-              ],
-              "reusable": true
+              ]
             },
             {
-              "type": "ref",
               "id": "va0E7m",
+              "type": "ref",
               "ref": "va005t",
               "name": "Later"
             },
             {
-              "type": "ref",
               "id": "va0E7x",
+              "type": "ref",
               "ref": "va0064",
               "name": "Tars Cloud"
             },
@@ -26899,6 +26899,7 @@
               "type": "frame",
               "id": "va0E84",
               "name": "Pages",
+              "reusable": true,
               "width": "fill_container",
               "height": 60,
               "stroke": "$b-line",
@@ -27057,8 +27058,7 @@
                     }
                   ]
                 }
-              ],
-              "reusable": true
+              ]
             }
           ]
         },
@@ -27085,8 +27085,10 @@
               "type": "frame",
               "id": "va0E2Y",
               "name": "Header",
+              "reusable": true,
               "width": "fill_container",
               "gap": 16,
+              "alignItems": "end",
               "children": [
                 {
                   "type": "frame",
@@ -27147,22 +27149,21 @@
                     }
                   ]
                 }
-              ],
-              "alignItems": "end",
-              "reusable": true
+              ]
             },
             {
               "type": "frame",
               "id": "va0E2f",
               "name": "In this chat, one line",
+              "reusable": true,
               "width": "fill_container",
               "height": 40,
               "gap": 10,
               "alignItems": "center",
               "children": [
                 {
-                  "type": "ref",
                   "id": "va0E2g",
+                  "type": "ref",
                   "ref": "va0DDA",
                   "name": "mark Docs Writer"
                 },
@@ -27201,13 +27202,13 @@
                   "fontSize": 12,
                   "fontWeight": "normal"
                 }
-              ],
-              "reusable": true
+              ]
             },
             {
               "type": "frame",
               "id": "va0E31",
               "name": "Thread",
+              "reusable": true,
               "width": "fill_container",
               "height": "fill_container",
               "layout": "vertical",
@@ -27280,8 +27281,8 @@
                       "alignItems": "center",
                       "children": [
                         {
-                          "type": "ref",
                           "id": "va0E39",
+                          "type": "ref",
                           "ref": "va0DDA",
                           "name": "mark Docs Writer"
                         },
@@ -27480,6 +27481,7 @@
                       "id": "va0E3h",
                       "name": "row under the field",
                       "width": "fill_container",
+                      "height": 32,
                       "gap": 4,
                       "alignItems": "center",
                       "children": [
@@ -27489,6 +27491,7 @@
                           "name": "add (+)",
                           "width": 32,
                           "height": 32,
+                          "fill": "$b-raised",
                           "justifyContent": "center",
                           "alignItems": "center",
                           "children": [
@@ -27502,8 +27505,7 @@
                               "library": "lucide",
                               "fill": "$b-text"
                             }
-                          ],
-                          "fill": "$b-raised"
+                          ]
                         },
                         {
                           "type": "frame",
@@ -27632,22 +27634,22 @@
                             }
                           ]
                         }
-                      ],
-                      "height": 32
+                      ]
                     }
                   ]
                 }
-              ],
-              "reusable": true
+              ]
             }
           ]
         },
         {
           "type": "frame",
           "id": "va0E8J",
+          "layoutPosition": "absolute",
           "x": 320,
           "y": 549,
           "name": "menu of the +",
+          "reusable": true,
           "width": 280,
           "fill": "$b-surface",
           "stroke": "$b-line-strong",
@@ -27697,14 +27699,14 @@
                   "height": 1
                 },
                 {
-                  "id": "va0E9L",
                   "type": "text",
+                  "id": "va0E9L",
                   "name": "t",
-                  "content": "⌘U",
-                  "fontSize": 11.5,
                   "fill": "$b-text-3",
+                  "content": "⌘U",
                   "lineHeight": 1.45,
                   "fontFamily": "Geist Mono",
+                  "fontSize": 11.5,
                   "fontWeight": "normal"
                 }
               ]
@@ -27875,6 +27877,7 @@
               "name": "item Vault",
               "width": "fill_container",
               "height": 32,
+              "fill": "$b-accent-tint",
               "gap": 10,
               "padding": [
                 0,
@@ -27920,19 +27923,15 @@
                   "library": "lucide",
                   "fill": "$b-accent-ink"
                 }
-              ],
-              "fill": "$b-accent-tint"
+              ]
             }
-          ],
-          "layoutPosition": "absolute",
-          "reusable": true
+          ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0E9p",
+      "type": "ref",
       "ref": "va0E0P",
       "name": "11.23 · Vault: a document given from the chat · light · 1200×800",
       "x": 1360,
@@ -27950,6 +27949,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
@@ -27959,6 +27959,8 @@
         {
           "type": "frame",
           "id": "va0EOt",
+          "x": 0,
+          "y": 0,
           "name": "Sidebar",
           "width": 264,
           "height": 1000,
@@ -27973,8 +27975,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0EOu",
+              "type": "ref",
               "ref": "va004B",
               "name": "Brand"
             },
@@ -28037,26 +28039,26 @@
               ]
             },
             {
-              "type": "ref",
               "id": "va0EPM",
+              "type": "ref",
               "ref": "va0E6W",
               "name": "Chats"
             },
             {
-              "type": "ref",
               "id": "va0EQc",
+              "type": "ref",
               "ref": "va005t",
               "name": "Later"
             },
             {
-              "type": "ref",
               "id": "va0EQn",
+              "type": "ref",
               "ref": "va0064",
               "name": "Tars Cloud"
             },
             {
-              "type": "ref",
               "id": "va0EQu",
+              "type": "ref",
               "ref": "va0E84",
               "name": "Pages"
             }
@@ -28082,39 +28084,38 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0ELO",
+              "type": "ref",
               "ref": "va0E2Y",
               "name": "Header"
             },
             {
-              "type": "ref",
               "id": "va0ELV",
+              "type": "ref",
               "ref": "va0E2f",
               "name": "In this chat, one line"
             },
             {
-              "type": "ref",
               "id": "va0ELr",
+              "type": "ref",
               "ref": "va0E31",
               "name": "Thread"
             }
           ]
         },
         {
-          "type": "ref",
           "id": "va0ER9",
+          "type": "ref",
           "ref": "va0E8J",
           "name": "menu of the +",
           "x": 320,
           "y": 749
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0ESf",
+      "type": "ref",
       "ref": "va0EJF",
       "name": "11.23 · Vault: a document given from the chat · light · 1600×1000",
       "x": 4480,
@@ -28132,6 +28133,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
@@ -28141,6 +28143,8 @@
         {
           "type": "frame",
           "id": "va0Ehj",
+          "x": 0,
+          "y": 0,
           "name": "Sidebar",
           "width": 264,
           "height": 1440,
@@ -28155,8 +28159,8 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0Ehk",
+              "type": "ref",
               "ref": "va004B",
               "name": "Brand"
             },
@@ -28219,26 +28223,26 @@
               ]
             },
             {
-              "type": "ref",
               "id": "va0EiC",
+              "type": "ref",
               "ref": "va0E6W",
               "name": "Chats"
             },
             {
-              "type": "ref",
               "id": "va0EjS",
+              "type": "ref",
               "ref": "va005t",
               "name": "Later"
             },
             {
-              "type": "ref",
               "id": "va0Ejd",
+              "type": "ref",
               "ref": "va0064",
               "name": "Tars Cloud"
             },
             {
-              "type": "ref",
               "id": "va0Ejk",
+              "type": "ref",
               "ref": "va0E84",
               "name": "Pages"
             }
@@ -28264,39 +28268,38 @@
           ],
           "children": [
             {
-              "type": "ref",
               "id": "va0EeE",
+              "type": "ref",
               "ref": "va0E2Y",
               "name": "Header"
             },
             {
-              "type": "ref",
               "id": "va0EeL",
+              "type": "ref",
               "ref": "va0E2f",
               "name": "In this chat, one line"
             },
             {
-              "type": "ref",
               "id": "va0Eeh",
+              "type": "ref",
               "ref": "va0E31",
               "name": "Thread"
             }
           ]
         },
         {
-          "type": "ref",
           "id": "va0Ejz",
+          "type": "ref",
           "ref": "va0E8J",
           "name": "menu of the +",
           "x": 320,
           "y": 1189
         }
-      ],
-      "reusable": true
+      ]
     },
     {
-      "type": "ref",
       "id": "va0ElV",
+      "type": "ref",
       "ref": "va0Ec5",
       "name": "11.23 · Vault: a document given from the chat · light · 2560×1440",
       "x": 8960,
@@ -29026,5 +29029,6 @@
         }
       ]
     }
-  }
+  },
+  "fileToken": "88941574-0bd3-4ae5-852a-d8076221a405"
 }
