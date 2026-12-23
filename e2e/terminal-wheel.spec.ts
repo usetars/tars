@@ -4,7 +4,6 @@ import * as os from 'os';
 import * as path from 'path';
 import { launchSandboxed, removeHome, seedSandbox, splashGone, writeNodeCli } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
-import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
  * The wheel over a terminal never types into the program running in it.
@@ -33,11 +32,11 @@ import { openSettingsBlock } from './settings-pages.mjs';
  *   Workspace set-up, in TerminalDialog.tsx;
  * - the install of a plugin (Extensions/PluginsTab.tsx).
  *
- * The door is the first one: Settings > Claude accounts > Add an account, whose terminal runs `claude auth login`, here
- * the recorder, set as the claude of Settings. No real account, no sign-in, no network. Until 3.0.0 it was the shell of
- * the Projects page's Terminal button. Whoever takes this window away gives the spec another of the windows above: with
- * none of them open, nothing proves this function in the real app. On Windows several Claude accounts are off, so is
- * this window, and the spec is skipped there.
+ * The door is the last one, which a sandbox opens on macOS, Windows and Linux alike: Extensions > Plugins > Install,
+ * whose terminal runs `claude plugin marketplace add` then `claude plugin install`, here a stand-in for claude that ends
+ * the first and records in the second. The list of plugins is answered by the test. No account, no install. Until 3.0.0 the door was the shell of the Projects page's Terminal button; the sign-in to a Claude account is
+ * off on a Windows build. Whoever takes this window away gives the spec another of the windows above: with none of them
+ * open, nothing proves this function in the real app.
  */
 
 /**
@@ -49,12 +48,7 @@ const recorder = (log: string) => `
 const fs = require('fs');
 const log = ${JSON.stringify(log)};
 const [cmd, sub] = process.argv.slice(2);
-if (cmd !== 'auth' || sub !== 'login') {
-  // Account 1 reads signed in; the one being added, in a folder of its own, does not.
-  const first = !process.env.CLAUDE_CONFIG_DIR || /[\\\\/]\\.claude$/.test(process.env.CLAUDE_CONFIG_DIR);
-  if (cmd === 'auth' && sub === 'status') console.log(JSON.stringify(first ? { loggedIn: true, authMethod: 'claude.ai', email: 'one@example.com', subscriptionType: 'max' } : { loggedIn: false, authMethod: 'none' }));
-  process.exit(cmd === 'auth' && sub === 'status' && !first ? 1 : 0);
-}
+if (cmd !== 'plugin' || sub !== 'install') process.exit(0); // The marketplace is added; the install, next, records.
 const say = text => process.stdout.write(text);
 process.stdin.setRawMode(true);
 process.stdin.resume();
@@ -76,6 +70,21 @@ process.stdin.on('data', chunk => {
 });
 `;
 
+/** The one plugin of the list, in the first marketplace Tars reads (src/lib/plugins-database.ts). */
+const PLUGIN_LIST = { name: 'wheel-market', owner: { name: 'atlas-demo' }, plugins: [{ name: 'wheel-plugin', description: 'What the test installs.' }] };
+
+/**
+ * Where the app finds `claude` before any other: on macOS and Linux an nvm folder of the sandbox's home, which
+ * buildFullPath puts first; on Windows npm's folder of the sandbox, the PATH a run is handed there holding no claude.
+ */
+function standInForClaude(home: string, log: string): void {
+  const dir = process.platform === 'win32'
+    ? path.join(home, 'AppData', 'Roaming', 'npm')
+    : path.join(home, '.nvm', 'versions', 'node', 'v20.11.1', 'bin');
+  fs.mkdirSync(dir, { recursive: true });
+  writeNodeCli(path.join(dir, process.platform === 'win32' ? 'claude.cjs' : 'claude'), recorder(log));
+}
+
 /** One notch of a mouse wheel, as Chromium reports it. */
 const NOTCH = 100;
 
@@ -91,7 +100,6 @@ const APPLICATION_ARROWS = /^(\x1bOA)+$/;
 
 test('the wheel types nothing into a full-screen program, and the keys still do', async () => {
   test.setTimeout(120_000);
-  test.skip(process.platform === 'win32', 'several Claude accounts are off on a Windows build, and this window with them');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-wheel-'));
   seedSandbox(home);
   const log = path.join(home, 'received.bin');
@@ -99,8 +107,8 @@ test('the wheel types nothing into a full-screen program, and the keys still do'
   // Nothing else starts: the recorder is the only program in a terminal.
   fs.writeFileSync(path.join(home, '.tars', 'app-settings.json'), JSON.stringify({
     autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9',
-    cliPaths: { claude: writeNodeCli(path.join(home, 'recorder.cjs'), recorder(log)) },
   }, null, 2));
+  standInForClaude(home, log);
 
   const app = await launchSandboxed(electron, home, {
     env: {
@@ -115,16 +123,22 @@ test('the wheel types nothing into a full-screen program, and the keys still do'
     const page = await app.firstWindow();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForLoadState('domcontentloaded');
-    await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
+    await page.route('https://raw.githubusercontent.com/**', route => route.fulfill(
+      route.request().url().includes('/anthropics/claude-code/')
+        ? { status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(PLUGIN_LIST) }
+        : { status: 404, headers: { 'access-control-allow-origin': '*' }, body: '' },
+    ));
+    await page.goto(`${DEV_URL}/skills`, { waitUntil: 'domcontentloaded' });
     // Hydrated first: until React holds the page, nothing the checks below wait
     // for can render, and on a runner slow to hydrate their bounds ran out on an
     // empty page on a slow runner. splashGone waits as long as the
     // spec allows for that, then holds the splash to its own cap.
     await splashGone(page);
 
-    await openSettingsBlock(page, 'claude-accounts');
-    await page.getByRole('button', { name: 'Add an account' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Add and sign in' }).click();
+    await page.getByText('Plugins', { exact: true }).first().click();
+    await expect(page.getByRole('heading', { name: 'wheel-plugin' })).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('button', { name: 'Install', exact: true }).click();
+    await expect(page.getByRole('dialog')).toContainText('claude plugin install wheel-plugin@wheel-market -y');
 
     const rows = page.locator('.xterm-rows');
     await expect(rows).toContainText('the recorder holds the alternate screen', { timeout: 20_000 });

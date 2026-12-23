@@ -161,7 +161,7 @@ export function ProjectPage() {
             <ProjectMenu line={line} chats={chats} on="page" onProblem={setProblem} onRemoved={gone} />
             <Button
               variant={canChat ? 'primary' : 'secondary'}
-              disabledReason={!canChat && (line.missing ? `Its folder is gone: ${line.path}` : 'A chat is with the orchestrator of a project, and this one has none yet.')}
+              disabledReason={!canChat && (line.missing ? `Its folder is gone: ${line.path}` : 'This project has no orchestrator yet.')}
               onClick={() => router.push(`/chats?new=1&project=${encodeURIComponent(line.path)}`)}
             >
               <SquarePen aria-hidden className="w-3.5 h-3.5" />New chat

@@ -61,8 +61,8 @@ function SessionRow({ session, open, now, onPress }: { session: ProjectSession; 
 }
 
 /**
- * The past conversations of a project, whichever CLI had them (8.07), and one opened to be read, never to be written in
- * (8.08). A project with none says nothing of them.
+ * The past conversations of a project that Tars reads, those of claude, codex and pi (8.07), and one opened to be read,
+ * never to be written in (8.08). A project with none says nothing of them.
  */
 export function ProjectSessions({ projectPath, open, now, onOpen }: { projectPath: string; open: string | null; now: Date; onOpen: (key: string | null) => void }) {
   const { list, problem } = useProjectSessions(projectPath);
