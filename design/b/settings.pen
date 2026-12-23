@@ -603,7 +603,7 @@
                               "id": "s5000u",
                               "name": "t",
                               "fill": "$b-text-3",
-                              "content": "claude · Opus 5.5",
+                              "content": "claude · Opus 5.5 · main",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist Mono",
                               "fontSize": 11.5,
@@ -691,7 +691,7 @@
                               "id": "s50012",
                               "name": "t",
                               "fill": "$b-text-3",
-                              "content": "claude · Sonnet 5",
+                              "content": "claude · Sonnet 5 · inbox",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist Mono",
                               "fontSize": 11.5,
@@ -779,7 +779,7 @@
                               "id": "s5001A",
                               "name": "t",
                               "fill": "$b-text-3",
-                              "content": "codex · gpt-5.3",
+                              "content": "codex · gpt-5.3 · export",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist Mono",
                               "fontSize": 11.5,
@@ -955,7 +955,7 @@
                               "id": "s5001Q",
                               "name": "t",
                               "fill": "$b-text-3",
-                              "content": "kilo · Claude Sonnet 5",
+                              "content": "kilo · Claude Sonnet 5 · qa",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist Mono",
                               "fontSize": 11.5,
@@ -1099,7 +1099,7 @@
                               "id": "s5001d",
                               "name": "t",
                               "fill": "$b-text-3",
-                              "content": "opencode",
+                              "content": "opencode · main",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist Mono",
                               "fontSize": 11.5,
@@ -22212,5 +22212,5 @@
       ]
     }
   },
-  "fileToken": "66bd8c39-a527-4ecc-895c-a9ba7fb22209"
+  "fileToken": "4efc481e-e487-45dd-a7a6-0e39740f9e4b"
 }
