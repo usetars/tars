@@ -23,8 +23,12 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 4. pause lets a task go in when the task in hand ends; the task in hand is touched by a pause;
  * 5. paused and nothing in hand, the panel shows nothing of what waits;
  * 6. resume does not let the next task go in;
- * 7. an uncaught error in the page.
- * Asserted, on the Dashboard.
+ * 7. an uncaught error in the page;
+ * 8. (3.0.0, frames 4.28 to 4.34 of design/b/shell-home.pen) taking a task back is asked in the list, under it, and not in
+ *    a question of its own; the question does not name the task and who is told, or is drawn under the list; Escape on it
+ *    takes the task back, or closes what is behind it too;
+ * 9. dropping what waits after a stop does not say how many and who is told, or drops without asking.
+ * Asserted, in Workspace.
  * The artefact: values.json (the list as read at each step, the tool answers, the stand-in's log), the screenshots.
  */
 
@@ -209,15 +213,23 @@ test(`an agent's queue in its panel: move to the head, cancel once asked, pause 
     await expect.poll(order, { timeout: 15_000 }).toEqual(['SLOW write the changelog', 'SLOW run the tests']);
     await expect.poll(async () => (await get('dev'))?.taskBanner?.waiting.map((w) => w.firstLine), { timeout: 15_000 }).toEqual(['SLOW write the changelog', 'SLOW run the tests']);
 
-    // 3. Cancel asks once; keep keeps it; cancel it cancels that one only, and its asker is told.
+    // 3 and 8. Taking it back asks once; Escape and Cancel keep it; Take it back takes that one only, and its asker is told.
     const tests = list.getByRole('listitem').filter({ hasText: 'SLOW run the tests' });
-    await tests.getByRole('button', { name: 'Cancel' }).click();
-    // The question says what its asker will read, in the queue's words (frame `Agent queue (2.0.5) · in its panel · states`).
-    await expect(queuePanel.getByText(/Cancel this task\? .+ is told: "It never started: it was taken back by you, in the window\."/)).toBeVisible();
-    await queuePanel.getByRole('button', { name: 'keep' }).click();
+    const question = page.getByRole('dialog', { name: 'Take back this task?', exact: true });
+    await tests.getByRole('button', { name: 'Take back', exact: true }).click();
+    await expect(question).toContainText(/.+ is told: it never started, it was taken back by you\./);
+    await expect(question).toContainText('SLOW run the tests');
+    const takeBack = question.getByRole('button', { name: 'Take it back', exact: true });
+    expect(await takeBack.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), 'nothing over the question').toBe(true);
+    await stepShot(page, `${tag}1b-take-back-asks`);
+    await page.keyboard.press('Escape');
+    await expect(question).toHaveCount(0);
+    await expect(list, 'the list is still there').toBeVisible();
+    await tests.getByRole('button', { name: 'Take back', exact: true }).click();
+    await question.getByRole('button', { name: 'Cancel', exact: true }).click();
     expect(await order()).toEqual(['SLOW write the changelog', 'SLOW run the tests']);
-    await tests.getByRole('button', { name: 'Cancel' }).click();
-    await queuePanel.getByRole('button', { name: 'cancel it' }).click();
+    await tests.getByRole('button', { name: 'Take back', exact: true }).click();
+    await takeBack.click();
     await expect.poll(order, { timeout: 15_000 }).toEqual(['SLOW write the changelog']);
     const two = await second;
     keep({ two });
@@ -245,7 +257,7 @@ test(`an agent's queue in its panel: move to the head, cancel once asked, pause 
 
     // 6. Resume: the next goes in. The strip's own resume: the list, still open from 4, sits inside the strip and
     // has its own in its head.
-    await strip.locator('xpath=.//button[normalize-space(.)="resume" and not(ancestor::*[@data-queue-list])]').click();
+    await strip.locator('xpath=.//button[normalize-space(.)="Resume" and not(ancestor::*[@data-queue-list])]').click();
     await expect.poll(() => turns().some((t) => t.includes('SLOW write the changelog')), { timeout: 60_000 }).toBe(true);
     await expect(page.locator('[data-task-banner]').filter({ hasText: 'SLOW write the changelog' })).toBeVisible({ timeout: 30_000 });
     await stepShot(page, `${tag}4-resumed`);
