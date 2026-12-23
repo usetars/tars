@@ -11,6 +11,7 @@ export { SettingsRow } from './SettingsRow';
 export { SettingsBlock } from './SettingsBlock';
 export { SettingsTargetContext, useSettingsTarget } from './settings-target';
 export type { SettingsTarget } from './settings-target';
+export { RemoteAccessSection } from './RemoteAccessSection';
 export { SettingsTabs } from './SettingsTabs';
 export { SettingsCrumb } from './SettingsCrumb';
 export { InstallTerminalModal } from './InstallTerminalModal';

@@ -32,6 +32,7 @@ import {
   SupervisorSwitches,
   YourAnswersRow,
   ExtensionsSection,
+  RemoteAccessSection,
   MemorySection,
   HermesSection,
   HermesGatewaysSection,
@@ -341,7 +342,7 @@ function SettingsPageInner() {
               onEditingChange={setToolEditing}
               memory={page.blocks.filter(b => b.id === 'memory').map(drawBlock)}
             />
-          ) : page.id === 'agents' ? renderBlock('ai-providers') : (
+          ) : page.id === 'agents' ? renderBlock('ai-providers') : page.id === 'remote-access' ? <RemoteAccessSection /> : (
             <div className="flex flex-col gap-[26px] max-[692px]:gap-5">{blocks.map(drawBlock)}</div>
           )}
         </SettingsTargetContext.Provider>
