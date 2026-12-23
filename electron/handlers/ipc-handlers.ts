@@ -207,7 +207,6 @@ export function registerIpcHandlers(deps: IpcHandlerDependencies): void {
   // The owner's switch, leads answer their workers' questions (BAC-906): its own channel, kept in ~/.tars-private.
   registerLeadsSwitchHandlers(host());
   registerProjectsHandlers();
-  registerSessionsHandlers();
   registerTrayHandlers();
   registerTracesHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, writeAppSettings: deps.writeAppSettings, bindEndpointProxy: ensureEndpointProxy });
   // The load window (trace feature C3): its approval and the owner's grants, reached from the window alone.
@@ -550,6 +549,8 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   host().handle('agent:create', async (_event, config: AgentCreateConfig) => createAgentFromConfig(config));
   // The first run's channels (2.0.7): a project's git, what it lacks for PR delivery, a team deployed whole or not at all.
   registerFirstRunHandlers({ createAgent: createAgentFromConfig, projectPaths: () => [...readCustomProjects(), ...[...agents.values()].map(a => a.projectPath)], getAppSettings });
+  // The conversations of Tars's projects, whatever their age, to read: the window's alone.
+  registerSessionsHandlers({ agents, readProjects: readCustomProjects, removed: () => [] });
   // The last 30 days of conversations, listed and taken up as agents (3.0.0's first run): the window's alone.
   const conversations = registerConversationsHandlers({
     agents, saveAgents, getAppSettings, createAgent: createAgentFromConfig, readProjects: readCustomProjects, writeProjects: writeCustomProjects,

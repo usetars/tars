@@ -46,7 +46,7 @@ export interface ConversationsDeps {
 }
 
 /** The sessions Tars's agents and chats hold: never taken up twice. */
-function heldSessions(agents: Iterable<AgentStatus>): Array<{ agentId: string; name: string; sessionIds: string[] }> {
+export function heldSessions(agents: Iterable<AgentStatus>): Array<{ agentId: string; name: string; sessionIds: string[] }> {
   const held: Array<{ agentId: string; name: string; sessionIds: string[] }> = [];
   for (const a of agents) {
     held.push({ agentId: a.id, name: a.name || a.id, sessionIds: [a.resumableSessionId, a.currentSessionId, a.takenUpFrom?.sessionId].filter((s): s is string => !!s) });
@@ -62,6 +62,11 @@ function heldSessions(agents: Iterable<AgentStatus>): Array<{ agentId: string; n
   } catch { /* no chats */ }
   return held;
 }
+
+/** The accounts whose projects folder is their own (provision.ts projectsProblem): read as sources of their own. */
+export const ownClaudeRoots = () => readAccountsSettings().accounts
+  .filter(a => a.id !== 'default' && a.configDir && projectsProblem(a.configDir))
+  .map(a => ({ accountId: a.id, label: a.label, dir: path.join(a.configDir as string, 'projects') }));
 
 /** Every string Tars keeps secret, for the titles' masking. */
 function secretValues(): string[] {
@@ -102,11 +107,7 @@ export function registerConversationsHandlers(deps: ConversationsDeps): {
     return (env.PATH ?? '').split(path.delimiter).some(d => d && fs.existsSync(path.join(d, binary)));
   };
 
-  /** The accounts whose projects folder is their own (provision.ts projectsProblem): read as sources of their own. */
-  const ownRoots = () => readAccountsSettings().accounts
-    .filter(a => a.id !== 'default' && a.configDir && projectsProblem(a.configDir))
-    .map(a => ({ accountId: a.id, label: a.label, dir: path.join(a.configDir as string, 'projects') }));
-  const claudeRoots = () => [path.join(home, '.claude', 'projects'), ...ownRoots().map(r => r.dir)];
+  const claudeRoots = () => [path.join(home, '.claude', 'projects'), ...ownClaudeRoots().map(r => r.dir)];
   const fileOf = (a: { provider: ConversationProvider; sessionId: string; projectPath: string }) =>
     conversationFileOf(a, { codexHome: guards.codexHome, claudeRoots: claudeRoots() });
 
@@ -134,7 +135,7 @@ export function registerConversationsHandlers(deps: ConversationsDeps): {
     home, codexHome: guards.codexHome, piDir: guards.piDir, days,
     held: heldSessions(deps.agents.values()),
     accounts: await accounts(),
-    claudeRoots: ownRoots(),
+    claudeRoots: ownClaudeRoots(),
     secrets: secretValues(),
     openElsewhere: openByAnyProcess,
     cliInstalled: installed,
