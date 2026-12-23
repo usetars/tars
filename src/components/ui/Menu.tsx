@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ButtonHTMLAttributes, KeyboardEvent, ReactNode, RefObject } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
-import { FloatingPanel } from './FloatingPanel';
+import { CLEAR_OF_BAR, FloatingPanel } from './FloatingPanel';
 import { useDisabledReason, type DisabledReason } from './Tooltip';
 
 /** The box of a menu, on the surface in the strong line, its rows against each other. */
@@ -15,7 +15,7 @@ export const menuBoxClass = 'p-1 bg-card border border-border-accent flex flex-c
  * but in it or on its anchor closes it. Danger comes last. A value picked in a form is `Dropdown`'s, a model
  * `MenuPicker`'s. (Rows 15 and 22 of design/b/components.pen.)
  */
-export function Menu({ anchor, opener, label, onClose, drop, align, gap, width = 200, children }: {
+export function Menu({ anchor, opener, label, onClose, drop, align, gap, beside, width = 200, children }: {
   anchor: RefObject<HTMLElement | null>;
   /** The button that opens it, when it is not the anchor nor the first one in it. */
   opener?: RefObject<HTMLElement | null>;
@@ -25,6 +25,8 @@ export function Menu({ anchor, opener, label, onClose, drop, align, gap, width =
   drop?: 'down' | 'up';
   align?: 'left' | 'right';
   gap?: number;
+  /** At the right of its button, clear of the bar that holds it (the folded sidebar). */
+  beside?: boolean;
   /** At least; a long row widens it to 280. */
   width?: number;
   children: ReactNode;
@@ -50,6 +52,8 @@ export function Menu({ anchor, opener, label, onClose, drop, align, gap, width =
       drop={drop}
       align={align}
       gap={gap}
+      beside={beside}
+      over={CLEAR_OF_BAR}
       fitAnchor={false}
       minWidth={width}
       takeFocus

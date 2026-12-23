@@ -18,7 +18,8 @@ import type { AgentStatus, ChatView } from '../../src/types/electron';
  * 9. the Chats tab shows pages or actions, or misses the agents, which have no tab of their own;
  * 10. a file reads without its project or its folder, a folder with a trailing slash doubles it, or a Windows root gives
  *     a path that opens nothing;
- * 11. the arrows stop at an end, or start from nowhere when the chosen result went away.
+ * 11. the arrows stop at an end, or start from nowhere when the chosen result went away;
+ * 12. folding the sidebar is not found, says it folds when it unfolds, or joins the actions shown before anything is typed.
  */
 
 const NOW = Date.parse('2026-12-22T10:00:00.000Z');
@@ -41,9 +42,9 @@ const PAGES: PaletteInput['pages'] = [
   { id: 'dashboard', label: 'Workspace', open: { href: '/' }, keys: '⌘1', first: true },
   { id: 'usage', label: 'Usage', open: { card: 'usage' }, keys: '⌘0' },
 ];
-const find = (query: string, o: { chats?: ChatView[]; agents?: AgentStatus[]; tab?: PaletteInput['tab'] } = {}) => {
+const find = (query: string, o: { chats?: ChatView[]; agents?: AgentStatus[]; tab?: PaletteInput['tab']; folded?: boolean } = {}) => {
   const agents = o.agents ?? [orion];
-  return paletteGroups({ query, tab: o.tab ?? 'everything', list: sidebarList({ chats: o.chats ?? [main], agents, added: [], now: NOW }), agents, pages: PAGES });
+  return paletteGroups({ query, tab: o.tab ?? 'everything', list: sidebarList({ chats: o.chats ?? [main], agents, added: [], now: NOW }), agents, pages: PAGES, sidebar: { folded: o.folded ?? false, keys: '⌘B' } });
 };
 const said = (groups: ReturnType<typeof find>['groups']) => groups.map(g => `${g.head}: ${g.found.map(f => f.title).join(', ')}`);
 
@@ -88,6 +89,14 @@ describe('paletteGroups, something typed', () => {
     expect(find('new agent').groups).toMatchObject([{ head: 'Actions', found: [{ title: 'New agent', open: { act: 'new-agent' } }] }]);
     const qa = agent({ id: 'qa', name: 'Usage tester' });
     expect(said(find('usage', { agents: [orion, qa], tab: 'chats' }).groups)).toEqual(['Agents: Usage tester']);
+  });
+});
+
+describe('the sidebar, folded or not', () => {
+  it('is found by its action, with its key, once something is typed (12)', () => {
+    expect(find('fold the').groups).toMatchObject([{ head: 'Actions', found: [{ title: 'Fold the sidebar', note: '⌘B', open: { act: 'fold-sidebar' } }] }]);
+    expect(said(find('sidebar', { folded: true }).groups)).toEqual(['Actions: Unfold the sidebar']);
+    expect(said(find('').groups).at(-1)).toBe('Actions: New chat, New agent, Settings');
   });
 });
 

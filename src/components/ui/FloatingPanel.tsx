@@ -9,6 +9,8 @@ import { typeaheadIndex } from '@/lib/menu-typeahead';
 const EDGE = 8;
 /** How far a panel beside its control comes over it. */
 const OVER = 12;
+/** `over` for what is named or opened from a bar of icons: clear of the bar's edge (4.92 of design/b/shell-home.pen). */
+export const CLEAR_OF_BAR = -24;
 /** Letters typed in a menu closer than this are one word. */
 const WORD_MS = 500;
 
@@ -134,6 +136,7 @@ export function FloatingPanel({
   minWidth = 0,
   cap,
   beside = false,
+  over = OVER,
   takeFocus = false,
   opener,
   onLeave,
@@ -156,6 +159,8 @@ export function FloatingPanel({
   cap?: number;
   /** Beside its control, over its end, level with its top: a menu's own choices (SubMenu). On its other side without room. */
   beside?: boolean;
+  /** With beside, how far it comes over its control; below zero, the gap it keeps from it. */
+  over?: number;
   /** Opened from the keyboard, the focus goes in the panel, and back when it closes (useMenuKeys); false for a list whose trigger keeps it. */
   takeFocus?: boolean;
   /** With takeFocus, the button that opens it, when it is not the anchor nor in it. */
@@ -210,8 +215,8 @@ export function FloatingPanel({
     const least = Math.max(fitAnchor ? r.width : 0, minWidth);
     // Its width once `least` applies: min-width wins over the content and over the max-width class.
     const width = Math.max(panel.offsetWidth, least);
-    const after = r.right - OVER;
-    const wanted = beside ? (after + width + EDGE <= vw ? after : r.left + OVER - width) : align === 'right' ? r.right - width : r.left;
+    const after = r.right - over;
+    const wanted = beside ? (after + width + EDGE <= vw ? after : r.left + over - width) : align === 'right' ? r.right - width : r.left;
     const left = Math.max(EDGE, Math.min(wanted, vw - width - EDGE));
     const room = Math.max(0, beside ? vh - 2 * EDGE : s === 'up' ? above : below);
     const maxHeight = cap === undefined ? room : Math.min(cap, room);
@@ -220,7 +225,7 @@ export function FloatingPanel({
     const top = beside ? Math.max(EDGE, Math.min(r.top, vh - EDGE - height)) : s === 'up' ? r.top - gap - height : r.bottom + gap;
     const style: CSSProperties = { left: left - ox, top: top - oy, minWidth: least, maxHeight };
     setPlace(prev => (prev && prev.side === s && sameStyle(prev.style, style) ? prev : { side: s, style }));
-  }, [anchor, drop, align, gap, fitAnchor, minWidth, cap, beside]);
+  }, [anchor, drop, align, gap, fitAnchor, minWidth, cap, beside, over]);
 
   // Placed before the first paint: the panel is drawn hidden at the corner, measured, then shown where it goes.
   // Hidden by opacity, never visibility: the global transition on controls would animate inherited visibility,

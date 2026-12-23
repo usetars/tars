@@ -10,13 +10,15 @@ import { workingLine } from '@/lib/chat-send';
 import type { DeletedNotice } from '@/lib/chat-deleted';
 import { searchRows, sidebarList, type ChatRowData, type SidebarProject, type SidebarRow } from '@/lib/sidebar-rows';
 import { useChats } from '@/hooks/useChats';
-import { AgentRow, ChatRow, TarsRow } from './SidebarRow';
+import { agentHref } from '@/lib/open-agent';
+import { AgentRow, ChatRow, RowDot, TarsRow, chatHref } from './SidebarRow';
 
 /**
  * The sidebar's list (4.01 to 4.03 and 4.47 of design/b/shell-home.pen): Tars and the pinned chats, the chats and agents
  * of each project, then Snoozed and Settled at its foot, folded until they are opened. A search takes its place, over
  * every row, those put away included. A deletion that leaves its runner's worktree on disk, or its uncommitted work on a
- * wip/ branch, says what stays and where above the list, until OK puts it away (src/lib/chat-deleted.ts).
+ * wip/ branch, says what stays and where above the list, until OK puts it away (src/lib/chat-deleted.ts). Folded (4.92),
+ * the rows are their squares, a rule before each project; what is put away waits for the sidebar to be unfolded.
  */
 
 function ProjectGroup({ project, current, children }: { project: SidebarProject; current: boolean; children: ReactNode }) {
@@ -59,7 +61,8 @@ function FoldedSection({ name, count, children }: { name: string; count: number;
   );
 }
 
-export function SidebarList({ agents, added, query, tarsCurrent, selectedChat, selectedProject }: {
+export function SidebarList({ folded, agents, added, query, tarsCurrent, selectedChat, selectedProject }: {
+  folded: boolean;
   agents: readonly AgentStatus[];
   /** The projects the user added, which show with nothing in them. */
   added: readonly string[];
@@ -74,6 +77,30 @@ export function SidebarList({ agents, added, query, tarsCurrent, selectedChat, s
   const list = useMemo(() => (chats === null ? null : sidebarList({ chats, agents, added, now: at })), [chats, agents, added, at]);
   const found = useMemo(() => (list && query.trim() ? searchRows(list, query) : null), [list, query]);
   const working = chats?.length ? workingLine(limit) : null;
+
+  if (folded) {
+    const dotOf = (row: SidebarRow) => (
+      <div key={row.id} data-chat-row>
+        {row.kind === 'agent'
+          ? <RowDot {...row} href={agentHref(row.agentId)} current={false} />
+          : <RowDot {...row} href={chatHref(row.chat.id)} current={row.chat.id === selectedChat} />}
+      </div>
+    );
+    return (
+      <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-width:none]">
+        <section aria-label="Pinned" className="flex flex-col items-center gap-0.5">
+          <RowDot href="/chat" title="Tars, all projects" state="rest" word="" current={tarsCurrent} />
+          {list?.pinned.map(dotOf)}
+        </section>
+        {list?.projects.filter(project => project.rows.length > 0).map(project => (
+          <section key={project.path} aria-label={project.name} className="flex flex-col items-center gap-0.5">
+            <span aria-hidden className="w-6 h-px my-2.5 shrink-0 bg-border" />
+            {project.rows.map(dotOf)}
+          </section>
+        ))}
+      </div>
+    );
+  }
 
   const rowOf = (row: SidebarRow) => (row.kind === 'agent'
     ? <AgentRow key={row.id} row={row} />

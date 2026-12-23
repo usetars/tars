@@ -325,7 +325,7 @@ identical on every page: `Shell · Dashboard`, `Shell · Kanban`, `Shell · Sche
 `Shell · <page> card` around a page of More. The classic shell (a 216 sidebar listing
 every page) is gone; its frames wait in the retired area of `tars-redesign.pen`.
 
-- **Sidebar: 264px, fixed, no collapse** (`NewShell/NewSidebar.tsx`, 4.01 to
+- **Sidebar: 264px, fixed, 72 folded** (`NewShell/NewSidebar.tsx`, 4.01 to
   4.08 of `design/b/shell-home.pen`). The page's own fill, no edge, `12` in on
   both sides. From the top: the brand row, 36 tall, also a window drag region,
   with Add a project and New chat as icons on its right; the search, 40 tall on a
@@ -335,6 +335,10 @@ every page) is gone; its frames wait in the retired area of `tars-redesign.pen`.
   while there is one to install; the foot, 60 tall over a `border` rule:
   Workspace, Kanban, Schedules and More, then Settings on the right, icons of 18
   in boxes of 36, each with its name in a tip.
+- **Folded** (4.92), by Cmd+B, Ctrl+Shift+S on Windows and Linux: 72 wide and
+  remembered. Icons one under the other, each agent and chat its state's square
+  alone in a box of 36, a rule of 24 before each project, every name in a tip at
+  the right. The update is its icon, and a press on it unfolds the sidebar.
 - **A row of the list** is a title and a line under it (an agent's CLI, model and
   branch), its state on the right. The current one is an `accent-dim` box. Where
   a press on an agent leads is one function, `lib/open-agent.ts`.
@@ -346,7 +350,7 @@ every page) is gone; its frames wait in the retired area of `tars-redesign.pen`.
   17 in `text-secondary` 10 below it saying what the screen is for, and the
   page's actions aligned to its foot on the right, ending `pb-8` (32). It has no
   fixed height; the top gutter is the main column's.
-- **Main column: margin-left 264, padding 22 top, 26 on the sides, 22 at the
+- **Main column: margin-left 264 (72 folded), padding 22 top, 26 on the sides, 22 at the
   bottom** (`ml-[264px] px-[26px] pt-[22px] pb-[22px]`, `NewShell.tsx`). So the
   left edge of content is x=290: 264 + 26. The window's minimum width is 1200,
   so the column is never under 936 and there is no mobile layout.

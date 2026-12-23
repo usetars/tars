@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Menu as MenuIcon } from 'lucide-react';
@@ -18,15 +18,29 @@ import { EndpointProxyNotice } from '@/components/EndpointProxyNotice';
 import { WindowsCaption } from '@/components/WindowsCaption';
 import { shellPlaceFor } from '@/lib/new-shell';
 import type { PaletteOpen } from '@/lib/palette';
-import { pageShortcutDigit, rendererPlatform, searchShortcut } from '@/lib/terminal-keys';
+import { foldShortcut, pageShortcutDigit, rendererPlatform, searchShortcut } from '@/lib/terminal-keys';
 import { ipcReason } from '@/lib/ipc-error';
 import { useStore } from '@/store';
 
+const FOLDED_KEY = 'tars-sidebar-folded';
+
+/** Narrower, a window zoomed in, the sidebar is a drawer, whole whether it was folded or not. */
+const WIDE = '(min-width: 900px)';
+const onWide = (changed: () => void) => {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener('change', changed);
+  return () => query.removeEventListener('change', changed);
+};
+
+/** A question or a form open over the page keeps the keys: only a page's card and the search let the shell's through. */
+const dialogAsks = () => [...document.querySelectorAll('[role="dialog"]')].some(d => !d.matches('[data-page-card], [data-search]'));
+
 /**
- * The shell, the only one since 3.0.0 (JeanBrasse, 26/11): the sidebar of design/b/shell-home.pen, 264 wide, the
- * page in the main column with the gutters every page is drawn for (`Shell · <page>`), and a page of More as a card
- * above it (`Shell · <page> card`). Under 900 wide, which is a window zoomed in, the sidebar is a drawer (4.60, 4.61). Going to another page puts the card away. On Windows, WindowsCaption draws the
- * caption band over it (`Shell · Windows caption`).
+ * The shell, the only one since 3.0.0 (JeanBrasse, 26/11): the sidebar of design/b/shell-home.pen, 264 wide, or folded
+ * to 72 by Cmd+B (Ctrl+Shift+S on Windows and Linux; 4.92), the page in the main column with the gutters every page is
+ * drawn for (`Shell · <page>`), and a page of More as a card above it (`Shell · <page> card`). Under 900 wide, which is
+ * a window zoomed in, the sidebar is a drawer (4.60, 4.61). Going to another page puts the card away. On Windows,
+ * WindowsCaption draws the caption band over it (`Shell · Windows caption`).
  */
 export default function NewShell({ children }: { children: ReactNode }) {
   const pathname = useAppPathname();
@@ -70,8 +84,7 @@ export default function NewShell({ children }: { children: ReactNode }) {
     const platform = rendererPlatform();
     const onKey = (e: KeyboardEvent) => {
       if (!searchShortcut(e, platform, e.target as HTMLElement | null)) return;
-      // A dialog that asks or is being filled in keeps its place: only a page's card may be left for a result.
-      if ([...document.querySelectorAll('[role="dialog"]')].some(d => !d.matches('[data-page-card], [data-search]'))) return;
+      if (dialogAsks()) return;
       e.preventDefault();
       e.stopPropagation();
       if (!e.repeat) setSearching(was => !was);
@@ -80,6 +93,34 @@ export default function NewShell({ children }: { children: ReactNode }) {
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
+  const wide = useSyncExternalStore(onWide, () => window.matchMedia(WIDE).matches, () => true);
+  const [kept, setKept] = useState(false);
+  const folded = kept && wide;
+  useEffect(() => {
+    try { setKept(localStorage.getItem(FOLDED_KEY) === '1'); } catch { /* storage refused: stay open */ }
+  }, []);
+  const drawerButton = useRef<HTMLButtonElement>(null);
+  const leaveDrawer = useCallback(() => setDrawer(false), []);
+  const fold = useCallback(() => {
+    if (!wide) {
+      if (drawer) drawerButton.current?.focus();
+      setDrawer(!drawer);
+      return;
+    }
+    try { localStorage.setItem(FOLDED_KEY, kept ? '0' : '1'); } catch { /* not remembered, still folds */ }
+    setKept(!kept);
+  }, [wide, kept, drawer]);
+  useEffect(() => {
+    const platform = rendererPlatform();
+    // After the page, whose own use of the key comes first (bold, in a document of the Vault).
+    const onKey = (e: KeyboardEvent) => {
+      if (!foldShortcut(e, platform) || e.defaultPrevented || dialogAsks()) return;
+      e.preventDefault();
+      if (!e.repeat) fold();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [fold]);
   const openFound = useCallback(async (to: PaletteOpen): Promise<string | null> => {
     if ('reveal' in to) {
       try {
@@ -88,16 +129,18 @@ export default function NewShell({ children }: { children: ReactNode }) {
       } catch (error) {
         return `Not shown: ${ipcReason(error, 'the call failed')}.`;
       }
+    } else if ('act' in to && to.act === 'fold-sidebar') {
+      fold();
+      setSearching(false);
+      return null;
     } else if ('act' in to) { setOpen(null); setNewAgent(true); }
     else if ('card' in to) setOpen(MORE_PAGES.find(p => p.id === to.card)?.id ?? null);
     else { setOpen(null); router.push(to.href); }
     setDrawer(false);
     setSearching(false);
     return null;
-  }, [router]);
+  }, [router, fold]);
 
-  const drawerButton = useRef<HTMLButtonElement>(null);
-  const leaveDrawer = useCallback(() => setDrawer(false), []);
   useEffect(() => {
     if (!drawer) return;
     const button = drawerButton.current;
@@ -122,11 +165,11 @@ export default function NewShell({ children }: { children: ReactNode }) {
   return (
     <>
       {/* The traffic lights' drag strip, the sidebar's width only. */}
-      <div className="window-drag fixed top-0 left-0 h-7 max-[899px]:h-3 w-[264px] z-[60]" />
+      <div className={`window-drag fixed top-0 left-0 h-7 max-[899px]:h-3 z-[60] ${folded ? 'w-[72px]' : 'w-[264px]'}`} />
       <WindowsCaption />
       {drawer && <div aria-hidden className="fixed inset-0 z-[49] bg-scrim min-[900px]:hidden" onMouseDown={leaveDrawer} />}
-      <NewSidebar onOpenPage={openPage} drawer={drawer} onLeave={leaveDrawer} />
-      <main className={`min-h-screen ml-[264px] max-[899px]:ml-0 px-[26px] pb-[22px] pt-[22px] ${banded ? '[--band:70px]' : ''} ${
+      <NewSidebar onOpenPage={openPage} folded={folded} onUnfold={fold} onSearch={() => setSearching(true)} drawer={drawer} onLeave={leaveDrawer} />
+      <main className={`min-h-screen ${folded ? 'ml-[72px]' : 'ml-[264px]'} max-[899px]:ml-0 px-[26px] pb-[22px] pt-[22px] ${banded ? '[--band:70px]' : ''} ${
         beside ? '' : banded ? 'max-[899px]:[--band:114px]' : 'max-[899px]:[--band:44px]'}`}>
         <DataFolderNotice className="-mx-[26px] -mt-[22px] mb-[22px]" />
         <EndpointProxyNotice className="-mx-[26px] mb-[22px] first:-mt-[22px]" />
@@ -147,7 +190,7 @@ export default function NewShell({ children }: { children: ReactNode }) {
         {children}
       </main>
       {page && <PageCard page={page} onClose={close} />}
-      {searching && <SearchWindow onOpen={openFound} onClose={closeSearch} />}
+      {searching && <SearchWindow folded={folded} onOpen={openFound} onClose={closeSearch} />}
       {newAgent && <NewAgentDialog onClose={() => setNewAgent(false)} />}
     </>
   );
