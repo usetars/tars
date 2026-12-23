@@ -198,17 +198,20 @@ does not read this table.
 Each frame has its `· light` copy below it. Usage · activity · notes says what each
 part shows and what the Backend would provide.
 
-## Settings (4 groups, 8 pages)
+## Settings (7 tabs, and a search at their right)
 
-Frames: `design/settings-1812/`, one document per chapter (c2 AI providers, c3 Permissions and Session recording,
-c4 Connected apps, c5 General, c6 Extensions, c7 Workspace), each frame dark and light.
+Frames: `design/b/settings.pen`, 15.159 to 15.178, dark and light. Each tab's own rows are still those of
+`design/settings-1812/` until their frames are applied.
 
-| Group | Pages, and their blocks |
+| Tab | Its blocks |
 |---|---|
-| (none) | General (Updates, Startup, Appearance with the window's colors, Session recording with its two switches, Privacy, This computer), Notifications |
-| Agents | AI providers (one list, each provider opening its own page: Claude Code's with its accounts and Program location, Custom (OpenAI-compatible) with the model servers, Tasmania), Permissions (When an agent asks, with Orchestrators answer their agents' questions and Claude in Chrome acts without asking) |
-| Connections | Connected apps (Hermes, Hermes connections, Slack, Discord, X, Google; no Telegram, which goes through Hermes), Extensions (Skills & plugins, Tool servers) |
-| Workspace | Git, Memory |
+| General | Updates, Startup, Appearance with the window's colors, Session recording with its two switches, This computer; Privacy only for whoever already sends error reports |
+| Chats | Text size in sessions |
+| Notifications | Notifications, Tell me when |
+| Agents | One list, each agent opening its own page: Claude Code's with its accounts and Program location, Hermes's with its connections, Custom (OpenAI-compatible) with the model servers, Tasmania; then When an agent asks, what is always and never allowed, the supervisor's switches, Git |
+| Integrations | X, Google, Slack, Discord |
+| Extensions | Skills & plugins, Tool servers, Memory |
+| Remote access | Nothing yet |
 
 Custom (OpenAI-compatible) lists the model servers an open harness (Codex, Pi, Qwen Code, opencode) can run on,
 through Tars, which keeps the key. New agent and Edit agent then offer what the agent runs as one list and its

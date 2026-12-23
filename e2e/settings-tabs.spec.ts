@@ -1,0 +1,170 @@
+import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { launchSandboxed, listenForErrors, recordValues, removeHome, seedSandbox, splashGone, stepShot } from './fixture.mjs';
+import { DEV_URL, apiPort } from './ports.mjs';
+import { SETTINGS_BLOCK_PAGE } from './settings-pages.mjs';
+
+/**
+ * Settings in seven tabs, with a search at their right (3.0.0, the owner's answer of 23 December; frames 15.159 to
+ * 15.162 of design/b/settings.pen).
+ *
+ * How it fails, written before the run:
+ * 1. A tab is missing, out of order, or there is an eighth; the tab one is on is not said, or two are; the page's title
+ *    changes with the tab.
+ * 2. The search is not at the right of the seven tabs, on their line, at 1440 and 2560 wide.
+ * 3. A setting of 2.1.0 is lost: the link to its block opens no tab, the wrong one, or does not bring it into sight.
+ *    Error reports is the one left out, on purpose: no row for who never turned them on.
+ * 4. A page of 2.1.0 whose name is no tab any more (Connected apps) opens on General from an old link.
+ * 5. The search opens the wrong tab, keeps its results once one is picked, or finds nothing and says nothing.
+ * 6. Whoever sends error reports finds no switch to stop, or it goes the moment it is turned off.
+ * 7. Hermes's page does not lead back to Agents.
+ * 8. Anything uncaught on the page.
+ *
+ * Red on the column of nine pages (5ce0f7a22e: the first step finds eight entries, General first and AI providers
+ * third, and no search at their right).
+ * The artefact: values.json (the tabs, their boxes and where each link landed), the screenshots and the trace.
+ * Reproduce: npx playwright test e2e/settings-tabs.spec.ts
+ */
+
+const TABS = ['General', 'Chats', 'Notifications', 'Agents', 'Integrations', 'Extensions', 'Remote access'];
+// Claude accounts is not offered on a Windows build (src/lib/claude-accounts-offered.ts).
+const NOT_OFFERED = new Set(['privacy', ...(process.platform === 'win32' ? ['claude-accounts'] : [])]);
+
+const tabs = (page: Page) => page.getByTestId('settings-nav').locator('[data-settings-page]');
+const open = (page: Page) => page.getByTestId('settings-nav').locator('[aria-current="page"]');
+const search = (page: Page) => page.getByLabel('Search settings');
+const results = (page: Page) => page.locator('[data-settings-search-results]');
+
+async function launch(home: string, port: string, errors: string[]): Promise<{ app: ElectronApplication; page: Page }> {
+  const app = await launchSandboxed(electron, home, {
+    env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: port, DOROTHY_E2E: '1' },
+  });
+  const page = await app.firstWindow();
+  listenForErrors(page, errors);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
+  await splashGone(page);
+  return { app, page };
+}
+
+test('settings: seven tabs, a search at their right, and every setting of 2.1.0 still reached', async () => {
+  test.setTimeout(300_000);
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-settings-tabs-')));
+  seedSandbox(home);
+  const values: Record<string, unknown> = {};
+  const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
+  const errors: string[] = [];
+  let app: ElectronApplication | undefined;
+  try {
+    const started = await launch(home, apiPort(31751), errors);
+    app = started.app;
+    const { page } = started;
+
+    // 1.
+    await expect(tabs(page)).toHaveText(TABS, { timeout: 60_000 });
+    for (const label of TABS) {
+      await tabs(page).filter({ hasText: label }).click();
+      await expect(open(page), `${label} is the one open`).toHaveText([label]);
+      await expect(page.locator('h1').first()).toHaveText('Settings');
+    }
+
+    // 2.
+    const boxes: Record<string, unknown> = {};
+    for (const width of [1440, 2560]) {
+      await page.setViewportSize({ width, height: 900 });
+      const field = (await search(page).boundingBox())!;
+      const last = (await tabs(page).last().boundingBox())!;
+      const first = (await tabs(page).first().boundingBox())!;
+      boxes[width] = { first, last, field };
+      expect(field.x, `at ${width}, the search is right of the last tab`).toBeGreaterThan(last.x + last.width);
+      expect(Math.abs((field.y + field.height / 2) - (last.y + last.height / 2)), `at ${width}, on the tabs' line`).toBeLessThanOrEqual(1);
+      expect(Math.abs(first.y - last.y), `at ${width}, the tabs are on one line`).toBeLessThanOrEqual(1);
+      await stepShot(page, `01-tabs-${width}`);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    keep({ tabs: await tabs(page).allTextContents(), boxes });
+
+    // 3, 4. Soft: the run says every link that is broken, not the first alone.
+    const landed: Record<string, string> = {};
+    const links = Object.entries(SETTINGS_BLOCK_PAGE as Record<string, string>).filter(([block]) => !NOT_OFFERED.has(block));
+    for (const [link, block, owner] of [...links.map(([b, o]) => [b, b, o]), ['connected-apps', 'hermes', 'agents']]) {
+      await page.goto(`${DEV_URL}/settings?section=${link}`, { waitUntil: 'domcontentloaded' });
+      await splashGone(page);
+      await expect.soft(page.locator('[data-settings-page-body]'), `?section=${link} opens its tab`).toHaveAttribute('data-settings-page-body', owner, { timeout: 15_000 });
+      // The Agents list and the Extensions' tabs are drawn with no block of their own around them.
+      const target = block === 'ai-providers' ? page.locator('[data-provider-page="list"]')
+        : page.locator(`#settings-block-${block}, [data-settings-block="${block}"]`).first();
+      await expect.soft(target, `?section=${link} brings its block into sight`).toBeInViewport({ timeout: 15_000 });
+      landed[link] = (await open(page).allTextContents()).join(' + ');
+    }
+    keep({ landed });
+
+    // 3. Error reports: no row for who never turned them on.
+    await tabs(page).filter({ hasText: 'General' }).click();
+    await expect(page.locator('#settings-block-general')).toBeVisible();
+    await expect(page.getByText('Send error reports', { exact: true })).toHaveCount(0);
+
+    // 5.
+    await search(page).fill('text size');
+    await expect(results(page).getByRole('button')).toHaveCount(1);
+    await stepShot(page, '02-search-text-size');
+    await search(page).press('Enter');
+    await expect(open(page)).toHaveText('Chats');
+    await expect(results(page)).toHaveCount(0);
+    await expect(search(page)).toHaveValue('');
+    await expect(page.locator('#settings-block-text-size')).toBeInViewport();
+    await search(page).fill('zzzz');
+    await expect(results(page).getByText('Nothing found', { exact: true })).toBeVisible();
+    await stepShot(page, '03-search-nothing');
+    await search(page).press('Escape');
+    await expect(search(page)).toHaveValue('');
+    await expect(open(page)).toHaveText('Chats');
+
+    // 7.
+    await tabs(page).filter({ hasText: 'Agents' }).click();
+    await page.locator('[data-provider-row="hermes"]').click();
+    await expect(page.locator('#settings-block-hermes')).toBeVisible();
+    await expect(page.locator('#settings-block-hermes-gateways')).toBeVisible();
+    await stepShot(page, '04-hermes');
+    await page.getByRole('button', { name: 'Back to Agents', exact: true }).click();
+    await expect(page.locator('[data-provider-page="list"]')).toBeVisible();
+    await stepShot(page, '05-agents');
+
+    keep({ errors });
+    expect(errors, errors.join('\n')).toEqual([]);
+  } finally {
+    await app?.close();
+    await removeHome(home);
+  }
+});
+
+test('settings: whoever sends error reports still has the switch that stops them', async () => {
+  test.skip(process.platform === 'win32', 'a Windows build sends none (error-report-windows-off.test.ts)');
+  test.setTimeout(180_000);
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-settings-reports-')));
+  seedSandbox(home);
+  const file = path.join(home, '.tars', 'app-settings.json');
+  const read = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, JSON.stringify({ ...read(), errorReportsEnabled: true }, null, 2));
+  const errors: string[] = [];
+  let app: ElectronApplication | undefined;
+  try {
+    const started = await launch(home, apiPort(31752), errors);
+    app = started.app;
+    const { page } = started;
+    // 6.
+    const reports = page.getByRole('switch', { name: 'Send error reports', exact: true });
+    await expect(reports).toHaveAttribute('aria-checked', 'true', { timeout: 60_000 });
+    await reports.click();
+    await expect.poll(() => read().errorReportsEnabled, { timeout: 15_000 }).toBe(false);
+    await expect(reports, 'still there once off').toHaveAttribute('aria-checked', 'false');
+    await stepShot(page, '06-error-reports-off');
+    recordValues({ errorReportsEnabled: read().errorReportsEnabled, errors });
+    expect(errors, errors.join('\n')).toEqual([]);
+  } finally {
+    await app?.close();
+    await removeHome(home);
+  }
+});

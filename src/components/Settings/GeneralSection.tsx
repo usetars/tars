@@ -13,7 +13,7 @@ import { useStore } from '@/store';
 /*
  * Settings › General, the page Settings opens on (frames 5.02 and 5.16 to 5.18 of design/settings-1812/c5-general.pen):
  * what were Preferences, Terminal and System, and the two recording switches, as the blocks the page stacks
- * (constants.ts, SETTINGS_NAV): Updates, Startup, Appearance, Session recording, Privacy, This computer. No Advanced
+ * (constants.ts, SETTINGS_PAGES): Updates, Startup, Appearance, Session recording, Privacy, This computer. No Advanced
  * (the owner's answers, series 2): every control applies at once, one label per row and nothing under it, but for a
  * consent, word for word.
  */
@@ -118,22 +118,10 @@ const WindowColors = () => {
   );
 };
 
-/** Appearance: the window's colors, then what were Terminal's font size and theme, said of the agents' sessions. */
+/** Appearance: the window's colors, then the theme of the agents' sessions. */
 export const GeneralAppearance = ({ appSettings, onSaveAppSettings }: BlockProps) => (
   <>
     <WindowColors />
-    <SettingsRow
-      label="Text size in sessions"
-      control={
-        <Dropdown
-          className="w-[90px]"
-          ariaLabel="Text size in sessions"
-          value={String(appSettings.terminalFontSize || 11)}
-          onChange={(v) => onSaveAppSettings({ terminalFontSize: Number(v) })}
-          options={FONT_SIZES.map((size) => ({ value: size, label: size }))}
-        />
-      }
-    />
     <SettingsRow
       label="Session colors"
       control={
@@ -149,6 +137,22 @@ export const GeneralAppearance = ({ appSettings, onSaveAppSettings }: BlockProps
       }
     />
   </>
+);
+
+/** Chats: the size of the text in the agents' sessions, from General since 3.0.0. */
+export const ChatTextSize = ({ appSettings, onSaveAppSettings }: BlockProps) => (
+  <SettingsRow
+    label="Text size in sessions"
+    control={
+      <Dropdown
+        className="w-[90px]"
+        ariaLabel="Text size in sessions"
+        value={String(appSettings.terminalFontSize || 11)}
+        onChange={(v) => onSaveAppSettings({ terminalFontSize: Number(v) })}
+        options={FONT_SIZES.map((size) => ({ value: size, label: size }))}
+      />
+    }
+  />
 );
 
 /**

@@ -2,12 +2,15 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import type { ReactNode } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
-import { Button, Input, MetaChip, PageHeader, StatusBadge, Dropdown } from '@/components/ui';
+import { ChevronDown, ChevronRight, Search } from 'lucide-react';
+import { Button, Input, MetaChip, StatusBadge, Dropdown } from '@/components/ui';
 import { isValidOpenAIBaseUrl } from '@/lib/validateUrl';
 import type { AnyTone } from '@/components/ui';
 import { Toggle } from '@/components/ui/Toggle';
 import { SettingsRow } from './SettingsRow';
+import { SettingsCrumb } from './SettingsCrumb';
+import { AGENT_PAGE_OF } from './constants';
+import { useSettingsTarget } from './settings-target';
 import { SecretRow } from './SecretRow';
 import CliDetail, { type CliVersions } from './CliPanels';
 import { ClaudeAccountsSection } from './ClaudeAccountsSection';
@@ -29,9 +32,10 @@ interface AIProvidersSectionProps {
   onUpdateLocalSettings: (updates: Partial<AppSettings>) => void;
   /** What secrets.set answered (useSettings' setSecretState). */
   onSecretChanged: (field: string, set: boolean) => void;
-  /** A page to open when the page is reached for it: a link to the model servers opens Custom, one to Claude
-   *  accounts or to Program location opens Claude Code, one to Tasmania opens Tasmania. */
-  openRow?: string;
+  /** Hermes's page: where it runs, and the Hermes connections. */
+  hermes: ReactNode;
+  /** What the Agents tab draws under its list: when an agent asks, what is always and never allowed, Git. */
+  after: ReactNode;
 }
 
 
@@ -59,9 +63,14 @@ const ProviderLabel = ({ name, status, tone, on }: {
 );
 
 /** A group of the page (frame 2.18): its title in the muted ink, then one card of rows. */
-const Group = ({ title, children }: { title?: string; children: ReactNode }) => (
+const Group = ({ title, action, children }: { title?: string; action?: ReactNode; children: ReactNode }) => (
   <section className="space-y-1.5" data-provider-group={title}>
-    {title && <h2 className="text-[13px] leading-tight text-muted-foreground">{title}</h2>}
+    {title && (
+      <div className="flex items-end justify-between gap-3">
+        <h2 className="text-[13px] leading-tight text-muted-foreground">{title}</h2>
+        {action}
+      </div>
+    )}
     <div className="border border-border bg-card divide-y divide-border">{children}</div>
   </section>
 );
@@ -105,13 +114,16 @@ const TOOL_PATHS: { key: 'gws' | 'gcloud' | 'gh' | 'node' | 'minimax'; label: st
 
 const OLLAMA_DEFAULT_BASE_URL = 'http://localhost:11434';
 
-export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLocalSettings, onSecretChanged, openRow }: AIProvidersSectionProps) => {
+export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLocalSettings, onSecretChanged, hermes, after }: AIProvidersSectionProps) => {
   // Not on a Windows build, which has no Claude accounts yet (lib/claude-accounts-offered.ts): read after hydration, as the bridge is.
   const [accountsOffered, setAccountsOffered] = useState(true);
   useEffect(() => setAccountsOffered(settingsSectionOffered('claude-accounts')), []);
   // The list, or one provider's page (frames 2.18 and 2.19): null is the list.
-  const [page, setPage] = useState<string | null>(openRow ?? null);
-  useEffect(() => { if (openRow) setPage(openRow); }, [openRow]);
+  // A link or a search result opens the page that draws its block (AGENT_PAGE_OF); any other one, and the tab itself,
+  // the list, under which the tab's other blocks are.
+  const { block, seq } = useSettingsTarget();
+  const [page, setPage] = useState<string | null>((block && AGENT_PAGE_OF[block]) ?? null);
+  useEffect(() => { setPage((block && AGENT_PAGE_OF[block]) ?? null); }, [block, seq]);
   // The rows folded in the list: the coding agents not installed, the providers with no key.
   const [unfolded, setUnfolded] = useState<{ notInstalled: boolean; noKey: boolean }>({ notInstalled: false, noKey: false });
   // Custom (OpenAI-compatible) is where your own model servers are (the owner, 18 December): its line counts them.
@@ -328,16 +340,12 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
   if (page) {
     const cli = driven.find((c) => c.id === page);
     const api = apiProviders.find((p) => p.id === page);
-    const title = cli?.name ?? api?.name ?? ({ ollama: 'Ollama', tasmania: 'Tasmania', 'custom-openai': 'Custom (OpenAI-compatible)', 'previous-custom': 'Claude Code on one address' } as Record<string, string>)[page] ?? page;
+    const title = cli?.name ?? api?.name ?? ({ hermes: 'Hermes', ollama: 'Ollama', tasmania: 'Tasmania', 'custom-openai': 'Custom (OpenAI-compatible)', 'previous-custom': 'Claude Code on one address' } as Record<string, string>)[page] ?? page;
     return (
       <div data-provider-page={page} className="space-y-4">
-        <div>
-          <button type="button" onClick={() => setPage(null)} className="flex items-center gap-1 text-[11.5px] text-muted-foreground hover:text-foreground">
-            <ChevronLeft className="w-3 h-3" aria-hidden />
-            AI providers
-          </button>
-          <PageHeader title={title} />
-        </div>
+        <SettingsCrumb tab="Agents" title={title} onBack={() => setPage(null)} />
+
+        {page === 'hermes' && <div className="flex flex-col gap-5">{hermes}</div>}
 
         {cli && (
           <>
@@ -503,18 +511,18 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
   // The list (frame 2.18): coding agents, then on this computer, then with an API key.
   return (
     <div data-provider-page="list" className="space-y-4">
-      <PageHeader
-        title="AI providers"
-        actions={
-          <Button variant="secondary" onClick={() => { void findInstalled(); }} busy={detecting} busyLabel="Looking">
+      <Group
+        title="Coding agents"
+        action={
+          <Button variant="secondary" size="sm" onClick={() => { void findInstalled(); }} busy={detecting} busyLabel="Looking">
             <Search className="w-3.5 h-3.5" aria-hidden />
             Find installed apps
           </Button>
         }
-      />
-
-      <Group title="Coding agents">
+      >
         {installed.map(cliRow)}
+        {/* Hermes sits with the CLIs (the owner, 23 December). */}
+        <ListRow id="hermes" onOpen={() => setPage('hermes')} label="Hermes" />
         {notInstalled.length > 0 && (
           <>
             <ListRow
@@ -601,6 +609,8 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
           ))}
         </Group>
       )}
+
+      {after}
     </div>
   );
 };
