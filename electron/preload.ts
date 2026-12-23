@@ -870,6 +870,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('project:setTeamPermissionMode', { projectPath, permissionMode }),
   },
 
+  // The last 30 days of conversations, listed and taken up as agents (3.0.0's first run, handlers/conversations-handlers.ts)
+  conversations: {
+    listRecent: (params: { days?: number } = {}) => ipcRenderer.invoke('conversations:listRecent', params),
+    takeUp: (params: { keys: string[]; accounts?: Record<string, string> }) => ipcRenderer.invoke('conversations:takeUp', params),
+    onProgress: (callback: (event: { key: string; state: string; count: number }) => void) => {
+      const listener = (_: unknown, event: { key: string; state: string; count: number }) => callback(event);
+      ipcRenderer.on('conversations:progress', listener);
+      return () => ipcRenderer.removeListener('conversations:progress', listener);
+    },
+  },
+
   // A team deployed whole or not at all, its orchestrator started last (2.0.7, handlers/first-run-handlers.ts), and
   // since 2.1.0 the project's setup the user ticked, applied first (`setup`)
   teams: {
