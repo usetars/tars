@@ -192,12 +192,11 @@ for (const onChat of [true, false]) {
 }
 
 /**
- * The Kanban page with no Hermes set up at all (2.0.7, H3; frame `First run (2.0.7) · states`, its row `Kanban,
- * with no Hermes gateway`). How it can fail: 10. main's not-configured answer is shown as a failure, a warning and
- * Retry; 11. the page does not say the rest of Tars works without it, nor lead to Settings, Hermes; 12. an uncaught
- * error in the page. Red before the window's change (376461c19): the warning.
+ * The Kanban page with no Hermes set up at all (frame 9.37 of design/b/kanban.pen, which takes the place of 2.0.7's
+ * text). How it can fail: 10. main's not-configured answer is shown as a failure, a warning and Retry; 11. the page does
+ * not lead to Settings, Hermes; 12. an uncaught error in the page.
  */
-test('the kanban page without hermes says the rest of tars works', async () => {
+test('the kanban page without hermes says so, and leads to its settings', async () => {
   test.setTimeout(180_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-no-hermes-'));
   const dir = path.join(home, '.tars');
@@ -219,11 +218,11 @@ test('the kanban page without hermes says the rest of tars works', async () => {
     await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 90_000 });
     // 10, 11.
     const absent = page.locator('[data-hermes-absent]');
-    await expect(absent).toContainText('Without it, the rest of Tars works', { timeout: 30_000 });
+    await expect(absent).toContainText('Hermes is not connected', { timeout: 30_000 });
     await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
     seen.kanban = (await absent.innerText()).replace(/\s+/g, ' ');
     await stepShot(page, '5-kanban-without-hermes');
-    await absent.getByRole('link', { name: 'Open Hermes settings' }).click();
+    await absent.getByRole('button', { name: 'Connect Hermes' }).click();
     await expect(page).toHaveURL(/\/settings\/?\?section=hermes/, { timeout: 30_000 });
     // 12.
     seen.errors = errors;

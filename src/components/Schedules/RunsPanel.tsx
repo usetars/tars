@@ -7,7 +7,7 @@ import { askHermes, troubleTitle } from '@/components/KanbanBoard/hermes-error';
 import { jobName, runFailed, runState, runText, runTook, runWhen, type CronJob } from '@/app/crons/job-words';
 import { scheduleWords } from '@/app/crons/schedule-choice';
 import type { HermesCronRun } from '@/types/electron';
-import { CloseButton } from './ScheduleDialog';
+import { CloseButton, SidePanel } from '@/components/SidePanel';
 
 /** Hermes answers no more than this. */
 const MOST = 100;
@@ -39,13 +39,7 @@ export function countWords(job: CronJob, past: PastRuns | null): string {
   return job.runs_total === undefined && count >= MOST ? `${MOST}+` : String(count);
 }
 
-/** What is over the page and takes Escape for itself. */
-const OVER = '[role="dialog"], [role="menu"], [role="listbox"]';
-
-/**
- * A schedule's past runs, at the right and over the page (10.13 of design/b/schedules.pen): the newest first, the failed
- * ones apart, and Run now. Escape closes it, unless something is open over it.
- */
+/** A schedule's past runs (10.13 of design/b/schedules.pen): the newest first, the failed ones apart, and Run now. */
 export function RunsPanel({ job, past, now, canRun, onRun, onClose }: {
   job: CronJob;
   past: PastRuns | null;
@@ -61,21 +55,8 @@ export function RunsPanel({ job, past, now, canRun, onRun, onClose }: {
   const count = countWords(job, past);
   const line = [scheduleWords(job), job.profile_name || job.profile, count && `${count} run${count === '1' ? '' : 's'}`].filter(Boolean).join(' · ');
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector(OVER)) return;
-      event.preventDefault();
-      onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   return (
-    <aside
-      aria-label={jobName(job)}
-      className="window-no-drag fixed z-30 right-0 bottom-0 top-[var(--band,0px)] w-[620px] max-[1499px]:w-[520px] max-[899px]:w-full bg-card border-l border-border-accent flex flex-col gap-3.5 px-8 pb-6 pt-[max(2rem,calc(env(titlebar-area-height,0px)+0.5rem))] overflow-y-auto motion-safe:animate-[detail-in_160ms_ease-out]"
-    >
+    <SidePanel label={jobName(job)} onClose={onClose} className="w-[620px] max-[1499px]:w-[520px] gap-3.5 px-8">
       <div className="shrink-0 flex items-start gap-3">
         <div className="flex-1 min-w-0">
           <h2 className="truncate text-[24px] leading-[1.2] font-semibold text-foreground" title={jobName(job)}>{jobName(job)}</h2>
@@ -111,6 +92,6 @@ export function RunsPanel({ job, past, now, canRun, onRun, onClose }: {
         })}
       </ul>
       {runs.length > shown.length && <Button size="sm" className="self-start" onClick={() => setWhole(true)}>{`Show ${runs.length - shown.length} more`}</Button>}
-    </aside>
+    </SidePanel>
   );
 }

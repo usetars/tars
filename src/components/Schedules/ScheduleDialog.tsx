@@ -1,23 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Bot, CircleUser, X } from 'lucide-react';
+import { Bot, CircleUser } from 'lucide-react';
 import { Button, DialogShell, FieldError, Input, Label, Textarea, Toggle } from '@/components/ui';
+import { CloseButton } from '@/components/SidePanel';
 import { askHermes, troubleTitle, type HermesTrouble } from '@/components/KanbanBoard/hermes-error';
 import { jobName, jobState, type CronJob } from '@/app/crons/job-words';
 import { scheduleExpression } from '@/app/crons/schedule-text';
 import type { HermesProfile } from '@/types/electron';
 import { GivenTo, type GivenToGroup } from './GivenTo';
 import { ScheduleChoices } from './ScheduleField';
-
-/** The cross at the top right of the page's dialogs, beside Escape. */
-export function CloseButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button type="button" aria-label="Close" onClick={onClick} className="w-8 h-8 shrink-0 flex items-center justify-center border border-border-accent text-text-secondary hover:text-foreground hover:bg-secondary transition-colors cursor-pointer">
-      <X aria-hidden className="w-4 h-4" />
-    </button>
-  );
-}
 
 const DEFAULT_SCHEDULE = '0 9 * * *';
 

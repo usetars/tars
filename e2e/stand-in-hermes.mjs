@@ -164,6 +164,9 @@ export async function startStandInHermes({ jobs = [], runs = {}, profiles = [], 
     if (body.status === 'ready' && open.length) {
       return answer(409, { detail: `Cannot move to 'ready': blocked by parent(s) not done \u2014 ${open.map(one => `'${one.title}' (${one.id}, status=${one.status})`).join(', ')}` });
     }
+    if (body.status === 'done' && task.status !== 'review' && !body.summary && !body.result && !task.result) {
+      return answer(400, { detail: `completion blocked: ${task.id} has no result or summary evidence` });
+    }
     // Hermes takes an absent or a null assignee as "leave it", and an empty one as "nobody".
     if (typeof body.assignee === 'string') task.assignee = body.assignee || null;
     for (const key of ['status', 'title', 'body', 'priority']) if (body[key] !== undefined && body[key] !== null) task[key] = body[key];

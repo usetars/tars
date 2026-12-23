@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { askHermes, describeHermesFailure, HERMES_ABSENT_TEXT, hostOf, isHermesAbsent, transportWords } from '@/components/KanbanBoard/hermes-error';
+import { askHermes, describeHermesFailure, hostOf, isHermesAbsent, transportWords } from '@/components/KanbanBoard/hermes-error';
 
 /**
  * Kanban is the Hermes board and has no local board to fall back to, so a dead
@@ -58,8 +58,7 @@ describe('describeHermesFailure', () => {
  *
  * How it can fail, written before the code:
  * 1. that answer is still shown as a failure, a warning and Retry, when nothing failed: Hermes is a tool apart;
- * 2. a gateway that is configured but down is taken for no Hermes, and the user is not told it went silent;
- * 3. the page does not say the rest of Tars works without it, nor how to have the board.
+ * 2. a gateway that is configured but down is taken for no Hermes, and the user is not told it went silent.
  */
 describe('isHermesAbsent', () => {
   it('reads main\'s not-configured answer as no Hermes, not a failure (1)', () => {
@@ -70,11 +69,6 @@ describe('isHermesAbsent', () => {
     expect(isHermesAbsent(`${IPC}connect ECONNREFUSED 127.0.0.1:9119`)).toBe(false);
     expect(isHermesAbsent('Could not read the Hermes board')).toBe(false);
     expect(isHermesAbsent('Hermes session expired: sign in again.')).toBe(false);
-  });
-
-  it('says the rest of Tars works without it, and the way to the board (3)', () => {
-    expect(HERMES_ABSENT_TEXT).toMatch(/Without it, the rest of Tars works/);
-    expect(HERMES_ABSENT_TEXT).toMatch(/install Hermes, start its gateway, then connect it in Settings, Hermes\.$/);
   });
 });
 
