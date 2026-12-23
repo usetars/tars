@@ -47,6 +47,7 @@ const handlers = new Map<string, Handler>();
 
 import { registerIpcHandlers, type IpcHandlerDependencies } from '../../../electron/handlers/ipc-handlers';
 import { agents } from '../../../electron/core/agent-manager';
+import { registerAgentLauncher } from '../../../electron/core/agent-launch';
 import {
   TYPING_PAUSE_MS,
   draftOf,
@@ -155,6 +156,16 @@ describe('what the renderer sends as a line', () => {
   it('2. is refused, with the reason, while the CLI asks something', async () => {
     setDialogProbe(() => true);
     expect(await line('/add-dir /srv/harbor')).toEqual({ success: false, error: expect.stringContaining('question') });
+    vi.advanceTimersByTime(TYPING_PAUSE_MS);
+    expect(written).toEqual([]);
+  });
+
+  it('2. wakes an asleep agent, and says the text was not sent', async () => {
+    const launched: string[] = [];
+    registerAgentLauncher(async (id) => { launched.push(id); return { success: true }; });
+    Object.assign(agents.get('orch')!, { status: 'asleep', ptyId: undefined });
+    expect(await line('hello')).toEqual({ success: false, woke: true, error: expect.stringContaining('asleep') });
+    expect(launched).toEqual(['orch']);
     vi.advanceTimersByTime(TYPING_PAUSE_MS);
     expect(written).toEqual([]);
   });
