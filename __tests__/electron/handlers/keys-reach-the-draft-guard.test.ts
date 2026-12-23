@@ -52,6 +52,7 @@ import {
   draftOf,
   ptyProcesses,
   resetTerminalInput,
+  setDialogProbe,
   writeProgrammaticInput,
 } from '../../../electron/core/pty-manager';
 import type { AgentStatus, AppSettings } from '../../../electron/types';
@@ -90,6 +91,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setDialogProbe(null);
   resetTerminalInput(terminal as never);
   vi.useRealTimers();
 });
@@ -130,5 +132,37 @@ describe('what the renderer types on agent:input', () => {
     await typeIntoTheAgent('\r');
     vi.advanceTimersByTime(TYPING_PAUSE_MS);
     expect(written).toEqual(['\r', '\x1b[200~[Tars] Tars-QA has completed\x1b[201~']);
+  });
+});
+
+/**
+ * agent:input-line, the one call the window has to send a text and its Enter (BAC-1162). How it fails, written before it:
+ * 1. the text and its Enter are written in one piece, as agent:input did with them;
+ * 2. a text not sent is answered as sent: an open question, an empty text, an agent with no terminal, an asleep one;
+ * 3. what is not a text reaches the terminal.
+ */
+describe('what the renderer sends as a line', () => {
+  const line = (text: unknown, id = 'orch') =>
+    handlers.get('agent:input-line')!({}, { id, text }) as Promise<{ success: boolean; woke?: boolean; error?: string }>;
+
+  it('1. is typed at once, and its Enter apart', async () => {
+    expect(await line('/add-dir /srv/harbor')).toEqual({ success: true });
+    expect(written).toEqual(['/add-dir /srv/harbor']);
+    vi.advanceTimersByTime(TYPING_PAUSE_MS);
+    expect(written).toEqual(['/add-dir /srv/harbor', '\r']);
+  });
+
+  it('2. is refused, with the reason, while the CLI asks something', async () => {
+    setDialogProbe(() => true);
+    expect(await line('/add-dir /srv/harbor')).toEqual({ success: false, error: expect.stringContaining('question') });
+    vi.advanceTimersByTime(TYPING_PAUSE_MS);
+    expect(written).toEqual([]);
+  });
+
+  it('2, 3. is refused when it is empty, no text, or for nobody', async () => {
+    for (const nothing of ['', '  ', undefined, 7, ['x']]) expect((await line(nothing)).success).toBe(false);
+    expect((await line('hello', 'nobody')).success).toBe(false);
+    vi.advanceTimersByTime(TYPING_PAUSE_MS);
+    expect(written).toEqual([]);
   });
 });

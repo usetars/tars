@@ -53,7 +53,7 @@ import { notOfferedRefusal } from '../providers/not-offered';
 import { planModeRefusal } from '../providers/plan-mode';
 import { endpointAutoRefusal } from '../providers/endpoint-auto';
 import { withoutRetiredSettings } from '../services/telegram-retired';
-import { messagesWaiting, oweToFirstMessage, writeHumanInput, writeWindowRaw } from '../core/pty-manager';
+import { messagesWaiting, oweToFirstMessage, writeHumanInput, writeHumanLine, writeWindowRaw } from '../core/pty-manager';
 import { killPty } from '../core/pty-kill';
 import { agentStatusOnExit, refuseWhileQuitting } from '../core/quit-state';
 import { killStalePty, notePtyKeys, ensureProjectTrusted, appendAgentOutput, armTaskStartWatch, launchIntoTerminal, cliStartRefusal, agentsRefusal } from '../core/agent-manager';
@@ -1324,6 +1324,29 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     if (agent?.status === 'asleep' && wakesOnKey(input)) {
       const answer = await wakeAgent(agent, 'you', 'key');
       return answer.success ? { success: true, woke: true } : answer;
+    }
+    return { success: false, error: 'PTY not found' };
+  });
+
+  // A text and its Enter, sent to an agent for the person (writeHumanLine). `success` only when it was typed: an asleep
+  // agent is woken, as by a key, and its text is not kept either.
+  ipcMain.handle('agent:input-line', async (_event, { id, text }: { id: string; text: string }) => {
+    if (typeof text !== 'string') return { success: false, error: 'Nothing to send' };
+    const agent = agents.get(id);
+    const ptyProcess = agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
+    if (ptyProcess) {
+      try {
+        const outcome = writeHumanLine(ptyProcess, text);
+        if (outcome === 'typed') return { success: true };
+        return { success: false, error: outcome === 'empty' ? 'Nothing to send' : 'The agent asks a question: answer it first' };
+      } catch (err) {
+        console.error('Failed to write to PTY:', err);
+        return { success: false, error: 'Failed to write to PTY' };
+      }
+    }
+    if (agent?.status === 'asleep' && text.trim()) {
+      const answer = await wakeAgent(agent, 'you', 'key');
+      return answer.success ? { success: false, woke: true, error: 'The agent was asleep and is waking up: send it again' } : answer;
     }
     return { success: false, error: 'PTY not found' };
   });
