@@ -5,7 +5,9 @@ import { privatePath } from '../constants';
 import { host } from '../host/host';
 import { HERMES_DEFAULT_PORT, resolveHermesBaseUrl, type HermesConnection } from '../types/hermes';
 import { broadcastToAllWindows } from '../utils/broadcast';
+import { quoted, quotedUpTo } from '../utils/reveal';
 import { runScheduledTask } from './api-routes/agent-routes';
+import { tellOrchestratorAsTars } from './api-routes/kanban-routes';
 import { fetchHermesCrons } from './hermes-client';
 import { configuredHermesConnection } from './hermes-config';
 import { createSchedules, type HermesRead, type Schedules } from './schedules';
@@ -62,6 +64,14 @@ export function schedules(): Schedules {
     give: runScheduledTask,
     readHermes: readHermesSchedules,
     closing: isQuitting,
+    tellLead: async (agentId, { name, why }) => {
+      const agent = agents.get(agentId);
+      if (!agent) return true;
+      // The name and the reason are quoted: Tars's own words are the rest of it.
+      const told = await tellOrchestratorAsTars(agent.projectPath, `The scheduled task ${quoted(name)} of ${quoted(agent.name || agent.id)} paused itself, and starts no more. `
+        + `Why: ${quotedUpTo(why, 500)}. Only the user can resume it, in Tars's window. You decide whether they need to hear of it.`);
+      return told === 'typed' || told === 'no-orchestrator';
+    },
     heldUp: (id) => (oneTaskQueue.pausedOf(id) ? 'Its agent\'s queue is paused: resume it for the task to go in.' : undefined),
     changed: () => broadcastToAllWindows('schedules:changed', scheduleList()),
   });

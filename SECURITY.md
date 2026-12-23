@@ -2278,6 +2278,7 @@ the boundary.
   neither a mode nor a model.
 - **The file** is `~/.tars-private/schedules.json`, 0600, in no agent's `--add-dir`. As for every file there, that
   folder is not a wall against a program running as the same user.
-- **Three failures in a row** pause a task, so one that cannot work does not go on every hour unseen.
+- **Three failures in a row** pause a task, so one that cannot work does not go on every hour unseen. Its project's
+  orchestrator is told, the task's name and the agent's error quoted on one line: they are not Tars's words.
 - **Hermes is read, never written**: the schedules are handed a function that fetches its list, and no other.
 

@@ -73,6 +73,8 @@ export interface Schedule {
   /** Where an interval counts from: when it was made active. */
   since: number;
   nextRun: number;
+  /** Paused by its failures, and its project's orchestrator not told yet: told at the next look that finds it. */
+  untold?: true;
   /** Runs that failed in a row. */
   failures: number;
   createdAt: number;
@@ -103,6 +105,11 @@ export interface ScheduleDeps {
   changed(): void;
   /** Tars is closing: its agents read as free or gone from then on, and none of it is a run's end. */
   closing(): boolean;
+  /**
+   * Tells the orchestrator of this agent's project, in Tars's name, that a task paused itself. False: not now, asked
+   * again at the next look. True: told, or there is none to tell, and the window alone says it.
+   */
+  tellLead(agentId: string, paused: { name: string; why: string }): Promise<boolean>;
   /** Why what waits for this agent's turn is held up, a sentence; undefined when nothing holds it. */
   heldUp(agentId: string): string | undefined;
 }
@@ -192,6 +199,7 @@ function isSchedule(v: unknown): v is Schedule {
   const retry = s.retry as Schedule['retry'] | undefined;
   return typeof s.id === 'string' && !fieldsProblem(s as never, () => 'kept') && isTime(s.since) && isTime(s.createdAt)
     && (retry === undefined || (!!retry && isTime(retry.plannedAt) && isCount(retry.missed) && isCount(retry.tries)))
+    && (s.untold === undefined || s.untold === true)
     && s.machine === 'this-computer' && isCount(s.nextRun) && isCount(s.failures) && (s.nextAt === null || isTime(s.nextAt))
     && (paused === null || (!!paused && typeof paused === 'object' && PAUSES.includes(paused.code) && typeof paused.why === 'string' && isTime(paused.at)))
     && (hermes === undefined || (!!hermes && typeof hermes.jobId === 'string' && typeof hermes.address === 'string' && typeof hermes.stopped === 'boolean'))
@@ -285,6 +293,7 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
     s.paused = { code, why, at: deps.now() };
     s.nextAt = null;
     delete s.retry;
+    delete s.untold;
   }
   /** The hour of a run nothing was handed over for, due again at the next look. */
   function putOff(s: Schedule, run: ScheduleRun, tries: number): void {
@@ -295,6 +304,7 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
     s.paused = null;
     s.failures = 0;
     delete s.retry;
+    delete s.untold;
     s.since = deps.now();
     s.nextAt = nextTime(s.rule, s.timeZone, s.since, s.since);
   }
@@ -348,9 +358,29 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
       if (end.outcome === 'done' || end.outcome === 'given') s.failures = 0;
       if (end.outcome !== 'failed') return;
       s.failures += 1;
-      if (s.failures >= FAILURES_MAX && !s.paused) pauseFor(s, 'failures', `It failed ${s.failures} times in a row. The last time: ${end.why ?? 'its agent said no reason'}`);
+      if (s.failures < FAILURES_MAX || s.paused) return;
+      pauseFor(s, 'failures', `It failed ${s.failures} times in a row. The last time: ${end.why ?? 'its agent said no reason'}`);
+      s.untold = true;
     });
     deps.changed();
+    void tellLeads();
+  }
+
+  let telling = false;
+  /** Each task its failures paused, told once to whoever leads its agent's project. */
+  async function tellLeads(): Promise<void> {
+    if (telling) return;
+    telling = true;
+    try {
+      for (const { id, agentId, name, paused } of all.filter((s) => s.untold && s.paused)) {
+        const told = await deps.tellLead(agentId, { name, why: paused!.why }).catch(() => false);
+        const s = find(id);
+        // Resumed meanwhile, or paused again since: that one is told, or not, for itself.
+        if (told && s?.untold && s.paused?.at === paused!.at) settle(() => { delete s.untold; });
+      }
+    } finally {
+      telling = false;
+    }
   }
 
   /** A run nothing was handed over for, taken away: its hour is due again at the next look. */
@@ -505,6 +535,7 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
     const now = deps.now();
     for (const { id, paused, nextAt, rule, timeZone, since, retry, runs } of [...all]) {
       if (paused) continue;
+      // However late it is: this is the one place that decides whether an hour gone by is still caught up.
       const due = nextAt === null ? null : dueSince(rule, timeZone, nextAt, now, since);
       if (retry && !runs.some(isOpen)) {
         // Another hour has come since: that one is given, and the one put off is one more missed.
@@ -512,6 +543,7 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
       } else if (due) give(id, due);
     }
     void lookAtHermes();
+    void tellLeads();
   }
 
   function add(fields: Pick<Schedule, 'name' | 'text' | 'agentId' | 'rule' | 'timeZone'>, from?: { link: NonNullable<Schedule['hermes']>; read: HermesRead }): Answer<{ id: string }> {

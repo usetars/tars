@@ -44,6 +44,7 @@ import { createSchedules, type HermesRead, type RunEnd, type ScheduleDeps, type 
  * 51. An hour put off is given again beside a later one already written skipped, or the count of its tries is lost with
  *     Tars, or starts again at each later hour.
  * 52. The agent is told nothing of the hours missed when the last one is only just gone, or is told of a sleep there was not.
+ * 54. A task its failures paused is told to nobody, or each minute, or lost when the orchestrator could not be told then.
  * 48. What waits behind a paused queue says nothing.
  * 49. A hidden character is kept, or a text whose lines end as Windows ends them is refused.
  */
@@ -62,6 +63,8 @@ type Given = { agentId: string; title: string; begin(): Promise<string | null>; 
 let given: Given[];
 let changed: number;
 let closing: boolean;
+let told: string[];
+let hears: boolean;
 
 const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 
@@ -77,6 +80,7 @@ function open(over: Partial<ScheduleDeps> = {}): Schedules {
     changed: () => { changed++; },
     closing: () => closing,
     heldUp: () => undefined,
+    tellLead: async (agentId, { name, why }) => { told.push(`${agentId}: ${name}: ${why}`); return hears; },
     ...over,
   });
   return s;
@@ -115,6 +119,8 @@ beforeEach(() => {
   given = [];
   changed = 0;
   closing = false;
+  told = [];
+  hears = true;
   hermesReads = 0;
   hermes = { address: 'http://hermes:1', jobs: [] };
 });
@@ -435,6 +441,31 @@ describe('what stops a task', () => {
     expect(given).toHaveLength(7);
     expect(await s.resume(one(s).id)).toMatchObject({ success: true });
     expect(one(s)).toMatchObject({ paused: null, failures: 0 });
+  });
+
+  it('54. its orchestrator is told once, with the last reason, and again at each look until it could be', async () => {
+    const s = open();
+    const id = make(s);
+    hears = false;
+    for (let i = 0; i < 3; i++) {
+      await look(s, NINE + i * 24 * HOUR);
+      expect(told, `before failure ${i + 1}`).toEqual([]);
+      await given[i].end({ outcome: 'failed', why: `no key, day ${i + 1}` });
+    }
+    expect(told).toEqual([expect.stringMatching(/^a: Morning review: .*no key, day 3$/)]);
+    expect(kept().schedules[0].untold).toBe(true);
+    const after = open();
+    hears = true;
+    await look(after, NINE + 49 * HOUR);
+    await look(after, NINE + 50 * HOUR);
+    expect(told).toHaveLength(2);
+    expect(kept().schedules[0].untold).toBeUndefined();
+    expect(one(after).paused).toMatchObject({ code: 'failures' });
+    // The user's own pause is told to nobody.
+    await after.resume(id);
+    after.pause(id);
+    await look(after, NINE + 51 * HOUR);
+    expect(told).toHaveLength(2);
   });
 
   it('21. a hand-over that throws is a failure, not a run open for ever', async () => {
