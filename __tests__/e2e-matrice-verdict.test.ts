@@ -22,9 +22,11 @@
  * V14. grok or Antigravity is played without the account it needs, or its sign-in is copied, or its folder is left with the
  *      settings of a Tars that is gone, or removed with the sandbox.
  * V15. The model that answered is told from the matrix, or from an old session, for a CLI whose sessions say it.
+ * V16. A sign-in of the home the bench is run from is copied into the sandbox, for a CLI it does not even play.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { CLI_DEF, apprendreSecrets, buildReport, copierSessions, echecDuRun, ecrireTotal, loadMatrice, masquer, planCli, portDuBanc, redactSecrets, rendreComptes, renderSummary, seedSandbox, type CliReport, type Etat, type Update } from '../e2e/qa-matrice/matrix-live';
 import { MODELE_NON_PRUVE, modeleQuiARepondu } from '../e2e/qa-matrice/lignes/modele';
@@ -51,6 +53,23 @@ const lu = (...f: string[]) => JSON.parse(fs.readFileSync(path.join(home, ...f),
 const rapport = (etat: Etat, lignes: [number, Etat, string][]): CliReport => ({
   cli: 'codex', nom: 'Codex', etat, raison: etat === 'pas joue' ? 'binaire codex absent' : '',
   lignes: lignes.map(([ligne, e, raison]) => ({ ligne, titre: `titre ${ligne}`, etat: e, raison, modeleRepondu: '', cas: [] })),
+});
+
+describe('V16: the sign-ins of whoever runs the bench', () => {
+  // The suite's own throwaway home (setup/home-isolation.ts), never the account's.
+  const siens = [['.codex', 'auth.json'], ['.qwen', 'settings.json'], ['.claude', '.credentials.json']].map((f) => path.join(...f));
+  afterEach(() => { for (const f of siens) fs.rmSync(path.join(os.homedir(), f), { force: true }); });
+  it.each(['codex', 'qwen-code', 'claude'])('stay where they are when %s is played', (cli) => {
+    for (const f of siens) {
+      expect(fs.existsSync(path.join(os.homedir(), f))).toBe(false);
+      fs.mkdirSync(path.dirname(path.join(os.homedir(), f)), { recursive: true });
+      fs.writeFileSync(path.join(os.homedir(), f), '{"jeton":"celui-du-compte"}');
+    }
+    seedSandbox(home, planDe(cli));
+    const copies = (fs.readdirSync(home, { recursive: true, encoding: 'utf8' })).map((f) => path.join(home, f)).filter((f) => fs.statSync(f).isFile());
+    expect(copies.length).toBeGreaterThan(3);
+    expect(copies.filter((f) => fs.readFileSync(f, 'utf8').includes('celui-du-compte'))).toEqual([]);
+  });
 });
 
 describe('what a run ends on', () => {

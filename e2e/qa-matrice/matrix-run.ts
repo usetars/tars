@@ -9,7 +9,7 @@ import * as path from 'path';
 import { launchSandboxed, recordValues, removeHome, stepShot } from '../fixture.mjs';
 import { DEV_URL, apiPort } from '../ports.mjs';
 import {
-  apprendreSecrets, buildReport, claudeSurEndpoint, copierSessions, ecrireTotal, masquer, plain, planCli, portDuBanc, redactSecrets, renderMarkdown, renderSummary, rendreComptes, restoreCodexAuth, seedSandbox,
+  apprendreSecrets, buildReport, claudeSurEndpoint, copierSessions, ecrireTotal, masquer, plain, planCli, portDuBanc, redactSecrets, renderMarkdown, renderSummary, rendreComptes, seedSandbox,
   type AgentSpec, type CliEntry, type CliPlan, type CliReport, type CoupleState, type Matrice, type Seeded, type Update,
 } from './matrix-live';
 import { noterEnvoi } from './sessions';
@@ -355,7 +355,6 @@ export async function runCli(
     copierSessions(home, testInfo.outputPath());
     throw err;
   } finally {
-    if (seeded) restoreCodexAuth(seeded);
     if (app) await app.close().catch(() => undefined);
     if (seeded) rendreComptes(seeded);
     apprendreSecrets(home);

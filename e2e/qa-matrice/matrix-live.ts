@@ -19,7 +19,6 @@
  * Sorties : values.json (tableau par CLI et par ligne), matrix.json, matrix.md, summary.txt, reproduce.txt.
  */
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { fichiersDeSession, lireBac, sessionsLues } from './sessions';
@@ -148,7 +147,7 @@ const apprendre = (v: unknown, sensible: boolean): void => {
   if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) apprendre(x, sensible ? !PAS_SENSIBLE.has(k) : SENSIBLE.test(k) && !PAS_SENSIBLE.has(k));
 };
 
-/** Apprend les secrets du bac : les connexions copiees des CLI, et tout ce que Tars garde pour lui. A relire en fin de run : un jeton se rafraichit. */
+/** Apprend les secrets du bac : les connexions que les CLI y ont, et tout ce que Tars garde pour lui. A relire en fin de run : un jeton se rafraichit. */
 export function apprendreSecrets(home: string): void {
   const priv = path.join(home, '.tars-private');
   const fichiers = [['.codex', 'auth.json'], ['.qwen', 'settings.json'], ['.qwen', 'oauth_creds.json'], ['.claude', '.credentials.json']].map((f) => path.join(home, ...f));
@@ -287,7 +286,6 @@ export function planCli(entry: CliEntry, matrice: Matrice, home: string, outille
 }
 
 export type Seeded = {
-  codexAuth: { real: string; copy: string }; authAtStart: string;
   /** Les reglages des dossiers de COMPTES, tels qu'avant le run ; `avant` absent : le fichier n'y etait pas. */
   reglages: { fichier: string; avant?: Buffer }[];
 };
@@ -302,7 +300,7 @@ export type SeedOptions = {
   fichiers?: Record<string, string>;
 };
 
-/** Le bac d'une CLI : ses agents, ses clis, son endpoint approuve et ses cles privees. */
+/** Le bac d'une CLI : ses agents, ses clis, son endpoint approuve et ses cles privees. Aucune connexion de qui le lance n'y est copiee. */
 export function seedSandbox(home: string, plan: CliPlan, opts: SeedOptions = {}): Seeded {
   const dir = path.join(home, '.tars');
   const priv = path.join(home, '.tars-private');
@@ -311,16 +309,10 @@ export function seedSandbox(home: string, plan: CliPlan, opts: SeedOptions = {})
   for (const d of [...projets, dir, priv, path.join(home, '.claude'), path.join(home, '.codex'), path.join(home, '.qwen')]) fs.mkdirSync(d, { recursive: true });
   for (const [file, contenu] of Object.entries(opts.fichiers ?? {})) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, contenu); }
   fs.chmodSync(priv, 0o700);
-  const real = os.homedir();
   const trusted = { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true };
   const trustedProjects = Object.fromEntries(projets.flatMap((p) => [[p, trusted], [fs.realpathSync(p), trusted]]));
   fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, theme: 'dark', projects: trustedProjects }, null, 2), { mode: 0o600 });
   fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ theme: 'dark', skipDangerousModePermissionPrompt: true }, null, 2));
-  for (const [from, to] of [[path.join(real, '.codex', 'auth.json'), path.join(home, '.codex', 'auth.json')], [path.join(real, '.qwen', 'settings.json'), path.join(home, '.qwen', 'settings.json')]]) {
-    if (fs.existsSync(from)) fs.copyFileSync(from, to);
-  }
-  const codexAuth = { real: path.join(real, '.codex', 'auth.json'), copy: path.join(home, '.codex', 'auth.json') };
-  const authAtStart = fs.existsSync(codexAuth.copy) ? fs.readFileSync(codexAuth.copy, 'utf8') : '';
   const specs = new Map<string, AgentSpec>();
   for (const a of [plan.lead, plan.worker, ...(opts.agents ?? [])]) specs.set(a.id, a);
   const reglages: Seeded['reglages'] = [];
@@ -359,7 +351,7 @@ export function seedSandbox(home: string, plan: CliPlan, opts: SeedOptions = {})
   fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify({ version: 3, savedAt: new Date().toISOString(), agents }, null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify(projets));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
-  return { codexAuth, authAtStart, reglages };
+  return { reglages };
 }
 
 /** Remet les reglages des dossiers de COMPTES comme avant le run, une fois l'application fermee. */
@@ -371,22 +363,6 @@ export function rendreComptes(seeded: Seeded): void {
     fs.writeFileSync(tmp, avant, { mode: fs.statSync(fichier, { throwIfNoEntry: false })?.mode ?? 0o600 });
     fs.renameSync(tmp, fichier);
   }
-}
-
-/** Un login codex rafraichi dans le bac (meme compte) retourne dans le vrai ~/.codex, jamais par-dessus un fichier change. */
-export function restoreCodexAuth(seeded: Seeded): void {
-  const read = (f: string) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
-  const accountOf = (t: string) => { try { const j = JSON.parse(t); return j?.tokens?.account_id ?? null; } catch { return undefined; } };
-  const after = read(seeded.codexAuth.copy);
-  if (!seeded.authAtStart || !after || after === seeded.authAtStart) return;
-  if (accountOf(after) === undefined || accountOf(after) !== accountOf(seeded.authAtStart)) return;
-  if (read(seeded.codexAuth.real) !== seeded.authAtStart) {
-    console.log('[matrice] ~/.codex/auth.json changed during the run: the refresh made in the sandbox is not written back');
-    return;
-  }
-  const tmp = `${seeded.codexAuth.real}.tars-e2e-${process.pid}`;
-  fs.writeFileSync(tmp, after, { mode: 0o600 });
-  fs.renameSync(tmp, seeded.codexAuth.real);
 }
 
 export type CaseState = { id: string; role: Role; etat: Etat; raison: string; detail?: string };
