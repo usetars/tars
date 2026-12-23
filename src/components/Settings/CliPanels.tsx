@@ -5,12 +5,10 @@ import type { ReactNode } from 'react';
 import { Button, Dropdown, PasswordInput, StatusSquare } from '@/components/ui';
 import type { CliKeyState } from '@/types/electron';
 import type { CliDef } from '@/lib/clis';
+import type { CliVersions } from '@/hooks/useCliVersions';
 import { useShownClis } from '@/hooks/useShownClis';
 import { tildePath } from '@/lib/display-path';
 import { SettingsRow } from './SettingsRow';
-
-/** Each CLI as the one detection found it (useCliDetection): its path, the version that binary gave, or still checking. */
-export type CliVersions = Record<string, { path: string | null; version: string | null; loading: boolean }>;
 
 /**
  * One coding agent's page in AI providers (frame 2.19): its key when it takes one, its own rows (Claude Code's are

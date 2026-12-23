@@ -76,44 +76,38 @@ export const PAGES = [
   { name: 'tray-panel', route: '/tray-panel', settle: 2000 },
 ];
 
-// Settings since the redesign of 18 December (src/components/Settings/constants.ts, SETTINGS_NAV): nine pages in four
-// groups, all in sight, each one stacking titled blocks that were the sub-pages of 2.1.0. Nothing folds any more, so
-// a page is one click on its name in the settings column (`settings-nav`), never a group and then a child.
-//
-// The eight pages (the owner's series 2 of 18 December took Session recording into General). General is
-// `settings-general` in PAGES: /settings opens on it. A page whose first block is a sub-page of 2.1.0 under the same id
-// keeps that sub-page's surface name (notifications, ai-providers, permissions, git), so the inventory and the masks
-// keep it; the others take their page's id: Connected apps, Extensions and Memory open on what were Hermes, Skills &
-// Plugins and Memory Backends.
+// Settings, seven tabs (src/components/Settings/constants.ts, SETTINGS_PAGES). General is `settings-general` in PAGES:
+// /settings opens on it. A tab that opens on what was a page of 2.1.0 keeps that page's surface name.
 const SETTINGS_PAGE_SURFACES = [
+  ['chats', 'Chats'],
   ['notifications', 'Notifications'],
-  ['ai-providers', 'AI providers'],
-  ['permissions', 'Permissions'],
-  ['connected-apps', 'Connected apps'],
+  ['ai-providers', 'Agents'],
+  ['integrations', 'Integrations'],
   ['extensions', 'Extensions'],
-  ['git', 'Git'],
-  ['memory', 'Memory'],
+  ['remote-access', 'Remote access'],
 ];
 
-// The blocks that are not at the top of their page, each a sub-page of 2.1.0 that still counts: reached by its link,
-// `/settings?section=<block id>`, which opens the block's page and scrolls to it (settingsTarget), as an old link or a
-// link from elsewhere in the app does. The surface keeps the sub-page's name of 2.1.0; `block` is the id of its
-// anchor, `#settings-block-<id>`, which surfaces.spec.ts checks is in sight and sets at the top before the picture.
+// The blocks that are not at the top of their tab, reached by their link, `/settings?section=<block id>`, which opens
+// the block's tab, or its page in it, and scrolls to it (settingsTarget), as an old link or a link from elsewhere in
+// the app does. `block` is the id of its anchor, `#settings-block-<id>`, which surfaces.spec.ts checks is in sight and
+// sets at the top before the picture.
 const SETTINGS_BLOCK_SURFACES = [
   ['terminal', 'terminal', 'general'],
   ['system', 'system', 'general'],
-  // Series 2: Session recording's two switches, a block of General since its page went (#956, #966).
   ['session-recording', 'session-recording', 'general'],
   ['claude-accounts', 'claude-accounts', 'ai-providers'],
   ['inference-endpoints', 'inference-endpoints', 'ai-providers'],
   ['cli-paths', 'cli', 'ai-providers'],
   ['tasmania', 'tasmania', 'ai-providers'],
-  ['hermes-gateways', 'hermes-gateways', 'connected-apps'],
-  ['slack', 'slack', 'connected-apps'],
-  ['discord', 'discord', 'connected-apps'],
-  ['x-twitter', 'socialdata', 'connected-apps'],
-  ['google-workspace', 'google-workspace', 'connected-apps'],
+  ['hermes', 'hermes', 'ai-providers'],
+  ['hermes-gateways', 'hermes-gateways', 'ai-providers'],
+  ['permissions', 'permissions', 'ai-providers'],
+  ['git', 'git', 'ai-providers'],
+  ['google-workspace', 'google-workspace', 'integrations'],
+  ['slack', 'slack', 'integrations'],
+  ['discord', 'discord', 'integrations'],
   ['custom-mcp', 'mcp', 'extensions'],
+  ['memory', 'memory', 'extensions'],
 ];
 
 // Claude accounts is not offered on a Windows build until it is ported
@@ -272,7 +266,7 @@ export const VOLATILE = {
     selector: ':not([data-cli-path]):text-matches("dorothy-e2e")',
     why: 'the sandbox HOME is a mkdtemp directory, so its name is different in every run',
   },
-  // The About block is on the General page (SETTINGS_NAV): any picture of the page can show it.
+  // The About block is on the General page (SETTINGS_PAGES): any picture of the page can show it.
   'tars-version': {
     surfaces: settingsPageSurfaces('general'),
     // General's Updates row since chapter c5 (#955): `Tars <version>`.
@@ -319,11 +313,11 @@ export const VOLATILE = {
     why: 'where the CLIs are installed on the machine recording, which moves with each install and each Node version',
   },
   'local-api-port': {
-    surfaces: settingsPageSurfaces('connected-apps'),
+    surfaces: settingsPageSurfaces('ai-providers'),
     // A gateway's address on this machine carries the local API's port, which
     // each run's E2E_PORT_OFFSET moves (e2e/ports.mjs). The field alone is
     // masked: its row's words stay compared. Series 2 (#957): the row is the
-    // gateway's « Address », in the Hermes connections block.
+    // gateway's « Address », in the Hermes connections block, on Hermes's page in Agents since 3.0.0.
     selector: '#settings-block-hermes-gateways [data-settings-row]:has([data-settings-label]:text-is("Address")) input',
     why: "the local API's port, which moves with the run's E2E_PORT_OFFSET",
   },
@@ -345,13 +339,13 @@ export const VOLATILE = {
   // runner reads `no tailscale · a VPS cannot reach this machine`. The line is
   // masked in every state, so it is the same picture on any machine.
   'tailscale-state': {
-    surfaces: settingsPageSurfaces('connected-apps'),
+    surfaces: settingsPageSurfaces('ai-providers'),
     platforms: ['win32'],
     selector: 'text=/tailscale/',
     why: "the recording machine's Tailscale state and tailnet host name",
   },
   'webhook-url': {
-    surfaces: settingsPageSurfaces('connected-apps'),
+    surfaces: settingsPageSurfaces('ai-providers'),
     platforms: ['win32'],
     selector: 'input[value*="/api/webhooks/hermes"]',
     why: "the webhook URL, on the recording machine's tailnet when it has one",

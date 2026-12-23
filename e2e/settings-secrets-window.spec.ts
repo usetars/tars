@@ -267,7 +267,7 @@ test(`settings shows each secret as set and never holds it; slack's and openrout
     await expect.poll(() => s.secrets().openRouterApiKey ?? '', { timeout: 15_000 }).toBe('');
     await expect(key.locator('input')).toHaveValue('');
     // Back on the list, OpenRouter is with the providers without a key, folded until opened.
-    await routerPage.getByRole('button', { name: 'AI providers', exact: true }).click();
+    await routerPage.getByRole('button', { name: 'Back to Agents', exact: true }).click();
     const noKey = list.locator('[data-provider-row="no-key"]');
     if (await noKey.getAttribute('aria-expanded') === 'false') await noKey.click();
     await expect(router).toContainText('no key');
@@ -375,7 +375,7 @@ test(`ai providers' list and each agent's program location read one detection, a
         await expect(detail.locator('[data-cli-path]')).toHaveText(s.codex);
         await stepShot(page, '02-codex-page');
       }
-      await page.locator(`[data-provider-page="${id}"]`).getByRole('button', { name: 'AI providers', exact: true }).click();
+      await page.locator(`[data-provider-page="${id}"]`).getByRole('button', { name: 'Back to Agents', exact: true }).click();
       if (await folded.count() && await folded.getAttribute('aria-expanded') === 'false') await folded.click();
     }
     const lookingSeen = await page.evaluate(() => (window as unknown as { __lookingSeen: number }).__lookingSeen);

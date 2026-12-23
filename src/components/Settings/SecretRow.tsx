@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, PasswordInput, StatusSquare } from '@/components/ui';
 import { SettingsRow } from './SettingsRow';
+import { OnPage } from './SettingsCard';
 
 /**
  * A secret of the settings as Settings shows it since #466 (2.0.4; frames `Secrets · states` and the pages drawn
@@ -27,6 +28,7 @@ export function SecretRow({ field, label, description, wrap, set, noun = 'key', 
   /** What secrets.set answered, for the page's copy (useSettings' setSecretState). */
   onChanged: (field: string, set: boolean) => void;
 }) {
+  const onPage = useContext(OnPage);
   const [draft, setDraft] = useState('');
   const [replacing, setReplacing] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -65,7 +67,7 @@ export function SecretRow({ field, label, description, wrap, set, noun = 'key', 
           </div>
         ) : (
           <form
-            className="flex w-full items-center gap-2"
+            className="flex w-[300px] max-w-full items-center gap-2"
             onSubmit={(e) => { e.preventDefault(); if (draft.trim() && !busy) void save(draft.trim()); }}
           >
             <PasswordInput
@@ -84,14 +86,14 @@ export function SecretRow({ field, label, description, wrap, set, noun = 'key', 
         )}
       />
       {confirming && (
-        <div role="alertdialog" aria-label={`Clear ${label}`} className="mx-4 my-2 flex items-center gap-3 px-3 py-2 bg-secondary border border-border">
+        <div role="alertdialog" aria-label={`Clear ${label}`} className={`${onPage ? '' : 'mx-4'} my-2 flex items-center gap-3 px-3 py-2 bg-secondary border border-border`}>
           <StatusSquare tone="waiting" />
           <p className="flex-1 text-[12px] text-foreground">{clearWarning}</p>
           <Button size="sm" className="font-mono" onClick={() => setConfirming(false)}>cancel</Button>
           <Button size="sm" className="font-mono" disabled={busy} onClick={() => void save(null)}>clear</Button>
         </div>
       )}
-      {error && <p className="px-4 pb-2 text-[11.5px] text-danger">{error}</p>}
+      {error && <p className={`${onPage ? '' : 'px-4'} pb-2 text-[11.5px] text-danger`}>{error}</p>}
     </>
   );
 }

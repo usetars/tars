@@ -1,6 +1,6 @@
 /**
  * The shell (plan 2.0.0), the only one since 3.0.0. Frames: `Shell · chats · empty`, `· project page`,
- * `· More open`, `· Settings card` (tars-redesign.pen) and `Chat · chats ·
+ * `· More open` (tars-redesign.pen) and `Chat · chats ·
  * Tars, all projects` (chat-redesign-a.pen).
  */
 
@@ -39,3 +39,6 @@ export function shellPlaceFor(raw: string): ShellPlace | null {
   }
   return null;
 }
+
+/** Settings, a page of its own whose icon is apart from the main entries, at the other end of the sidebar's foot. */
+export const onSettings = (path: string) => /^\/settings(\/|$)/.test(path);

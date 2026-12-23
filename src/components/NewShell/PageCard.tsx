@@ -6,8 +6,7 @@ import { CardTitleContext } from '@/components/ui/CardTitle';
 import type { MorePage } from './more-pages';
 
 /**
- * A page of More, opened as a card above the app, as Claude desktop opens its
- * Settings (`Shell · chats · Settings card`). The app stays as it was under
+ * A page of More, opened as a card above the app (`Shell · <page> card`). The app stays as it was under
  * the scrim and its route does not move; the card's head carries the page's
  * icon and name, Escape, the cross or a click on the scrim closes it. The page
  * inside is the one its own route shows, unchanged, but for a header that

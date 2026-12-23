@@ -22,8 +22,8 @@ vi.mock('react', async (importOriginal) => ({
  * 3. The line names another figure than the free space that was reported.
  *
  * Since the settings redesign of 18 December (chapter c5, #955) the line is General's This computer block,
- * GeneralComputer, its row "Free disk space", its value in the secondary ink when the disk has room (frame 5.02 of
- * design/settings-1812/c5-general.pen) where System drew it in the muted one.
+ * GeneralComputer, its row "Free disk space", its value in the quiet ink when the disk has room (15.159 of
+ * design/b/settings.pen).
  */
 
 import { GeneralComputer } from '../../src/components/Settings/GeneralSection';
@@ -57,14 +57,14 @@ describe('the Disk line of Settings, System', () => {
     const value = await diskValue(9);
     expect(value.text).toBe('9 GB free');
     expect(value.inks).toContain('text-status-waiting');
-    expect(value.inks).not.toContain('text-text-secondary');
+    expect(value.inks).not.toContain('text-text-muted');
   });
 
-  it('2, 3. reads it in the secondary ink at the floor and over it', async () => {
+  it('2, 3. reads it in the quiet ink at the floor and over it', async () => {
     for (const gb of [30, 68, 123]) {
       const value = await diskValue(gb);
       expect(value.text, `${gb} GB`).toBe(`${gb} GB free`);
-      expect(value.inks, `${gb} GB`).toContain('text-text-secondary');
+      expect(value.inks, `${gb} GB`).toContain('text-text-muted');
       expect(value.inks, `${gb} GB`).not.toContain('text-status-waiting');
     }
   });

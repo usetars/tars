@@ -16,7 +16,7 @@ import { NewAgentDialog } from '@/components/NewAgentDialog';
 import { DataFolderNotice } from '@/components/DataFolderNotice';
 import { EndpointProxyNotice } from '@/components/EndpointProxyNotice';
 import { WindowsCaption } from '@/components/WindowsCaption';
-import { shellPlaceFor } from '@/lib/new-shell';
+import { onSettings, shellPlaceFor } from '@/lib/new-shell';
 import type { PaletteOpen } from '@/lib/palette';
 import { foldShortcut, pageShortcutDigit, rendererPlatform, searchShortcut } from '@/lib/terminal-keys';
 import { ipcReason } from '@/lib/ipc-error';
@@ -53,11 +53,13 @@ export default function NewShell({ children }: { children: ReactNode }) {
     setOpen(null);
   }, [pathname]);
 
-  // A page of More asked for from a page (`requestMore`); one that More does not list opens nothing.
+  // A page of More asked for from a page (`requestMore`); one that More does not list opens nothing, and null puts the
+  // card away: a card that goes to another part of the page under it does not move the path.
   const moreRequest = useStore(s => s.moreRequest);
   useEffect(() => {
     const asked = MORE_PAGES.find(p => p.id === moreRequest?.page);
     if (asked) setOpen(asked.id);
+    else if (moreRequest?.page === null) setOpen(null);
   }, [moreRequest]);
 
   useEffect(() => {
@@ -156,6 +158,8 @@ export default function NewShell({ children }: { children: ReactNode }) {
   const openPage = useCallback((id: MorePageId) => { setDrawer(false); setOpen(id); }, []);
   // Home keeps room for the button beside its first line; every other page starts under it.
   const beside = shellPlaceFor(pathname) === 'home';
+  // Settings too at 200 %, where its title is on the button's line (15.192 of design/b/settings.pen).
+  const besideSmall = onSettings(pathname);
 
   const machine = useMachineAlerts();
   const banded = bandOf(machine) !== null;
@@ -170,11 +174,12 @@ export default function NewShell({ children }: { children: ReactNode }) {
       {drawer && <div aria-hidden className="fixed inset-0 z-[49] bg-scrim min-[900px]:hidden" onMouseDown={leaveDrawer} />}
       <NewSidebar onOpenPage={openPage} folded={folded} onUnfold={fold} onSearch={() => setSearching(true)} drawer={drawer} onLeave={leaveDrawer} />
       <main className={`min-h-screen ${folded ? 'ml-[72px]' : 'ml-[264px]'} max-[899px]:ml-0 px-[26px] pb-[22px] pt-[22px] ${banded ? '[--band:70px]' : ''} ${
-        beside ? '' : banded ? 'max-[899px]:[--band:114px]' : 'max-[899px]:[--band:44px]'}`}>
+        beside ? '' : banded ? 'max-[899px]:[--band:114px]' : 'max-[899px]:[--band:44px]'} ${
+        !besideSmall ? '' : banded ? 'max-[692px]:[--band:70px]' : 'max-[692px]:[--band:0px]'}`}>
         <DataFolderNotice className="-mx-[26px] -mt-[22px] mb-[22px]" />
         <EndpointProxyNotice className="-mx-[26px] mb-[22px] first:-mt-[22px]" />
         {banded && machine && <MachineBand view={machine} />}
-        <div className={`relative z-10 h-8 w-8 -ml-0.5 min-[900px]:hidden ${beside ? '-mt-1.5 -mb-[26px]' : '-mt-2.5 mb-[22px]'}`}>
+        <div className={`relative z-10 h-8 w-8 -ml-0.5 min-[900px]:hidden ${beside ? '-mt-1.5 -mb-[26px]' : '-mt-2.5 mb-[22px]'} ${besideSmall ? 'max-[692px]:mt-0 max-[692px]:-mb-8' : ''}`}>
           <button
             ref={drawerButton}
             type="button"

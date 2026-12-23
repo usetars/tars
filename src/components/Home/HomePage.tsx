@@ -24,6 +24,9 @@ const LAST = 'tars-home-project';
 const lastShown = () => { try { return localStorage.getItem(LAST); } catch { return null; } };
 const keepShown = (path: string) => { try { localStorage.setItem(LAST, path); } catch { /* it opens on the most recent project */ } };
 
+/** What stands in the page's margins, so that its buttons end where an ask's do: the band of an ask is wider by its own padding. */
+const MARGINS = 'px-7 max-[899px]:px-4';
+
 const homeHref = (path: string) => `/home?path=${encodeURIComponent(path)}`;
 
 function Ask({ ask, primary }: { ask: HomeAsk; primary: boolean }) {
@@ -99,8 +102,8 @@ export function HomePage() {
 
   return (
     <div data-home={project ?? ''} className="-mx-[26px] -my-[22px] h-[calc(100vh-var(--band,0px))] overflow-y-auto">
-      <div className="min-h-full h-full max-[899px]:h-auto flex flex-col gap-8 max-[899px]:gap-3 pt-[52px] pr-16 pb-10 pl-14 max-[899px]:px-6 max-[899px]:pt-4 max-[899px]:pb-6 min-[2200px]:pt-16 min-[2200px]:pr-24 min-[2200px]:pb-14 min-[2200px]:pl-20">
-        <header className="shrink-0 flex items-end gap-3">
+      <div className="min-h-full h-full max-[899px]:h-auto flex flex-col gap-8 max-[899px]:gap-3 pt-[52px] pr-[36px] pb-10 pl-[28px] max-[899px]:px-2 max-[899px]:pt-4 max-[899px]:pb-6 min-[2200px]:pt-16 min-[2200px]:pr-[68px] min-[2200px]:pb-14 min-[2200px]:pl-[52px]">
+        <header className={`shrink-0 flex items-end gap-3 ${MARGINS}`}>
           <div className="flex-1 min-w-0 flex flex-col gap-2.5">
             <p data-volatile className="truncate font-mono text-[12px] text-text-muted max-[899px]:h-8 max-[899px]:pl-10 max-[899px]:leading-8" title={project ?? undefined}>{[project && projectNameOf(project), day].filter(Boolean).join(' · ')}</p>
             <h1 className="text-[44px] max-[899px]:text-[28px] leading-[1.1] font-semibold text-foreground">{title}</h1>
@@ -112,7 +115,7 @@ export function HomePage() {
         {loading && <LoadingPanel what="Reading the agents" className="flex-1" />}
 
         {unread && (
-          <div role="alert" className="flex flex-col items-start gap-3">
+          <div role="alert" className={`flex flex-col items-start gap-3 ${MARGINS}`}>
             <p className="text-[17px] text-foreground">Your agents could not be read.</p>
             <p className="font-mono text-[12px] text-text-muted [overflow-wrap:anywhere]">{readError}</p>
             <Button onClick={() => void refresh()}>Read again</Button>
@@ -120,13 +123,13 @@ export function HomePage() {
         )}
 
         {!loading && !unread && !project && (
-          <div className="flex items-center gap-3">
+          <div className={`flex items-center gap-3 ${MARGINS}`}>
             <Button variant="primary" onClick={() => void addProject()}>Add a project</Button>
             {talkToTars}
           </div>
         )}
         {nobody && project && (
-          <div className="flex flex-col items-start gap-6">
+          <div className={`flex flex-col items-start gap-6 ${MARGINS}`}>
             <p className="max-w-full truncate font-mono text-[13.5px] text-text-secondary" title={project}>{tildePath(project)}</p>
             <div className="flex items-center gap-3">
               <Button variant="primary" onClick={() => setAdding(true)}>Add an orchestrator</Button>
@@ -134,13 +137,13 @@ export function HomePage() {
             </div>
           </div>
         )}
-        {problem && <p role="alert" className="text-[14px] text-foreground">{problem}</p>}
+        {problem && <p role="alert" className={`text-[14px] text-foreground ${MARGINS}`}>{problem}</p>}
 
         {(asks.length > 0 || others.length > 0) && (
           <div className="shrink-0 flex flex-col gap-2">
             {asks.map((ask, i) => <Ask key={ask.agent.id} ask={ask} primary={i === 0} />)}
             {others.map(other => (
-              <div key={other.path} data-home-other={other.path} className="h-12 pl-4 pr-2 flex items-center gap-3 border border-border">
+              <div key={other.path} data-home-other={other.path} className="mx-7 max-[899px]:mx-4 h-12 flex items-center gap-2.5 border-y border-border">
                 <Folder aria-hidden className="w-[15px] h-[15px] shrink-0 text-text-muted" />
                 <span className="min-w-0 shrink-[2] truncate text-[14.5px] font-medium text-foreground">{other.name}</span>
                 <StateMark state="asks" />
@@ -152,7 +155,7 @@ export function HomePage() {
         )}
 
         {team && chats && !unread && !nobody && (
-          <div className="flex-1 min-h-[420px] flex gap-10 max-[899px]:flex-col max-[899px]:gap-3">
+          <div className={`flex-1 min-h-[420px] flex gap-10 max-[899px]:flex-col max-[899px]:gap-3 ${MARGINS}`}>
             {team.main && (
               <div className="grid shrink-0 w-[500px] min-[1500px]:w-[640px] min-[2200px]:w-auto min-[2200px]:flex-1 max-[899px]:w-full max-[899px]:h-[420px]">
                 <HomeFocus key={team.main.id} chat={team.main} lead={team.lead} chats={listed} />

@@ -247,17 +247,15 @@ test.describe('the Windows desktop shell', () => {
       return c ? { color: c.color.toLowerCase(), symbolColor: c.symbolColor.toLowerCase(), height: c.height } : null;
     });
     const openCard = async (label: string) => {
-      if (label === 'Settings') await sidebar.getByRole('button', { name: label, exact: true }).click();
-      else {
-        await sidebar.getByRole('button', { name: 'More' }).click();
-        await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: label, exact: true }).click();
-      }
+      await sidebar.getByRole('button', { name: 'More' }).click();
+      await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: label, exact: true }).click();
       const card = page.getByRole('dialog', { name: label });
       await expect(card).toBeVisible({ timeout: 30_000 });
       return card;
     };
     const isDark = () => page.evaluate(() => document.documentElement.classList.contains('dark'));
-    const settings = await openCard('Settings');
+    await sidebar.getByRole('link', { name: 'Settings', exact: true }).click();
+    const settings = page.locator('[data-settings-page-body="general"]');
     await expect(settings.locator('[data-settings-row]', { hasText: 'Resume my agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
     const row = settings.locator('[data-settings-row]')
       .filter({ has: page.locator('[data-settings-label]', { hasText: 'Window colors' }) });
@@ -273,8 +271,6 @@ test.describe('the Windows desktop shell', () => {
     await choose('dark');
     await expect.poll(lastCall, { timeout: 10_000 }).toEqual({ color: '#121212', symbolColor: '#f5f4f2', height: 32 });
     seen.darkAgain = await lastCall();
-    await page.keyboard.press('Escape');
-    await expect(settings).toHaveCount(0);
 
     // A card's close button: out of the drag region, and a real click on it closes the card.
     const agents = await openCard('Agents');

@@ -1,13 +1,12 @@
-// How a spec reaches a block of Settings since the redesign of 18 December (src/components/Settings/constants.ts,
-// SETTINGS_NAV): nine pages in four groups, all in sight in the settings column (`settings-nav`), each page stacking
-// the blocks that were the sub-pages of 2.1.0. A block is reached by its page's name, then scrolled into sight; there
-// is no group to open first any more. __tests__/e2e-settings-pages.test.ts holds this map to SETTINGS_NAV.
+// How a spec reaches a block of Settings: seven tabs on top (src/components/Settings/constants.ts, SETTINGS_PAGES; the
+// bar is `settings-nav`), each stacking its blocks. A block is reached by its tab, then scrolled into sight.
+// __tests__/e2e-settings-pages.test.ts holds this map to SETTINGS_PAGES.
 //
-// A block is found by its anchor, `#settings-block-<id>`: a block of its own carries it (SettingsBlock), and so does a
-// block drawn inside another one (chapter c2: the model servers, inside AI providers' Custom row). Such a block is
-// drawn only once its row is open, which its link does, `/settings?section=<id>`: reach it that way, not from here.
+// A block is found by its anchor, `#settings-block-<id>` (SettingsBlock). One drawn in a page of its own inside a tab
+// (an agent's page, a tab of Extensions) shows only once that page is open, which its link does,
+// `/settings?section=<id>`: openSettingsBlock goes that way for it.
 
-/** The page each block is on, by the block's id (a `SettingsSection`) and the page's id (a `SettingsPageId`). */
+/** The tab each block is on, by the block's id (a `SettingsSection`) and the tab's id (a `SettingsPageId`). */
 export const SETTINGS_BLOCK_PAGE = {
   general: 'general',
   startup: 'general',
@@ -15,45 +14,42 @@ export const SETTINGS_BLOCK_PAGE = {
   'session-recording': 'general',
   privacy: 'general',
   system: 'general',
+  'text-size': 'chats',
   notifications: 'notifications',
   'notification-events': 'notifications',
-  'ai-providers': 'ai-providers',
-  'claude-accounts': 'ai-providers',
-  'inference-endpoints': 'ai-providers',
-  cli: 'ai-providers',
-  tasmania: 'ai-providers',
-  permissions: 'permissions',
-  'permissions-supervisor': 'permissions',
-  'permissions-allow': 'permissions',
-  'permissions-deny': 'permissions',
-  hermes: 'connected-apps',
-  'hermes-gateways': 'connected-apps',
-  slack: 'connected-apps',
-  discord: 'connected-apps',
-  socialdata: 'connected-apps',
-  'google-workspace': 'connected-apps',
+  'ai-providers': 'agents',
+  'claude-accounts': 'agents',
+  'inference-endpoints': 'agents',
+  cli: 'agents',
+  tasmania: 'agents',
+  hermes: 'agents',
+  'hermes-gateways': 'agents',
+  permissions: 'agents',
+  'permissions-supervisor': 'agents',
+  'permissions-allow': 'agents',
+  'permissions-deny': 'agents',
+  git: 'agents',
+  socialdata: 'integrations',
+  'google-workspace': 'integrations',
+  slack: 'integrations',
+  discord: 'integrations',
   skills: 'extensions',
   mcp: 'extensions',
-  git: 'git',
-  memory: 'memory',
+  memory: 'extensions',
 };
 
-/**
- * The blocks AI providers draws inside a provider's own page (the redesign's series 2: one list, then a page per
- * provider): Claude Code's accounts and Program location, Custom (OpenAI-compatible)'s model servers, Tasmania. The list
- * does not draw them: their link opens the page they are on (PROVIDER_PAGE_OF in src/app/settings/page.tsx).
- */
-export const SETTINGS_INLINE_BLOCKS = new Set(['claude-accounts', 'inference-endpoints', 'cli', 'tasmania']);
+/** The blocks a tab does not draw as it opens: their link opens the page they are on (AGENT_PAGE_OF, Extensions). */
+export const SETTINGS_INLINE_BLOCKS = new Set(['claude-accounts', 'inference-endpoints', 'cli', 'tasmania', 'hermes', 'hermes-gateways', 'memory']);
 
 /**
- * The blocks a page draws alone, with no block of its own around them (src/app/settings/page.tsx renders AI providers'
- * list, or one provider's page, by itself): what shows once the page is open.
+ * The blocks a page draws alone, with no block of its own around them (src/app/settings/page.tsx renders the Agents
+ * tab's list, or one agent's page, by itself): what shows once the page is open.
  */
 const DRAWN_ALONE = { 'ai-providers': '[data-provider-page]' };
 
 /**
- * Opens one block of Settings in a window already on /settings: a click on its page in the settings column, then
- * the block scrolled into sight; a block drawn inside a provider's page, by its link, `/settings?section=<id>`.
+ * Opens one block of Settings in a window already on /settings: a click on its tab, then the block scrolled
+ * into sight; a block drawn in a page inside its tab, by its link, `/settings?section=<id>`.
  * Returns the block, so that what a spec reads or types next is the block's and not a row of the same words in
  * another block of the page (a page draws all its blocks at once).
  */

@@ -8,6 +8,9 @@ interface SettingsCardProps {
 /** Set by a `<SettingsBlock>`: its card is already drawn, so a card inside it only separates its rows. */
 export const InBlock = createContext(false);
 
+/** Set by a tab's block (design/b/settings.pen): its rows lie on the page, 68 high under a hairline, with no inset. */
+export const OnPage = createContext(false);
+
 /**
  * The surface a settings block's rows sit on: one bordered card, its rows separated by the card's own hairlines
  * (`divide-y`), so no row draws a border of its own.
