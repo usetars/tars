@@ -310,7 +310,11 @@ async function turn(text) {
   const delegate = /DELEGATE (\S+) (.+)$/m.exec(text);
   const echo = /ECHO (\w+)/.exec(text);
   if (approve) {
+    // In the rollout before the dialog, as codex writes each call.
+    const callId = `call_${randomUUID()}`;
+    write('response_item', { type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd: `echo ${approve[1]}` }), call_id: callId });
     const allowed = asks ? await ask(approve[1]) : true;
+    if (allowed) write('response_item', { type: 'function_call_output', call_id: callId, output: approve[1] });
     out('\x1b[2J\x1b[H');
     answer = allowed ? `ran echo ${approve[1]}` : `did not run echo ${approve[1]}`;
   } else if (delegate && (!send || delegate.index < send.index)) {

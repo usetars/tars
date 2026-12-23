@@ -55,11 +55,19 @@ import * as os from 'node:os';
  * 20. the answer never comes back, or later than 10 s after it was asked for; or another agent's question, or this
  *     agent's next one, waits meanwhile;
  * 21. a dialog that got no answer is not asked again, and its worker reads as running while it waits.
+ * A yes needs a proof that the question was seen whole, from its title to its last choice, written before the code:
+ * 22. it is allowed with no such proof: the command codex logged for the call that asks is not, character for character,
+ *     what stands between the title and the choices (its top is off the screen, a row is missing, it is another one), or
+ *     no log says which command asks, or the command holds characters no screen shows, or the question is another
+ *     thread's; or a question whose every row is there can no longer be allowed;
+ * 23. a question on edits, which names the files and not what changes in them, is allowed from Tars; or a question of
+ *     another kind, for which there is no such proof;
+ * 24. the proof is read before codex's log is, or no longer holds when the key is typed.
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir() } }));
 
-import { attachTerminalMirror, codexDialogCut, codexDialogWhole } from '../../../electron/core/terminal-mirror';
+import { attachTerminalMirror, codexDialogWhole } from '../../../electron/core/terminal-mirror';
 import { confirmTyped, optionFor, typeAnswer, screenQuestionsPass, resetScreenQuestions } from '../../../electron/services/screen-questions';
 import type { CodexLogged } from '../../../electron/services/codex-sessions';
 import type { IPty } from 'node-pty';
@@ -99,6 +107,11 @@ const FORM = [...HEAD, '  Field 1/1', '  Allow the probe MCP server to run tool 
   '    4. Cancel                  Cancel this tool call', '  enter to submit | esc to cancel'];
 const sleep = () => Promise.resolve();
 const agent = (over: Record<string, unknown> = {}) => ({ id: 'cx', provider: 'codex', status: 'waiting', waitingReason: 'permission', ...over });
+
+/** What codex logged of the turn that asks for COMMAND(). */
+const T1: CodexLogged = { session: 's1', turn: 't1', outputs: 2, open: 1, asks: 'echo ran > ran.txt' };
+/** The looks Tars takes at a dialog before it holds it. */
+const looks = (deps: unknown) => { for (let i = 0; i < 3; i++) screenQuestionsPass(deps as never); };
 
 beforeEach(() => resetScreenQuestions());
 
@@ -228,8 +241,8 @@ describe('which codex dialogs are held', () => {
   it('9. nothing is held for an agent while its answer is being typed', async () => {
     const hold = vi.fn();
     const t = terminal(COMMAND());
-    const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn() };
-    screenQuestionsPass(deps as never);
+    const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn(), logged: () => ({ ...T1, ended: 't1' }) };
+    looks(deps);
     const deliver = hold.mock.calls[0][2].deliver as (d: 'allow' | 'deny') => Promise<unknown>;
     // The number is typed; while Tars waits for codex to take it, the screen shows the dialog marked elsewhere, and a
     // pass runs.
@@ -244,15 +257,15 @@ describe('which codex dialogs are held', () => {
   it('11. a shortened command, or a dialog cut at the top of the screen, is held withheld', () => {
     const hold = vi.fn();
     const short = terminal(COMMAND().map((r) => r.replace('echo ran > ran.txt', 'echo ran > a-very-long-path/…')));
-    screenQuestionsPass({ agents: () => [agent()], ptyOf: () => short, hold, drop: vi.fn() } as never);
+    looks({ agents: () => [agent()], ptyOf: () => short, hold, drop: vi.fn(), logged: () => ({ ...T1, asks: 'echo ran > a-very-long-path/ran.txt' }) });
     expect(hold.mock.calls[0][1]).toMatchObject({ withheld: true });
     resetScreenQuestions();
     const cut = terminal(COMMAND().slice(HEAD.length));
-    screenQuestionsPass({ agents: () => [agent()], ptyOf: () => cut, hold, drop: vi.fn() } as never);
+    looks({ agents: () => [agent()], ptyOf: () => cut, hold, drop: vi.fn(), logged: () => ({ ...T1, asks: 'cd ..; echo ran > ran.txt' }) });
     expect(hold.mock.calls[1][1]).toMatchObject({ withheld: true });
     resetScreenQuestions();
     const whole = terminal(COMMAND());
-    screenQuestionsPass({ agents: () => [agent()], ptyOf: () => whole, hold, drop: vi.fn() } as never);
+    looks({ agents: () => [agent()], ptyOf: () => whole, hold, drop: vi.fn(), logged: () => T1 });
     expect(hold.mock.calls[2][1].withheld).toBeUndefined();
   });
 
@@ -272,9 +285,9 @@ describe('which codex dialogs are held', () => {
     const t = terminal(COMMAND(), (key, term) => { if (key === '1') term.show(AT_REST); });
     const hold = vi.fn();
     const told = vi.fn();
-    const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn(), tellDropped: told,
+    const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn(), tellDropped: told, logged: () => ({ ...T1, ended: 't1' }),
       holdInput: () => ({ release: () => 3, quietFor: () => 5000 }) };
-    screenQuestionsPass(deps as never);
+    looks(deps);
     await (hold.mock.calls[0][2].deliver as (d: 'allow' | 'deny') => Promise<unknown>)('allow');
     expect(told).toHaveBeenCalledWith('cx', 3);
   });
@@ -292,6 +305,15 @@ describe("Tars types only one of the question's own choices", () => {
     const t = terminal(rows, (_key, term) => term.show(AT_REST));
     await typeAnswer(t, codexDialogWhole(t)!, decision, sleep);
     return t.typed;
+  };
+  /** Whether the dialog of `rows` may be allowed from Tars, codex's log saying `command` asks. */
+  const mayAllow = (rows: string[], command: string | undefined) => {
+    resetScreenQuestions();
+    const t = terminal(rows);
+    const hold = vi.fn();
+    looks({ agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn(), logged: () => ({ ...T1, asks: command }) });
+    expect(hold).toHaveBeenCalledTimes(1);
+    return hold.mock.calls[0][1].withheld !== true;
   };
 
   it.each([
@@ -330,18 +352,96 @@ describe("Tars types only one of the question's own choices", () => {
 
   it('15. a dialog whose first row cannot be told is held withheld: refused, never allowed', async () => {
     const twice = asks(['  $ make ship', '  Would you like to run the following command?', '', '  $ ls']);
-    const t = terminal(twice);
-    expect(codexDialogCut(t)).toBeDefined();
-    const hold = vi.fn();
-    screenQuestionsPass({ agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn() } as never);
-    expect(hold.mock.calls[0][1]).toMatchObject({ withheld: true });
+    expect(mayAllow(twice, 'make ship\nWould you like to run the following command?\n\n$ ls')).toBe(false);
     expect(await typedFor(twice, 'deny')).toEqual(['3']);
   });
 
-  it('15. a dialog with one title is whole, its title over two rows too', () => {
-    expect(codexDialogCut(terminal(asks(['  $ ls'])))).toBeUndefined();
-    expect(codexDialogCut(terminal([...HEAD, '  Would you like to run the', '  following command?', '', '  $ ls', '', ...CHOICES, ...FOOTER]))).toBeUndefined();
-    expect(codexDialogCut(terminal(FORM))).toBeUndefined();
+  it('15. a dialog whose title is over two rows is whole', () => {
+    expect(mayAllow([...HEAD, '  Would you like to run the', '  following command?', '', '  $ ls', '', ...CHOICES, ...FOOTER], 'ls')).toBe(true);
+  });
+
+  const TITLE = '  Would you like to run the following command?';
+  const HEREDOC = "cat > notes.txt <<'EOF'\n1. build\n\n  2. ship\nEOF";
+
+  it.each([
+    ['one row', asks(['  $ ls -la']), 'ls -la'],
+    ['several rows, one empty', asks(notes('  1. build', '', '    2. ship')), HEREDOC],
+    ['a long row codex carried onto the next', asks(['  $ echo one two', '  three four', '  /a/long/pa', '  th/to/it']), 'echo one two three four /a/long/path/to/it'],
+    ['a reason above it', [...HEAD, TITLE, '', '  Environment: local', '', '  Reason: it needs the network, which', '  the sandbox has not', '', '  $ ls', '', ...CHOICES, ...FOOTER], 'ls'],
+    ['an ellipsis of its own', asks(['  $ echo wait…']), 'echo wait…'],
+    ['the first row of the screen', asks(['  $ ls']).slice(HEAD.length), 'ls'],
+  ])('22. a command whole between the title and the choices may be allowed: %s', (_what, rows, command) => {
+    expect(mayAllow(rows, command)).toBe(true);
+  });
+
+  it.each([
+    ['its top is off the screen', [TITLE, '', '  $ ls', '', ...CHOICES, ...FOOTER], `make ship\n${TITLE}\n\n$ ls`],
+    ['its top is off the screen, rows of it above', ['  make ship', ...asks(['  $ ls']).slice(HEAD.length)], `true\nmake ship\n${TITLE}\n\nEnvironment: local\n\n$ ls`],
+    ['a row is missing', asks(notes('  1. build')), HEREDOC],
+    ['codex shortened it', asks(["  $ cat > notes.txt <<'EOF'", '  [… 9 lines] ctrl + a view all']), HEREDOC],
+    ['another command', asks(['  $ ls -la']), 'ls -l'],
+    ['a space more', asks(['  $ rm -r ./a b']), 'rm -r ./ab'],
+    ['more than the command', asks(['  $ ls', '  rm notes.txt']), 'ls'],
+    ['a character no screen shows', asks(['  $ ls']), 'ls\u200b'],
+    ['a carriage return', asks(['  $ ls']), 'ls\r'],
+    ['something else above it', [...HEAD, TITLE, '', '  Thread: scout', '', '  $ ls', '', ...CHOICES, ...FOOTER], 'ls'],
+    ['an answered question above it', [...HEAD, TITLE, '', '  $ ls', '', '› 1. Yes, proceed (y)', '  2. No', '', '  rm notes.txt', '', ...CHOICES, ...FOOTER], 'rm notes.txt'],
+    ['no command in the log', asks(['  $ ls']), undefined],
+  ])('22. without that proof it is refused, never allowed: %s', (_what, rows, command) => {
+    expect(mayAllow(rows, command)).toBe(false);
+  });
+
+  it('22. no log of the turn that asks: refused, never allowed', () => {
+    const hold = vi.fn();
+    looks({ agents: () => [agent()], ptyOf: () => terminal(COMMAND()), hold, drop: vi.fn(), logged: () => undefined });
+    expect(hold.mock.calls[0][1]).toMatchObject({ withheld: true, withheldWhy: expect.stringContaining('answer it in its terminal') });
+  });
+
+  it('23. a question on edits is refused, never allowed, and says where to answer it', async () => {
+    const edits = [...HEAD, '  Would you like to make the following edits?', '', '  Reason: write outside the project', '', '  notes.txt (+1 -1)', '', CHOICES[0],
+      "  2. Yes, and don't ask again for these files (a)", CHOICES[2], ...FOOTER];
+    expect(mayAllow(edits, 'ls')).toBe(false);
+    const hold = vi.fn();
+    looks({ agents: () => [agent()], ptyOf: () => terminal(edits), hold, drop: vi.fn(), logged: () => T1 });
+    expect(hold.mock.lastCall![1]).toMatchObject({ withheld: true, withheldWhy: expect.stringMatching(/edits.*answer it in its terminal/) });
+    expect(await typedFor(edits, 'deny')).toEqual(['3']);
+  });
+
+  it.each([
+    ['a tool', FORM],
+    ['permissions', [...HEAD, '  Would you like to grant these permissions?', '', '  $ ls', '', ...CHOICES, ...FOOTER]],
+    ['the network', [...HEAD, '  Do you want to approve network access to "example.com"?', '', '  $ ls', '', ...CHOICES, ...FOOTER]],
+    ['a terminal', [...HEAD, '  Would you like to send input to terminal 3?', '', '  $ ls', '', ...CHOICES, ...FOOTER]],
+  ])('23. a question on %s is refused, never allowed', (_what, rows) => {
+    expect(mayAllow(rows, 'ls')).toBe(false);
+  });
+
+  it('24. held once codex\'s log had time to say what asks', () => {
+    const t = terminal(COMMAND());
+    const hold = vi.fn();
+    const log = vi.fn<() => CodexLogged>(() => ({ ...T1, open: 0, asks: undefined }));
+    const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn(), logged: log };
+    screenQuestionsPass(deps as never);
+    log.mockReturnValue(T1);
+    screenQuestionsPass(deps as never);
+    expect(hold).not.toHaveBeenCalled();
+    screenQuestionsPass(deps as never);
+    expect(hold.mock.calls[0][1].withheld).toBeUndefined();
+  });
+
+  it('24. a yes whose proof no longer holds when the key would be typed gets nothing, and is asked again, refused only', async () => {
+    const t = terminal(COMMAND(), (_key, term) => term.show(AT_REST));
+    const hold = vi.fn();
+    const log = vi.fn<() => CodexLogged>(() => T1);
+    const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn(), logged: log };
+    looks(deps);
+    // Another call of the same turn, logged since.
+    log.mockReturnValue({ ...T1, open: 2, asks: undefined });
+    const deliver = hold.mock.calls[0][2].deliver as (d: 'allow' | 'deny') => Promise<unknown>;
+    expect(await deliver('allow')).toMatchObject({ delivered: 'not-delivered', why: expect.stringContaining('nothing was typed') });
+    expect(t.typed).toEqual([]);
+    screenQuestionsPass(deps as never);
+    expect(hold.mock.calls[1][1]).toMatchObject({ withheld: true });
   });
 
   it('16. a choice over several rows is one choice, whatever its other rows hold', async () => {
@@ -357,7 +457,6 @@ describe("Tars types only one of the question's own choices", () => {
 });
 
 describe('what codex kept of the answer, read in its log', () => {
-  const T1: CodexLogged = { session: 's1', turn: 't1', outputs: 2, open: 1 };
   /** What Tars says of a typed answer once the log reads `after`, from the third look on. */
   const told = (decision: 'allow' | 'deny', after: CodexLogged | undefined, before: CodexLogged | undefined = T1) => {
     let looks = 0;
@@ -415,14 +514,14 @@ describe('what codex kept of the answer, read in its log', () => {
       const hold = vi.fn();
       const deps = { agents: () => [agent()], ptyOf: (id: string) => (id === 'cx' ? t : other), hold, drop: vi.fn(), logged: () => T1 };
       const heldFor = (id: string) => hold.mock.calls.filter(([a]) => a.id === id);
-      screenQuestionsPass(deps as never);
+      looks(deps);
       const back = vi.fn();
       void (heldFor('cx')[0][2].deliver as (d: 'allow' | 'deny') => Promise<unknown>)('allow').then(back);
       await vi.advanceTimersByTimeAsync(1000);
       expect(t.typed).toEqual(['1']);
       // Typed, not confirmed yet: another agent's question is held, and this agent's next one.
       t.show(COMMAND().map((r) => r.replace('echo ran > ran.txt', 'echo next')));
-      screenQuestionsPass({ ...deps, agents: () => [agent(), agent({ id: 'cy' })] } as never);
+      looks({ ...deps, agents: () => [agent(), agent({ id: 'cy' })] });
       expect(heldFor('cy')).toHaveLength(1);
       expect(heldFor('cx')).toHaveLength(2);
       expect(back).not.toHaveBeenCalled();
@@ -441,7 +540,7 @@ describe('what codex kept of the answer, read in its log', () => {
       let quiet = 0;
       const release = vi.fn(() => 0);
       const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn(), logged: () => T1, holdInput: () => ({ release, quietFor: () => (++quiet > 4 ? 5000 : 0) }) };
-      screenQuestionsPass(deps as never);
+      looks(deps);
       const back = vi.fn();
       void (hold.mock.calls[0][2].deliver as (d: 'allow' | 'deny') => Promise<unknown>)('deny').then(back);
       await vi.advanceTimersByTimeAsync(10_000);
@@ -457,7 +556,7 @@ describe('what codex kept of the answer, read in its log', () => {
     const t = terminal(COMMAND());
     const hold = vi.fn();
     const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn(), logged: () => T1, holdInput: () => undefined };
-    screenQuestionsPass(deps as never);
+    looks(deps);
     const deliver = hold.mock.calls[0][2].deliver as (d: 'allow' | 'deny') => Promise<unknown>;
     expect(await deliver('allow')).toMatchObject({ delivered: 'not-delivered' });
     expect(t.typed).toEqual([]);

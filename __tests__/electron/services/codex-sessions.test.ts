@@ -71,6 +71,9 @@ import { createRequire, syncBuiltinESMExports } from 'node:module';
  *    message after it, and wins because the watcher never reset its messages at the tool call.
  * 19. (2.1.2, before the code) What codex logged of a turn, asked by who typed an answer into its dialog
  *    (screen-questions.ts), is another turn's or another session's, or counts a call that has no output yet as answered.
+ * 20. (2.1.2, before the code) The command said to ask is not known to be the one that does: another call of the turn is
+ *    open too, the call is no command or its arguments cannot be read, it has its output already, or codex runs agents of
+ *    its own, whose questions show in this terminal and whose calls are in no log Tars follows.
  */
 
 import { CodexSessionWatch, codexEventOf, type HookPost } from '../../../electron/services/codex-sessions';
@@ -689,6 +692,24 @@ describe('what codex logged of a turn', () => {
     expect(await add(done('t1', 'ok'))).toMatchObject({ turn: 't1', ended: 't1' });
     expect(await add(started('t2'))).toEqual({ session: SESSION, turn: 't2', outputs: 0, open: 0, ended: 't1' });
     expect(await add(aborted('t2'))).toMatchObject({ turn: 't2', ended: 't1', stopped: 't2' });
+  });
+
+  it('20. names the command that asks, when it is the only call open', async () => {
+    const { add } = await begin();
+    const run = (callId: string, args: string, name = 'exec_command') => line('response_item', { type: 'function_call', name, arguments: args, call_id: callId });
+    const LS = JSON.stringify({ cmd: 'ls\n-la', workdir: '/tmp' });
+    expect((await add(output('c1')))?.asks).toBeUndefined();
+    expect((await add(output('c2'), run('c3', LS)))?.asks).toBe('ls\n-la');
+    expect((await add(run('c4', JSON.stringify({ cmd: 'ls' }))))?.asks).toBeUndefined();
+    expect((await add(output('c3')))?.asks).toBe('ls');
+    expect((await add(output('c4')))?.asks).toBeUndefined();
+    for (const [i, call] of [['{"cmd":'], ['{"cmd":["ls"]}'], ['null'], [LS, 'ping']].entries()) {
+      expect((await add(run(`d${i}`, call[0], call[1])))?.asks).toBeUndefined();
+      await add(output(`d${i}`));
+    }
+    expect((await add(started('t2'), run('e1', LS)))?.asks).toBe('ls\n-la');
+    expect((await add(output('e1'), run('e2', '{}', 'spawn_agent'), output('e2'), run('e3', LS)))?.asks).toBeUndefined();
+    expect((await add(started('t3'), run('f1', LS)))?.asks).toBeUndefined();
   });
 
   it('19. is nothing for an agent with no session followed, nor once its terminal is another', async () => {
