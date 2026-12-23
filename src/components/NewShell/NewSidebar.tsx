@@ -142,6 +142,7 @@ export default function NewSidebar({ onOpenPage, drawer, onLeave }: {
   const [windows, setWindows] = useState(false);
   useEffect(() => setWindows(rendererPlatform() === 'win32'), []);
 
+  const goTo = (href: string) => { onLeave(); router.push(href); };
   const addProject = async () => {
     try {
       const picked = await openFolderDialog();
@@ -149,7 +150,7 @@ export default function NewSidebar({ onOpenPage, drawer, onLeave }: {
       const path = picked.replace(/[\\/]+$/, '') || picked;
       await window.electronAPI?.fs?.addCustomProject(path);
       await refresh();
-      router.push(`/project?path=${encodeURIComponent(path)}`);
+      goTo(`/project?path=${encodeURIComponent(path)}`);
     } catch (error) {
       console.error('Failed to add a project:', error);
     }
@@ -182,7 +183,7 @@ export default function NewSidebar({ onOpenPage, drawer, onLeave }: {
             icon={SquarePen}
             className={headClass}
             disabledReason={canMakeChat ? undefined : 'A chat is with the orchestrator of a project, and no project has one yet.'}
-            onClick={() => router.push('/chats?new=1')}
+            onClick={() => goTo('/chats?new=1')}
           />
         </span>
       </div>
@@ -217,7 +218,7 @@ export default function NewSidebar({ onOpenPage, drawer, onLeave }: {
                   onPointerLeave={hoverEnd}
                   onClick={() => {
                     setMoreOpen(false);
-                    if (entry.id === 'projects') router.push(entry.route);
+                    if (entry.id === 'projects') goTo(entry.route);
                     else onOpenPage(entry.id);
                   }}
                   trailing={entry.id === 'vault' && vaultUnreadCount > 0

@@ -33,6 +33,7 @@ export default function NewShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [open, setOpen] = useState<MorePageId | null>(null);
   const close = useCallback(() => setOpen(null), []);
+  const [drawer, setDrawer] = useState(false);
 
   useEffect(() => {
     setOpen(null);
@@ -54,6 +55,7 @@ export default function NewShell({ children }: { children: ReactNode }) {
       const to = digit === null ? undefined : PAGE_KEYS[digit];
       if (!to) return;
       e.preventDefault();
+      setDrawer(false);
       if ('card' in to) setOpen(to.card);
       else { setOpen(null); router.push(to.href); }
     };
@@ -89,11 +91,11 @@ export default function NewShell({ children }: { children: ReactNode }) {
     } else if ('act' in to) { setOpen(null); setNewAgent(true); }
     else if ('card' in to) setOpen(MORE_PAGES.find(p => p.id === to.card)?.id ?? null);
     else { setOpen(null); router.push(to.href); }
+    setDrawer(false);
     setSearching(false);
     return null;
   }, [router]);
 
-  const [drawer, setDrawer] = useState(false);
   const drawerButton = useRef<HTMLButtonElement>(null);
   const leaveDrawer = useCallback(() => setDrawer(false), []);
   useEffect(() => {

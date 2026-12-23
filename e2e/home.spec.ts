@@ -220,7 +220,7 @@ test('home: who asks is answered from its card, once the call is read whole; the
     await expect(drawer).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), 'the page keeps its foot in the window').toBeLessThanOrEqual(0);
     await stepShot(page, '06c-kanban');
-    // Whatever goes to another page from it puts it away: New chat, Projects under More, a result of the search.
+    // Whatever goes to another page from it puts it away: New chat, Projects under More, a result of the search, a page's key.
     const gone = async (way: string, to: RegExp) => {
       await expect.poll(() => { const url = new URL(page.url()); return url.pathname.replace(/\/+$/, '') + url.search; }, { timeout: 30_000 }).toMatch(to);
       await expect.soft(drawer, way).toBeHidden();
@@ -236,6 +236,9 @@ test('home: who asks is answered from its card, once the call is read whole; the
     await page.getByRole('dialog', { name: 'Search', exact: true }).getByRole('combobox').fill('schedules');
     await page.keyboard.press('Enter');
     await gone('a result of the search', /^\/crons$/);
+    await menu.click();
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+1' : 'Control+1');
+    await gone('the key of a page', /^$/);
     // To the page shown, whose address moves by its query alone.
     await go('/chats');
     await expect(menu).toBeVisible({ timeout: 60_000 });
