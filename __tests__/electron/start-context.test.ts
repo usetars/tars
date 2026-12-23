@@ -133,8 +133,8 @@ import {
  *     config folders, which replace or add an agent's prompt, a linked file or folder inside the project too (a link
  *     leaving it is neither listed nor opened); a file under agent or agents is named by its path below that folder
  *     (team/code), so only code.md and mode/code.md name the agent code; mode and modes are read one level deep; a
- *     project's file replaces a user's file of the same name; an agent's `prompt` in a config is `unresolved`. A folder
- *     linked to one above it does not hold the walk.
+ *     project's file replaces the one of the user's config folder (~/.config/kilo) of the same name, and no other of the
+ *     user's; an agent's `prompt` in a config is `unresolved`. An agent's name never leads out of its folder.
  * K8. Kilo's memory of the project is missing when it is on, or listed when it is off (its default): its three files,
  *     under `{project}`, never the folder made of the project's name.
  * K9. Tars's own rules, ~/.tars/AGENTS.md or CLAUDE.md, are listed: Kilo does not read them.
@@ -1077,6 +1077,31 @@ describe('kilo (BAC-1075)', () => {
     write(path.join(project, '.kilo', 'agents', 'code.md'), 'top-level agents');
     write(path.join(project, '.kilo', 'agents', 'team', 'code.md'), 'nested');
     expect(there()).toEqual(['repo:.kilo/agents/code.md']);
+  });
+
+  it('names the agent of a subfolder when it is the one that runs, and none from a name that leads elsewhere (K7)', () => {
+    write(path.join(project, '.kilo', 'agents', 'team', 'code.md'), 'nested');
+    write(path.join(project, '.kilo', 'secret.md'), 'not an agent');
+    expect(there(project, {}, 'kilo --agent team/code')).toEqual(['repo:.kilo/agents/team/code.md']);
+    expect(there(project, {}, 'kilo --agent ../secret')).toEqual([]);
+  });
+
+  it('keeps the user\'s other agent files beside the project\'s, since only ~/.config/kilo was seen replaced (K7)', () => {
+    const dir = path.join(root, 'kdir');
+    write(path.join(project, '.kilo', 'agent', 'code.md'), 'project');
+    write(path.join(home, '.config', 'kilo', 'agent', 'code.md'), 'config folder');
+    write(path.join(home, '.kilo', 'agent', 'code.md'), 'home folder');
+    write(path.join(dir, 'agent', 'code.md'), 'KILO_CONFIG_DIR');
+    expect(there(project, { KILO_CONFIG_DIR: dir }).sort()).toEqual([
+      'repo:.kilo/agent/code.md', 'user:$KILO_CONFIG_DIR/agent/code.md', 'user:~/.kilo/agent/code.md',
+    ].sort());
+  });
+
+  it('takes a project file whose link leaves the project for absent, and lists the next name (K1)', () => {
+    write(path.join(root, 'outside', 'AGENTS.md'), 'outside');
+    fs.symlinkSync(path.join(root, 'outside', 'AGENTS.md'), path.join(project, 'AGENTS.md'));
+    write(path.join(project, 'CLAUDE.md'), 'inside');
+    expect(there()).toEqual(['repo:CLAUDE.md']);
   });
 
   it('does not list or open a project link that leaves the project, and follows one inside it (K1, K4, K7)', () => {

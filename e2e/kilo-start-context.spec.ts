@@ -9,7 +9,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
  * What the trace of a Kilo session says of its instructions, in the real app (BAC-1075, services/start-context.ts).
- * Until 2.1.2 it named none, whatever the agent had read, though such a session can be kept for training.
+ * Until 3.0.0 it named none, whatever the agent had read, though such a session can be kept for training.
  *
  * Three Kilo agents on one inference endpoint (e2e/stand-in-openai-endpoint.mjs, on loopback), traced, each in a project
  * of its own: one with an AGENTS.md, one with a CLAUDE.md, one with neither. Asserted, for each:
