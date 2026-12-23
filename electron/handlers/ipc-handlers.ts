@@ -101,6 +101,7 @@ import { editedFile, isSecretFile, mayBeProject, windowMayRead, windowMayWrite }
 import { mcpConfigPathFor } from '../services/mcp-roles';
 import { registerFirstRunHandlers } from './first-run-handlers';
 import { registerConversationsHandlers } from './conversations-handlers';
+import { registerLinearHandlers } from './linear-handlers';
 import { registerProjectsHandlers } from './projects-handlers';
 import { registerSessionsHandlers } from './sessions-handlers';
 import type { RemovedProjects } from '../services/removed-projects';
@@ -559,6 +560,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   // The first run's channels (2.0.7): a project's git, what it lacks for PR delivery, a team deployed whole or not at all.
   registerFirstRunHandlers({ createAgent: createAgentFromConfig, projectPaths: () => [...readCustomProjects(), ...[...agents.values()].map(a => a.projectPath)], getAppSettings });
   // The conversations of Tars's projects, whatever their age, to read: the window's alone.
+  registerLinearHandlers();
   registerSessionsHandlers({ agents, readProjects: readCustomProjects, removed: () => removedProjects?.list() ?? [] });
   // The last 30 days of conversations, listed and taken up as agents (3.0.0's first run): the window's alone.
   const conversations = registerConversationsHandlers({

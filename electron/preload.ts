@@ -418,6 +418,33 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
   },
 
+  // Linear, for the window alone (handlers/linear-handlers.ts)
+  linear: {
+    status: () => ipcRenderer.invoke('linear:status'),
+    connect: (params: { apiKey: string }) => ipcRenderer.invoke('linear:connect', params),
+    disconnect: () => ipcRenderer.invoke('linear:disconnect'),
+    onStatusChanged: (callback: (status: unknown) => void) => {
+      const listener = (_: unknown, status: unknown) => callback(status);
+      ipcRenderer.on('linear:status-changed', listener);
+      return () => ipcRenderer.removeListener('linear:status-changed', listener);
+    },
+    setTeam: (params: { projectPath: string; teamId: string | null }) => ipcRenderer.invoke('linear:set-team', params),
+    teams: () => ipcRenderer.invoke('linear:teams'),
+    team: (params: { teamId: string }) => ipcRenderer.invoke('linear:team', params),
+    issues: (params: Record<string, unknown>) => ipcRenderer.invoke('linear:issues', params),
+    issue: (params: { id: string }) => ipcRenderer.invoke('linear:issue', params),
+    create: (params: Record<string, unknown>) => ipcRenderer.invoke('linear:create', params),
+    update: (params: Record<string, unknown>) => ipcRenderer.invoke('linear:update', params),
+    comment: (params: { issueId: string; body: string; retryId?: string }) => ipcRenderer.invoke('linear:comment', params),
+    links: () => ipcRenderer.invoke('linear:links'),
+    link: (params: { issueId: string; identifier: string; agentId: string | null }) => ipcRenderer.invoke('linear:link', params),
+    onLinksChanged: (callback: (links: unknown[]) => void) => {
+      const listener = (_: unknown, links: unknown[]) => callback(links);
+      ipcRenderer.on('linear:links-changed', listener);
+      return () => ipcRenderer.removeListener('linear:links-changed', listener);
+    },
+  },
+
   // The conversations the CLIs keep of a project, read only (handlers/sessions-handlers.ts)
   sessions: {
     list: (params: { projectPath?: string; query?: string; limit?: number } = {}) => ipcRenderer.invoke('sessions:list', params),
