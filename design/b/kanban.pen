@@ -1692,6 +1692,8 @@
                   "name": "button New issue",
                   "height": 40,
                   "fill": "$b-accent",
+                  "stroke": "$b-accent",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -8662,6 +8664,8 @@
                   "name": "button New task",
                   "height": 40,
                   "fill": "$b-accent",
+                  "stroke": "$b-accent",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -11616,6 +11620,8 @@
                   "name": "button New",
                   "height": 40,
                   "fill": "$b-accent",
+                  "stroke": "$b-accent",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -17307,6 +17313,8 @@
                   "name": "button New task",
                   "height": 40,
                   "fill": "$b-accent",
+                  "stroke": "$b-accent",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -23256,6 +23264,8 @@
                   "name": "button New issue",
                   "height": 40,
                   "fill": "$b-accent",
+                  "stroke": "$b-accent",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -28931,6 +28941,8 @@
                   "name": "button New",
                   "height": 40,
                   "fill": "$b-accent",
+                  "stroke": "$b-accent",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -36010,6 +36022,8 @@
                                   "name": "button Open chat",
                                   "height": 40,
                                   "fill": "$b-accent",
+                                  "stroke": "$b-accent",
+                                  "strokeWidth": 1,
                                   "gap": 6,
                                   "padding": [
                                     0,
@@ -38080,6 +38094,8 @@
                   "name": "button New issue",
                   "height": 40,
                   "fill": "$b-accent",
+                  "stroke": "$b-accent",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -42876,6 +42892,8 @@
                   "name": "button Create issue",
                   "height": 40,
                   "fill": "$b-accent",
+                  "stroke": "$b-accent",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -43229,6 +43247,8 @@
                   "name": "button New issue",
                   "height": 40,
                   "fill": "$b-accent",
+                  "stroke": "$b-accent",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -44408,6 +44428,8 @@
                   "name": "button New issue",
                   "height": 40,
                   "fill": "$b-accent",
+                  "stroke": "$b-accent",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -47369,6 +47391,8 @@
                                   "name": "button Retry",
                                   "height": 40,
                                   "fill": "$b-accent",
+                                  "stroke": "$b-accent",
+                                  "strokeWidth": 1,
                                   "gap": 8,
                                   "padding": [
                                     0,
@@ -47865,6 +47889,8 @@
                               "name": "button Connect",
                               "height": 40,
                               "fill": "$b-accent",
+                              "stroke": "$b-accent",
+                              "strokeWidth": 1,
                               "gap": 8,
                               "padding": [
                                 0,
@@ -48288,6 +48314,8 @@
                   "name": "button New task",
                   "height": 40,
                   "fill": "$b-accent",
+                  "stroke": "$b-accent",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -53711,6 +53739,8 @@
                   "name": "button Create task",
                   "height": 40,
                   "fill": "$b-accent",
+                  "stroke": "$b-accent",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -54064,6 +54094,8 @@
                   "name": "button New task",
                   "height": 40,
                   "fill": "$b-accent",
+                  "stroke": "$b-accent",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -55119,6 +55151,8 @@
                   "name": "button New task",
                   "height": 40,
                   "fill": "$b-accent",
+                  "stroke": "$b-accent",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -57357,6 +57391,8 @@
                                   "name": "button Retry",
                                   "height": 40,
                                   "fill": "$b-accent",
+                                  "stroke": "$b-accent",
+                                  "strokeWidth": 1,
                                   "gap": 8,
                                   "padding": [
                                     0,
@@ -57931,6 +57967,8 @@
                               "name": "button Connect",
                               "height": 40,
                               "fill": "$b-accent",
+                              "stroke": "$b-accent",
+                              "strokeWidth": 1,
                               "gap": 8,
                               "padding": [
                                 0,
@@ -59500,6 +59538,8 @@
                   "name": "button New",
                   "height": 40,
                   "fill": "$b-accent",
+                  "stroke": "$b-accent",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -61122,6 +61162,8 @@
                   "name": "button New",
                   "height": 40,
                   "fill": "$b-accent",
+                  "stroke": "$b-accent",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -64004,6 +64046,8 @@
                           "name": "button Retry Hermes",
                           "height": 40,
                           "fill": "$b-accent",
+                          "stroke": "$b-accent",
+                          "strokeWidth": 1,
                           "gap": 8,
                           "padding": [
                             0,
@@ -64465,6 +64509,8 @@
                           "name": "button Retry Hermes",
                           "height": 40,
                           "fill": "$b-accent",
+                          "stroke": "$b-accent",
+                          "strokeWidth": 1,
                           "gap": 8,
                           "padding": [
                             0,
@@ -65282,6 +65328,8 @@
                           "name": "button Connect Hermes",
                           "height": 40,
                           "fill": "$b-accent",
+                          "stroke": "$b-accent",
+                          "strokeWidth": 1,
                           "gap": 8,
                           "padding": [
                             0,
@@ -70356,6 +70404,8 @@
                                   "name": "button Reconnect Linear",
                                   "height": 40,
                                   "fill": "$b-accent",
+                                  "stroke": "$b-accent",
+                                  "strokeWidth": 1,
                                   "gap": 8,
                                   "padding": [
                                     0,
@@ -70709,6 +70759,8 @@
                                   "name": "button Sign in to Hermes",
                                   "height": 40,
                                   "fill": "$b-accent",
+                                  "stroke": "$b-accent",
+                                  "strokeWidth": 1,
                                   "gap": 8,
                                   "padding": [
                                     0,
@@ -71062,6 +71114,8 @@
                                   "name": "button Retry",
                                   "height": 40,
                                   "fill": "$b-accent",
+                                  "stroke": "$b-accent",
+                                  "strokeWidth": 1,
                                   "gap": 8,
                                   "padding": [
                                     0,
@@ -79920,5 +79974,5 @@
       ]
     }
   },
-  "fileToken": "a5222511-7154-4bee-b087-966f8bff8bef"
+  "fileToken": "f4974057-6432-4938-81ad-c18cd42c4cf6"
 }
