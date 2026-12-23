@@ -53,7 +53,6 @@ export default function TerminalsView() {
     stopAgent,
     wakeAgent,
     removeAgent,
-    sendInput,
     createAgent,
   } = useElectronAgents();
   const { projects, openFolderDialog } = useElectronFS();
@@ -343,13 +342,19 @@ export default function TerminalsView() {
   const search = useTerminalSearch(filteredAgents);
   const contextMenu = useTerminalContextMenu();
 
+  // What was not sent (the agent asks something, it was asleep) is said where a refused start is.
+  const [startError, setStartError] = useState<string | null>(null);
+
   // Dnd hook. onSkillDrop must be stable: useTerminalDnd threads it into
   // DndContext's onDragEnd, and a fresh closure every render defeats the
   // sensor/dropData memoization documented in useTerminalDnd.ts and
   // TerminalPanel.tsx.
   const handleSkillDrop = useCallback(async (skillName: string, agentId: string) => {
-    await sendInput(agentId, `use this skill: ${skillName}\n`);
-  }, [sendInput]);
+    if (!isElectron()) return;
+    setStartError(null);
+    const sent = await window.electronAPI!.agent.sendLine({ id: agentId, text: `use this skill: ${skillName}` });
+    if (!sent.success) setStartError(sent.error ?? 'The skill was not sent to the agent');
+  }, []);
   const dnd = useTerminalDnd({ onSkillDrop: handleSkillDrop });
 
   // ProjectTabBar is memoized and reads a stable `projectPaths` array (see
@@ -378,7 +383,6 @@ export default function TerminalsView() {
   // The main process refuses to start an agent whose folder is gone. That
   // rejection has to reach the screen: it used to be an unhandled promise, so
   // the click looked like it had worked and nothing happened.
-  const [startError, setStartError] = useState<string | null>(null);
   const handleStartAgent = useCallback(async (agentId: string) => {
     setStartError(null);
     try {
