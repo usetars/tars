@@ -1,5 +1,4 @@
-import { ChevronRight, X } from 'lucide-react';
-import { Button } from '@/components/ui';
+import { ChevronRight } from 'lucide-react';
 import type { SettingsPageDef } from './constants';
 import type { SettingsPageId, SettingsSection } from './types';
 
@@ -28,18 +27,16 @@ export function searchSettings(pages: SettingsPageDef[], query: string): Setting
 
 /**
  * The results of the search, in the page: one row each, its name on the left and its tab on the right; the first is the
- * one Enter opens. Nothing found: it says so (15.161), and Clear search.
+ * one Enter opens. Nothing found: it says so (15.161).
  */
-export function SettingsSearchResults({ hits, onPick, onClear }: {
+export function SettingsSearchResults({ hits, onPick }: {
   hits: SettingsHit[];
   onPick: (hit: SettingsHit) => void;
-  onClear: () => void;
 }) {
   if (hits.length === 0) {
     return (
-      <div data-settings-search-results className="flex flex-col items-start gap-3">
+      <div data-settings-search-results>
         <p className="text-[14.5px] leading-[1.45] text-text-secondary">Nothing found</p>
-        <Button size="sm" onClick={onClear}><X className="w-3 h-3" />Clear search</Button>
       </div>
     );
   }

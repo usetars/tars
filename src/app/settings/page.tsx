@@ -318,7 +318,7 @@ function SettingsPageInner() {
               </Button>
             </div>
           ) : searching ? (
-            <SettingsSearchResults hits={hits} onPick={pick} onClear={() => setQuery('')} />
+            <SettingsSearchResults hits={hits} onPick={pick} />
           ) : page.id === 'extensions' ? (
             <ExtensionsSection
               tab={extensionsTab}
