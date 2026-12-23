@@ -49,7 +49,7 @@ export function quitSource(): string {
   const to = main.indexOf('\n});\n', from);
   if (from < 0 || to < 0) throw new Error('main.ts has no before-quit handler');
   return inlined(main.slice(from, to + 5), [
-    [/^ {4}void endEngine\(\)\n/m, bodyOf(engine, 'endEngine').body.replace(/^(?=.)/gm, '  ')],
+    [/^ {4}void endEngine\(\)\n/m, `    void (async () => {\n${bodyOf(engine, 'endEngine').body.replace(/^(?=.)/gm, '    ')}    })()\n`],
     [/^ {2}closeEngine\(\);\n/m, bodyOf(engine, 'closeEngine').body],
   ]);
 }
