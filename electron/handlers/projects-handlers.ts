@@ -19,9 +19,8 @@ import { liveChatStore, settleLiveChat } from './chat-handlers';
  */
 
 /**
- * Whether deleting an agent keeps every commit of its worktree. Not yet: one made on a detached HEAD, with nothing
- * uncommitted beside it, goes with the worktree (BAC-1172; agent-remove-saves-work.test.ts, 17). Until that is merged
- * a project is removed with its agents stopped, never deleted.
+ * A project's agents are deleted with it only where deleting an agent keeps every commit of its worktree. True once
+ * BAC-1172 is merged here (agent-remove-saves-work.test.ts, 17, guards it); false, 'remove' is refused.
  */
 const DELETING_KEEPS_COMMITS: boolean = false;
 
