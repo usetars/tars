@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { SettingsRow } from './SettingsRow';
-import { Toggle } from './Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import { Download } from 'lucide-react';
 import { Button } from '@/components/ui';
 import type { StatusTone } from '@/components/ui';

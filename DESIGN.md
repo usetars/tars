@@ -383,10 +383,9 @@ and `.css` files under `src/` for banned styling and excludes two paths,
 The migration behind the rule has moved since this paragraph said two files
 imported a primitive. Measured on 2026-09-18: 83 files outside `ui/` import from
 it, `Button` in 52 of them, `BrandSpinner` in 19, `Dropdown` in 17, `PageHeader`
-in 12, and `MetaChip`, `LoadingState` and `StatusBadge` in the rest. The
-`Toggle` primitive still lives at `src/components/Settings/Toggle.tsx`, outside
-`ui/`. Read this section as the target it still is, not as an inventory of what
-every screen does today.
+in 12, and `MetaChip`, `LoadingState` and `StatusBadge` in the rest. Read this
+section as the target it still is, not as an inventory of what every screen does
+today.
 
 ### Buttons: `ui/Button`
 Four variants, four sizes, nothing else: `sm` 32px tall, `md` 40px, `lg` 44px
@@ -400,6 +399,13 @@ with no border renders 2px shorter than the outlined button beside it. Labels
 are 13 (`sm`) or 13.5, weight 500. A disabled button never explains itself in
 the page: its reason is `disabledReason`, in its tooltip only (`ui/Tooltip`). Frames: rows 1 to 6 of
 `design/b/components.pen`.
+
+A button whose action is under way takes `busy` with `busyLabel`, the action's
+word in progress and no ellipsis: "Saving" for "Save". Both words hold the one
+place, so its width never changes; the word follows a small filling mark in its own
+colour (`BusyMark`). It is not greyed and not `disabled`: it keeps the focus, says
+`aria-busy`, and ignores a second press. A caller never swaps the word itself.
+Frame: the loading cells of rows 1 and 2.
 
 ### Fields: `ui/Field`
 `Label`, `Input`, `PasswordInput`, `Select`, `Textarea` and `FieldError`. 40px
@@ -426,7 +432,7 @@ itself and shows above it after 500 ms of hover, at once on keyboard focus: 12.5
 on `surface-raised` in `border-strong`, a 120 ms fade, gone when the pointer or
 the focus leaves, or on Escape. The control is `aria-disabled`, so it keeps its
 place in the Tab order and ignores the press. Never a native `title` for a reason,
-which only a mouse can read. A control that is only busy takes a plain `disabled`.
+which only a mouse can read. A button that is only busy takes `busy` instead.
 Frame: row 21 of `design/b/components.pen`. Every piece in every state is on
 `/gallery` in a development build, never in a packaged app: a piece that changes
 changes its row there (`src/components/Gallery/rows.tsx`).
@@ -493,12 +499,13 @@ figures and after it over a column of words. Not sorted, no box, and the name li
 `text-primary` on hover. The `th` says `aria-sort`; the focus ring is the
 global one.
 
-### Toggle
+### Toggle: `ui/Toggle`
 A 46×26 track with an 18×18 square knob 4px in. On: `accent` track and border,
 an `on-accent` knob, knob right. Off: `surface-raised` track in a
 `border-strong` outline, a `text-muted` knob, knob left. Square, like
-everything else. It lives at `src/components/Settings/Toggle.tsx`, outside
-`ui/`. Frame: `B · pieces`, its toggles.
+everything else. Only its colours and its knob move, 150 ms. `label`, its row's
+title, is required: a screen reader has nothing else. `ui/Toggle`. Frame: row 9 of
+`design/b/components.pen`.
 
 ### Cards and panels
 `surface` fill, 1px `border`, square, no shadow. An agent card

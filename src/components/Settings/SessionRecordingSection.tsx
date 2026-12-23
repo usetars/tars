@@ -9,7 +9,7 @@ import { runningWord } from '@/lib/upload-words';
 import { tracesApi } from '@/components/Traces/hooks';
 import { stateWord } from '@/components/Traces/UploadView';
 import { SettingsRow } from './SettingsRow';
-import { Toggle } from './Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 
 type Tone = 'idle' | 'running' | 'waiting' | 'error';
 const INK: Record<Tone, string> = { idle: 'text-muted-foreground', running: 'text-status-running', waiting: 'text-status-waiting', error: 'text-status-error' };

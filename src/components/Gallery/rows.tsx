@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
 import {
-  Button, Chip, Dropdown, ErrorState, FieldError, Input, Label, MenuPicker, Pager, PasswordInput, SegmentedControl, Select, SortHeader, StatusBadge, Textarea,
+  Button, Chip, Dropdown, ErrorState, FieldError, Input, Label, MenuPicker, Pager, PasswordInput, SegmentedControl, Select, SortHeader, StatusBadge, Textarea, Toggle,
 } from '@/components/ui';
-import { Toggle } from '@/components/Settings/Toggle';
 
 /**
  * The gallery's one list: each row is a row of design/b/components.pen (`C · The pieces` and `C · More pieces, every
@@ -22,19 +21,20 @@ const PROJECTS = [{ value: 'atlas-api', label: 'atlas-api' }, { value: 'docs-sit
 const MODELS = [{ value: 'opus', label: 'Opus 5.5', detail: '1M' }, { value: 'sonnet', label: 'Sonnet 5', detail: '200k' }];
 const THEMES = [{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'system', label: 'System' }];
 
-const button = (row: number, name: string, variant: 'primary' | 'secondary' | 'ghost' | 'danger', word: string, why: string): GalleryRow => ({
+const button = (row: number, name: string, variant: 'primary' | 'secondary' | 'ghost' | 'danger', word: string, busy: string, why: string): GalleryRow => ({
   row, name, file: 'ui/Button.tsx',
   cells: [
     { state: 'rest', piece: <Button variant={variant}>{word}</Button> },
     { state: 'disabled', piece: <Button variant={variant} disabledReason={why}>{word}</Button> },
+    { state: 'loading', piece: <Button variant={variant} busy busyLabel={busy}>{word}</Button> },
   ],
 });
 
 export const ROWS: GalleryRow[] = [
-  button(1, 'Primary button', 'primary', 'Start', 'Add a project first.'),
-  button(2, 'Secondary button', 'secondary', 'Open', 'No project is open.'),
-  button(3, 'Ghost button', 'ghost', 'Stop', 'No agent is running.'),
-  button(4, 'Danger button', 'danger', 'Delete', 'An agent works in it.'),
+  button(1, 'Primary button', 'primary', 'Start', 'Starting', 'Add a project first.'),
+  button(2, 'Secondary button', 'secondary', 'Open', 'Opening', 'No project is open.'),
+  button(3, 'Ghost button', 'ghost', 'Stop', 'Stopping', 'No agent is running.'),
+  button(4, 'Danger button', 'danger', 'Delete', 'Deleting', 'An agent works in it.'),
   {
     row: 5, name: 'Chosen button (tab, filter)', file: 'ui/Button.tsx',
     cells: [
@@ -69,7 +69,7 @@ export const ROWS: GalleryRow[] = [
     ],
   },
   {
-    row: 9, name: 'Toggle', file: 'Settings/Toggle.tsx',
+    row: 9, name: 'Toggle', file: 'ui/Toggle.tsx',
     cells: [
       { state: 'off', piece: <Toggle label="Off" enabled={false} onChange={none} /> },
       { state: 'on', piece: <Toggle label="On" enabled onChange={none} /> },

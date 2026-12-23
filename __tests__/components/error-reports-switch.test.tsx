@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mount, ofType, textOf, type Mount } from './hook-runtime';
 import { GeneralPrivacy } from '../../src/components/Settings/GeneralSection';
 import { SettingsRow } from '../../src/components/Settings/SettingsRow';
-import { Toggle } from '../../src/components/Settings/Toggle';
+import { Toggle } from '../../src/components/ui/Toggle';
 import { DEFAULT_APP_SETTINGS } from '../../src/components/Settings/constants';
 import type { AppSettings } from '../../src/components/Settings/types';
 

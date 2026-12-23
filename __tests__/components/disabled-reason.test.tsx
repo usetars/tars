@@ -7,7 +7,7 @@ import { Dropdown } from '../../src/components/ui/Dropdown';
 import { Input, PasswordInput, Select, Textarea } from '../../src/components/ui/Field';
 import { MenuPicker } from '../../src/components/ui/MenuPicker';
 import { SegmentedControl } from '../../src/components/ui/SegmentedControl';
-import { Toggle } from '../../src/components/Settings/Toggle';
+import { Toggle } from '../../src/components/ui/Toggle';
 
 /**
  * A greyed control says why (3.0.0, L2; the owner's rule of 6 December: the reason in a tooltip on hover and on keyboard

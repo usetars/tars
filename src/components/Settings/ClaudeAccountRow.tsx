@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import type { ClaudeAccountState, ClaudeAccountWindow } from '@/types/electron';
 import { accountFolder, accountWord, formatReset, isThreshold, meterTone, whoLine, type AccountNote, type MeterTone } from '@/lib/claude-accounts';
-import { Toggle } from './Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 
 const WORD_INK = { idle: 'text-muted-foreground', running: 'text-status-running', waiting: 'text-status-waiting' } as const;
 const NOTE_INK: Record<AccountNote['tone'], string> = {

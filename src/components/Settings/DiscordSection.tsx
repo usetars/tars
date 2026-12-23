@@ -5,7 +5,7 @@ import { Copy, RotateCw, Send } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import type { StatusTone } from '@/components/ui';
 import { SECRET_MASK, secretIsSet } from '@/lib/secret-settings';
-import { Toggle } from './Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import { GroupCaption, SectionState, StateBlock } from './IntegrationParts';
 import { SettingsRow } from './SettingsRow';
 import { SecretRow } from './SecretRow';

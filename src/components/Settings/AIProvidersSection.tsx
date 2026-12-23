@@ -6,7 +6,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { Button, Input, MetaChip, PageHeader, StatusBadge, Dropdown } from '@/components/ui';
 import { isValidOpenAIBaseUrl } from '@/lib/validateUrl';
 import type { AnyTone } from '@/components/ui';
-import { Toggle } from './Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import { SettingsRow } from './SettingsRow';
 import { SecretRow } from './SecretRow';
 import CliDetail, { type CliVersions } from './CliPanels';
@@ -506,9 +506,9 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
       <PageHeader
         title="AI providers"
         actions={
-          <Button variant="secondary" onClick={() => { void findInstalled(); }} disabled={detecting}>
+          <Button variant="secondary" onClick={() => { void findInstalled(); }} busy={detecting} busyLabel="Looking">
             <Search className="w-3.5 h-3.5" aria-hidden />
-            {detecting ? 'Looking' : 'Find installed apps'}
+            Find installed apps
           </Button>
         }
       />

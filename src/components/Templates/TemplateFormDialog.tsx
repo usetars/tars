@@ -112,9 +112,11 @@ export function TemplateFormDialog({ initialTemplate, installedSkills, onClose, 
             variant="primary"
             size="md"
             onClick={handleSubmit}
-            disabled={submitting || !displayName.trim()}
+            disabled={!displayName.trim()}
+            busy={submitting}
+            busyLabel="Saving"
           >
-            {submitting ? 'Saving…' : initialTemplate ? 'Save changes' : 'Create template'}
+            {initialTemplate ? 'Save changes' : 'Create template'}
           </Button>
         </>
       }

@@ -18,7 +18,7 @@ import { installsLabel } from '@/lib/install-count';
 import { PROVIDER_REGISTRY } from '@/lib/providers';
 import TerminalDialog from '@/components/TerminalDialog';
 import ProviderBadge from '@/components/ui/ProviderBadge';
-import { BrandSpinner, Button, DialogShell, ErrorState, Input, Label, LoadingPanel, LoadingState } from '@/components/ui';
+import { Button, DialogShell, ErrorState, Input, Label, LoadingPanel, LoadingState } from '@/components/ui';
 
 /** Providers with a local CLI binary that have their own skill directory */
 const CLI_PROVIDER_IDS = PROVIDER_REGISTRY.filter((p) => p.requiresCli).map((p) => p.id);
@@ -319,13 +319,11 @@ export default function SkillsTab() {
             <Button
               variant="primary"
               onClick={handleCustomInstall}
-              disabled={!customRepo || installingSkill === 'custom'}
+              disabled={!customRepo}
+              busy={installingSkill === 'custom'}
+              busyLabel="Installing"
             >
-              {installingSkill === 'custom'
-                ? 'Installing...'
-                : hasElectron
-                  ? 'Install Skill'
-                  : 'Copy Install Command'}
+              {hasElectron ? 'Install Skill' : 'Copy Install Command'}
             </Button>
           </>
         }
@@ -453,20 +451,10 @@ export default function SkillsTab() {
                             size="sm"
                             variant={isInstalling || justCopied ? 'secondary' : 'primary'}
                             onClick={() => handleDirectInstall(skill.repo, skill.name)}
-                            disabled={isInstalling}
+                            busy={isInstalling}
+                            busyLabel="Installing"
                           >
-                            {isInstalling ? (
-                              <>
-                                <BrandSpinner size={14} />
-                                Installing
-                              </>
-                            ) : justCopied ? (
-                              'Copied!'
-                            ) : hasElectron ? (
-                              'Install'
-                            ) : (
-                              'Copy'
-                            )}
+                            {justCopied ? 'Copied!' : hasElectron ? 'Install' : 'Copy'}
                           </Button>
                         )}
                       </td>
@@ -482,16 +470,10 @@ export default function SkillsTab() {
             <div className="flex justify-center py-6 border-t border-border/50">
               <Button
                 onClick={() => loadSkills(currentPage + 1, activeSearch, true)}
-                disabled={loadingMore}
+                busy={loadingMore}
+                busyLabel="Loading"
               >
-                {loadingMore ? (
-                  <>
-                    <BrandSpinner size={14} />
-                    Loading
-                  </>
-                ) : (
-                  `Load More (${Math.max(0, totalSkills - (liveSkills?.length || 0)).toLocaleString()} remaining)`
-                )}
+                {`Load More (${Math.max(0, totalSkills - (liveSkills?.length || 0)).toLocaleString()} remaining)`}
               </Button>
             </div>
           )}
