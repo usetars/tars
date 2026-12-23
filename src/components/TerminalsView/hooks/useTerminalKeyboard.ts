@@ -8,7 +8,6 @@ interface UseTerminalKeyboardOptions {
   onFocusPanel: (agentId: string) => void;
   onToggleFullscreen: () => void;
   onToggleBroadcast: () => void;
-  onToggleSidebar: () => void;
   onNewAgent: () => void;
   onExitFullscreen: () => void;
   onCycleTab: (direction: 'next' | 'prev') => void;
@@ -20,7 +19,6 @@ export function useTerminalKeyboard({
   onFocusPanel,
   onToggleFullscreen,
   onToggleBroadcast,
-  onToggleSidebar,
   onNewAgent,
   onExitFullscreen,
   onCycleTab,
@@ -61,10 +59,6 @@ export function useTerminalKeyboard({
           e.preventDefault();
           onToggleBroadcast();
           break;
-        case 's':
-          e.preventDefault();
-          onToggleSidebar();
-          break;
       }
       return;
     }
@@ -74,7 +68,7 @@ export function useTerminalKeyboard({
       e.preventDefault();
       onExitFullscreen();
     }
-  }, [panelAgentIds, onFocusPanel, onToggleFullscreen, onToggleBroadcast, onToggleSidebar, onNewAgent, onExitFullscreen, onCycleTab, isFullscreen, platform]);
+  }, [panelAgentIds, onFocusPanel, onToggleFullscreen, onToggleBroadcast, onNewAgent, onExitFullscreen, onCycleTab, isFullscreen, platform]);
 
   useEffect(() => {
     window.addEventListener('keydown', handleKeyDown);

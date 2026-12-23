@@ -1,18 +1,18 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { ReactNode, RefObject } from 'react';
+import type { HTMLAttributes, ReactNode, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { AlarmClock, CheckCheck, Ellipsis, Inbox, Pencil, Pin, Trash2 } from 'lucide-react';
-import { Button, DialogShell, Menu, MenuItem, MenuRule, SubMenu } from '@/components/ui';
+import { Button, DialogShell, Menu, MenuItem, MenuRule, SubMenu, useNameTip } from '@/components/ui';
 import type { ChatError, ChatView, ChatWorkItem } from '@/types/electron';
 import { sectionOf } from '@/lib/chat-sections';
 import { snoozeLabel, snoozeUntil, type SnoozeChoice } from '@/lib/chat-snooze';
 import { deletedNotice, type DeletedNotice } from '@/lib/chat-deleted';
 import { agentHref } from '@/lib/open-agent';
 import type { RowState } from '@/lib/project-counts';
-import type { AgentRowData, ChatRowData } from '@/lib/sidebar-rows';
+import type { AgentRowData, ChatRowData, SidebarRow } from '@/lib/sidebar-rows';
 import { changeChat, isChatError, projectNameOf } from '@/hooks/useChats';
 
 /**
@@ -70,6 +70,27 @@ export function AgentRow({ row }: { row: AgentRowData }) {
         <Face {...row} />
       </Link>
     </div>
+  );
+}
+
+export const chatHref = (chatId: string) => `/chats?chat=${encodeURIComponent(chatId)}`;
+
+/** A row of the folded sidebar (4.92 of design/b/shell-home.pen): its state's square alone, its name and state in a tip. */
+export function RowDot({ href, title, state, word, current }: Pick<SidebarRow, 'title' | 'state' | 'word'> & { href: string; current: boolean }) {
+  const { control, tip } = useNameTip<HTMLAnchorElement, HTMLAttributes<HTMLAnchorElement>>({}, title, word, true);
+  return (
+    <>
+      <Link
+        href={href}
+        aria-current={current ? 'page' : undefined}
+        className={`w-9 h-9 flex items-center justify-center transition-colors focus-visible:-outline-offset-2 ${current ? 'bg-accent-dim' : 'hover:bg-secondary'}`}
+        {...control}
+        aria-label={word ? `${title}, ${word}` : title}
+      >
+        <span aria-hidden className={`w-[7px] h-[7px] ${INK[state].mark}`} />
+      </Link>
+      {tip}
+    </>
   );
 }
 
@@ -240,7 +261,7 @@ export function ChatRow({ row, current, at, onDeleted }: {
           <p className="mt-1 truncate font-mono text-[11.5px] text-text-muted">{name} #{chat.number}</p>
         </div>
       ) : (
-        <Link href={`/chats?chat=${encodeURIComponent(chat.id)}`} aria-current={current ? 'page' : undefined} className={boxClass(current, menuOpen || showing)}>
+        <Link href={chatHref(chat.id)} aria-current={current ? 'page' : undefined} className={boxClass(current, menuOpen || showing)}>
           <Face {...row} dots />
         </Link>
       )}
