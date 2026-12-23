@@ -2204,7 +2204,7 @@ an argument list passed to `execFileHeldAsync`, never a shell string; a remote c
 
 **The line to copy** is `sh -c "$(echo <base64> | base64 -d)"`; it downloads nothing and holds the public key, a
 one-time 16-byte random secret and the short code derived from that secret (the first 8 hex characters of its SHA-256,
-shown uppercase). On the machine it refuses any system but Linux before writing anything, then appends one line to
+shown uppercase in two groups of four). On the machine it refuses any system but Linux before writing anything, then appends one line to
 `~/.ssh/authorized_keys` with `restrict,pty,port-forwarding,expiry-time="<ten minutes ahead, UTC>"`, the public key and
 the marker `tars-link-<id>`, stores the secret at `~/.tars-link/<id>.secret` (`0600`, in a `0700` folder), and prints
 `account@address`, `code: <code>` and the fingerprint of the machine's own host key. A line works once and for ten
@@ -2216,6 +2216,7 @@ closes by itself.
 fingerprint; only then does Tars connect with its own key (`inspect`), read the one-time secret, compare it in constant
 time and show the short code. Only after the user confirms both codes match does Tars rewrite the authorized_keys line
 without its expiry, delete the secret on the machine, pin the fingerprint and write Tars's `known_hosts` (`complete`).
+A code typed with or without the space, in either case, matches the one the machine printed.
 `complete` refuses an address or fingerprint other than the ones `inspect` bound. Brackets around an IPv6 address are
 stripped for the pinned known-hosts line and for the ssh target.
 From then on every connection (`connect`, `run`) compares the fingerprint with the pinned one and refuses a different
