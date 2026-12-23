@@ -83,7 +83,7 @@ async function hermes() {
     'POST /api/cron/jobs/j1/pause': { ...job, enabled: false },
     'GET /api/cron/jobs/j1/runs': { runs: [{ id: 'cron_j1_1', started_at: 1_795_900_000, ended_at: 1_795_900_060, is_active: false, execution_outcome: { status: 'completed' } }], limit: 20 },
     'GET /api/profiles': { profiles: [{ name: 'default', path: '/srv/hermes', is_default: true, model: 'm' }, { name: 'night', path: '/srv/night', is_default: false, model: null }] },
-    'GET /api/plugins/kanban/boards': { boards: [{ slug: 'default', name: 'Default', counts: { todo: 3, archived: 6 }, total: 3, project_name: 'Atlas' }], current: 'default' },
+    'GET /api/plugins/kanban/boards': { boards: [{ slug: 'default', name: 'Default', total: 3 }], current: 'default' },
   };
   const server = http.createServer((req, res) => {
     req.resume();
@@ -136,7 +136,7 @@ test('past sessions, a project removed and added again, and Hermes schedules, as
       expect(values.profiles).toMatchObject({ success: true, profiles: [{ name: 'default', isDefault: true }, { name: 'night', isDefault: false }] });
       expect(JSON.stringify(values.profiles)).not.toContain('/srv');
       values.boards = await call('hermes', 'kanbanBoards');
-      expect(values.boards).toEqual({ success: true, boards: [{ slug: 'default', name: 'Default', total: 3, archived: 6, projectName: 'Atlas' }] });
+      expect(values.boards).toEqual({ success: true, boards: [{ slug: 'default', name: 'Default', total: 3 }] });
 
       // 2. The removal.
       expect(paths(await call('fs', 'listProjects'))).toContain(demo);

@@ -2098,10 +2098,6 @@ export interface HermesBoardSummary {
   name: string;
   /** Its cards, the archived ones left out; null when Hermes does not say. */
   total: number | null;
-  /** Its archived cards; null when Hermes does not say, which is not zero. */
-  archived: number | null;
-  /** The Hermes project the board is for; null when it has none or Hermes does not say. */
-  projectName: string | null;
 }
 
 export interface ElectronAPI {
