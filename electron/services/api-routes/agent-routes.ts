@@ -21,7 +21,7 @@ import { NEW_CONVERSATION_LINE, NEW_CONVERSATION_NOTE } from '../../utils/claude
 import { stripAnsi } from '../../utils/ansi';
 import { killPty } from '../../core/pty-kill';
 import { removeAgent } from '../../core/agent-remove';
-import { hasEndOfTurn, typedOnlyAtRest } from '../../core/end-of-turn';
+import { hasEndOfTurn, resetHooksHeard, typedOnlyAtRest } from '../../core/end-of-turn';
 import { agentStatusOnExit, isQuitting } from '../../core/quit-state';
 import { clearStop, noteRestartAfterStop, stopAgent, stopReasonOf, watchEnds } from '../../core/agent-stop';
 import { diskRefusal, freeSpace } from '../../core/disk-space';
@@ -632,6 +632,7 @@ async function spawnAgentSessionInSlot(
   // hooks-routes stale-session guard reject in-flight posts from the killed
   // session that would otherwise flip this new task's status.
   agent.currentSessionId = undefined;
+  resetHooksHeard(agent);
   agent.lastActivity = new Date().toISOString();
   if (first.spent) spendFirstTask(agent, first.took);
   saveAgents();
@@ -1218,6 +1219,8 @@ const answering = new Set<string>();
 
 /** How long a task typed in may wait for its turn to begin before it is said never started. */
 const TURN_START_MAX_MS = 15 * 60_000;
+/** How long a new Grok session may take to send its first hook: 15 seconds, the CLI's boot limit (CLI_BOOT_MS). */
+export const GROK_START_HOOK_WAIT_MS = 15_000;
 /** How long an asker's follow lasts after its wait answered: the next segment is asked within it. */
 const FOLLOW_GRACE_MS = 5_000;
 const follows = new Map<string, { count: number; release: () => void; timer?: ReturnType<typeof setTimeout> }>();
@@ -1436,12 +1439,18 @@ async function runInTerminal(
       ...(restart ? { restartedAfterStop: restart } : {}),
       ...(fresh ? { newConversation: fresh } : {}),
     };
-    if (!turnsHeard(agent)) {
+    const deliver = () => {
       oneTaskQueue.delivered(job.ref, mode === 'start' ? 'started' : 'typed', deliveredText(agent));
       const body = { ok: true, started: true, outcome: 'delivered', taskId: job.ref, error: deliveredText(agent), ...handed };
       onHanded(body);
       return { status: 200, body };
+    };
+    if (mode === 'start' && agent.provider === 'grok' && !turnsHeard(agent)) {
+      const waitUntil = Date.now() + GROK_START_HOOK_WAIT_MS;
+      while (agents.get(agent.id) === agent && !turnsHeard(agent) && Date.now() < waitUntil) await sleep(TASK_WAIT_STEP_MS);
     }
+    if (agents.get(agent.id) !== agent) return never('its agent was removed');
+    if (!turnsHeard(agent)) return deliver();
     onHanded(handed);
     const handedAt = Date.now();
     const latest = handedAt + TURN_START_MAX_MS;
@@ -1450,6 +1459,7 @@ async function runInTerminal(
       if (withdrawn) return never('it was cancelled', 409, { code: 'cancelled' });
       if (agents.get(agent.id) !== agent) return never('its agent was removed');
       if (agent.status === 'stopped') return never('its agent was stopped before its turn began');
+      if (agent.provider === 'grok' && !hasEndOfTurn(agent)) return deliver();
       // Its CLI exited as it started (agy on a model its account does not run, a CLI that cannot sign in): once the
       // launch is over, a terminal whose CLI no longer runs begins no turn. Said now, with what the CLI last wrote,
       // rather than after TURN_START_MAX_MS (BAC-701).
@@ -1485,6 +1495,7 @@ async function runInTerminal(
       for (;;) {
         const now = ledger?.task(taskId);
         if (!now || now.endedAt !== null || agents.get(agent.id) !== agent) break;
+        if (agent.provider === 'grok' && !hasEndOfTurn(agent)) return deliver();
         const cut = lastInterruptAt(agent);
         if (cut !== undefined && cut >= now.startedAt && ledger?.openTaskOf(agent.id)?.id === taskId) {
           interrupted = true;

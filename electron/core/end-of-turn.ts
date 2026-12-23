@@ -42,8 +42,13 @@ export function hasClaudeHooks(agent: Pick<AgentStatus, 'provider'>): boolean {
   }
 }
 
-export function hasEndOfTurn(agent: Pick<AgentStatus, 'provider'>): boolean {
+export function resetHooksHeard(agent: Pick<AgentStatus, 'provider'> & { hooksHeard?: boolean }): void {
+  if (agent.provider === 'grok') agent.hooksHeard = false;
+}
+
+export function hasEndOfTurn(agent: Pick<AgentStatus, 'provider'> & { hooksHeard?: boolean }): boolean {
   try {
+    if (agent.provider === 'grok') return agent.hooksHeard === true;
     const hooks = getProvider(agent.provider).getHookConfig();
     // Or its turns reach Tars by another way: codex's session log (2.0.4).
     return hooks.supportsNativeHooks || hooks.turnsReported === true;

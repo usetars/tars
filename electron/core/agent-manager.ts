@@ -1,5 +1,5 @@
 import { apiListening, notListening } from './api-listening';
-import { hasClaudeHooks, typedOnlyAtRest } from './end-of-turn';
+import { hasClaudeHooks, resetHooksHeard, typedOnlyAtRest } from './end-of-turn';
 import { keyPrintOf } from '../services/cli-keys';
 import { readAppSettingsFromDisk } from '../providers/cli-provider';
 import { agentRecovered, reportEvent } from '../services/event-reports';
@@ -585,6 +585,7 @@ function persistable(agent: AgentStatus): AgentStatus {
     permissionAsk: undefined,
     // A wake belongs to its launch, which a restart of Tars does not carry.
     waking: undefined,
+    hooksHeard: undefined,
     // Typed as an agent for the file's shape, its output left out (the loader gives every agent one back).
   } as unknown as AgentStatus;
 }
@@ -643,6 +644,7 @@ function durableText(list: AgentStatus[]): string {
     ptyCwd: undefined,
     pendingDelivery: undefined,
     stalledSince: undefined,
+    hooksHeard: undefined,
     restPending: undefined,
   })));
 }
@@ -956,6 +958,7 @@ export function loadAgents() {
       // Runtime only: a stall is measured on a live CLI (services/stall-watch.ts),
       // and what a Stop hook counted inside one died with it.
       agent.stalledSince = undefined;
+      agent.hooksHeard = false;
       // Nor is why the sleep pass left it awake true of an agent with no terminal: off the file too.
       if (agent.sleepHeld) markAgentsDirty();
       agent.sleepHeld = undefined;
@@ -1562,7 +1565,10 @@ export async function launchIntoTerminal(
   // Nor its rest: the 30 minutes before a sleep (services/agent-sleep.ts) count from this CLI's start, or an agent
   // resumed as Tars opens, at rest since the day before, would be put to sleep within the minute.
   if (isRest(agent.status, agent.waitingReason)) agent.restSince = new Date().toISOString();
-  if (start.platform === 'win32') return startCliInTerminal(agent, start, opts);
+  if (start.platform === 'win32') {
+    resetHooksHeard(agent);
+    return startCliInTerminal(agent, start, opts);
+  }
   if (opts.ready) await opts.ready(ptyProcess);
   // codex typed into a shell already there, one reused too: noted as it starts (core/agent-pty.ts).
   if (getProvider(agent.provider).binaryName === 'codex') codexLaunching(agent.id, start.cwd);
@@ -1574,6 +1580,7 @@ export async function launchIntoTerminal(
   // agent stopped on the trust question, "No, exit" selected. Nothing is written when the trust is still there.
   const claudeBinary = getProvider(agent.provider).binaryName === 'claude';
   const type = () => {
+    resetHooksHeard(agent);
     if (claudeBinary) {
       ensureProjectTrusted(start.cwd);
       // And in the folder of the account its terminal started on, which its claude reads instead (the Audit's M1).

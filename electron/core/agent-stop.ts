@@ -9,6 +9,7 @@ import { noteTarsEnding } from '../services/traces-runtime';
 import { endWorkerRequests } from './task-requests';
 import { describeBorn, endBornProcesses, stopLabelledContainers } from './born-processes';
 import { oneTaskQueue } from './one-task';
+import { resetHooksHeard } from './end-of-turn';
 
 /**
  * Stopping an agent: it is ended, and it says who stopped it, when and why
@@ -102,6 +103,7 @@ export async function stopAgent(
   agent.waitingReason = undefined;
   agent.error = undefined;
   agent.stalledSince = undefined;
+  resetHooksHeard(agent);
   agent.sleepHeld = undefined;
   // The killed session is a tombstone: its hooks outlive the kill, and a
   // SessionEnd posting `completed` under it would bring the agent back.

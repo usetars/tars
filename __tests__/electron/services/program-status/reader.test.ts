@@ -14,9 +14,11 @@ import type { AgentStatus } from '../../../../electron/types';
  *    across two chunks is missed.
  * 2. A report from a terminal that is no longer the agent's (an old ptyId after a restart) moves the agent, or is
  *    kept as its record: the session-ownership rule.
- * 3. A report overrules the status of an agent whose CLI Tars follows otherwise (claude's hooks, codex's log, grok's hooks).
- * 4. An agent on a CLI Tars cannot follow (amp, opencode) does not follow the reports: working is running,
- *    blocked is waiting (reason permission, so nothing is typed into it), idle and done are idle, error is error.
+ * 3. A report overrules the status of an agent whose CLI Tars follows otherwise (claude's hooks, codex's log, grok's
+ *    hooks once heard).
+ * 4. An agent on a CLI Tars cannot follow (amp, opencode, grok before its hooks are heard) does not follow the
+ *    reports: working is running, blocked is waiting (reason permission, so nothing is typed into it), idle and
+ *    done are idle, error is error.
  * 5. A blocked report's kind and message are not kept for the window, on any CLI.
  * 6. A report addressed to a sub-record (an id) moves the agent: only the root record is the agent's.
  * 7. A clear, a new shell prompt (OSC 133 A) or a full reset leaves the record behind.
@@ -90,9 +92,24 @@ describe('reports, by who follows the CLI', () => {
     }
   });
 
-  it('3 and 5. never moves a claude, a codex or a grok agent, and keeps the blocked reason for the window', () => {
+  it('4. drives a grok agent whose hooks have not been heard, as in 2.1.1', () => {
+    const a = agent('grok');
+    expect(a.hooksHeard).toBeUndefined();
+    expect(readProgramStatus(a, 'pty-1', terminal(), osc('state=working'))).toBe(true);
+    expect(a.status).toBe('running');
+    expect(readProgramStatus(a, 'pty-1', terminal(), osc(`state=blocked:kind=question:msg=${b64('Which branch?')}`))).toBe(true);
+    expect(a.status).toBe('waiting');
+    expect(a.waitingReason).toBe('permission');
+    expect(readProgramStatus(a, 'pty-1', terminal(), osc('state=idle'))).toBe(true);
+    expect(a.status).toBe('idle');
+    expect(a.waitingReason).toBeUndefined();
+    forgetProgramStatus('pty-1');
+  });
+
+  it('3 and 5. never moves a claude, a codex or a grok agent whose hooks were heard, and keeps the blocked reason for the window', () => {
     for (const p of ['claude', 'codex', 'grok']) {
       const a = agent(p, 'running');
+      if (p === 'grok') a.hooksHeard = true;
       expect(readProgramStatus(a, 'pty-1', terminal(), osc(`state=blocked:kind=auth:msg=${b64('Sign in to continue')}`)), p).toBe(false);
       expect(a.status, p).toBe('running');
       expect(a.waitingReason, p).toBeUndefined();
