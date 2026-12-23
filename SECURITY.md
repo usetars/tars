@@ -802,6 +802,8 @@ agent that runs as the user can delete any of those itself; the janitor only nev
 | `~/.claude-accounts/<id>/` | each Claude account after the first, with several on: a Claude Code folder of its own, with its own `.claude.json` (the account's identity) and a copy of `~/.claude/settings.json`, its transcripts, history, sessions, CLAUDE.md, AGENTS.md, skills, agents, commands, plugins and output styles being links to `~/.claude`. The sign-in is Claude Code's, in the keychain item named after the folder (`.credentials.json` on Linux): Tars never opens it | Not in any agent's `--add-dir`; the agents started on an account run in its folder (`CLAUDE_CONFIG_DIR`), as account 1's run in `~/.claude`, and a folder that is not Tars's own is refused, never repaired |
 | agy's sign-in (the Antigravity CLI) | a generic password in the login keychain, service `gemini`, account `antigravity` (measured on 1.5.28, 2026-12-11), written by agy through Google's copy of `zalando/go-keyring`, which runs `/usr/bin/security add-generic-password -U -s gemini -a antigravity -w <token>`: the token is on `security`'s command line while that call runs, readable by `ps` of the same account, as any of that account's processes could read the keychain item anyway. The keychain is whichever one `security` takes as default in agy's environment: in the sandbox (`scripts/sandbox.sh`, `HOME` and `CFFIXED_USER_HOME`) its own, which has an empty password, so a sign-in kept there is out the moment the tests are done (`agy logout` with the same two variables) | Tars never reads it: agy's agents run agy, which reads it |
 | `~/.tars-private/project-registry.json` | the project registry: a moved project's former paths, under which the kanban tools also read its Hermes tasks (#873). Written by JeanBrasse or Tars, never an agent: in `~/.tars`, an agent could have named another project's path as a former path of its own and listed, claimed, finished and deleted that project's tasks (the Audit's M1 on #873). Wherever the file is, a former path where another project of the fleet still lives, or that two records claim, is refused (`core/project-former-paths.ts`) | as the rest of `~/.tars-private`: not handed to any agent, never passed to a CLI. Read at each kanban call, opened without blocking, a regular file of 1 MiB at most |
+| `~/.tars-private/remote-hosts.json`, `~/.tars-private/remote-launch/` | the owner's remote hosts (`remote-hosts.json`, 2.0.7: an ssh alias and a work root each, never a credential, set only by the window: a host is where an agent's code and context go, so no agent adds one) and, for the moment a launch there takes, the file that prepares the host (`remote-launch/<agent>-<random>.sh`: it holds the agent's token and is removed as soon as ssh has read it, or when its terminal ends) | Not handed to any agent and never passed to a CLI; set only by the window |
+| `~/.tars-remote/` on a remote host (2.0.7, `services/remote-agents.ts`) | written at each launch of an agent placed there, over ssh's stdin, never on a command line: Tars's wrapper and hook scripts, and per agent its hooks (`settings.json`) and Tars's MCP servers (`mcp.tmpl`, then `mcp.json` with the tunnel's port, the token by name), each `0600` or `0700`; its environment (`env`, the agent's token among it) lives only from that launch until the wrapper sources it, just before the CLI starts. Tars also marks the agent's folder trusted in the host's `~/.claude.json`, that key alone | The files: yes, by any process of that host's account. Tars's API: only through the tunnel, whose end is on the host's loopback, and which reaches a listener of its own on this computer, one per host (`services/api-tunnel.ts`), never the API's port. That listener takes the token of an agent placed on that host and nothing else, on every route: `/api/health` and `/api/local-file`, exempt on the API's own port, answer 401 there without it, so no user of the host reads a file of this computer or anything else without such a token (the Audit's gate of #600). With it, the caller has that agent's powers, a worker's. A request target that does not parse is answered 400, never thrown (the re-audit's L5). A flood of connections from the host is bounded: 64 per agent's token (then 429; over three times a real Claude Code's measured peak of 18), 128 on each host's own listener, so one host never takes another's room, and a connection is closed when it has sent no headers in 10 s or no whole request in 30 s; each is still a socket of Tars's main process for that long, which is inherent to a reverse tunnel, whatever the gate answers. The hooks on the host send their token without the port's proof (`TARS_API_TUNNEL=1`, set by Tars's wrapper only): that port is held by sshd for as long as the agent's terminal, and so its token, lives. What is left: in the moment a dropped connection takes before this computer notices (45 s at most, `ServerAliveInterval` 15 × 3), a user of the host who takes that port could receive a hook's token, live until then, and use it through another agent's tunnel to that host; the proof would not stop that, since such a tunnel answers it. A host is trusted as this computer is for the agents placed on it: its root can read an agent's environment and transcripts. The tunnel binds the host's loopback only (`GatewayPorts` aside, which the owner's sshd decides). Tars's ssh never forwards the owner's ssh agent and never prompts, and its options override the owner's config for multiplexing (`ControlMaster=no`, `ControlPath=none`), host keys (`StrictHostKeyChecking=yes`) and `RemoteCommand` (`none`) |
 
 **The secrets out of `~/.dorothy` (2.0.4, JeanBrasse's decision of 2026-10-18).** Until 2.0.4
 `app-settings.json` held every key of the app (the bots' tokens, each provider's key, each CLI's key,
@@ -2184,3 +2186,62 @@ Measured by:
 - `e2e/traces-native.spec.ts` (the whole chain against a stand-in endpoint on loopback);
 - `__tests__/electron/load-approval-boundary.test.ts` (who reaches the approval and the grants), `services/load-window.test.ts`,
   and `e2e/load-window-approval.spec.ts` (an agent's token, a forged run record and a stale hash, in the real app).
+
+## 15. Linked machines
+
+Written with the code (22/12/2026). `electron/services/machine-link.ts` links a Linux machine to Tars, the first step
+for the agents that will run there (3.0.0, BAC-968 and BAC-881).
+
+**What the link is.** One key per machine, made by Tars (Ed25519, no passphrase) and never the user's own. The private
+half lives in `~/.tars-private/machines/<id>/id_ed25519` (`0600`), with its public half and Tars's own `known_hosts`
+beside it; linked machines are recorded in `~/.tars-private/machines/machines.json` (`0600`) with id, name, address,
+pinned fingerprint, key paths and the time of linking. Nothing is written in the user's own ssh settings: every
+connection Tars makes passes its own key (`-i`) and its own known-hosts file (`UserKnownHostsFile`, with
+`GlobalKnownHostsFile` empty) and runs with `StrictHostKeyChecking=yes`, `IdentitiesOnly=yes`, `IdentityAgent=none`,
+`BatchMode=yes`, `ControlMaster=no`, `ControlPath=none`, no agent forwarding and no X11 forwarding. Every connection is
+an argument list passed to `execFileHeldAsync`, never a shell string; a remote command is an argument list quoted with
+`posixQuote`.
+
+**The line to copy** is `sh -c "$(echo <base64> | base64 -d)"`; it downloads nothing and holds the public key, a
+one-time 16-byte random secret and the short code derived from that secret (the first 8 hex characters of its SHA-256,
+shown uppercase). On the machine it refuses any system but Linux before writing anything, then appends one line to
+`~/.ssh/authorized_keys` with `restrict,pty,port-forwarding,expiry-time="<ten minutes ahead, UTC>"`, the public key and
+the marker `tars-link-<id>`, stores the secret at `~/.tars-link/<id>.secret` (`0600`, in a `0700` folder), and prints
+`account@address`, `code: <code>` and the fingerprint of the machine's own host key. A line works once and for ten
+minutes; a used, expired or cancelled link is forgotten and its local key directory is removed. Pending links live in
+memory only: a restart of Tars forgets an unconfirmed line and removes its key, and the expiry line on the machine
+closes by itself.
+
+**The first connection** reads the machine's host-key fingerprint and changes nothing (`probe`). The user confirms that
+fingerprint; only then does Tars connect with its own key (`inspect`), read the one-time secret, compare it in constant
+time and show the short code. Only after the user confirms both codes match does Tars rewrite the authorized_keys line
+without its expiry, delete the secret on the machine, pin the fingerprint and write Tars's `known_hosts` (`complete`).
+From then on every connection (`connect`, `run`) compares the fingerprint with the pinned one and refuses a different
+one with a sentence the user can read; `StrictHostKeyChecking=yes` against Tars's known-hosts file backs that up. A
+connection cut in the middle leaves the line usable and no half-linked machine; retrying completes.
+
+**Revoking is one act** (`revoke`): it stops the agents on that machine first (the count is given before, so the
+confirmation can name it), removes the key line and the secret on the machine, and deletes the machine record and its
+key directory (private half, public half, known_hosts). A machine that does not answer is revoked on Tars's side at
+once, and the answer says what is left there and gives a copyable line that removes the key line and the secret on the
+machine.
+
+**What it is not.**
+- Not a boundary against the linked machine's account or root: while a link is pending the machine's account can read
+  the secret, and once linked root there can read an agent's environment and transcripts, as on any machine Tars runs
+  agents on. The key is restricted to `pty` and port forwarding, but the account can still run what Tars sends it.
+- Not a secret from the machine: the private half stays on Tars's side, but the public half and the one-time secret
+  are in the line the user pastes there.
+- Not safe to share: anyone who reads the line before it expires can paste it on a Linux machine of their own and
+  obtain the same restricted key for that machine. The link is as sensitive as a temporary invitation; the user
+  confirms the address and the fingerprint before Tars trusts the machine, and a wrong address or fingerprint shows a
+  different machine.
+- Not a general ssh settings manager: Tars never edits the user's own `~/.ssh/config`, `authorized_keys` or keys on
+  its own side, and never uses the user's own key for a linked machine.
+- Not reachable from the local API: only the window's IPC channels (`machineLink:*` in `electron/preload.ts` and
+  `src/types/electron.d.ts`) link, rename or revoke a machine; no `/api/*` route does. The private half and the
+  one-time secret never appear in a log, an error or a command line.
+- Not proven end to end yet: `__tests__/electron/services/machine-link.test.ts` covers thirteen failures (line used
+  twice, expired, cancelled, wrong fingerprint, non-Linux system, cut connection, revoke while agents run, revoke while
+  the machine is away, duplicate names, bad names and addresses, the three-method interface). A real Linux machine and
+  the app's E2E are not run yet.
