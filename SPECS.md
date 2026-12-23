@@ -186,8 +186,8 @@ placement target for agents, beside the owner's remote hosts.
 - **Revoking.** Stops every agent placed on the machine first, counting only the agents actually stopped. A stop that
   fails deletes nothing locally or remotely, and the answer names each agent that could not be stopped and why
   (`stop_failed`). The owner may revoke anyway (`anyway: true`): the machine is revoked on Tars's side, and the answer
-  says which agents may still run there and that the key line may still be on that machine. Otherwise the key line and
-  secret are removed on the machine, and the record and key directory are deleted.
+  says which agents may still run there and, when the key line could not be removed, that it may still be on that
+  machine. Otherwise the key line and secret are removed on the machine, and the record and key directory are deleted.
 - **The proof.** `__tests__/electron/services/machine-link.test.ts`, `__tests__/electron/services/linked-placement.test.ts`
   and `__tests__/electron/handlers/machine-link-revoke.test.ts`.
 

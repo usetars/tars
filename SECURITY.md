@@ -2213,10 +2213,12 @@ memory only: a restart of Tars forgets an unconfirmed line and removes its key, 
 closes by itself.
 
 **The first connection** reads the machine's host-key fingerprint and changes nothing (`probe`). The user confirms that
-fingerprint; only then does Tars connect with its own key (`inspect`), read the one-time secret, compare it in constant
-time and show the short code. Only after the user confirms both codes match does Tars rewrite the authorized_keys line
-without its expiry, delete the secret on the machine, pin the fingerprint and write Tars's `known_hosts` (`complete`).
-A code typed with or without the space, in either case, matches the one the machine printed.
+fingerprint; only then does Tars connect with its own key (`inspect`), write its own `known_hosts` for that fingerprint,
+read the one-time secret, compare it in constant time and show the short code. Only after the user confirms both codes
+match does Tars rewrite the authorized_keys line without its expiry, delete the secret on the machine and pin the
+machine (`complete`). A code typed with or without the space, in either case, matches the one the machine printed.
+Matching codes prove that the machine Tars reached holds this line's one-time secret; they are not a machine identity
+(a copy of the line prints the same code), the fingerprint confirmed before `inspect` is what identifies the machine.
 `complete` refuses an address or fingerprint other than the ones `inspect` bound. Brackets around an IPv6 address are
 stripped for the pinned known-hosts line and for the ssh target.
 From then on every connection (`connect`, `run`) compares the fingerprint with the pinned one and refuses a different
@@ -2237,9 +2239,10 @@ refused with a sentence saying why.
 confirmation can name it, and only agents actually stopped are counted), removes the key line and the secret on the
 machine, and deletes the machine record and its key directory (private half, public half, known_hosts). A stop that
 fails deletes nothing and names each agent that could not be stopped, with why. The owner may revoke anyway
-(`anyway: true`): the machine is then revoked on Tars's side, and the answer says which agents may still run there and
-that the key line may still be on that machine. A machine that does not answer is revoked on Tars's side at once, and
-the answer says what is left there and gives a copyable line that removes the key line and the secret on the machine.
+(`anyway: true`): the machine is then revoked on Tars's side, and the answer says which agents may still run there and,
+when the key line could not be removed, that it may still be on that machine. A machine that does not answer is
+revoked on Tars's side at once, and the answer says what is left there and gives a copyable line that removes the key
+line and the secret on the machine.
 
 **What it is not.**
 - Not a boundary against the linked machine's account or root: while a link is pending the machine's account can read
