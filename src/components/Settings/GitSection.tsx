@@ -75,7 +75,7 @@ export const GitSection = ({ settings, info }: GitSectionProps) => {
           </div>
         }
       />
-      <div className="px-4 pt-3 pb-4">
+      <div className="pb-4">
         <p className="mb-2 text-[11.5px] text-muted-foreground">Preview</p>
         <div data-commit-preview className="flex flex-col gap-0.5 border border-border bg-term-bg px-4 py-3.5 font-mono text-[11.5px] text-text-secondary">
           <p className="flex gap-2.5 text-[11px]"><span className="text-primary">a41c9e2</span><span className="text-muted-foreground">Harbor-Claude · 14:02</span></p>

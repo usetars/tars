@@ -8,7 +8,7 @@ interface SettingsCardProps {
 /** Set by a `<SettingsBlock>`: its card is already drawn, so a card inside it only separates its rows. */
 export const InBlock = createContext(false);
 
-/** Set by a block of the 3.0.0 frames (design/b/settings.pen): its rows lie on the page, 68 high under a hairline. */
+/** Set by a tab's block (design/b/settings.pen): its rows lie on the page, 68 high under a hairline, with no inset. */
 export const OnPage = createContext(false);
 
 /**

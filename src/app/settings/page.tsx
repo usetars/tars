@@ -145,13 +145,12 @@ function SettingsPageInner() {
 
   const drawBlock = (block: SettingsBlockDef) => (
     <SettingsBlock
-      onPage={block.id === 'permissions'}
       key={block.id}
       id={block.id}
       // A first block named as its tab does not say its name twice.
       title={block.title === page.label ? undefined : block.title}
       action={block.id === 'hermes-gateways' ? (
-        <Button variant="secondary" size="sm" onClick={() => setAddingGateway(true)} disabled={addingGateway}>
+        <Button variant="secondary" onClick={() => setAddingGateway(true)} disabled={addingGateway}>
           Add a Hermes connection
         </Button>
       ) : undefined}
@@ -343,7 +342,7 @@ function SettingsPageInner() {
               memory={page.blocks.filter(b => b.id === 'memory').map(drawBlock)}
             />
           ) : page.id === 'agents' ? renderBlock('ai-providers') : (
-            <div className="flex flex-col gap-5">{blocks.map(drawBlock)}</div>
+            <div className="flex flex-col gap-[26px] max-[692px]:gap-5">{blocks.map(drawBlock)}</div>
           )}
         </SettingsTargetContext.Provider>
       </motion.div>

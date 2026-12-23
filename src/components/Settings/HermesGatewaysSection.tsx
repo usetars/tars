@@ -9,8 +9,8 @@ import {
 } from '@/lib/hermes-gateways';
 import { SettingsRow } from './SettingsRow';
 
-const ASK = 'mx-4 my-2 flex items-center gap-3 px-3 py-2 bg-secondary border border-border';
-const ERROR = 'px-4 pb-2 text-[11.5px] text-danger';
+const ASK = 'my-2 flex items-center gap-3 px-3 py-2 bg-secondary border border-border';
+const ERROR = 'pb-2 text-[11.5px] text-danger';
 
 /**
  * Settings > Hermes > Gateways (2.0.4, the window of #469; frames `Gateways · Settings, Hermes` and `· states`):
@@ -214,7 +214,7 @@ function GatewayBlock({ gateway, info, known, onChanged }: {
 
   return (
     <section aria-label={gateway.label}>
-      <div className="flex items-center justify-between gap-2.5 px-4 pt-[18px] pb-1">
+      <div className="flex items-center justify-between gap-2.5 pt-[18px] pb-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <PanelCaption className="shrink-0">{caption.title}</PanelCaption>
           <span className="truncate font-mono text-[11px] text-muted-foreground">{caption.sub}</span>
@@ -232,7 +232,7 @@ function GatewayBlock({ gateway, info, known, onChanged }: {
         </div>
       )}
 
-      <div className="divide-y divide-border">
+      <div>
         <AddressRow label="Address" address={addresses.local} empty="reading…" />
         <AddressRow label="From another computer" address={addresses.tailnet} empty={info ? 'none: Tailscale is off' : 'reading…'} />
 
@@ -258,7 +258,7 @@ function GatewayBlock({ gateway, info, known, onChanged }: {
         {picked ? (
           <div>
             <SettingsRow label="Projects it reaches" />
-            {picks.length === 0 && <p className="px-4 py-2 text-[11.5px] text-muted-foreground">Tars lists no project yet: add one on the Projects page.</p>}
+            {picks.length === 0 && <p className="py-2 text-[11.5px] text-muted-foreground">Tars lists no project yet: add one on the Projects page.</p>}
             {picks.map((p) => {
               const on = picked.has(p.path);
               return (
@@ -269,14 +269,14 @@ function GatewayBlock({ gateway, info, known, onChanged }: {
                   aria-checked={on}
                   aria-label={p.name}
                   onClick={() => toggle(p.path)}
-                  className="flex w-[calc(100%-32px)] mx-4 items-center gap-2.5 py-[7px] border-b border-border text-left"
+                  className="flex w-full items-center gap-2.5 py-[7px] border-b border-border text-left"
                 >
                   <span className={`w-3 h-3 shrink-0 border ${on ? 'bg-primary border-primary' : 'bg-card border-border-accent'}`} />
                   <span className="text-[12.5px] text-foreground">{p.name}</span>
                 </button>
               );
             })}
-            <div className="flex items-center gap-2 px-4 pt-2.5 pb-2.5">
+            <div className="flex items-center gap-2 pt-2.5 pb-2.5">
               <Button size="sm" variant="primary" disabled={busy} onClick={() => void saveProjects()}>Save</Button>
               <Button size="sm" onClick={() => setPicked(null)}>Cancel</Button>
             </div>

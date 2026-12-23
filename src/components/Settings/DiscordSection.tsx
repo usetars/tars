@@ -182,7 +182,7 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
       <SettingsRow
         label="Add someone"
         control={
-          <div className="flex items-center gap-2">
+          <div className="flex w-[300px] max-w-full items-center gap-2">
             <Input
               compact
               mono

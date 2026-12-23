@@ -94,11 +94,11 @@ export const PermissionsSection = () => {
 export const PermissionRules = ({ kind, settings }: { kind: 'allow' | 'deny'; settings: ClaudeSettings | null }) => {
   if (!settings) return <SettingsRow label={<span className="text-muted-foreground">not read</span>} description={<Value tone="error" text="Tars could not read Claude Code's settings" />} />;
   const rules = (kind === 'allow' ? settings.permissions?.allow : settings.permissions?.deny) ?? [];
-  if (rules.length === 0) return <SettingsRow label={<span data-permission-rule-none className="text-muted-foreground">none</span>} />;
+  if (rules.length === 0) return <SettingsRow list label={<span data-permission-rule-none className="text-muted-foreground">none</span>} />;
   return (
     <>
       {rules.map((rule, i) => (
-        <SettingsRow key={`${i}-${rule}`} label={<span data-permission-rule={kind} className="font-mono">{rule}</span>} />
+        <SettingsRow list key={`${i}-${rule}`} label={<span data-permission-rule={kind} className="font-mono text-[13px] font-normal">{rule}</span>} />
       ))}
     </>
   );

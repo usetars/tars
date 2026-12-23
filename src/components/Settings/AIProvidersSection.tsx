@@ -84,15 +84,15 @@ const ListRow = ({ name, value, state, onOpen, open, chevron = 'right', id, vers
     {/* The name keeps its width: only the value is cut (a long list of names, 10 without a key). */}
     <span className={`shrink-0 text-[15px] font-medium leading-[1.45] ${quiet ? 'text-text-secondary' : 'text-foreground'}`}>{name}</span>
     <span className="flex-1" />
-    {value && <span data-cli-version={version ? '' : undefined} className="min-w-0 truncate font-mono text-[12px] text-muted-foreground">{value}</span>}
+    {value && <span data-cli-version={version ? '' : undefined} className="min-w-0 truncate font-mono text-[12px] text-text-muted">{value}</span>}
     {state && (
       <span className="shrink-0 min-w-[120px] max-[692px]:min-w-[100px] flex justify-end">
         <StatusBadge tone={state.tone} className="whitespace-nowrap"><StatusSquare tone={state.tone} />{state.word}</StatusBadge>
       </span>
     )}
     {chevron === 'right'
-      ? <ChevronRight className="w-[15px] h-[15px] shrink-0 text-muted-foreground" aria-hidden />
-      : <ChevronDown className={`w-[15px] h-[15px] shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />}
+      ? <ChevronRight className="w-[15px] h-[15px] shrink-0 text-text-muted" aria-hidden />
+      : <ChevronDown className={`w-[15px] h-[15px] shrink-0 text-text-muted transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />}
   </button>
 );
 

@@ -12,7 +12,7 @@ interface NotificationsSectionProps {
 type SoundKey = 'waiting' | 'complete' | 'stop' | 'error';
 type Flag = 'notifyOnWaiting' | 'notifyOnStop' | 'notifyOnComplete' | 'notifyOnError';
 
-/** When Tars tells you, in the words a person uses (frame 5.10 of design/settings-1812/c5-general.pen). */
+/** When Tars tells you, in the words a person uses (15.182 of design/b/settings.pen). */
 const EVENTS: { label: string; sound: SoundKey; flag: Flag }[] = [
   { label: 'An agent asks me something', sound: 'waiting', flag: 'notifyOnWaiting' },
   { label: 'An agent finishes a reply', sound: 'stop', flag: 'notifyOnStop' },
@@ -48,7 +48,7 @@ function SoundMenu({ soundKey, label, appSettings, onSaveAppSettings }: {
 
   return (
     <Dropdown
-      className="w-[150px]"
+      className="w-[160px]"
       ariaLabel={`Sound for ${label}`}
       value={fileName ? CURRENT : NO_SOUND}
       onChange={choose}
@@ -61,7 +61,7 @@ function SoundMenu({ soundKey, label, appSettings, onSaveAppSettings }: {
   );
 }
 
-/** Settings › Notifications, its first block (frame 5.10): the switch for every notification. */
+/** Settings › Notifications, its first block (15.182): the switch for every notification. */
 export const NotificationsSection = ({ appSettings, onSaveAppSettings }: NotificationsSectionProps) => (
   <SettingsRow
     label="Show notifications"
@@ -76,11 +76,11 @@ export const NotificationsSection = ({ appSettings, onSaveAppSettings }: Notific
 );
 
 /**
- * Settings › Notifications › Tell me when (frames 5.10 and 5.11): the four moments Tars tells you about, each with
+ * Settings › Notifications › Tell me when (15.182, 15.183): the four moments Tars tells you about, each with
  * its sound and its own switch, faded while every notification is off.
  */
 export const NotificationEvents = ({ appSettings, onSaveAppSettings }: NotificationsSectionProps) => {
-  // Per row rather than on a wrapper so the card's own hairlines still fall between the rows.
+  // Per row rather than on a wrapper so the rows' own hairlines still fall between the rows.
   const dimmed = appSettings.notificationsEnabled ? '' : 'opacity-50 pointer-events-none';
   return (
     <>

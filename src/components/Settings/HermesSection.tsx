@@ -7,7 +7,7 @@ import { Button, Input, PasswordInput, SegmentedControl } from '@/components/ui'
 import type { AnyTone, StatusTone } from '@/components/ui';
 import { SECRET_MASK } from '@/lib/secret-settings';
 import { SettingsRow } from './SettingsRow';
-import { GroupCaption, SectionState, StateBlock } from './IntegrationParts';
+import { SectionState, StateBlock } from './IntegrationParts';
 import type { HermesConnection } from '@/types/electron';
 
 /** A whole address only: an http or https URL with a host, or an SSH host with no space; a local Hermes always. */
@@ -344,10 +344,10 @@ export const HermesSection = () => {
         />
       )}
 
-      <GroupCaption>Where Hermes runs</GroupCaption>
-      <div className="shrink-0 px-4 pb-3">
-        <SegmentedControl ariaLabel="Where Hermes runs" options={PLACES} value={place} onChange={choosePlace} />
-      </div>
+      <SettingsRow
+        label="Where Hermes runs"
+        control={<SegmentedControl size="md" className="flex-wrap justify-end" ariaLabel="Where Hermes runs" options={PLACES} value={place} onChange={choosePlace} />}
+      />
       {conn.mode === 'local' && (
         <SettingsRow
           label="Port"
@@ -388,7 +388,7 @@ export const HermesSection = () => {
           control={tokenSaved && !replacingToken ? (
             <Button size="sm" onClick={() => { setReplacingToken(true); patchConn({ token: '' }); }}>Replace</Button>
           ) : (
-            <div className="flex items-center gap-2 w-full">
+            <div className="flex w-[300px] max-w-full items-center gap-2">
               <PasswordInput
                 className="min-w-0 flex-1"
                 aria-label="Hermes session token"

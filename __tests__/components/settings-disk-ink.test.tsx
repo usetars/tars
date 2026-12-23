@@ -57,14 +57,14 @@ describe('the Disk line of Settings, System', () => {
     const value = await diskValue(9);
     expect(value.text).toBe('9 GB free');
     expect(value.inks).toContain('text-status-waiting');
-    expect(value.inks).not.toContain('text-text-secondary');
+    expect(value.inks).not.toContain('text-text-muted');
   });
 
-  it('2, 3. reads it in the secondary ink at the floor and over it', async () => {
+  it('2, 3. reads it in the quiet ink at the floor and over it', async () => {
     for (const gb of [30, 68, 123]) {
       const value = await diskValue(gb);
       expect(value.text, `${gb} GB`).toBe(`${gb} GB free`);
-      expect(value.inks, `${gb} GB`).toContain('text-text-secondary');
+      expect(value.inks, `${gb} GB`).toContain('text-text-muted');
       expect(value.inks, `${gb} GB`).not.toContain('text-status-waiting');
     }
   });

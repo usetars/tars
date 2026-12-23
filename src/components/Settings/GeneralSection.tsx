@@ -11,7 +11,7 @@ import { diskLine } from '@/lib/orphan-folders';
 import { useStore } from '@/store';
 
 /*
- * Settings › General, the page Settings opens on (frames 5.02 and 5.16 to 5.18 of design/settings-1812/c5-general.pen):
+ * Settings › General, the tab Settings opens on (15.159 of design/b/settings.pen):
  * what were Preferences, Terminal and System, and the two recording switches, as the blocks the page stacks
  * (constants.ts, SETTINGS_PAGES): Updates, Startup, Appearance, Session recording, Privacy, This computer. No Advanced
  * (the owner's answers, series 2): every control applies at once, one label per row and nothing under it, but for a
@@ -73,9 +73,10 @@ export const GeneralStartup = ({ appSettings, onSaveAppSettings }: BlockProps) =
         label={awake?.refused ? (
           <>Keep this computer awake <span data-keep-awake-line className="text-status-waiting">· refused by the system</span></>
         ) : 'Keep this computer awake'}
-        wide
         control={
           <SegmentedControl
+            size="md"
+            className="flex-wrap justify-end"
             ariaLabel="Keep this computer awake"
             value={keepAwakeMode}
             onChange={(keepAwake) => onSaveAppSettings({ keepAwake })}
@@ -105,6 +106,7 @@ const WindowColors = () => {
       label="Window colors"
       control={
         <SegmentedControl
+          size="md"
           ariaLabel="Window colors"
           value={darkMode ? 'dark' : 'light'}
           onChange={(theme) => setDarkMode(theme === 'dark')}
@@ -126,6 +128,7 @@ export const GeneralAppearance = ({ appSettings, onSaveAppSettings }: BlockProps
       label="Session colors"
       control={
         <SegmentedControl
+          size="md"
           ariaLabel="Session colors"
           value={appSettings.terminalTheme || 'dark'}
           onChange={(terminalTheme) => onSaveAppSettings({ terminalTheme })}
@@ -195,7 +198,7 @@ export const GeneralComputer = () => {
       <SettingsRow
         label="Free disk space"
         control={
-          <span className={`font-mono text-[11.5px] ${row?.low ? 'text-status-waiting' : 'text-text-secondary'}`}>
+          <span className={`min-w-[120px] text-right font-mono text-[12px] ${row?.low ? 'text-status-waiting' : 'text-text-muted'}`}>
             {row ? row.value : 'reading'}
           </span>
         }
