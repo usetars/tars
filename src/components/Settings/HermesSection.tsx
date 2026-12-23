@@ -48,10 +48,10 @@ const PLACES: { value: Place; label: string }[] = [
 
 /**
  * What the Status badge says. A gateway that answered but wants a sign-in is
- * signed out, not unreachable: the page's result is not a success then, and
+ * not signed in, not unreachable: the page's result is not a success then, and
  * the badge read that as "unreachable" in the error tone. `needsSignIn` is the
  * test's own answer, the one the Chat keys its `needs_sign_in` on. Frame:
- * `row Status · signed out` (zBCak) in `Settings · Connection`.
+ * `row Status · signed out` (zBCak) in `Settings · Connection`, in the word every program has.
  */
 export function gatewayStatus(
   testing: boolean,
@@ -60,7 +60,7 @@ export function gatewayStatus(
 ): { word: string; tone: AnyTone } {
   if (testing) return { word: 'checking', tone: result ? (result.success ? 'running' : 'error') : 'idle' };
   if (!result) return { word: 'unknown', tone: 'idle' };
-  if (needsSignIn) return { word: 'signed out', tone: 'waiting' };
+  if (needsSignIn) return { word: 'not signed in', tone: 'waiting' };
   return result.success ? { word: 'connected', tone: 'running' } : { word: 'unreachable', tone: 'error' };
 }
 
@@ -73,7 +73,7 @@ export const HermesSection = () => {
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   // Until the first probe lands we do not know whether we are signed in, and
-  // "unknown" must not render as "signed out".
+  // "unknown" must not render as "not signed in".
   const [authChecked, setAuthChecked] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
