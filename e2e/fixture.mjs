@@ -725,7 +725,19 @@ function hideNextBadge() {
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 }
 
-export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, hiddenSettingsReset = false, switches = [], onLaunch, ...options } = {}) {
+/**
+ * A window whose setup assistant was gone through (src/lib/setup-assistant.ts, SETUP_KEY): a Tars with no agent opens on
+ * it otherwise, over the page a spec is about. Runs in the page, before anything else of it. `newTars` leaves it out.
+ */
+function setupGoneThrough() {
+  try {
+    localStorage.setItem('tars-setup', JSON.stringify({ at: 'ready', done: [], finished: true }));
+  } catch {
+    // A page with no storage of its own (data:, about:blank) opens no assistant.
+  }
+}
+
+export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, hiddenSettingsReset = false, newTars = false, switches = [], onLaunch, ...options } = {}) {
   writeSandboxGitIdentity(sandboxHome);
   if (!hiddenSettingsReset) markHiddenSettingsReset(sandboxHome);
   if (ownerApprovedSeed) recordSeededApprovals(sandboxHome);
@@ -738,6 +750,7 @@ export async function launchSandboxed(electron, sandboxHome, { env = {}, profile
   // A spec that listens to the app from its first moment: its start does not wait for the questions below.
   onLaunch?.(app);
   await app.context().addInitScript(hideNextBadge);
+  if (!newTars) await app.context().addInitScript(setupGoneThrough);
   // What the app inherited, checked the way its folders are below: a run
   // started by an agent inside Tars carries that agent's CLAUDE_MGR_API_URL
   // (the live Tars, 31415) and its token, and handed them to the app until

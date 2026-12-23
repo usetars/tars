@@ -35,6 +35,7 @@ type Agent = { name?: string; provider?: string; role?: string; projectPath: str
 
 async function open(home: string): Promise<{ app: ElectronApplication; page: Page }> {
   const app = await launchSandboxed(electron, home, {
+    newTars: true,
     env: { NODE_ENV: 'development', DOROTHY_DEV_URL: `${DEV_URL}/chats`, DOROTHY_API_PORT: PORT, DOROTHY_E2E: '1' },
   });
   const page = await app.firstWindow();

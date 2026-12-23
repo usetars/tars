@@ -2,7 +2,8 @@
 // a new Tars opens on it, over the whole window, one step at a time, up to Open Tars; then it is a list.
 //
 // How it can fail (written after the screen, never run yet):
-// 1. A new Tars does not open on it, or shows the app's sidebar beside it.
+// 1. A new Tars does not open on it, at the address the app itself starts on (Home) or on Workspace or Chats, or shows the
+//    app's sidebar beside it. Home is written before its code, in the 3.0.0 assembly c: red there until Home asks too.
 // 2. The left panel does not follow: another step marked than the one on screen, a passed one not "done".
 // 3. Continue passes the Agents step with Claude Code signed out, or while it is still being asked.
 // 4. Closed in the middle, it starts again from Welcome.
@@ -32,8 +33,9 @@ const shot = (page: Page, name: string) => page.screenshot({ path: test.info().o
 const steps = (page: Page) => page.locator('[data-setup-step]').evaluateAll(all => all.map(li => [...li.children].map(c => c.textContent ?? '').join('|')));
 const region = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 
-async function open(home: string, at = '/'): Promise<{ app: ElectronApplication; page: Page }> {
+async function open(home: string, at = ''): Promise<{ app: ElectronApplication; page: Page }> {
   const app: ElectronApplication = await launchSandboxed(electron, home, {
+    newTars: true,
     env: { NODE_ENV: 'development', DOROTHY_DEV_URL: `${DEV_URL}${at}`, DOROTHY_API_PORT: PORT, DOROTHY_E2E: '1' },
   });
   // 6. Every page Tars asks the system to open.
@@ -55,6 +57,10 @@ test('a new Tars is set up one step at a time, opens where it was left, and send
     // 1, 2. Welcome, over the whole window.
     await expect(region(page, 'Welcome')).toBeVisible({ timeout: 300_000 });
     await expect(page.getByRole('navigation')).toHaveCount(0);
+    for (const route of ['/', '/chats', '/home']) {
+      await page.goto(`${DEV_URL}${route}`, { waitUntil: 'domcontentloaded' });
+      await expect(region(page, 'Welcome'), route).toBeVisible({ timeout: 90_000 });
+    }
     values.welcome = await steps(page);
     expect(values.welcome).toEqual(['[>] 0  Welcome|', '[ ] 1  Agents|required', '[ ] 2  First project|required', '[ ] 3  Ready|']);
     await shot(page, '1-19-welcome');
@@ -90,9 +96,11 @@ test('a new Tars is set up one step at a time, opens where it was left, and send
     await shot(page, '1-86-ready');
     await page.getByRole('button', { name: 'Open Tars' }).click();
     await expect(page.getByRole('navigation').first()).toBeVisible({ timeout: 60_000 });
-    await page.goto(`${DEV_URL}/chats`, { waitUntil: 'domcontentloaded' });
-    await expect(page.getByRole('navigation').first()).toBeVisible({ timeout: 60_000 });
-    await expect(page.locator('[data-setup-assistant]')).toHaveCount(0);
+    for (const route of ['/chats', '/home']) {
+      await page.goto(`${DEV_URL}${route}`, { waitUntil: 'domcontentloaded' });
+      await expect(page.getByRole('navigation').first()).toBeVisible({ timeout: 60_000 });
+      await expect(page.locator('[data-setup-assistant]')).toHaveCount(0);
+    }
 
     // 9. Its one project has agents now.
     await page.evaluate(() => (window as unknown as { next: { router: { push(to: string): void } } }).next.router.push('/setup'));
