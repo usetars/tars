@@ -1,9 +1,9 @@
 /**
- * The engine's start, apart from the program it runs in (3.0.0, BAC-615): what main.ts did before it opened its window,
- * and the helpers both halves of the start share. Electron is not known here: what it answers is asked of host().
+ * The engine's start and its end, apart from the program it runs in (3.0.0, BAC-615): what main.ts did besides its
+ * window, its tray and its updates. Electron is not known here: what it answers is asked of host().
  *
  * In order: openEngine() as the program loads, prepareEngine() once it is ready, then the window if there is one, then
- * the rest of the start, still in main.ts. Loading this file starts nothing.
+ * startEngine(). As it quits: endEngine(), waited for, then closeEngine(). Loading this file starts nothing.
  */
 import { onRelayReply, relayEnabled, relaySend, relayWasSent, tellUser, onRelayStatus, startHermesRelay } from '../services/hermes-relay';
 import * as path from 'path';
@@ -33,6 +33,7 @@ import {
   stopAgentAutosave,
   wireDialogProbe,
   stopStatusNotifications,
+  startAgentAutosave,
 } from '../core/agent-manager';
 
 import {
@@ -72,18 +73,17 @@ import {
 } from '../services/slack-bot';
 import { initDiscordBot } from '../services/discord-bot';
 import { getClaudeSettings, getClaudeStatsNow, getClaudeProjects, getClaudePlugins, getClaudeSkills, getClaudeHistory, prewarmClaudeStats } from '../services/claude-service';
-import { startAgentAutosave } from '../core/agent-manager';
 import { getMcpOrchestratorPath, setupMcpOrchestrator, setupMemoryBackends, registerMcpOrchestratorHandlers } from '../services/mcp-orchestrator';
 
 // Handlers
-import type { IpcHandlerDependencies } from '../handlers/ipc-handlers';
+import { registerIpcHandlers, type IpcHandlerDependencies } from '../handlers/ipc-handlers';
 import { noteApiPhase } from '../core/api-listening';
 import { migrateOverseerOutOfAgentReach, startOverseerWatch, stopOverseerWatch } from '../services/overseer';
 import { migrateWebhookSecretOutOfAgentReach } from '../services/hermes-webhook-secret';
 import { tellLeadOfQuestion, tellLeadRefused, startAgentWatch, stopAgentWatch, watchInterruptedTurns, tellQueuesKept } from '../services/agent-watch';
 import { oneTaskQueue } from '../core/one-task';
 import { beginRun, endStep, noteSkipped, noteStep, recordHeld, startNotice, type PreviousRun } from '../services/run-state';
-import { getProvider } from '../providers';
+import { getAllProviders, getProvider } from '../providers';
 import { migrateLocalTasks, setKanbanAgentDirectory } from '../services/kanban-board';
 import { hermesKanban, tellOrchestratorAsTars, tellAgentAsTars } from '../services/api-routes/kanban-routes';
 import { startErrorTriage, stopErrorTriage } from '../services/error-triage';
@@ -112,9 +112,8 @@ import {
   migrateFromClaudeManager,
 } from '../utils';
 import { TOOL_TOPIC } from '../services/agent-guide';
-import { getAllProviders } from '../providers';
 
-// What the rest of the start and the end use
+// The rest of the start, and the end
 import { startGithubWatch } from '../services/github-watch';
 import { startRelayRouting } from '../services/hermes-relay-routing';
 import { reportsOn } from '../services/event-reports';
@@ -124,7 +123,7 @@ import { abruptEndPayload } from '../services/health/abrupt-end';
 import { crashTypeSince } from '../platform/crash-type';
 import { askDialogOnly, createOwnerAnswers, transcriptFileOf } from '../services/owner-answers';
 import { ownerWords } from '../services/owner-words';
-import { accountDir } from '../services/claude-accounts/registry';
+import { accountDir, readAccountsSettings } from '../services/claude-accounts/registry';
 import { dialogOpen, dialogShown } from '../core/agent-launch';
 import { agentInbox } from '../services/agent-inbox';
 import { inboxRecorder } from '../services/agent-inbox-recorder';
@@ -136,11 +135,9 @@ import { announceAgentAccount, registerClaudeAccountsHandlers } from '../handler
 import { setAccountEnvResolver } from '../core/account-env';
 import { claudeAccountEnvFor } from '../services/claude-accounts/launch';
 import { movedLaunch } from '../services/claude-accounts/switching';
-import { readAccountsSettings } from '../services/claude-accounts/registry';
 import { restartForSettings } from '../core/agent-restart';
 import { configureStatusHooks, removeLegacyHookLogs } from '../services/hooks-manager';
 import { loadCatalog } from '../services/model-catalog';
-import { registerIpcHandlers } from '../handlers/ipc-handlers';
 import { startLoadWatch } from '../handlers/load-handlers';
 import { registerCLIPathsHandlers } from '../handlers/cli-paths-handlers';
 import { registerBusHandlers } from '../handlers/bus-handlers';

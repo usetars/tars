@@ -159,12 +159,6 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // The one exception, removed once BAC-990 is in: these routes still send through the window's shape their context
-    // has, which api-server.ts turns into emit().
-    files: ["electron/services/api-routes/vault-routes.ts"],
-    rules: { "no-restricted-syntax": ["error", ...usesOfElectron, ...runsAsNode] },
-  },
-  {
     // The two shims this file writes set the variable for whatever Node runs them, where a plain Node ignores it.
     files: ["electron/services/heavy-slot-cli.ts"],
     rules: { "no-restricted-syntax": ["error", ...usesOfElectron, ...sendsToAWindow] },

@@ -62,7 +62,10 @@ export const electronHost: EngineHost = {
   quit: () => app.quit(),
 
   // Electron's own event is the caller, passed as it came.
-  handle: (channel, answer) => ipcMain.handle(channel, timed(channel, answer) as unknown as Parameters<typeof ipcMain.handle>[1]),
+  handle(channel, answer) {
+    ipcMain.handle(channel, timed(channel, answer) as unknown as Parameters<typeof ipcMain.handle>[1]);
+    return () => ipcMain.removeHandler(channel);
+  },
   fromOwner(caller) {
     const { sender, senderFrame } = caller as unknown as IpcMainInvokeEvent;
     const win = openMainWindow();
