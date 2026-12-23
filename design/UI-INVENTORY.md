@@ -30,8 +30,8 @@ composer and the room head, each dark and light, and two notes frames. Hermes is
 Draw anything for the Chat in `chat-redesign-a.pen`.
 
 `design/b/protections.pen` holds the two questions of 3.0.0 asked in a chat before a folder's own hooks run and before a connector sends
-or deletes, in direction B: 25 states, 4.100 to 4.116, 4.124, 5.29 to 5.32 and 15.179 to 15.181 (Settings, Agents, the answers Tars keeps for
-you), each dark and light at 1200 x 800, 1600 x 1000 and 2560 x 1440, 150 root frames. They describe no surface the app renders until
+or deletes, in direction B: 28 states, 4.100 to 4.116, 4.124 to 4.127, 5.29 to 5.32 and 15.179 to 15.181 (Settings, Agents, the answers Tars
+keeps for you), each dark and light at 1200 x 800, 1600 x 1000 and 2560 x 1440, 168 root frames. They describe no surface the app renders until
 their code lands.
 
 A fourth document, `design/landing.pen`, holds the site in `landing/`:
