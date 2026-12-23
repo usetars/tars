@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { host } from '../host/host';
 import { remoteHosts, hostRemovalRefusal } from '../services/remote-hosts';
 import { agents } from '../core/agent-manager';
 import { broadcastToAllWindows } from '../utils/broadcast';
@@ -15,12 +15,12 @@ import { broadcastToAllWindows } from '../utils/broadcast';
 export function registerRemoteHostsHandlers(): void {
   const store = remoteHosts();
   store.onChange(() => broadcastToAllWindows('remoteHosts:changed', store.list()));
-  ipcMain.handle('remoteHosts:list', () => store.list());
-  ipcMain.handle('remoteHosts:set', (_e, host: unknown) => {
-    const r = store.set(host);
+  host().handle('remoteHosts:list', () => store.list());
+  host().handle('remoteHosts:set', (_e, asked: unknown) => {
+    const r = store.set(asked);
     return r.ok ? { success: true, host: r.host } : { success: false, error: r.error, code: r.code };
   });
-  ipcMain.handle('remoteHosts:remove', (_e, id: unknown) => {
+  host().handle('remoteHosts:remove', (_e, id: unknown) => {
     if (typeof id !== 'string') return { success: false };
     // Never while agents are placed there (the Audit's M1 on #600): their sessions would be out of every stop's reach.
     const refusal = hostRemovalRefusal(id, agents.values());

@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { host } from '../host/host';
 import { agents, saveAgents } from '../core/agent-manager';
 import { stopAgent, stopsInFlightOf } from '../core/agent-stop';
 import { defaultMachineLinks } from '../services/machine-link';
@@ -83,41 +83,41 @@ export function registerMachineLinkHandlers(): void {
   const changed = () => broadcastToAllWindows('machineLink:changed', publicList());
   const fail = (r: { error: string; code: string }) => ({ success: false as const, error: r.error, code: r.code });
 
-  ipcMain.handle('machineLink:list', () => publicList());
-  ipcMain.handle('machineLink:begin', async (_e, name: unknown) => {
+  host().handle('machineLink:list', () => publicList());
+  host().handle('machineLink:begin', async (_e, name: unknown) => {
     const r = await links.begin({ name });
     return r.ok ? { success: true as const, id: r.id, command: r.command, expiresAt: r.expiresAt } : fail(r);
   });
-  ipcMain.handle('machineLink:probe', async (_e, address: unknown) => {
+  host().handle('machineLink:probe', async (_e, address: unknown) => {
     const r = await links.probe(address);
     return r.ok ? { success: true as const, fingerprint: r.fingerprint } : fail(r);
   });
-  ipcMain.handle('machineLink:inspect', async (_e, input: unknown) => {
+  host().handle('machineLink:inspect', async (_e, input: unknown) => {
     const asked = (input && typeof input === 'object' ? input : {}) as { linkId: unknown; address: unknown; fingerprint: unknown };
     const r = await links.inspect(asked);
     return r.ok ? { success: true as const, fingerprint: r.fingerprint, code: r.code } : fail(r);
   });
-  ipcMain.handle('machineLink:complete', async (_e, input: unknown) => {
+  host().handle('machineLink:complete', async (_e, input: unknown) => {
     const asked = (input && typeof input === 'object' ? input : {}) as { linkId: unknown; address: unknown; fingerprint: unknown; code: unknown };
     const r = await links.complete(asked);
     if (!r.ok) return fail(r);
     changed();
     return { success: true as const, machine: publicMachine(r.machine) };
   });
-  ipcMain.handle('machineLink:cancel', (_e, linkId: unknown) => ({ success: links.cancel(linkId) }));
-  ipcMain.handle('machineLink:rename', (_e, id: unknown, name: unknown) => {
+  host().handle('machineLink:cancel', (_e, linkId: unknown) => ({ success: links.cancel(linkId) }));
+  host().handle('machineLink:rename', (_e, id: unknown, name: unknown) => {
     const r = links.rename(typeof id === 'string' ? id : '', name);
     if (!r.ok) return fail(r);
     changed();
     return { success: true as const, machine: publicMachine(r.machine) };
   });
-  ipcMain.handle('machineLink:agents', (_e, id: unknown) => {
+  host().handle('machineLink:agents', (_e, id: unknown) => {
     if (typeof id !== 'string' || !links.get(id)) {
       return { success: false as const, error: 'No machine is linked under this id.', code: 'unknown_machine' };
     }
     return { success: true as const, count: links.countAgents(id) };
   });
-  ipcMain.handle('machineLink:revoke', async (_e, id: unknown, opts: unknown) => {
+  host().handle('machineLink:revoke', async (_e, id: unknown, opts: unknown) => {
     if (typeof id !== 'string') return { success: false as const, error: 'No machine was named.', code: 'unknown_machine' };
     const anyway = !!(opts && typeof opts === 'object' && (opts as { anyway?: unknown }).anyway === true);
     const r = await links.revoke(id, { anyway });

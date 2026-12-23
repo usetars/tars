@@ -1,7 +1,7 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { app } from 'electron';
+import { host } from '../host/host';
 import { API_PORT, privatePath } from '../constants';
 import { execFileHeld, execFileHeldAsync } from '../core/held-exec';
 import { defaultMachineLinks } from './machine-link';
@@ -38,7 +38,7 @@ import type { AgentStatus } from '../types';
  */
 export function sshConfigArgs(): string[] {
   const file = process.env.DOROTHY_E2E_SSH_CONFIG;
-  return process.env.DOROTHY_E2E === '1' && app?.isPackaged !== true && file ? ['-F', file] : [];
+  return process.env.DOROTHY_E2E === '1' && !host().isPackaged && file ? ['-F', file] : [];
 }
 
 /** A linked machine carries its own ssh material (keyFile): ssh then reads no config at all, not even the sandbox's. */
