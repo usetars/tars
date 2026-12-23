@@ -42,11 +42,16 @@ import * as os from 'node:os';
  * 12. (N1) once Tars typed a key, the person's keys held meanwhile are written after it, into what codex shows next (its
  *     next queued dialog, or its field once the turn ends): they are dropped, and the person told how many; when Tars
  *     typed nothing, they are written in order.
+ * The rule since 2.1.2, Tars types only one of the question's own choices, written before the code:
+ * 13. the number typed is not the one codex gives that choice in the list its dialog ends on;
+ * 14. a list that is not whole on the screen (a number missing, no footer under it) is answered all the same;
+ * 15. a dialog whose first row cannot be told is held as whole, and can be allowed;
+ * 16. a form, or a choice carried onto a second row, is no longer answered.
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir() } }));
 
-import { attachTerminalMirror, codexDialogWhole } from '../../../electron/core/terminal-mirror';
+import { attachTerminalMirror, codexDialogCut, codexDialogWhole } from '../../../electron/core/terminal-mirror';
 import { optionFor, typeAnswer, screenQuestionsPass, resetScreenQuestions } from '../../../electron/services/screen-questions';
 import type { IPty } from 'node-pty';
 
@@ -264,5 +269,81 @@ describe('which codex dialogs are held', () => {
     screenQuestionsPass(deps as never);
     await (hold.mock.calls[0][2].deliver as (d: 'allow' | 'deny') => Promise<unknown>)('allow');
     expect(told).toHaveBeenCalledWith('cx', 3);
+  });
+});
+
+describe("Tars types only one of the question's own choices", () => {
+  const NO = 'No, and tell Codex what to do differently';
+  const FOOTER = ['', '  Press enter to confirm or esc to cancel'];
+  const CHOICES = ['› 1. Yes, proceed (y)', "  2. Yes, and don't ask again for commands that start with `cat` (p)", `  3. ${NO} (esc)`];
+  /** codex 0.178's dialog on a command of several rows. */
+  const asks = (command: string[], choices = CHOICES, footer = FOOTER) => [
+    ...HEAD, '  Would you like to run the following command?', '', '  Environment: local', '', ...command, '', '', ...choices, ...footer];
+  const notes = (...rows: string[]) => ["  $ cat > notes.txt <<'EOF'", ...rows, '  EOF'];
+  const typedFor = async (rows: string[], decision: 'allow' | 'deny') => {
+    const t = terminal(rows, (_key, term) => term.show(AT_REST));
+    await typeAnswer(t, codexDialogWhole(t)!, decision, sleep);
+    return t.typed;
+  };
+
+  it.each([
+    ['a list', notes('  1. build', '  2. ship')],
+    ['a first row', notes(`  1. ${NO}`)],
+    ['a second row', notes(`  2. ${NO}`)],
+    ['a marked row', notes(`› 1. ${NO}`)],
+    ['a last row', ['  $ git commit -m "Notes', '', `  1. ${NO}"`]],
+    ['a list of its own', notes('  1. Yes, proceed', `  2. ${NO}`, '')],
+  ])('13. a no is the number of that choice: %s', async (_what, command) => {
+    expect(await typedFor(asks(command), 'deny')).toEqual(['3']);
+  });
+
+  it.each([
+    ['a list', notes('  1. build', '  2. ship')],
+    ['a second row', notes('  2. Yes, proceed')],
+    ['a third row', notes('  3. Yes, proceed')],
+  ])('13. a yes is the number of that choice: %s', async (_what, command) => {
+    expect(await typedFor(asks(command), 'allow')).toEqual(['1']);
+  });
+
+  it('13. with two choices, a no is the second', async () => {
+    expect(await typedFor(asks(notes(`  1. ${NO}`), [CHOICES[0], `  2. ${NO} (esc)`]), 'deny')).toEqual(['2']);
+  });
+
+  it('13. a dialog without that choice gets nothing', async () => {
+    expect(await typedFor(asks(notes(`  1. ${NO}`), [CHOICES[0], '  2. No, continue without running it (n)']), 'deny')).toEqual([]);
+    expect(await typedFor(asks(notes('  1. Yes, proceed'), ["› 1. Yes, and don't ask again for this command in this session (a)", `  2. ${NO} (esc)`]), 'allow')).toEqual([]);
+  });
+
+  it('14. a list with a number missing, or with no footer under it, gets nothing', async () => {
+    expect(await typedFor(asks(['  $ ls'], [CHOICES[0], CHOICES[2]]), 'deny')).toEqual([]);
+    expect(await typedFor(asks(['  $ ls'], [CHOICES[1], CHOICES[2]]), 'deny')).toEqual([]);
+    expect(await typedFor(asks(['  $ ls'], CHOICES, []), 'deny')).toEqual([]);
+  });
+
+  it('15. a dialog whose first row cannot be told is held withheld: refused, never allowed', async () => {
+    const twice = asks(['  $ make ship', '  Would you like to run the following command?', '', '  $ ls']);
+    const t = terminal(twice);
+    expect(codexDialogCut(t)).toBeDefined();
+    const hold = vi.fn();
+    screenQuestionsPass({ agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn() } as never);
+    expect(hold.mock.calls[0][1]).toMatchObject({ withheld: true });
+    expect(await typedFor(twice, 'deny')).toEqual(['3']);
+  });
+
+  it('15. a dialog with one title is whole, its title over two rows too', () => {
+    expect(codexDialogCut(terminal(asks(['  $ ls'])))).toBeUndefined();
+    expect(codexDialogCut(terminal([...HEAD, '  Would you like to run the', '  following command?', '', '  $ ls', '', ...CHOICES, ...FOOTER]))).toBeUndefined();
+    expect(codexDialogCut(terminal(FORM))).toBeUndefined();
+  });
+
+  it('16. a choice over several rows is one choice, whatever its other rows hold', async () => {
+    const long = [CHOICES[0], "  2. Yes, and don't ask again for commands that start with `echo", `     1. ${NO}`, '     2. Yes, proceed` (p)', CHOICES[2]];
+    expect(await typedFor(asks(['  $ echo x'], long), 'deny')).toEqual(['3']);
+    expect(await typedFor(asks(['  $ echo x'], long), 'allow')).toEqual(['1']);
+  });
+
+  it('16. a form, its footer right under its choices or over two rows, is answered', async () => {
+    expect(await typedFor(FORM, 'allow')).toEqual(['1']);
+    expect(await typedFor([...FORM.slice(0, -1), '  enter to submit | esc to', '  cancel'], 'allow')).toEqual(['1']);
   });
 });
