@@ -1967,7 +1967,8 @@
                                 }
                               ]
                             }
-                          ]
+                          ],
+                          "reusable": true
                         },
                         {
                           "type": "frame",
@@ -2145,7 +2146,8 @@
                                 }
                               ]
                             }
-                          ]
+                          ],
+                          "reusable": true
                         },
                         {
                           "type": "frame",
@@ -2438,7 +2440,8 @@
                                 }
                               ]
                             }
-                          ]
+                          ],
+                          "reusable": true
                         },
                         {
                           "type": "frame",
@@ -2692,7 +2695,8 @@
                                     }
                                   ]
                                 }
-                              ]
+                              ],
+                              "reusable": true
                             },
                             {
                               "type": "frame",
@@ -2764,7 +2768,8 @@
                                     }
                                   ]
                                 }
-                              ]
+                              ],
+                              "reusable": true
                             },
                             {
                               "type": "frame",
@@ -2865,7 +2870,8 @@
                                     }
                                   ]
                                 }
-                              ]
+                              ],
+                              "reusable": true
                             }
                           ]
                         },
@@ -3475,15 +3481,365 @@
       ]
     },
     {
+      "type": "frame",
       "id": "s5004r",
-      "type": "ref",
-      "ref": "s50001",
-      "name": "15.159 · Settings: the seven tabs and their search · light · 1200×800",
       "x": 1360,
       "y": 0,
+      "name": "15.159 · Settings: the seven tabs and their search · light · 1200×800",
       "theme": {
         "mode": "light"
-      }
+      },
+      "clip": true,
+      "width": 1200,
+      "height": 800,
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "cl0034",
+          "x": 0,
+          "y": 0,
+          "name": "page",
+          "clip": true,
+          "width": 1200,
+          "height": 800,
+          "fill": "$b-bg",
+          "children": [
+            {
+              "type": "ref",
+              "id": "cl0001",
+              "ref": "s50003",
+              "name": "Sidebar"
+            },
+            {
+              "type": "frame",
+              "id": "cl0033",
+              "name": "Main",
+              "clip": true,
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": 22,
+              "padding": [
+                40,
+                64,
+                32,
+                56
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "cl0002",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "gap": 12,
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "cl0003",
+                      "name": "t",
+                      "layout": "vertical",
+                      "gap": 6,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "cl0004",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Settings",
+                          "lineHeight": 1.1,
+                          "fontFamily": "Geist",
+                          "fontSize": 44,
+                          "fontWeight": "600",
+                          "letterSpacing": -1
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cl0005",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "cl0032",
+                  "name": "column",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 24,
+                  "children": [
+                    {
+                      "type": "ref",
+                      "id": "cl0006",
+                      "ref": "s5002P",
+                      "name": "tabs"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cl0031",
+                      "name": "rows",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 28,
+                      "children": [
+                        {
+                          "type": "ref",
+                          "id": "cl0007",
+                          "ref": "s5002j",
+                          "name": "section Tars account"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0008",
+                          "ref": "s5002r",
+                          "name": "section Updates"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0009",
+                          "ref": "s50036",
+                          "name": "section Startup"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "cl0027",
+                          "name": "section Appearance",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "cl0010",
+                              "name": "section head",
+                              "width": "fill_container",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "cl0011",
+                                  "name": "t",
+                                  "fill": "$b-text",
+                                  "content": "Appearance",
+                                  "lineHeight": 1.45,
+                                  "fontFamily": "Geist",
+                                  "fontSize": 20,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "cl0012",
+                              "name": "row Theme",
+                              "width": "fill_container",
+                              "stroke": "$b-line",
+                              "strokeWidth": {
+                                "top": 1
+                              },
+                              "gap": 32,
+                              "padding": [
+                                14,
+                                0
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "cl0013",
+                                  "name": "l",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "cl0014",
+                                      "name": "t",
+                                      "fill": "$b-text",
+                                      "content": "Theme",
+                                      "lineHeight": 1.35,
+                                      "fontFamily": "Geist",
+                                      "fontSize": 16,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "cl0015",
+                                  "name": "segmented",
+                                  "stroke": "$b-line-strong",
+                                  "strokeWidth": 1,
+                                  "gap": 2,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0016",
+                                      "name": "seg Dark",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0017",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Dark",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0018",
+                                      "name": "seg Light",
+                                      "height": 40,
+                                      "fill": "$b-accent-tint",
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0019",
+                                          "name": "t",
+                                          "fill": "$b-accent-ink",
+                                          "content": "Light",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0020",
+                                      "name": "seg System",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0021",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "System",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0022",
+                                      "name": "seg Custom",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0023",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Custom",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0024",
+                              "ref": "s5003j",
+                              "name": "row Sidebar"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0025",
+                              "ref": "s5003p",
+                              "name": "row Workspace"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0026",
+                              "ref": "s5003v",
+                              "name": "row Session colors"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0028",
+                          "ref": "s50043",
+                          "name": "section Session recording"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0029",
+                          "ref": "s5004P",
+                          "name": "section Privacy"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0030",
+                          "ref": "s5004d",
+                          "name": "section This computer"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "rectangle",
+          "id": "cl0035",
+          "x": 1191,
+          "y": 220,
+          "name": "scrollbar",
+          "fill": "$b-line-strong",
+          "width": 3,
+          "height": 160
+        }
+      ]
     },
     {
       "type": "frame",
@@ -3929,15 +4285,355 @@
       ]
     },
     {
+      "type": "frame",
       "id": "s500EW",
-      "type": "ref",
-      "ref": "s5009h",
-      "name": "15.159 · Settings: the seven tabs and their search · light · 1600×1000",
       "x": 4480,
       "y": 0,
+      "name": "15.159 · Settings: the seven tabs and their search · light · 1600×1000",
       "theme": {
         "mode": "light"
-      }
+      },
+      "clip": true,
+      "width": 1600,
+      "height": 1000,
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "cl0069",
+          "x": 0,
+          "y": 0,
+          "name": "page",
+          "clip": true,
+          "width": 1600,
+          "height": 1000,
+          "fill": "$b-bg",
+          "children": [
+            {
+              "type": "ref",
+              "id": "cl0036",
+              "ref": "s5009j",
+              "name": "Sidebar"
+            },
+            {
+              "type": "frame",
+              "id": "cl0068",
+              "name": "Main",
+              "clip": true,
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": 22,
+              "padding": [
+                40,
+                64,
+                32,
+                56
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "cl0037",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "gap": 12,
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "cl0038",
+                      "name": "t",
+                      "layout": "vertical",
+                      "gap": 6,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "cl0039",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Settings",
+                          "lineHeight": 1.1,
+                          "fontFamily": "Geist",
+                          "fontSize": 44,
+                          "fontWeight": "600",
+                          "letterSpacing": -1
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cl0040",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "cl0067",
+                  "name": "column",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 24,
+                  "children": [
+                    {
+                      "type": "ref",
+                      "id": "cl0041",
+                      "ref": "s500C5",
+                      "name": "tabs"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cl0066",
+                      "name": "rows",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 28,
+                      "children": [
+                        {
+                          "type": "ref",
+                          "id": "cl0042",
+                          "ref": "s5002j",
+                          "name": "section Tars account"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0043",
+                          "ref": "s5002r",
+                          "name": "section Updates"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0044",
+                          "ref": "s50036",
+                          "name": "section Startup"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "cl0062",
+                          "name": "section Appearance",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "cl0045",
+                              "name": "section head",
+                              "width": "fill_container",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "cl0046",
+                                  "name": "t",
+                                  "fill": "$b-text",
+                                  "content": "Appearance",
+                                  "lineHeight": 1.45,
+                                  "fontFamily": "Geist",
+                                  "fontSize": 20,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "cl0047",
+                              "name": "row Theme",
+                              "width": "fill_container",
+                              "stroke": "$b-line",
+                              "strokeWidth": {
+                                "top": 1
+                              },
+                              "gap": 32,
+                              "padding": [
+                                14,
+                                0
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "cl0048",
+                                  "name": "l",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "cl0049",
+                                      "name": "t",
+                                      "fill": "$b-text",
+                                      "content": "Theme",
+                                      "lineHeight": 1.35,
+                                      "fontFamily": "Geist",
+                                      "fontSize": 16,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "cl0050",
+                                  "name": "segmented",
+                                  "stroke": "$b-line-strong",
+                                  "strokeWidth": 1,
+                                  "gap": 2,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0051",
+                                      "name": "seg Dark",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0052",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Dark",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0053",
+                                      "name": "seg Light",
+                                      "height": 40,
+                                      "fill": "$b-accent-tint",
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0054",
+                                          "name": "t",
+                                          "fill": "$b-accent-ink",
+                                          "content": "Light",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0055",
+                                      "name": "seg System",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0056",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "System",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0057",
+                                      "name": "seg Custom",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0058",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Custom",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0059",
+                              "ref": "s5003j",
+                              "name": "row Sidebar"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0060",
+                              "ref": "s5003p",
+                              "name": "row Workspace"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0061",
+                              "ref": "s5003v",
+                              "name": "row Session colors"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0063",
+                          "ref": "s50043",
+                          "name": "section Session recording"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0064",
+                          "ref": "s5004P",
+                          "name": "section Privacy"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0065",
+                          "ref": "s5004d",
+                          "name": "section This computer"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
     },
     {
       "type": "frame",
@@ -4383,15 +5079,355 @@
       ]
     },
     {
+      "type": "frame",
       "id": "s500OA",
-      "type": "ref",
-      "ref": "s500JL",
-      "name": "15.159 · Settings: the seven tabs and their search · light · 2560×1440",
       "x": 8960,
       "y": 0,
+      "name": "15.159 · Settings: the seven tabs and their search · light · 2560×1440",
       "theme": {
         "mode": "light"
-      }
+      },
+      "clip": true,
+      "width": 2560,
+      "height": 1440,
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "cl0103",
+          "x": 0,
+          "y": 0,
+          "name": "page",
+          "clip": true,
+          "width": 2560,
+          "height": 1440,
+          "fill": "$b-bg",
+          "children": [
+            {
+              "type": "ref",
+              "id": "cl0070",
+              "ref": "s500JN",
+              "name": "Sidebar"
+            },
+            {
+              "type": "frame",
+              "id": "cl0102",
+              "name": "Main",
+              "clip": true,
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": 22,
+              "padding": [
+                40,
+                64,
+                32,
+                56
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "cl0071",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "gap": 12,
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "cl0072",
+                      "name": "t",
+                      "layout": "vertical",
+                      "gap": 6,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "cl0073",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Settings",
+                          "lineHeight": 1.1,
+                          "fontFamily": "Geist",
+                          "fontSize": 44,
+                          "fontWeight": "600",
+                          "letterSpacing": -1
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cl0074",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "cl0101",
+                  "name": "column",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 24,
+                  "children": [
+                    {
+                      "type": "ref",
+                      "id": "cl0075",
+                      "ref": "s500Lj",
+                      "name": "tabs"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cl0100",
+                      "name": "rows",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 28,
+                      "children": [
+                        {
+                          "type": "ref",
+                          "id": "cl0076",
+                          "ref": "s5002j",
+                          "name": "section Tars account"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0077",
+                          "ref": "s5002r",
+                          "name": "section Updates"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0078",
+                          "ref": "s50036",
+                          "name": "section Startup"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "cl0096",
+                          "name": "section Appearance",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "cl0079",
+                              "name": "section head",
+                              "width": "fill_container",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "cl0080",
+                                  "name": "t",
+                                  "fill": "$b-text",
+                                  "content": "Appearance",
+                                  "lineHeight": 1.45,
+                                  "fontFamily": "Geist",
+                                  "fontSize": 20,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "cl0081",
+                              "name": "row Theme",
+                              "width": "fill_container",
+                              "stroke": "$b-line",
+                              "strokeWidth": {
+                                "top": 1
+                              },
+                              "gap": 32,
+                              "padding": [
+                                14,
+                                0
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "cl0082",
+                                  "name": "l",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "cl0083",
+                                      "name": "t",
+                                      "fill": "$b-text",
+                                      "content": "Theme",
+                                      "lineHeight": 1.35,
+                                      "fontFamily": "Geist",
+                                      "fontSize": 16,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "cl0084",
+                                  "name": "segmented",
+                                  "stroke": "$b-line-strong",
+                                  "strokeWidth": 1,
+                                  "gap": 2,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0085",
+                                      "name": "seg Dark",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0086",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Dark",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0087",
+                                      "name": "seg Light",
+                                      "height": 40,
+                                      "fill": "$b-accent-tint",
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0088",
+                                          "name": "t",
+                                          "fill": "$b-accent-ink",
+                                          "content": "Light",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0089",
+                                      "name": "seg System",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0090",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "System",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0091",
+                                      "name": "seg Custom",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0092",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Custom",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0093",
+                              "ref": "s5003j",
+                              "name": "row Sidebar"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0094",
+                              "ref": "s5003p",
+                              "name": "row Workspace"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0095",
+                              "ref": "s5003v",
+                              "name": "row Session colors"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0097",
+                          "ref": "s50043",
+                          "name": "section Session recording"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0098",
+                          "ref": "s5004P",
+                          "name": "section Privacy"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0099",
+                          "ref": "s5004d",
+                          "name": "section This computer"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
     },
     {
       "type": "frame",
@@ -4737,7 +5773,8 @@
                             }
                           ]
                         }
-                      ]
+                      ],
+                      "reusable": true
                     },
                     {
                       "id": "s500Vi",
@@ -4957,15 +5994,375 @@
       ]
     },
     {
+      "type": "frame",
       "id": "s500Y8",
-      "type": "ref",
-      "ref": "s500Sz",
-      "name": "15.160 · Settings: the search, its results over the page · light · 1200×800",
       "x": 1360,
       "y": 1680,
+      "name": "15.160 · Settings: the search, its results over the page · light · 1200×800",
       "theme": {
         "mode": "light"
-      }
+      },
+      "clip": true,
+      "width": 1200,
+      "height": 800,
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "cl0137",
+          "x": 0,
+          "y": 0,
+          "name": "page",
+          "clip": true,
+          "width": 1200,
+          "height": 800,
+          "fill": "$b-bg",
+          "children": [
+            {
+              "id": "cl0104",
+              "type": "ref",
+              "ref": "s50003",
+              "name": "Sidebar",
+              "x": 0,
+              "y": 0
+            },
+            {
+              "type": "frame",
+              "id": "cl0136",
+              "name": "Main",
+              "clip": true,
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": 22,
+              "padding": [
+                40,
+                64,
+                32,
+                56
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "cl0105",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "gap": 12,
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "cl0106",
+                      "name": "t",
+                      "layout": "vertical",
+                      "gap": 6,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "cl0107",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Settings",
+                          "lineHeight": 1.1,
+                          "fontFamily": "Geist",
+                          "fontSize": 44,
+                          "fontWeight": "600",
+                          "letterSpacing": -1
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cl0108",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "cl0135",
+                  "name": "column",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 24,
+                  "children": [
+                    {
+                      "type": "ref",
+                      "id": "cl0109",
+                      "ref": "s500VN",
+                      "name": "tabs"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cl0134",
+                      "name": "rows",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 28,
+                      "children": [
+                        {
+                          "type": "ref",
+                          "id": "cl0110",
+                          "ref": "s5002j",
+                          "name": "section Tars account"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0111",
+                          "ref": "s5002r",
+                          "name": "section Updates"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0112",
+                          "ref": "s50036",
+                          "name": "section Startup"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "cl0130",
+                          "name": "section Appearance",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "cl0113",
+                              "name": "section head",
+                              "width": "fill_container",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "cl0114",
+                                  "name": "t",
+                                  "fill": "$b-text",
+                                  "content": "Appearance",
+                                  "lineHeight": 1.45,
+                                  "fontFamily": "Geist",
+                                  "fontSize": 20,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "cl0115",
+                              "name": "row Theme",
+                              "width": "fill_container",
+                              "stroke": "$b-line",
+                              "strokeWidth": {
+                                "top": 1
+                              },
+                              "gap": 32,
+                              "padding": [
+                                14,
+                                0
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "cl0116",
+                                  "name": "l",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "cl0117",
+                                      "name": "t",
+                                      "fill": "$b-text",
+                                      "content": "Theme",
+                                      "lineHeight": 1.35,
+                                      "fontFamily": "Geist",
+                                      "fontSize": 16,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "cl0118",
+                                  "name": "segmented",
+                                  "stroke": "$b-line-strong",
+                                  "strokeWidth": 1,
+                                  "gap": 2,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0119",
+                                      "name": "seg Dark",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0120",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Dark",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0121",
+                                      "name": "seg Light",
+                                      "height": 40,
+                                      "fill": "$b-accent-tint",
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0122",
+                                          "name": "t",
+                                          "fill": "$b-accent-ink",
+                                          "content": "Light",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0123",
+                                      "name": "seg System",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0124",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "System",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0125",
+                                      "name": "seg Custom",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0126",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Custom",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0127",
+                              "ref": "s5003j",
+                              "name": "row Sidebar"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0128",
+                              "ref": "s5003p",
+                              "name": "row Workspace"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0129",
+                              "ref": "s5003v",
+                              "name": "row Session colors"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0131",
+                          "ref": "s50043",
+                          "name": "section Session recording"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0132",
+                          "ref": "s5004P",
+                          "name": "section Privacy"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0133",
+                          "ref": "s5004d",
+                          "name": "section This computer"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "rectangle",
+          "id": "cl0138",
+          "x": 1191,
+          "y": 220,
+          "name": "scrollbar",
+          "fill": "$b-line-strong",
+          "width": 3,
+          "height": 160
+        },
+        {
+          "type": "ref",
+          "id": "cl0139",
+          "ref": "s500Xr",
+          "name": "menu of the search",
+          "x": 716,
+          "y": 158
+        }
+      ]
     },
     {
       "type": "frame",
@@ -5311,7 +6708,8 @@
                             }
                           ]
                         }
-                      ]
+                      ],
+                      "reusable": true
                     },
                     {
                       "id": "s500g0",
@@ -5336,15 +6734,365 @@
       ]
     },
     {
+      "type": "frame",
       "id": "s500iP",
-      "type": "ref",
-      "ref": "s500dH",
-      "name": "15.160 · Settings: the search, its results over the page · light · 1600×1000",
       "x": 4480,
       "y": 1680,
+      "name": "15.160 · Settings: the search, its results over the page · light · 1600×1000",
       "theme": {
         "mode": "light"
-      }
+      },
+      "clip": true,
+      "width": 1600,
+      "height": 1000,
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "cl0173",
+          "x": 0,
+          "y": 0,
+          "name": "page",
+          "clip": true,
+          "width": 1600,
+          "height": 1000,
+          "fill": "$b-bg",
+          "children": [
+            {
+              "id": "cl0140",
+              "type": "ref",
+              "ref": "s5009j",
+              "name": "Sidebar",
+              "x": 0,
+              "y": 0
+            },
+            {
+              "type": "frame",
+              "id": "cl0172",
+              "name": "Main",
+              "clip": true,
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": 22,
+              "padding": [
+                40,
+                64,
+                32,
+                56
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "cl0141",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "gap": 12,
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "cl0142",
+                      "name": "t",
+                      "layout": "vertical",
+                      "gap": 6,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "cl0143",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Settings",
+                          "lineHeight": 1.1,
+                          "fontFamily": "Geist",
+                          "fontSize": 44,
+                          "fontWeight": "600",
+                          "letterSpacing": -1
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cl0144",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "cl0171",
+                  "name": "column",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 24,
+                  "children": [
+                    {
+                      "type": "ref",
+                      "id": "cl0145",
+                      "ref": "s500ff",
+                      "name": "tabs"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cl0170",
+                      "name": "rows",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 28,
+                      "children": [
+                        {
+                          "type": "ref",
+                          "id": "cl0146",
+                          "ref": "s5002j",
+                          "name": "section Tars account"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0147",
+                          "ref": "s5002r",
+                          "name": "section Updates"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0148",
+                          "ref": "s50036",
+                          "name": "section Startup"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "cl0166",
+                          "name": "section Appearance",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "cl0149",
+                              "name": "section head",
+                              "width": "fill_container",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "cl0150",
+                                  "name": "t",
+                                  "fill": "$b-text",
+                                  "content": "Appearance",
+                                  "lineHeight": 1.45,
+                                  "fontFamily": "Geist",
+                                  "fontSize": 20,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "cl0151",
+                              "name": "row Theme",
+                              "width": "fill_container",
+                              "stroke": "$b-line",
+                              "strokeWidth": {
+                                "top": 1
+                              },
+                              "gap": 32,
+                              "padding": [
+                                14,
+                                0
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "cl0152",
+                                  "name": "l",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "cl0153",
+                                      "name": "t",
+                                      "fill": "$b-text",
+                                      "content": "Theme",
+                                      "lineHeight": 1.35,
+                                      "fontFamily": "Geist",
+                                      "fontSize": 16,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "cl0154",
+                                  "name": "segmented",
+                                  "stroke": "$b-line-strong",
+                                  "strokeWidth": 1,
+                                  "gap": 2,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0155",
+                                      "name": "seg Dark",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0156",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Dark",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0157",
+                                      "name": "seg Light",
+                                      "height": 40,
+                                      "fill": "$b-accent-tint",
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0158",
+                                          "name": "t",
+                                          "fill": "$b-accent-ink",
+                                          "content": "Light",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0159",
+                                      "name": "seg System",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0160",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "System",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0161",
+                                      "name": "seg Custom",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0162",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Custom",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0163",
+                              "ref": "s5003j",
+                              "name": "row Sidebar"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0164",
+                              "ref": "s5003p",
+                              "name": "row Workspace"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0165",
+                              "ref": "s5003v",
+                              "name": "row Session colors"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0167",
+                          "ref": "s50043",
+                          "name": "section Session recording"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0168",
+                          "ref": "s5004P",
+                          "name": "section Privacy"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0169",
+                          "ref": "s5004d",
+                          "name": "section This computer"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "cl0174",
+          "type": "ref",
+          "ref": "s500Xr",
+          "name": "menu of the search",
+          "x": 1116,
+          "y": 158
+        }
+      ]
     },
     {
       "type": "frame",
@@ -5690,7 +7438,8 @@
                             }
                           ]
                         }
-                      ]
+                      ],
+                      "reusable": true
                     },
                     {
                       "id": "s500qG",
@@ -5715,15 +7464,365 @@
       ]
     },
     {
+      "type": "frame",
       "id": "s500sf",
-      "type": "ref",
-      "ref": "s500nX",
-      "name": "15.160 · Settings: the search, its results over the page · light · 2560×1440",
       "x": 8960,
       "y": 1680,
+      "name": "15.160 · Settings: the search, its results over the page · light · 2560×1440",
       "theme": {
         "mode": "light"
-      }
+      },
+      "clip": true,
+      "width": 2560,
+      "height": 1440,
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "cl0208",
+          "x": 0,
+          "y": 0,
+          "name": "page",
+          "clip": true,
+          "width": 2560,
+          "height": 1440,
+          "fill": "$b-bg",
+          "children": [
+            {
+              "id": "cl0175",
+              "type": "ref",
+              "ref": "s500JN",
+              "name": "Sidebar",
+              "x": 0,
+              "y": 0
+            },
+            {
+              "type": "frame",
+              "id": "cl0207",
+              "name": "Main",
+              "clip": true,
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": 22,
+              "padding": [
+                40,
+                64,
+                32,
+                56
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "cl0176",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "gap": 12,
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "cl0177",
+                      "name": "t",
+                      "layout": "vertical",
+                      "gap": 6,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "cl0178",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Settings",
+                          "lineHeight": 1.1,
+                          "fontFamily": "Geist",
+                          "fontSize": 44,
+                          "fontWeight": "600",
+                          "letterSpacing": -1
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cl0179",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "cl0206",
+                  "name": "column",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 24,
+                  "children": [
+                    {
+                      "type": "ref",
+                      "id": "cl0180",
+                      "ref": "s500pv",
+                      "name": "tabs"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cl0205",
+                      "name": "rows",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 28,
+                      "children": [
+                        {
+                          "type": "ref",
+                          "id": "cl0181",
+                          "ref": "s5002j",
+                          "name": "section Tars account"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0182",
+                          "ref": "s5002r",
+                          "name": "section Updates"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0183",
+                          "ref": "s50036",
+                          "name": "section Startup"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "cl0201",
+                          "name": "section Appearance",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "cl0184",
+                              "name": "section head",
+                              "width": "fill_container",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "cl0185",
+                                  "name": "t",
+                                  "fill": "$b-text",
+                                  "content": "Appearance",
+                                  "lineHeight": 1.45,
+                                  "fontFamily": "Geist",
+                                  "fontSize": 20,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "cl0186",
+                              "name": "row Theme",
+                              "width": "fill_container",
+                              "stroke": "$b-line",
+                              "strokeWidth": {
+                                "top": 1
+                              },
+                              "gap": 32,
+                              "padding": [
+                                14,
+                                0
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "cl0187",
+                                  "name": "l",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "cl0188",
+                                      "name": "t",
+                                      "fill": "$b-text",
+                                      "content": "Theme",
+                                      "lineHeight": 1.35,
+                                      "fontFamily": "Geist",
+                                      "fontSize": 16,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "cl0189",
+                                  "name": "segmented",
+                                  "stroke": "$b-line-strong",
+                                  "strokeWidth": 1,
+                                  "gap": 2,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0190",
+                                      "name": "seg Dark",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0191",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Dark",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0192",
+                                      "name": "seg Light",
+                                      "height": 40,
+                                      "fill": "$b-accent-tint",
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0193",
+                                          "name": "t",
+                                          "fill": "$b-accent-ink",
+                                          "content": "Light",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0194",
+                                      "name": "seg System",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0195",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "System",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0196",
+                                      "name": "seg Custom",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0197",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Custom",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0198",
+                              "ref": "s5003j",
+                              "name": "row Sidebar"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0199",
+                              "ref": "s5003p",
+                              "name": "row Workspace"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0200",
+                              "ref": "s5003v",
+                              "name": "row Session colors"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0202",
+                          "ref": "s50043",
+                          "name": "section Session recording"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0203",
+                          "ref": "s5004P",
+                          "name": "section Privacy"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0204",
+                          "ref": "s5004d",
+                          "name": "section This computer"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "cl0209",
+          "type": "ref",
+          "ref": "s500Xr",
+          "name": "menu of the search",
+          "x": 2076,
+          "y": 158
+        }
+      ]
     },
     {
       "type": "frame",
@@ -6069,7 +8168,8 @@
                             }
                           ]
                         }
-                      ]
+                      ],
+                      "reusable": true
                     },
                     {
                       "id": "s5010W",
@@ -6136,15 +8236,407 @@
       ]
     },
     {
+      "type": "frame",
       "id": "s5012i",
-      "type": "ref",
-      "ref": "s500xn",
-      "name": "15.161 · Settings: the search, nothing found · light · 1200×800",
       "x": 1360,
       "y": 3360,
+      "name": "15.161 · Settings: the search, nothing found · light · 1200×800",
       "theme": {
         "mode": "light"
-      }
+      },
+      "clip": true,
+      "width": 1200,
+      "height": 800,
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "cl0243",
+          "x": 0,
+          "y": 0,
+          "name": "page",
+          "clip": true,
+          "width": 1200,
+          "height": 800,
+          "fill": "$b-bg",
+          "children": [
+            {
+              "id": "cl0210",
+              "type": "ref",
+              "ref": "s50003",
+              "name": "Sidebar",
+              "x": 0,
+              "y": 0
+            },
+            {
+              "type": "frame",
+              "id": "cl0242",
+              "name": "Main",
+              "clip": true,
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": 22,
+              "padding": [
+                40,
+                64,
+                32,
+                56
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "cl0211",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "gap": 12,
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "cl0212",
+                      "name": "t",
+                      "layout": "vertical",
+                      "gap": 6,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "cl0213",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Settings",
+                          "lineHeight": 1.1,
+                          "fontFamily": "Geist",
+                          "fontSize": 44,
+                          "fontWeight": "600",
+                          "letterSpacing": -1
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cl0214",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "cl0241",
+                  "name": "column",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 24,
+                  "children": [
+                    {
+                      "type": "ref",
+                      "id": "cl0215",
+                      "ref": "s5010B",
+                      "name": "tabs"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cl0240",
+                      "name": "rows",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 28,
+                      "children": [
+                        {
+                          "type": "ref",
+                          "id": "cl0216",
+                          "ref": "s5002j",
+                          "name": "section Tars account"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0217",
+                          "ref": "s5002r",
+                          "name": "section Updates"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0218",
+                          "ref": "s50036",
+                          "name": "section Startup"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "cl0236",
+                          "name": "section Appearance",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "cl0219",
+                              "name": "section head",
+                              "width": "fill_container",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "cl0220",
+                                  "name": "t",
+                                  "fill": "$b-text",
+                                  "content": "Appearance",
+                                  "lineHeight": 1.45,
+                                  "fontFamily": "Geist",
+                                  "fontSize": 20,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "cl0221",
+                              "name": "row Theme",
+                              "width": "fill_container",
+                              "stroke": "$b-line",
+                              "strokeWidth": {
+                                "top": 1
+                              },
+                              "gap": 32,
+                              "padding": [
+                                14,
+                                0
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "cl0222",
+                                  "name": "l",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "cl0223",
+                                      "name": "t",
+                                      "fill": "$b-text",
+                                      "content": "Theme",
+                                      "lineHeight": 1.35,
+                                      "fontFamily": "Geist",
+                                      "fontSize": 16,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "cl0224",
+                                  "name": "segmented",
+                                  "stroke": "$b-line-strong",
+                                  "strokeWidth": 1,
+                                  "gap": 2,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0225",
+                                      "name": "seg Dark",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0226",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Dark",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0227",
+                                      "name": "seg Light",
+                                      "height": 40,
+                                      "fill": "$b-accent-tint",
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0228",
+                                          "name": "t",
+                                          "fill": "$b-accent-ink",
+                                          "content": "Light",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0229",
+                                      "name": "seg System",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0230",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "System",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0231",
+                                      "name": "seg Custom",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0232",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Custom",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0233",
+                              "ref": "s5003j",
+                              "name": "row Sidebar"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0234",
+                              "ref": "s5003p",
+                              "name": "row Workspace"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0235",
+                              "ref": "s5003v",
+                              "name": "row Session colors"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0237",
+                          "ref": "s50043",
+                          "name": "section Session recording"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0238",
+                          "ref": "s5004P",
+                          "name": "section Privacy"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0239",
+                          "ref": "s5004d",
+                          "name": "section This computer"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "rectangle",
+          "id": "cl0244",
+          "x": 1191,
+          "y": 220,
+          "name": "scrollbar",
+          "fill": "$b-line-strong",
+          "width": 3,
+          "height": 160
+        },
+        {
+          "type": "frame",
+          "id": "cl0245",
+          "x": 716,
+          "y": 158,
+          "name": "menu of the search",
+          "width": 420,
+          "fill": "$b-raised",
+          "stroke": "$b-line-strong",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "padding": 4,
+          "children": [
+            {
+              "type": "frame",
+              "id": "cl0246",
+              "name": "nothing",
+              "width": "fill_container",
+              "height": 40,
+              "padding": [
+                0,
+                14
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "cl0247",
+                  "name": "t",
+                  "fill": "$b-text-2",
+                  "content": "Nothing found",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 14.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     },
     {
       "type": "frame",
@@ -6490,7 +8982,8 @@
                             }
                           ]
                         }
-                      ]
+                      ],
+                      "reusable": true
                     },
                     {
                       "id": "s501AM",
@@ -6547,15 +9040,397 @@
       ]
     },
     {
+      "type": "frame",
       "id": "s501CX",
-      "type": "ref",
-      "ref": "s5017d",
-      "name": "15.161 · Settings: the search, nothing found · light · 1600×1000",
       "x": 4480,
       "y": 3360,
+      "name": "15.161 · Settings: the search, nothing found · light · 1600×1000",
       "theme": {
         "mode": "light"
-      }
+      },
+      "clip": true,
+      "width": 1600,
+      "height": 1000,
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "cl0281",
+          "x": 0,
+          "y": 0,
+          "name": "page",
+          "clip": true,
+          "width": 1600,
+          "height": 1000,
+          "fill": "$b-bg",
+          "children": [
+            {
+              "id": "cl0248",
+              "type": "ref",
+              "ref": "s5009j",
+              "name": "Sidebar",
+              "x": 0,
+              "y": 0
+            },
+            {
+              "type": "frame",
+              "id": "cl0280",
+              "name": "Main",
+              "clip": true,
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": 22,
+              "padding": [
+                40,
+                64,
+                32,
+                56
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "cl0249",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "gap": 12,
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "cl0250",
+                      "name": "t",
+                      "layout": "vertical",
+                      "gap": 6,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "cl0251",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Settings",
+                          "lineHeight": 1.1,
+                          "fontFamily": "Geist",
+                          "fontSize": 44,
+                          "fontWeight": "600",
+                          "letterSpacing": -1
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cl0252",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "cl0279",
+                  "name": "column",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 24,
+                  "children": [
+                    {
+                      "type": "ref",
+                      "id": "cl0253",
+                      "ref": "s501A1",
+                      "name": "tabs"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cl0278",
+                      "name": "rows",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 28,
+                      "children": [
+                        {
+                          "type": "ref",
+                          "id": "cl0254",
+                          "ref": "s5002j",
+                          "name": "section Tars account"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0255",
+                          "ref": "s5002r",
+                          "name": "section Updates"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0256",
+                          "ref": "s50036",
+                          "name": "section Startup"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "cl0274",
+                          "name": "section Appearance",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "cl0257",
+                              "name": "section head",
+                              "width": "fill_container",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "cl0258",
+                                  "name": "t",
+                                  "fill": "$b-text",
+                                  "content": "Appearance",
+                                  "lineHeight": 1.45,
+                                  "fontFamily": "Geist",
+                                  "fontSize": 20,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "cl0259",
+                              "name": "row Theme",
+                              "width": "fill_container",
+                              "stroke": "$b-line",
+                              "strokeWidth": {
+                                "top": 1
+                              },
+                              "gap": 32,
+                              "padding": [
+                                14,
+                                0
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "cl0260",
+                                  "name": "l",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "cl0261",
+                                      "name": "t",
+                                      "fill": "$b-text",
+                                      "content": "Theme",
+                                      "lineHeight": 1.35,
+                                      "fontFamily": "Geist",
+                                      "fontSize": 16,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "cl0262",
+                                  "name": "segmented",
+                                  "stroke": "$b-line-strong",
+                                  "strokeWidth": 1,
+                                  "gap": 2,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0263",
+                                      "name": "seg Dark",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0264",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Dark",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0265",
+                                      "name": "seg Light",
+                                      "height": 40,
+                                      "fill": "$b-accent-tint",
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0266",
+                                          "name": "t",
+                                          "fill": "$b-accent-ink",
+                                          "content": "Light",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0267",
+                                      "name": "seg System",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0268",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "System",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0269",
+                                      "name": "seg Custom",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0270",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Custom",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0271",
+                              "ref": "s5003j",
+                              "name": "row Sidebar"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0272",
+                              "ref": "s5003p",
+                              "name": "row Workspace"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0273",
+                              "ref": "s5003v",
+                              "name": "row Session colors"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0275",
+                          "ref": "s50043",
+                          "name": "section Session recording"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0276",
+                          "ref": "s5004P",
+                          "name": "section Privacy"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0277",
+                          "ref": "s5004d",
+                          "name": "section This computer"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "cl0282",
+          "x": 1116,
+          "y": 158,
+          "name": "menu of the search",
+          "width": 420,
+          "fill": "$b-raised",
+          "stroke": "$b-line-strong",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "padding": 4,
+          "children": [
+            {
+              "type": "frame",
+              "id": "cl0283",
+              "name": "nothing",
+              "width": "fill_container",
+              "height": 40,
+              "padding": [
+                0,
+                14
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "cl0284",
+                  "name": "t",
+                  "fill": "$b-text-2",
+                  "content": "Nothing found",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 14.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     },
     {
       "type": "frame",
@@ -6901,7 +9776,8 @@
                             }
                           ]
                         }
-                      ]
+                      ],
+                      "reusable": true
                     },
                     {
                       "id": "s501KA",
@@ -6958,15 +9834,397 @@
       ]
     },
     {
+      "type": "frame",
       "id": "s501ML",
-      "type": "ref",
-      "ref": "s501HR",
-      "name": "15.161 · Settings: the search, nothing found · light · 2560×1440",
       "x": 8960,
       "y": 3360,
+      "name": "15.161 · Settings: the search, nothing found · light · 2560×1440",
       "theme": {
         "mode": "light"
-      }
+      },
+      "clip": true,
+      "width": 2560,
+      "height": 1440,
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "cl0318",
+          "x": 0,
+          "y": 0,
+          "name": "page",
+          "clip": true,
+          "width": 2560,
+          "height": 1440,
+          "fill": "$b-bg",
+          "children": [
+            {
+              "id": "cl0285",
+              "type": "ref",
+              "ref": "s500JN",
+              "name": "Sidebar",
+              "x": 0,
+              "y": 0
+            },
+            {
+              "type": "frame",
+              "id": "cl0317",
+              "name": "Main",
+              "clip": true,
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": 22,
+              "padding": [
+                40,
+                64,
+                32,
+                56
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "cl0286",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "gap": 12,
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "cl0287",
+                      "name": "t",
+                      "layout": "vertical",
+                      "gap": 6,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "cl0288",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Settings",
+                          "lineHeight": 1.1,
+                          "fontFamily": "Geist",
+                          "fontSize": 44,
+                          "fontWeight": "600",
+                          "letterSpacing": -1
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cl0289",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "cl0316",
+                  "name": "column",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 24,
+                  "children": [
+                    {
+                      "type": "ref",
+                      "id": "cl0290",
+                      "ref": "s501Jp",
+                      "name": "tabs"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cl0315",
+                      "name": "rows",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "gap": 28,
+                      "children": [
+                        {
+                          "type": "ref",
+                          "id": "cl0291",
+                          "ref": "s5002j",
+                          "name": "section Tars account"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0292",
+                          "ref": "s5002r",
+                          "name": "section Updates"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0293",
+                          "ref": "s50036",
+                          "name": "section Startup"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "cl0311",
+                          "name": "section Appearance",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 6,
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "cl0294",
+                              "name": "section head",
+                              "width": "fill_container",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "cl0295",
+                                  "name": "t",
+                                  "fill": "$b-text",
+                                  "content": "Appearance",
+                                  "lineHeight": 1.45,
+                                  "fontFamily": "Geist",
+                                  "fontSize": 20,
+                                  "fontWeight": "600"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "cl0296",
+                              "name": "row Theme",
+                              "width": "fill_container",
+                              "stroke": "$b-line",
+                              "strokeWidth": {
+                                "top": 1
+                              },
+                              "gap": 32,
+                              "padding": [
+                                14,
+                                0
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "cl0297",
+                                  "name": "l",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "cl0298",
+                                      "name": "t",
+                                      "fill": "$b-text",
+                                      "content": "Theme",
+                                      "lineHeight": 1.35,
+                                      "fontFamily": "Geist",
+                                      "fontSize": 16,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "cl0299",
+                                  "name": "segmented",
+                                  "stroke": "$b-line-strong",
+                                  "strokeWidth": 1,
+                                  "gap": 2,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0300",
+                                      "name": "seg Dark",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0301",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Dark",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0302",
+                                      "name": "seg Light",
+                                      "height": 40,
+                                      "fill": "$b-accent-tint",
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0303",
+                                          "name": "t",
+                                          "fill": "$b-accent-ink",
+                                          "content": "Light",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0304",
+                                      "name": "seg System",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0305",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "System",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "cl0306",
+                                      "name": "seg Custom",
+                                      "height": 40,
+                                      "gap": 8,
+                                      "padding": [
+                                        0,
+                                        14
+                                      ],
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "cl0307",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Custom",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 14.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0308",
+                              "ref": "s5003j",
+                              "name": "row Sidebar"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0309",
+                              "ref": "s5003p",
+                              "name": "row Workspace"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "cl0310",
+                              "ref": "s5003v",
+                              "name": "row Session colors"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0312",
+                          "ref": "s50043",
+                          "name": "section Session recording"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0313",
+                          "ref": "s5004P",
+                          "name": "section Privacy"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "cl0314",
+                          "ref": "s5004d",
+                          "name": "section This computer"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "cl0319",
+          "x": 2076,
+          "y": 158,
+          "name": "menu of the search",
+          "width": 420,
+          "fill": "$b-raised",
+          "stroke": "$b-line-strong",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "padding": 4,
+          "children": [
+            {
+              "type": "frame",
+              "id": "cl0320",
+              "name": "nothing",
+              "width": "fill_container",
+              "height": 40,
+              "padding": [
+                0,
+                14
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "cl0321",
+                  "name": "t",
+                  "fill": "$b-text-2",
+                  "content": "Nothing found",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 14.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        }
+      ]
     },
     {
       "type": "frame",
