@@ -16,6 +16,8 @@ import * as path from 'node:path';
  *  B4. The handlers take a call that is not the main window's: another web contents (a webview, a second window), or
  *      a subframe of the main window, which shares its web contents (the Audit's I-1 at fdd82ca3d), approves, grants,
  *      sets a pool aside or stops a window.
+ *  B6. Disposed of, the handlers still answer: a call reaches a load window nobody holds any more, and registering
+ *      them again throws, a channel having one answer.
  *  B5. The grants or the approvals are kept where agents are handed (~/.tars), not in the private folder.
  */
 
@@ -109,6 +111,16 @@ describe('the handlers take the main window\'s calls only', () => {
     expect(await handlers.get('load:grant')!(main, grant)).toMatchObject({ ok: true, project: { path: project, allowed: false, state: 'no_repo' } });
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'private', 'load-grants.json'), 'utf8')).projects).toEqual([{ ...grant, enabled: false }]);
     expect(await handlers.get('load:approve')!(main, { pool: 'none', sha256: 'x', proposalId: 'y', window: {} })).toMatchObject({ ok: false, reason: 'stale' });
+  });
+
+  it('B6: disposed of, none of its channels answers, and nothing else is taken away', async () => {
+    const other = () => 'still here';
+    handlers.set('heavySlot:status', other);
+    const mine = [...handlers.keys()].filter(channel => channel.startsWith('load:'));
+    expect(mine.sort()).toEqual(['load:approve', 'load:grant', 'load:notNow', 'load:projects', 'load:state', 'load:stop']);
+    dispose();
+    expect([...handlers]).toEqual([['heavySlot:status', other]]);
+    handlers.delete('heavySlot:status');
   });
 
   it('B5: the grants and the approvals live in the private folder', async () => {

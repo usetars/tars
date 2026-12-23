@@ -43,12 +43,6 @@ const WINDOW_SIDE = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'host/win
  */
 const RUN_AS_NODE_TEXT = new Set(['services/heavy-slot-cli.ts', 'resources/tars-slot.cjs']);
 
-/**
- * The one exception, named in eslint.config.mjs too, and removed once BAC-990 is in: the vault's routes still send
- * through the window's shape their context has, which api-server.ts turns into emit.
- */
-const SENDS_TO_A_WINDOW = ['services/api-routes/vault-routes.ts'];
-
 const ELECTRON = /^(electron(\/.*)?|electron-updater|@sentry\/electron(\/.*)?)$/;
 
 interface Reading {
@@ -163,7 +157,7 @@ describe('the engine does not import Electron', () => {
   });
 
   it('8: no engine file sends to a window: what happens goes through host/events.ts', () => {
-    expect(engine.filter(f => readings.get(f)!.sendsToWindow)).toEqual(SENDS_TO_A_WINDOW);
+    expect(engine.filter(f => readings.get(f)!.sendsToWindow)).toEqual([]);
   });
 
   it('10: no engine file loads a module this cannot name', () => {

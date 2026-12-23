@@ -11,6 +11,7 @@ import { unlinkRetryingSync } from '../../platform/rename-replacing';
 import { resolveVaultId } from '../vault-ids';
 import { callerId } from './utils';
 import { agents } from '../../core/agent-manager';
+import { emit } from '../../host/events';
 
 /**
  * The whole id of the document or folder `given` names (its whole id, or the 8 characters the Vault's tools print,
@@ -23,7 +24,7 @@ function idOf(db: ReturnType<typeof getVaultDb>, kind: 'document' | 'folder', gi
   return undefined;
 }
 
-export function registerVaultRoutes(app: RouteApp, ctx: RouteContext): void {
+export function registerVaultRoutes(app: RouteApp, _ctx: RouteContext): void {
   // GET /api/vault/documents
   app.get('/api/vault/documents', (req, sendJson) => {
     try {
@@ -94,9 +95,7 @@ export function registerVaultRoutes(app: RouteApp, ctx: RouteContext): void {
 
       const document = db.prepare('SELECT * FROM documents WHERE id = ?').get(id);
 
-      if (ctx.mainWindow && !ctx.mainWindow.isDestroyed()) {
-        ctx.mainWindow.webContents.send('vault:document-created', document);
-      }
+      emit('vault:document-created', [document], 'main');
 
       sendJson({ success: true, document });
     } catch (err) {
@@ -150,9 +149,7 @@ export function registerVaultRoutes(app: RouteApp, ctx: RouteContext): void {
 
       const document = db.prepare('SELECT * FROM documents WHERE id = ?').get(docId);
 
-      if (ctx.mainWindow && !ctx.mainWindow.isDestroyed()) {
-        ctx.mainWindow.webContents.send('vault:document-updated', document);
-      }
+      emit('vault:document-updated', [document], 'main');
 
       sendJson({ success: true, document });
     } catch (err) {
@@ -174,9 +171,7 @@ export function registerVaultRoutes(app: RouteApp, ctx: RouteContext): void {
 
       db.prepare('DELETE FROM documents WHERE id = ?').run(docId);
 
-      if (ctx.mainWindow && !ctx.mainWindow.isDestroyed()) {
-        ctx.mainWindow.webContents.send('vault:document-deleted', { id: docId });
-      }
+      emit('vault:document-deleted', [{ id: docId }], 'main');
 
       sendJson({ success: true });
     } catch (err) {

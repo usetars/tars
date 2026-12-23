@@ -3310,21 +3310,26 @@ counted). A run whose agent did not take its own model, on a CLI that reports no
 
 ### Boot order (`electron/main.ts`, `app.whenReady()`)
 
-Up to `startAgentAutosave()`, it is `prepareEngine()` (`electron/host/engine.ts`), before the window opens.
+Up to `startAgentAutosave()`, it is `prepareEngine()` (`electron/host/engine.ts`), before the window opens; from
+`initVaultDb()` to `startCliUpdates()`, `startEngine()`, in the same file.
 
 `ensureTarsClaudeMd()` → `migrateFromClaudeManager()` → `loadAgents()` →
 `startAgentAutosave()` → `initTray()` → `initVaultDb()` → `startApiServer()` →
 `loadCatalog()` (un-awaited) → `setupMcpOrchestrator()` (un-awaited) →
-`setupMemoryBackends()` → `await configureStatusHooks()` → `initAutoUpdater()` →
-update check after 5 s → `startCliUpdates()`, whose first pass runs 5 s later too (see *The
-agents' CLIs: kept up to date by Tars*).
+`setupMemoryBackends()` → `await configureStatusHooks()` → `startCliUpdates()`, whose first pass
+runs 5 s later (see *The agents' CLIs: kept up to date by Tars*) → `initAutoUpdater()`, whose
+update check runs after 5 s too.
 
 The two un-awaited calls are deliberate: both shell out per provider and used to hold the main
 thread through the first paint.
 
 ### Shutdown (`before-quit`)
 
-`destroyTray()` → `stopAgentAutosave()` → `saveAgents()` → `killAllPty()` → `closeVaultDb()`.
+Two passes, each step guarded (`electron/core/shutdown.ts`). `endEngine()` (`electron/host/engine.ts`) hangs up every
+terminal, then writes the Chat's journal (`flushBus`), `agents.json` with the agents' output (`flushAgents`), the agents'
+inboxes, the lessons, and last what is owed at the next launch, with the run marked as ended cleanly
+(`endRestartRecovery`). Once the terminals and the commands have ended, the trace store is flushed, 3 s at most. The app
+then quits again: `closeEngine()` stops the API server and closes the vault's database and the trace store.
 
 **Killing Tars with `SIGKILL` skips all of it**: up to 30 s of agent state is lost, every PTY is
 orphaned, and the SQLite WAL is left unclosed. Quit from the menu or the tray.

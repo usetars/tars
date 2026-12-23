@@ -93,9 +93,9 @@ export interface EngineHost {
 
   /**
    * Answers what a client asks on `channel`. A channel has one answer: a second throws. Each is timed for the health
-   * samples (services/health/ipc-times.ts).
+   * samples (services/health/ipc-times.ts). What it returns takes the answer back.
    */
-  handle(channel: string, answer: Answer): void;
+  handle(channel: string, answer: Answer): () => void;
   /** Whether a request is the owner's own click: it comes from the main window's page, not another window nor a frame. */
   fromOwner(caller: Caller): boolean;
 

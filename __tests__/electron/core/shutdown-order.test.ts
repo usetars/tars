@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
 import * as ts from 'typescript';
 import { runShutdownSteps } from '../../../electron/core/shutdown';
+import { quitSource } from '../../setup/start-source';
 
 /**
  * What Tars does on its way out, and in what order.
@@ -17,11 +16,10 @@ import { runShutdownSteps } from '../../../electron/core/shutdown';
  *
  * Two assertions, because either alone can be satisfied while the defect
  * stands: the steps are each caught, and the two that write go first. The
- * second is read off main.ts's syntax tree, since a `before-quit` handler
- * cannot be called from here without an Electron app around it.
+ * second is read off the quit's own text, main.ts's `before-quit` with the
+ * engine's end in it (host/engine.ts, 3.0.0); host/engine-end.test.ts runs it.
  */
 
-const MAIN = path.join(process.cwd(), 'electron', 'main.ts');
 /** The steps that write, in the order they must run. */
 const WRITERS = ['flushBus', 'saveAgents'];
 
@@ -54,9 +52,9 @@ describe('a shutdown step that throws', () => {
 });
 
 describe("the app's own before-quit handler", () => {
-  /** The array literal main.ts hands runShutdownSteps, as a list of step names. */
+  /** The array literal the quit hands runShutdownSteps first, as a list of step names. */
   function shutdownStepNames(): string[] {
-    const source = ts.createSourceFile(MAIN, fs.readFileSync(MAIN, 'utf-8'), ts.ScriptTarget.ES2022, true);
+    const source = ts.createSourceFile('quit.ts', quitSource(), ts.ScriptTarget.ES2022, true);
     let names: string[] | null = null;
 
     // The first list: the quit's first pass, where the writes are. The second
@@ -78,7 +76,7 @@ describe("the app's own before-quit handler", () => {
       ts.forEachChild(node, visit);
     };
     visit(source);
-    expect(names, 'main.ts no longer hands runShutdownSteps a literal list of steps').not.toBeNull();
+    expect(names, 'the quit no longer hands runShutdownSteps a literal list of steps').not.toBeNull();
     return names!;
   }
 
@@ -111,9 +109,7 @@ describe("the app's own before-quit handler", () => {
   });
 
   it('does its work through the guarded runner and not as bare statements', () => {
-    const source = fs.readFileSync(MAIN, 'utf-8');
-    const handler = source.slice(source.indexOf("app.on('before-quit'"));
-    const body = handler.slice(0, handler.indexOf('\n});') + 4);
+    const body = quitSource();
 
     expect(body).toContain('runShutdownSteps(');
     // Every step is inside the array, so none of the eight is called on its own

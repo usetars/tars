@@ -95,14 +95,15 @@ export function registerLoadHandlers(deps: LoadHandlerDeps): { window: LoadWindo
   const fromWindow = (e: Caller): boolean => host().fromOwner(e);
   const refused = { ok: false as const, error: 'only your click in Tars\'s window does this' };
 
-  host().handle('load:state', () => window.refresh());
-  host().handle('load:approve', (e, input: unknown) => (fromWindow(e) ? window.approve((input ?? {}) as Record<string, unknown>) : refused));
-  host().handle('load:notNow', (e, input: unknown) => (fromWindow(e) ? window.notNow((input ?? {}) as Record<string, unknown>) : refused));
-  host().handle('load:stop', (e, runId: unknown) => (fromWindow(e) ? window.stop(runId) : refused));
-  host().handle('load:projects', () => window.projects());
+  const takeBack: (() => void)[] = [];
+  takeBack.push(host().handle('load:state', () => window.refresh()));
+  takeBack.push(host().handle('load:approve', (e, input: unknown) => (fromWindow(e) ? window.approve((input ?? {}) as Record<string, unknown>) : refused)));
+  takeBack.push(host().handle('load:notNow', (e, input: unknown) => (fromWindow(e) ? window.notNow((input ?? {}) as Record<string, unknown>) : refused)));
+  takeBack.push(host().handle('load:stop', (e, runId: unknown) => (fromWindow(e) ? window.stop(runId) : refused)));
+  takeBack.push(host().handle('load:projects', () => window.projects()));
   // A project's settings as the Projects view sets them, kept whether its switch is on or off; the switch kept on only
   // when the project can then run. Answered with the project as the view now shows it.
-  host().handle('load:grant', async (e, input: unknown) => {
+  takeBack.push(host().handle('load:grant', async (e, input: unknown) => {
     if (!fromWindow(e)) return refused;
     const asked = (input ?? {}) as { path?: unknown; remove?: unknown };
     try {
@@ -118,13 +119,14 @@ export function registerLoadHandlers(deps: LoadHandlerDeps): { window: LoadWindo
     }
     tell();
     return { ok: true, project: await window.project(asked.path as string) };
-  });
+  }));
 
   tellWindow = tell;
   return {
     window,
     dispose: () => {
       if (tellWindow === tell) tellWindow = undefined;
+      for (const take of takeBack) take();
     },
   };
 }

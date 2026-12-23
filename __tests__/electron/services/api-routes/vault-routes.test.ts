@@ -30,6 +30,7 @@ vi.mock('../../../../electron/services/vault-db', async (importOriginal) => {
 import { registerVaultRoutes } from '../../../../electron/services/api-routes/vault-routes';
 import { RouteApp, RouteContext, RouteRequest } from '../../../../electron/services/api-routes/types';
 import { AppSettings } from '../../../../electron/types';
+import { subscribe, type EngineEvent } from '../../../../electron/host/events';
 
 function makeRouteApp(): RouteApp {
   const app: RouteApp = {
@@ -57,13 +58,17 @@ function makeReq(overrides: Partial<RouteRequest> = {}): RouteRequest {
 }
 
 let ctx: RouteContext;
+let heard: EngineEvent[] = [];
+let stopHearing = () => {};
 
 beforeEach(() => {
   vi.restoreAllMocks();
   mockPrepare.mockReset();
+  stopHearing();
+  heard = [];
+  stopHearing = subscribe((event) => { heard.push(event); });
 
   ctx = {
-    mainWindow: { isDestroyed: () => false, webContents: { send: vi.fn() } } as any,
     appSettings: {} as AppSettings,
     getTelegramBot: () => null,
     getSlackApp: () => null,
@@ -129,7 +134,17 @@ describe('vault-routes', () => {
       await handler(makeReq({ body: { title: 'New Doc', content: 'Content' } }), sendJson, ctx);
 
       expect(sendJson).toHaveBeenCalledWith({ success: true, document: newDoc });
-      expect(ctx.mainWindow!.webContents.send).toHaveBeenCalledWith('vault:document-created', newDoc);
+      expect(heard).toEqual([{ kind: 'event', channel: 'vault:document-created', args: [newDoc], to: 'main' }]);
+    });
+
+    it('announces nothing when the document could not be written', async () => {
+      mockPrepare.mockReturnValue({ run: vi.fn(() => { throw new Error('disk full'); }) });
+      const app = makeRouteApp();
+      registerVaultRoutes(app, ctx);
+      const sendJson = vi.fn();
+      await app.routes.find(r => r.method === 'POST' && r.pattern === '/api/vault/documents')!.handler(makeReq({ body: { title: 'New Doc' } }), sendJson, ctx);
+      expect(sendJson).toHaveBeenCalledWith({ error: expect.stringContaining('disk full') }, 500);
+      expect(heard).toEqual([]);
     });
 
     it('returns 400 when title missing', async () => {
@@ -140,6 +155,28 @@ describe('vault-routes', () => {
       const sendJson = vi.fn();
       await handler(makeReq({ body: {} }), sendJson, ctx);
       expect(sendJson).toHaveBeenCalledWith({ error: 'title is required' }, 400);
+    });
+  });
+
+  // Told to every client of the engine, the main window among them (3.0.0, host/events.ts), before the answer leaves.
+  describe('what changed is announced', () => {
+    it.each([
+      ['PUT', { title: 'Renamed' }, 'vault:document-updated', { id: 'd1', title: 'Renamed' }],
+      ['DELETE', {}, 'vault:document-deleted', { id: 'd1' }],
+    ])('%s /api/vault/documents/:id', async (method, body, channel, said) => {
+      mockPrepare.mockImplementation((sql: string) => ({
+        get: () => (/^SELECT \* FROM documents/.test(sql) ? { id: 'd1', title: 'Renamed' } : { id: 'd1' }),
+        all: () => (/FROM attachments/.test(sql) ? [] : [{ id: 'd1' }]),
+        run: () => ({ changes: 1 }),
+      }));
+      const app = makeRouteApp();
+      registerVaultRoutes(app, ctx);
+      const heardAtAnswer: number[] = [];
+      const sendJson = vi.fn(() => { heardAtAnswer.push(heard.length); });
+      await findHandler(app, method, 'documents\\/([^/]+)$')(makeReq({ method, params: { id: 'd1' }, body }), sendJson, ctx);
+      expect(heard).toEqual([{ kind: 'event', channel, args: [said], to: 'main' }]);
+      expect(sendJson).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
+      expect(heardAtAnswer).toEqual([1]);
     });
   });
 

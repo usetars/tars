@@ -76,7 +76,7 @@ orchestrator agent's CLI
 
 ### Main process
 
-`electron/main.ts` is wiring only. The engine's half of the start is in `electron/host/engine.ts`, which knows no Electron: `openEngine()` as the app loads (the settings, then the error reports and the keep-awake that follow them), and `prepareEngine()` on `app.whenReady()`, before the window (1 to 5 below). In order:
+`electron/main.ts` is wiring only: the window, the tray and the app's updates. The engine's start and end are in `electron/host/engine.ts`, which knows no Electron: `openEngine()` as the app loads (the settings, then the error reports and the keep-awake that follow them), `prepareEngine()` on `app.whenReady()`, before the window (1 to 5 below), and `startEngine()` after the window and the tray (8 to 13, then 15; 14 is wired once it has returned). In order:
 
 | # | Step | Notes |
 |---|---|---|

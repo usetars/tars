@@ -57,6 +57,7 @@ import { agents } from '../../../electron/core/agent-manager';
 import { ptyProcesses } from '../../../electron/core/pty-manager';
 import { holdPermissionAsk, resetPermissionAsks, type PermissionAnswer, type PermissionPending } from '../../../electron/services/permission-asks';
 import type { AgentStatus, AppSettings } from '../../../electron/types';
+import { quitSource } from '../../setup/start-source';
 
 fs.mkdirSync(tmpHome, { recursive: true });
 
@@ -190,7 +191,6 @@ describe('a question still held', () => {
     expect(deleteRoute).toMatch(/removeAgent\(agent\.id\)/);
     const removal = fs.readFileSync(path.join(ROOT, 'electron/core/agent-remove.ts'), 'utf8');
     expect(removal).toMatch(/dropPermissionAsks\(id\)/);
-    const main = fs.readFileSync(path.join(ROOT, 'electron/main.ts'), 'utf8');
-    expect(main).toMatch(/\['endPermissionAsks', endPermissionAsks\]/);
+    expect(quitSource()).toMatch(/\['endPermissionAsks', endPermissionAsks\]/);
   });
 });

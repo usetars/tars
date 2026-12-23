@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import * as ts from 'typescript';
 import { CMD_SHIM_NODE } from '../services/cli-updater-windows-fakes';
 import { skipOnWindows } from '../../setup/platform-limits';
+import { quitSource } from '../../setup/start-source';
 
 /**
  * The version probes Tars runs end with the quit (the Audit's gate of #298).
@@ -186,9 +187,8 @@ describe('a version probe', () => {
 });
 
 describe('in the app', () => {
-  it("5. main.ts's first quit pass ends the probes", () => {
-    const file = path.join(ELECTRON, 'main.ts');
-    const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf-8'), ts.ScriptTarget.ES2022, true);
+  it("5. the first quit pass ends the probes", () => {
+    const source = ts.createSourceFile('quit.ts', quitSource(), ts.ScriptTarget.ES2022, true);
     let first: string[] | null = null;
     const visit = (node: ts.Node): void => {
       if (first) return;

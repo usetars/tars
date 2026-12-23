@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
-import * as path from 'node:path';
 
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 vi.mock('electron', () => ({ BrowserWindow: vi.fn() }));
@@ -16,6 +15,7 @@ vi.mock('../../../electron/services/acp/client', async (importOriginal) => {
 
 import { endAllTerminals, isQuitting, ptyProcesses, quickPtyProcesses, skillPtyProcesses, pluginPtyProcesses, QUIT_POLL_MS } from '../../../electron/core/pty-manager';
 import type { IPty } from 'node-pty';
+import { quitSource } from '../../setup/start-source';
 
 /**
  * What a quit does to the agents' terminals (the Orchestrator's brief after
@@ -363,12 +363,9 @@ posixGroups('the quit, after the Audit\'s gate', () => {
   });
 });
 
-describe('main.ts, at quit', () => {
-  const main = fs.readFileSync(path.join(__dirname, '../../../electron/main.ts'), 'utf-8');
-  // The whole handler, to its closing line: a fixed 3000 characters stopped short of its app.quit() once 2.0.5's
-  // shutdown steps (shared servers, born watch, heavy slot, status watch, permission asks) were added to it.
-  const start = main.indexOf("app.on('before-quit'");
-  const quit = main.slice(start, main.indexOf('\n});\n', start) + 4);
+describe('the app, at quit', () => {
+  // The whole of main.ts's handler, the engine's end in it (host/engine.ts, 3.0.0).
+  const quit = quitSource();
 
   it('4. holds the quit until the terminals have ended, then quits again', () => {
     expect(quit).toMatch(/preventDefault\(\)/);
