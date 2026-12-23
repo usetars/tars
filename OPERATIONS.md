@@ -1297,6 +1297,7 @@ work.
 | `~/.tars/templates.json` + `templates.backup.json` | `electron/handlers/template-handlers.ts` | agent templates |
 | `~/.tars/team-templates.json` | `electron/handlers/team-template-handlers.ts` | team blueprints |
 | `~/.tars/projects.json` | `ipc-handlers.ts` (`CUSTOM_PROJECTS_FILE`) | manually added projects |
+| `~/.tars/removed-projects.json` | `electron/services/removed-projects.ts` | the projects the user removed, each with the agents it had then: they stay out of the list though Claude Code knows their folder, until added again or given a new agent |
 | `~/.tars/skills-marketplace.json` | `electron/services/skills-marketplace.ts` | the last skills.sh listing, served first; delete it to fetch afresh |
 | `~/.tars/cli-updates.log` + `.1` | `electron/services/cli-updater.ts` | one line per CLI update result; moved to `.1` past 256 KB |
 | `~/.tars/usage-ledger.jsonl` | `electron/services/usage-ledger.ts` | one line per turn; capped 20 000 → trimmed to 12 000 |

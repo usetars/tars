@@ -112,6 +112,7 @@ import { startLoadWatch } from './handlers/load-handlers';
 import { registerCLIPathsHandlers } from './handlers/cli-paths-handlers';
 import { registerBusHandlers } from './handlers/bus-handlers';
 import { registerChatHandlers } from './handlers/chat-handlers';
+import { registerMessageSearchHandlers } from './handlers/message-search-handlers';
 import { flushBus } from './services/bus-store';
 import { registerVaultHandlers } from './handlers/vault-handlers';
 import { registerVaultProjectFilesHandlers } from './handlers/vault-project-files-handlers';
@@ -323,6 +324,7 @@ app.whenReady().then(async () => {
   // orchestrator's conversation its chat #1, Main (handlers/chat-handlers.ts).
   // Its follower always runs: every window shows chats since 3.0.0.
   registerChatHandlers({ agents });
+  registerMessageSearchHandlers({ nameOf: (agentId) => agents.get(agentId)?.name });
 
   // The overseer's watch timer: an unprompted briefing reaches the Chat page
   // through the same broadcast channel every other live update uses.

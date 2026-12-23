@@ -10,6 +10,7 @@ import { ownerWords } from '../services/owner-words';
 import { chatLimitOf, createChatStore, workOutOf, type Chat, type ChatError, type ChatLimit, type ChatStore, type OrchestratorFacts } from '../services/chats';
 import { chatsWorking, isLive, removeRunnerOf, renameRunner, runnerOf, sendToChat, settleRunner, startChatRunners, stopRunnerOf } from '../services/chat-runners';
 import { setOrchestratorFollower } from '../core/chat-identity';
+import { requestMessageSearchSync } from '../services/message-search-runtime';
 import type { AgentStatus } from '../types';
 import { isSuperAgent } from '../utils';
 
@@ -51,10 +52,19 @@ export interface ChatRunnerView {
 export type ChatView = Chat & { runner: ChatRunnerView | null };
 
 let live: ChatStore | null = null;
+let settleLive: ((chatId: string, settled: boolean) => Chat | ChatError) | null = null;
 
 /** The store, once main.ts has registered the channels; null before that and in the tests of everything else. */
 export function liveChatStore(): ChatStore | null {
   return live;
+}
+
+/**
+ * A chat settled, or taken back, and told to every window; its runner is left as it is. For a project taken off Tars
+ * (handlers/projects-handlers.ts), which stops or deletes the runner itself.
+ */
+export function settleLiveChat(chatId: string, settled: boolean): Chat | ChatError {
+  return settleLive?.(chatId, settled) ?? { error: 'chats_unavailable', reason: 'The chats are not loaded yet.' };
 }
 
 const argsOf = (raw: unknown): Record<string, unknown> => (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {});
@@ -90,6 +100,7 @@ export function registerChatHandlers(deps: {
     publishChatEvent({ type: 'meta', chatId: result.id, chat: shown });
     return shown;
   };
+  settleLive = (chatId, settled) => answer(store.settle(chatId, settled));
   const tellChat = (chatId: string): void => {
     const chat = store.get(chatId);
     if (chat) publishChatEvent({ type: 'meta', chatId, chat: view(chat) });
@@ -164,7 +175,10 @@ export function registerChatHandlers(deps: {
   });
   host().handle('chat:rename', (_e, raw: unknown) => {
     const renamed = store.rename(argsOf(raw).chatId, argsOf(raw).title);
-    if (!('error' in renamed)) renameRunner(renamed);
+    if (!('error' in renamed)) {
+      renameRunner(renamed);
+      requestMessageSearchSync();
+    }
     return answer(renamed);
   });
   host().handle('chat:pin', (_e, raw: unknown) => answer(store.pin(argsOf(raw).chatId, argsOf(raw).pinned)));
@@ -194,6 +208,7 @@ export function registerChatHandlers(deps: {
     const removed = store.remove(chatId, workOut);
     if ('error' in removed) return removed;
     if (typeof chatId === 'string') publishChatEvent({ type: 'deleted', chatId });
+    requestMessageSearchSync();
     return { ...removed, ...torn };
   });
   // A chat's conversation, from its runner's transcripts, and the seq it is a snapshot at.
