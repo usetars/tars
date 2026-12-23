@@ -11,6 +11,7 @@ import { StateMark } from '@/components/NewShell/SidebarRow';
 import { AgentMark, Button, LoadingPanel } from '@/components/ui';
 import { projectNameOf, useChats } from '@/hooks/useChats';
 import { useElectronAgents, useElectronFS } from '@/hooks/useElectron';
+import { useProjectPrefs } from '@/hooks/useProjectPrefs';
 import { useSetupFirst } from '@/hooks/useSetupFirst';
 import { tildePath } from '@/lib/display-path';
 import { asksOf, dayWords, homeLine, homeProject, homeTeam, homeTitle, othersThatAsk, type HomeAsk } from '@/lib/home';
@@ -52,6 +53,7 @@ export function HomePage() {
   const { agents, isLoading, readError, refresh } = useElectronAgents();
   const { projects, isLoading: projectsLoading, openFolderDialog, refresh: refreshProjects } = useElectronFS();
   const { chats, at: readAt } = useChats();
+  const { removed } = useProjectPrefs();
   // The moment the times are said at: the last listing's, or the page's opening before there is one.
   const [opened] = useState(() => Date.now());
   const at = readAt || opened;
@@ -64,7 +66,7 @@ export function HomePage() {
   const paths = useMemo(() => [
     ...projects.filter(project => project.custom).map(project => project.path),
     ...agents.map(agent => agent.projectPath), ...(chats ?? []).map(chat => chat.projectPath),
-  ].filter(Boolean), [projects, agents, chats]);
+  ].filter(path => path && !removed.includes(path)), [projects, agents, chats, removed]);
   const project = loading ? null : homeProject({ asked, last: lastShown(), paths, agents });
   useEffect(() => { if (project) keepShown(project); }, [project]);
 

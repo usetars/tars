@@ -130,7 +130,7 @@ export function ProjectPage() {
   const params = useSearchParams();
   const asked = params.get('path');
   const session = params.get('session');
-  const { lines, lineOf, fleet, chats, now: at, loading, unread, retry, readFolders } = useProjects();
+  const { lines, lineOf, fleet, chats, now: at, loading, unread, retry, addFolder } = useProjects();
   const line = asked ? lineOf(asked) : loading ? null : lines[0] ?? null;
   const { branches, read: readBranch } = useBranches(line ? [line.path] : []);
   const [problem, setProblem] = useState<string | null>(null);
@@ -238,8 +238,8 @@ export function ProjectPage() {
                 key={line.path}
                 projectPath={line.path}
                 agents={fleet.agents}
-                tracked={line.added || fleet.agents.some(agent => agent.projectPath === line.path)}
-                onAddToTars={async () => { await window.electronAPI?.fs?.addCustomProject(line.path); await readFolders(); }}
+                tracked={line.added || line.team.length > 0}
+                onAddToTars={() => addFolder(line.path)}
               />
             )}
           </>

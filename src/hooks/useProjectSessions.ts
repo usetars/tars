@@ -32,7 +32,7 @@ export function useProjectSessions(projectPath: string | null): { list: SessionL
   return read && read.of === projectPath ? read : { list: null, problem: null };
 }
 
-export type SessionRead = { of: string; messages: SessionMessage[]; total: number; session?: ProjectSession } | { of: string; error: string };
+export type SessionRead = { of: string; messages: SessionMessage[]; total: number; session: ProjectSession } | { of: string; error: string };
 
 /** The first messages of a session; null while they are read, or when none is asked for. */
 export function useSessionMessages(key: string | null): SessionRead | null {

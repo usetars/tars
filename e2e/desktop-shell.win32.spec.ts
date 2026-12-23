@@ -415,13 +415,12 @@ test.describe('the Windows desktop shell', () => {
 
     await page.goto(`${DEV_URL}/projects`, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(2500);
-    await page.getByRole('button', { name: 'open', exact: true }).first().click();
+    // Projects has no drawer since 3.0.0: a project has a page of its own.
+    await page.locator('[data-project-row]').getByRole('link').first().click();
+    await expect(page.locator('[data-project-page]')).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(1200);
-    found.projectsDrawer = await underBand();
-    await shotWindow(app, 'overlay-projects-drawer');
-    await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'close', exact: true }).first().click().catch(() => {});
-    await page.waitForTimeout(600);
+    found.projectPage = await underBand();
+    await shotWindow(app, 'project-page');
 
     await page.goto(`${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(3500);
@@ -461,7 +460,7 @@ test.describe('the Windows desktop shell', () => {
     });
 
     recordValues({ topAnchoredOverlays: found, bannerTop, boardFullscreenPadding });
-    expect(found).toEqual({ projectsDrawer: [], panelFullscreen: [] });
+    expect(found).toEqual({ projectPage: [], panelFullscreen: [] });
     expect(bannerTop).toBeGreaterThanOrEqual(32);
     expect(boardFullscreenPadding).toBeGreaterThanOrEqual(32);
   });

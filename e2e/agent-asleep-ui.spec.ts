@@ -194,13 +194,11 @@ test('an asleep agent reads asleep since when on its row, its panel, its detail 
     await expect(filters.getByRole('menuitemradio', { name: /^Asleep\s*1$/ })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(filters).toHaveCount(0);
-    await page.goto(`${DEV_URL}/projects`, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('heading', { name: 'demo', exact: true }).first()
-      .locator('xpath=ancestor::div[.//button][1]').getByRole('button', { name: 'open', exact: true }).click({ timeout: 30_000 });
-    const projectRow = page.locator('[data-project-agent="worker"]');
+    await page.goto(`${DEV_URL}/project?path=${encodeURIComponent(project)}`, { waitUntil: 'domcontentloaded' });
+    const projectRow = page.locator('[data-team-member="worker"]');
     await expect(projectRow).toContainText('asleep', { timeout: 30_000 });
-    await expect(projectRow.getByRole('button', { name: 'wake', exact: true })).toBeVisible();
-    seen.projectRow = await text(page, '[data-project-agent="worker"]');
+    await expect(projectRow.getByRole('button', { name: 'Wake', exact: true })).toBeVisible();
+    seen.projectRow = await text(page, '[data-team-member="worker"]');
     await stepShot(page, '02-projects-row-asleep');
 
     // ── The Dashboard: the last screen kept, and a key wakes it ──

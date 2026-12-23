@@ -48,16 +48,19 @@ export function useProjects() {
   const { readError, refresh: readFleet } = fleet;
   const unread = !data && claudeError ? claudeError : agents.length === 0 ? readError : null;
   const retry = useCallback(() => Promise.all([readClaude(), readFleet(), readFolders()]), [readClaude, readFleet, readFolders]);
+  const addFolder = useCallback(async (path: string): Promise<void> => {
+    const answer = await window.electronAPI?.fs?.addCustomProject(path);
+    if (!answer?.success) throw new Error(answer?.error || 'the app did not add it');
+    await readFolders();
+  }, [readFolders]);
   /** The folder picked, added to Tars; null when none was. */
   const add = useCallback(async (): Promise<string | null> => {
     const picked = await openFolderDialog();
     if (!picked) return null;
-    const answer = await window.electronAPI?.fs?.addCustomProject(pathOf(picked));
-    if (!answer?.success) throw new Error(answer?.error || 'the app did not add it');
-    await readFolders();
+    await addFolder(pathOf(picked));
     return pathOf(picked);
-  }, [openFolderDialog, readFolders]);
+  }, [openFolderDialog, addFolder]);
 
   const loading = foldersLoading || fleet.isLoading || chats === null || !prefs.ready;
-  return { lines, lineOf, fleet, chats: input.chats, prefs, now, loading, claudeLoading, unread, retry, add, readFolders };
+  return { lines, lineOf, fleet, chats: input.chats, prefs, now, loading, claudeLoading, unread, retry, add, addFolder };
 }

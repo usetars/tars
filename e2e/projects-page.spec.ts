@@ -17,7 +17,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    rest has no way to run;
  * 5. a project with no agent offers a chat with nobody, or no way to add its orchestrator;
  * 6. the team's window changes an agent nobody touched, or drops what was chosen;
- * 7. removing asks nothing, or says another number than what goes; Cancel removes something; Remove leaves an agent, a
+ * 7. removing asks nothing, or says another number than what goes; Cancel removes something, or a refusal is not said
+ *    in the words of the app; Remove leaves an agent, a
  *    chat out of Settled, the project in the list or in the sidebar, or touches the folder on disk;
  * 8. a removed project whose folder Claude Code also knows comes back at the next reading;
  * 9. a folder that is gone from the disk reads as any other, or its agents can be started;
@@ -211,6 +212,23 @@ test('the projects: each with its own agents and chats, hidden, made the default
     await asked.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(asked).toHaveCount(0);
     expect((onDisk('agents.json') as unknown[]).length).toBe(4);
+    // Refused by the app: its sentence as it is, in the window that asked, and nothing is gone.
+    const refusal = 'Its chats cannot be settled now, so nothing was removed: their file could not be read.';
+    await app.evaluate(({ ipcMain }, error) => {
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers;
+      const held = globalThis as unknown as { __remove?: (...a: unknown[]) => unknown };
+      held.__remove = handlers.get('projects:remove');
+      handlers.set('projects:remove', () => ({ success: false, code: 'chats-unavailable', error }));
+    }, refusal);
+    await (await askRemoval()).getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(asked.getByRole('alert')).toHaveText(refusal);
+    await stepShot(page, '07-refused');
+    await asked.getByRole('button', { name: 'Cancel', exact: true }).click();
+    expect((onDisk('agents.json') as unknown[]).length).toBe(4);
+    await app.evaluate(({ ipcMain }) => {
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers;
+      handlers.set('projects:remove', (globalThis as unknown as { __remove: (...a: unknown[]) => unknown }).__remove);
+    });
     await (await askRemoval()).getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(list).toBeVisible({ timeout: 60_000 });
     await expect(row('atlas-demo')).toHaveCount(0);

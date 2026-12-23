@@ -79,7 +79,7 @@ export async function removeProject(path: string): Promise<string | null> {
   const answer = await window.electronAPI?.projects?.remove({ path, agents: 'remove' });
   await read();
   if (!answer) return 'This window cannot remove a project.';
-  if (!answer.success) return answer.left?.length ? `${answer.error} Still there: ${answer.left.join(', ')}.` : answer.error;
+  if (!answer.success) return answer.error;
   change({ kept: answer.kept.flatMap(({ name, ...stayed }) => agentDeletedNotice({ success: true, ...stayed }, name) ?? []) });
   return null;
 }

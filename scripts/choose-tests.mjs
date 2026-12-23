@@ -42,6 +42,7 @@ export const OWNERS = {
   'src/app/load-window/page.tsx': /load/i,
   'src/app/logs/page.tsx': /\blogs\b/i,
   'src/app/memory/page.tsx': /memory|brain/i,
+  'src/app/project/page.tsx': /project/i,
   'src/app/projects/page.tsx': /project/i,
   'src/app/resources/page.tsx': /resource/i,
   'src/app/review/page.tsx': /review/i,
