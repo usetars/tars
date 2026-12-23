@@ -8,8 +8,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
  * An agent is created, started from a window, started over the API, started
- * from a chat bot, and a terminal is opened, in the real app; the CLI each
- * start runs is a recorder that writes down the argv, the folder and the
+ * from a chat bot, and a shell is opened, in the real app; the CLI each start
+ * runs is a recorder that writes down the argv, the folder and the
  * identity it was handed.
  *
  * On Windows each start has to run the CLI as the terminal's own process: no
@@ -18,7 +18,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * start typed `cd '<dir>' && <cmd>` into a shell, where PowerShell runs each
  * line of a multi-line prompt as a command (proved); a bot read a bare shell as
  * a running CLI and typed its task in as a message; and the terminal a person
- * opens was `/bin/bash` too.
+ * opens was `/bin/bash` too. Projects had a Terminal button until
+ * 3.0.0; the Shell panel of an agent's window opens the same shell.
  *
  * The recorder is this spec's own, as terminal-replay-modes.spec.ts has its
  * own: the fixture's fake CLI is a `#!node` .cjs, which Windows cannot start.
@@ -170,28 +171,34 @@ async function powerShellPrompt(page: Page, id: string): Promise<number> {
 }
 
 /**
- * Counts the quick terminals that end from now on. A quick terminal has no id
- * the page shows, and one whose shell exits takes its dialog with it (the
- * projects page listens to pty:exit), so the exit itself is what says it is
- * gone. No other pty:create terminal runs in this test.
+ * A shell opened in a folder as the Shell panel of an agent's window opens it (pty:create), and what it writes. No other
+ * terminal of pty:create runs in this test, so every byte and every end heard are its own.
  */
-async function watchQuickTerminalExits(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const w = window as unknown as { __qaPtyExits: unknown[]; electronAPI: { pty: { onExit(cb: (e: unknown) => void): () => void } } };
-    w.__qaPtyExits = [];
-    w.electronAPI.pty.onExit(event => { w.__qaPtyExits.push(event); });
-  });
+async function openShell(page: Page, cwd: string): Promise<void> {
+  await page.evaluate(async dir => {
+    const w = window as unknown as {
+      __qaShell: { output: string; exits: unknown[] };
+      electronAPI: { pty: { create(p: { cwd: string }): Promise<{ id: string }>; onData(cb: (e: { data: string }) => void): () => void; onExit(cb: (e: unknown) => void): () => void } };
+    };
+    const heard: { output: string; exits: unknown[] } = { output: '', exits: [] };
+    w.__qaShell = heard;
+    w.electronAPI.pty.onData(event => { heard.output += event.data; });
+    w.electronAPI.pty.onExit(event => { heard.exits.push(event); });
+    await w.electronAPI.pty.create({ cwd: dir });
+  }, cwd);
 }
 
-/** The prompt of the quick terminal on screen, read from its xterm rows. */
-async function quickTerminalPrompt(page: Page, prompt: RegExp): Promise<number> {
-  return promptOn('the project terminal', prompt, async () => {
-    const { rows, exits } = await page.evaluate(() => {
-      const all = document.querySelectorAll('.xterm .xterm-rows');
-      const last = all[all.length - 1] as HTMLElement | undefined;
-      return { rows: last ? last.innerText : null, exits: (window as unknown as { __qaPtyExits: unknown[] }).__qaPtyExits };
-    });
-    return { screen: rows ?? '', gone: exits.length > 0, state: { onScreen: rows !== null, exits } };
+/** What it wrote and how it ended, without the codes a terminal draws nothing for: a colour alone is no prompt. */
+async function shellHeard(page: Page): Promise<{ output: string; exits: unknown[] }> {
+  const { output, exits } = await page.evaluate(() => (window as unknown as { __qaShell: { output: string; exits: unknown[] } }).__qaShell);
+  return { output: output.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]|\x1b[ -/]*[0-~]|[\x00-\x1a]/g, ' '), exits };
+}
+
+/** The prompt of that shell. */
+async function shellPrompt(page: Page, prompt: RegExp): Promise<number> {
+  return promptOn('the shell', prompt, async () => {
+    const { output, exits } = await shellHeard(page);
+    return { screen: output, gone: exits.length > 0, state: { exits } };
   });
 }
 
@@ -332,22 +339,10 @@ test('an agent is created, started from a window, over the API and from a bot, r
     await expect.poll(async () => (await call(page, (api, id) => api.agent.get(id as string), botStarted.id))?.cliRunning, { timeout: 15_000 }).toBe(true);
     values.fromBot = { reply, argv: fromBot.argv, cwd: fromBot.cwd, agentId: fromBot.agentId };
 
-    // ── The terminal a person opens: Projects > Terminal ──────────────────
-    await page.goto(`${DEV_URL}/projects`, { waitUntil: 'domcontentloaded' });
-    // Hydrated first: until React holds the page, what follows acts on the
-    // server's HTML, and on a slow runner its bounds ran out there (run
-    // 36461229599, attempt 2). splashGone waits for that as long as the spec
-    // allows, then holds the splash to its own cap.
-    await splashGone(page);
-    const row = page.locator('div').filter({ hasText: PROJECT_NAME }).filter({ has: page.getByRole('button', { name: 'open', exact: true }) }).last();
-    await row.getByRole('button', { name: 'open', exact: true }).click();
-    await watchQuickTerminalExits(page);
-    await page.getByRole('button', { name: 'Terminal', exact: true }).click();
-    const terminal = page.locator('.xterm .xterm-rows').last();
-    const quickPromptMs = await quickTerminalPrompt(page, onWindows ? /PS [A-Z]:\\.*>/ : /\S/);
-    values.quickTerminal = (await terminal.innerText()).trim().split('\n').filter(Boolean).slice(-1)[0];
-    values.quickPromptMs = quickPromptMs;
-    await stepShot(page, '03-project-terminal');
+    // ── A shell in the project's folder ───────────────────────────────────
+    await openShell(page, project);
+    values.shellPromptMs = await shellPrompt(page, onWindows ? /PS [A-Z]:\\.*>/ : /\S/);
+    values.shell = (await shellHeard(page)).output;
 
     expect(errors, 'the page reported errors').toEqual([]);
   } finally {
