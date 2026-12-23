@@ -1,4 +1,6 @@
 import { agents, agentsLoadFailure } from '../core/agent-manager';
+import { oneTaskQueue } from '../core/one-task';
+import { isQuitting } from '../core/quit-state';
 import { privatePath } from '../constants';
 import { host } from '../host/host';
 import { HERMES_DEFAULT_PORT, resolveHermesBaseUrl, type HermesConnection } from '../types/hermes';
@@ -59,6 +61,8 @@ export function schedules(): Schedules {
     },
     give: runScheduledTask,
     readHermes: readHermesSchedules,
+    closing: isQuitting,
+    heldUp: (id) => (oneTaskQueue.pausedOf(id) ? 'Its agent\'s queue is paused: resume it for the task to go in.' : undefined),
     changed: () => broadcastToAllWindows('schedules:changed', scheduleList()),
   });
   return live;

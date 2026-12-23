@@ -1498,7 +1498,7 @@ async function runInTerminal(
         fresh = (data as { newConversation?: NewConversationNote } | undefined)?.newConversation;
       }
     });
-    if (refused) return never(String(refused.data.error ?? 'the terminal refused it'), refused.status, { code: refused.data.code });
+    if (refused) return never(String(refused.data.error ?? 'the terminal refused it'), refused.status, { code: refused.data.code, ...(refused.data.starting ? { starting: true } : {}) });
     if (job.model) {
       // A model applies to a session Tars starts for the task, never to one already open.
       keep(taskModels, job.ref, { asked: job.model, taken: mode === 'start', ...(agent.model ? { own: agent.model } : {}) });
@@ -2087,14 +2087,14 @@ export function replayQueuedItem(item: QueuedTask): void {
 /**
  * A task of the user's own schedule (services/schedules.ts), handed over as any task is: in the agent's line, one at a
  * time, into its own terminal, in its own mode, and followed to its end. `beginning` is asked once its turn has come and
- * before anything is typed: false, and nothing is. It is not kept across a restart of Tars (no `replay`): the schedule
- * keeps its own hour, and both would hand it over.
+ * before anything is typed: the text, or null, and nothing is. It is not kept across a restart of Tars (no `replay`):
+ * the schedule keeps its own hour, and both would hand it over.
  */
-export async function runScheduledTask(agentId: string, task: string, heard: { beginning(): boolean }): Promise<RunEnd> {
+export async function runScheduledTask(agentId: string, asked: { title: string; beginning(): Promise<string | null> }): Promise<RunEnd> {
   const ctx = replayContext;
   const agent = agents.get(agentId);
   if (!ctx || !agent) return { outcome: 'failed', why: agent ? 'Tars was not ready.' : 'Its agent was removed.' };
-  const { ref } = oneTaskQueue.enqueue(agent.id, { title: firstLineOf(task), how: 'task', from: 'Tars' });
+  const { ref } = oneTaskQueue.enqueue(agent.id, { title: asked.title, how: 'task', from: 'Tars' });
   announceTask(agent.id);
   if (!(await waitTurn(agent, ref))) {
     announceTask(agent.id);
@@ -2103,7 +2103,8 @@ export async function runScheduledTask(agentId: string, task: string, heard: { b
   }
   const giveBackTurn = turnToGiveBack(agent);
   try {
-    if (!heard.beginning()) {
+    const task = await asked.beginning();
+    if (task === null) {
       oneTaskQueue.notStarted(ref, 'its schedule was paused, changed or removed');
       return { outcome: 'not-started', why: 'It was called off before it began.' };
     }
@@ -2115,7 +2116,7 @@ export async function runScheduledTask(agentId: string, task: string, heard: { b
       // Said never started, it must not go in later from behind a draft or a dialog.
       const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
       if (terminal) withdrawWaiting(terminal, ref);
-      return { outcome: body.code === 'cancelled' ? 'not-started' : 'failed', ...said, ...taskId };
+      return { outcome: body.code === 'cancelled' ? 'not-started' : body.starting ? 'not-yet' : 'failed', ...said, ...taskId };
     }
     if (body.outcome === 'delivered') return { outcome: 'given', why: `${agent.name || agent.id}'s CLI does not tell Tars when a task ends.`, ...taskId };
     return { outcome: body.outcome === 'completed' ? 'done' : body.outcome === 'error' ? 'failed' : 'stopped', ...said, ...taskId };

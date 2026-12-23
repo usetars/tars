@@ -78,7 +78,8 @@ export interface Schedule {
   runs: ScheduleRun[];
 }
 
-export interface RunEnd { outcome: 'done' | 'given' | 'failed' | 'stopped' | 'not-started'; why?: string; taskId?: string }
+/** `not-yet`: nothing was handed over, for a reason that may pass (a CLI still starting). It is tried again. */
+export interface RunEnd { outcome: 'done' | 'given' | 'failed' | 'stopped' | 'not-started' | 'not-yet'; why?: string; taskId?: string }
 
 /** Hermes's schedules as it lists them, and which Hermes; or why they could not be read. */
 export type HermesRead = { address: string; jobs: unknown[] } | { error: string };
@@ -89,13 +90,17 @@ export interface ScheduleDeps {
   /** An agent's name; undefined when there is no such agent. */
   agentName(id: string): string | undefined;
   /**
-   * Hands the task to its agent, in its own mode, and follows it to its end. `beginning` is called once its turn has
-   * come and before anything is typed: false calls the run off.
+   * Hands the task to its agent, in its own mode, and follows it to its end. `beginning` is asked once its turn has come
+   * and before anything is typed: the text to type, or null, and nothing is.
    */
-  give(agentId: string, prompt: string, heard: { beginning(): boolean }): Promise<RunEnd>;
+  give(agentId: string, task: { title: string; beginning(): Promise<string | null> }): Promise<RunEnd>;
   /** Reads, and nothing else. */
   readHermes(): Promise<HermesRead>;
   changed(): void;
+  /** Tars is closing: its agents read as free or gone from then on, and none of it is a run's end. */
+  closing(): boolean;
+  /** Why what waits for this agent's turn is held up, a sentence; undefined when nothing holds it. */
+  heldUp(agentId: string): string | undefined;
 }
 
 export type Answer<T = object> = ({ success: true } & T) | { success: false; error: string };
@@ -134,6 +139,8 @@ const SCHEDULES_MAX = 200;
 const NAME_MAX = 100;
 const TEXT_MAX = 20_000;
 const FAILURES_MAX = 3;
+/** A start put off (Hermes not answering as the computer wakes, a CLI still starting) is tried at this many looks. */
+const TRIES_MAX = 3;
 /** Past this, a run is late, and its agent is told. */
 const LATE_MS = 2 * 60_000;
 const HERMES_EVERY_MS = 5 * 60_000;
@@ -144,8 +151,11 @@ const isOpen = (r: ScheduleRun) => r.outcome === 'waiting' || r.outcome === 'run
 const NO_SUCH = { success: false as const, error: 'That scheduled task is not there any more.' };
 const refused = (error: string) => ({ success: false as const, error });
 
-/** Text a person typed: no character that hides or moves others, a name on one line. */
-const HIDDEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B\u200E\u200F\u2028-\u202E\u2060-\u2069\uFEFF]/;
+/** What shows nowhere, or moves what does: controls but the tab and the end of a line, format characters but the two that
+ *  join or part letters and emoji, tags and variation selectors but the emoji's own. */
+const HIDDEN = /(?![\t\n\u200C\u200D])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\uFE00-\uFE0E\u{E0000}-\u{E01EF}]/u;
+/** Lines ended as Windows, or Hermes, ends them. */
+const lined = <T,>(v: T): T | string => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n') : v);
 
 function fieldsProblem(f: Partial<Record<keyof Schedule, unknown>>, agentName: ScheduleDeps['agentName']): string | null {
   if (typeof f.name !== 'string' || !f.name.trim()) return 'Give the task a name.';
@@ -228,7 +238,7 @@ function promptOf(s: Schedule, run: ScheduleRun, now: number): string {
   const late = !run.byHand && now - run.plannedAt > LATE_MS
     ? ` It starts late: this computer was asleep, or Tars was closed.${run.missed ? ` ${run.missed} earlier run${run.missed === 1 ? '' : 's'} went by and will not be caught up.` : ''}`
     : '';
-  return `Scheduled task ${JSON.stringify(s.name)}, run ${run.n}, ${planned}.${late} The user wrote what follows in Tars ahead of time.\n\n${s.text}`;
+  return `Scheduled task ${JSON.stringify(s.name)}, run ${run.n}, ${planned}.${late} ${s.hermes ? 'What follows was copied from a task of the user\'s Hermes.' : 'The user wrote what follows in Tars ahead of time.'}\n\n${s.text}`;
 }
 
 export function createSchedules(deps: ScheduleDeps): Schedules {
@@ -236,6 +246,8 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
   let problem: string | undefined;
   let hermesReadAt = -Infinity;
   let readingHermes = false;
+  /** Of an hour put back to be tried again: how many tries it had, and how many hours were missed before it. */
+  const putOff = new Map<string, { plannedAt: number; tries: number; missed: number }>();
 
   const find = (id: unknown) => all.find((s) => s.id === id);
 
@@ -257,6 +269,11 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
     }
     deps.changed();
     return true;
+  }
+  /** What has happened, true whether or not it can be written: the next write takes it. */
+  function settle(what: () => void): void {
+    what();
+    try { save(); } catch (err) { console.error('[schedules] could not be written yet:', err); }
   }
   const answer = (written: boolean): Answer => (written ? { success: true } : refused('Tars could not write its schedules, so nothing changed. Is the disk full?'));
 
@@ -290,10 +307,13 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
       return;
     }
     if (!all.some((s) => s.runs.some(isOpen))) return;
-    change(() => {
+    settle(() => {
       for (const s of all) for (const run of s.runs.filter(isOpen)) {
         // Still waiting for its turn, nothing had been handed over: its hour was missed like any other.
-        if (run.outcome === 'waiting' && !run.byHand && !s.paused) s.nextAt = Math.min(s.nextAt ?? Infinity, run.plannedAt);
+        if (run.outcome === 'waiting' && !run.byHand && !s.paused) {
+          s.nextAt = Math.min(s.nextAt ?? Infinity, run.plannedAt);
+          putOff.set(s.id, { plannedAt: run.plannedAt, tries: 0, missed: run.missed ?? 0 });
+        }
         run.why = run.outcome === 'waiting' ? 'Tars was closed while it waited for its turn.' : 'Tars was closed while it ran.';
         run.outcome = run.outcome === 'waiting' ? 'not-started' : 'stopped';
         run.endedAt = deps.now();
@@ -301,27 +321,57 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
     });
   }
 
-  /** How a run ended. One already closed (its task paused, removed) keeps its end. */
-  function close(id: string, n: number, end: RunEnd): void {
+  const openRun = (id: string, n: number) => {
     const s = find(id);
     const run = s?.runs.find((r) => r.n === n);
-    if (!s || !run || !isOpen(run)) return;
-    run.outcome = end.outcome;
-    run.endedAt = deps.now();
-    if (end.why) run.why = end.why;
-    if (end.taskId) run.taskId = end.taskId;
-    if (end.outcome === 'done' || end.outcome === 'given') s.failures = 0;
-    if (end.outcome === 'failed') {
+    return s && run && isOpen(run) ? { s, run } : undefined;
+  };
+
+  /** How a run ended. One already closed (its task paused, removed) keeps its end. */
+  function close(id: string, n: number, end: { outcome: Exclude<RunEnd['outcome'], 'not-yet'>; why?: string; taskId?: string }): void {
+    const now = openRun(id, n);
+    // Written open, a run that waited is caught up at the next start, and one that had begun is said cut there.
+    if (!now || deps.closing()) return;
+    const { s, run } = now;
+    putOff.delete(id);
+    settle(() => {
+      run.outcome = end.outcome;
+      run.endedAt = deps.now();
+      if (end.why) run.why = end.why;
+      if (end.taskId) run.taskId = end.taskId;
+      if (end.outcome === 'done' || end.outcome === 'given') s.failures = 0;
+      if (end.outcome !== 'failed') return;
       s.failures += 1;
       if (s.failures >= FAILURES_MAX && !s.paused) pauseFor(s, 'failures', `It failed ${s.failures} times in a row. The last time: ${end.why ?? 'its agent said no reason'}`);
-    }
-    // The end is known whether or not it can be written: the next write takes it.
-    try { save(); } catch (err) { console.error('[schedules] the end of a run could not be written:', err); }
+    });
     deps.changed();
   }
 
+  /** A run nothing was handed over for, taken away: its hour is due again at the next look. */
+  function putBack(id: string, n: number, tries: number): void {
+    const now = openRun(id, n);
+    if (!now || deps.closing()) return;
+    const { s, run } = now;
+    putOff.set(id, { plannedAt: run.plannedAt, tries, missed: run.missed ?? 0 });
+    settle(() => {
+      s.runs = s.runs.filter((r) => r !== run);
+      if (!s.paused) s.nextAt = Math.min(s.nextAt ?? Infinity, run.plannedAt);
+    });
+    deps.changed();
+  }
+
+  /** For a reason that may pass: tried again at the next looks, then said failed. */
+  function tryAgain(id: string, n: number, why: string): void {
+    const run = openRun(id, n)?.run;
+    if (!run) return;
+    const kept = putOff.get(id);
+    const tries = (kept?.plannedAt === run.plannedAt ? kept.tries : 0) + 1;
+    if (run.byHand || tries >= TRIES_MAX) close(id, n, { outcome: 'failed', why });
+    else putBack(id, n, tries);
+  }
+
   /** What Hermes says of a task taken over from it. */
-  function readOf(s: Schedule, read: HermesRead): { state: 'stopped' | 'running' } | { state: 'unreadable'; why: string } {
+  function readOf(s: Schedule, read: HermesRead): { state: 'stopped' } | { state: 'running' } | { state: 'unreadable'; why: string } {
     const link = s.hermes!;
     const unreadable = (why: string) => ({ state: 'unreadable' as const, why });
     if ('error' in read) return unreadable(`Tars could not read in Hermes that it is stopped there: ${read.error}`);
@@ -367,39 +417,55 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
     }
   }
 
+  /**
+   * Its agent's turn has come: the text to type, its start written first. Null when nothing is to be typed, the run's
+   * state then settled here. Hermes is read at this very moment, not as the run joined its agent's line: hours may pass.
+   */
+  async function begin(id: string, n: number): Promise<string | null> {
+    const waiting = () => {
+      const now = openRun(id, n);
+      return now && !deps.closing() && (!now.s.paused || now.run.byHand) ? now : undefined;
+    };
+    if (waiting()?.s.hermes) {
+      const read = await readHermes();
+      const now = waiting();
+      if (!now) return null;
+      const found = readOf(now.s, read);
+      if (found.state === 'unreadable') {
+        tryAgain(id, n, found.why);
+        return null;
+      }
+      if (found.state === 'running') {
+        close(id, n, { outcome: 'not-started', why: 'It runs in Hermes.' });
+        // One the user paused stays theirs to resume.
+        if (!now.s.paused) {
+          settle(() => pauseFor(now.s, 'hermes-running', RUNS_THERE));
+          deps.changed();
+        }
+        return null;
+      }
+    }
+    const now = waiting();
+    if (!now) return null;
+    const prompt = promptOf(now.s, now.run, deps.now());
+    const written = change(() => {
+      const { run } = openRun(id, n)!;
+      run.outcome = 'running';
+      run.startedAt = deps.now();
+    });
+    if (written) return prompt;
+    if (now.run.byHand) close(id, n, { outcome: 'not-started', why: 'Tars could not write that it began. Is the disk full?' });
+    else putBack(id, n, putOff.get(id)?.tries ?? 0);
+    return null;
+  }
+
   /** A run whose number is on disk, handed to its agent. */
   async function start(id: string, n: number): Promise<void> {
-    const open = () => {
-      const s = find(id);
-      const run = s?.runs.find((r) => r.n === n);
-      return s && run?.outcome === 'waiting' && (!s.paused || run.byHand) ? { s, run } : undefined;
-    };
     try {
-      if (find(id)?.hermes) {
-        const read = await readHermes();
-        const now = open();
-        if (!now) return;
-        const found = readOf(now.s, read);
-        if (found.state === 'running') {
-          change(() => pauseFor(find(id)!, 'hermes-running', RUNS_THERE));
-          close(id, n, { outcome: 'not-started', why: 'It runs in Hermes.' });
-          return;
-        }
-        if (found.state === 'unreadable') {
-          close(id, n, { outcome: 'failed', why: found.why });
-          return;
-        }
-      }
-      const now = open();
-      if (!now) return;
-      const end = await deps.give(now.s.agentId, promptOf(now.s, now.run, deps.now()), {
-        beginning: () => !!open() && change(() => {
-          const { run } = open()!;
-          run.outcome = 'running';
-          run.startedAt = deps.now();
-        }),
-      });
-      close(id, n, end);
+      const { agentId, name } = find(id)!;
+      const { outcome, ...end } = await deps.give(agentId, { title: `Scheduled: ${name}`, beginning: () => begin(id, n) });
+      if (outcome === 'not-yet') tryAgain(id, n, end.why ?? 'its agent took no task');
+      else close(id, n, { outcome, ...end });
     } catch (err) {
       close(id, n, { outcome: 'failed', why: err instanceof Error ? err.message : String(err) });
     }
@@ -429,12 +495,14 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
   }
 
   function look(): void {
-    if (problem) return;
+    if (problem || deps.closing()) return;
     const now = deps.now();
     for (const { id, paused, nextAt, rule, timeZone, since } of [...all]) {
       if (paused || nextAt === null) continue;
       const due = dueSince(rule, timeZone, nextAt, now, since);
-      if (due) give(id, due);
+      // An hour put back was the last of those missed then: they are still missed.
+      const kept = putOff.get(id);
+      if (due) give(id, kept?.plannedAt === nextAt ? { ...due, missed: due.missed + kept.missed } : due);
     }
     void lookAtHermes();
   }
@@ -461,13 +529,17 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
     look,
 
     list: () => ({
-      schedules: (JSON.parse(JSON.stringify(all)) as Schedule[]).map((s) => ({ ...s, agentName: deps.agentName(s.agentId) ?? null })),
+      schedules: (JSON.parse(JSON.stringify(all)) as Schedule[]).map((s) => {
+        const why = s.runs.some((r) => r.outcome === 'waiting') ? deps.heldUp(s.agentId) : undefined;
+        return { ...s, agentName: deps.agentName(s.agentId) ?? null, runs: s.runs.map((r) => (why && r.outcome === 'waiting' ? { ...r, why } : r)) };
+      }),
       ...(problem ? { problem } : {}),
     }),
 
     create(input) {
       if (problem) return refused(problem);
-      const f = (input && typeof input === 'object' ? input : {}) as Partial<Schedule>;
+      const f = { ...(input && typeof input === 'object' ? input : {}) } as Partial<Schedule>;
+      f.text = lined(f.text);
       const wrong = fieldsProblem(f, deps.agentName);
       return wrong ? refused(wrong) : add(f as Schedule);
     },
@@ -477,15 +549,25 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
       const s = find(p.id);
       if (!s) return NO_SUCH;
       const next = { ...s };
-      for (const key of ['name', 'text', 'agentId', 'rule', 'timeZone', 'machine'] as const) if (p[key] !== undefined) Object.assign(next, { [key]: p[key] });
+      for (const key of ['name', 'text', 'agentId', 'rule', 'timeZone', 'machine'] as const) if (p[key] !== undefined) Object.assign(next, { [key]: key === 'text' ? lined(p.text) : p[key] });
       const wrong = fieldsProblem(next, deps.agentName);
       if (wrong) return refused(wrong);
-      const moved = p.rule !== undefined || p.timeZone !== undefined;
+      const moved = next.timeZone !== s.timeZone || JSON.stringify(ruleOf(next.rule)) !== JSON.stringify(ruleOf(s.rule));
       const now = deps.now();
-      const nextAt = s.paused ? null : moved ? nextTime(next.rule, next.timeZone, now, now) : s.nextAt;
+      let nextAt = s.paused ? null : moved ? nextTime(next.rule, next.timeZone, now, now) : s.nextAt;
       if (moved && !s.paused && nextAt === null) return refused('That date has gone by. Choose another.');
       return answer(change(() => {
-        Object.assign(find(p.id)!, { name: next.name.trim(), text: next.text, agentId: next.agentId, rule: ruleOf(next.rule), timeZone: next.timeZone, nextAt, ...(moved ? { since: now } : {}) });
+        const kept = find(p.id)!;
+        // One that waited in the line of the agent it had goes to the one it has now.
+        const waiting = next.agentId !== kept.agentId ? kept.runs.find((r) => r.outcome === 'waiting') : undefined;
+        if (waiting) {
+          Object.assign(waiting, { outcome: 'not-started', why: 'It was given to another agent before it began.', endedAt: now });
+          if (!waiting.byHand && !moved && !kept.paused) {
+            nextAt = Math.min(nextAt ?? Infinity, waiting.plannedAt);
+            putOff.set(kept.id, { plannedAt: waiting.plannedAt, tries: 0, missed: waiting.missed ?? 0 });
+          }
+        }
+        Object.assign(kept, { name: next.name.trim(), text: next.text, agentId: next.agentId, rule: ruleOf(next.rule), timeZone: next.timeZone, nextAt, ...(moved ? { since: now } : {}) });
       }));
     },
 
@@ -554,7 +636,7 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
       if (all.some((s) => s.hermes?.jobId === job.id && s.hermes.address === read.address)) return refused('Tars has taken that task over already.');
       const rule = ruleOfJob(job);
       if (!rule) return refused('Tars has no such schedule. Make the task again in Tars.');
-      const fields = { name: Array.from((text(job.name) || job.id).replace(/\s+/g, ' ').trim()).slice(0, NAME_MAX).join(''), text: text(job.prompt), agentId: p.agentId, rule, timeZone: p.timeZone };
+      const fields = { name: Array.from((text(job.name) || job.id).replace(/\s+/g, ' ').trim()).slice(0, NAME_MAX).join(''), text: lined(text(job.prompt)), agentId: p.agentId, rule, timeZone: p.timeZone };
       const wrong = fieldsProblem(fields, deps.agentName);
       if (wrong) return refused(wrong);
       return add(fields as Schedule, { link: { jobId: job.id, ...(text(job.profile) ? { profile: text(job.profile) } : {}), address: read.address, stopped: false }, read });

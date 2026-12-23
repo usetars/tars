@@ -15,6 +15,7 @@ import * as path from 'node:path';
  *     does not.
  * 40. The agents could not be read, and each task is paused as if its agent had been removed.
  * 41. The shorter period of a test run is taken by an installed Tars.
+ * 50. A page inside Tars's window, or another window, makes or starts a scheduled task.
  */
 
 const mocks = vi.hoisted(() => ({
@@ -23,6 +24,9 @@ const mocks = vi.hoisted(() => ({
   asked: [] as string[],
   look: undefined as undefined | (() => void),
   loadFailure: null as unknown,
+  owner: true,
+  handled: new Map<string, (...a: unknown[]) => unknown>(),
+  did: [] as string[],
   power: undefined as undefined | { on: (e: string, f: () => void) => void; removeListener: (e: string, f: () => void) => void },
 }));
 vi.mock('../../../electron/services/hermes-client', () => Object.fromEntries(
@@ -31,10 +35,16 @@ vi.mock('../../../electron/services/hermes-client', () => Object.fromEntries(
 vi.mock('../../../electron/services/hermes-config', () => ({ configuredHermesConnection: () => mocks.configured }));
 vi.mock('../../../electron/services/api-routes/agent-routes', () => ({ runScheduledTask: vi.fn() }));
 vi.mock('../../../electron/core/agent-manager', () => ({ agents: new Map(), agentsLoadFailure: () => mocks.loadFailure }));
-vi.mock('../../../electron/host/host', () => ({ host: () => ({ power: mocks.power }) }));
+vi.mock('../../../electron/core/one-task', () => ({ oneTaskQueue: { pausedOf: () => undefined } }));
+vi.mock('../../../electron/host/host', () => ({ host: () => ({
+  power: mocks.power, fromOwner: () => mocks.owner, handle: (channel: string, answer: (...a: unknown[]) => unknown) => { mocks.handled.set(channel, answer); },
+}) }));
 vi.mock('../../../electron/utils/broadcast', () => ({ broadcastToAllWindows: vi.fn() }));
 vi.mock('../../../electron/services/schedules', () => ({
-  createSchedules: () => ({ look: () => mocks.look?.(), list: () => ({ schedules: [] }) }),
+  createSchedules: () => ({
+    look: () => mocks.look?.(), list: () => ({ schedules: [] }),
+    ...Object.fromEntries(['create', 'update', 'pause', 'resume', 'runNow', 'remove', 'fromHermes', 'takeOver'].map((name) => [name, () => { mocks.did.push(name); return { success: true }; }])),
+  }),
 }));
 
 let runtime: typeof import('../../../electron/services/schedules-runtime');
@@ -124,7 +134,22 @@ describe('the look', () => {
   });
 });
 
-describe('who may (28)', () => {
+describe('who may (28, 50)', () => {
+  it('50. only Tars\'s own window: each call that acts is refused to any other caller', async () => {
+    const { registerSchedulesHandlers } = await import('../../../electron/handlers/schedules-handlers');
+    mocks.handled.clear();
+    mocks.did = [];
+    registerSchedulesHandlers();
+    const acts = [...mocks.handled.keys()].filter((c) => c !== 'schedules:list');
+    expect(acts).toHaveLength(8);
+    mocks.owner = false;
+    for (const c of acts) expect(mocks.handled.get(c)!({}, 's-1'), c).toMatchObject({ success: false, error: expect.any(String) });
+    expect(mocks.did).toEqual([]);
+    mocks.owner = true;
+    for (const c of acts) expect(mocks.handled.get(c)!({}, 's-1'), c).toEqual({ success: true });
+    expect(mocks.did).toHaveLength(8);
+  });
+
   const ROOT = path.resolve(__dirname, '../../..');
   const filesIn = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (
     e.isDirectory() ? (['node_modules', 'dist'].includes(e.name) ? [] : filesIn(path.join(dir, e.name))) : e.name.endsWith('.ts') ? [path.join(dir, e.name)] : []));

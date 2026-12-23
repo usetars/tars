@@ -22,8 +22,8 @@ import { writeFakeClis } from './fake-clis.mjs';
  *    nothing else: nothing there was changed.
  * 5. The file is this account's alone, and nothing of it is in the folder the agents are handed.
  * Red on the version before: the window has no schedules.
- * Kilo has no stand-in: its turn is in __tests__/electron/services/schedules-every-cli.test.ts, and one trial per real
- * CLI is in the plan. The artefact: values.json (the tasks as the window reads them, what each stand-in was given, and
+ * Kilo has no stand-in: its turn is in __tests__/electron/services/schedules-every-cli.test.ts, with every
+ * other CLI's. The artefact: values.json (the tasks as the window reads them, what each stand-in was given, and
  * every request Hermes was sent).
  */
 

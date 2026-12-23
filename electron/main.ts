@@ -450,9 +450,10 @@ app.whenReady().then(async () => {
   void restarted.resumed.then((outcomes) => {
     endUnresumed(agents.values(), outcomes);
     saveAgents();
-    // Only now: a task given to an agent the resume was about to start would open its session a second time.
-    startScheduleWatch(startedInSafeMode());
   });
+  // Only then: a task given to an agent the resume was about to start would open its session a second time.
+  const watchSchedules = () => startScheduleWatch(startedInSafeMode());
+  void restarted.resumed.then(watchSchedules, watchSchedules);
   // The tasks the Usage page prices: who handed what, from turn to rest
   // (services/task-ledger.ts).
   startTaskWatch();

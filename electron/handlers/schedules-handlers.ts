@@ -1,3 +1,4 @@
+import type { Caller } from '../host/engine-host';
 import { host } from '../host/host';
 import { scheduleList, schedules } from '../services/schedules-runtime';
 
@@ -14,13 +15,16 @@ import { scheduleList, schedules } from '../services/schedules-runtime';
  * schedules:changed (pushed)                           -> as list
  */
 export function registerSchedulesHandlers(): void {
+  /** Refused to anything but Tars's own window: a page inside it, or another window. */
+  const owner = <T,>(e: Caller, act: () => T): T | { success: false; error: string } => (
+    host().fromOwner(e) ? act() : { success: false, error: 'Only Tars\'s own window changes the scheduled tasks.' });
   host().handle('schedules:list', () => scheduleList());
-  host().handle('schedules:create', (_e, input: unknown) => schedules().create(input));
-  host().handle('schedules:update', (_e, input: unknown) => schedules().update(input));
-  host().handle('schedules:pause', (_e, id: unknown) => schedules().pause(id));
-  host().handle('schedules:resume', (_e, id: unknown) => schedules().resume(id));
-  host().handle('schedules:runNow', (_e, id: unknown) => schedules().runNow(id));
-  host().handle('schedules:remove', (_e, id: unknown) => schedules().remove(id));
-  host().handle('schedules:fromHermes', () => schedules().fromHermes());
-  host().handle('schedules:takeOver', (_e, input: unknown) => schedules().takeOver(input));
+  host().handle('schedules:create', (e, input: unknown) => owner(e, () => schedules().create(input)));
+  host().handle('schedules:update', (e, input: unknown) => owner(e, () => schedules().update(input)));
+  host().handle('schedules:pause', (e, id: unknown) => owner(e, () => schedules().pause(id)));
+  host().handle('schedules:resume', (e, id: unknown) => owner(e, () => schedules().resume(id)));
+  host().handle('schedules:runNow', (e, id: unknown) => owner(e, () => schedules().runNow(id)));
+  host().handle('schedules:remove', (e, id: unknown) => owner(e, () => schedules().remove(id)));
+  host().handle('schedules:fromHermes', (e) => owner(e, () => schedules().fromHermes()));
+  host().handle('schedules:takeOver', (e, input: unknown) => owner(e, () => schedules().takeOver(input)));
 }

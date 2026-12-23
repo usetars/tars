@@ -34,6 +34,15 @@ import { createSchedules, type HermesRead, type RunEnd, type ScheduleDeps, type 
  *     does not know.
  * 33. A task made active again, or given another hour, starts at once for every hour gone by meanwhile.
  * 34. A run asked for by hand moves the next hour, or starts a second one beside a run still open.
+ * 42. Tars closes while a run waits: its agent reads as free, the run is said failed, and its hour is lost.
+ * 43. Hermes is read as the run joins its agent's line, which may take hours, and not as it starts.
+ * 44. The disk is full as Tars opens, or as a run begins: a run stays open for ever, or its hour is lost.
+ * 45. A refusal that may pass (Hermes not answering as the computer wakes, a CLI still starting) costs the hour at once.
+ * 46. The user's own pause becomes one that Hermes ends.
+ * 47. A task saved again with nothing of its hour changed loses the hour just due; one given another text, or another
+ *     agent, while it waited goes in as it was.
+ * 48. What waits behind a paused queue says nothing.
+ * 49. A hidden character is kept, or a text whose lines end as Windows ends them is refused.
  */
 
 const HOUR = 3_600_000;
@@ -46,9 +55,10 @@ let now: number;
 let agents: Set<string>;
 let hermes: HermesRead;
 let hermesReads: number;
-type Given = { agentId: string; prompt: string; begin(): boolean; end(e: RunEnd): Promise<void> };
+type Given = { agentId: string; title: string; begin(): Promise<string | null>; end(e: RunEnd): Promise<void> };
 let given: Given[];
 let changed: number;
+let closing: boolean;
 
 const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 
@@ -57,11 +67,13 @@ function open(over: Partial<ScheduleDeps> = {}): Schedules {
     file,
     now: () => now,
     agentName: (id) => (agents.has(id) ? `Agent ${id}` : undefined),
-    give: (agentId, prompt, heard) => new Promise((resolve) => {
-      given.push({ agentId, prompt, begin: heard.beginning, end: async (e) => { resolve(e); await settle(); } });
+    give: (agentId, { title, beginning }) => new Promise((resolve) => {
+      given.push({ agentId, title, begin: beginning, end: async (e) => { resolve(e); await settle(); } });
     }),
     readHermes: async () => { hermesReads++; return hermes; },
     changed: () => { changed++; },
+    closing: () => closing,
+    heldUp: () => undefined,
     ...over,
   });
   return s;
@@ -78,6 +90,19 @@ const one = (s: Schedules, id?: string) => { const all = s.list().schedules; ret
 const kept = () => JSON.parse(fs.readFileSync(file, 'utf8')) as { version: number; schedules: Array<Record<string, any>> };
 const look = async (s: Schedules, at: number) => { now = at; s.look(); await settle(); };
 const DONE: RunEnd = { outcome: 'done', taskId: 'task-1' };
+/** The disk full, then with room again: a file stands where the folder was. */
+const diskFull = () => {
+  const parent = path.dirname(file);
+  const raw = fs.existsSync(file) ? fs.readFileSync(file) : undefined;
+  fs.rmSync(parent, { recursive: true, force: true });
+  fs.writeFileSync(parent, 'a file where the folder was');
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  return () => {
+    fs.rmSync(parent);
+    fs.mkdirSync(parent);
+    if (raw) fs.writeFileSync(file, raw);
+  };
+};
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-schedules-'));
@@ -86,6 +111,7 @@ beforeEach(() => {
   agents = new Set(['a', 'b']);
   given = [];
   changed = 0;
+  closing = false;
   hermesReads = 0;
   hermes = { address: 'http://hermes:1', jobs: [] };
 });
@@ -104,12 +130,13 @@ describe('a task at its hour', () => {
     await look(s, NINE + 80_000);
     expect(given).toHaveLength(1);
     expect(given[0].agentId).toBe('a');
-    expect(given[0].prompt).toMatch(/Morning review/);
-    expect(given[0].prompt).toMatch(/2026-12-23 09:00 \(UTC\)/);
-    expect(given[0].prompt).not.toMatch(/late|earlier/);
-    expect(given[0].prompt.endsWith('\n\nReview what changed.')).toBe(true);
+    expect(given[0].title).toMatch(/Morning review/);
     expect(one(s).runs).toMatchObject([{ n: 1, plannedAt: NINE, outcome: 'waiting', startedAt: null }]);
-    expect(given[0].begin()).toBe(true);
+    const prompt = await given[0].begin();
+    expect(prompt).toMatch(/Morning review/);
+    expect(prompt).toMatch(/2026-12-23 09:00 \(UTC\)/);
+    expect(prompt).not.toMatch(/late|earlier/);
+    expect(prompt!.endsWith('\n\nReview what changed.')).toBe(true);
     expect(one(s).runs[0]).toMatchObject({ outcome: 'running', startedAt: now });
     now += HOUR;
     await given[0].end(DONE);
@@ -123,16 +150,17 @@ describe('a task at its hour', () => {
     await look(s, NINE + 2 * 24 * HOUR + 5 * HOUR);
     expect(given).toHaveLength(1);
     expect(one(s).runs).toMatchObject([{ plannedAt: NINE + 2 * 24 * HOUR, missed: 2 }]);
-    expect(given[0].prompt).toMatch(/2026-12-25 09:00 \(UTC\)/);
-    expect(given[0].prompt).toMatch(/late/);
-    expect(given[0].prompt).toMatch(/2 earlier/);
+    const prompt = await given[0].begin();
+    expect(prompt).toMatch(/2026-12-25 09:00 \(UTC\)/);
+    expect(prompt).toMatch(/late/);
+    expect(prompt).toMatch(/2 earlier/);
   });
 
   it('8. gives an hour already given no second time when the clock goes back', async () => {
     const s = open();
     make(s);
     await look(s, NINE);
-    given[0].begin();
+    await given[0].begin();
     await given[0].end(DONE);
     await look(s, NINE - HOUR);
     await look(s, NINE + 60_000);
@@ -150,14 +178,11 @@ describe('a task at its hour', () => {
   it('10. does not start when that cannot be written, and is tried again at the next look', async () => {
     const s = open();
     make(s);
-    const parent = path.dirname(file);
-    fs.rmSync(parent, { recursive: true });
-    fs.writeFileSync(parent, 'a file where the folder was');
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const room = diskFull();
     await look(s, NINE);
     expect(given).toEqual([]);
     expect(one(s)).toMatchObject({ nextAt: NINE, runs: [] });
-    fs.rmSync(parent);
+    room();
     await look(s, NINE + 60_000);
     expect(given).toHaveLength(1);
     expect(one(s).runs).toMatchObject([{ n: 1 }]);
@@ -177,7 +202,7 @@ describe('a task at its hour', () => {
     const s = open();
     make(s, { rule: { kind: 'every', minutes: 30 } });
     await look(s, T0 + 30 * 60_000);
-    given[0].begin();
+    await given[0].begin();
     await look(s, T0 + 60 * 60_000);
     expect(given).toHaveLength(1);
     expect(one(s).runs).toMatchObject([{ n: 1, outcome: 'running' }, { n: 2, outcome: 'skipped', why: expect.stringContaining('has not ended') }]);
@@ -191,13 +216,13 @@ describe('a task at its hour', () => {
     const s = open();
     make(s);
     await look(s, NINE);
-    given[0].begin();
+    await given[0].begin();
     await given[0].end({ outcome: 'given', why: 'Amp does not tell Tars when it ends.' });
     expect(one(s)).toMatchObject({ failures: 0, runs: [{ outcome: 'given', why: 'Amp does not tell Tars when it ends.' }] });
   });
 
   it('keeps its last hundred runs', async () => {
-    const s = open({ give: async (_id, _p, heard) => { heard.beginning(); return DONE; } });
+    const s = open({ give: async (_id, { beginning }) => { await beginning(); return DONE; } });
     make(s, { rule: { kind: 'every', minutes: 5 } });
     for (let i = 1; i <= 103; i++) await look(s, T0 + i * 5 * 60_000);
     expect(one(s).runs).toHaveLength(100);
@@ -211,7 +236,7 @@ describe('Tars closed and opened again (13)', () => {
     const waited = make(before);
     const started = make(before, { agentId: 'b', name: 'Started' });
     await look(before, NINE);
-    given.find((g) => g.agentId === 'b')!.begin();
+    await given.find((g) => g.agentId === 'b')!.begin();
     given = [];
 
     const after = open();
@@ -220,6 +245,105 @@ describe('Tars closed and opened again (13)', () => {
     expect(one(after, waited).runs).toMatchObject([{ n: 1, outcome: 'not-started' }, { n: 2, plannedAt: NINE, outcome: 'waiting' }]);
     expect(one(after, started).runs).toMatchObject([{ n: 1, outcome: 'stopped', why: expect.stringContaining('Tars was closed') }]);
     expect(one(after, started).nextAt).toBe(NINE + 24 * HOUR);
+  });
+});
+
+describe('a run that did not begin', () => {
+  it('42. Tars closing ends none: one that waited is caught up at the next start, with no failure', async () => {
+    const before = open();
+    make(before);
+    await look(before, NINE + 24 * HOUR);
+    closing = true;
+    expect(await given[0].begin()).toBeNull();
+    await given[0].end({ outcome: 'failed', why: 'Tars is quitting' });
+    await look(before, NINE + 48 * HOUR);
+    expect(given).toHaveLength(1);
+    expect(kept().schedules[0]).toMatchObject({ failures: 0, runs: [{ n: 1, outcome: 'waiting' }] });
+    closing = false;
+    const after = open();
+    await look(after, NINE + 25 * HOUR);
+    expect(given).toHaveLength(2);
+    expect(one(after).runs.at(-1)).toMatchObject({ n: 2, plannedAt: NINE + 24 * HOUR, missed: 1 });
+  });
+
+  it.skipIf(process.platform === 'win32')('44. the disk full as Tars opens leaves no run open: its hour is caught up once there is room', async () => {
+    const before = open();
+    make(before);
+    await look(before, NINE);
+    // The file is read, and what is written beside it first cannot be.
+    const inTheWay = `${file}.tmp`;
+    fs.mkdirSync(inTheWay);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const after = open();
+    fs.rmdirSync(inTheWay);
+    expect(kept().schedules[0].runs[0].outcome, 'nothing was written').toBe('waiting');
+    expect(one(after).runs).toMatchObject([{ outcome: 'not-started' }]);
+    await look(after, NINE + 60_000);
+    expect(one(after).runs.at(-1)).toMatchObject({ n: 2, plannedAt: NINE, outcome: 'waiting' });
+  });
+
+  it('44. a start that cannot be written is not typed, and its hour is due again', async () => {
+    const s = open();
+    make(s);
+    await look(s, NINE);
+    const room = diskFull();
+    expect(await given[0].begin()).toBeNull();
+    await given[0].end({ outcome: 'not-started' });
+    expect(one(s)).toMatchObject({ nextAt: NINE, failures: 0, runs: [] });
+    room();
+    await look(s, NINE + 60_000);
+    expect(await given[1].begin()).toContain('Review what changed.');
+  });
+
+  it('45. a CLI still starting is tried at three looks before the hour is said failed', async () => {
+    const s = open();
+    make(s);
+    for (let i = 0; i < 3; i++) {
+      await look(s, NINE + i * 60_000);
+      await given[i].begin();
+      await given[i].end({ outcome: 'not-yet', why: 'its CLI is still starting' });
+      expect(one(s).failures, `look ${i + 1}`).toBe(i === 2 ? 1 : 0);
+    }
+    expect(one(s)).toMatchObject({ nextAt: NINE + 24 * HOUR, runs: [{ plannedAt: NINE, outcome: 'failed', why: 'its CLI is still starting' }] });
+  });
+
+  it('47. saved again with its hour as it was, the hour just due is kept; its new text is what goes in', async () => {
+    const s = open();
+    const id = make(s);
+    now = NINE + 30_000;
+    expect(s.update({ id, ...daily({ text: 'Another text.' }) })).toMatchObject({ success: true });
+    await look(s, NINE + 60_000);
+    expect(given).toHaveLength(1);
+    s.update({ id, text: 'A last one.' });
+    expect(await given[0].begin()).toMatch(/A last one\.$/);
+  });
+
+  it('47. given to another agent while it waited, it goes to that one, once', async () => {
+    const s = open();
+    const id = make(s);
+    await look(s, NINE);
+    s.update({ id, agentId: 'b' });
+    expect(await given[0].begin()).toBeNull();
+    await given[0].end({ outcome: 'not-started' });
+    await look(s, NINE + 60_000);
+    expect(given.map((g) => g.agentId)).toEqual(['a', 'b']);
+    expect(one(s)).toMatchObject({ nextAt: NINE + 24 * HOUR, runs: [{ outcome: 'not-started' }, { plannedAt: NINE, outcome: 'waiting' }] });
+  });
+
+  it('47. given another hour and another agent while it waited, its new hour stands', async () => {
+    const s = open();
+    const id = make(s);
+    await look(s, NINE);
+    s.update({ id, agentId: 'b', rule: { kind: 'cron', expr: '0 12 * * *' } });
+    expect(one(s).nextAt).toBe(NINE + 3 * HOUR);
+  });
+
+  it('48. behind a paused queue, it says so', async () => {
+    const s = open({ heldUp: (id) => (id === 'a' ? 'Its queue is paused.' : undefined) });
+    make(s);
+    await look(s, NINE);
+    expect(one(s).runs).toMatchObject([{ outcome: 'waiting', why: 'Its queue is paused.' }]);
+    expect(kept().schedules[0].runs[0].why).toBeUndefined();
   });
 });
 
@@ -241,7 +365,7 @@ describe('what stops a task', () => {
     const outcomes: RunEnd[] = [{ outcome: 'failed', why: 'no key' }, { outcome: 'failed', why: 'no key' }, DONE, { outcome: 'failed', why: 'x' }, { outcome: 'stopped' }, { outcome: 'failed', why: 'x' }];
     for (const [i, end] of outcomes.entries()) {
       await look(s, NINE + i * 24 * HOUR);
-      given[i].begin();
+      await given[i].begin();
       await given[i].end(end);
       expect(one(s).paused, `after ${i + 1}`).toBeNull();
     }
@@ -268,7 +392,7 @@ describe('what stops a task', () => {
     await look(s, NINE);
     s.pause(paused);
     s.remove(removed);
-    expect(given.map((g) => g.begin())).toEqual([false, false]);
+    expect(await Promise.all(given.map((g) => g.begin()))).toEqual([null, null]);
     for (const g of given) await g.end({ outcome: 'not-started' });
     expect(one(s, paused)).toMatchObject({ paused: { code: 'you' }, failures: 0, runs: [{ outcome: 'not-started' }] });
     expect(s.list().schedules).toHaveLength(1);
@@ -312,7 +436,7 @@ describe('a run asked for by hand (34)', () => {
     s.pause(id);
     expect(s.runNow(id), 'a paused task can be tried').toMatchObject({ success: true });
     await settle();
-    expect(given[1].begin()).toBe(true);
+    expect(await given[1].begin()).toContain('started by the user now');
     expect(one(s).paused).toMatchObject({ code: 'you' });
   });
 });
@@ -330,6 +454,16 @@ describe('what the window sends (32)', () => {
     const id = make(s);
     expect(s.update({ id, ...over }).success || Object.values(over)[0] === undefined).toBe(Object.values(over)[0] === undefined);
     expect(one(s)).toMatchObject({ name: 'Morning review', text: 'Review what changed.', agentId: 'a', machine: 'this-computer' });
+  });
+
+  it.each([['a tag character', '\u{E0041}'], ['a soft hyphen', '\u00AD'], ['a direction mark', '\u202E'], ['an escape', '\u001B[2J']])('49. %s is refused', (_what, hidden) => {
+    expect(open().create(daily({ text: `Review${hidden} it.` }))).toMatchObject({ success: false, error: expect.stringContaining('hidden') });
+  });
+
+  it('49. an emoji and lines ended as Windows ends them are kept', () => {
+    const s = open();
+    make(s, { text: 'One \u{1F468}\u200D\u{1F4BB} \u2764\uFE0F\r\ntwo\tthree' });
+    expect(one(s).text).toBe('One \u{1F468}\u200D\u{1F4BB} \u2764\uFE0F\ntwo\tthree');
   });
 
   it('an unknown id is refused by each', async () => {
@@ -400,20 +534,53 @@ describe('a task of Hermes, taken over', () => {
     const s = await active();
     hermes = { address: 'http://hermes:1', jobs: [job()] };
     await look(s, NINE);
-    expect(given).toEqual([]);
+    expect(await given[0].begin()).toBeNull();
     expect(one(s)).toMatchObject({ paused: { code: 'hermes-running' }, failures: 0, runs: [{ outcome: 'not-started' }] });
+  });
+
+  it('43. started again there while it waited for its agent\'s turn, it is read as it begins, and not typed', async () => {
+    const s = await active();
+    await look(s, NINE);
+    hermes = { address: 'http://hermes:1', jobs: [job()] };
+    now = NINE + 3 * HOUR;
+    expect(await given[0].begin()).toBeNull();
+    expect(one(s).paused).toMatchObject({ code: 'hermes-running' });
+  });
+
+  it('46. the user\'s own pause stays theirs, whatever Hermes says of a run they ask for', async () => {
+    const s = await active();
+    const id = one(s).id;
+    s.pause(id);
+    hermes = { address: 'http://hermes:1', jobs: [job()] };
+    s.runNow(id);
+    await settle();
+    expect(await given[0].begin()).toBeNull();
+    expect(one(s)).toMatchObject({ paused: { code: 'you' }, runs: [{ outcome: 'not-started' }] });
+    hermes = { address: 'http://hermes:1', jobs: [job({ enabled: false })] };
+    await look(s, NINE + HOUR);
+    expect(one(s).paused).toMatchObject({ code: 'you' });
+  });
+
+  it('is said to come from Hermes, not to be the user\'s own words', async () => {
+    const s = await active();
+    await look(s, NINE);
+    expect(await given[0].begin()).toMatch(/copied from a task of the user's Hermes/);
   });
 
   it.each([
     ['24. no answer', { error: 'Hermes did not answer.' }],
     ['24. a state Tars cannot read', { address: 'http://hermes:1', jobs: [{ id: 'j1', enabled: 'maybe' }] }],
     ['25. another Hermes', { address: 'http://other:1', jobs: [] }],
-  ] as Array<[string, HermesRead]>)('%s: no start, with why, and paused after three', async (_what, read) => {
+  ] as Array<[string, HermesRead]>)('%s: no start, tried at three looks, then failed with why, and paused after three', async (_what, read) => {
     const s = await active();
     hermes = read;
-    for (let i = 0; i < 3; i++) await look(s, NINE + i * 24 * HOUR);
-    expect(given).toEqual([]);
-    expect(one(s).runs).toMatchObject([1, 2, 3].map((n) => ({ n, outcome: 'failed', startedAt: null, why: expect.any(String) })));
+    for (let i = 0; i < 9; i++) {
+      await look(s, NINE + Math.floor(i / 3) * 24 * HOUR + (i % 3) * 60_000);
+      expect(await given[i].begin(), `look ${i + 1}`).toBeNull();
+      await given[i].end({ outcome: 'not-started' });
+      expect(one(s).runs.filter((r) => r.outcome === 'failed')).toHaveLength(Math.floor((i + 1) / 3));
+    }
+    expect(one(s).runs).toMatchObject([0, 1, 2].map((d) => ({ plannedAt: NINE + d * 24 * HOUR, outcome: 'failed', startedAt: null, why: expect.any(String) })));
     expect(one(s).paused).toMatchObject({ code: 'failures' });
   });
 
@@ -436,7 +603,7 @@ describe('a task of Hermes, taken over', () => {
     const s = await active();
     hermes = { address: 'http://hermes:1', jobs: [] };
     await look(s, NINE);
-    expect(given).toHaveLength(1);
+    expect(await given[0].begin()).toContain('Write the brief.');
   });
 
   it('31. paused while Hermes was read, it does not start', async () => {
@@ -445,10 +612,10 @@ describe('a task of Hermes, taken over', () => {
     const slow = open({ readHermes: () => new Promise((r) => { answer = r; }) });
     expect(slow.list().schedules).toHaveLength(s.list().schedules.length);
     await look(slow, NINE);
+    const begun = given[0].begin();
     slow.pause(one(slow).id);
     answer({ address: 'http://hermes:1', jobs: [job({ enabled: false })] });
-    await settle();
-    expect(given).toEqual([]);
+    expect(await begun).toBeNull();
   });
 
   it('27. is offered once, never the overseer\'s, and says what does not come with it', async () => {

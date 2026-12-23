@@ -140,7 +140,7 @@ export function nextTime(rule: ScheduleRule, zone: string, from: number, since: 
 }
 
 /** The last moment the rule was due at or before `now`, and how many there were from `nextAt` before it. */
-function lastDue(rule: ScheduleRule, zone: string, nextAt: number, now: number, since: number): { plannedAt: number; missed: number } {
+function lastDue(rule: ScheduleRule, zone: string, nextAt: number, now: number): { plannedAt: number; missed: number } {
   if (rule.kind === 'every') {
     const step = rule.minutes * MINUTE;
     const missed = Math.floor((now - nextAt) / step);
@@ -164,7 +164,7 @@ function lastDue(rule: ScheduleRule, zone: string, nextAt: number, now: number, 
 /** What a look at `now` finds due of a task whose next hour is `nextAt`: one run, the last hour's. Null when none is. */
 export function dueSince(rule: ScheduleRule, zone: string, nextAt: number, now: number, since: number): { plannedAt: number; missed: number; nextAt: number | null } | null {
   if (nextAt > now) return null;
-  return { ...lastDue(rule, zone, nextAt, now, since), nextAt: nextTime(rule, zone, now, since) };
+  return { ...lastDue(rule, zone, nextAt, now), nextAt: nextTime(rule, zone, now, since) };
 }
 
 export function zoneProblem(zone: unknown): string | null {

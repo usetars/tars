@@ -102,7 +102,7 @@ beforeEach(() => {
   } as RouteContext);
   schedules = createSchedules({
     file: path.join(dir, 'schedules.json'), now: Date.now, agentName: (id) => agents.get(id)?.name,
-    give: runScheduledTask, readHermes: async () => ({ error: 'none' }), changed: () => undefined,
+    give: runScheduledTask, readHermes: async () => ({ error: 'none' }), changed: () => undefined, closing: () => false, heldUp: () => undefined,
   });
 });
 afterEach(async () => {
