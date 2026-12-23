@@ -79,7 +79,7 @@ beforeAll(() => {
 afterAll(() => { Object.defineProperty(process, 'platform', hostPlatform); });
 
 const project = path.join(tmpHome, 'tars');
-const otherProject = path.join(tmpHome, 'sakartvelo');
+const otherProject = path.join(tmpHome, 'maple-creek');
 
 function deps(): IpcHandlerDependencies {
   const fixed: Record<string, unknown> = {

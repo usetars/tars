@@ -8,8 +8,8 @@ import { heldPort } from '../../setup/held-port';
 /**
  * send_message to "requester" reaches the agent that sent the task, across projects too (2.0.7).
  *
- * Kotsna's orchestrator reported it on 2026-12-08: the orchestrator of another project
- * (Tars-Orchestrator) handed Kotsna-Orchestrator a task, with allowCrossProject; its
+ * An orchestrator reported it on 2026-12-08: the orchestrator of another project
+ * (Tars-Orchestrator) handed it a task, with allowCrossProject; its
  * answer, sent to "requester", went into its own terminal. The task had recorded its
  * sender (`requestedBy`, core/task-requests.ts), and core/reply-target.ts then followed
  * that link only inside the caller's project: an asker of another project was dropped,
@@ -20,7 +20,7 @@ import { heldPort } from '../../setup/held-port';
  *
  * How it fails, written before the fix (2026-12-09):
  * 1. A task handed across projects, answered to "requester" over /dispatch, reaches
- *    the answering orchestrator itself (Kotsna's report), not the agent that sent it.
+ *    the answering orchestrator itself (what was reported), not the agent that sent it.
  * 2. The same over /message.
  * 3. The answer to the agent that sent the task is refused by the cross-project guard
  *    (403) because the answer passes no allowCrossProject: the sender opened the
