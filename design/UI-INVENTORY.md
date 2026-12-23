@@ -180,7 +180,7 @@ the room relates to the chats and what follows the Backend's v2.2.
 | `/resources` | Resources (this computer: the heavy-run slot and its queue, what each agent and project holds, the disk janitor; ?view= names the view; a card of More) | Shell · Resources card (heavy runs; and its light copy); its views and states: Resources (2.0.5) · heavy runs, · agents and projects, · disk (each with its light copy and at the narrowest window), · heavy runs · states, · agents and projects · states, · disk · states (each with its light copy), · notes; since 2.0.6, the machine's terminals as a fifth figure of Heavy runs, in main's words: Resources (2.0.6) · heavy runs, terminals left (its light copy, the narrowest window), · terminals left · states (and its light copy) |
 | `/memory` | Brain (Projects / Agents / Backends, a card of More) | Shell · Brain card (Projects; and its light copy), Brain · Agents, Brain · Backends; a project's row naming the older copy of its memory: Brain · Projects · a row with an older copy · states (and its light copy); fifty agents and a thousand memory files fitted to the canvas, a project's memory one box, with the zoom controls: Brain · Agents · fifty agents, fitted; a project opened, the list of its memory files and one of them open: Brain · Agents · a project's memory files, Brain · Agents · a project's memory file, open (panel); since 2.0.6, a project's MEMORY.md close to or past what Claude Code reads, in guard.notice's words on its row and above the file: Brain · Projects · MEMORY.md past what Claude Code reads (2.0.6) · states (and its light copy); since 2.1.2, a project's AGENTS.md or CLAUDE.md, its box named after the file and its project: Brain · Agents · a project's instructions file · states (and its light copy) |
 | `/whats-new` | What's new (a card of More) | Shell · What's New card (and its light copy) |
-| `/setup` | The setup assistant (3.0.0, over the whole window, no sidebar) | `design/b/first-launch.pen`: 1.19 Welcome, 1.20 the list reopened from Settings, 1.86 Ready, A1 to A7 First project. The Tars account (1.21 to 1.27) and Dictation (1.83 to 1.85) come with their engines, the agents' list (1.28 to 1.82) after 1.29's answer |
+| `/setup` | The setup assistant (3.0.0, over the whole window, no sidebar) | `design/b/first-launch.pen`: 1.19 Welcome, 1.20 the list reopened from Settings, 1.86 Ready, A1 to A11 First project. The Tars account (1.21 to 1.27) and Dictation (1.83 to 1.85) come with their engines, the agents' list (1.28 to 1.82) after 1.29's answer |
 | `/settings` | Settings (a card of More) | Shell · chats · Settings card (and its light copy); its pages below |
 | `/tray-panel` | Tray panel (menu-bar popover) | Tray panel |
 | `/gallery` | Gallery (every shared piece in every state; a development build only, a 404 in a packaged app) | `design/b/components.pen`, the rows of `C · The pieces, every state` and `C · More pieces, every state`, under the same numbers |
@@ -268,9 +268,10 @@ Agent · Claude account (and their light copies).
   states (its rows `plain folder` and `new agent`, and its light copy)
 - The first project, on one screen, once Claude Code is signed in (3.0.0): the
   folders of the last 30 days of conversations, ticked, and one click. Frames
-  A1 to A7 · First project (`design/b/first-launch.pen`): found, reading,
-  nothing found, a source not read, another account, many, added: a
-  step of the setup assistant (`/setup`). Photographed state by state by
+  A1 to A11 · First project (`design/b/first-launch.pen`): found, reading,
+  nothing found, a source not read, another account, many, added, refused,
+  adding, a filter without result, nothing read: a step of the setup
+  assistant (`/setup`). Photographed state by state by
   `e2e/first-project.spec.ts`
 - Replace the orchestrator of <project>?: asked before a save would give the
   role to an agent while another agent of the same project holds it (the

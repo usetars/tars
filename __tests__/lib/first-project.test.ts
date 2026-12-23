@@ -24,6 +24,8 @@ import {
  * 10. What main refused is not said after the add, or the agents are counted as asked and not as made.
  * 11. A long folder loses its end, the part that tells two apart.
  * 12. The rows below the list's foot are counted from the whole list, or a row half shown is counted as hidden.
+ * 13. (frame `A8`, added after the screen, before its change.) A refused project vanishes, is counted as added, or shows
+ *    main's sentence instead of a short reason; a conversation not resumed is silent.
  */
 
 const conv = (over: Partial<RecentConversation> & { id: string }): RecentConversation => ({
@@ -125,24 +127,38 @@ describe('the add', () => {
       { key: 'claude:b', success: false, code: 'open-elsewhere', error: 'It is open in another terminal: close it there first.' },
     ];
     const [project] = foundProjects([conv({ id: 'a' }), conv({ id: 'b' })]);
-    expect(addedSummary([project], results)).toEqual({ line: '1 project · 1 agent', rows: [{ folder: project.folder, name: 'atlas-api', count: '1 agent' }] });
-    const gone: TakeUpResult = { key: 'claude:c', success: false, code: 'folder-gone', error: 'Its folder is not there any more.' };
-    expect(refusedLines([...results, { ...results[1], key: 'claude:d' }, gone], [])).toEqual([
-      '2 conversations could not be resumed · It is open in another terminal: close it there first.',
-      '1 conversation could not be resumed · Its folder is not there any more.',
-    ]);
-    expect(refusedLines(results.slice(0, 1), [])).toEqual([]);
-    expect(refusedLines([], [{ folder: '/Users/you/code/pier-notes', error: 'The folder is gone.' }])).toEqual(['pier-notes could not be added · The folder is gone.']);
+    expect(addedSummary([project], results)).toEqual({
+      line: '1 project · 1 agent',
+      rows: [{ folder: project.folder, name: 'atlas-api', refused: false, partial: true, word: '1 agent · 1 not resumed', why: 'It is open in another terminal: close it there first.' }],
+    });
+    // The same reason twice is said once; none of them resumed is said too.
+    const [two] = foundProjects([conv({ id: 'b' }), conv({ id: 'd' })]);
+    expect(addedSummary([two], [results[1], { ...results[1], key: 'claude:d' }]).rows[0]).toMatchObject({ partial: true, word: '2 not resumed', why: 'It is open in another terminal: close it there first.' });
   });
 
-  it('a project main refused is not among the ones added (10)', () => {
-    const [atlas, pier] = foundProjects([conv({ id: 'a' }), conv({ id: 'p', folder: '/Users/you/code/pier-notes', lastActiveAt: '2026-12-01T10:00:00.000Z' })]);
-    expect(addedSummary([atlas, pier], [], [{ folder: pier.folder, error: 'x' }]).rows.map(r => r.name)).toEqual(['atlas-api']);
+  it('a project main refused stays in the list with its reason, and is not counted (13)', () => {
+    const picked = foundProjects([conv({ id: 'a' })], ['/Users/you/dotfiles', '/Users/you/.ssh', '/Users/you/odd']);
+    const refused = [
+      { folder: '/Users/you/dotfiles', error: 'Folder not found' },
+      { folder: '/Users/you/.ssh', error: "A folder of credentials or of Tars's own cannot be a project" },
+      { folder: '/Users/you/odd', error: 'EIO: i/o error, write' },
+    ];
+    const { line, rows } = addedSummary(picked, [{ key: 'claude:a', success: true, agentId: '1', name: 'x' }], refused);
+    expect(line).toBe('1 project · 1 agent');
+    expect(rows).toHaveLength(4);
+    expect(Object.fromEntries(rows.map(r => [r.name, [r.refused, r.word]]))).toEqual({
+      'atlas-api': [false, '1 agent'], dotfiles: [true, 'not found'], '.ssh': [true, 'not allowed'], odd: [true, 'not added'],
+    });
+    expect(rows.find(r => r.name === 'odd')?.why).toBe('EIO: i/o error, write');
+  });
+
+  it('when main refused every one, each is said above the list (13)', () => {
+    expect(refusedLines([{ folder: '/Users/you/code/pier-notes', error: 'Folder not found' }])).toEqual(['pier-notes could not be added · not found']);
   });
 
   it('a project with no conversation is added with no count (10)', () => {
     const [project] = foundProjects([], ['/Users/you/code/new-one']);
-    expect(addedSummary([project], [])).toEqual({ line: '1 project', rows: [{ folder: project.folder, name: 'new-one', count: '' }] });
+    expect(addedSummary([project], [])).toEqual({ line: '1 project', rows: [{ folder: project.folder, name: 'new-one', refused: false, partial: false, word: '', why: '' }] });
   });
 });
 

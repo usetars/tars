@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Check, CircleCheck, CircleX, FolderOpen, History, Loader, Search } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, CircleCheck, CircleX, FolderOpen, History, Loader, Search, X } from 'lucide-react';
 import { ClaudeAccountLoginModal } from '@/components/Settings/ClaudeAccountLoginModal';
 import { Button, Input } from '@/components/ui';
 import { useElectronTeamTemplates } from '@/hooks/useElectronTeamTemplates';
@@ -141,7 +141,7 @@ export function FirstProject({ api, kicker, folders, taken: takenNow, onBack, on
         results.push(...batch.map(key => ({ key, success: false as const, code: 'failed', error: reason })));
       }
     }
-    setRefused([...leaderless, ...refusedLines(results, out)]);
+    setRefused([...leaderless, ...(kept.length ? [] : refusedLines(out))]);
     if (kept.length) {
       setAdded(addedSummary(picked, results, out));
       onAdded();
@@ -166,9 +166,9 @@ export function FirstProject({ api, kicker, folders, taken: takenNow, onBack, on
           {refusals}
           <ul className="pt-3 flex flex-col">
             {added.rows.map(row => (
-              <li key={row.folder} data-added={row.folder} className={`${ROW} border-b border-border`}>
-                <CircleCheck aria-hidden className="w-[18px] h-[18px] shrink-0 text-success" />
-                <Folder folder={row.folder} name={row.name} count={row.count} />
+              <li key={row.folder} data-added={row.refused ? undefined : row.folder} data-refused={row.refused ? row.folder : undefined} className={`${ROW} border-b border-border`}>
+                {row.refused ? <CircleX aria-label="not added" className="w-4 h-4 shrink-0 text-danger" /> : <CircleCheck aria-hidden className="w-4 h-4 shrink-0 text-success" />}
+                <Folder folder={row.folder} name={row.name} count={row.word} why={row.why} tone={row.refused ? 'text-danger' : row.partial ? 'text-warning' : undefined} />
               </li>
             ))}
           </ul>
@@ -210,12 +210,18 @@ export function FirstProject({ api, kicker, folders, taken: takenNow, onBack, on
                   </Button>
                   <div className="relative w-[200px] shrink-0">
                     <Search aria-hidden className="absolute left-0 top-[9px] w-3.5 h-3.5 text-text-muted" />
-                    <Input compact aria-label="Filter the projects" placeholder="Filter" value={filter} onChange={e => setFilter(e.target.value)} className="pl-[22px]! text-[13.5px]!" />
+                    <Input compact aria-label="Filter the projects" placeholder="Filter" value={filter} onChange={e => setFilter(e.target.value)} className="pl-[22px]! pr-6! text-[13.5px]!" />
+                    {filter && (
+                      <button type="button" aria-label="Clear the filter" onClick={() => setFilter('')} className="absolute right-0 top-0 h-8 w-6 flex items-center justify-end text-text-secondary hover:text-foreground">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </>
               )}
             </div>
           )}
+          {!reading && many && rows.length === 0 && <p role="status" className={`${ROW} ${MONO} border-y border-border text-text-muted`}>Nothing found</p>}
           {rows.length > 0 && <Projects rows={rows} unticked={unticked} onToggle={toggle} disabled={adding} />}
           {reading && (
             <p role="status" className={`${ROW} ${MONO} text-text-muted`}>
@@ -238,7 +244,7 @@ export function FirstProject({ api, kicker, folders, taken: takenNow, onBack, on
           )}
           {!reading && (projects.length > 0 || unread || taken.length > 0) && (
             <Button size="sm" variant="ghost" disabled={adding} className="self-start text-text-secondary" onClick={() => { void chooseFolder(); }}>
-              <FolderOpen className="w-[15px] h-[15px]" />Choose another folder
+              <FolderOpen className="w-[15px] h-[15px]" />{projects.length ? 'Choose another folder' : 'Choose a folder'}
             </Button>
           )}
           <Footer back={<Button disabled={adding} onClick={onBack}><ArrowLeft className="w-[15px] h-[15px]" />Back</Button>}>
@@ -301,12 +307,12 @@ function Projects({ rows, unticked, onToggle, disabled }: {
   );
 }
 
-function Folder({ folder, name, count }: { folder: string; name: string; count: string }) {
+function Folder({ folder, name, count, why, tone = 'text-text-secondary' }: { folder: string; name: string; count: string; why?: string; tone?: string }) {
   return (
     <>
       <span title={name} className={NAME}>{name}</span>
       <span title={folder} className={`flex-1 min-w-0 truncate text-left ${MONO} text-text-muted`}>{middleCut(tildePath(folder), 37)}</span>
-      <span className={`shrink-0 ${MONO} text-text-secondary`}>{count}</span>
+      <span title={why || undefined} className={`shrink-0 ${MONO} ${tone}`}>{count}</span>
     </>
   );
 }
