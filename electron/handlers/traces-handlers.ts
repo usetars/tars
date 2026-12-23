@@ -388,7 +388,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     return whenAnswered(traceStore().stats(), s => ({
       bytes: s.bytes, capBytes: t.capBytes, retentionDays: t.retentionDays, sessions: s.sessions, requests: s.requests,
       oldest: s.oldest, bodiesDropped: s.bodiesDropped, byProject: s.byProject,
-      recordingPaused: recording.recordingPaused, freeBytes: recording.freeBytes, floorBytes: recording.floorBytes,
+      recordingPaused: recording.recordingPaused, freeBytes: recording.freeBytes, floorBytes: recording.floorBytes, resumeBytes: recording.resumeBytes,
     }));
   });
 

@@ -1,7 +1,8 @@
 import { parentPort, workerData } from 'worker_threads';
-import { LOCKED, LONG, LocalTraceDb } from './trace-db-local';
+import { LOCKED, LONG, LocalTraceDb, driveLinksMigration } from './trace-db-local';
 import { isLocked } from './trace-store';
-import { LAUNCH_MIN_FREE_BYTES, freeSpace } from '../core/disk-space';
+import { freeSpace } from '../core/disk-space';
+import { traceMigrationAllowed } from './trace-floor';
 
 /**
  * The thread that owns the trace store (trace-db.ts): the one connection to `~/.tars/traces/traces.db` in Tars. Its
@@ -38,10 +39,9 @@ function store(): LocalTraceDb {
   return db;
 }
 
-/** Whether an older store's links may be converted now: never under the disk floor a launch is refused under. */
+/** Whether an older store's links may be converted now: never under the trace floor (5 GiB free). */
 function migrationAllowed(): boolean {
-  const free = freeSpace();
-  return free === null || free >= LAUNCH_MIN_FREE_BYTES;
+  return traceMigrationAllowed(freeSpace());
 }
 
 function retryMigration(): void {
@@ -62,15 +62,14 @@ function startMigration(): void {
       let retry = false;
       try {
         if (closing) return;
-        if (!migrationAllowed()) { retry = true; return; }
-        const pieces = store().migratingLinks();
-        for (;;) {
-          if (closing) return;
-          if (!migrationAllowed()) { retry = true; return; }
-          const r = pieces.next();
-          if (r.done) return;
-          await wait(r.value === LOCKED ? LOCK_WAIT_MS : 0);
-        }
+        const outcome = await driveLinksMigration({
+          pieces: store().migratingLinks(),
+          allowed: migrationAllowed,
+          closing: () => closing,
+          wait,
+          lockWaitMs: LOCK_WAIT_MS,
+        });
+        if (outcome === 'waiting') retry = true;
       } catch (err) {
         console.error(`[traces] the links of the store were not converted: ${(err as Error).message}`);
         retry = true;

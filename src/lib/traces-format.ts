@@ -128,9 +128,9 @@ export function sizeOf(n: number | undefined): string {
 }
 
 /** The one line the Traces page and Settings show while recording is paused under the disk floor (BAC-1118). */
-export function recordingPausedOf(s: Pick<TraceStats, 'recordingPaused' | 'freeBytes' | 'floorBytes'>): string | null {
+export function recordingPausedOf(s: Pick<TraceStats, 'recordingPaused' | 'freeBytes' | 'resumeBytes'>): string | null {
   if (!s.recordingPaused || s.freeBytes === null) return null;
-  return `Recording paused: only ${bytes(s.freeBytes)} free on this disk. Tars resumes when ${bytes(s.floorBytes)} is free.`;
+  return `Recording paused: only ${bytes(s.freeBytes)} free on this disk. Tars resumes when ${bytes(s.resumeBytes)} is free.`;
 }
 
 /**

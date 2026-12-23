@@ -8,7 +8,7 @@ import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-fi
 import { hasOrchestratorPowers } from '../core/agent-role';
 import { ModelServersNotReady, notApprovedWords, notReadyWords } from '../core/model-servers';
 import { isQuitting } from '../core/quit-state';
-import { LAUNCH_MIN_FREE_BYTES, freeSpace } from '../core/disk-space';
+import { freeSpace } from '../core/disk-space';
 import { safeGit } from '../utils/safe-git';
 import { updateSharedJsonSync } from '../utils/shared-file';
 import { endpointProxySettled, isEndpointProxyListening, startEndpointProxy, stopEndpointProxy, type HoldEvent, type ProxySession } from './endpoint-proxy';
@@ -18,6 +18,7 @@ import {
   CORRECTION_WINDOW_MS, boundOutcomeTasks, type InterventionDuring, type InterventionEvent, type RequestCancel, type TraceEvent,
   type TraceStart, type TraceTask, type TurnAuthor, type WireRecord,
 } from './trace-store';
+import { TRACES_MIN_FREE_BYTES, TRACES_RESUME_FREE_BYTES, nextRecordingPaused } from './trace-floor';
 import { openTraceDb, whenAnswered, type TraceDb } from './trace-db';
 import { InterruptKeys, interruptKeyOf, type InterruptKey } from '../core/interrupt-keys';
 import { takeSessionStart } from '../core/session-start';
@@ -124,8 +125,7 @@ let uploadTimer: NodeJS.Timeout | null = null;
 let uploadSoon: NodeJS.Timeout | null = null;
 export const TRACES_INSTALL_FILE = privatePath('traces-install.json');
 
-/** Free space under which recording pauses (BAC-1118): the same floor a launch is refused under. */
-export const TRACES_MIN_FREE_BYTES = LAUNCH_MIN_FREE_BYTES;
+export { TRACES_MIN_FREE_BYTES, TRACES_RESUME_FREE_BYTES };
 let recordingPaused = false;
 let lastFreeBytes: number | null = null;
 let floorTimer: NodeJS.Timeout | null = null;
@@ -141,17 +141,13 @@ function gbText(n: number): string {
  */
 function refreshRecordingFloor(emit: boolean): void {
   const free = freeSpace();
-  const paused = free !== null && free < TRACES_MIN_FREE_BYTES;
-  const freeChanged = free !== lastFreeBytes;
+  const paused = nextRecordingPaused(recordingPaused, free);
   lastFreeBytes = free;
   if (paused !== recordingPaused) {
     recordingPaused = paused;
-    if (paused) console.warn(`[traces] recording paused: only ${gbText(free!)} free on this disk; it resumes under ${gbText(TRACES_MIN_FREE_BYTES)}.`);
-    else console.info('[traces] recording resumed: free space is back above the floor.');
+    if (paused) console.warn(`[traces] recording paused: only ${gbText(free!)} free on this disk; it resumes at ${gbText(TRACES_RESUME_FREE_BYTES)} free.`);
+    else console.info('[traces] recording resumed: free space is back above the resume floor.');
     if (emit) deps?.emit('traces:changed');
-  } else if (paused && freeChanged && emit) {
-    // The line shows how much is free: keep it current while recording stays paused.
-    deps?.emit('traces:changed');
   }
 }
 
@@ -161,9 +157,9 @@ export function traceRecordingAllowed(): boolean {
 }
 
 /** The disk-floor state the window reads with the traces' stats. */
-export function traceRecordingState(): { recordingPaused: boolean; freeBytes: number | null; floorBytes: number } {
+export function traceRecordingState(): { recordingPaused: boolean; freeBytes: number | null; floorBytes: number; resumeBytes: number } {
   refreshRecordingFloor(false);
-  return { recordingPaused, freeBytes: lastFreeBytes, floorBytes: TRACES_MIN_FREE_BYTES };
+  return { recordingPaused, freeBytes: lastFreeBytes, floorBytes: TRACES_MIN_FREE_BYTES, resumeBytes: TRACES_RESUME_FREE_BYTES };
 }
 
 /**
