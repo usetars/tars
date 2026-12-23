@@ -678,6 +678,8 @@ describe('a task delegated to a grok agent', () => {
     expect(dev.stalledSince).toBeTruthy();
     const { data } = await run.answer;
     expect(data).toMatchObject({ ok: true, started: true, outcome: 'delivered' });
+    expect(String(data.error)).toMatch(/lost sight/);
+    expect(String(data.error)).toMatch(/reports its end later/);
   });
 });
 

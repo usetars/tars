@@ -1279,7 +1279,11 @@ function transcriptRead(agent: AgentStatus): boolean {
 }
 
 /** What the asker is told of a task typed into a CLI whose turns Tars cannot see. */
-function deliveredText(agent: AgentStatus): string {
+export function deliveredText(agent: AgentStatus): string {
+  if (agent.provider === 'grok' && agent.stalledSince) {
+    return `The task went into ${agent.name || agent.id}'s terminal. Tars has lost sight of this Grok turn and cannot tell when it ends. `
+      + 'If Grok reports its end later, Tars will tell you. Read its terminal, or have it report with send_message to "requester".';
+  }
   return `The task went into ${agent.name || agent.id}'s terminal. Its CLI, ${agent.provider ?? 'this one'}, gives Tars no hook: Tars cannot see when its turn ends, `
     + 'and reads neither its answer, its tokens nor its cost. Read its terminal, or have it report with send_message to "requester".';
 }

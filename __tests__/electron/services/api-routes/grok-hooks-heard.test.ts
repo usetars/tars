@@ -17,9 +17,9 @@ import * as path from 'node:path';
  * 4. The stall watch ignores a silent Grok turn, or does not turn its flag
  *    off: the caller waiting on it never gets delivered and the queue stays
  *    blocked.
- * 5. The next end hook after a stall (idle, completed or error) only turns
- *    the flag on again: it leaves the stall and running status set, keeps the
- *    task open, holds the heavy-run lease, and changes nothing else.
+ * 5. The next end hook after a stall (idle, completed or error) closes the
+ *    turn, ends its task and releases the heavy-run lease; a requester already
+ *    told `delivered` gets one end note, and a second end hook adds none.
  * 6. Another CLI's end-of-turn rule changes with Grok's flag.
  */
 
@@ -44,7 +44,9 @@ vi.mock('../../../../electron/core/pty-manager', async (importOriginal) => {
 import { agents } from '../../../../electron/core/agent-manager';
 import { launchIntoTerminal } from '../../../../electron/core/agent-manager';
 import { registerHooksRoutes } from '../../../../electron/services/api-routes/hooks-routes';
-import { ptyProcesses } from '../../../../electron/core/pty-manager';
+import { deliveredText } from '../../../../electron/services/api-routes/agent-routes';
+import { ptyProcesses, writeProgrammaticInput } from '../../../../electron/core/pty-manager';
+import { startAgentWatch, stopAgentWatch } from '../../../../electron/services/agent-watch';
 import { hasEndOfTurn } from '../../../../electron/core/end-of-turn';
 import { holdsMessages, oneTaskQueue, terminalTurnOf } from '../../../../electron/core/one-task';
 import { checkStalls } from '../../../../electron/services/stall-watch';
@@ -119,6 +121,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  stopAgentWatch();
   stopTaskWatch();
   oneTaskQueue.runEnded('g1');
   for (const item of oneTaskQueue.queued('g1')) oneTaskQueue.cancel(item.ref);
@@ -214,6 +217,39 @@ describe('Grok hooks heard flag (BAC-1121)', () => {
     expect(slotTurnEnded).toHaveBeenCalledTimes(1);
     expect(slotTurnEnded).toHaveBeenCalledWith(a.id);
     expect(oneTaskQueue.lookup(delivered.ref)).toEqual(callerAnswer);
+  });
+
+  it('5b: a requester told delivered gets one end note after the late hook, and a second adds none', async () => {
+    startAgentWatch();
+    grokAgent({ id: 'r1', name: 'Requester', provider: 'claude', status: 'idle', ptyId: 'pty-r1', currentSessionId: 'sess-r1' });
+    fakeTerminal('pty-r1');
+    const a = grokAgent({
+      id: 'g1', name: 'Grok', status: 'running', currentSessionId: OWN, ptyId: 'pty-g1',
+      requestedBy: { agentId: 'r1', ptyId: 'pty-g1', taskRef: 't-12345678' },
+    });
+    fakeTerminal('pty-g1', 100);
+    await postStatus({
+      agent_id: a.id, session_id: OWN, status: 'running', event: 'UserPromptSubmit', hook: 'UserPromptSubmit',
+      current_task: 'work', turn_key: 'prompt-a',
+    });
+    const file = grokTranscriptPath(projectPath, OWN, os.homedir())!;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{}\n');
+    const old = new Date(NOW - 31 * MIN);
+    fs.utimesSync(file, old, old);
+    await checkStalls(NOW, { procs: async () => procs, mcpServers: () => [] });
+    expect(a.stalledSince).toBeTruthy();
+    expect(deliveredText(a)).toContain('lost sight');
+    expect(deliveredText({ ...a, stalledSince: undefined })).toContain('gives Tars no hook');
+    expect(deliveredText({ ...a, stalledSince: undefined })).not.toContain('lost sight');
+
+    vi.mocked(writeProgrammaticInput).mockClear();
+    const late = { agent_id: a.id, session_id: OWN, status: 'idle', event: 'Stop', hook: 'Stop', turn_key: 'prompt-a' };
+    await postStatus(late);
+    expect(writeProgrammaticInput).toHaveBeenCalledTimes(1);
+    expect(String(vi.mocked(writeProgrammaticInput).mock.calls[0][1])).toContain('has finished its turn');
+    await postStatus(late);
+    expect(writeProgrammaticInput).toHaveBeenCalledTimes(1);
   });
 
   it('6: another CLI keeps its end-of-turn rule with the Grok flag off', () => {
