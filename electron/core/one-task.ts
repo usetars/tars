@@ -335,6 +335,7 @@ export const neverStarted = (why: string) => `It never started: ${why}.`;
 export interface TurnView {
   id: string;
   provider?: AgentProvider;
+  hooksHeard?: boolean;
   status?: string;
   waitingReason?: string;
   /** Set by the stall watch on a `running` agent that does nothing (services/stall-watch.ts). */

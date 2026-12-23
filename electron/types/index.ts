@@ -158,6 +158,10 @@ export interface AgentStatus {
    *  at least) and its CLI runs no tool (services/stall-watch.ts). Cleared by
    *  a write or by any other status. Not saved. */
   stalledSince?: string;
+  /** Grok only: its current session has sent a hook. Off at each session start,
+   *  turned on by the first hook, turned off when the stall watch finds the
+   *  turn silent. Not saved. */
+  hooksHeard?: boolean;
   /** Why the sleep pass last left it awake, and when it read it (services/agent-sleep.ts,
    *  SleepRefusal): set on each agent with a terminal, gone once asleep. */
   sleepHeld?: { why: string; at: string };

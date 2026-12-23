@@ -12,6 +12,7 @@ import { scheduleTick } from '../utils/agents-tick';
 import { modBeatFor } from './state-mod';
 import { requestInFlightCount } from './endpoint-activity';
 import { isConfiguredMcpServer, mcpServersFor, type McpServerSpec } from './cli-mcp-servers';
+import { grokTranscriptPath } from './terminal-answer';
 
 export { mcpServersFor, type McpServerSpec } from './cli-mcp-servers';
 
@@ -217,10 +218,11 @@ export function stallOf(input: {
   mcpServers?: readonly McpServerSpec[];
 }): number | undefined {
   if (input.status !== 'running') return undefined;
+  const binary = input.provider === 'grok' ? 'grok' : 'claude';
   if (input.beatAt !== undefined) {
     if (input.now - input.beatAt >= MOD_SILENCE_MS) {
       if (input.terminalPid === undefined || !input.procs) return undefined;
-      return cliProcess(input.terminalPid, input.procs) ? input.beatAt : undefined;
+      return cliProcess(input.terminalPid, input.procs, binary) ? input.beatAt : undefined;
     }
     // A live heartbeat spares an ordinary session. On an endpoint it only
     // spares one that is actually doing something: a tool named in the beat,
@@ -228,14 +230,14 @@ export function stallOf(input: {
     if (!input.endpoint || input.beatTool !== null || input.requestInFlight) return undefined;
     if (input.transcriptWrittenAt === undefined || input.terminalPid === undefined || !input.procs) return undefined;
     if (input.now - input.transcriptWrittenAt < STALL_AFTER_MS) return undefined;
-    const cli = cliProcess(input.terminalPid, input.procs);
+    const cli = cliProcess(input.terminalPid, input.procs, binary);
     if (!cli || toolAtWork(cli.pid, input.procs, input.mcpServers)) return undefined;
     return input.transcriptWrittenAt;
   }
-  if (input.provider && input.provider !== 'claude') return undefined;
+  if (input.provider && input.provider !== 'claude' && input.provider !== 'grok') return undefined;
   if (input.transcriptWrittenAt === undefined || input.terminalPid === undefined || !input.procs) return undefined;
   if (input.now - input.transcriptWrittenAt < STALL_AFTER_MS) return undefined;
-  const cli = cliProcess(input.terminalPid, input.procs);
+  const cli = cliProcess(input.terminalPid, input.procs, binary);
   if (!cli) return undefined;
   if (toolAtWork(cli.pid, input.procs, input.mcpServers)) return undefined;
   if (signOfLife(cli.pid, input.procs)) return undefined;
@@ -250,8 +252,10 @@ export function transcriptWrittenAt(agent: AgentStatus): number | undefined {
   for (const root of [agent.ptyCwd, agent.worktreePath, agent.projectPath]) {
     if (!root) continue;
     for (const spelling of spellingsOf(root)) {
+      const file = agent.provider === 'grok' ? grokTranscriptPath(spelling, sessionId) : transcriptPath(spelling, sessionId);
+      if (!file) continue;
       try {
-        const written = fs.statSync(transcriptPath(spelling, sessionId)).mtimeMs;
+        const written = fs.statSync(file).mtimeMs;
         latest = latest === undefined ? written : Math.max(latest, written);
       } catch { /* not this spelling */ }
     }
@@ -298,7 +302,7 @@ export async function checkStalls(
       beatTool: beat?.tool,
       endpoint: !!agent.endpointId,
       requestInFlight: requestInFlightCount(agent.id) > 0,
-      mcpServers: (read.mcpServers ?? (a => mcpServersFor('claude', a)))(agent),
+      mcpServers: (read.mcpServers ?? (a => mcpServersFor(a.provider === 'grok' ? 'grok' : 'claude', a)))(agent),
     });
     const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
 
@@ -338,6 +342,7 @@ export async function checkStalls(
     if (sinceIso === undefined) continue;
     const minutes = Math.floor((now - since!) / 60_000);
     agent.stalledSince = sinceIso;
+    if (agent.provider === 'grok') agent.hooksHeard = false;
     if (agent.endpointId) {
       agent.status = 'error';
       agent.error = `This agent looks frozen: it has written nothing to its transcript for ${minutes} minutes and has no tool running. Read its output; if nothing moves, stop it and start it again with a brief of what is already done.`;
