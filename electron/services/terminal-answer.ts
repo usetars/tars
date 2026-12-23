@@ -240,7 +240,7 @@ async function answerInFile(file: string, reader: AnswerReader, cut: boolean): P
 const GROK_SESSION_ID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
 /** grok's project folder for a workspace: its resolved path, sanitised, tailed and hashed past 255 characters. */
-function grokProjectSlug(workspacePath: string): string {
+export function grokProjectSlug(workspacePath: string): string {
   const resolved = path.resolve(workspacePath);
   const slug = resolved.replace(/[^a-zA-Z0-9]/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '');
   const hash = (length: number) => createHash('sha256').update(resolved).digest('hex').slice(0, length);
@@ -300,10 +300,11 @@ const GROK_SYNTHETIC_PROMPTS = [
 
 /** `afterAction`: how many of its messages came before its last tool call. */
 type GrokSegment = { flat: string; messages: string[]; afterAction: number; acted: boolean };
-type GrokEvent = { kind: 'prompt'; flat: string } | { kind: 'assistant'; text: string } | { kind: 'tool' };
+/** A prompt's `flat` is its text on one line. */
+type GrokEvent = { kind: 'prompt'; flat: string; text: string } | { kind: 'assistant'; text: string } | { kind: 'tool' };
 
 /** One line of grok's transcript: a real user prompt, a tool call or its result, or an assistant message beside none. */
-function grokEventOf(line: string): GrokEvent | null {
+export function grokEventOf(line: string): GrokEvent | null {
   if (!line.trim()) return null;
   let rec: { role?: unknown; content?: unknown; message?: { role?: unknown; content?: unknown } };
   try {
@@ -331,7 +332,7 @@ function grokEventOf(line: string): GrokEvent | null {
     if (!text || text.startsWith('<system_notification>')) return null;
     const flat = text.replace(/\s+/g, ' ').trim();
     if (!flat || GROK_SYNTHETIC_PROMPTS.some((prefix) => flat.startsWith(prefix))) return null;
-    return { kind: 'prompt', flat };
+    return { kind: 'prompt', flat, text };
   }
   if (role === 'assistant') {
     let text: string | null = null;

@@ -18,7 +18,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { openSessionStore, type SessionStore, type StoredMessage } from '../../../electron/services/opencode-store';
+import { openSessionStore, type Page, type SessionStore, type StoredMessage, type StoredSession } from '../../../electron/services/opencode-store';
 import { opencodeOne, opencodeTwo } from '../../setup/fixtures/opencode-db';
 
 let dir: string;
@@ -30,7 +30,7 @@ const allSessions = (s: SessionStore, limit: number) => {
   const pages: string[][] = [];
   let after: string | null = null;
   do {
-    const page = s.sessions(after, limit);
+    const page: Page<StoredSession> = s.sessions(after, limit);
     pages.push(page.rows.map(r => r.id));
     after = page.next;
   } while (after);
@@ -40,7 +40,7 @@ const allMessages = (s: SessionStore, id: string, limit: number) => {
   const out: StoredMessage[] = [];
   let after: string | null = null;
   do {
-    const page = s.messages(id, after, limit);
+    const page: Page<StoredMessage> = s.messages(id, after, limit);
     expect(page.rows.length).toBeLessThanOrEqual(limit);
     out.push(...page.rows);
     after = page.next;
@@ -87,6 +87,7 @@ describe('the sessions', () => {
     const s = store();
     for (const limit of [1, 2, 10]) expect(allSessions(s, limit).flat().sort()).toEqual(['ses_both', 'ses_old']);
     expect(s.sessions(null, 10).rows.find(r => r.id === 'ses_both')).toMatchObject({ title: 'After', at: 9 });
+    expect([s.session('ses_both')?.title, s.session('ses_old')?.title, s.session('ses_none')]).toEqual(['After', 'Only there', null]);
     expect(allMessages(s, 'ses_both', 10).map(m => m.texts)).toEqual([['moved']]);
     expect(allMessages(s, 'ses_old', 10).map(m => m.texts)).toEqual([['still here']]);
   });
