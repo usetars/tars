@@ -206,3 +206,70 @@ test('a worker\'s question names its lead, is taken back from the window, every 
     await removeHome(home);
   }
 });
+
+/**
+ * A refusal at the delay, read by the person. How it can fail, written before the code:
+ * 1. the program closed before it took the refusal, and the window says the question was "left to you": nobody can answer
+ *    it any more, Tars refused it;
+ * 2. the window does not say that it was refused, after how long, or that it never reached the program and why;
+ * 3. the same refusal reads otherwise once its program took it;
+ * 4. the agent's window and its project's page do not say the same.
+ * The register is written before the app starts, as its engine writes it (services/lead-answers.ts PermissionDecisionEntry).
+ */
+test('a refusal at the delay that its program never took says it was refused, never that it was left to the person', async () => {
+  test.setTimeout(300_000);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-delay-refusal-'));
+  seedSandbox(home);
+  const project = path.join(home, 'projects', 'tars');
+  const now = new Date().toISOString();
+  fs.writeFileSync(path.join(home, '.tars', 'agents.json'), JSON.stringify([
+    { id: WORKER.id, name: WORKER.name, character: 'robot', provider: 'claude', status: 'idle', role: 'worker',
+      projectPath: project, skills: [], createdAt: now, lastActivity: now },
+  ], null, 2));
+  const why = 'its program closed, or stopped asking, before it took the answer';
+  const refused = { at: now, agentId: WORKER.id, agentName: WORKER.name, cli: 'claude', tool: 'Bash', fingerprint: 'f', decision: 'deny', by: { kind: 'delay', minutes: 30 }, reason: 'Nobody answered this permission question in Tars within 30 minutes, so Tars refused it.' };
+  const register = [
+    { ...refused, id: 'pd-taken', subject: 'npm run build', delivered: 'hook' },
+    { ...refused, id: 'pd-lost', subject: 'npm test', delivered: 'not-delivered', deliveredWhy: why },
+  ];
+  const priv = path.join(home, '.tars-private');
+  fs.mkdirSync(priv, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(priv, 'permission-decisions.jsonl'), register.map(e => `${JSON.stringify(e)}\n`).join(''), { mode: 0o600 });
+
+  const app = await launchSandboxed(electron, home, {
+    env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31407), DOROTHY_E2E: '1' },
+  });
+  const seen: Record<string, unknown> = {};
+  try {
+    const page = await app.firstWindow();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForLoadState('domcontentloaded');
+    await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
+    await page.locator(`[data-agent-card="${WORKER.id}"]`).getByRole('button', { name: 'open', exact: true }).click({ timeout: 90_000 });
+    await page.getByRole('radio', { name: 'Decisions', exact: true }).click();
+    const row = (id: string) => page.locator(`[data-permission-decision="${id}"]`);
+    const lines = (id: string) => row(id).locator('p').allInnerTexts();
+    await expect(row('pd-lost')).toBeVisible({ timeout: 30_000 });
+    seen.window = { lost: await row('pd-lost').innerText(), taken: await row('pd-taken').innerText() };
+    await stepShot(page, '01-window-refused-at-the-delay');
+    // 1, 2, 3.
+    await expect(row('pd-lost')).toContainText('denied');
+    await expect(row('pd-taken')).toContainText('denied');
+    expect(await lines('pd-lost')).toEqual(['Bash · npm test', 'nobody answered in 30 min', `not delivered · ${why}`]);
+    expect(await lines('pd-taken')).toEqual(['Bash · npm run build', 'nobody answered in 30 min', 'reached claude by its hook']);
+    await page.keyboard.press('Escape');
+
+    // 4. The project's page, one line for both.
+    await page.goto(`${DEV_URL}/project?path=${encodeURIComponent(project)}`, { waitUntil: 'domcontentloaded' });
+    await expect(row('pd-lost')).toBeVisible({ timeout: 60_000 });
+    seen.project = { lost: await row('pd-lost').innerText(), taken: await row('pd-taken').innerText() };
+    await stepShot(page, '02-project-refused-at-the-delay');
+    await expect(row('pd-lost')).toContainText('denied');
+    expect((await lines('pd-lost')).at(-1)).toBe(`nobody answered in 30 min · not delivered · ${why}`);
+    expect((await lines('pd-taken')).at(-1)).toBe('nobody answered in 30 min');
+  } finally {
+    recordValues({ seen, register });
+    await app.close();
+    await removeHome(home);
+  }
+});

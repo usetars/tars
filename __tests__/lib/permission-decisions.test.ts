@@ -23,8 +23,9 @@ import type { AgentStatus, PermissionDecisionEntry } from '../../src/types/elect
  * 12. a question kept by the person still read "<lead> answers", and one with no lead read a lead line at all;
  * 13. the person's own answer and the delay's: the chef's reason shown for them, or the delay's long reason,
  *     where only the lead's reason is the lead's to give;
- * 15. a refusal at the delay that reached nothing (codex: the delay types nothing, the worker still waits at its
- *     dialog for the person): read as a refusal the CLI took, where the question was left to the person;
+ * 15. a refusal at the delay that its program never took (it closed, or stopped asking, first) says the question was left
+ *     to the person, who has none to answer: Tars refused it. It reads as every refusal at the delay, and as not
+ *     delivered, with why. A question the delay leaves at its dialog (codex) is no decision, and is not in the register;
  * 14. a typed question's dialog (codex, Antigravity: `permissionAsk.screen`) is shown as the screen showed it, whole,
  *     in a fixed-width font: a character that hides or turns text was drawn as nothing, so the person allowed what
  *     they did not see; a CR LF read as two breaks; blank lines at its end pushed the answers out of the block.
@@ -89,11 +90,13 @@ describe('decisionLine', () => {
     expect(decisionLine({ ...base, by: { kind: 'owner-switch', name: '' } }, now).who).toBe('by an owner switch');
   });
 
-  it('says a delay that typed nothing left the question to the person, and a delivered one as before (15)', () => {
-    const typedNothing = decisionLine({ ...base, cli: 'codex', decision: 'deny', by: { kind: 'delay', minutes: 10 }, delivered: 'not-delivered', deliveredWhy: 'the delay types nothing' }, now);
-    expect(typedNothing.who).toBe('nobody answered in 10 min: left to you');
-    expect(typedNothing.late).toBe(true);
-    expect(decisionLine({ ...base, decision: 'deny', by: { kind: 'delay', minutes: 10 } }, now).who).toBe('nobody answered in 10 min');
+  it('says a refusal at the delay the same way, whether its program took it or not, and never that it was left to the person (15)', () => {
+    const refused = { ...base, decision: 'deny' as const, by: { kind: 'delay' as const, minutes: 10 } };
+    const why = 'its program closed, or stopped asking, before it took the answer';
+    const notTaken = decisionLine({ ...refused, delivered: 'not-delivered', deliveredWhy: why }, now);
+    expect(notTaken).toMatchObject({ word: 'denied', who: 'nobody answered in 10 min', delivered: `not delivered · ${why}`, late: true });
+    expect(decisionLine(refused, now)).toMatchObject({ word: 'denied', who: 'nobody answered in 10 min', delivered: 'reached claude by its hook', late: false });
+    expect(decisionLine({ ...refused, by: { kind: 'delay', minutes: 0 }, delivered: 'not-delivered' }, now).who).toBe('nobody answered in time');
   });
 
   it('says not delivered, late, with or without its why (6)', () => {
