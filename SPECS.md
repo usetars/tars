@@ -442,7 +442,7 @@ begun counts as never sent.
 - the start also holds the instruction files the session loaded at its start (`startContext`,
   `services/start-context.ts`), in every traced session: one SHA-256 over the lot, then each file its harness reads as
   it starts, as measured for each traced harness at its pinned version (codex 0.163.0, qwen-code 0.25.2, pi 1.5.2,
-  opencode 1.19.6, and kilo 7.9.0 since 2.1.2, which was listed as reading none), every file and folder each one names
+  opencode 1.19.6, and kilo 7.9.0 since 3.0.0, which was listed as reading none), every file and folder each one names
   in its requests read, not only planted markers: its context files (AGENTS.md, QWEN.md, CLAUDE.md and the like,
   opencode's CONTEXT.md when neither of the two others is there, in its folder, the folders above it and the CLI's own
   folder, one per folder where the CLI reads one), each skill's SKILL.md (at any depth for codex, pi, opencode and
@@ -460,10 +460,12 @@ begun counts as never sent.
   named by the variable, `user:$CODEX_HOME/AGENTS.md`, whenever the variable is set); it does hold the names of the
   files and folders inside the folders a CLI reads, as the user or the project named them (a skill's folder, a rule's
   file), and qwen's and kilo's project memory folder as `{project}`. Kilo, a fork of opencode, also reads its legacy
-  rules (`.kilo/rules`, `.kilocode/rules`, `.kilocoderules`), its active agent's prompt, its memory of the project when
-  the user turns it on and, in a linked worktree, the skills of the main one (`repo:{main-worktree}/`), not its
-  AGENTS.md, rules or configs. `KILO_DISABLE_PROJECT_CONFIG` skips its project files and keeps its user files. It does
-  not read `~/.tars`. The walk follows no link under qwen's rules (qwen follows
+  rules (`.kilo/rules`, `.kilocode/rules`, `.kilocoderules`), its active agent's prompt (the project's in place of the
+  one of `~/.config/kilo`), its memory of the project when the user turns it on and, in a linked worktree, the skills
+  of the main one (`repo:{main-worktree}/`), not its AGENTS.md, rules or configs. A link in its project is followed
+  inside the project; one that leaves it is neither listed nor opened, as kilo does not read it.
+  `KILO_DISABLE_PROJECT_CONFIG` skips its project files and keeps its project's legacy rules and its user files. It
+  does not read `~/.tars`. The walk follows no link under qwen's rules (qwen follows
   none) and walks below no linked skill folder whose real path leaves its skills folder (its own SKILL.md is listed);
   a file is read through a descriptor opened without blocking, so a FIFO in its place cannot hold the main process.
   Read from the CLIs' code, not measured: codex's AGENTS.override.md and its experimental_instructions_file and
