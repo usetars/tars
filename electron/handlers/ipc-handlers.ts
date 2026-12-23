@@ -46,7 +46,7 @@ import { cliPathDirs } from '../utils/cli-path-dirs';
 import { projectFolders } from '../services/project-index';
 import { marketplaceListing } from '../services/skills-marketplace';
 import { skillsProblem } from '../utils/skill-name';
-import { landsUnderSafeRoot } from '../utils/real-target';
+import { inCredentialPlace, inTarsStore, landsUnderSafeRoot, realTarget } from '../utils/real-target';
 import { writeAtomicSync } from '../utils/secret-file';
 import { getProvider, getAllProviders } from '../providers';
 import { notOfferedRefusal } from '../providers/not-offered';
@@ -93,7 +93,7 @@ import { spawnSkillInstallerOnWindows, startPluginInstallOnWindows } from '../co
 import { updateSharedJsonSync } from '../utils/shared-file';
 import { terminalSnapshot, leftFullscreenIn, rememberPanelSize, resizeTerminalMirror } from '../core/terminal-mirror';
 import { probeVersion } from '../core/version-probe';
-import { readCodexModels } from '../providers/codex-cli';
+import { codexHome, readCodexModels } from '../providers/codex-cli';
 import { agyAccountModels } from '../providers/agy-models';
 import { cliKeyStates, withCliKey } from '../services/cli-keys';
 import { keepSecrets, secretStates, setSecret, settingsForWindow, type SecretField } from '../services/settings-secrets';
@@ -2498,7 +2498,7 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
   const projectFileRoots = async (): Promise<string[]> => {
     const roots = [
       path.join(os.homedir(), '.claude'),
-      path.join(os.homedir(), '.codex'),
+      codexHome(),
       path.join(os.homedir(), '.gemini'),
       path.join(os.homedir(), '.grok'),
       path.join(os.homedir(), '.agents'),
@@ -2526,7 +2526,11 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
     return roots
       .filter(r => typeof r === 'string' && r && path.isAbsolute(r))
       .map(r => path.resolve(r))
-      .filter(r => r !== path.parse(r).root && r !== os.homedir());
+      .filter(r => r !== path.parse(r).root && r !== os.homedir())
+      .filter(r => {
+        const real = realTarget(r) ?? null;
+        return !inCredentialPlace(r, real) && !inTarsStore(r, real);
+      });
   };
 
   ipcMain.handle('fs:read-project-files', async (_event, params: { paths: string[]; relative: string[] }) => {
@@ -2550,7 +2554,9 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
           // really lands: a link in the base or in `rel` may lead out of every
           // root, except one file link to a markdown file (utils/real-target.ts).
           // Never a secret, whatever folder it is asked of (2.0.4).
+          const real = realTarget(target) ?? null;
           if (fs.existsSync(target) && fs.statSync(target).isFile() && !isSecretFile(target)
+            && !inCredentialPlace(target, real) && !inTarsStore(target, real)
             && landsUnderSafeRoot(target, roots, (root, t) => t === root || t.startsWith(root + path.sep), { linkedMarkdown: true })) {
             out[target] = fs.readFileSync(target, 'utf-8');
           }
