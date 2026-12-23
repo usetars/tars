@@ -450,6 +450,8 @@ the arrows, Home, End, Tab and Escape are `FloatingPanel`'s. The action that
 destroys comes last, in `danger`. `checked` is for a menu that chooses one value
 (the project filter): the tint, its ink and a check. A greyed row takes
 `disabledReason`. Frames: rows 15 and 22 of `design/b/components.pen`.
+A row with choices of its own is a `SubMenu`: they open beside it, level with
+its top, and the row keeps the tint while they are open.
 
 ### Chips: `ui/Chip`
 A 40px box in the hairline, its label at 14.5 in `text-secondary`; the chosen

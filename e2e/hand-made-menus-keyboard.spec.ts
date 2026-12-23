@@ -14,7 +14,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 3. Tab past its last stop closes it, and the focus is neither in it nor lost to the page;
  * 4. Shift+Tab on its first stop closes it, back on its button;
  * 5. Escape closes it, back on its button.
- * Then: Snooze, opened from the chat's actions, has the focus;
+ * Then: Snooze, opened from the chat's actions, has the focus, and Escape closes it alone, back on its row, then the actions;
  * and with the task queue open, an Escape typed elsewhere is not the queue's.
  *
  * Main is real but for what a gateway or a worker would have to be there for: the models Hermes lists, and a queue kept
@@ -140,7 +140,9 @@ test('every hand-made menu opens, moves and closes from the keyboard, back on it
   await expect(snooze).toBeVisible();
   more.snoozeFocused = await becomes(() => focused(snooze.getByRole('menuitem').first()));
   await page.keyboard.press('Escape');
-  more.snoozeEscapeReturns = await becomes(async () => await closed() && await focused(actions));
+  more.snoozeEscapeReturns = await becomes(async () => await snooze.count() === 0 && await focused(menu().getByRole('menuitem', { name: 'Snooze', exact: true })));
+  await page.keyboard.press('Escape');
+  more.thenTheActionsClose = await becomes(async () => await closed() && await focused(actions));
 
   await drive('more', sidebar.getByRole('button', { name: 'More', exact: true }));
 
@@ -169,6 +171,6 @@ test('every hand-made menu opens, moves and closes from the keyboard, back on it
   expect(seen.map(s => s.menu)).toEqual(['chat-actions', 'more', 'panel-actions', 'task-queue', 'plugin-category', 'plugin-source', 'plugin-author', 'model']);
   const failing = seen.flatMap(s => (['opensIn', 'arrows', 'tabLeaves', 'shiftTabReturns', 'escapeReturns'] as const).filter(k => !s[k]).map(k => `${s.menu}: ${k}`));
   expect(failing, 'what the keyboard does not do').toEqual([]);
-  expect(more).toEqual({ snoozeFocused: true, snoozeEscapeReturns: true, escapeElsewhereLeavesTheQueue: true });
+  expect(more).toEqual({ snoozeFocused: true, snoozeEscapeReturns: true, thenTheActionsClose: true, escapeElsewhereLeavesTheQueue: true });
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });

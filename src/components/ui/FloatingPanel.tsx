@@ -7,6 +7,8 @@ import { typeaheadIndex } from '@/lib/menu-typeahead';
 
 /** The least room kept between the panel and the window's edge. */
 const EDGE = 8;
+/** How far a panel beside its control comes over it. */
+const OVER = 12;
 /** Letters typed in a menu closer than this are one word. */
 const WORD_MS = 500;
 
@@ -131,6 +133,7 @@ export function FloatingPanel({
   fitAnchor = true,
   minWidth = 0,
   cap,
+  beside = false,
   takeFocus = false,
   opener,
   onLeave,
@@ -151,6 +154,8 @@ export function FloatingPanel({
   minWidth?: number;
   /** The panel's height at most, when the room on its side is larger. */
   cap?: number;
+  /** Beside its control, over its end, level with its top: a menu's own choices (SubMenu). On its other side without room. */
+  beside?: boolean;
   /** Opened from the keyboard, the focus goes in the panel, and back when it closes (useMenuKeys); false for a list whose trigger keeps it. */
   takeFocus?: boolean;
   /** With takeFocus, the button that opens it, when it is not the anchor nor in it. */
@@ -189,6 +194,7 @@ export function FloatingPanel({
     const below = vh - r.bottom - gap - EDGE;
     const above = r.top - gap - EDGE;
     // The first measure sees the panel at its own height, before any limit: the side is chosen from it, once.
+    if (beside) side.current = 'down';
     if (!side.current) {
       const h = panel.offsetHeight;
       side.current = drop === 'up'
@@ -204,15 +210,17 @@ export function FloatingPanel({
     const least = Math.max(fitAnchor ? r.width : 0, minWidth);
     // Its width once `least` applies: min-width wins over the content and over the max-width class.
     const width = Math.max(panel.offsetWidth, least);
-    const wanted = align === 'right' ? r.right - width : r.left;
+    const after = r.right - OVER;
+    const wanted = beside ? (after + width + EDGE <= vw ? after : r.left + OVER - width) : align === 'right' ? r.right - width : r.left;
     const left = Math.max(EDGE, Math.min(wanted, vw - width - EDGE));
-    const room = Math.max(0, s === 'up' ? above : below);
+    const room = Math.max(0, beside ? vh - 2 * EDGE : s === 'up' ? above : below);
     const maxHeight = cap === undefined ? room : Math.min(cap, room);
     // Upward, its foot on the control: placed by its height, measured again whenever that height changes.
-    const top = s === 'up' ? r.top - gap - Math.min(panel.offsetHeight, maxHeight) : r.bottom + gap;
+    const height = Math.min(panel.offsetHeight, maxHeight);
+    const top = beside ? Math.max(EDGE, Math.min(r.top, vh - EDGE - height)) : s === 'up' ? r.top - gap - height : r.bottom + gap;
     const style: CSSProperties = { left: left - ox, top: top - oy, minWidth: least, maxHeight };
     setPlace(prev => (prev && prev.side === s && sameStyle(prev.style, style) ? prev : { side: s, style }));
-  }, [anchor, drop, align, gap, fitAnchor, minWidth, cap]);
+  }, [anchor, drop, align, gap, fitAnchor, minWidth, cap, beside]);
 
   // Placed before the first paint: the panel is drawn hidden at the corner, measured, then shown where it goes.
   // Hidden by opacity, never visibility: the global transition on controls would animate inherited visibility,
