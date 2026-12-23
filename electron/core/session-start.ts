@@ -8,8 +8,9 @@
  * (clearSessionStart), so no later, unrelated start of the agent reads it; the window is the backstop for a path that
  * does not. An agent asleep at its spawn is woken whatever the note says (services/traces-runtime.ts).
  *
- * No `schedule`: Tars has no scheduler of its own. A job the user schedules in Hermes reaches an agent as a relay
- * message, through the same path as one they type there, and reads `channel`.
+ * No `schedule`: a task of Tars's own schedules (services/schedules.ts) is handed over as any other and reads `task`. A
+ * job the user schedules in Hermes reaches an agent as a relay message, through the same path as one they type there, and
+ * reads `channel`.
  */
 
 export type StartTrigger =

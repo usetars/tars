@@ -251,21 +251,24 @@ export function tellAgentAsTars(orchestrator: AgentStatus, message: string): Pro
     }, ctx, (data, code) => {
       status = code ?? 200;
       mode = (data as { mode?: string })?.mode ?? '';
-      held = (data as { held?: boolean })?.held === true;
+      // Behind a draft, or behind a task the agent works on: either way it is still to be typed.
+      held = (data as { held?: boolean })?.held === true || (data as { queued?: boolean })?.queued === true;
       error = (data as { error?: string })?.error ?? '';
     }).then(() => {
       if (status >= 400) {
         console.warn(`[kanban] the error triage's note did not reach ${orchestrator.name || orchestrator.id}: ${error}`);
         settle('not-now');
-      } else if (mode === 'start') {
-        // Started with the note as its task: it is the CLI's first prompt.
+      } else if (mode === 'start' || mode === 'queued') {
+        // Started with the note as its task: it is the CLI's first prompt. Or in the agent's own queue, which keeps it
+        // on disk until its turn, and says nothing if it is cancelled or starts a session: waited on, it could hold its
+        // caller for good. Lost only if its terminal goes while it then waits behind a draft.
         settle('typed');
       } else if (!held) {
         // Written, and onWritten has settled it already; or refused by the
         // terminal (gone, or its queue full), which calls neither back.
         settle('not-now');
       }
-      // Held behind a person's draft: settled by onWritten or onDropped, when the terminal takes it or gives it up.
+      // Held: settled by onWritten or onDropped, when the terminal takes it or gives it up.
     }, (err) => {
       console.warn(`[kanban] the error triage's note did not reach ${orchestrator.name || orchestrator.id}:`, err);
       settle('not-now');

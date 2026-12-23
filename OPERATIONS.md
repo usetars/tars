@@ -273,7 +273,8 @@ Stand-ins a spec may point the app at, read only under `DOROTHY_E2E=1`: `TARS_CH
 chats' limit is computed from), `DOROTHY_HEALTH_EVERY_MS` (how often the health samples are taken,
 200 ms at least; `e2e/health-reports.spec.ts` takes one a second), `DOROTHY_DIALOG_HOLD_ALERT_MS` (how long a message
 waits behind a dialog, or behind a field nobody types in, before the notification, a whole number of ms, 200 at least,
-else 2 minutes; `e2e/late-permission-wait.spec.ts`, `e2e/held-field-told.spec.ts`), `DOROTHY_STATUS_EVERY_MS` (how often a status is
+else 2 minutes; `e2e/late-permission-wait.spec.ts`, `e2e/held-field-told.spec.ts`), `DOROTHY_SCHEDULES_EVERY_MS` (how often
+scheduled tasks are looked at, 200 ms at least; `e2e/schedules.spec.ts`), `DOROTHY_STATUS_EVERY_MS` (how often a status is
 set against its CLI's record, 200 ms at least) and `DOROTHY_SLEEP_AFTER_MS` (the sleep's delay, 2 s at least;
 both in `e2e/status-from-events.spec.ts`). `DOROTHY_TELEGRAM_API_URL`, a stand-in of Telegram's Bot API that 2.0.4's
 bot read, is read by nothing since the bot went in 2.0.5: `e2e/telegram-through-hermes.spec.ts` still sets it, to show
@@ -2702,8 +2703,17 @@ silently and an empty result means "all sources". `limit` is clamped to 1-50.
 
 ## Hermes gateway
 
-Tars has **no scheduler of its own**. Hermes cron jobs and automation blueprints call back into
-Tars instead.
+Hermes cron jobs and automation blueprints call back into Tars. Tars's own schedules (3.0.0) are apart, and
+need no Hermes.
+
+### A scheduled task did not start
+
+Tars must be open and the computer awake at its hour; else it is caught up once, at the next look. What
+`schedules.list()` answers says why otherwise: `problem` when none starts (safe mode, the agents or the file could
+not be read), a task's `paused.why`, its last run's `why`. `[schedules]` in the log is a file that could not be written.
+
+A `~/.tars-private/schedules.json` that Tars says it cannot read is never written over: quit Tars, put the file right
+or move it aside, and open it again.
 
 ### Connection
 

@@ -1256,6 +1256,24 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
   },
 
+  // Tars's own schedules (3.0.0, services/schedules.ts). Window only: no API route and no MCP tool makes or starts one.
+  schedules: {
+    list: () => ipcRenderer.invoke('schedules:list'),
+    create: (input: unknown) => ipcRenderer.invoke('schedules:create', input),
+    update: (input: unknown) => ipcRenderer.invoke('schedules:update', input),
+    pause: (id: string) => ipcRenderer.invoke('schedules:pause', id),
+    resume: (id: string) => ipcRenderer.invoke('schedules:resume', id),
+    runNow: (id: string) => ipcRenderer.invoke('schedules:runNow', id),
+    remove: (id: string) => ipcRenderer.invoke('schedules:remove', id),
+    fromHermes: () => ipcRenderer.invoke('schedules:fromHermes'),
+    takeOver: (input: unknown) => ipcRenderer.invoke('schedules:takeOver', input),
+    onChanged: (callback: (list: unknown) => void) => {
+      const listener = (_: unknown, list: unknown) => callback(list);
+      ipcRenderer.on('schedules:changed', listener);
+      return () => ipcRenderer.removeListener('schedules:changed', listener);
+    },
+  },
+
   // Whether Tars keeps the computer awake now, and per which setting (2.0.5, services/keep-awake.ts).
   keepAwake: {
     state: () => ipcRenderer.invoke('keepAwake:state'),

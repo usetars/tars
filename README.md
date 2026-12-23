@@ -285,7 +285,7 @@ The Brain page says a source is reachable only when something actually answered.
 
 ## Hermes
 
-Tars does not own a scheduler or a task board. If you run a
+Tars does not own a task board. If you run a
 [Hermes](https://github.com/gbrain-ai/hermes) gateway, its cron jobs dispatch
 work to your agents and its kanban board is a screen in the app: create, move
 and assign tasks, and edit a schedule's expression, prompt or enabled state

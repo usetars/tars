@@ -24,6 +24,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *    the terminal's queue behind a draft, until it is written. Only a note
  *    written into the terminal is "typed"; anything else is "not-now", and the
  *    triage's own list, on disk, gives it again at the next rest.
+ * 7. behind a task the agent works on, the dispatch answers `queued`, and that is read as not taken: given again, it
+ *    is typed twice.
+ * 8. in the agent's own queue (mode `queued`), which calls nobody back, it is waited on for ever.
  */
 
 vi.mock('../../../../electron/core/agent-manager', () => ({ agents: new Map(), saveAgents: vi.fn() }));
@@ -32,7 +35,7 @@ vi.mock('../../../../electron/core/pty-manager', () => ({ ptyProcesses: new Map(
 vi.mock('../../../../electron/core/agent-pty', () => ({ cliRunningIn: (pty: unknown) => !!pty }));
 const dispatched = vi.hoisted(() => [] as Array<{ agentId: string; message: string; from: string; sender: unknown }>);
 /** How the dispatch goes: written at once, refused, or held in the terminal's queue and then written or dropped. */
-const dispatch = vi.hoisted(() => ({ mode: 'written' as 'written' | 'refused' | 'held' | 'gone', later: [] as Array<{ written(): void; dropped(): void }> }));
+const dispatch = vi.hoisted(() => ({ mode: 'written' as 'written' | 'refused' | 'held' | 'queued' | 'own-queue' | 'gone', later: [] as Array<{ written(): void; dropped(): void }> }));
 vi.mock('../../../../electron/services/api-routes/agent-routes', () => ({
   performDispatch: vi.fn(async (
     agent: { id: string },
@@ -41,10 +44,11 @@ vi.mock('../../../../electron/services/api-routes/agent-routes', () => ({
   ) => {
     if (dispatch.mode === 'refused') return void sendJson({ error: 'still starting' }, 409);
     dispatched.push({ agentId: agent.id, message: opts.message, from: opts.from, sender: opts.sender });
-    if (dispatch.mode === 'held') {
+    if (dispatch.mode === 'held' || dispatch.mode === 'queued') {
       dispatch.later.push({ written: () => opts.onWritten?.(), dropped: () => opts.onDropped?.() });
-      return void sendJson({ success: true, mode: 'message', held: true }, 200);
+      return void sendJson({ success: true, mode: 'message', [dispatch.mode]: true }, 200);
     }
+    if (dispatch.mode === 'own-queue') return void sendJson({ success: true, mode: 'queued', queued: true }, 200);
     // A terminal that refuses the write (gone, or its queue full) calls nobody back.
     if (dispatch.mode !== 'gone') opts.onWritten?.();
     sendJson({ success: true, mode: 'message' }, 200);
@@ -165,5 +169,24 @@ describe("the error triage's note", () => {
     await vi.waitFor(() => expect(dispatch.later).toHaveLength(2));
     dispatch.later[1].dropped();
     expect(await dropped).toBe('not-now');
+  });
+
+  it("8. in the agent's own queue, kept on disk there, it is given", async () => {
+    put(agent('orch-tars', TARS, { role: 'orchestrator' }));
+    dispatch.mode = 'own-queue';
+    expect(await tellOrchestratorAsTars(TARS, NOTE)).toBe('typed');
+  });
+
+  it('7. queued behind a task the agent works on, it is "typed" once written, and nothing is said before', async () => {
+    put(agent('orch-tars', TARS, { role: 'orchestrator' }));
+    dispatch.mode = 'queued';
+    let first: string | undefined;
+    const written = tellOrchestratorAsTars(TARS, NOTE).then(d => { first = d; });
+    await vi.waitFor(() => expect(dispatch.later).toHaveLength(1));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(first).toBeUndefined();
+    dispatch.later[0].written();
+    await written;
+    expect(first).toBe('typed');
   });
 });

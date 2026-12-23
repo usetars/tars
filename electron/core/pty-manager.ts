@@ -756,6 +756,10 @@ export interface WriteOrigin {
    */
   taskRef?: string;
   /**
+   * What withdrawWaiting knows it by when its sender line carries no id: a task of Tars's own (services/schedules.ts).
+   */
+  heldAs?: string;
+  /**
    * Sent in `queue` mode: written only once the agent's turn is over, where
    * any other message is typed into the running turn (which Claude Code reads
    * as a steer). What is queued behind it waits with it, in order.
@@ -1910,7 +1914,7 @@ export function writeProgrammaticInput(
 export function withdrawWaiting(ptyProcess: pty.IPty, taskRef: string): number {
   const state = inputs.get(ptyProcess);
   if (!state) return 0;
-  const taken = state.queue.filter(item => item.origin?.taskRef === taskRef);
+  const taken = state.queue.filter(item => item.origin?.taskRef === taskRef || item.origin?.heldAs === taskRef);
   if (!taken.length) return 0;
   state.queue = state.queue.filter(item => !taken.includes(item));
   if (state.queue.length === 0 && !state.held) forgetDialogHold(state);
