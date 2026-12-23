@@ -480,6 +480,36 @@ rule's. So the PR that fixes a pair removes its rule.
 
 **The artefact:** `values.json` in the run directory holds every cell, its result and what was read, in both shells.
 
+### What a pull request plays: `scripts/choose-tests.mjs`
+
+`node scripts/choose-tests.mjs --base origin/<the branch it goes into>` says which tests the changed files can break,
+and why. It plays nothing. It is for a pull request only: the whole suite is played on each train's head and before
+each version, the whole matrix before each version, and on `main` or a `train/` branch it answers everything.
+
+- The types, the lints, the dashes, the names and `e2e:guard` are always in it.
+- A unit file is chosen when its imports reach a changed file. One that finds files another way (a folder walk, a path
+  of the repository, an import built at run time) is always chosen.
+- A spec is left out only for a file that a page or a handler of the `OWNERS` table is alone to reach, and only when
+  the spec does not name that page. A handler counts for every page that calls it through the preload bridge.
+- Anything else, and anything it cannot classify, plays everything.
+- It also names what no suite plays: the MCP servers' contract, the types of the changed tests, and the tests with the
+  real CLIs. One that is not in the repository is named as such: the gate asks for it.
+
+**The tests with the real CLIs (`e2e/*.live.spec.ts`):**
+
+| When | What plays |
+|---|---|
+| A pull request that touches one CLI's provider or hooks | that CLI's tests, those that spend no token |
+| A pull request that touches what every CLI goes through (delegation, sessions, hooks, the queue of tasks) | every test that spends no token: 17 files, about 17 minutes |
+| Each train's head before `main`, and each version | the same 17 |
+| Each version | those that need an account, spend tokens or need Hermes, and the whole real matrix |
+
+The rule asks for the 17 on any file of the main process it cannot tie to one page: a doubt plays more. The files that
+spend tokens are named in `WITH_AN_ACCOUNT`; a pull request that changes one of them plays it. A new `.live` file is
+asked of every such pull request until it is named there.
+
+A new page or handler plays everything until someone adds it to `OWNERS`, with the words a spec that opens it uses.
+
 ### Coverage guard: `npm run e2e:guard`
 
 ```bash
