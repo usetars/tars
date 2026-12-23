@@ -30,6 +30,7 @@ import {
   PermissionsSection,
   PermissionRules,
   SupervisorSwitches,
+  YourAnswersRow,
   ExtensionsSection,
   MemorySection,
   HermesSection,
@@ -249,7 +250,7 @@ function SettingsPageInner() {
       case 'permissions-deny':
         return <PermissionRules kind="deny" settings={settings} />;
       case 'permissions-supervisor':
-        return <SupervisorSwitches />;
+        return <><SupervisorSwitches /><YourAnswersRow /></>;
       case 'hermes':
         return <HermesSection />;
       case 'hermes-gateways':
@@ -277,15 +278,21 @@ function SettingsPageInner() {
 
   return (
     <div className="flex flex-col h-[calc(100vh-7rem-var(--band,0px))] lg:h-[calc(100vh-3rem-var(--band,0px))] overflow-hidden">
-      <PageHeader title="Settings" className="!pb-[22px]" />
-
-      <SettingsTabs
-        activePage={activePage}
-        onNavigate={navigate}
-        query={query}
-        onQueryChange={setQuery}
-        onSubmit={() => { if (hits[0]) pick(hits[0]); }}
-      />
+      {/* The title and the tabs are laid out by the room they have. Under 640, a window at 200 %, the title is 28, after
+          the sidebar's button, and the search is at its right (15.192, 15.193). */}
+      <div className="@container relative shrink-0">
+        <PageHeader
+          title="Settings"
+          className="!pb-[22px] @max-[640px]:!pb-3 @max-[640px]:min-h-11 @max-[640px]:items-center @max-[640px]:[&_h1]:text-[28px] max-[692px]:pl-[42px]"
+        />
+        <SettingsTabs
+          activePage={activePage}
+          onNavigate={navigate}
+          query={query}
+          onQueryChange={setQuery}
+          onSubmit={() => { if (hits[0]) pick(hits[0]); }}
+        />
+      </div>
 
       {error && settings && (
         <div className="p-4 bg-danger/10 border border-danger/30 text-danger text-sm mt-6 shrink-0">
@@ -298,7 +305,7 @@ function SettingsPageInner() {
         initial={{ opacity: 0, x: 10 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ duration: 0.15 }}
-        className="mt-6 flex-1 min-h-0 overflow-y-auto pb-4"
+        className="mt-6 max-[692px]:mt-3 flex-1 min-h-0 overflow-y-auto pb-4"
         data-settings-page-body={activePage}
       >
         <SettingsTargetContext.Provider value={target}>

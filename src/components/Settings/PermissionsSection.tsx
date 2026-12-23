@@ -104,6 +104,12 @@ export const PermissionRules = ({ kind, settings }: { kind: 'allow' | 'deny'; se
   );
 };
 
+/**
+ * « Your answers », the last row of « When an agent asks » (15.185 of design/b/settings.pen). It opens the answers Tars
+ * keeps for you (15.179) once the window can read them; until then it is a name, with no count and no way in.
+ */
+export const YourAnswersRow = () => <SettingsRow label="Your answers" />;
+
 type OverseerApi = NonNullable<NonNullable<Window['electronAPI']>['overseer']>;
 
 /**

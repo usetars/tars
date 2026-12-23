@@ -41,7 +41,7 @@ export const SETTINGS_PAGES: SettingsPageDef[] = [
     { id: 'tasmania', title: 'Tasmania', inline: true, keywords: ['on this computer'] },
     { id: 'hermes', title: 'Hermes', inline: true, keywords: ['connection'] },
     { id: 'hermes-gateways', title: 'Hermes connections', inline: true, keywords: ['secret key', 'projects'] },
-    { id: 'permissions', title: 'When an agent asks', keywords: ['permissions', 'never ask', 'orchestrator', 'Claude in Chrome'] },
+    { id: 'permissions', title: 'When an agent asks', keywords: ['permissions', 'never ask', 'orchestrator', 'Claude in Chrome', 'your answers'] },
     // Untitled, as the frames draw it: the supervisor's two switches.
     { id: 'permissions-supervisor', title: '', keywords: ['supervisor', 'nudge', 'restart', 'errored'] },
     { id: 'permissions-allow', title: 'Always allowed in Claude Code', keywords: ['allow', 'rules'] },

@@ -8,7 +8,7 @@ import { SETTINGS_BLOCK_PAGE } from './settings-pages.mjs';
 
 /**
  * Settings in seven tabs, with a search at their right (3.0.0, the owner's answer of 23 December; frames 15.159 to
- * 15.162 of design/b/settings.pen).
+ * 15.162, 15.185, 15.192 and 15.193 of design/b/settings.pen).
  *
  * How it fails, written before the run:
  * 1. A tab is missing, out of order, or there is an eighth; the tab one is on is not said, or two are; the page's title
@@ -21,9 +21,12 @@ import { SETTINGS_BLOCK_PAGE } from './settings-pages.mjs';
  * 6. Whoever sends error reports finds no switch to stop, or it goes the moment it is turned off.
  * 7. Hermes's page does not lead back to Agents.
  * 8. Anything uncaught on the page.
+ * 9. At 200 % (600 wide) the search is not on the title's line, at its right, or it covers the tabs, which are not on
+ *    one line; the sidebar's button is not on that line. At any other width the search leaves the tabs' line.
+ * 10. « Your answers » is not the last row of « When an agent asks », or it takes a click while its page does not exist.
  *
  * Red on the column of nine pages (5ce0f7a22e: the first step finds eight entries, General first and AI providers
- * third, and no search at their right).
+ * third, and no search at their right). 9 and 10 are red on ecec2fb00a, whose search is under the tabs when narrow.
  * The artefact: values.json (the tabs, their boxes and where each link landed), the screenshots and the trace.
  * Reproduce: npx playwright test e2e/settings-tabs.spec.ts
  */
@@ -83,6 +86,30 @@ test('settings: seven tabs, a search at their right, and every setting of 2.1.0 
       expect(Math.abs(first.y - last.y), `at ${width}, the tabs are on one line`).toBeLessThanOrEqual(1);
       await stepShot(page, `01-tabs-${width}`);
     }
+    // 9. 1200 is the narrowest window; 1000, 833 and 694 are that window zoomed in, 600 is 200 %.
+    const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
+    for (const width of [1200, 1000, 833, 694, 600]) {
+      await page.setViewportSize({ width, height: 600 });
+      const title = (await page.locator('h1').first().boundingBox())!;
+      const field = (await search(page).boundingBox())!;
+      const first = (await tabs(page).first().boundingBox())!;
+      const last = (await tabs(page).last().boundingBox())!;
+      boxes[width] = { title, first, last, field };
+      expect(Math.abs(first.y - last.y), `at ${width}, the tabs are on one line`).toBeLessThanOrEqual(1);
+      expect(last.x + last.width, `at ${width}, the last tab is whole`).toBeLessThanOrEqual(width);
+      if (width === 600) {
+        const menu = (await page.getByRole('button', { name: 'Open the sidebar' }).boundingBox())!;
+        expect(Math.abs(middle(field) - middle(title)), 'at 200 %, the search is on the title line').toBeLessThanOrEqual(2);
+        expect(Math.abs(middle(menu) - middle(title)), 'at 200 %, so is the sidebar button').toBeLessThanOrEqual(2);
+        expect(menu.x + menu.width, 'at 200 %, the button is before the title').toBeLessThan(title.x);
+        expect(field.x, 'at 200 %, the search is after the title').toBeGreaterThan(title.x + title.width);
+        expect(field.y + field.height, 'at 200 %, the search is above the tabs').toBeLessThanOrEqual(first.y);
+      } else {
+        expect(field.x, `at ${width}, the search is right of the last tab`).toBeGreaterThan(last.x + last.width);
+        expect(Math.abs(middle(field) - middle(last)), `at ${width}, on the tabs' line`).toBeLessThanOrEqual(1);
+      }
+      await stepShot(page, `01-tabs-${width}`);
+    }
     await page.setViewportSize({ width: 1440, height: 900 });
     keep({ tabs: await tabs(page).allTextContents(), boxes });
 
@@ -131,6 +158,13 @@ test('settings: seven tabs, a search at their right, and every setting of 2.1.0 
     await page.getByRole('button', { name: 'Back to Agents', exact: true }).click();
     await expect(page.locator('[data-provider-page="list"]')).toBeVisible();
     await stepShot(page, '05-agents');
+
+    // 10.
+    const asks = page.locator('[data-settings-block="permissions-supervisor"] [data-settings-row]');
+    await expect(asks.last().locator('[data-settings-label]')).toHaveText('Your answers');
+    await expect(asks.last().getByRole('button')).toHaveCount(0);
+    await asks.last().scrollIntoViewIfNeeded();
+    await stepShot(page, '05-your-answers');
 
     keep({ errors });
     expect(errors, errors.join('\n')).toEqual([]);

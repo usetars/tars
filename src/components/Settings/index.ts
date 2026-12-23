@@ -31,7 +31,7 @@ export { GoogleWorkspaceSection } from './GoogleWorkspaceSection';
 export { AIProvidersSection } from './AIProvidersSection';
 export { ClaudeAccountsSection } from './ClaudeAccountsSection';
 export { InferenceEndpointsSection } from './InferenceEndpointsSection';
-export { PermissionsSection, PermissionRules, SupervisorSwitches } from './PermissionsSection';
+export { PermissionsSection, PermissionRules, SupervisorSwitches, YourAnswersRow } from './PermissionsSection';
 export { SessionRecordingSection } from './SessionRecordingSection';
 export { SkillsSection } from './SkillsSection';
 export { McpSection } from './McpSection';
