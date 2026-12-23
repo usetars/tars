@@ -943,7 +943,7 @@ app.whenReady().then(async () => {
   // The machine's disk, memory and swap, always watched: every project's orchestrator told once per level crossed,
   // and Tars stops nothing (services/machine-alerts.ts, 3.0.0). Read from the slot's shared reading.
   startMachineAlerts(machineAlertsEveryMs(process.env), {
-    read: machineAlertsReader(process.env, app.isPackaged, async () => {
+    read: machineAlertsReader(process.env, host().isPackaged, async () => {
       const m = await machineNow();
       return { at: Date.parse(m.at), diskFreeGb: m.diskFreeGb, memFreePct: m.memFreePct, swapUsedMb: m.swapUsedMb };
     }),
