@@ -115,10 +115,12 @@ async function userPromptSubmit(input, currentTask = (text) => echoHead(text, 20
   const { hookLog } = logPaths();
   const sessionId = jqRaw(input, ['session_id']);
   const prompt = jqRaw(input, ['prompt']);
+  const turnKey = jqRaw(input, ['prompt_id']) || jqRaw(input, ['promptId']);
   appendLog(hookLog, `[${stamp()}] USER_PROMPT_SUBMIT hook. AGENT_ID=${env.CLAUDE_AGENT_ID || 'unset'} SESSION_ID=${sessionId}`);
   const body = JSON.stringify({
     agent_id: claudeAgent(sessionId), session_id: sessionId, status: 'running', event: 'UserPromptSubmit', hook: 'UserPromptSubmit',
     current_task: currentTask(prompt),
+    ...(turnKey ? { turn_key: turnKey } : {}),
   });
   const result = await postWithRetry(`${apiUrl()}/api/hooks/status`, token(), body);
   appendLog(hookLog, `[${stamp()}] USER_PROMPT_SUBMIT curl result: ${result}`);
@@ -243,8 +245,9 @@ async function onStop(input) {
     appendLog(debugLog, `  Output sent (${Array.from(trimmed).length} chars)`);
   }
   const pending = waitingAtRest(input);
+  const turnKey = jqRaw(input, ['prompt_id']) || jqRaw(input, ['promptId']);
   await postJson(`${api}/api/hooks/status`, token(),
-    JSON.stringify({ agent_id: agentId, hook: 'Stop', session_id: sessionId, status: 'idle', ...(pending ? { pending } : {}) }));
+    JSON.stringify({ agent_id: agentId, hook: 'Stop', session_id: sessionId, status: 'idle', ...(pending ? { pending } : {}), ...(turnKey ? { turn_key: turnKey } : {}) }));
   await postJson(`${api}/api/hooks/agent-stopped`, token(), JSON.stringify({ agent_id: agentId, session_id: sessionId, hook: 'Stop' }));
   return CONTINUE;
 }
@@ -255,10 +258,12 @@ async function stopFailure(input) {
   const sessionId = jqRaw(input, ['session_id']);
   const errorKind = jqRaw(input, ['error']);
   const message = jqRaw(input, ['last_assistant_message']);
+  const turnKey = jqRaw(input, ['prompt_id']) || jqRaw(input, ['promptId']);
   appendLog(hookLog, `[${stamp()}] STOP_FAILURE hook. AGENT_ID=${env.CLAUDE_AGENT_ID || 'unset'} SESSION_ID=${sessionId} ERROR=${errorKind}`);
   const body = JSON.stringify({
     agent_id: claudeAgent(sessionId), session_id: sessionId, status: 'error', event: 'StopFailure', hook: 'StopFailure',
     error_kind: errorKind, error_message: message,
+    ...(turnKey ? { turn_key: turnKey } : {}),
   });
   const result = await postWithRetry(`${apiUrl()}/api/hooks/status`, token(), body);
   appendLog(hookLog, `[${stamp()}] STOP_FAILURE curl result: ${result}`);
@@ -612,9 +617,10 @@ async function grokTurnCancelled(input) {
   if (grokAsClaude('turn-cancelled', input) === undefined) return '';
   const { hookLog } = logPaths();
   const sessionId = jqRaw(input, ['session_id']) || jqRaw(input, ['sessionId']);
+  const turnKey = jqRaw(input, ['prompt_id']) || jqRaw(input, ['promptId']);
   appendLog(hookLog, `[${stamp()}] GROK STOP_CANCELLED hook. AGENT_ID=${env.CLAUDE_AGENT_ID} SESSION_ID=${sessionId}`);
   await postJson(`${apiUrl()}/api/hooks/status`, token(),
-    JSON.stringify({ agent_id: env.CLAUDE_AGENT_ID, hook: 'StopCancelled', session_id: sessionId, status: 'idle' }));
+    JSON.stringify({ agent_id: env.CLAUDE_AGENT_ID, hook: 'StopCancelled', session_id: sessionId, status: 'idle', ...(turnKey ? { turn_key: turnKey } : {}) }));
   return '';
 }
 

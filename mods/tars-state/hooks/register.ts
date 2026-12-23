@@ -79,9 +79,14 @@ const MAX_ASKS = 190;
 const MAX_FAILURES = 3;
 /** A classic hook's input, as the shell hooks read it on stdin. */
 type Classic = {
-  session_id?: string; source?: string; prompt?: unknown; stop_hook_active?: unknown; last_assistant_message?: unknown; error?: unknown;
+  session_id?: string; source?: string; prompt?: unknown; prompt_id?: unknown; stop_hook_active?: unknown; last_assistant_message?: unknown; error?: unknown;
   session_crons?: unknown; background_tasks?: unknown;
 };
+
+/** Claude Code's id for the turn a classic hook belongs to, when it sends one. */
+function turnKeyOf(e: Classic): { turn_key: string } | Record<string, never> {
+  return typeof e.prompt_id === 'string' && e.prompt_id ? { turn_key: e.prompt_id } : {};
+}
 
 /** A background task's status that means it is over, as on-stop.sh reads them. */
 const TASK_OVER = new Set(['completed', 'failed', 'killed', 'stopped', 'error']);
@@ -337,6 +342,7 @@ export function register(on: On) {
     report($, '/api/hooks/status', {
       session_id: e.session_id, status: 'running', event: 'UserPromptSubmit',
       current_task: typeof e.prompt === 'string' ? e.prompt.slice(0, TASK_CAP) : '',
+      ...turnKeyOf(e),
     });
     return next(e);
   });
@@ -347,7 +353,7 @@ export function register(on: On) {
         report($, '/api/hooks/output', { session_id: e.session_id, output: e.last_assistant_message.slice(0, OUTPUT_CAP) });
       }
       const pending = pendingOf(e);
-      report($, '/api/hooks/status', { session_id: e.session_id, status: 'idle', ...(pending ? { pending } : {}) });
+      report($, '/api/hooks/status', { session_id: e.session_id, status: 'idle', ...(pending ? { pending } : {}), ...turnKeyOf(e) });
       report($, '/api/hooks/agent-stopped', { session_id: e.session_id });
     }
     return next(e);
@@ -358,6 +364,7 @@ export function register(on: On) {
       session_id: e.session_id, status: 'error', event: 'StopFailure',
       error_kind: typeof e.error === 'string' ? e.error : '',
       error_message: typeof e.last_assistant_message === 'string' ? e.last_assistant_message : '',
+      ...turnKeyOf(e),
     });
     return next(e);
   });

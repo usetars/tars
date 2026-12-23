@@ -218,6 +218,7 @@ describe.skipIf(shHooksNotShipped())('a turn that fails on an API error', () => 
     await failTurn(MEASURED_STOP_FAILURE);
 
     expect(received, 'the hook made no post, so the failure stays invisible').toHaveLength(1);
+    expect(JSON.parse(received[0].body)).toMatchObject({ turn_key: MEASURED_STOP_FAILURE.prompt_id });
     expect(agent.status).toBe('error');
     // The text itself, not only the status: the task-start watch and the
     // delivery check can also put an agent in error, with sentences of their
@@ -332,6 +333,7 @@ describe.skipIf(shHooksNotShipped())('a failed turn left alone', () => {
     // JeanBrasse runs /login in that terminal and types the task again.
     const posts = await runHook(PROMPT_HOOK, MEASURED_NEXT_PROMPT);
     expect(posts.map(p => p.url)).toEqual(['/api/hooks/status']);
+    expect(posts[0].body).toMatchObject({ turn_key: MEASURED_NEXT_PROMPT.prompt_id });
     send(posts[0].url, posts[0].body);
 
     expect(agent.status).toBe('running');

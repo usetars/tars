@@ -267,6 +267,36 @@ function describeTurnFailure(message: string | undefined, kind: string | undefin
     : 'The turn stopped on an error the CLI did not describe.';
 }
 
+/** How many prompt ids a session keeps as replaced: enough for a late hook behind a few queued prompts. */
+const PRIOR_TURN_KEYS_KEPT = 8;
+
+/** The CLI's id for the turn a hook post belongs to (Claude Code's prompt_id, grok's promptId), when it sends one. */
+function turnKeyOf(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 && value.length <= 200 ? value : undefined;
+}
+
+/** A new prompt is the turn now; the prompt ids before it are kept as replaced. */
+function noteTurnKey(agent: AgentStatus, key: string | undefined): void {
+  if (!key || agent.turnKey === key) return;
+  const prior = agent.priorTurnKeys ?? [];
+  // A prompt post of a turn already replaced arrived late: it is not the turn now.
+  if (prior.includes(key)) return;
+  if (agent.turnKey && !prior.includes(agent.turnKey)) prior.push(agent.turnKey);
+  agent.turnKey = key;
+  agent.priorTurnKeys = prior.slice(-PRIOR_TURN_KEYS_KEPT);
+}
+
+/**
+ * Whether an end hook speaks for a turn a newer prompt has replaced.
+ *
+ * Only a prompt id Tars saw on an earlier UserPromptSubmit is older. An unknown
+ * id is kept: a CLI may wake on its own and end a turn without a new prompt
+ * (grok's background tasks), and that end is real.
+ */
+function isSupersededTurn(agent: AgentStatus, key: string | undefined): boolean {
+  return !!key && agent.turnKey !== key && !!agent.priorTurnKeys?.includes(key);
+}
+
 export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
   // POST /api/hooks/output: capture clean text output from agent transcript
   app.post('/api/hooks/output', async (req, sendJson) => {
@@ -311,7 +341,7 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
   app.post('/api/hooks/status', async (req, sendJson) => {
     const {
       agent_id, session_id, status, source, event, waiting_reason, current_task, error_kind, error_message, opened_at,
-      tool_name, tool_input, waiting_on, pending, cli_pid,
+      tool_name, tool_input, waiting_on, pending, cli_pid, turn_key,
     } = req.body as {
       agent_id: string;
       session_id: string;
@@ -336,6 +366,8 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       waiting_on?: unknown;
       /** SessionStart only: the pid of the CLI whose session this is (Claude Code's CLAUDE_PID). */
       cli_pid?: unknown;
+      /** The CLI's id for the turn this post belongs to (Claude Code's prompt_id, grok's promptId). */
+      turn_key?: unknown;
     };
 
     console.log(`[hooks] POST /api/hooks/status: agent_id=${agent_id}, status=${status}, session_id=${session_id}, source=${source ?? '-'}`);
@@ -430,6 +462,8 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       agent.restPending = undefined;
       agent.stalledSince = undefined;
       agent.error = undefined;
+      agent.turnKey = undefined;
+      agent.priorTurnKeys = undefined;
       agent.lastActivity = new Date().toISOString();
       // Registered is not started: this only puts the task this session was
       // spawned with on the clock.
@@ -509,10 +543,13 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     // including the end hook that follows a stall; the normal path closes it.
     if (agent.provider === 'grok') agent.hooksHeard = true;
 
+    const turnKey = turnKeyOf(turn_key);
+
     // The one post that proves a task reached the CLI. It cannot be read off
     // `status: 'running'`: PostToolUse sends that too, and a dispatch has
     // already set that status at spawn, so the hook names the event instead.
     if (event === 'UserPromptSubmit') {
+      noteTurnKey(agent, turnKey);
       noteTurnStarted(agent);
       // The turn whose prompt carries a request's id is that request's: its
       // asker is who this turn's result goes to (core/task-requests.ts).
@@ -533,6 +570,14 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     // this post may be the only word of it.
     if (status === 'running' && event !== 'UserPromptSubmit' && agent.provider === QWEN_PROVIDER_ID && turnIsOver(agent)) {
       sendJson({ success: true, agent: { id: agent.id, status: agent.status } });
+      return;
+    }
+
+    // An end hook that names a turn a newer prompt replaced is late news: it
+    // must not close the new task, clear its status or answer its requester.
+    if ((status === 'idle' || status === 'completed' || status === 'error') && isSupersededTurn(agent, turnKey)) {
+      console.log(`[hooks] Ignored a late ${status} for ${agent.id}: a newer prompt replaced its turn`);
+      sendJson({ success: true, ignored: 'older-turn', agent: { id: agent.id, status: agent.status } });
       return;
     }
 

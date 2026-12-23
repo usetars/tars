@@ -20,7 +20,9 @@ import * as path from 'node:path';
  * 5. The next end hook after a stall (idle, completed or error) closes the
  *    turn, ends its task and releases the heavy-run lease; a requester already
  *    told `delivered` gets one end note, and a second end hook adds none.
- * 6. Another CLI's end-of-turn rule changes with Grok's flag.
+ * 6. A late end hook from a turn a newer prompt replaced closes or answers the
+ *    new task, for the same requester or another one.
+ * 7. Another CLI's end-of-turn rule changes with Grok's flag.
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() }, BrowserWindow: vi.fn() }));
@@ -252,7 +254,65 @@ describe('Grok hooks heard flag (BAC-1121)', () => {
     expect(writeProgrammaticInput).toHaveBeenCalledTimes(1);
   });
 
-  it('6: another CLI keeps its end-of-turn rule with the Grok flag off', () => {
+  it.each([
+    ['the same requester', 'r1', 'r1'],
+    ['another requester', 'r1', 'r2'],
+  ] as const)('6: a late end hook from the previous turn does not close or answer the next task (%s)', async (_label, first, second) => {
+    startAgentWatch();
+    const ledgerDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-grok-ledger-'));
+    startTaskWatch(path.join(ledgerDir, 'l.jsonl'), path.join(ledgerDir, 't.jsonl'), path.join(ledgerDir, 'r.jsonl'));
+    grokAgent({ id: 'r1', name: 'Requester one', provider: 'claude', status: 'idle', ptyId: 'pty-r1', currentSessionId: 'sess-r1' });
+    fakeTerminal('pty-r1');
+    grokAgent({ id: 'r2', name: 'Requester two', provider: 'claude', status: 'idle', ptyId: 'pty-r2', currentSessionId: 'sess-r2' });
+    fakeTerminal('pty-r2');
+    const a = grokAgent({
+      id: 'g1', name: 'Grok', status: 'running', currentSessionId: OWN, ptyId: 'pty-g1',
+      requestedBy: { agentId: first, ptyId: 'pty-g1', taskRef: 't-aaaaaaaa' },
+    });
+    fakeTerminal('pty-g1', 100);
+    await postStatus({
+      agent_id: a.id, session_id: OWN, status: 'running', event: 'UserPromptSubmit', hook: 'UserPromptSubmit',
+      current_task: 'first work', turn_key: 'prompt-a',
+    });
+    const file = grokTranscriptPath(projectPath, OWN, os.homedir())!;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{}\n');
+    const old = new Date(NOW - 31 * MIN);
+    fs.utimesSync(file, old, old);
+    await checkStalls(NOW, { procs: async () => procs, mcpServers: () => [] });
+    expect(a.stalledSince).toBeTruthy();
+
+    // The next task goes into the same terminal before the stalled turn's end arrives.
+    a.requestedBy = { agentId: second, ptyId: 'pty-g1', taskRef: 't-bbbbbbbb' };
+    await postStatus({
+      agent_id: a.id, session_id: OWN, status: 'running', event: 'UserPromptSubmit', hook: 'UserPromptSubmit',
+      current_task: 'second work', turn_key: 'prompt-b',
+    });
+    expect(a.status).toBe('running');
+    expect(a.stalledSince).toBeUndefined();
+    const open = liveTaskLedger()!.openTaskOf(a.id);
+    expect(open).toBeTruthy();
+    vi.mocked(writeProgrammaticInput).mockClear();
+
+    // The first turn's late end hook arrives while the second turn works.
+    await postStatus({ agent_id: a.id, session_id: OWN, status: 'idle', event: 'Stop', hook: 'Stop', turn_key: 'prompt-a' });
+    expect(a.status).toBe('running');
+    expect(liveTaskLedger()!.openTaskOf(a.id)?.id).toBe(open!.id);
+    expect(writeProgrammaticInput).not.toHaveBeenCalled();
+
+    // The second turn's own end closes it and tells only its requester.
+    await postStatus({ agent_id: a.id, session_id: OWN, status: 'idle', event: 'Stop', hook: 'Stop', turn_key: 'prompt-b' });
+    expect(a.status).toBe('idle');
+    expect(liveTaskLedger()!.openTaskOf(a.id)).toBeUndefined();
+    expect(writeProgrammaticInput).toHaveBeenCalledTimes(1);
+    const note = String(vi.mocked(writeProgrammaticInput).mock.calls[0][1]);
+    expect(note).toContain('has finished its turn');
+    expect(note).toContain('t-bbbbbbbb');
+    expect(note).not.toContain('t-aaaaaaaa');
+    expect(vi.mocked(writeProgrammaticInput).mock.calls[0][0]).toBe(second === 'r1' ? 'pty-r1' : 'pty-r2');
+  });
+
+  it('7: another CLI keeps its end-of-turn rule with the Grok flag off', () => {
     expect(hasEndOfTurn({ provider: 'claude' })).toBe(true);
     expect(hasEndOfTurn({ provider: 'qwen-code' })).toBe(true);
     expect(hasEndOfTurn({ provider: 'codex' })).toBe(true);

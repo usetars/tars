@@ -162,6 +162,12 @@ export interface AgentStatus {
    *  turned on by the first hook, turned off when the stall watch finds the
    *  turn silent. Not saved. */
   hooksHeard?: boolean;
+  /** The CLI's id for the turn now running (Claude Code's prompt_id, grok's promptId),
+   *  when its hooks send one. A late end hook for a turn a newer prompt replaced
+   *  is ignored. Not saved. */
+  turnKey?: string;
+  /** The prompt ids newer prompts replaced: their late end hooks are ignored. Not saved. */
+  priorTurnKeys?: string[];
   /** Why the sleep pass last left it awake, and when it read it (services/agent-sleep.ts,
    *  SleepRefusal): set on each agent with a terminal, gone once asleep. */
   sleepHeld?: { why: string; at: string };

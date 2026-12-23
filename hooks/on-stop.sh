@@ -3,6 +3,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/tars-hook.sh"
 LOG="$HOOK_DEBUG_LOG"
 INPUT=$(cat)
 SESSION_ID=$(echo "$INPUT" | jq -r '.session_id // empty')
+PROMPT_ID=$(echo "$INPUT" | jq -r '.prompt_id // .promptId // empty')
 STOP_HOOK_ACTIVE=$(echo "$INPUT" | jq -r '.stop_hook_active // false')
 if [ "$STOP_HOOK_ACTIVE" = "true" ]; then
   echo '{"continue":true,"suppressOutput":true}'
@@ -45,6 +46,10 @@ PENDING=$(echo "$INPUT" | jq -c 'if (.session_crons | type) == "array" and (.bac
     background: ([.background_tasks[] | (if type == "object" then (.status // "running") else "running" end | tostring)
       | select(. as $s | ["completed", "failed", "killed", "stopped", "error"] | index($s) | not)] | length) }
   else empty end' 2>/dev/null)
-curl -s --max-time 3 -X POST "$API_URL/api/hooks/status" -H @<(tars_auth) -H "Content-Type: application/json" -d "{\"agent_id\": \"$AGENT_ID\", \"hook\": \"Stop\", \"session_id\": \"$SESSION_ID\", \"status\": \"idle\"${PENDING:+, \"pending\": $PENDING}}" > /dev/null 2>&1
+TURN_KEY=""
+if [ -n "$PROMPT_ID" ]; then
+  TURN_KEY=", \"turn_key\": $(printf '%s' "$PROMPT_ID" | jq -Rs .)"
+fi
+curl -s --max-time 3 -X POST "$API_URL/api/hooks/status" -H @<(tars_auth) -H "Content-Type: application/json" -d "{\"agent_id\": \"$AGENT_ID\", \"hook\": \"Stop\", \"session_id\": \"$SESSION_ID\", \"status\": \"idle\"${PENDING:+, \"pending\": $PENDING}$TURN_KEY}" > /dev/null 2>&1
 curl -s --max-time 3 -X POST "$API_URL/api/hooks/agent-stopped" -H @<(tars_auth) -H "Content-Type: application/json" -d "{\"agent_id\": \"$AGENT_ID\", \"hook\": \"Stop\", \"session_id\": \"$SESSION_ID\"}" > /dev/null 2>&1
 echo '{"continue":true,"suppressOutput":true}'

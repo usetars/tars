@@ -120,14 +120,16 @@ for (const runner of runners) {
       expect(await runner.run('user-prompt-submit', grokEnv(true), FX.user_prompt_submit)).toBe(0);
       expect(to('/api/hooks/status')).toContainEqual(expect.objectContaining({
         agent_id: 'grok-agent', session_id: FX.user_prompt_submit.sessionId, status: 'running', event: 'UserPromptSubmit',
-        current_task: FX.user_prompt_submit.prompt,
+        current_task: FX.user_prompt_submit.prompt, turn_key: FX.user_prompt_submit.promptId,
       }));
     });
 
     it('G3: a turn\'s end says the agent rests, with its answer; the Stop of a closing session says nothing', async () => {
       expect(await runner.run('on-stop', grokEnv(true), FX.stop_end_turn)).toBe(0);
       expect(to('/api/hooks/output')).toContainEqual(expect.objectContaining({ agent_id: 'grok-agent', session_id: FX.stop_end_turn.sessionId, output: 'ok' }));
-      expect(to('/api/hooks/status')).toContainEqual(expect.objectContaining({ status: 'idle', hook: 'Stop', session_id: FX.stop_end_turn.sessionId }));
+      expect(to('/api/hooks/status')).toContainEqual(expect.objectContaining({
+        status: 'idle', hook: 'Stop', session_id: FX.stop_end_turn.sessionId, turn_key: FX.stop_end_turn.promptId,
+      }));
       posts = [];
       expect(await runner.run('on-stop', grokEnv(true), FX.stop_shutdown)).toBe(0);
       expect(posts).toEqual([]);
@@ -156,7 +158,9 @@ for (const runner of runners) {
 
     it('G7: a turn cut with Ctrl+C ends the turn, with no answer', async () => {
       expect(await runner.run('turn-cancelled', grokEnv(true), FX.stop_cancelled)).toBe(0);
-      expect(to('/api/hooks/status')).toEqual([expect.objectContaining({ agent_id: 'grok-agent', session_id: FX.stop_cancelled.sessionId, status: 'idle', hook: 'StopCancelled' })]);
+      expect(to('/api/hooks/status')).toEqual([expect.objectContaining({
+        agent_id: 'grok-agent', session_id: FX.stop_cancelled.sessionId, status: 'idle', hook: 'StopCancelled', turn_key: FX.stop_cancelled.promptId,
+      })]);
       expect(to('/api/hooks/output')).toEqual([]);
     });
 
@@ -178,7 +182,7 @@ describe('G9: the Node runner posts what the .sh posts', () => {
       for (const r of runners) {
         posts = [];
         await r.run(e, grokEnv(true), p);
-        const keys = ['agent_id', 'session_id', 'status', 'source', 'event', 'hook', 'current_task', 'output', 'pending', 'type'];
+        const keys = ['agent_id', 'session_id', 'status', 'source', 'event', 'hook', 'current_task', 'output', 'pending', 'type', 'turn_key'];
         seen.push(posts.filter((x) => x.method === 'POST' && x.url.startsWith('/api/hooks/'))
           .map((x) => ({ url: x.url, body: Object.fromEntries(keys.filter((k) => x.body[k] !== undefined && x.body[k] !== '').map((k) => [k, x.body[k]])) })) as never);
       }

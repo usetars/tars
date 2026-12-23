@@ -34,10 +34,15 @@ case "$EVENT" in
   turn-cancelled)
     source "$HERE/../tars-hook.sh"
     SESSION_ID=$(printf '%s' "$INPUT" | jq -r '.session_id // .sessionId // empty')
+    PROMPT_ID=$(printf '%s' "$INPUT" | jq -r '.prompt_id // .promptId // empty')
     API_URL="${CLAUDE_MGR_API_URL:-http://127.0.0.1:31415}"
     echo "[$(date)] GROK STOP_CANCELLED hook. AGENT_ID=$CLAUDE_AGENT_ID SESSION_ID=$SESSION_ID" >> "$HOOK_LOG"
+    TURN_KEY=""
+    if [ -n "$PROMPT_ID" ]; then
+      TURN_KEY=", \"turn_key\": $(printf '%s' "$PROMPT_ID" | jq -Rs .)"
+    fi
     curl -s --max-time 3 -X POST "$API_URL/api/hooks/status" -H @<(tars_auth) -H "Content-Type: application/json" \
-      -d "{\"agent_id\": \"$CLAUDE_AGENT_ID\", \"hook\": \"StopCancelled\", \"session_id\": \"$SESSION_ID\", \"status\": \"idle\"}" > /dev/null 2>&1
+      -d "{\"agent_id\": \"$CLAUDE_AGENT_ID\", \"hook\": \"StopCancelled\", \"session_id\": \"$SESSION_ID\", \"status\": \"idle\"$TURN_KEY}" > /dev/null 2>&1
     exit 0 ;;
   *) exit 0 ;;
 esac

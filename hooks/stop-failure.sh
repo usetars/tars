@@ -29,6 +29,7 @@ INPUT=$(cat)
 SESSION_ID=$(echo "$INPUT" | jq -r '.session_id // empty')
 ERROR_KIND=$(echo "$INPUT" | jq -r '.error // empty')
 MESSAGE=$(echo "$INPUT" | jq -r '.last_assistant_message // empty')
+PROMPT_ID=$(echo "$INPUT" | jq -r '.prompt_id // .promptId // empty')
 
 echo "[$(date)] STOP_FAILURE hook. AGENT_ID=${CLAUDE_AGENT_ID:-unset} SESSION_ID=$SESSION_ID ERROR=$ERROR_KIND" >> "$HOOK_LOG"
 
@@ -44,8 +45,10 @@ PAYLOAD=$(jq -n \
   --arg session_id "$SESSION_ID" \
   --arg error_kind "$ERROR_KIND" \
   --arg error_message "$MESSAGE" \
+  --arg turn_key "$PROMPT_ID" \
   '{agent_id: $agent_id, session_id: $session_id, status: "error", event: "StopFailure", hook: "StopFailure",
-    error_kind: $error_kind, error_message: $error_message}')
+    error_kind: $error_kind, error_message: $error_message}
+   + (if $turn_key != "" then {turn_key: $turn_key} else {} end)')
 
 # Retried once, like the other posts that decide what Tars believes about a
 # session: lost, and the agent goes back to saying it is working.

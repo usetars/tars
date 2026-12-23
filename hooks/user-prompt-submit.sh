@@ -9,6 +9,7 @@ INPUT=$(cat)
 # Extract info
 SESSION_ID=$(echo "$INPUT" | jq -r '.session_id // empty')
 PROMPT=$(echo "$INPUT" | jq -r '.prompt // empty')
+PROMPT_ID=$(echo "$INPUT" | jq -r '.prompt_id // .promptId // empty')
 
 echo "[$(date)] USER_PROMPT_SUBMIT hook. AGENT_ID=${CLAUDE_AGENT_ID:-unset} SESSION_ID=$SESSION_ID" >> "$HOOK_LOG"
 
@@ -45,7 +46,11 @@ if [ "${TARS_GROK_HOOK:-}" = "1" ]; then
 else
   CURRENT_TASK=$(echo "$PROMPT" | head -c 200 | jq -Rs .)
 fi
-PAYLOAD="{\"agent_id\": \"$AGENT_ID\", \"session_id\": \"$SESSION_ID\", \"status\": \"running\", \"event\": \"UserPromptSubmit\", \"hook\": \"UserPromptSubmit\", \"current_task\": $CURRENT_TASK}"
+TURN_KEY=""
+if [ -n "$PROMPT_ID" ]; then
+  TURN_KEY=", \"turn_key\": $(printf '%s' "$PROMPT_ID" | jq -Rs .)"
+fi
+PAYLOAD="{\"agent_id\": \"$AGENT_ID\", \"session_id\": \"$SESSION_ID\", \"status\": \"running\", \"event\": \"UserPromptSubmit\", \"hook\": \"UserPromptSubmit\", \"current_task\": $CURRENT_TASK$TURN_KEY}"
 RESULT=$(curl -s --max-time 3 -X POST "$API_URL/api/hooks/status" -H @<(tars_auth) \
   -H "Content-Type: application/json" \
   -d "$PAYLOAD" 2>&1)
