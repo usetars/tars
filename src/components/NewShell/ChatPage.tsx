@@ -13,6 +13,7 @@ import { useChatFeed } from '@/hooks/useChatFeed';
 import { projectNameOf, refreshChats, useChats } from '@/hooks/useChats';
 import { forgetSentOutcome, sendComposer, useChatComposer, writeComposer } from '@/hooks/useChatComposer';
 import { stripOf, type SendOutcome } from '@/lib/chat-send';
+import { throughHermes } from '@/lib/stop-line';
 import type { AgentStatus, ChatItem, ChatView } from '@/types/electron';
 import { ChatHead, clockOf } from './chat-bits';
 
@@ -42,7 +43,7 @@ function speakerOf(item: ChatItem, runnerName: string): Speaker | null {
     case 'user': return { key: 'you', name: 'You', mark: 'you', runner: false };
     case 'text':
     case 'tool': return { key: 'runner', name: runnerName, mark: 'letter', runner: true };
-    case 'message': return { key: `message:${item.from ?? ''}`, name: item.from ?? 'An agent', mark: 'letter', runner: false };
+    case 'message': return { key: `message:${item.from ?? ''}`, name: throughHermes(item.from ?? 'An agent'), mark: 'letter', runner: false };
     case 'note': {
       const from = item.from ?? 'Tars';
       return { key: `note:${from}`, name: from, mark: from === 'Tars' ? 'tars' : 'letter', runner: false };

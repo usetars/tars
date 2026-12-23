@@ -66,6 +66,8 @@ export const PAGES = [
   { name: 'brain-projects', route: '/memory', clickText: 'Projects', clickRole: 'radio' },
   { name: 'brain-backends', route: '/memory', clickText: 'Backends', clickRole: 'radio' },
   { name: 'whats-new', route: '/whats-new' },
+  // The setup assistant as Settings opens it, on a Tars that has agents: its list (frame 1.20), over the whole window.
+  { name: 'setup', route: '/setup', shows: 'Setup assistant' },
   { name: 'settings-general', route: '/settings' },
   // The menu-bar popover, listed in the inventory since the redesign and
   // automated by nobody: the guard read its route list from a hand-written

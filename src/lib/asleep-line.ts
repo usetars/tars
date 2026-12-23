@@ -1,5 +1,5 @@
 import type { AgentStatus } from '@/types/electron';
-import { caller, when } from '@/lib/stop-line';
+import { caller, throughHermes, when } from '@/lib/stop-line';
 
 /**
  * The line an asleep agent reads, and the one it reads while it wakes, where
@@ -37,7 +37,7 @@ const VIA: Record<string, (by: string) => string> = {
  */
 export function wakingLine(agent: Pick<AgentStatus, 'status' | 'waking'>): string | null {
   if (!agent.waking || (agent.status !== 'idle' && agent.status !== 'running')) return null;
-  const by = caller(agent.waking.by) || 'Tars';
+  const by = caller(throughHermes(agent.waking.by)) || 'Tars';
   const how = VIA[agent.waking.via] ?? VIA.wake;
   return `Waking: ${how(by)}`;
 }
