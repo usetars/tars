@@ -20,7 +20,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 7. removing asks nothing, or says another number than what goes; Cancel removes something, or a refusal is not said
  *    in the words of the app; Remove leaves an agent, a
  *    chat out of Settled, the project in the list or in the sidebar, or touches the folder on disk;
- * 8. a removed project whose folder Claude Code also knows comes back at the next reading;
+ * 8. a removed project whose folder Claude Code also knows comes back at the next reading, or Home opens on it;
  * 9. a folder that is gone from the disk reads as any other, or its agents can be started;
  * 10. a project's page misses a past session or how many there are; one opened to be read shows no words, or the wrong
  *    ones, or cannot be put away;
@@ -238,6 +238,9 @@ test('the projects: each with its own agents and chats, hidden, made the default
     expect(settled.map(c => c.settledAt !== null)).toEqual([true]);
     expect(onDisk('projects.json')).toBeTruthy();
     expect(fs.readFileSync(path.join(folder('atlas-demo'), 'README.md'), 'utf8')).toBe('# atlas\n');
+    // Home does not open on it either, though its settled chat still names its folder.
+    await go(`/home?path=${encodeURIComponent(folder('atlas-demo'))}`);
+    await expect(page.locator('[data-home]')).toHaveAttribute('data-home', folder('harbor-demo'), { timeout: 60_000 });
     await go('/projects');
     await expect(rows).toHaveCount(4, { timeout: 60_000 });
     await expect(group('atlas-demo')).toHaveCount(0);

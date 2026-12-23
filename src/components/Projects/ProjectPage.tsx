@@ -15,7 +15,7 @@ import { tildePath } from '@/lib/display-path';
 import { ipcReason } from '@/lib/ipc-error';
 import { agentHref } from '@/lib/open-agent';
 import { countsOf, stateOf } from '@/lib/project-counts';
-import { activeTile, agentsNote, chatsNote, foundWhen, teamSays, type ProjectLine } from '@/lib/projects-page';
+import { activeTile, agentsNote, chatsNote, foundWhen, teamSays } from '@/lib/projects-page';
 import { agentLine, type SidebarRow } from '@/lib/sidebar-rows';
 import { flat } from '@/lib/stop-line';
 import type { AgentStatus } from '@/types/electron';

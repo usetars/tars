@@ -59,7 +59,7 @@ function Member({ agent, change, available, onChange }: { agent: AgentStatus; ch
         ? <span title={agent.model} className="w-[412px] shrink-0 truncate px-3 font-mono text-[12px] text-text-muted">{[providerWord(provider), agent.model].filter(Boolean).join(' · ')}</span>
         : (
           <>
-            <Dropdown size="sm" className="w-[180px] shrink-0" ariaLabel={`CLI of ${name}`} value={provider} options={providers} onChange={value => onChange({ ...change, provider: value as AgentProvider, model: value === agent.provider ? undefined : null })} />
+            <Dropdown size="sm" className="w-[180px] shrink-0" ariaLabel={`CLI of ${name}`} value={provider} options={providers} onChange={value => onChange({ ...change, provider: value as AgentProvider, model: value === (agent.provider ?? 'claude') ? undefined : null })} />
             <Dropdown size="sm" className="w-[220px] shrink-0" ariaLabel={`Model of ${name}`} searchable={choices.length > 12} value={model} options={choices} onChange={value => onChange({ ...change, model: value || null })} />
           </>
         )}
