@@ -12,11 +12,11 @@ import { KEY_PROVIDERS } from '@/lib/key-providers';
 import { computeProviderAvailability, getProviderDef } from '@/lib/providers';
 import { secretIsSet } from '@/lib/secret-settings';
 import {
-  hermesFacts, keysFacts, ollamaFacts, PROGRAMS, programState,
+  hermesFacts, keysFacts, ollamaFacts, PROGRAMS, programState, signInFacts,
   type ProgramFacts, type ProgramId, type ProgramState,
 } from '@/lib/setup-programs';
 import { nothingToRun, oneOf, startingOn, type Runs } from '@/lib/starting-cli';
-import type { AgentProvider, ClaudeAccountState, CliKeyState, HermesSessionState } from '@/types/electron';
+import type { AgentProvider, ClaudeAccountState, CliKeyState, HermesSessionState, ProgramSignIn } from '@/types/electron';
 import { useClaudeAccounts } from './useClaudeAccounts';
 import { useCliVersions } from './useCliVersions';
 import { useEndpoints } from './useEndpoints';
@@ -85,6 +85,23 @@ function useCommands() {
   };
 }
 
+/** Each program's sign-in, as main says it: now, then at each change. null: main says none. */
+function useSignIns(): Partial<Record<ProgramId, ProgramSignIn>> | null {
+  const [known, setKnown] = useState<Partial<Record<ProgramId, ProgramSignIn>> | null>({});
+  useEffect(() => {
+    const api = window.electronAPI?.programs;
+    let live = true;
+    const off = api?.onChanged(p => setKnown(all => all && { ...all, [p.id]: p }));
+    Promise.resolve(api?.signIns()).then(
+      // What came while the list was on its way is newer than it.
+      list => { if (live) setKnown(all => list ? { ...Object.fromEntries(list.map(p => [p.id, p])), ...all } : null); },
+      err => { console.error('setup: the sign-ins were not read', err); if (live) setKnown(null); },
+    );
+    return () => { live = false; off?.(); };
+  }, []);
+  return known;
+}
+
 function useHermesSession(): HermesSessionState | null {
   const [session, setSession] = useState<HermesSessionState | null>(null);
   useEffect(() => {
@@ -123,7 +140,6 @@ function useTimeUp(): boolean {
   return up;
 }
 
-const planOf = (plan: string | null) => plan ? plan[0].toUpperCase() + plan.slice(1) : undefined;
 const useOf = (a: ClaudeAccountState) => [
   a.fiveHour && `5h ${Math.round(a.fiveHour.usedPercentage)}%`, a.sevenDay && `week ${Math.round(a.sevenDay.usedPercentage)}%`,
 ].filter(Boolean).join(' · ');
@@ -139,6 +155,7 @@ export function useSetupPrograms() {
   const { view } = useClaudeAccounts();
   const { endpoints, harnesses } = useEndpoints();
   const command = useCommands();
+  const signIns = useSignIns();
   const session = useHermesSession();
   const ollama = useOllama();
   const timeUp = useTimeUp();
@@ -157,15 +174,6 @@ export function useSetupPrograms() {
 
   // Which program has accounts Tars can read, and what they say: the only one to answer today is Claude Code's.
   const claudeAccounts = view?.accounts ?? [];
-  const signIns: Partial<Record<ProgramId, Pick<ProgramFacts, 'connected' | 'asking' | 'who' | 'error'>>> = {
-    claude: ((): Pick<ProgramFacts, 'connected' | 'asking' | 'who' | 'error'> => {
-      const on = claudeAccounts.find(a => a.signedIn === true);
-      if (on) return { connected: true, who: planOf(on.subscriptionType) };
-      const first = claudeAccounts[0];
-      if (first?.signedIn === false) return { connected: false };
-      return first?.error ? { connected: null, error: first.error } : { connected: null, asking: true };
-    })(),
-  };
   const accounts: Partial<Record<ProgramId, ProgramAccounts>> = {
     claude: {
       rows: claudeAccounts.map(a => ({ id: a.id, name: a.label, signedIn: a.signedIn, use: useOf(a) })),
@@ -174,13 +182,10 @@ export function useSetupPrograms() {
   };
 
   const keyOf = (id: ProgramId) => keys?.find(k => k.id === cliById(id)?.keyId);
-  /** One with no variable to go under reaches nobody. */
-  const keyWorks = (k?: CliKeyState) => !!k?.hasKey && !(k.envVarRequired && !k.envVar);
   const cliFacts = (id: ProgramId): ProgramFacts => {
     const is = versions[id];
     const found = !is || is.loading ? null : !!is.path;
-    const signIn = signIns[id] ?? { connected: null };
-    return { found, version: is?.version ?? null, ...(keyWorks(keyOf(id)) ? { connected: true, who: 'key set' } : signIn) };
+    return { found, version: is?.version ?? null, ...(signIns ? signInFacts(signIns[id]) : { connected: null }) };
   };
   const claude = cliFacts('claude').found;
   const has = (id: string) => !!versions[id]?.path;

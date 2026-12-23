@@ -96,6 +96,7 @@ import { probeVersion } from '../core/version-probe';
 import { codexHome, readCodexModels } from '../providers/codex-cli';
 import { agyAccountModels } from '../providers/agy-models';
 import { cliKeyStates, withCliKey } from '../services/cli-keys';
+import { programSignIns } from '../services/program-sign-ins';
 import { keepSecrets, secretStates, setSecret, settingsForWindow, type SecretField } from '../services/settings-secrets';
 import { editedFile, isSecretFile, mayBeProject, windowMayRead, windowMayWrite } from '../utils/window-file-access';
 import { mcpConfigPathFor } from '../services/mcp-roles';
@@ -1975,6 +1976,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
     if (!r.ok) return { success: false, error: r.error };
     setAppSettings(r.settings);
     saveAppSettings(r.settings);
+    programSignIns()?.changed(String(id));
     return { success: true, state: cliKeyStates(r.settings).find((c) => c.id === id) };
   });
 

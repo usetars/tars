@@ -1966,6 +1966,25 @@ export interface CliKeyState {
   withoutKey: string;
 }
 
+/** A program of the list the window shows (electron/types ProgramSignInId). */
+export type ProgramSignInId =
+  | 'claude' | 'codex' | 'antigravity' | 'qwen-code' | 'opencode' | 'kilo' | 'pi' | 'grok' | 'amp'
+  | 'cursor' | 'copilot' | 'devin' | 'vibe' | 'hermes';
+
+/** Whether a program can work here, in the one shape all of them have (electron/types ProgramSignIn). */
+export interface ProgramSignIn {
+  id: ProgramSignInId;
+  /** ready: installed, and signed in or with a key Tars hands it; not-signed-in: on its own word; unknown: Tars cannot tell. */
+  state: 'ready' | 'not-signed-in' | 'not-installed' | 'unknown';
+  version: string | null;
+  /** What it is ready by, when it is and says it. */
+  by?: 'account' | 'key';
+  /** The account's plan, when the program says it: "Max". */
+  plan?: string;
+  /** Only beside `unknown`: the program is not on this computer, and the machine it is linked on does not answer. */
+  noAnswer?: true;
+}
+
 /** A Hermes gateway as Settings, Hermes shows it (hermes:gateways:*): never its secret. */
 export interface HermesGatewayView {
   id: string;
@@ -2475,6 +2494,16 @@ export interface ElectronAPI {
     list: () => Promise<CliKeyState[]>;
     /** `key`: a new key, null or '' to clear it. `envVar`: the variable to use, null for the CLI's own. */
     set: (id: CliKeyId, patch: { key?: string | null; envVar?: string | null }) => Promise<{ success: boolean; error?: string; state?: CliKeyState }>;
+  };
+
+  /** Each program's sign-in (3.0.0), asked of the program itself by main. */
+  programs?: {
+    /** What Tars knows now, at once: a program missing from it is being looked for, and `onChanged` says it. */
+    signIns: () => Promise<ProgramSignIn[]>;
+    /** One program looked for and asked again, or all of them, once they have answered (20 s at most). */
+    refresh: (id?: ProgramSignInId) => Promise<ProgramSignIn[]>;
+    /** Hears each program whose answer is new. */
+    onChanged: (callback: (program: ProgramSignIn) => void) => () => void;
   };
 
   /**
