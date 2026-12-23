@@ -233,6 +233,14 @@ async function startedFromWindow(prompt: string, fields: Partial<AgentStatus> = 
   const command = commandOf(typedInto(terminal));
   // node-pty names the CLI once it runs in the terminal's foreground.
   terminal.process = agent.provider ?? 'opencode';
+  // And it takes keys, as Tars reads it (core/cli-ready.ts): its session or its task said by its hooks where it has
+  // some, its field drawn, and its screen settled.
+  if ((agent.provider ?? 'claude') !== 'claude') {
+    agent.sessionRegisteredAt = new Date().toISOString();
+    if (prompt) agent.lastTurnStartedAt = agent.sessionRegisteredAt;
+    for (const [listener] of terminal.onData.mock.calls) (listener as (data: string) => void)('> Type your message or @path/to/file\r\n');
+    await vi.advanceTimersByTimeAsync(2_200);
+  }
   terminal.write.mockClear();
   return { agent, terminal, command };
 }
