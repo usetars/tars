@@ -78906,7 +78906,7 @@
                   "name": "filter",
                   "width": 14,
                   "height": 14,
-                  "icon": "filter",
+                  "icon": "list-filter",
                   "library": "lucide",
                   "fill": "$b-text-2"
                 },
@@ -78948,7 +78948,7 @@
                   "name": "filter",
                   "width": 14,
                   "height": 14,
-                  "icon": "filter",
+                  "icon": "list-filter",
                   "library": "lucide",
                   "fill": "$b-text-2"
                 },
