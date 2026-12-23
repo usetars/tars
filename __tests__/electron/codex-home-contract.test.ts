@@ -54,9 +54,9 @@ vi.mock('electron', () => ({
   dialog: { showOpenDialog: vi.fn() },
 }));
 
-import { registerIpcHandlers, type IpcHandlerDependencies } from '../../../electron/handlers/ipc-handlers';
-import { codexHome } from '../../../electron/providers/codex-cli';
-import type { AgentStatus } from '../../../electron/types';
+import { registerIpcHandlers, type IpcHandlerDependencies } from '../../electron/handlers/ipc-handlers';
+import { codexHome } from '../../electron/providers/codex-cli';
+import type { AgentStatus } from '../../electron/types';
 import { DATA_DIR, PRIVATE_DIR } from '../../electron/constants';
 
 const agents = new Map<string, AgentStatus>();
