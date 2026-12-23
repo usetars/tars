@@ -23,7 +23,7 @@ const args = process.argv.slice(2);
 if (args.includes('--version')) { console.log(${JSON.stringify(version)}); process.exit(0); }
 if (args.includes('--help')) { console.log('Usage: ${name} [options]\\n  --resume\\n  --permission-mode <mode>\\n  --model <model>'); process.exit(0); }
 if (args[0] === 'auth' && args[1] === 'status') { console.log(JSON.stringify(${JSON.stringify(signedIn ? { loggedIn: true, authMethod: 'claude.ai', email: 'new.user@example.com', orgId: OURS } : { loggedIn: false })})); process.exit(0); }
-if (args[0] === 'login' && args[1] === 'status') { console.log('Logged in using an API key'); process.exit(0); }
+if (args[0] === 'login' && args[1] === 'status') { console.log('Logged in using ChatGPT'); process.exit(0); }
 fs.appendFileSync(${JSON.stringify(path.join(dir, 'launches.jsonl'))}, JSON.stringify({ cli: ${JSON.stringify(name)}, args, agent: process.env.CLAUDE_AGENT_ID || null }) + '\\n');
 setInterval(() => {}, 60000);
 `);
