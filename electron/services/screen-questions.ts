@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import type { IPty } from 'node-pty';
-import { codexDialogCut, codexDialogOnScreen, codexDialogWhole } from '../core/terminal-mirror';
+import { codexDialogOnScreen, codexDialogWhole } from '../core/terminal-mirror';
 import type { AgentWaitingOn } from '../types';
 import type { CodexLogged } from './codex-sessions';
 import type { HoldOptions, TypedDelivery } from './permission-asks';
@@ -31,8 +31,9 @@ import { oneLine } from '../utils/waiting-on';
  * A refusal no key could deliver (no safe choice) is not held again for that same dialog.
  * From before that read to after the last key, the terminal's input is held (core/pty-manager.ts holdForAnswer): no key
  * or raw write from the window goes in between, and the read waits for a second without one, so that the dialog read is
- * the one the keys reach (the Audit's M3 on #926). A dialog that is not whole on the screen (shortened, or cut at its
- * top) is held withheld: refused, never allowed (its L3).
+ * the one the keys reach (the Audit's M3 on #926).
+ * A yes needs a proof that the question was seen whole, from its title to its last choice (unseen, below). With none, the
+ * dialog is held withheld: refused, never allowed, and answered in its terminal. Only a command has such a proof.
  */
 
 const ALLOW = /^(?:Yes, proceed|Yes, just this once|Allow)\b/;
@@ -46,17 +47,17 @@ const OPTION = /^(\s*(?:[›>]\s*)?)(\d)\.\s+(.*\S)\s*$/;
  * up to 1, all at one column. A row further right is the rest of the choice above it. Any other row ends the reading,
  * and a list not read down to 1 is no list: Tars then has no choice to type.
  */
-function choicesOf(block: string): Array<{ key: string; words: string }> {
+function choicesOf(block: string): Array<{ key: string; words: string; row: number }> {
   const rows = block.split('\n');
   let at = rows.length - 1;
   while (at >= 0 && !OPTION.test(rows[at])) at--;
   if (at < 0 || !/\besc\s+to\s+cancel\b/i.test(rows.slice(at + 1).join(' '))) return [];
   const column = OPTION.exec(rows[at])![1].length;
-  const choices: Array<{ key: string; words: string }> = [];
+  const choices: Array<{ key: string; words: string; row: number }> = [];
   for (let next = Number(OPTION.exec(rows[at])![2]); at >= 0; at--) {
     const m = OPTION.exec(rows[at]);
     if (m && m[1].length === column && Number(m[2]) === next) {
-      choices.unshift({ key: m[2], words: m[3].trim() });
+      choices.unshift({ key: m[2], words: m[3].trim(), row: at });
       if (--next === 0) return choices;
     } else if (rows[at].search(/\S/) <= column) return [];
   }
@@ -72,6 +73,42 @@ export function optionFor(block: string, decision: 'allow' | 'deny'): { key: str
     if (decision === 'deny' && DENY.test(words)) return { key, text };
   }
   return undefined;
+}
+
+const COMMAND_TITLE = 'Would you like to run the following command?';
+/** What a screen does not show, or shows as nothing: a command that holds any is not read off one. */
+const NOT_SHOWN = /(?![\n\t])\p{C}/u;
+
+/** Whether `rows` are `command` whole and nothing else: each character of it, blanks aside where a row begins or ends. */
+function isWhole(rows: string[], command: string): boolean {
+  let rest = command;
+  for (const row of rows) {
+    rest = rest.trimStart();
+    if (!rest.startsWith(row)) return false;
+    rest = rest.slice(row.length);
+  }
+  return !rest.trim();
+}
+
+/**
+ * Why Tars cannot say that the question of `block` was seen whole, or undefined once that is proven: under the title of a
+ * command's question, codex's own rows (the environment, the reason), then the command codex logged for the one call
+ * that can be asking, whole, then the choices, nothing else in between. Whatever is not that is not proven.
+ */
+function unseen(block: string, log: CodexLogged | undefined): string | undefined {
+  const rows = block.split('\n').map((row) => row.trim());
+  const title = [1, 2, 3].find((n) => rows.slice(0, n).join(' ') === COMMAND_TITLE);
+  const command = log?.asks;
+  const last = choicesOf(block)[0]?.row;
+  if (title && last && command && !NOT_SHOWN.test(command)) {
+    const asked = rows.slice(title, last);
+    const at = asked.findIndex((row, i) => row.startsWith('$ ') && isWhole([row.slice(2), ...asked.slice(i + 1)], command));
+    const above = asked.slice(0, Math.max(at, 0)).join('\n').split(/\n{2,}/).map((part) => part.trim()).filter(Boolean);
+    if (at >= 0 && above.every((part) => /^(?:Environment|Reason): /.test(part))) return undefined;
+  }
+  return /^Would you like to make the following edits\?/.test(rows.slice(0, 3).join(' '))
+    ? 'it does not show the edits themselves: answer it in its terminal'
+    : 'Tars has no proof that it is whole on the screen: answer it in its terminal';
 }
 
 /** The dialog without its mark: which choice is marked aside, the same dialog. */
@@ -90,10 +127,10 @@ export type InputHold = { release: (typed: boolean) => number; quietFor: () => n
 /** How long no key from the window must have come before the dialog is read and answered. */
 const QUIET_MS = 1000;
 
-/** Types `decision` into the codex dialog `held`, as said above. Never throws. */
+/** Types `decision` into the codex dialog `held`, as said above; nothing once `refused` says why not. Never throws. */
 export async function typeAnswer(
   pty: IPty | undefined, held: string, decision: 'allow' | 'deny', wait: () => Promise<void> = HALF_SECOND,
-  holdInput?: (pty: IPty) => InputHold | undefined,
+  holdInput?: (pty: IPty) => InputHold | undefined, refused?: () => string | undefined,
 ): Promise<TypedDelivery> {
   const choice = optionFor(held, decision);
   if (!choice) return { delivered: 'not-delivered', why: `codex offers no choice that ${decision === 'allow' ? 'allows this call once' : 'refuses this call and goes on'}: nothing was typed` };
@@ -106,7 +143,7 @@ export async function typeAnswer(
     // A key the window sent just before is in the screen read: at most four waits, the keys sent meanwhile held.
     for (let i = 0; hold && hold.quietFor() < QUIET_MS && i < 4; i++) await wait();
     if (hold && hold.quietFor() < QUIET_MS) return { delivered: 'not-delivered', why: 'keys kept coming from the window: nothing was typed' };
-    result = await typeInto(pty, held, choice, wait, () => { typed = true; });
+    result = await typeInto(pty, held, choice, wait, () => { typed = true; }, refused);
   } finally {
     // Once a key went in, what the window held would go into what codex shows next: dropped, and counted.
     const dropped = hold?.release(typed) ?? 0;
@@ -117,8 +154,11 @@ export async function typeAnswer(
 
 async function typeInto(
   pty: IPty, held: string, choice: { key: string; text: string }, wait: () => Promise<void>, typedOne: () => void,
+  refused?: () => string | undefined,
 ): Promise<TypedDelivery> {
   if (codexDialogWhole(pty) !== held) return { delivered: 'not-delivered', why: 'the dialog on its screen had changed: nothing was typed' };
+  const why = refused?.();
+  if (why) return { delivered: 'not-delivered', why: `nothing was typed: ${why}` };
   try {
     pty.write(choice.key);
     typedOne();
@@ -161,7 +201,7 @@ export async function confirmTyped(
 
 export type ScreenQuestion = {
   tool: string; toolUseId: string; fields: Record<string, string>; waitingOn: AgentWaitingOn;
-  /** Not whole on the screen: refused, never allowed (codexDialogCut). */
+  /** Not proven whole on the screen: refused, never allowed (unseen). */
   withheld?: true; withheldWhy?: string; notAllowedBecause?: string;
 };
 type ScreenAgent = { id: string; provider?: string; status: string; waitingReason?: string };
@@ -172,7 +212,7 @@ export interface ScreenQuestionsDeps {
   hold: (agent: ScreenAgent, question: ScreenQuestion, opts: HoldOptions) => void;
   /** dropPermissionAsks: the dialog went, answered at the terminal or ended. */
   drop: (agentId: string) => void;
-  /** What codex logged of the agent's turn (codex-sessions.ts loggedOf): what confirms an answer typed. */
+  /** What codex logged of the agent's turn (codex-sessions.ts loggedOf): what proves a question whole, and confirms an answer typed. */
   logged?: (agentId: string) => CodexLogged | undefined;
   /** The terminal's input held while an answer is typed (core/pty-manager.ts holdForAnswer). */
   holdInput?: (pty: IPty) => InputHold | undefined;
@@ -180,6 +220,9 @@ export interface ScreenQuestionsDeps {
   tellDropped?: (agentId: string, count: number) => void;
 }
 
+/** The looks taken at a dialog, one a second, before it is held: codex's log, read every second too, then says what asks. */
+const LOOKS = 3;
+const looked = new Map<string, { block: string; looks: number }>();
 /** The dialog held for each agent, and the dialogs no key could refuse, per agent. */
 const held = new Map<string, string>();
 const stuck = new Map<string, Set<string>>();
@@ -193,6 +236,7 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
     const pty = deps.ptyOf(agent.id);
     const block = pty ? codexDialogWhole(pty) : undefined;
     if (!block) {
+      looked.delete(agent.id);
       if (held.has(agent.id)) {
         held.delete(agent.id);
         stuck.delete(agent.id);
@@ -204,16 +248,21 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
     // follows: a dialog that replaced the one held, which codex-sessions does not post again.
     if (!held.has(agent.id) && (agent.status !== 'waiting' || agent.waitingReason !== 'permission')) continue;
     if (held.get(agent.id) === block || stuck.get(agent.id)?.has(block)) continue;
+    const log = deps.logged?.(agent.id);
+    const look = looked.get(agent.id);
+    const looks = look?.block === block ? look.looks + 1 : 1;
+    looked.set(agent.id, { block, looks });
+    if (log && looks < LOOKS) continue;
     held.set(agent.id, block);
     const title = codexDialogOnScreen(pty) ?? 'codex asks';
     console.log(`[screen-questions] ${agent.id}: codex's dialog held for its orchestrator or the person: ${oneLine(title)}`);
-    const cut = codexDialogCut(pty);
+    const why = unseen(block, log);
     deps.hold(agent, {
       tool: 'codex',
       toolUseId: `screen-${createHash('sha256').update(block).digest('hex').slice(0, 16)}`,
       fields: { dialog: block },
       waitingOn: { kind: 'permission', text: oneLine(title) },
-      ...(cut ? { withheld: true as const, withheldWhy: `dialog: ${cut}`, notAllowedBecause: `nobody saw this codex dialog whole (${cut})` } : {}),
+      ...(why ? { withheld: true as const, withheldWhy: `dialog: ${why}`, notAllowedBecause: why } : {}),
     }, {
       cli: 'codex', answerVia: 'typed', screen: block,
       offers: (decision) => !!optionFor(block, decision),
@@ -223,7 +272,8 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
         delivering.add(agent.id);
         let typed: TypedDelivery;
         try {
-          typed = await typeAnswer(deps.ptyOf(agent.id), block, decision, undefined, deps.holdInput);
+          typed = await typeAnswer(deps.ptyOf(agent.id), block, decision, undefined, deps.holdInput,
+            decision === 'allow' ? () => unseen(block, deps.logged?.(agent.id)) : undefined);
         } finally {
           delivering.delete(agent.id);
         }
@@ -255,6 +305,7 @@ export function startScreenQuestions(deps: ScreenQuestionsDeps): () => void {
 
 /** Test seam. */
 export function resetScreenQuestions(): void {
+  looked.clear();
   held.clear();
   stuck.clear();
   delivering.clear();

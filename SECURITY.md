@@ -502,12 +502,15 @@ only the window answered, and "no API route takes an answer" was this section's 
 - What it opens. A lead that allows everything turns a worker the owner set to normal or auto into one that acts as in
   bypass, one question at a time, each written down. For codex, whose answer is a key typed into its dialog, the
   terminal's input is held from the read of the dialog to the last key, and the read waits for a second with no key
-  from the window, so that the dialog read is the one the key reaches (the Audit's M3 on #926); a dialog not whole on
-  the screen (codex shortened it, its top is past the screen's, or its first row cannot be told) is held withheld,
-  refused and never allowed. Tars types only one of the question's own choices, and nothing when it is in doubt; it
-  writes the answer as taken only once codex's session log says so for that turn, and else as not confirmed. Once
-  Tars typed a key, the keys the window held are dropped and the person told, never written into what codex shows
-  next, its next queued dialog above all (the Audit's N1 on #926). A no on codex is "No, and tell Codex what to do
+  from the window, so that the dialog read is the one the key reaches (the Audit's M3 on #926); a dialog is allowed
+  from Tars only with a proof that it was seen whole, from its title to its last choice: the command codex logged for the
+  one call that can be asking, found whole between the two, read when the question is held and again right before the
+  key. Whatever has no such proof is held withheld, refused and never allowed, and answered in its terminal: a question
+  on edits (it names the files, not what changes in them), a tool's form, permissions, network access. Tars types only
+  one of the question's own choices, and nothing when it is in doubt; it writes the answer as taken only once codex's
+  session log says so for that turn, and else as not confirmed. Once Tars typed a key, the keys the window held are
+  dropped and the person told, never written into what codex shows next, its next queued dialog above all (the Audit's
+  N1 on #926). A no on codex is "No, and tell Codex what to do
   differently", which ends its turn; the delay types nothing. A lead can also still put any program in a worker's place
   (`update_agent`'s `cliPath`, the Audit's condition 7), which another change closes. Which CLIs give Tars their
   questions, and how the answer goes back (the state mod's hook, Qwen Code's PermissionRequest hook, or a key typed at

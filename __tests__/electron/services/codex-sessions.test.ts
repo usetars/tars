@@ -712,6 +712,13 @@ describe('what codex logged of a turn', () => {
     expect((await add(started('t3'), run('f1', LS)))?.asks).toBeUndefined();
   });
 
+  it('20. names none once codex began a thread of its own', async () => {
+    const { add } = await begin();
+    const run = (callId: string, name: string) => line('response_item', { type: 'function_call', name, arguments: '{"cmd":"ls"}', call_id: callId });
+    expect((await add(output('c1'), output('c2'), run('c3', 'exec_command')))?.asks).toBe('ls');
+    expect((await add(output('c3'), run('c4', 'create_thread'), output('c4'), run('c5', 'exec_command')))?.asks).toBeUndefined();
+  });
+
   it('19. is nothing for an agent with no session followed, nor once its terminal is another', async () => {
     expect(watch.loggedOf(AGENT)).toBeUndefined();
     const { project } = await begin();

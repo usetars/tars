@@ -227,8 +227,9 @@ export interface CodexSessionWatchDeps {
 /**
  * What codex has logged of the turn an agent is at: its calls answered, those with no output yet, and which turn it last
  * stopped or ended. What an answer typed into its dialog did is read here (screen-questions.ts), never off the screen.
+ * `asks`: the command of the one call open, the only one that can be asking; undefined when that is not sure.
  */
-export interface CodexLogged { session: string; turn: string; outputs: number; open: number; stopped?: string; ended?: string }
+export interface CodexLogged { session: string; turn: string; outputs: number; open: number; asks?: string; stopped?: string; ended?: string }
 
 interface Launch {
   agentId: string;
@@ -249,8 +250,10 @@ interface Bound {
   asking: boolean;
   /** What codex wrote since its last tool call, in order: the turn's answer is its report (reportOf), not its last line alone. */
   said?: string[];
-  /** What `loggedOf` answers, its calls by their ids. */
-  turn?: { id: string; outputs: number; open: Set<string> };
+  /** What `loggedOf` answers, its calls by their ids, each with its command when it is one. */
+  turn?: { id: string; outputs: number; open: Map<string, string | undefined> };
+  /** codex began an agent or a thread of its own: its questions show in the same terminal, its calls in another log. */
+  spawned?: boolean;
   stopped?: string;
   ended?: string;
   /** Bound as resumed: no session_meta comes, so its registration is posted at its first lines. */
@@ -334,17 +337,27 @@ function linesOf(state: { pending: Buffer }, chunk: Buffer): string[] {
   return lines;
 }
 
+/** The command a call runs, whole, or undefined for a call that is none or cannot be read. */
+function commandOf(call: { name?: unknown; arguments?: unknown }): string | undefined {
+  if (call.name !== 'exec_command' || typeof call.arguments !== 'string') return undefined;
+  try {
+    const cmd = (JSON.parse(call.arguments) as { cmd?: unknown } | null)?.cmd;
+    return typeof cmd === 'string' ? cmd : undefined;
+  } catch { return undefined; }
+}
+
 /** Keeps what one line of the session says of its turn (CodexLogged). */
 function noteTurn(b: Bound, entry: unknown): void {
-  const p = (entry as { payload?: { type?: unknown; turn_id?: unknown; call_id?: unknown } } | null)?.payload;
+  const p = (entry as { payload?: { type?: unknown; turn_id?: unknown; call_id?: unknown; name?: unknown; arguments?: unknown } } | null)?.payload;
   const kind = typeof p?.type === 'string' ? p.type : '';
   if (typeof p?.turn_id === 'string') {
-    if (kind === 'task_started') b.turn = { id: p.turn_id, outputs: 0, open: new Set() };
+    if (kind === 'task_started') b.turn = { id: p.turn_id, outputs: 0, open: new Map() };
     else if (kind === 'turn_aborted') b.stopped = p.turn_id;
     else if (kind === 'task_complete') b.ended = p.turn_id;
   }
+  if (p?.name === 'spawn_agent' || p?.name === 'create_thread') b.spawned = true;
   if (!b.turn || typeof p?.call_id !== 'string') return;
-  if (kind.endsWith('_call')) b.turn.open.add(p.call_id);
+  if (kind.endsWith('_call')) b.turn.open.set(p.call_id, commandOf(p));
   else if (kind.endsWith('_output')) {
     b.turn.open.delete(p.call_id);
     b.turn.outputs++;
@@ -396,7 +409,10 @@ export class CodexSessionWatch {
   /** What codex has logged of this agent's turn, or undefined when Tars follows no turn of it. */
   loggedOf(agentId: string): CodexLogged | undefined {
     const b = [...this.bound.values()].find(x => x.agentId === agentId);
-    return b?.turn && { session: b.sessionId, turn: b.turn.id, outputs: b.turn.outputs, open: b.turn.open.size, stopped: b.stopped, ended: b.ended };
+    if (!b?.turn) return undefined;
+    const { id, outputs, open } = b.turn;
+    const asks = open.size === 1 && !b.spawned ? [...open.values()][0] : undefined;
+    return { session: b.sessionId, turn: id, outputs, open: open.size, asks, stopped: b.stopped, ended: b.ended };
   }
 
   /** The rollouts to look at: changed since the oldest launch waited on, in the day folders that can hold them. */
