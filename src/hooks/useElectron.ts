@@ -305,7 +305,10 @@ export function useElectronAgents() {
           // The line the agent last wrote about itself (#513), which the tick carries.
           a.checkpoint?.at !== t.checkpoint?.at || a.checkpoint?.line !== t.checkpoint?.line ||
           // What its CLI last said of itself over OSC 7501 (#510), which the tick carries.
-          programKey(a.programStatus) !== programKey(t.programStatus);
+          programKey(a.programStatus) !== programKey(t.programStatus) ||
+          // What a waiting agent waits on, and since when it rests or does what it does: "asks you" is read from them.
+          a.waitingOn?.kind !== t.waitingOn?.kind || a.waitingOn?.text !== t.waitingOn?.text ||
+          a.restSince !== t.restSince || a.statusSince !== t.statusSince;
         const hasChange = tickAgents.some(t => {
           const existing = prev.find(a => a.id === t.id);
           return existing && changed(existing, t);
@@ -314,7 +317,7 @@ export function useElectronAgents() {
         return prev.map(a => {
           const tick = tickAgents.find(t => t.id === a.id);
           if (tick && changed(a, tick)) {
-            return { ...a, status: tick.status as AgentStatus['status'], currentTask: tick.currentTask, lastActivity: tick.lastActivity, cliRunning: tick.cliRunning, leftFullscreen: tick.leftFullscreen, launching: tick.launching, permissionAsk: tick.permissionAsk ?? undefined, asleepSince: tick.asleepSince, waking: tick.waking, checkpoint: tick.checkpoint, programStatus: tick.programStatus };
+            return { ...a, status: tick.status as AgentStatus['status'], currentTask: tick.currentTask, lastActivity: tick.lastActivity, cliRunning: tick.cliRunning, leftFullscreen: tick.leftFullscreen, launching: tick.launching, permissionAsk: tick.permissionAsk ?? undefined, asleepSince: tick.asleepSince, waking: tick.waking, checkpoint: tick.checkpoint, programStatus: tick.programStatus, waitingOn: tick.waitingOn, restSince: tick.restSince, statusSince: tick.statusSince };
           }
           return a;
         });

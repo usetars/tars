@@ -12,27 +12,26 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * chats · Tars, all projects` in chat-redesign-a.pen.
  *
  * The real app, a sandbox whose app-settings.json says nothing of the shell.
- * The person opens the chats page: the sidebar is the main menu (Chat,
- * Projects, Dashboard, Kanban, Schedules) with Chat current, New chat
- * disabled, "Tars, all projects" first, and "No chats yet" where the chats
- * will be, none of them made up; the pages of More are not in it. More opens
- * its eleven pages, Resources between Usage and Brain since 2.0.5 (#539) and
+ * The person opens the chats page: the sidebar has its main menu (Workspace,
+ * Kanban, Schedules), New chat disabled, "Tars, all projects" first, and the
+ * one agent under its project, no chat made up; the pages of More are not in
+ * it. More opens its eleven pages, Projects first, Resources between Usage and Brain since 2.0.5 (#539) and
  * Traces between Usage and Resources since 2.0.7 (#599, frame
- * `Shell · chats · More open`). Settings opens as a card above the app, the chats page
+ * `Shell · chats · More open`). Settings, from its own icon, opens as a card above the app, the chats page
  * still under it, at General, whose Window colors row offers Dark and Light,
  * and no New interface switch is left; Escape closes it and the page has not
  * moved. Usage opens the same way and its cross closes it. "Tars, all
- * projects" opens today's room, /chat, and is the current entry, Chat no
- * longer. In light, the chats page as its light frame draws it.
+ * projects" opens today's room, /chat, and is the current row. In light, the
+ * chats page as its light frame draws it.
  *
  * The artefact: a screenshot per state and values.json with what each read.
  */
 
 /** The launch splash, over the page on every document load until its checks answer (4 s at most). */
 const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
-const MAIN = ['Chat', 'Projects', 'Dashboard', 'Kanban', 'Schedules'];
+const MAIN = ['Workspace', 'Kanban', 'Schedules'];
 // No Load window: 2.1.0 has no such page (the owner's decision of 01/12; e2e/load-window-no-way-in.spec.ts).
-const MORE = ['Agents', 'Review', 'Logs', 'Vault', 'Extensions', 'Usage', 'Traces', 'Resources', 'Brain', 'Settings', "What's New"];
+const MORE = ['Projects', 'Agents', 'Review', 'Logs', 'Vault', 'Extensions', 'Usage', 'Traces', 'Resources', 'Brain', "What's New"];
 
 test('the shell of the frames: the main menu, Tars first, no made-up chats, More and its pages as cards, Settings at General with its Window colors row', async () => {
   test.setTimeout(300_000);
@@ -67,15 +66,16 @@ test('the shell of the frames: the main menu, Tars first, no made-up chats, More
     const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
     const menu = sidebar.getByRole('navigation', { name: 'Main menu' });
     await expect(menu).toBeVisible({ timeout: 90_000 });
-    seen.menu = (await menu.getByRole('link').allInnerTexts()).map(s => s.trim());
+    seen.menu = await menu.getByRole('link').evaluateAll(links => links.map(l => l.getAttribute('aria-label')));
     expect(seen.menu).toEqual(MAIN);
-    const chat = menu.getByRole('link', { name: 'Chat', exact: true });
-    await expect(chat).toHaveAttribute('aria-current', 'page');
+    await expect(menu.locator('[aria-current]'), 'the chats page has its rows, not an icon').toHaveCount(0);
     const tars = sidebar.getByRole('link', { name: 'Tars, all projects', exact: true });
     await expect(tars).toBeVisible();
     await expect(sidebar.getByRole('button', { name: 'New chat' })).toBeDisabled();
-    await expect(sidebar.getByText('No chats yet')).toBeVisible();
-    for (const name of ['Agents', 'Usage', 'Settings']) {
+    // The one row is the agent's: no chat is made up.
+    await expect(sidebar.locator('[data-chat-row]')).toHaveCount(1);
+    await expect(sidebar.getByRole('region', { name: 'harbor', exact: true }).locator('[data-chat-row]')).toContainText('Harbor Worker');
+    for (const name of ['Projects', 'Agents', 'Usage']) {
       await expect(sidebar.getByRole('link', { name, exact: true }), `${name} is in More, not in the sidebar`).toHaveCount(0);
     }
     const main = page.getByRole('main');
@@ -84,7 +84,7 @@ test('the shell of the frames: the main menu, Tars first, no made-up chats, More
     seen.chatsEmpty = (await main.innerText()).replace(/\s+/g, ' ').trim();
     await stepShot(page, '01-chats-empty');
 
-    // More and its ten pages.
+    // More and its pages.
     const moreButton = sidebar.getByRole('button', { name: 'More' });
     await moreButton.click();
     const more = page.getByRole('menu', { name: 'More' });
@@ -94,7 +94,8 @@ test('the shell of the frames: the main menu, Tars first, no made-up chats, More
     await stepShot(page, '02-more-open');
 
     // Settings, as a card above the app: the page under it does not move.
-    await more.getByRole('menuitem', { name: 'Settings' }).click();
+    await page.keyboard.press('Escape');
+    await sidebar.getByRole('button', { name: 'Settings', exact: true }).click();
     const settings = page.getByRole('dialog', { name: 'Settings' });
     await expect(settings).toBeVisible();
     await expect(more).toHaveCount(0);
@@ -126,10 +127,8 @@ test('the shell of the frames: the main menu, Tars first, no made-up chats, More
     await tars.click();
     await expect(page).toHaveURL(/\/chat\/?$/);
     await expect(tars).toHaveAttribute('aria-current', 'page');
-    await expect(chat).not.toHaveAttribute('aria-current', 'page');
-    // Chat stays boxed beside it, its section (hongt, chat-redesign-a.pen): the current item of the menu, not its page.
-    await expect(chat).toHaveAttribute('aria-current', 'true');
-    expect(await chat.evaluate(el => el.className.includes('bg-accent-dim'))).toBe(true);
+    expect(await tars.evaluate(el => el.className.includes('bg-accent-dim')), 'the current row is in the tint').toBe(true);
+    await expect(menu.locator('[aria-current]')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Chat', exact: true })).toBeVisible();
     await stepShot(page, '05-tars-all-projects');
 
