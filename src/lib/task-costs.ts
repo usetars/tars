@@ -145,7 +145,8 @@ export function averagesBy(tasks: TaskEntry[], keyOf: (t: TaskEntry) => string):
       || a.key.localeCompare(b.key));
 }
 
-const FROM: Record<string, string> = { tars: 'Tars', telegram: 'Telegram', slack: 'Slack', discord: 'Discord', hermes: 'Hermes' };
+/** A task recorded as `telegram` came through Hermes, and reads so: its record is not rewritten. */
+const FROM: Record<string, string> = { tars: 'Tars', telegram: 'Hermes', slack: 'Slack', discord: 'Discord', hermes: 'Hermes' };
 
 /** Who handed the task over: typed in its window, an agent, Tars, a chat, or a run over ACP. */
 export function sourceText(task: TaskEntry, names: Record<string, string>): string {
