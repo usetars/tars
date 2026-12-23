@@ -407,6 +407,23 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('fs:remove-custom-project', projectPath),
   },
 
+  // A project taken off Tars, its folder left as it is (handlers/projects-handlers.ts)
+  projects: {
+    remove: (params: { path: string; agents: 'remove' | 'stop' }) => ipcRenderer.invoke('projects:remove', params),
+    removed: () => ipcRenderer.invoke('projects:removed'),
+    onRemovedChanged: (callback: (removed: string[]) => void) => {
+      const listener = (_: unknown, removed: string[]) => callback(removed);
+      ipcRenderer.on('projects:removed-changed', listener);
+      return () => ipcRenderer.removeListener('projects:removed-changed', listener);
+    },
+  },
+
+  // The conversations the CLIs keep of a project, read only (handlers/sessions-handlers.ts)
+  sessions: {
+    list: (params: { projectPath?: string; query?: string; limit?: number } = {}) => ipcRenderer.invoke('sessions:list', params),
+    read: (params: { key: string; limit?: number }) => ipcRenderer.invoke('sessions:read', params),
+  },
+
   // Claude data
   claude: {
     getData: () =>
@@ -1156,6 +1173,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('chat:events', listener);
       return () => ipcRenderer.removeListener('chat:events', listener);
     },
+  },
+
+  // Searching the chats' messages (handlers/message-search-handlers.ts): what
+  // is indexed answers while the index fills, and says that it is filling.
+  search: {
+    messages: (params: { query: string; limit?: number }) => ipcRenderer.invoke('search:messages', params),
   },
 
   // Tray menu events

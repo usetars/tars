@@ -101,6 +101,9 @@ import { editedFile, isSecretFile, mayBeProject, windowMayRead, windowMayWrite }
 import { mcpConfigPathFor } from '../services/mcp-roles';
 import { registerFirstRunHandlers } from './first-run-handlers';
 import { registerConversationsHandlers } from './conversations-handlers';
+import { registerProjectsHandlers } from './projects-handlers';
+import { registerSessionsHandlers } from './sessions-handlers';
+import type { RemovedProjects } from '../services/removed-projects';
 import { bindOnWindowName } from '../services/default-correctors';
 import { setFirstTask, spendFirstTask, withFirstTask } from '../core/first-task';
 import { agentInbox } from '../services/agent-inbox';
@@ -164,6 +167,9 @@ export interface IpcHandlerDependencies {
  *  neither durable nor visible outside the Projects page). */
 const CUSTOM_PROJECTS_FILE = path.join(DATA_DIR, 'projects.json');
 
+/** The projects the user took off Tars (services/removed-projects.ts); set as the channels are registered. */
+let removedProjects: RemovedProjects | undefined;
+
 function readCustomProjects(): string[] {
   try {
     if (!fs.existsSync(CUSTOM_PROJECTS_FILE)) return [];
@@ -180,6 +186,8 @@ function writeCustomProjects(list: string[]): void {
   // the reader above silently returns [] for that - the user's project list
   // just disappears.
   writeAtomicSync(CUSTOM_PROJECTS_FILE, JSON.stringify(Array.from(new Set(list)), null, 2));
+  // Whatever adds a project, the window, a first run or a conversation taken up, it is back.
+  removedProjects?.forget(list);
 }
 
 export function registerIpcHandlers(deps: IpcHandlerDependencies): void {
@@ -204,6 +212,10 @@ export function registerIpcHandlers(deps: IpcHandlerDependencies): void {
   registerChromeSwitchHandlers(host());
   // The owner's switch, leads answer their workers' questions (BAC-906): its own channel, kept in ~/.tars-private.
   registerLeadsSwitchHandlers(host());
+  removedProjects = registerProjectsHandlers({
+    agents: deps.agents, saveAgents: deps.saveAgents, readProjects: readCustomProjects, writeProjects: writeCustomProjects,
+    getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, saveAppSettings: deps.saveAppSettings,
+  });
   registerTrayHandlers();
   registerTracesHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, writeAppSettings: deps.writeAppSettings, bindEndpointProxy: ensureEndpointProxy });
   // The load window (trace feature C3): its approval and the owner's grants, reached from the window alone.
@@ -546,6 +558,8 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   host().handle('agent:create', async (_event, config: AgentCreateConfig) => createAgentFromConfig(config));
   // The first run's channels (2.0.7): a project's git, what it lacks for PR delivery, a team deployed whole or not at all.
   registerFirstRunHandlers({ createAgent: createAgentFromConfig, projectPaths: () => [...readCustomProjects(), ...[...agents.values()].map(a => a.projectPath)], getAppSettings });
+  // The conversations of Tars's projects, whatever their age, to read: the window's alone.
+  registerSessionsHandlers({ agents, readProjects: readCustomProjects, removed: () => removedProjects?.list() ?? [] });
   // The last 30 days of conversations, listed and taken up as agents (3.0.0's first run): the window's alone.
   const conversations = registerConversationsHandlers({
     agents, saveAgents, getAppSettings, createAgent: createAgentFromConfig, readProjects: readCustomProjects, writeProjects: writeCustomProjects,
@@ -2424,7 +2438,8 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
       for (const p of readCustomProjects()) await push(p, `custom:${p}`, true);
 
       // Decoded once per folder, without blocking (services/project-index.ts).
-      for (const folder of await projectFolders(claudeDir)) await push(folder.projectPath, folder.name);
+      // One the user removed stays out, though Claude Code knows its folder.
+      for (const folder of await projectFolders(claudeDir)) if (!removedProjects?.has(folder.projectPath)) await push(folder.projectPath, folder.name);
 
       return projects;
     } catch (err) {

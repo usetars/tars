@@ -116,6 +116,8 @@ export const HERMES_GATEWAYS_FILE = path.join(PRIVATE_DIR, 'hermes-gateways.json
  *  Audit's M1 on #873): a former path steers the kanban tools from one project to another, so the owner or Tars
  *  writes it, never an agent. */
 export const PROJECT_REGISTRY_FILE = path.join(PRIVATE_DIR, 'project-registry.json');
+/** The chats' message search index: private, because it holds every chat's text. */
+export const MESSAGE_SEARCH_DB_FILE = privatePath('message-search.db');
 
 // Updates come from the fork. Pointing this at the upstream repo offered an
 // upstream build as an update to a fork install, which would overwrite it.
