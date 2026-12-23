@@ -2,6 +2,7 @@ import '../../setup/throwaway-home';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import Database from 'better-sqlite3';
@@ -29,6 +30,10 @@ import { recordingPausedOf } from '../../../src/lib/traces-format';
 
 const proxy = vi.hoisted(() => ({ deps: undefined as ProxyDeps | undefined }));
 
+vi.mock('electron', () => ({
+  app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() },
+  BrowserWindow: { getAllWindows: () => [] },
+}));
 vi.mock('../../../electron/services/endpoint-proxy', async (orig) => ({
   ...(await orig<typeof import('../../../electron/services/endpoint-proxy')>()),
   startEndpointProxy: (_port: number, deps: ProxyDeps) => { proxy.deps = deps; return null; },
