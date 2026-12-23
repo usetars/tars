@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 import { spawn } from 'node:child_process';
-import * as net from 'node:net';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { heldPort } from '../setup/held-port';
 
 /**
  * The hook path end to end, as far as it goes without an agent terminal: the
@@ -66,23 +66,12 @@ let mintAgentToken: typeof import('../../electron/core/agent-tokens')['mintAgent
 let tarsInstanceId: typeof import('../../electron/core/agent-tokens')['tarsInstanceId'];
 const home = path.join(tmp, 'home');
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port: picked } = probe.address() as net.AddressInfo;
-      probe.close(() => resolve(picked));
-    });
-  });
-}
-
 /** The settings the CLIs read, as Tars writes them on win32. */
 let claudeHooks: Record<string, Array<{ hooks: Array<{ command: string }> }>> = {};
 let geminiHooks: Record<string, Array<{ hooks: Array<{ command: string }> }>> = {};
 
 beforeAll(async () => {
-  port = await freePort();
+  port = await heldPort();
   fs.mkdirSync(home, { recursive: true });
   const restoreHome = moveTestHome(home);
   try {

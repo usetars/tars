@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SlowCalls, timeIpcHandlers, IpcChannels } from '../../../electron/services/health/monitor';
+import { SlowCalls, timed, IpcChannels } from '../../../electron/services/health/ipc-times';
 import { abruptEndPayload } from '../../../electron/services/health/abrupt-end';
 import type { HealthSample } from '../../../electron/services/health/samples';
 
@@ -13,6 +13,8 @@ import type { HealthSample } from '../../../electron/services/health/samples';
  * 2. A channel's slowest call is not the one kept (an average, the last one).
  * 3. The calls of an earlier window are counted again in the next sample.
  * 4. More than three are listed, or not the slowest first.
+ * 9. (Before the timing went into the host's handle, 2026-12-22.) An answer given at once becomes a promise, or a
+ *    throw a rejection: whoever calls the answer itself no longer gets what it gave.
  * The abrupt end
  * 5. A sample from before that run started is taken for its last.
  * 6. The uptime stops at the run record's last write, hours before the end, when a later sample says it ran on.
@@ -21,32 +23,36 @@ import type { HealthSample } from '../../../electron/services/health/samples';
  * 8. A channel this Tars never registered is taken as one of its own (what leaves is checked against this list).
  */
 
-type Handler = (event: unknown, ...args: unknown[]) => unknown;
-function fakeIpc() {
-  const handlers = new Map<string, Handler>();
-  return { handlers, handle(channel: string, fn: Handler) { handlers.set(channel, fn); } };
-}
-
 describe('the IPC handlers, timed where they are registered', () => {
   it('8. the channels registered are known, and only those', () => {
-    const ipc = fakeIpc();
     const channels = new IpcChannels();
-    timeIpcHandlers(ipc, new SlowCalls(), channels);
-    ipc.handle('usage:tasks', () => 1);
-    ipc.handle('diagnostic:send', () => 2);
+    timed('usage:tasks', () => 1, new SlowCalls(), channels);
+    timed('diagnostic:send', () => 2, new SlowCalls(), channels);
     expect([...channels.known()].sort()).toEqual(['diagnostic:send', 'usage:tasks']);
   });
 
   it('1. a handler answers and fails as it did', async () => {
-    const ipc = fakeIpc();
     const calls = new SlowCalls();
-    timeIpcHandlers(ipc, calls);
     const boom = new Error('refused');
-    ipc.handle('a:ok', (_e, x) => ({ got: x }));
-    ipc.handle('a:fail', async () => { throw boom; });
-    expect(await ipc.handlers.get('a:ok')!({}, 7)).toEqual({ got: 7 });
-    await expect(ipc.handlers.get('a:fail')!({})).rejects.toBe(boom);
+    const ok = timed('a:ok', async (_e: unknown, x: number) => ({ got: x }), calls);
+    const fail = timed('a:fail', async (_e: unknown) => { throw boom; }, calls);
+    expect(await ok({}, 7)).toEqual({ got: 7 });
+    await expect(fail({})).rejects.toBe(boom);
     expect(calls.take().map((c) => c.channel).sort()).toEqual(['a:fail', 'a:ok']);
+  });
+
+  it('9. one that answers or throws at once still does, and is timed', () => {
+    const calls = new SlowCalls();
+    const boom = new Error('refused');
+    expect(timed('a:now', (_e: unknown, x: number) => x + 1, calls)({}, 7)).toBe(8);
+    expect(() => timed('a:throws', (_e: unknown) => { throw boom; }, calls)({})).toThrow(boom);
+    expect(calls.take().map((c) => c.channel).sort()).toEqual(['a:now', 'a:throws']);
+  });
+
+  it('2. the time is until the answer comes, not until the call returns', async () => {
+    const calls = new SlowCalls();
+    await timed('a:late', () => new Promise((resolve) => { setTimeout(resolve, 60); }), calls)();
+    expect(calls.take()[0].ms).toBeGreaterThanOrEqual(50);
   });
 
   it('2-4. the three slowest, by their slowest call, once', () => {

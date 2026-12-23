@@ -27,7 +27,7 @@ import { startGithubWatch } from './services/github-watch';
 import { onRelayReply, onRelayStatus, relayEnabled, relaySend, relayWasSent, startHermesRelay, tellUser } from './services/hermes-relay';
 import { startRelayRouting } from './services/hermes-relay-routing';
 import { reportsOn } from './services/event-reports';
-import { app, dialog, ipcMain, Notification, powerMonitor, powerSaveBlocker } from 'electron';
+import { app, dialog, Notification } from 'electron';
 import { applyAppMenu } from './core/devtools-policy';
 import { stopSharedMcp } from './services/mcp-shared';
 import * as fs from 'fs';
@@ -38,7 +38,8 @@ import type { AppSettings, AgentStatus } from './types';
 
 // Constants
 import { APP_SETTINGS_FILE, API_PORT, API_TOKEN_FILE, DATA_DIR, DATA_DIR_MOVE, DATA_DIR_REWRITTEN, GITHUB_REPO, KANBAN_FILE, PRIVATE_DIR, dataPath } from './constants';
-import { timeIpcHandlers, startHealthMonitor, pageOf, ipcChannels } from './services/health/monitor';
+import { ipcChannels } from './services/health/ipc-times';
+import { startHealthMonitor, pageOf } from './services/health/monitor';
 import { readSamples, onlyKnown, type Vocabulary } from './services/health/samples';
 import { APP_PAGES } from './services/health/pages';
 import { abruptEndPayload } from './services/health/abrupt-end';
@@ -192,7 +193,8 @@ import { migrateLocalTasks, setKanbanAgentDirectory } from './services/kanban-bo
 import { hermesKanban, tellAgentAsTars, tellOrchestratorAsTars } from './services/api-routes/kanban-routes';
 import { memoryFolderOwners, startMemoryGuard } from './services/memory-guard';
 import { homedir } from 'os';
-import { giveSlotBackForOwner, startHeavySlot, stopHeavySlot, slotStatus } from './services/heavy-slot-runtime';
+import { giveSlotBackForOwner, machineNow, startHeavySlot, stopHeavySlot, slotStatus } from './services/heavy-slot-runtime';
+import { machineAlertsEveryMs, machineAlertsReader, machineAlertsStatus, startMachineAlerts } from './services/machine-alerts';
 import { chatNameOf, inboxAgentOf } from './core/chat-inbox';
 import { installSlotShims } from './services/heavy-slot-cli';
 import { startErrorTriage, stopErrorTriage } from './services/error-triage';
@@ -217,6 +219,7 @@ import { showEngineEvents } from './host/desktop-events';
 import { registerDesktopRequests } from './host/desktop-requests';
 import { setMainWindow } from './host/electron-host';
 import { emit } from './host/events';
+import { host } from './host/host';
 
 // Utils
 import {
@@ -254,13 +257,13 @@ setMainWindow(getMainWindow);
 loadAppSettings();
 
 /** The computer kept awake while an agent works, per keepAwake (services/keep-awake.ts). */
-const keepAwake = createKeepAwake({ blocker: powerSaveBlocker, settings: getAppSettings, agents: () => agents.values() });
+const keepAwake = createKeepAwake({ blocker: host().sleepBlocker, settings: getAppSettings, agents: () => agents.values() });
 
 function startKeepAwake(): void {
   // Every status change the fleet announces, and every 30 s for a path that announces none.
   agentStatusEmitter.on('fleet-change', () => keepAwake.sync());
   setInterval(() => keepAwake.sync(), 30_000).unref?.();
-  ipcMain.handle('keepAwake:state', () => keepAwake.state());
+  host().handle('keepAwake:state', () => keepAwake.state());
   keepAwake.sync();
 }
 let stopTmpRetention: () => void = () => undefined;
@@ -280,7 +283,7 @@ function markStartupStepSkipped(name: string): void {
 
 /** Under DOROTHY_E2E only, never in a packaged build: a spec kills the process inside a named startup step. */
 function maybeKillInStartupStep(name: string): void {
-  if (process.env.DOROTHY_E2E === '1' && !app.isPackaged && process.env.DOROTHY_E2E_KILL_STEP === name) {
+  if (process.env.DOROTHY_E2E === '1' && !host().isPackaged && process.env.DOROTHY_E2E_KILL_STEP === name) {
     process.kill(process.pid, 'SIGKILL');
   }
 }
@@ -312,10 +315,6 @@ function runStartupStep(name: string, work: () => unknown): void {
 }
 let recovery: { flush: () => void } | null = null;
 // Off unless the user turned them on; followed live (services/error-reports).
-// Every IPC handler registered from here on is timed for the health samples
-// (services/health/monitor.ts): before any of them is registered.
-timeIpcHandlers(ipcMain as unknown as Parameters<typeof timeIpcHandlers>[0]);
-
 const errorReports = startErrorReports(() => getAppSettings().errorReportsEnabled === true, process.platform, {
   onFatalError: uncaught.onFatalError,
   // What an agent tool error may name (2.0.4): Tars's own tools and the CLIs it runs.
@@ -442,12 +441,12 @@ function initApiServer() {
     setSettings: setAppSettings,
     writeSettings: writeAppSettings,
     getAgent: (id) => agents.get(id),
-    clientVersion: app.getVersion(),
+    clientVersion: host().version,
     launchedBinary: (agent) => agent.cliPath || getProvider(agent.provider).resolveBinaryPath(getAppSettings()),
-    power: powerMonitor,
-    systemVersion: () => process.getSystemVersion(),
-    locale: () => app.getSystemLocale(),
-    packaged: app.isPackaged,
+    power: host().power,
+    systemVersion: () => host().systemVersion,
+    locale: () => host().locale,
+    packaged: host().isPackaged,
     queue: oneTaskQueue,
     emit: (channel, payload) => emit(channel, [payload], 'main'),
     startupSweep: {
@@ -600,7 +599,7 @@ app.whenReady().then(async () => {
 
   // An E2E spec's full pool of terminals, before any agent starts: under DOROTHY_E2E only, never in a packaged build
   // (core/pty-pool.ts ptyTestMax).
-  useTestPtyMax(ptyTestMax(process.env, app.isPackaged));
+  useTestPtyMax(ptyTestMax(process.env, host().isPackaged));
 
   // The owner's switch, Claude in Chrome acts without asking, read once here, before any agent is loaded or launched:
   // a write to its file during the run changes nothing until the next start (services/chrome-without-asking.ts).
@@ -629,10 +628,10 @@ app.whenReady().then(async () => {
   migrateDefaultCorrectors(agents.values());
   // Whether the last run stopped abruptly, and who was working then, read
   // before this run's record replaces it (services/run-state.ts).
-  previousRun = beginRun({ appVersion: app.getVersion() });
+  previousRun = beginRun({ appVersion: host().version });
   startupSafeMode = previousRun?.safeMode === true;
   const holdAsked = Number(process.env.DOROTHY_E2E_START_HOLD_MS);
-  const holdMs = process.env.DOROTHY_E2E === '1' && !app.isPackaged && Number.isFinite(holdAsked) && holdAsked >= 200 ? holdAsked : 120_000;
+  const holdMs = process.env.DOROTHY_E2E === '1' && !host().isPackaged && Number.isFinite(holdAsked) && holdAsked >= 200 ? holdAsked : 120_000;
   setTimeout(() => recordHeld(), holdMs).unref?.();
   // And the run token folders a delegated run or a crash left behind (services/acp/run-token-file.ts).
   runStartupStep('run-token-sweep', () => sweepRunTokenFolders());
@@ -647,7 +646,7 @@ app.whenReady().then(async () => {
     file: HEALTH_FILE,
     everyMs: healthEveryMs(),
     agents: () => ({ total: agents.size, running: [...agents.values()].filter((a) => a.status === 'running').length }),
-    page: () => pageOf(getMainWindow()?.webContents.getURL()),
+    page: () => pageOf(host().shownPage()),
     // Each agent's whole tree, weighed on the same sample (services/health/machine.ts, 2.0.5).
     agentTerminals: () => [...agents.values()].flatMap((a) => {
       const terminal = a.ptyId ? ptyProcesses.get(a.ptyId) : undefined;
@@ -665,7 +664,7 @@ app.whenReady().then(async () => {
   registerDiagnosticHandlers({ reports: errorReports, samplesFile: HEALTH_FILE, known: healthWords });
   // The local API's state, the process holding its port, and Retry (handlers/api-state-handlers.ts).
   registerApiStateHandlers({
-    ipc: ipcMain,
+    ipc: host(),
     getState: getApiServerState,
     retry: startTarsApi,
     subscribe: (listener) => { apiServerEmitter.on('state', listener); },
@@ -674,7 +673,7 @@ app.whenReady().then(async () => {
   // The endpoint proxy's state, so the window can warn while it retries its port or after it gave up
   // (handlers/endpoint-proxy-state-handlers.ts).
   registerEndpointProxyStateHandlers({
-    ipc: ipcMain,
+    ipc: host(),
     getState: getEndpointProxyState,
     subscribe: (listener) => { endpointProxyEmitter.on('state', listener); },
     send: (channel, payload) => broadcastToAllWindows(channel, payload),
@@ -755,7 +754,7 @@ app.whenReady().then(async () => {
   });
   // Back from a terminal where a login may have changed a sign-in: Settings
   // shows what Claude Code says now (handlers/claude-accounts-handlers.ts).
-  app.on('browser-window-focus', () => claudeAccounts.whenShown());
+  host().onForeground(() => claudeAccounts.whenShown());
   // Every agent process asks which Claude account it starts on. With the
   // option off the answer is null and nothing changes (core/account-env.ts).
   setAccountEnvResolver((agentId, cwd, purpose) => {
@@ -938,9 +937,23 @@ app.whenReady().then(async () => {
     },
     broadcast: (channel, payload) => broadcastToAllWindows(channel, payload),
   });
-  ipcMain.handle('heavySlot:status', () => slotStatus());
+  host().handle('heavySlot:status', () => slotStatus());
   // The owner gives a lease back from the window (the Audit's M2 on #537); its holder and orchestrator are told.
-  ipcMain.handle('heavySlot:giveBack', (_e, id: unknown) => typeof id === 'string' && giveSlotBackForOwner(id));
+  host().handle('heavySlot:giveBack', (_e, id: unknown) => typeof id === 'string' && giveSlotBackForOwner(id));
+  // The machine's disk, memory and swap, always watched: every project's orchestrator told once per level crossed,
+  // and Tars stops nothing (services/machine-alerts.ts, 3.0.0). Read from the slot's shared reading.
+  startMachineAlerts(machineAlertsEveryMs(process.env), {
+    read: machineAlertsReader(process.env, host().isPackaged, async () => {
+      const m = await machineNow();
+      return { at: Date.parse(m.at), diskFreeGb: m.diskFreeGb, memFreePct: m.memFreePct, swapUsedMb: m.swapUsedMb };
+    }),
+    projects: () => [...new Set([...agents.values()].map((a) => a.projectPath))],
+    tell: tellOrchestratorAsTars,
+    orchestratorName: (project) => inboxAgentOf(project, agents.values())?.name ?? null,
+    log: (line) => retentionLog(`[machine-alerts] ${line}`, path.join(DATA_DIR, 'logs', 'machine-alerts.log')),
+    changed: (view) => broadcastToAllWindows('machineAlerts:changed', view),
+  });
+  host().handle('machineAlerts:status', () => machineAlertsStatus());
   // codex's turns, read from its session log and posted as its terminal's hooks
   // would post them, with that terminal's own token (services/codex-sessions.ts).
   // What a CLI without Tars's hooks would have posted, posted as its terminal,
@@ -1090,7 +1103,7 @@ app.whenReady().then(async () => {
   // Each agent's temporary folder, which a boot does not empty, kept to 7 days
   // and 20 GB in all (services/agent-tmp.ts). A development run may bring the
   // first pass forward, for the e2e.
-  const firstRetentionMs = !app.isPackaged ? Number(process.env.DOROTHY_TMP_RETENTION_FIRST_MS) || undefined : undefined;
+  const firstRetentionMs = !host().isPackaged ? Number(process.env.DOROTHY_TMP_RETENTION_FIRST_MS) || undefined : undefined;
   stopTmpRetention = startTmpRetention({
     liveAgentIds: () => [
       ...[...agents.values()].filter(a => !!a.ptyId && ptyProcesses.has(a.ptyId)).map(a => a.id),

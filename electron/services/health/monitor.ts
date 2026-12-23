@@ -1,5 +1,6 @@
-import { monitorEventLoopDelay, performance } from 'perf_hooks';
-import { appendSample, type HealthSample, type SlowCall } from './samples';
+import { monitorEventLoopDelay } from 'perf_hooks';
+import { slowCalls, type SlowCalls } from './ipc-times';
+import { appendSample, type HealthSample } from './samples';
 import { readAgentTrees, readMachine } from './machine';
 import { ptyWarning, type PtyPool } from '../../core/pty-pool';
 
@@ -13,61 +14,6 @@ import { ptyWarning, type PtyPool } from '../../core/pty-pool';
  * whole tree (machine.ts): about 0.2 s of commands run side by side, off the
  * event loop, never two reads at once.
  */
-
-/** The slowest call of each channel since the last sample. */
-export class SlowCalls {
-  private slowest = new Map<string, number>();
-
-  note(channel: string, ms: number): void {
-    if (ms > (this.slowest.get(channel) ?? -1)) this.slowest.set(channel, ms);
-  }
-
-  /** The `n` slowest channels, slowest first, then a new window. */
-  take(n = 3): SlowCall[] {
-    const out = [...this.slowest].sort((a, b) => b[1] - a[1]).slice(0, n).map(([channel, ms]) => ({ channel, ms: Math.round(ms) }));
-    this.slowest.clear();
-    return out;
-  }
-}
-
-export const slowCalls = new SlowCalls();
-
-/**
- * The channels this process registered: what a sample may name when it
- * leaves (samples.ts, Vocabulary). The samples file is in ~/.tars, which
- * agents may write, so a word in the channel's pattern is not one of them.
- */
-export class IpcChannels {
-  private channels = new Set<string>();
-
-  add(channel: string): void { this.channels.add(channel); }
-
-  known(): ReadonlySet<string> { return this.channels; }
-}
-
-export const ipcChannels = new IpcChannels();
-
-type Handler = (event: unknown, ...args: unknown[]) => unknown;
-
-/**
- * Every handler registered from now on, timed where it is registered: its
- * answer and its failure pass through as they were. Called before any
- * handler is registered (main.ts, first thing).
- */
-export function timeIpcHandlers(ipc: { handle: (channel: string, fn: Handler) => void }, calls = slowCalls, channels = ipcChannels): void {
-  const register = ipc.handle.bind(ipc);
-  ipc.handle = (channel: string, fn: Handler) => {
-    channels.add(channel);
-    return register(channel, async (event: unknown, ...args: unknown[]) => {
-      const start = performance.now();
-      try {
-        return await fn(event, ...args);
-      } finally {
-        calls.note(channel, performance.now() - start);
-      }
-    });
-  };
-}
 
 export interface HealthMonitorOptions {
   file: string;
