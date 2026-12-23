@@ -1227,6 +1227,24 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
   },
 
+  // Linked machines (3.0.0, BAC-968 and BAC-881; services/machine-link.ts). Window only: no API route links or revokes one.
+  machineLink: {
+    list: () => ipcRenderer.invoke('machineLink:list'),
+    begin: (name: string) => ipcRenderer.invoke('machineLink:begin', name),
+    probe: (address: string) => ipcRenderer.invoke('machineLink:probe', address),
+    inspect: (input: unknown) => ipcRenderer.invoke('machineLink:inspect', input),
+    complete: (input: unknown) => ipcRenderer.invoke('machineLink:complete', input),
+    cancel: (linkId: string) => ipcRenderer.invoke('machineLink:cancel', linkId),
+    rename: (id: string, name: string) => ipcRenderer.invoke('machineLink:rename', id, name),
+    agents: (id: string) => ipcRenderer.invoke('machineLink:agents', id),
+    revoke: (id: string) => ipcRenderer.invoke('machineLink:revoke', id),
+    onChanged: (callback: (machines: unknown) => void) => {
+      const listener = (_: unknown, machines: unknown) => callback(machines);
+      ipcRenderer.on('machineLink:changed', listener);
+      return () => ipcRenderer.removeListener('machineLink:changed', listener);
+    },
+  },
+
   // Whether Tars keeps the computer awake now, and per which setting (2.0.5, services/keep-awake.ts).
   keepAwake: {
     state: () => ipcRenderer.invoke('keepAwake:state'),
