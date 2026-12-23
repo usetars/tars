@@ -85,15 +85,14 @@ ones to `e2e/surfaces.mjs`. Draw anything for the machines there.
 
 | Frames | What they hold |
 |---|---|
-| 18.01 to 18.13 | Settings, Machines: none, one, three (connected, reconnecting, offline), the row's menu, renaming and a name not saved, revoking with and without agents, the agents stopping, revoked while it was off, another machine answering, loading, unreadable |
+| 18.01 to 18.13 | Settings, Remote access, its Machines above the paired devices: none, one, three (connected, reconnecting, offline), the row's menu, renaming and a name not saved, revoking with and without agents, the agents stopping, revoked while it was off, another machine answering, loading, unreadable |
 | 18.20 to 18.28 | Link a machine: the command and the time left, reaching it, its name and the code to compare, linked, not reached, expired, another machine, already used, not a Linux machine |
 | 18.30 to 18.34 | New agent with its Machine line, the menu open and a machine picked; the machine and its link on the Agents page, in the sidebar and at the head of the chat |
 | 18.40 to 18.46 | The lost connection: reconnecting, connected again, the machine off, the agent stopped on it with Restart, the Agents page in both cases, a message waiting |
-| 18.48 | Settings, Machines: revoking, an agent could not be stopped, so nothing is revoked yet |
+| 18.48 | Settings, Remote access: revoking, an agent could not be stopped, so nothing is revoked yet |
 
-The shape of Settings waits for the owner's answer: a column on the left, where the machines have their own page, or tabs on top,
-where they have their own tab (18.01 to 18.28 and 18.48 are drawn on tabs until then). 18.47, the list inside Remote access, is no
-longer an option: its frames are gone and its number stays empty.
+Settings has seven tabs and a search at their right (the owner, 23 December), never an eighth: the machines are in Remote access,
+above the paired devices. 18.47, the first drawing of that place, is gone and its number stays empty.
 
 Generated against the code, not from memory. Anything removed from the app
 (ClaudeMon, Support, the 3D view, Obsidian, Automations, Scheduled Tasks,
