@@ -29735,6 +29735,46 @@
           "fill": "$b-line-strong",
           "width": 3,
           "height": 464
+        },
+        {
+          "type": "frame",
+          "id": "sB6001",
+          "layoutPosition": "absolute",
+          "x": 792,
+          "y": 692,
+          "name": "why Continue waits",
+          "reusable": true,
+          "width": 360,
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "frame",
+              "id": "sB6002",
+              "name": "tooltip (role tooltip)",
+              "height": 32,
+              "fill": "$b-raised",
+              "stroke": "$b-line-strong",
+              "strokeWidth": 1,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sB6003",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Looking for your agents",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -30305,6 +30345,15 @@
           "fill": "$b-line-strong",
           "width": 3,
           "height": 464
+        },
+        {
+          "id": "sB6004",
+          "type": "ref",
+          "ref": "sB6001",
+          "name": "why Continue waits",
+          "layoutPosition": "absolute",
+          "x": 792,
+          "y": 692
         }
       ]
     },
@@ -32393,6 +32442,46 @@
               "name": "footer"
             }
           ]
+        },
+        {
+          "type": "frame",
+          "id": "sB6017",
+          "layoutPosition": "absolute",
+          "x": 1144,
+          "y": 880,
+          "name": "why Continue waits",
+          "reusable": true,
+          "width": 360,
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "frame",
+              "id": "sB6018",
+              "name": "tooltip (role tooltip)",
+              "height": 32,
+              "fill": "$b-raised",
+              "stroke": "$b-line-strong",
+              "strokeWidth": 1,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sB6019",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Looking for your agents",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -32952,6 +33041,15 @@
           "type": "ref",
           "ref": "s203gc",
           "name": "content"
+        },
+        {
+          "id": "sB6020",
+          "type": "ref",
+          "ref": "sB6017",
+          "name": "why Continue waits",
+          "layoutPosition": "absolute",
+          "x": 1144,
+          "y": 880
         }
       ]
     },
@@ -35040,6 +35138,46 @@
               "name": "footer"
             }
           ]
+        },
+        {
+          "type": "frame",
+          "id": "sB6033",
+          "layoutPosition": "absolute",
+          "x": 2000,
+          "y": 1296,
+          "name": "why Continue waits",
+          "reusable": true,
+          "width": 360,
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "frame",
+              "id": "sB6034",
+              "name": "tooltip (role tooltip)",
+              "height": 32,
+              "fill": "$b-raised",
+              "stroke": "$b-line-strong",
+              "strokeWidth": 1,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sB6035",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Looking for your agents",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -35599,6 +35737,15 @@
           "type": "ref",
           "ref": "s203ns",
           "name": "content"
+        },
+        {
+          "id": "sB6036",
+          "type": "ref",
+          "ref": "sB6033",
+          "name": "why Continue waits",
+          "layoutPosition": "absolute",
+          "x": 2000,
+          "y": 1296
         }
       ]
     },
@@ -37795,6 +37942,46 @@
           "fill": "$b-line-strong",
           "width": 3,
           "height": 464
+        },
+        {
+          "type": "frame",
+          "id": "sB6005",
+          "layoutPosition": "absolute",
+          "x": 792,
+          "y": 692,
+          "name": "why Continue waits",
+          "reusable": true,
+          "width": 360,
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "frame",
+              "id": "sB6006",
+              "name": "tooltip (role tooltip)",
+              "height": 32,
+              "fill": "$b-raised",
+              "stroke": "$b-line-strong",
+              "strokeWidth": 1,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sB6007",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "One ready agent is enough to continue",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -38392,6 +38579,15 @@
           "fill": "$b-line-strong",
           "width": 3,
           "height": 464
+        },
+        {
+          "id": "sB6008",
+          "type": "ref",
+          "ref": "sB6005",
+          "name": "why Continue waits",
+          "layoutPosition": "absolute",
+          "x": 792,
+          "y": 692
         }
       ]
     },
@@ -40575,6 +40771,46 @@
               "name": "footer"
             }
           ]
+        },
+        {
+          "type": "frame",
+          "id": "sB6021",
+          "layoutPosition": "absolute",
+          "x": 1144,
+          "y": 880,
+          "name": "why Continue waits",
+          "reusable": true,
+          "width": 360,
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "frame",
+              "id": "sB6022",
+              "name": "tooltip (role tooltip)",
+              "height": 32,
+              "fill": "$b-raised",
+              "stroke": "$b-line-strong",
+              "strokeWidth": 1,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sB6023",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "One ready agent is enough to continue",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -41161,6 +41397,15 @@
           "type": "ref",
           "ref": "s20432",
           "name": "content"
+        },
+        {
+          "id": "sB6024",
+          "type": "ref",
+          "ref": "sB6021",
+          "name": "why Continue waits",
+          "layoutPosition": "absolute",
+          "x": 1144,
+          "y": 880
         }
       ]
     },
@@ -43344,6 +43589,46 @@
               "name": "footer"
             }
           ]
+        },
+        {
+          "type": "frame",
+          "id": "sB6037",
+          "layoutPosition": "absolute",
+          "x": 2000,
+          "y": 1296,
+          "name": "why Continue waits",
+          "reusable": true,
+          "width": 360,
+          "justifyContent": "end",
+          "children": [
+            {
+              "type": "frame",
+              "id": "sB6038",
+              "name": "tooltip (role tooltip)",
+              "height": 32,
+              "fill": "$b-raised",
+              "stroke": "$b-line-strong",
+              "strokeWidth": 1,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "text",
+                  "id": "sB6039",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "One ready agent is enough to continue",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -43930,6 +44215,15 @@
           "type": "ref",
           "ref": "s204Au",
           "name": "content"
+        },
+        {
+          "id": "sB6040",
+          "type": "ref",
+          "ref": "sB6037",
+          "name": "why Continue waits",
+          "layoutPosition": "absolute",
+          "x": 2000,
+          "y": 1296
         }
       ]
     },
@@ -44948,7 +45242,7 @@
                       "id": "s204JQ",
                       "name": "t",
                       "fill": "$b-wait",
-                      "content": "installed · not signed in",
+                      "content": "not signed in",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -47539,7 +47833,7 @@
                       "id": "s204RK",
                       "name": "t",
                       "fill": "$b-wait",
-                      "content": "installed · not signed in",
+                      "content": "not signed in",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -50108,7 +50402,7 @@
                       "id": "s204ZC",
                       "name": "t",
                       "fill": "$b-wait",
-                      "content": "installed · not signed in",
+                      "content": "not signed in",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -53124,10 +53418,95 @@
                   ]
                 },
                 {
+                  "type": "frame",
                   "id": "s204iQ",
-                  "type": "ref",
-                  "ref": "s203x8",
-                  "name": "harness Ollama"
+                  "name": "harness Ollama",
+                  "width": 696,
+                  "height": 40,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 12,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "sB6010",
+                      "name": "square",
+                      "fill": "$b-wait",
+                      "width": 8,
+                      "height": 8
+                    },
+                    {
+                      "type": "text",
+                      "id": "sB6011",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": 128,
+                      "content": "Ollama",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 14,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "sB6012",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "textGrowth": "fixed-width",
+                      "width": 150,
+                      "content": "local models · on claude",
+                      "fontFamily": "Geist",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "sB6013",
+                      "name": "t",
+                      "fill": "$b-wait",
+                      "content": "no model",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sB6014",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sB6015",
+                      "name": "button Details",
+                      "height": 32,
+                      "stroke": "$b-line-strong",
+                      "strokeWidth": 1,
+                      "gap": 8,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "sB6016",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Details",
+                          "fontFamily": "Geist",
+                          "fontSize": 13.5,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
                 },
                 {
                   "id": "s204iY",
@@ -55212,10 +55591,95 @@
                   ]
                 },
                 {
+                  "type": "frame",
                   "id": "s204qK",
-                  "type": "ref",
-                  "ref": "s20452",
-                  "name": "harness Ollama"
+                  "name": "harness Ollama",
+                  "width": 824,
+                  "height": 40,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 12,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "sB6026",
+                      "name": "square",
+                      "fill": "$b-wait",
+                      "width": 8,
+                      "height": 8
+                    },
+                    {
+                      "type": "text",
+                      "id": "sB6027",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": 128,
+                      "content": "Ollama",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 14,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "sB6028",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "textGrowth": "fixed-width",
+                      "width": 180,
+                      "content": "local models · on claude",
+                      "fontFamily": "Geist",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "sB6029",
+                      "name": "t",
+                      "fill": "$b-wait",
+                      "content": "no model",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sB6030",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sB6031",
+                      "name": "button Details",
+                      "height": 32,
+                      "stroke": "$b-line-strong",
+                      "strokeWidth": 1,
+                      "gap": 8,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "sB6032",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Details",
+                          "fontFamily": "Geist",
+                          "fontSize": 13.5,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
                 },
                 {
                   "id": "s204qS",
@@ -57278,10 +57742,95 @@
                   ]
                 },
                 {
+                  "type": "frame",
                   "id": "s204yC",
-                  "type": "ref",
-                  "ref": "s204Cu",
-                  "name": "harness Ollama"
+                  "name": "harness Ollama",
+                  "width": 1320,
+                  "height": 52,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 12,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "sB6042",
+                      "name": "square",
+                      "fill": "$b-wait",
+                      "width": 8,
+                      "height": 8
+                    },
+                    {
+                      "type": "text",
+                      "id": "sB6043",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": 128,
+                      "content": "Ollama",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 14,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "sB6044",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "textGrowth": "fixed-width",
+                      "width": 180,
+                      "content": "local models · on claude",
+                      "fontFamily": "Geist",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "sB6045",
+                      "name": "t",
+                      "fill": "$b-wait",
+                      "content": "no model",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sB6046",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sB6047",
+                      "name": "button Details",
+                      "height": 32,
+                      "stroke": "$b-line-strong",
+                      "strokeWidth": 1,
+                      "gap": 8,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "sB6048",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Details",
+                          "fontFamily": "Geist",
+                          "fontSize": 13.5,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
                 },
                 {
                   "id": "s204yK",
@@ -106253,7 +106802,7 @@
                       "id": "s20DPP",
                       "name": "t",
                       "fill": "$b-text-3",
-                      "content": "25 languages · 640 MB",
+                      "content": "NVIDIA · 25 languages · 670 MB · CC-BY-4.0",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -106308,7 +106857,7 @@
             {
               "type": "frame",
               "id": "s20DPU",
-              "name": "model Whisper turbo",
+              "name": "model Whisper large-v3-turbo",
               "width": 696,
               "height": 64,
               "stroke": "$b-line",
@@ -106330,7 +106879,7 @@
                       "id": "s20DPW",
                       "name": "t",
                       "fill": "$b-text",
-                      "content": "Whisper turbo",
+                      "content": "Whisper large-v3-turbo",
                       "fontFamily": "Geist",
                       "fontSize": 15,
                       "fontWeight": "500"
@@ -106340,7 +106889,7 @@
                       "id": "s20DPX",
                       "name": "t",
                       "fill": "$b-text-3",
-                      "content": "99 languages · 1.04 GB",
+                      "content": "OpenAI · 100 languages · 1.04 GB · MIT",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -107401,7 +107950,7 @@
                       "id": "s20DTP",
                       "name": "t",
                       "fill": "$b-text-3",
-                      "content": "25 languages · 640 MB",
+                      "content": "NVIDIA · 25 languages · 670 MB · CC-BY-4.0",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -107456,7 +108005,7 @@
             {
               "type": "frame",
               "id": "s20DTU",
-              "name": "model Whisper turbo",
+              "name": "model Whisper large-v3-turbo",
               "width": 824,
               "height": 64,
               "stroke": "$b-line",
@@ -107478,7 +108027,7 @@
                       "id": "s20DTW",
                       "name": "t",
                       "fill": "$b-text",
-                      "content": "Whisper turbo",
+                      "content": "Whisper large-v3-turbo",
                       "fontFamily": "Geist",
                       "fontSize": 15,
                       "fontWeight": "500"
@@ -107488,7 +108037,7 @@
                       "id": "s20DTX",
                       "name": "t",
                       "fill": "$b-text-3",
-                      "content": "99 languages · 1.04 GB",
+                      "content": "OpenAI · 100 languages · 1.04 GB · MIT",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -108428,7 +108977,7 @@
                       "id": "s20DXP",
                       "name": "t",
                       "fill": "$b-text-3",
-                      "content": "25 languages · 640 MB",
+                      "content": "NVIDIA · 25 languages · 670 MB · CC-BY-4.0",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -108483,7 +109032,7 @@
             {
               "type": "frame",
               "id": "s20DXU",
-              "name": "model Whisper turbo",
+              "name": "model Whisper large-v3-turbo",
               "width": 1320,
               "height": 64,
               "stroke": "$b-line",
@@ -108505,7 +109054,7 @@
                       "id": "s20DXW",
                       "name": "t",
                       "fill": "$b-text",
-                      "content": "Whisper turbo",
+                      "content": "Whisper large-v3-turbo",
                       "fontFamily": "Geist",
                       "fontSize": 15,
                       "fontWeight": "500"
@@ -108515,7 +109064,7 @@
                       "id": "s20DXX",
                       "name": "t",
                       "fill": "$b-text-3",
-                      "content": "99 languages · 1.04 GB",
+                      "content": "OpenAI · 100 languages · 1.04 GB · MIT",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -108718,7 +109267,7 @@
                       "id": "s20DbQ",
                       "name": "t",
                       "fill": "$b-text-2",
-                      "content": "312 of 640 MB",
+                      "content": "312 of 670 MB",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -109036,7 +109585,7 @@
                       "y": 0,
                       "name": "square",
                       "fill": "$b-accent",
-                      "width": 386,
+                      "width": 384,
                       "height": 4
                     }
                   ]
@@ -109184,7 +109733,7 @@
                       "y": 0,
                       "name": "square",
                       "fill": "$b-accent",
-                      "width": 628,
+                      "width": 615,
                       "height": 4
                     }
                   ]
@@ -109339,7 +109888,7 @@
                       "id": "s20Dmk",
                       "name": "t",
                       "fill": "$b-text-3",
-                      "content": "640 MB",
+                      "content": "NVIDIA · 25 languages · 670 MB · CC-BY-4.0",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -109571,7 +110120,7 @@
                       "id": "s20Dqc",
                       "name": "t",
                       "fill": "$b-text-3",
-                      "content": "640 MB",
+                      "content": "NVIDIA · 25 languages · 670 MB · CC-BY-4.0",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -109803,7 +110352,7 @@
                       "id": "s20DuU",
                       "name": "t",
                       "fill": "$b-text-3",
-                      "content": "640 MB",
+                      "content": "NVIDIA · 25 languages · 670 MB · CC-BY-4.0",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -112097,6 +112646,7 @@
               "x": 21,
               "y": 72,
               "name": "scene project · anim none",
+              "reusable": true,
               "clip": true,
               "width": 357,
               "height": 357,
@@ -112782,8 +113332,7 @@
                   "width": 16.73,
                   "height": 16.73
                 }
-              ],
-              "reusable": true
+              ]
             },
             {
               "type": "frame",
@@ -113257,6 +113806,7 @@
               "type": "frame",
               "id": "s20E92",
               "name": "list",
+              "reusable": true,
               "layout": "vertical",
               "children": [
                 {
@@ -113587,8 +114137,7 @@
                     }
                   ]
                 }
-              ],
-              "reusable": true
+              ]
             },
             {
               "type": "frame",
@@ -113845,6 +114394,7 @@
               "x": 48,
               "y": 92,
               "name": "scene project · anim none",
+              "reusable": true,
               "clip": true,
               "width": 504,
               "height": 504,
@@ -114530,8 +115080,7 @@
                   "width": 23.62,
                   "height": 23.62
                 }
-              ],
-              "reusable": true
+              ]
             },
             {
               "type": "frame",
@@ -115005,6 +115554,7 @@
               "type": "frame",
               "id": "s20EEo",
               "name": "list",
+              "reusable": true,
               "layout": "vertical",
               "children": [
                 {
@@ -115335,8 +115885,7 @@
                     }
                   ]
                 }
-              ],
-              "reusable": true
+              ]
             },
             {
               "type": "frame",
@@ -115498,6 +116047,7 @@
               "x": 93,
               "y": 120,
               "name": "scene project · anim none",
+              "reusable": true,
               "clip": true,
               "width": 714,
               "height": 714,
@@ -116183,8 +116733,7 @@
                   "width": 33.47,
                   "height": 33.47
                 }
-              ],
-              "reusable": true
+              ]
             },
             {
               "type": "frame",
@@ -116658,6 +117207,7 @@
               "type": "frame",
               "id": "s20EKa",
               "name": "list",
+              "reusable": true,
               "layout": "vertical",
               "children": [
                 {
@@ -116988,8 +117538,7 @@
                     }
                   ]
                 }
-              ],
-              "reusable": true
+              ]
             },
             {
               "type": "frame",
@@ -124258,6 +124807,7 @@
                   "type": "frame",
                   "id": "s20Fmi",
                   "name": "made harbor-billing",
+                  "reusable": true,
                   "clip": true,
                   "width": 696,
                   "height": 40,
@@ -124321,8 +124871,7 @@
                       "fontSize": 12.5,
                       "fontWeight": "normal"
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "frame",
@@ -125294,6 +125843,7 @@
                   "type": "frame",
                   "id": "s20Fr2",
                   "name": "made harbor-billing",
+                  "reusable": true,
                   "clip": true,
                   "width": 824,
                   "height": 50,
@@ -125357,8 +125907,7 @@
                       "fontSize": 12.5,
                       "fontWeight": "normal"
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "frame",
@@ -125976,7 +126525,7 @@
                 {
                   "type": "rectangle",
                   "id": "fr0156",
-                  "x": 205.0,
+                  "x": 205,
                   "y": 383.52,
                   "name": "square ink",
                   "fill": "$b-text-2",
@@ -126016,7 +126565,7 @@
                 {
                   "type": "rectangle",
                   "id": "fr0160",
-                  "x": 205.0,
+                  "x": 205,
                   "y": 416.98,
                   "name": "square ink",
                   "fill": "$b-text-2",
@@ -126330,6 +126879,7 @@
                   "type": "frame",
                   "id": "s20FvM",
                   "name": "made harbor-billing",
+                  "reusable": true,
                   "clip": true,
                   "width": 1320,
                   "height": 58,
@@ -126393,8 +126943,7 @@
                       "fontSize": 12.5,
                       "fontWeight": "normal"
                     }
-                  ],
-                  "reusable": true
+                  ]
                 },
                 {
                   "type": "frame",
@@ -126630,6 +127179,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
@@ -126639,6 +127189,7 @@
           "type": "frame",
           "id": "s20Fl0",
           "name": "stage",
+          "reusable": true,
           "clip": true,
           "width": 400,
           "height": 800,
@@ -127170,8 +127721,7 @@
               "fontSize": 11.5,
               "fontWeight": "normal"
             }
-          ],
-          "reusable": true
+          ]
         },
         {
           "type": "frame",
@@ -127303,8 +127853,8 @@
                   ]
                 },
                 {
-                  "type": "ref",
                   "id": "fp0012",
+                  "type": "ref",
                   "ref": "s20Fmi",
                   "name": "made harbor-billing"
                 },
@@ -127589,8 +128139,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fp0036",
@@ -127612,6 +128161,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
@@ -127621,6 +128171,7 @@
           "type": "frame",
           "id": "s20FpK",
           "name": "stage",
+          "reusable": true,
           "clip": true,
           "width": 600,
           "height": 1000,
@@ -128152,8 +128703,7 @@
               "fontSize": 11.5,
               "fontWeight": "normal"
             }
-          ],
-          "reusable": true
+          ]
         },
         {
           "type": "frame",
@@ -128285,8 +128835,8 @@
                   ]
                 },
                 {
-                  "type": "ref",
                   "id": "fp0048",
+                  "type": "ref",
                   "ref": "s20Fr2",
                   "name": "made harbor-billing"
                 },
@@ -128571,8 +129121,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fp0072",
@@ -128594,6 +129143,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
@@ -128603,6 +129153,7 @@
           "type": "frame",
           "id": "s20Fte",
           "name": "stage",
+          "reusable": true,
           "clip": true,
           "width": 900,
           "height": 1440,
@@ -129134,8 +129685,7 @@
               "fontSize": 11.5,
               "fontWeight": "normal"
             }
-          ],
-          "reusable": true
+          ]
         },
         {
           "type": "frame",
@@ -129267,8 +129817,8 @@
                   ]
                 },
                 {
-                  "type": "ref",
                   "id": "fp0084",
+                  "type": "ref",
                   "ref": "s20FvM",
                   "name": "made harbor-billing"
                 },
@@ -129553,8 +130103,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fp0108",
@@ -129576,14 +130125,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "fp0109",
+          "type": "ref",
           "ref": "s20E6u",
           "name": "stage"
         },
@@ -129639,8 +130189,8 @@
               "height": 8
             },
             {
-              "type": "ref",
               "id": "fp0114",
+              "type": "ref",
               "ref": "s20E8p",
               "name": "sources"
             },
@@ -129673,8 +130223,8 @@
               ]
             },
             {
-              "type": "ref",
               "id": "fp0118",
+              "type": "ref",
               "ref": "s20E92",
               "name": "list"
             },
@@ -129733,6 +130283,7 @@
                   "type": "frame",
                   "id": "fp0125",
                   "name": "button Choose another folder",
+                  "opacity": 0.4,
                   "height": 32,
                   "gap": 8,
                   "padding": [
@@ -129762,8 +130313,7 @@
                       "fontSize": 13.5,
                       "fontWeight": "500"
                     }
-                  ],
-                  "opacity": 0.4
+                  ]
                 }
               ]
             },
@@ -129796,6 +130346,7 @@
                   "type": "frame",
                   "id": "fp0130",
                   "name": "button Back",
+                  "opacity": 0.4,
                   "height": 40,
                   "stroke": "$b-line-strong",
                   "strokeWidth": 1,
@@ -129827,8 +130378,7 @@
                       "fontSize": 13.5,
                       "fontWeight": "500"
                     }
-                  ],
-                  "opacity": 0.4
+                  ]
                 },
                 {
                   "type": "frame",
@@ -129841,6 +130391,7 @@
                   "type": "frame",
                   "id": "fp0143",
                   "name": "button Adding",
+                  "width": 149,
                   "height": 40,
                   "fill": "$b-accent",
                   "gap": 8,
@@ -129862,96 +130413,96 @@
                         {
                           "type": "rectangle",
                           "id": "fp0132",
-                          "name": "square",
                           "x": 0,
                           "y": 0,
+                          "name": "square",
+                          "fill": "$b-on-accent",
                           "width": 3,
-                          "height": 3,
-                          "fill": "$b-on-accent"
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0133",
-                          "name": "square",
                           "x": 4,
                           "y": 0,
+                          "name": "square",
+                          "fill": "$b-on-accent",
                           "width": 3,
-                          "height": 3,
-                          "fill": "$b-on-accent"
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0134",
-                          "name": "square",
                           "x": 8,
                           "y": 0,
+                          "name": "square",
+                          "fill": "$b-on-accent",
                           "width": 3,
-                          "height": 3,
-                          "fill": "$b-on-accent"
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0135",
-                          "name": "square",
                           "x": 0,
                           "y": 4,
+                          "name": "square",
+                          "fill": "$b-on-accent",
                           "width": 3,
-                          "height": 3,
-                          "fill": "$b-on-accent"
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0136",
-                          "name": "square",
                           "x": 4,
                           "y": 4,
+                          "name": "square",
+                          "fill": "$b-on-accent",
                           "width": 3,
-                          "height": 3,
-                          "fill": "$b-on-accent"
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0137",
-                          "name": "square",
                           "x": 8,
                           "y": 4,
-                          "width": 3,
-                          "height": 3,
+                          "name": "square",
+                          "opacity": 0.3,
                           "fill": "$b-on-accent",
-                          "opacity": 0.3
+                          "width": 3,
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0138",
-                          "name": "square",
                           "x": 0,
                           "y": 8,
-                          "width": 3,
-                          "height": 3,
+                          "name": "square",
+                          "opacity": 0.3,
                           "fill": "$b-on-accent",
-                          "opacity": 0.3
+                          "width": 3,
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0139",
-                          "name": "square",
                           "x": 4,
                           "y": 8,
-                          "width": 3,
-                          "height": 3,
+                          "name": "square",
+                          "opacity": 0.3,
                           "fill": "$b-on-accent",
-                          "opacity": 0.3
+                          "width": 3,
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0140",
-                          "name": "square",
                           "x": 8,
                           "y": 8,
-                          "width": 3,
-                          "height": 3,
+                          "name": "square",
+                          "opacity": 0.3,
                           "fill": "$b-on-accent",
-                          "opacity": 0.3
+                          "width": 3,
+                          "height": 3
                         }
                       ]
                     },
@@ -129965,15 +130516,13 @@
                       "fontSize": 13.5,
                       "fontWeight": "500"
                     }
-                  ],
-                  "width": 149
+                  ]
                 }
               ]
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fp0147",
@@ -129995,14 +130544,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "fp0148",
+          "type": "ref",
           "ref": "s20ECg",
           "name": "stage"
         },
@@ -130058,8 +130608,8 @@
               "height": 12
             },
             {
-              "type": "ref",
               "id": "fp0153",
+              "type": "ref",
               "ref": "s20EEb",
               "name": "sources"
             },
@@ -130092,8 +130642,8 @@
               ]
             },
             {
-              "type": "ref",
               "id": "fp0157",
+              "type": "ref",
               "ref": "s20EEo",
               "name": "list"
             },
@@ -130152,6 +130702,7 @@
                   "type": "frame",
                   "id": "fp0164",
                   "name": "button Choose another folder",
+                  "opacity": 0.4,
                   "height": 32,
                   "gap": 8,
                   "padding": [
@@ -130181,8 +130732,7 @@
                       "fontSize": 13.5,
                       "fontWeight": "500"
                     }
-                  ],
-                  "opacity": 0.4
+                  ]
                 }
               ]
             },
@@ -130215,6 +130765,7 @@
                   "type": "frame",
                   "id": "fp0169",
                   "name": "button Back",
+                  "opacity": 0.4,
                   "height": 40,
                   "stroke": "$b-line-strong",
                   "strokeWidth": 1,
@@ -130246,8 +130797,7 @@
                       "fontSize": 13.5,
                       "fontWeight": "500"
                     }
-                  ],
-                  "opacity": 0.4
+                  ]
                 },
                 {
                   "type": "frame",
@@ -130260,6 +130810,7 @@
                   "type": "frame",
                   "id": "fp0182",
                   "name": "button Adding",
+                  "width": 149,
                   "height": 40,
                   "fill": "$b-accent",
                   "gap": 8,
@@ -130281,96 +130832,96 @@
                         {
                           "type": "rectangle",
                           "id": "fp0171",
-                          "name": "square",
                           "x": 0,
                           "y": 0,
+                          "name": "square",
+                          "fill": "$b-on-accent",
                           "width": 3,
-                          "height": 3,
-                          "fill": "$b-on-accent"
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0172",
-                          "name": "square",
                           "x": 4,
                           "y": 0,
+                          "name": "square",
+                          "fill": "$b-on-accent",
                           "width": 3,
-                          "height": 3,
-                          "fill": "$b-on-accent"
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0173",
-                          "name": "square",
                           "x": 8,
                           "y": 0,
+                          "name": "square",
+                          "fill": "$b-on-accent",
                           "width": 3,
-                          "height": 3,
-                          "fill": "$b-on-accent"
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0174",
-                          "name": "square",
                           "x": 0,
                           "y": 4,
+                          "name": "square",
+                          "fill": "$b-on-accent",
                           "width": 3,
-                          "height": 3,
-                          "fill": "$b-on-accent"
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0175",
-                          "name": "square",
                           "x": 4,
                           "y": 4,
+                          "name": "square",
+                          "fill": "$b-on-accent",
                           "width": 3,
-                          "height": 3,
-                          "fill": "$b-on-accent"
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0176",
-                          "name": "square",
                           "x": 8,
                           "y": 4,
-                          "width": 3,
-                          "height": 3,
+                          "name": "square",
+                          "opacity": 0.3,
                           "fill": "$b-on-accent",
-                          "opacity": 0.3
+                          "width": 3,
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0177",
-                          "name": "square",
                           "x": 0,
                           "y": 8,
-                          "width": 3,
-                          "height": 3,
+                          "name": "square",
+                          "opacity": 0.3,
                           "fill": "$b-on-accent",
-                          "opacity": 0.3
+                          "width": 3,
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0178",
-                          "name": "square",
                           "x": 4,
                           "y": 8,
-                          "width": 3,
-                          "height": 3,
+                          "name": "square",
+                          "opacity": 0.3,
                           "fill": "$b-on-accent",
-                          "opacity": 0.3
+                          "width": 3,
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0179",
-                          "name": "square",
                           "x": 8,
                           "y": 8,
-                          "width": 3,
-                          "height": 3,
+                          "name": "square",
+                          "opacity": 0.3,
                           "fill": "$b-on-accent",
-                          "opacity": 0.3
+                          "width": 3,
+                          "height": 3
                         }
                       ]
                     },
@@ -130384,15 +130935,13 @@
                       "fontSize": 13.5,
                       "fontWeight": "500"
                     }
-                  ],
-                  "width": 149
+                  ]
                 }
               ]
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fp0186",
@@ -130414,14 +130963,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "fp0187",
+          "type": "ref",
           "ref": "s20EIS",
           "name": "stage"
         },
@@ -130477,8 +131027,8 @@
               "height": 14
             },
             {
-              "type": "ref",
               "id": "fp0192",
+              "type": "ref",
               "ref": "s20EKN",
               "name": "sources"
             },
@@ -130511,8 +131061,8 @@
               ]
             },
             {
-              "type": "ref",
               "id": "fp0196",
+              "type": "ref",
               "ref": "s20EKa",
               "name": "list"
             },
@@ -130571,6 +131121,7 @@
                   "type": "frame",
                   "id": "fp0203",
                   "name": "button Choose another folder",
+                  "opacity": 0.4,
                   "height": 32,
                   "gap": 8,
                   "padding": [
@@ -130600,8 +131151,7 @@
                       "fontSize": 13.5,
                       "fontWeight": "500"
                     }
-                  ],
-                  "opacity": 0.4
+                  ]
                 }
               ]
             },
@@ -130634,6 +131184,7 @@
                   "type": "frame",
                   "id": "fp0208",
                   "name": "button Back",
+                  "opacity": 0.4,
                   "height": 40,
                   "stroke": "$b-line-strong",
                   "strokeWidth": 1,
@@ -130665,8 +131216,7 @@
                       "fontSize": 13.5,
                       "fontWeight": "500"
                     }
-                  ],
-                  "opacity": 0.4
+                  ]
                 },
                 {
                   "type": "frame",
@@ -130679,6 +131229,7 @@
                   "type": "frame",
                   "id": "fp0221",
                   "name": "button Adding",
+                  "width": 149,
                   "height": 40,
                   "fill": "$b-accent",
                   "gap": 8,
@@ -130700,96 +131251,96 @@
                         {
                           "type": "rectangle",
                           "id": "fp0210",
-                          "name": "square",
                           "x": 0,
                           "y": 0,
+                          "name": "square",
+                          "fill": "$b-on-accent",
                           "width": 3,
-                          "height": 3,
-                          "fill": "$b-on-accent"
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0211",
-                          "name": "square",
                           "x": 4,
                           "y": 0,
+                          "name": "square",
+                          "fill": "$b-on-accent",
                           "width": 3,
-                          "height": 3,
-                          "fill": "$b-on-accent"
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0212",
-                          "name": "square",
                           "x": 8,
                           "y": 0,
+                          "name": "square",
+                          "fill": "$b-on-accent",
                           "width": 3,
-                          "height": 3,
-                          "fill": "$b-on-accent"
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0213",
-                          "name": "square",
                           "x": 0,
                           "y": 4,
+                          "name": "square",
+                          "fill": "$b-on-accent",
                           "width": 3,
-                          "height": 3,
-                          "fill": "$b-on-accent"
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0214",
-                          "name": "square",
                           "x": 4,
                           "y": 4,
+                          "name": "square",
+                          "fill": "$b-on-accent",
                           "width": 3,
-                          "height": 3,
-                          "fill": "$b-on-accent"
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0215",
-                          "name": "square",
                           "x": 8,
                           "y": 4,
-                          "width": 3,
-                          "height": 3,
+                          "name": "square",
+                          "opacity": 0.3,
                           "fill": "$b-on-accent",
-                          "opacity": 0.3
+                          "width": 3,
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0216",
-                          "name": "square",
                           "x": 0,
                           "y": 8,
-                          "width": 3,
-                          "height": 3,
+                          "name": "square",
+                          "opacity": 0.3,
                           "fill": "$b-on-accent",
-                          "opacity": 0.3
+                          "width": 3,
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0217",
-                          "name": "square",
                           "x": 4,
                           "y": 8,
-                          "width": 3,
-                          "height": 3,
+                          "name": "square",
+                          "opacity": 0.3,
                           "fill": "$b-on-accent",
-                          "opacity": 0.3
+                          "width": 3,
+                          "height": 3
                         },
                         {
                           "type": "rectangle",
                           "id": "fp0218",
-                          "name": "square",
                           "x": 8,
                           "y": 8,
-                          "width": 3,
-                          "height": 3,
+                          "name": "square",
+                          "opacity": 0.3,
                           "fill": "$b-on-accent",
-                          "opacity": 0.3
+                          "width": 3,
+                          "height": 3
                         }
                       ]
                     },
@@ -130803,15 +131354,13 @@
                       "fontSize": 13.5,
                       "fontWeight": "500"
                     }
-                  ],
-                  "width": 149
+                  ]
                 }
               ]
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fp0225",
@@ -130833,14 +131382,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "fp0226",
+          "type": "ref",
           "ref": "s20E6u",
           "name": "stage"
         },
@@ -130974,12 +131524,12 @@
                       "id": "fp0236",
                       "name": "t",
                       "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
                       "content": "zephyr",
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
-                      "fontWeight": "normal",
-                      "width": "fill_container",
-                      "textGrowth": "fixed-width"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "icon",
@@ -131129,15 +131679,14 @@
               "height": "fill_container"
             },
             {
-              "type": "ref",
               "id": "fp0252",
+              "type": "ref",
               "ref": "s20FTh",
               "name": "footer"
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fp0255",
@@ -131159,14 +131708,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "fp0256",
+          "type": "ref",
           "ref": "s20ECg",
           "name": "stage"
         },
@@ -131300,12 +131850,12 @@
                       "id": "fp0266",
                       "name": "t",
                       "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
                       "content": "zephyr",
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
-                      "fontWeight": "normal",
-                      "width": "fill_container",
-                      "textGrowth": "fixed-width"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "icon",
@@ -131455,15 +132005,14 @@
               "height": "fill_container"
             },
             {
-              "type": "ref",
               "id": "fp0282",
+              "type": "ref",
               "ref": "s20FTh",
               "name": "footer"
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fp0285",
@@ -131485,14 +132034,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "fp0286",
+          "type": "ref",
           "ref": "s20EIS",
           "name": "stage"
         },
@@ -131626,12 +132176,12 @@
                       "id": "fp0296",
                       "name": "t",
                       "fill": "$b-text",
+                      "textGrowth": "fixed-width",
+                      "width": "fill_container",
                       "content": "zephyr",
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
-                      "fontWeight": "normal",
-                      "width": "fill_container",
-                      "textGrowth": "fixed-width"
+                      "fontWeight": "normal"
                     },
                     {
                       "type": "icon",
@@ -131781,15 +132331,14 @@
               "height": "fill_container"
             },
             {
-              "type": "ref",
               "id": "fp0312",
+              "type": "ref",
               "ref": "s20FTh",
               "name": "footer"
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fp0315",
@@ -131811,14 +132360,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "fp0316",
+          "type": "ref",
           "ref": "s20E6u",
           "name": "stage"
         },
@@ -131998,15 +132548,14 @@
               "height": "fill_container"
             },
             {
-              "type": "ref",
               "id": "fp0332",
+              "type": "ref",
               "ref": "s203bI",
               "name": "footer"
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fp0335",
@@ -132028,14 +132577,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "fp0336",
+          "type": "ref",
           "ref": "s20ECg",
           "name": "stage"
         },
@@ -132215,15 +132765,14 @@
               "height": "fill_container"
             },
             {
-              "type": "ref",
               "id": "fp0352",
+              "type": "ref",
               "ref": "s203bI",
               "name": "footer"
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fp0355",
@@ -132245,14 +132794,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "fp0356",
+          "type": "ref",
           "ref": "s20EIS",
           "name": "stage"
         },
@@ -132432,15 +132982,14 @@
               "height": "fill_container"
             },
             {
-              "type": "ref",
               "id": "fp0372",
+              "type": "ref",
               "ref": "s203bI",
               "name": "footer"
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fp0375",
@@ -132462,6 +133011,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
@@ -132482,8 +133032,8 @@
           "layout": "none",
           "children": [
             {
-              "type": "ref",
               "id": "fq0001",
+              "type": "ref",
               "ref": "s201o2",
               "name": "brand",
               "x": 28,
@@ -132973,8 +133523,8 @@
               ]
             },
             {
-              "type": "ref",
               "id": "fq0050",
+              "type": "ref",
               "ref": "s20E8L",
               "name": "steps",
               "x": 28,
@@ -133124,8 +133674,8 @@
                   ]
                 },
                 {
-                  "type": "ref",
                   "id": "fq0063",
+                  "type": "ref",
                   "ref": "s20Fmi",
                   "name": "made harbor-billing"
                 },
@@ -133341,8 +133891,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fq0085",
@@ -133364,6 +133913,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
@@ -133384,8 +133934,8 @@
           "layout": "none",
           "children": [
             {
-              "type": "ref",
               "id": "fq0086",
+              "type": "ref",
               "ref": "s201o2",
               "name": "brand",
               "x": 28,
@@ -133875,8 +134425,8 @@
               ]
             },
             {
-              "type": "ref",
               "id": "fq0135",
+              "type": "ref",
               "ref": "s20EE7",
               "name": "steps",
               "x": 28,
@@ -134026,8 +134576,8 @@
                   ]
                 },
                 {
-                  "type": "ref",
                   "id": "fq0148",
+                  "type": "ref",
                   "ref": "s20Fr2",
                   "name": "made harbor-billing"
                 },
@@ -134243,8 +134793,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fq0170",
@@ -134266,6 +134815,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
@@ -134286,8 +134836,8 @@
           "layout": "none",
           "children": [
             {
-              "type": "ref",
               "id": "fq0171",
+              "type": "ref",
               "ref": "s201o2",
               "name": "brand",
               "x": 28,
@@ -134647,7 +135197,7 @@
                 {
                   "type": "rectangle",
                   "id": "fq0206",
-                  "x": 205.0,
+                  "x": 205,
                   "y": 383.52,
                   "name": "square ink",
                   "fill": "$b-text-2",
@@ -134687,7 +135237,7 @@
                 {
                   "type": "rectangle",
                   "id": "fq0210",
-                  "x": 205.0,
+                  "x": 205,
                   "y": 416.98,
                   "name": "square ink",
                   "fill": "$b-text-2",
@@ -134777,8 +135327,8 @@
               ]
             },
             {
-              "type": "ref",
               "id": "fq0220",
+              "type": "ref",
               "ref": "s20EJt",
               "name": "steps",
               "x": 28,
@@ -134928,8 +135478,8 @@
                   ]
                 },
                 {
-                  "type": "ref",
                   "id": "fq0233",
+                  "type": "ref",
                   "ref": "s20FvM",
                   "name": "made harbor-billing"
                 },
@@ -135145,8 +135695,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fq0255",
@@ -135168,14 +135717,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "fq0256",
+          "type": "ref",
           "ref": "s20Fl0",
           "name": "stage"
         },
@@ -135309,8 +135859,8 @@
                   ]
                 },
                 {
-                  "type": "ref",
                   "id": "fq0267",
+                  "type": "ref",
                   "ref": "s20Fmi",
                   "name": "made harbor-billing"
                 },
@@ -135526,8 +136076,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fq0289",
@@ -135549,14 +136098,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "fq0290",
+          "type": "ref",
           "ref": "s20FpK",
           "name": "stage"
         },
@@ -135690,8 +136240,8 @@
                   ]
                 },
                 {
-                  "type": "ref",
                   "id": "fq0301",
+                  "type": "ref",
                   "ref": "s20Fr2",
                   "name": "made harbor-billing"
                 },
@@ -135907,8 +136457,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fq0323",
@@ -135930,14 +136479,15 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
       "fill": "$b-bg",
       "children": [
         {
-          "type": "ref",
           "id": "fq0324",
+          "type": "ref",
           "ref": "s20Fte",
           "name": "stage"
         },
@@ -136071,8 +136621,8 @@
                   ]
                 },
                 {
-                  "type": "ref",
                   "id": "fq0335",
+                  "type": "ref",
                   "ref": "s20FvM",
                   "name": "made harbor-billing"
                 },
@@ -136288,8 +136838,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fq0357",
@@ -136311,6 +136860,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
@@ -136331,16 +136881,16 @@
           "layout": "none",
           "children": [
             {
-              "type": "ref",
               "id": "fq0358",
+              "type": "ref",
               "ref": "s201o2",
               "name": "brand",
               "x": 28,
               "y": 28
             },
             {
-              "type": "ref",
               "id": "fq0359",
+              "type": "ref",
               "ref": "s20E7E",
               "name": "scene project · anim none",
               "x": 21,
@@ -136667,8 +137217,8 @@
               "height": 8
             },
             {
-              "type": "ref",
               "id": "fq0390",
+              "type": "ref",
               "ref": "s20E8p",
               "name": "sources"
             },
@@ -136707,14 +137257,14 @@
               "layout": "vertical",
               "children": [
                 {
-                  "type": "ref",
                   "id": "fq0394",
+                  "type": "ref",
                   "ref": "s20E9H",
                   "name": "project pier-notes"
                 },
                 {
-                  "type": "ref",
                   "id": "fq0395",
+                  "type": "ref",
                   "ref": "s20E9O",
                   "name": "project dotfiles"
                 }
@@ -136954,8 +137504,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fq0419",
@@ -136977,6 +137526,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
@@ -136997,16 +137547,16 @@
           "layout": "none",
           "children": [
             {
-              "type": "ref",
               "id": "fq0420",
+              "type": "ref",
               "ref": "s201o2",
               "name": "brand",
               "x": 28,
               "y": 28
             },
             {
-              "type": "ref",
               "id": "fq0421",
+              "type": "ref",
               "ref": "s20ED0",
               "name": "scene project · anim none",
               "x": 48,
@@ -137333,8 +137883,8 @@
               "height": 12
             },
             {
-              "type": "ref",
               "id": "fq0452",
+              "type": "ref",
               "ref": "s20EEb",
               "name": "sources"
             },
@@ -137373,14 +137923,14 @@
               "layout": "vertical",
               "children": [
                 {
-                  "type": "ref",
                   "id": "fq0456",
+                  "type": "ref",
                   "ref": "s20EF3",
                   "name": "project pier-notes"
                 },
                 {
-                  "type": "ref",
                   "id": "fq0457",
+                  "type": "ref",
                   "ref": "s20EFA",
                   "name": "project dotfiles"
                 }
@@ -137620,8 +138170,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fq0481",
@@ -137643,6 +138192,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
@@ -137663,16 +138213,16 @@
           "layout": "none",
           "children": [
             {
-              "type": "ref",
               "id": "fq0482",
+              "type": "ref",
               "ref": "s201o2",
               "name": "brand",
               "x": 28,
               "y": 28
             },
             {
-              "type": "ref",
               "id": "fq0483",
+              "type": "ref",
               "ref": "s20EIm",
               "name": "scene project · anim none",
               "x": 93,
@@ -137999,8 +138549,8 @@
               "height": 14
             },
             {
-              "type": "ref",
               "id": "fq0514",
+              "type": "ref",
               "ref": "s20EKN",
               "name": "sources"
             },
@@ -138039,14 +138589,14 @@
               "layout": "vertical",
               "children": [
                 {
-                  "type": "ref",
                   "id": "fq0518",
+                  "type": "ref",
                   "ref": "s20EKp",
                   "name": "project pier-notes"
                 },
                 {
-                  "type": "ref",
                   "id": "fq0519",
+                  "type": "ref",
                   "ref": "s20EKw",
                   "name": "project dotfiles"
                 }
@@ -138286,8 +138836,7 @@
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fq0543",
@@ -138309,6 +138858,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1200,
       "height": 800,
@@ -138329,16 +138879,16 @@
           "layout": "none",
           "children": [
             {
-              "type": "ref",
               "id": "fq0544",
+              "type": "ref",
               "ref": "s201o2",
               "name": "brand",
               "x": 28,
               "y": 28
             },
             {
-              "type": "ref",
               "id": "fq0545",
+              "type": "ref",
               "ref": "s20E7E",
               "name": "scene project · anim none",
               "x": 21,
@@ -138665,8 +139215,8 @@
               "height": 8
             },
             {
-              "type": "ref",
               "id": "fq0576",
+              "type": "ref",
               "ref": "s20E8p",
               "name": "sources"
             },
@@ -138706,6 +139256,8 @@
                   "id": "fq0581",
                   "name": "button Choose a folder",
                   "height": 40,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -138734,9 +139286,7 @@
                       "fontSize": 13.5,
                       "fontWeight": "500"
                     }
-                  ],
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1
+                  ]
                 }
               ]
             },
@@ -138748,15 +139298,14 @@
               "height": "fill_container"
             },
             {
-              "type": "ref",
               "id": "fq0584",
+              "type": "ref",
               "ref": "s202ID",
               "name": "footer"
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fq0587",
@@ -138778,6 +139327,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 1600,
       "height": 1000,
@@ -138798,16 +139348,16 @@
           "layout": "none",
           "children": [
             {
-              "type": "ref",
               "id": "fq0588",
+              "type": "ref",
               "ref": "s201o2",
               "name": "brand",
               "x": 28,
               "y": 28
             },
             {
-              "type": "ref",
               "id": "fq0589",
+              "type": "ref",
               "ref": "s20ED0",
               "name": "scene project · anim none",
               "x": 48,
@@ -139134,8 +139684,8 @@
               "height": 12
             },
             {
-              "type": "ref",
               "id": "fq0620",
+              "type": "ref",
               "ref": "s20EEb",
               "name": "sources"
             },
@@ -139175,6 +139725,8 @@
                   "id": "fq0625",
                   "name": "button Choose a folder",
                   "height": 40,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -139203,9 +139755,7 @@
                       "fontSize": 13.5,
                       "fontWeight": "500"
                     }
-                  ],
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1
+                  ]
                 }
               ]
             },
@@ -139217,15 +139767,14 @@
               "height": "fill_container"
             },
             {
-              "type": "ref",
               "id": "fq0628",
+              "type": "ref",
               "ref": "s202ID",
               "name": "footer"
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fq0631",
@@ -139247,6 +139796,7 @@
       "theme": {
         "mode": "dark"
       },
+      "reusable": true,
       "clip": true,
       "width": 2560,
       "height": 1440,
@@ -139267,16 +139817,16 @@
           "layout": "none",
           "children": [
             {
-              "type": "ref",
               "id": "fq0632",
+              "type": "ref",
               "ref": "s201o2",
               "name": "brand",
               "x": 28,
               "y": 28
             },
             {
-              "type": "ref",
               "id": "fq0633",
+              "type": "ref",
               "ref": "s20EIm",
               "name": "scene project · anim none",
               "x": 93,
@@ -139603,8 +140153,8 @@
               "height": 14
             },
             {
-              "type": "ref",
               "id": "fq0664",
+              "type": "ref",
               "ref": "s20EKN",
               "name": "sources"
             },
@@ -139644,6 +140194,8 @@
                   "id": "fq0669",
                   "name": "button Choose a folder",
                   "height": 40,
+                  "stroke": "$b-line-strong",
+                  "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
                     0,
@@ -139672,9 +140224,7 @@
                       "fontSize": 13.5,
                       "fontWeight": "500"
                     }
-                  ],
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1
+                  ]
                 }
               ]
             },
@@ -139686,15 +140236,14 @@
               "height": "fill_container"
             },
             {
-              "type": "ref",
               "id": "fq0672",
+              "type": "ref",
               "ref": "s202ID",
               "name": "footer"
             }
           ]
         }
-      ],
-      "reusable": true
+      ]
     },
     {
       "id": "fq0675",
