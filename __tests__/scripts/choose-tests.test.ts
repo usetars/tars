@@ -26,7 +26,9 @@ import { choose, readTree, OWNERS, OUTSIDE } from '../../scripts/choose-tests.mj
  * 13. no changed file at all is read as nothing to play;
  * 14. a page whose name no spec writes chooses no spec;
  * 15. the changelog, which every pull request changes and sixty specs import, plays them all, and nobody uses the rule;
- * 16. the rule is used on a train or on main, where everything must play.
+ * 16. the rule is used on a train or on main, where everything must play;
+ * 17. a change that looks like words alone changes what runs: a string, a directive, a comment a bundler obeys;
+ * 18. an API route is taken for its server's alone while a hook, a mod or another part of the app calls it too.
  */
 
 const APP: Record<string, string> = {
@@ -37,6 +39,11 @@ const APP: Record<string, string> = {
   'electron/services/shared.ts': 'export const shared = 1;',
   'electron/services/vault-store.ts': 'export const store = 1;',
   'electron/services/worker.ts': 'export const started = "by its path";',
+  'electron/services/api-server.ts': "import './api-routes/vault-routes'; import './api-routes/kanban-routes';",
+  'electron/services/api-routes/vault-routes.ts': "app.get('/api/vault/documents'); app.put(/^\\/api\\/vault\\/documents\\/([^/]+)$/);",
+  'electron/services/api-routes/kanban-routes.ts': "app.get('/api/kanban/tasks');",
+  'mcp-vault/src/index.ts': "call('/api/vault/documents');",
+  'hooks/session-start.sh': 'curl "$URL/api/kanban/tasks"',
   'electron/providers/kilo-provider.ts': 'export const kilo = 1;',
   'electron/handlers/vault-handlers.ts': "import '../services/vault-store'; import '../services/shared'; ipcMain.handle('vault:list', () => []);",
   'electron/handlers/new-handlers.ts': "ipcMain.handle('new:thing', () => 1);",
@@ -142,6 +149,42 @@ describe('which end to end specs a change plays', () => {
   });
 });
 
+describe('what a change to the words alone plays (17)', () => {
+  const was = (file: string, before: string) => choose([file], tree, { before: () => before });
+  const f = 'electron/core/hub.ts';
+
+  it('plays the unit files that read the repository, and nothing else, for a comment or a type', () => {
+    const c = was(f, `// what it was\n${APP[f]}`);
+    expect(c.e2e).toMatchObject({ all: false, files: [] });
+    expect(c.matrix).toBe(false);
+    expect(c.live).toEqual({ files: [], outside: [] });
+    expect(c.unit.files).toEqual(['__tests__/late.test.ts', '__tests__/scan.test.ts']);
+  });
+
+  it('plays everything when what runs changes, or when a comment is one a bundler obeys', () => {
+    for (const before of [APP[f].replace('= 1', '= 2'), `'use client';\n${APP[f]}`, `/* webpackIgnore: true */ ${APP[f]}`, '']) {
+      expect(was(f, before).e2e.all, before).toBe(true);
+    }
+  });
+
+  it('plays everything for a file that was not there, or whose old text nobody gives', () => {
+    expect(choose([f], tree, { before: () => null }).e2e.all).toBe(true);
+    expect(of(f).e2e.all).toBe(true);
+  });
+});
+
+describe('an API route (18)', () => {
+  it("plays its server's specs and contract when that server alone calls it", () => {
+    const c = of('electron/services/api-routes/vault-routes.ts');
+    expect(c.e2e).toMatchObject({ all: false, files: ['e2e/surfaces.spec.ts', 'e2e/vault-tree.spec.ts'] });
+    expect(c.commands.join('\n')).toContain('mcp-servers.contract.mjs');
+  });
+
+  it('plays everything when a shell hook calls it too', () => {
+    expect(of('electron/services/api-routes/kanban-routes.ts').e2e.all).toBe(true);
+  });
+});
+
 describe('which unit files a change plays', () => {
   it('plays those whose imports reach it, a mock included, and always those that read the repository (3)', () => {
     expect(of('electron/services/vault-store.ts').unit.files).toEqual([
@@ -172,6 +215,7 @@ describe('what no suite plays, and the choice names', () => {
     expect(of('electron/core/hub.ts').live.outside).toEqual(Object.values(OUTSIDE));
     expect(of('electron/providers/kilo-provider.ts').live).toEqual({ files: [], outside: [OUTSIDE.kilo] });
     expect(of('src/components/VaultList.tsx').live).toEqual({ files: [], outside: [] });
+    expect(of('electron/core/hub.ts', 'electron/providers/kilo-provider.ts').live.files, "one CLI's file takes nothing off another's").toEqual(['e2e/real-codex.live.spec.ts']);
   });
 });
 
