@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef } from 'react';
-import type { ButtonHTMLAttributes, ReactNode, RefObject } from 'react';
-import { Check } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ButtonHTMLAttributes, KeyboardEvent, ReactNode, RefObject } from 'react';
+import { Check, ChevronRight } from 'lucide-react';
 import { FloatingPanel } from './FloatingPanel';
 import { useDisabledReason, type DisabledReason } from './Tooltip';
 
@@ -34,7 +34,9 @@ export function Menu({ anchor, opener, label, onClose, drop, align, gap, width =
   useLayoutEffect(() => { close.current = onClose; });
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
-      const target = e.target as Node;
+      const target = e.target as Element;
+      // A SubMenu is drawn outside its menu's box, and is in it all the same.
+      if (target.closest('[role="menu"]')?.querySelector('[data-submenu]')) return;
       if (!panel.current?.contains(target) && !anchor.current?.contains(target)) close.current();
     };
     window.addEventListener('mousedown', onDown);
@@ -80,7 +82,7 @@ export interface MenuItemProps extends Omit<ButtonHTMLAttributes<HTMLButtonEleme
 
 export function MenuItem({ icon, keyHint, checked, danger = false, disabledReason, trailing, children, ...rest }: MenuItemProps) {
   const { control, tip } = useDisabledReason<HTMLButtonElement, typeof rest>(rest, disabledReason);
-  const ink = checked ? 'bg-accent-dim text-accent-ink' : `hover:bg-secondary focus-visible:bg-secondary ${danger ? 'text-danger' : 'text-foreground'}`;
+  const ink = checked || rest['aria-expanded'] ? 'bg-accent-dim text-accent-ink' : `hover:bg-secondary focus-visible:bg-secondary ${danger ? 'text-danger' : 'text-foreground'}`;
   return (
     <>
       <button
@@ -99,6 +101,96 @@ export function MenuItem({ icon, keyHint, checked, danger = false, disabledReaso
       </button>
       {tip}
     </>
+  );
+}
+
+/** How long the mouse rests on another row before a submenu closes. */
+const LEAVE_MS = 250;
+
+/**
+ * A row whose choices open beside it (4.04 of design/b/shell-home.pen), in the row's tint while they are open. A press,
+ * its key or the right arrow opens them; the left arrow and Escape come back to the row; another row reached closes them.
+ */
+export function SubMenu({ icon, keyHint, word, label, width = 230, children }: {
+  icon?: ReactNode;
+  keyHint?: string;
+  /** The row's own word. */
+  word: string;
+  /** What the choices are of, for a screen reader. */
+  label: string;
+  width?: number;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const row = useRef<HTMLDivElement | null>(null);
+  const panel = useRef<HTMLDivElement | null>(null);
+  const late = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    const menu = row.current?.closest('[role="menu"]');
+    if (!open || !menu) return;
+    const elsewhere = (e: Event) => {
+      const at = (e.target as Element).closest('button');
+      return !!at && !row.current?.contains(at);
+    };
+    // The mouse crosses the row below on its way to the last choice: it has to stay there.
+    const onOver = (e: Event) => {
+      clearTimeout(late.current);
+      if (elsewhere(e)) late.current = setTimeout(() => setOpen(false), LEAVE_MS);
+    };
+    const onFocus = (e: Event) => { if (elsewhere(e)) setOpen(false); };
+    menu.addEventListener('pointerover', onOver);
+    menu.addEventListener('focusin', onFocus);
+    return () => {
+      clearTimeout(late.current);
+      menu.removeEventListener('pointerover', onOver);
+      menu.removeEventListener('focusin', onFocus);
+    };
+  }, [open]);
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    // Pressed from the keyboard, the choices take the focus; opened before with the mouse, they are given it.
+    if (open) panel.current?.querySelector('button')?.focus();
+    else e.currentTarget.click();
+  };
+  return (
+    <div ref={row} className="shrink-0">
+      <MenuItem
+        icon={icon}
+        keyHint={keyHint}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        trailing={<ChevronRight aria-hidden className={`w-3.5 h-3.5 shrink-0 ${open ? '' : 'text-text-muted'}`} />}
+        onClick={() => setOpen(true)}
+        onKeyDown={onKeyDown}
+      >
+        {word}
+      </MenuItem>
+      {open && (
+        <FloatingPanel
+          anchor={row}
+          panelRef={panel}
+          beside
+          fitAnchor={false}
+          minWidth={width}
+          takeFocus
+          onLeave={() => setOpen(false)}
+          role="menu"
+          ariaLabel={label}
+          className={`max-w-[280px] ${menuBoxClass}`}
+        >
+          <div
+            data-submenu
+            role="none"
+            className="contents"
+            onPointerOver={() => clearTimeout(late.current)}
+            onKeyDown={e => { if (e.key === 'ArrowLeft') { e.preventDefault(); setOpen(false); } }}
+          >
+            {children}
+          </div>
+        </FloatingPanel>
+      )}
+    </div>
   );
 }
 

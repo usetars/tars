@@ -7,7 +7,7 @@ export { Label, FieldError, Input, PasswordInput, Select, Textarea } from './Fie
 export { Dropdown } from './Dropdown';
 export { MenuPicker, pickerTriggerClass } from './MenuPicker';
 export { FloatingPanel } from './FloatingPanel';
-export { Menu, MenuItem, MenuRule } from './Menu';
+export { Menu, MenuItem, MenuRule, SubMenu } from './Menu';
 export { Toggle } from './Toggle';
 export { useDisabledReason, useNameTip } from './Tooltip';
 export type { DisabledReason } from './Tooltip';

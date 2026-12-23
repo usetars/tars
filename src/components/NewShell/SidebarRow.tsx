@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { AlarmClock, CheckCheck, ChevronRight, Ellipsis, Inbox, Pencil, Pin, Trash2 } from 'lucide-react';
-import { Button, DialogShell, Menu, MenuItem, MenuRule } from '@/components/ui';
+import { AlarmClock, CheckCheck, Ellipsis, Inbox, Pencil, Pin, Trash2 } from 'lucide-react';
+import { Button, DialogShell, Menu, MenuItem, MenuRule, SubMenu } from '@/components/ui';
 import type { ChatError, ChatView, ChatWorkItem } from '@/types/electron';
 import { sectionOf } from '@/lib/chat-sections';
-import { snoozeUntil, type SnoozeChoice } from '@/lib/chat-snooze';
+import { snoozeLabel, snoozeUntil, type SnoozeChoice } from '@/lib/chat-snooze';
 import { deletedNotice, type DeletedNotice } from '@/lib/chat-deleted';
 import { agentHref } from '@/lib/open-agent';
 import type { RowState } from '@/lib/project-counts';
@@ -93,7 +93,6 @@ function ChatMenu({ chat, title, at, anchor, onClose, onRename, onAskDelete, onR
   onAskDelete: () => void;
   onRefused: (error: ChatError) => void;
 }) {
-  const [snoozing, setSnoozing] = useState(false);
   const run = async (change: Parameters<typeof changeChat>[0]) => {
     onClose();
     const answer = await changeChat(change);
@@ -102,29 +101,28 @@ function ChatMenu({ chat, title, at, anchor, onClose, onRename, onAskDelete, onR
   const snoozed = sectionOf(chat, at) === 'Snoozed';
 
   return (
-    <Menu anchor={anchor} align="right" width={260} label={snoozing ? 'Snooze until' : `Actions for ${title}`} onClose={onClose}>
-      {snoozing ? SNOOZES.map(({ choice, label }, i) => (
-        <MenuItem
-          key={choice}
-          // The row that opened these is gone, and the keyboard with it.
-          autoFocus={i === 0}
-          onClick={() => void run(api => api.snooze({ chatId: chat.id, until: snoozeUntil(choice, new Date()).toISOString() }))}
-        >
-          {label}
-        </MenuItem>
-      )) : (
-        <>
-          <MenuItem icon={<Pin className={ICON} />} keyHint="P" onClick={() => void run(api => api.pin({ chatId: chat.id, pinned: !chat.pinned }))}>{chat.pinned ? 'Unpin' : 'Pin'}</MenuItem>
-          <MenuItem icon={<Pencil className={ICON} />} keyHint="R" onClick={() => { onClose(); onRename(); }}>Rename</MenuItem>
-          {snoozed
-            ? <MenuItem icon={<AlarmClock className={ICON} />} keyHint="S" onClick={() => void run(api => api.snooze({ chatId: chat.id, until: null }))}>Unsnooze</MenuItem>
-            : <MenuItem icon={<AlarmClock className={ICON} />} keyHint="S" trailing={<ChevronRight aria-hidden className="w-3.5 h-3.5 shrink-0 text-text-muted" />} onClick={() => setSnoozing(true)}>Snooze</MenuItem>}
-          <MenuItem icon={<CheckCheck className={ICON} />} onClick={() => void run(api => api.settle({ chatId: chat.id, settled: !chat.settledAt }))}>{chat.settledAt ? 'Unsettle' : 'Settle'}</MenuItem>
-          {!chat.inbox && <MenuItem icon={<Inbox className={ICON} />} onClick={() => void run(api => api.setInbox({ chatId: chat.id }))}>Make it the inbox</MenuItem>}
-          <MenuRule />
-          <MenuItem icon={<Trash2 className={ICON} />} danger keyHint="⌫" onClick={() => { onClose(); onAskDelete(); }}>Delete</MenuItem>
-        </>
-      )}
+    <Menu anchor={anchor} align="right" width={260} label={`Actions for ${title}`} onClose={onClose}>
+      <MenuItem icon={<Pin className={ICON} />} keyHint="P" onClick={() => void run(api => api.pin({ chatId: chat.id, pinned: !chat.pinned }))}>{chat.pinned ? 'Unpin' : 'Pin'}</MenuItem>
+      <MenuItem icon={<Pencil className={ICON} />} keyHint="R" onClick={() => { onClose(); onRename(); }}>Rename</MenuItem>
+      {snoozed
+        ? <MenuItem icon={<AlarmClock className={ICON} />} keyHint="S" onClick={() => void run(api => api.snooze({ chatId: chat.id, until: null }))}>Unsnooze</MenuItem>
+        : (
+          <SubMenu icon={<AlarmClock className={ICON} />} keyHint="S" word="Snooze" label="Snooze until">
+            {SNOOZES.map(({ choice, label }) => (
+              <MenuItem
+                key={choice}
+                trailing={choice === 'hour' && <span aria-hidden className="shrink-0 font-mono text-[11.5px] text-text-muted">{snoozeLabel(snoozeUntil(choice, new Date()).toISOString(), new Date())?.replace('until ', '')}</span>}
+                onClick={() => void run(api => api.snooze({ chatId: chat.id, until: snoozeUntil(choice, new Date()).toISOString() }))}
+              >
+                {label}
+              </MenuItem>
+            ))}
+          </SubMenu>
+        )}
+      <MenuItem icon={<CheckCheck className={ICON} />} onClick={() => void run(api => api.settle({ chatId: chat.id, settled: !chat.settledAt }))}>{chat.settledAt ? 'Unsettle' : 'Settle'}</MenuItem>
+      {!chat.inbox && <MenuItem icon={<Inbox className={ICON} />} onClick={() => void run(api => api.setInbox({ chatId: chat.id }))}>Make it the inbox</MenuItem>}
+      <MenuRule />
+      <MenuItem icon={<Trash2 className={ICON} />} danger keyHint="⌫" onClick={() => { onClose(); onAskDelete(); }}>Delete</MenuItem>
     </Menu>
   );
 }
