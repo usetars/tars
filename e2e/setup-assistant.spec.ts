@@ -12,8 +12,10 @@
 // 7. Ready does not say what was made, or Open Tars leads elsewhere than Tars, or the assistant comes back after it.
 // 8. On a Tars that has agents it opens on Welcome instead of its list; Close does not go back; Change does not open its
 //    step, or does not come back to the list.
+// 9. (A15.) First project opened again with nothing left to add is a page of buttons that says nothing, or says that no
+//    conversation was found, which is false.
 // Its artefact: values.json and one picture per state. Red on the parent, feat/v3-first-project: no page /setup.
-// 1 to 7 need the conversations' channels (PR 903) in the tree; 8 does not.
+// 1 to 7, and 9, need the conversations' channels (PR 903) in the tree; 8 does not.
 import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -87,6 +89,16 @@ test('a new Tars is set up one step at a time, opens where it was left, and send
     await page.goto(`${DEV_URL}/chats`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('navigation').first()).toBeVisible({ timeout: 60_000 });
     await expect(page.locator('[data-setup-assistant]')).toHaveCount(0);
+
+    // 9. Its one project has agents now.
+    await page.evaluate(() => (window as unknown as { next: { router: { push(to: string): void } } }).next.router.push('/setup'));
+    await page.locator('[data-fact="project"]').getByRole('button', { name: 'Change' }).click({ timeout: 60_000 });
+    await expect(project.getByRole('status').filter({ hasText: 'No other project' })).toHaveText('No other project in the last 30 days', { timeout: 60_000 });
+    await expect(project).not.toContainText('No conversation');
+    await expect(project.getByRole('button', { name: 'Choose a folder' })).toBeVisible();
+    await shot(page, 'a15-no-other-project');
+    await project.getByRole('button', { name: 'Continue' }).click();
+    await expect(region(page, 'Setup assistant')).toBeVisible();
 
     // 6. Read last, once everything had the time to go.
     values.opened = await app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);

@@ -234,6 +234,10 @@ export function FirstProject({ api, kicker, folders, taken: takenNow, onBack, on
               <Button variant="primary" onClick={() => { void chooseFolder(); }}><FolderOpen className="w-[15px] h-[15px]" />Choose a folder</Button>
             </div>
           )}
+          {/* A15: every project found has its agents already. */}
+          {!reading && projects.length === 0 && !unread && taken.length > 0 && (
+            <p role="status" className="text-base font-semibold text-foreground">No other project in the last 30 days</p>
+          )}
           {!reading && projects.length > 0 && (
             <div data-orchestrator className={`${ROW} justify-between border border-border`}>
               <span className="text-sm text-foreground">Orchestrator</span>
