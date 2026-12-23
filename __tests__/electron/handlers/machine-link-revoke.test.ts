@@ -12,6 +12,7 @@ const h = vi.hoisted(() => {
     hosts: new Map<string, { fingerprint: string; hostKey: string; secret?: string }>(),
     stopCalls: [] as string[],
     stopBehavior: null as null | ((agent: Record<string, unknown>) => Promise<boolean> | boolean),
+    stopInFlight: null as null | ((agentId: string) => Promise<void>),
   };
 });
 
@@ -24,6 +25,9 @@ vi.mock('../../../electron/core/agent-stop', () => ({
     h.stopCalls.push(String(agent.id));
     if (!h.stopBehavior) throw new Error('no stop behavior set');
     return h.stopBehavior(agent);
+  },
+  stopsInFlightOf: async (agentId: string) => {
+    if (h.stopInFlight) await h.stopInFlight(agentId);
   },
 }));
 vi.mock('../../../electron/utils/broadcast', () => ({ broadcastToAllWindows: vi.fn() }));
@@ -83,6 +87,9 @@ import { decodeLinkCommand, shortCode } from '../../../electron/services/machine
  * 4. A stop that throws is swallowed the same way.
  * 5. Revoking anyway (anyway: true) does not revoke on Tars's side, does not say which agents may still run there,
  *    claims the key line may still be on the machine when it was removed, or omits it when it could not be removed.
+ * 6. A stop of an agent already going on is not waited for, or the agent whose remote session is kept is passed over
+ *    silently and the machine is revoked without naming it.
+ * 7. A stop that returned false and kept its session on the machine is passed over silently.
  */
 
 function invoke(channel: string, ...args: unknown[]): Promise<any> {
@@ -119,6 +126,7 @@ afterEach(async () => {
   h.agents.clear();
   h.stopCalls = [];
   h.stopBehavior = null;
+  h.stopInFlight = null;
   const listed = await invoke('machineLink:list');
   for (const m of listed ?? []) await invoke('machineLink:revoke', m.id, { anyway: true });
   h.hosts.clear();
@@ -213,5 +221,46 @@ describe('agents on a linked machine', () => {
     expect(again.warning).toMatch(/key line may still be on that machine/i);
     expect(typeof again.removeLine).toBe('string');
     expect(await invoke('machineLink:list')).toEqual([]);
+  });
+
+  it('6. waits for a stop already going on, and names the agent when its session is kept', async () => {
+    const id = await linkMachine('workshop-pc', 'agent@buildbox');
+    const remote = { hostId: id, folder: '/home/agent/tars/p' };
+    const agent = place('a1', 'Builder', 'stopped', remote);
+    const kept = "its CLI's session on workshop-pc goes on there: the host did not answer in 20 s. End it on that host with ~/.tars-remote/bin/tars-remote stop a1";
+    h.stopInFlight = async (agentId) => {
+      if (agentId !== 'a1') return;
+      await new Promise((r) => setTimeout(r, 10));
+      agent.stopProcesses = { ended: [], kept: [kept], containers: [] };
+    };
+    const r = await invoke('machineLink:revoke', id);
+    expect(r).toMatchObject({ success: false, code: 'stop_failed' });
+    expect(r.failed).toEqual([{ id: 'a1', name: 'Builder', why: 'the host did not answer in 20 s' }]);
+    expect(r.error).toContain('Builder');
+    expect(r.error).toMatch(/not revoked/i);
+    expect(await invoke('machineLink:list')).toHaveLength(1);
+    expect(fs.existsSync(path.join(h.dir, id))).toBe(true);
+  });
+
+  it('7. names an agent whose stop returned false and kept its session on the machine', async () => {
+    const id = await linkMachine('workshop-pc', 'agent@buildbox');
+    const remote = { hostId: id, folder: '/home/agent/tars/p' };
+    const agent = place('a1', 'Builder', 'running', remote);
+    const kept = "its CLI's session on workshop-pc goes on there: the host did not answer in 20 s. End it on that host with ~/.tars-remote/bin/tars-remote stop a1";
+    h.stopBehavior = (a) => {
+      a.status = 'stopped';
+      return false;
+    };
+    h.stopInFlight = async (agentId) => {
+      if (agentId !== 'a1') return;
+      await new Promise((r) => setTimeout(r, 10));
+      agent.stopProcesses = { ended: [], kept: [kept], containers: [] };
+    };
+    const r = await invoke('machineLink:revoke', id);
+    expect(r).toMatchObject({ success: false, code: 'stop_failed' });
+    expect(r.failed).toEqual([{ id: 'a1', name: 'Builder', why: 'the host did not answer in 20 s' }]);
+    expect(r.error).toMatch(/not revoked/i);
+    expect(await invoke('machineLink:list')).toHaveLength(1);
+    expect(fs.existsSync(path.join(h.dir, id))).toBe(true);
   });
 });

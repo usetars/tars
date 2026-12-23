@@ -36,6 +36,7 @@ vi.mock('../../../electron/core/held-exec', () => ({
  * 11. The three-method interface (connect, run, close) does not carry the linked machine's key and pinned fingerprint.
  * 12. The code is printed in one run of eight, or a code typed with the space the machine shows, without it or in
  *     another case does not complete.
+ * 13. A machine with agents is revoked without stopping them when no stop is attached.
  */
 
 let tmp: string;
@@ -362,6 +363,19 @@ describe('revoking', () => {
     expect(fs.existsSync(path.join(dir, link.id))).toBe(true);
     expect(await links.revoke(link.id, { anyway: true })).toMatchObject({ ok: true, id: link.id });
     expect(links.list()).toEqual([]);
+  });
+
+  it('17. a machine with agents is not revoked unless its agents are stopped first', async () => {
+    const links = engine({ agentsOn: () => ['a1'] });
+    const { link, host } = await linkMachine(links, 'workshop-pc', 'agent@buildbox');
+    const r = await links.revoke(link.id);
+    expect(r).toMatchObject({ ok: false, code: 'stop_failed' });
+    if (r.ok) throw new Error('revoked without stopping its agents');
+    expect(r.failed).toEqual([{ id: 'a1', name: 'a1', why: 'its agents must be stopped before the machine is revoked' }]);
+    expect(r.error).toMatch(/not revoked/i);
+    expect(links.list()).toHaveLength(1);
+    expect(fs.existsSync(path.join(dir, link.id))).toBe(true);
+    expect(fs.readFileSync(path.join(host.home, '.ssh', 'authorized_keys'), 'utf8')).toContain(`tars-link-${link.id}`);
   });
 });
 
