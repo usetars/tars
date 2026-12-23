@@ -222,9 +222,16 @@ test('a refusal at the delay that its program never took says it was refused, ne
   seedSandbox(home);
   const project = path.join(home, 'projects', 'tars');
   const now = new Date().toISOString();
+  // A stand-in that asks nothing: no program of the machine is started.
+  const quiet = writeNodeCli(path.join(home, 'quiet.cjs'), [
+    "if (process.argv.includes('--version')) { console.log('2.1.289 (Claude Code)'); process.exit(0); }",
+    "process.stdout.write('ready\\r\\n');",
+    "process.stdin.resume();",
+    '',
+  ].join('\n'));
   fs.writeFileSync(path.join(home, '.tars', 'agents.json'), JSON.stringify([
     { id: WORKER.id, name: WORKER.name, character: 'robot', provider: 'claude', status: 'idle', role: 'worker',
-      projectPath: project, skills: [], createdAt: now, lastActivity: now },
+      projectPath: project, skills: [], cliPath: quiet, createdAt: now, lastActivity: now },
   ], null, 2));
   const why = 'its program closed, or stopped asking, before it took the answer';
   const refused = { at: now, agentId: WORKER.id, agentName: WORKER.name, cli: 'claude', tool: 'Bash', fingerprint: 'f', decision: 'deny', by: { kind: 'delay', minutes: 30 }, reason: 'Nobody answered this permission question in Tars within 30 minutes, so Tars refused it.' };
