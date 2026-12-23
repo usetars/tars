@@ -6,7 +6,7 @@
 // 0.163): two Claude Code conversations in ~/work/shop, one of them of an account Tars does not have, a codex one in
 // ~/work/api, and one whose folder is the home itself. claude and codex are stand-ins that record each launch.
 //
-// How it fails, written before the code:
+// How it can fail (written after the screen, never run yet):
 // 1. The first run still asks for a folder: nothing found is shown, or a folder that cannot be a project is offered.
 // 2. The projects are not ticked, or the count, the button and the list disagree once one is unticked.
 // 3. The conversation of an account Tars does not have is counted as an agent, and not said with its Sign in.
@@ -15,7 +15,7 @@
 // 5. Adding starts a CLI: every agent is made asleep, nothing runs before the user asks.
 // 6. The screen is gone before what was made is read, or stays after Continue.
 // 7. With no conversation, nothing leads on: no folder to choose, or a button that adds nothing.
-// 8. Back leads nowhere: it shows the first run's own steps.
+// 8. Back leads nowhere: it shows the step before.
 //    Or a project added to Tars before, with no agent and no conversation, is not in the list.
 // 9. A source that cannot be read is silent, says a path or a code on the screen, or Try again reads nothing again.
 // 10. With 38 folders, the ones under the list are not said, the filter keeps the others, or Untick all leaves some.
@@ -23,76 +23,12 @@
 // Red on train/assembly-300-b cff480e37e: no region "First project".
 import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { launchSandboxed, recordValues, writeNodeCli } from './fixture.mjs';
+import { CODEX_ID, DAY, HOME_ID, OTHER_ID, SHOP_ID, THEIRS, claudeConversation, codexConversation, seed } from './first-start-home';
+import { launchSandboxed, recordValues } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 const PORT = apiPort(32061);
-const DAY = 86_400_000;
-const OURS = '11111111-1111-4111-8111-111111111111';
-const THEIRS = '22222222-2222-4222-8222-222222222222';
-const SHOP_ID = '5b1d2c3e-1111-4aaa-8bbb-111111111111';
-const OTHER_ID = '5b1d2c3e-2222-4aaa-8bbb-222222222222';
-const HOME_ID = '5b1d2c3e-4444-4aaa-8bbb-444444444444';
-const CODEX_ID = '019b1d2c-5555-7aaa-8bbb-555555555555';
-
-/** A signed-in CLI that records its launches (all but its answers about itself) and holds its terminal. */
-function recorder(dir: string, name: string, version: string): string {
-  return writeNodeCli(path.join(dir, name), `
-const fs = require('fs');
-const args = process.argv.slice(2);
-if (args.includes('--version')) { console.log(${JSON.stringify(version)}); process.exit(0); }
-if (args.includes('--help')) { console.log('Usage: ${name} [options]\\n  --resume\\n  --permission-mode <mode>\\n  --model <model>'); process.exit(0); }
-if (args[0] === 'auth' && args[1] === 'status') { console.log(JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', email: 'new.user@example.com', orgId: ${JSON.stringify(OURS)} })); process.exit(0); }
-if (args[0] === 'login' && args[1] === 'status') { console.log('Logged in using an API key'); process.exit(0); }
-fs.appendFileSync(${JSON.stringify(path.join(dir, 'launches.jsonl'))}, JSON.stringify({ cli: ${JSON.stringify(name)}, args, agent: process.env.CLAUDE_AGENT_ID || null }) + '\\n');
-setInterval(() => {}, 60000);
-`);
-}
-
-const iso = (ago: number) => new Date(Date.now() - ago).toISOString();
-const jsonl = (lines: object[]) => lines.map(l => JSON.stringify(l)).join('\n') + '\n';
-
-function claudeConversation(home: string, folder: string, id: string, { org = OURS, ago = DAY } = {}) {
-  const dir = path.join(home, '.claude', 'projects', folder.replace(/[^a-zA-Z0-9]/g, '-'));
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, `${id}.jsonl`), jsonl([
-    { type: 'user', sessionId: id, cwd: folder, timestamp: iso(ago + 60_000), uuid: 'u1', message: { role: 'user', content: 'please help' } },
-    { type: 'session-owner', accountUuid: 'x', organizationUuid: org, sessionId: id, via: 'oauth' },
-    { type: 'assistant', sessionId: id, cwd: folder, timestamp: iso(ago), uuid: 'a1', message: { role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'text', text: 'ok' }] } },
-  ]));
-}
-
-function codexConversation(home: string, folder: string) {
-  const at = new Date(Date.now() - 2 * DAY);
-  const day = path.join(home, '.codex', 'sessions', String(at.getUTCFullYear()), String(at.getUTCMonth() + 1).padStart(2, '0'), String(at.getUTCDate()).padStart(2, '0'));
-  fs.mkdirSync(day, { recursive: true });
-  fs.writeFileSync(path.join(day, `rollout-${at.toISOString().slice(0, 19).replace(/:/g, '-')}-${CODEX_ID}.jsonl`), jsonl([
-    { timestamp: at.toISOString(), type: 'session_meta', payload: { id: CODEX_ID, session_id: CODEX_ID, cwd: folder, source: 'cli', timestamp: at.toISOString(), originator: 'codex_cli_rs', cli_version: '0.163.0' } },
-    { timestamp: at.toISOString(), type: 'turn_context', payload: { cwd: folder, approval_policy: 'never', model: 'gpt-5.5-codex', turn_id: 't1' } },
-    { timestamp: at.toISOString(), type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'speed up the api' }] } },
-  ]));
-}
-
-/** A home with no project and no agent, both CLIs signed in, and the conversations `fill` writes. */
-function seed(tag: string, fill: (home: string, folder: (name: string) => string) => void, projects: string[] = []) {
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `tars-first-project-${tag}-`)));
-  const bin = path.join(home, 'stand-in');
-  for (const d of [path.join(home, '.claude'), path.join(home, '.tars'), bin]) fs.mkdirSync(d, { recursive: true });
-  const folder = (name: string) => { const p = path.join(home, 'work', name); fs.mkdirSync(p, { recursive: true }); return p; };
-  fill(home, folder);
-  const claude = recorder(bin, 'claude', '2.1.345 (Claude Code)');
-  const codex = recorder(bin, 'codex', 'codex-cli 0.163.0');
-  fs.writeFileSync(path.join(home, '.tars', 'agents.json'), '[]');
-  fs.writeFileSync(path.join(home, '.tars', 'projects.json'), JSON.stringify(projects.map(folder)));
-  fs.writeFileSync(path.join(home, '.tars', 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
-  fs.writeFileSync(path.join(home, '.tars', 'app-settings.json'), JSON.stringify({
-    autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { claude, codex },
-  }, null, 2));
-  return { home, bin, folder };
-}
-
 type Agent = { name?: string; provider?: string; role?: string; projectPath: string; resumableSessionId?: string; status: string };
 
 async function open(home: string): Promise<{ app: ElectronApplication; page: Page }> {
@@ -100,7 +36,10 @@ async function open(home: string): Promise<{ app: ElectronApplication; page: Pag
     env: { NODE_ENV: 'development', DOROTHY_DEV_URL: `${DEV_URL}/chats`, DOROTHY_API_PORT: PORT, DOROTHY_E2E: '1' },
   });
   const page = await app.firstWindow();
-  await expect(page.getByRole('region', { name: 'First project' })).toBeVisible({ timeout: 300_000 });
+  // The setup assistant opens on its own (e2e/setup-assistant.spec.ts drives it): Welcome, then Claude signed in.
+  await page.getByRole('button', { name: 'Start' }).click({ timeout: 300_000 });
+  await page.getByRole('region', { name: 'Agents' }).getByRole('button', { name: 'Continue' }).click({ timeout: 60_000 });
+  await expect(page.getByRole('region', { name: 'First project' })).toBeVisible();
   return { app, page };
 }
 const agentsOf = (page: Page) => page.evaluate(() =>
@@ -166,7 +105,7 @@ test('the projects of the last 30 days are found, ticked, and added in one click
 
     await screen.getByRole('button', { name: 'Continue' }).click();
     await expect(screen).toHaveCount(0);
-    await expect(page.getByRole('region', { name: 'First run' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Ready' })).toBeVisible();
     // 5. Read last, once everything above had the time to start one.
     values.launches = fs.existsSync(path.join(bin, 'launches.jsonl')) ? fs.readFileSync(path.join(bin, 'launches.jsonl'), 'utf8') : '';
     expect(values.launches).toBe('');
@@ -176,7 +115,7 @@ test('the projects of the last 30 days are found, ticked, and added in one click
   }
 });
 
-test('with no conversation, a folder is chosen and added alone, and Back shows the first run\'s steps', async () => {
+test('with no conversation, a folder is chosen and added alone, and Back shows the step before', async () => {
   test.setTimeout(6 * 60_000);
   const { home, folder } = seed('none', () => {});
   const fresh = folder('fresh');
@@ -191,8 +130,7 @@ test('with no conversation, a folder is chosen and added alone, and Back shows t
 
     // 8. Back, and what it shows.
     await screen.getByRole('button', { name: 'Back' }).click();
-    await expect(page.getByRole('region', { name: 'First run' })).toContainText('Set up your first project');
-    await page.reload();
+    await page.getByRole('region', { name: 'Agents' }).getByRole('button', { name: 'Continue' }).click();
     await expect(screen).toContainText('No conversation in the last 30 days', { timeout: 60_000 });
 
     await app.evaluate(({ dialog }, picked) => {
