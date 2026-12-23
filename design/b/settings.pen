@@ -31313,7 +31313,7 @@
                                           "id": "rg0570",
                                           "name": "t",
                                           "fill": "$b-ok",
-                                          "content": "connected",
+                                          "content": "ready",
                                           "fontFamily": "$font-mono",
                                           "fontSize": 11.5,
                                           "fontWeight": "normal"
@@ -32824,7 +32824,7 @@
                                           "id": "rg0726",
                                           "name": "t",
                                           "fill": "$b-ok",
-                                          "content": "connected",
+                                          "content": "ready",
                                           "fontFamily": "$font-mono",
                                           "fontSize": 11.5,
                                           "fontWeight": "normal"
@@ -34335,7 +34335,7 @@
                                           "id": "rg0882",
                                           "name": "t",
                                           "fill": "$b-ok",
-                                          "content": "connected",
+                                          "content": "ready",
                                           "fontFamily": "$font-mono",
                                           "fontSize": 11.5,
                                           "fontWeight": "normal"
@@ -49318,7 +49318,7 @@
                                   "id": "rg2213",
                                   "name": "t",
                                   "fill": "$b-ok",
-                                  "content": "connected",
+                                  "content": "ready",
                                   "fontFamily": "$font-mono",
                                   "fontSize": 11.5,
                                   "fontWeight": "normal"
