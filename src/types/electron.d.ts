@@ -2024,6 +2024,8 @@ export interface SessionList {
   total: number;
   /** The CLIs whose sessions could not be read, and why, in one sentence each. */
   unread: Array<{ provider: AgentProvider; error: string }>;
+  /** Some `messages` are null only because Tars is still counting them: the same call, a little later, gives them. */
+  counting?: true;
 }
 
 export interface ProjectSession {
@@ -2044,6 +2046,8 @@ export interface ProjectSession {
 
 export interface SessionMessage {
   who: 'you' | 'agent';
+  /** Who wrote it when it is neither the user at the window nor the session's own agent: another agent's name, or a channel (Telegram). */
+  from?: string;
   /** Secrets masked, tool calls left out, cut at 2000 characters. */
   text: string;
   /** ISO; null when the record does not say. */

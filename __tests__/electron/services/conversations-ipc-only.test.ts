@@ -7,13 +7,14 @@
  * 2. An MCP tool does the same: no MCP server's source names them.
  * 3. The channels are not registered at all, or registered somewhere an agent's call arrives: they are
  *    host().handle handlers of electron/handlers/conversations-handlers.ts, and that file opens no route.
+ * 4. The same three for the past sessions of Tars's projects, listed and read (sessions:list, sessions:read).
  */
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
-const MODULES = /recent-conversations|conversation-takeup|conversations-handlers|conversations:(listRecent|takeUp)/;
+const MODULES = /recent-conversations|conversation-takeup|conversations-handlers|conversations:(listRecent|takeUp)|project-sessions|sessions-handlers|sessions:(list|read)/;
 
 function sources(dir: string): string[] {
   const out: string[] = [];
@@ -49,6 +50,13 @@ describe('listing and taking up conversations are IPC only', () => {
     const text = fs.readFileSync(file, 'utf8');
     expect(text).toMatch(/host\(\)\.handle\('conversations:listRecent'/);
     expect(text).toMatch(/host\(\)\.handle\('conversations:takeUp'/);
+    expect(text).not.toMatch(/api-routes|registerRoute|createServer/);
+  });
+
+  it('4. so are the past sessions, through sessions-handlers.ts', () => {
+    const text = fs.readFileSync(path.join(ROOT, 'electron', 'handlers', 'sessions-handlers.ts'), 'utf8');
+    expect(text).toMatch(/host\(\)\.handle\('sessions:list'/);
+    expect(text).toMatch(/host\(\)\.handle\('sessions:read'/);
     expect(text).not.toMatch(/api-routes|registerRoute|createServer/);
   });
 });
