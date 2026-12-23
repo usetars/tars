@@ -10,6 +10,7 @@ import type {
   TeamTemplateStore,
 } from '../types/team-template';
 import { requestedRole, roleFromName } from '../core/agent-role';
+import { describeSecretFileError } from '../utils/secret-file';
 
 const TEAM_TEMPLATES_FILE = path.join(DATA_DIR, 'team-templates.json');
 
@@ -55,17 +56,18 @@ function ensureDir(): void {
 function loadStore(): TeamTemplateStore {
   ensureDir();
   if (!fs.existsSync(TEAM_TEMPLATES_FILE)) return { user: [] };
+  let raw = '';
   try {
-    const data = fs.readFileSync(TEAM_TEMPLATES_FILE, 'utf-8');
-    if (!data.trim()) return { user: [] };
-    const parsed = JSON.parse(data);
+    raw = fs.readFileSync(TEAM_TEMPLATES_FILE, 'utf-8');
+    if (!raw.trim()) return { user: [] };
+    const parsed = JSON.parse(raw);
     return {
       user: Array.isArray(parsed.user)
         ? parsed.user.filter((t: TeamTemplate) => !!t && !t.builtin).map(withMemberRoles)
         : [],
     };
   } catch (err) {
-    console.error('Failed to load team-templates.json:', err);
+    console.error('Failed to load team-templates.json:', describeSecretFileError(err, raw));
     return { user: [] };
   }
 }

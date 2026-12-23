@@ -731,6 +731,10 @@ app would boot with no hooks and a blank window.
 
 ### Signing and notarization
 
+A signed build starts with 25 GB of free disk and no other heavy run on the Mac, and it is stopped
+under 10 GB. The 25 GB is a margin, not a measure, until the free space written down during the
+next signed build replaces it.
+
 A macOS release is signed with a **Developer ID Application** identity, notarized by Apple and
 stapled, the app and the dmg, so that a copy downloaded through Safari (quarantined) opens
 without Gatekeeper's "damaged" or "could not verify". It is that or nothing: there is no ad hoc

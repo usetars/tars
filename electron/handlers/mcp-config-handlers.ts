@@ -6,7 +6,8 @@ import { addMcpServerToJson, removeMcpServerFromJson } from '../utils/mcp-json';
 import { updateSharedTextSync, writeSharedJsonSync } from '../utils/shared-file';
 import { removeTomlTable } from '../utils/toml-tables';
 import { parse as parseToml } from 'smol-toml';
-import { maskEnv, unmaskEnv } from '../utils/masked-env';
+import { maskArgs, maskEnv, unmaskArgs, unmaskEnv } from '../utils/masked-env';
+import { describeSecretFileError, secretFileErrorForWindow } from '../utils/secret-file';
 
 // Tars-managed MCP servers, hidden from the Custom MCP UI
 const DOROTHY_MANAGED_MCPS = new Set([
@@ -63,8 +64,10 @@ function getConfigPath(provider: string): string {
 function readClaudeMcp(): McpServer[] {
   const configPath = getConfigPath('claude');
   if (!fs.existsSync(configPath)) return [];
+  let raw = '';
   try {
-    const data = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+    raw = fs.readFileSync(configPath, 'utf-8');
+    const data = JSON.parse(raw);
     const servers = data.mcpServers || {};
     return Object.entries(servers)
       .filter(([name]) => !DOROTHY_MANAGED_MCPS.has(name))
@@ -78,7 +81,7 @@ function readClaudeMcp(): McpServer[] {
         };
       });
   } catch (err) {
-    console.error('Failed to read Claude MCP config:', err);
+    console.error('Failed to read Claude MCP config:', describeSecretFileError(err, raw));
     return [];
   }
 }
@@ -98,8 +101,10 @@ interface McpConfigFile {
 function readGeminiMcp(): McpServer[] {
   const configPath = getConfigPath('gemini');
   if (!fs.existsSync(configPath)) return [];
+  let raw = '';
   try {
-    const data = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+    raw = fs.readFileSync(configPath, 'utf-8');
+    const data = JSON.parse(raw);
     const servers = data.mcpServers || {};
     return Object.entries(servers)
       .filter(([name]) => !DOROTHY_MANAGED_MCPS.has(name))
@@ -113,7 +118,7 @@ function readGeminiMcp(): McpServer[] {
         };
       });
   } catch (err) {
-    console.error('Failed to read Gemini MCP config:', err);
+    console.error('Failed to read Gemini MCP config:', describeSecretFileError(err, raw));
     return [];
   }
 }
@@ -150,8 +155,10 @@ function writeGeminiMcp(action: 'update' | 'delete', server?: McpServer, deleteN
 function readJsonMcp(provider: string): McpServer[] {
   const configPath = getConfigPath(provider);
   if (!fs.existsSync(configPath)) return [];
+  let raw = '';
   try {
-    const data = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+    raw = fs.readFileSync(configPath, 'utf-8');
+    const data = JSON.parse(raw);
     const servers = data.mcpServers || {};
     return Object.entries(servers)
       .filter(([name]) => !DOROTHY_MANAGED_MCPS.has(name))
@@ -165,7 +172,7 @@ function readJsonMcp(provider: string): McpServer[] {
         };
       });
   } catch (err) {
-    console.error(`Failed to read ${provider} MCP config:`, err);
+    console.error(`Failed to read ${provider} MCP config:`, describeSecretFileError(err, raw));
     return [];
   }
 }
@@ -194,71 +201,34 @@ function writeJsonMcp(provider: string, action: 'update' | 'delete', server?: Mc
 function readCodexMcp(provider: string = 'codex'): McpServer[] {
   const configPath = getConfigPath(provider);
   if (!fs.existsSync(configPath)) return [];
+  let raw = '';
   try {
-    const content = fs.readFileSync(configPath, 'utf-8');
-    return parseTomlMcpServers(content);
+    raw = fs.readFileSync(configPath, 'utf-8');
+    return parseTomlMcpServers(raw);
   } catch (err) {
-    console.error(`Failed to read ${provider} MCP config:`, err);
+    console.error(`Failed to read ${provider} MCP config:`, describeSecretFileError(err, raw));
     return [];
   }
 }
 
 /**
- * Parse [mcp_servers.X] sections from TOML content.
- * Uses regex-based parsing (same approach as codex-provider.ts).
+ * The [mcp_servers.X] tables, read by the parser that checks each write (writeCodexMcp): an argument holding a comma, a
+ * bracket, a quote or a Windows path is one argument, as the CLI reads it, and an env in a table of its own is the
+ * server's env.
  */
 function parseTomlMcpServers(content: string): McpServer[] {
-  const servers: McpServer[] = [];
-  // Match each [mcp_servers.NAME] section
-  const sectionRegex = /\[mcp_servers\.([^\]]+)\]/g;
-  let match: RegExpExecArray | null;
-
-  while ((match = sectionRegex.exec(content)) !== null) {
-    const rawName = match[1].replace(/^"|"$/g, ''); // strip TOML quotes
-    if (DOROTHY_MANAGED_MCPS.has(rawName)) continue;
-
-    // Extract content until next section header or EOF
-    const startIdx = match.index + match[0].length;
-    const nextSection = content.indexOf('\n[', startIdx);
-    const sectionContent = nextSection === -1
-      ? content.slice(startIdx)
-      : content.slice(startIdx, nextSection);
-
-    const command = extractTomlString(sectionContent, 'command');
-    const args = extractTomlArray(sectionContent, 'args');
-    const env = extractTomlTable(sectionContent, 'env');
-
-    servers.push({ name: rawName, command, args, env });
-  }
-
-  return servers;
-}
-
-function extractTomlString(section: string, key: string): string {
-  const match = section.match(new RegExp(`^${key}\\s*=\\s*"([^"]*)"`, 'm'));
-  return match ? match[1] : '';
-}
-
-function extractTomlArray(section: string, key: string): string[] {
-  const match = section.match(new RegExp(`^${key}\\s*=\\s*\\[([^\\]]*)\\]`, 'm'));
-  if (!match) return [];
-  return match[1]
-    .split(',')
-    .map(s => s.trim().replace(/^"|"$/g, ''))
-    .filter(Boolean);
-}
-
-function extractTomlTable(section: string, key: string): Record<string, string> {
-  // Look for inline table: env = { KEY = "val", ... }
-  const match = section.match(new RegExp(`^${key}\\s*=\\s*\\{([^}]*)\\}`, 'm'));
-  if (!match) return {};
-  const result: Record<string, string> = {};
-  const pairs = match[1].split(',');
-  for (const pair of pairs) {
-    const kv = pair.match(/\s*(\w+)\s*=\s*"([^"]*)"/);
-    if (kv) result[kv[1]] = kv[2];
-  }
-  return result;
+  const table = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<string, unknown>;
+  return Object.entries(table(parseToml(content).mcp_servers))
+    .filter(([name]) => !DOROTHY_MANAGED_MCPS.has(name))
+    .map(([name, raw]) => {
+      const cfg = table(raw);
+      return {
+        name,
+        command: typeof cfg.command === 'string' ? cfg.command : '',
+        args: Array.isArray(cfg.args) ? cfg.args as string[] : [],
+        env: table(cfg.env) as Record<string, string>,
+      };
+    });
 }
 
 /** A TOML basic string: JSON's escapes are TOML's, DEL aside (as codex-provider.ts writes them). */
@@ -280,7 +250,9 @@ function writeCodexMcp(action: 'update' | 'delete', server?: McpServer, deleteNa
   const configPath = getConfigPath(provider);
   const targetName = action === 'delete' ? deleteName! : server!.name;
   const outcome = updateSharedTextSync(configPath, current => {
-    let content = removeTomlTable(current ?? '', `mcp_servers.${escapeTomlKey(targetName)}`);
+    const header = `mcp_servers.${escapeTomlKey(targetName)}`;
+    // Its env may be a table of its own: written again inline, or gone with the server.
+    let content = removeTomlTable(removeTomlTable(current ?? '', `${header}.env`), header);
     if (action === 'update' && server) {
       let section = `\n[mcp_servers.${escapeTomlKey(server.name)}]\ncommand = ${tomlString(server.command)}\nargs = [${server.args.map(tomlString).join(', ')}]\n`;
       if (Object.keys(server.env).length > 0) {
@@ -379,17 +351,15 @@ function deleteServer(provider: string, name: string): void {
   }
 }
 
-// ── A server's env, as the window sees it ───────────────────────────
+// ── A server's env and args, as the window sees them ────────────────
 
 /**
- * The env a save writes (utils/masked-env.ts): a value sent as the mask is the one saved under that key for this server,
- * or, for a server renamed in the form (written under its new name, its old one deleted after), for the server it was
- * (`renamedFrom`, the Audit's I2 on #962); an edited mask, or a mask for a key with nothing saved, is refused.
+ * The server a save's masks stand for: the one under the name, or, for a server renamed in the form (written under its
+ * new name, its old one deleted after), the one it was (`renamedFrom`, the Audit's I2 on #962). Its env and args hold
+ * the real values for any mask the form sends back (utils/masked-env.ts).
  */
-function envToWrite(provider: string, name: string, sent: unknown, renamedFrom?: string): { env: Record<string, string> } | { error: string } {
-  const hasMask = sent && typeof sent === 'object' && Object.values(sent as Record<string, unknown>).some(v => typeof v === 'string' && v.includes('\u2022\u2022'));
-  const stored = hasMask ? listServers(provider).find(s => s.name === (renamedFrom || name))?.env : undefined;
-  return unmaskEnv(sent, stored) as { env: Record<string, string> } | { error: string };
+function savedServer(provider: string, name: string, renamedFrom?: string): McpServer | undefined {
+  return listServers(provider).find(s => s.name === (renamedFrom || name));
 }
 
 // ── IPC Registration ────────────────────────────────────────────────
@@ -397,11 +367,15 @@ function envToWrite(provider: string, name: string, sent: unknown, renamedFrom?:
 export function registerMcpConfigHandlers(): void {
   ipcMain.handle('mcp:list', async (_event, params: { provider: string }) => {
     try {
-      const servers = listServers(params.provider).map(server => ({ ...server, env: maskEnv(server.env) as Record<string, string> }));
+      const servers = listServers(params.provider).map(server => ({
+        ...server,
+        args: maskArgs(server.args) as string[],
+        env: maskEnv(server.env) as Record<string, string>,
+      }));
       return { servers };
     } catch (err) {
-      console.error(`Failed to list MCP servers for ${params.provider}:`, err);
-      return { servers: [], error: String(err) };
+      console.error(`Failed to list MCP servers for ${params.provider}:`, describeSecretFileError(err));
+      return { servers: [], error: secretFileErrorForWindow(err) };
     }
   });
 
@@ -415,18 +389,21 @@ export function registerMcpConfigHandlers(): void {
     renamedFrom?: string;
   }) => {
     try {
-      const env = envToWrite(params.provider, params.name, params.env, typeof params.renamedFrom === 'string' ? params.renamedFrom : undefined);
+      const stored = savedServer(params.provider, params.name, typeof params.renamedFrom === 'string' ? params.renamedFrom : undefined);
+      const env = unmaskEnv(params.env, stored?.env);
       if ('error' in env) return { success: false, error: env.error };
+      const args = unmaskArgs(params.args, stored?.args);
+      if ('error' in args) return { success: false, error: args.error };
       updateServer(params.provider, {
         name: params.name,
         command: params.command,
-        args: params.args,
-        env: env.env,
+        args: args.args as string[],
+        env: env.env as Record<string, string>,
       });
       return { success: true };
     } catch (err) {
-      console.error(`Failed to update MCP server:`, err);
-      return { success: false, error: String(err) };
+      console.error(`Failed to update MCP server:`, describeSecretFileError(err));
+      return { success: false, error: secretFileErrorForWindow(err) };
     }
   });
 
@@ -435,8 +412,8 @@ export function registerMcpConfigHandlers(): void {
       deleteServer(params.provider, params.name);
       return { success: true };
     } catch (err) {
-      console.error(`Failed to delete MCP server:`, err);
-      return { success: false, error: String(err) };
+      console.error(`Failed to delete MCP server:`, describeSecretFileError(err));
+      return { success: false, error: secretFileErrorForWindow(err) };
     }
   });
 }

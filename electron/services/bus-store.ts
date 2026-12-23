@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { BUS_FILE } from '../constants';
-import { writeAtomicSync } from '../utils/secret-file';
+import { describeSecretFileError, writeAtomicSync } from '../utils/secret-file';
 import { isSuperAgent } from '../utils';
 import { projectName } from '../platform';
 import { chatNameOf, namedChatOf } from '../core/chat-inbox';
@@ -119,9 +119,11 @@ function emptyFile(): BusFile {
 export function loadBus(): void {
   if (loaded) return;
   loaded = true;
+  let raw = '';
   try {
     if (!fs.existsSync(BUS_FILE)) return;
-    const parsed = JSON.parse(fs.readFileSync(BUS_FILE, 'utf-8')) as Partial<BusFile>;
+    raw = fs.readFileSync(BUS_FILE, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<BusFile>;
     state = {
       ...emptyFile(),
       ...parsed,
@@ -133,7 +135,7 @@ export function loadBus(): void {
   } catch (err) {
     // A journal that cannot be read is not a reason to refuse to start: the
     // app keeps working and the next write replaces it.
-    console.error('[bus] could not read the journal, starting empty:', err);
+    console.error('[bus] could not read the journal, starting empty:', describeSecretFileError(err, raw));
     state = emptyFile();
   }
 }

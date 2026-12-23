@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { parse as parseToml } from 'smol-toml';
 import type { CLIProvider } from '../providers/cli-provider';
-import { writeAtomicSync } from '../utils/secret-file';
+import { describeSecretFileError, writeAtomicSync } from '../utils/secret-file';
 
 /**
  * The MCP servers each agent gets, by its role (2.0.5, the owner's lot 3 of 28/10: "un exécutant ne reçoit plus
@@ -70,11 +70,13 @@ export function mcpConfigPathFor(
   if (!fs.existsSync(full)) return undefined;
   if (orchestrator) return full;
   let config: { mcpServers?: Record<string, unknown>; [key: string]: unknown };
+  let raw = '';
   try {
-    config = JSON.parse(fs.readFileSync(full, 'utf-8'));
+    raw = fs.readFileSync(full, 'utf-8');
+    config = JSON.parse(raw);
   } catch (err) {
     // Not JSON: Claude Code would refuse it anyway; the worker gets what the orchestrator gets, and it is said.
-    console.warn(`[mcp-roles] ${full} is not JSON, so a worker is handed it whole:`, err instanceof Error ? err.message : err);
+    console.warn(`[mcp-roles] ${full} is not JSON, so a worker is handed it whole:`, describeSecretFileError(err, raw));
     return full;
   }
   const servers = { ...(config.mcpServers ?? {}) };
@@ -102,7 +104,7 @@ export function codexRoleArgs(orchestrator: boolean, configFile: string): string
   } catch (err) {
     // None yet is normal. One that is there and cannot be read: a worker may get X from it, if codex can.
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-      console.warn(`[mcp-roles] ${configFile} cannot be read, so no server is switched off for a codex worker:`, err instanceof Error ? err.message : err);
+      console.warn(`[mcp-roles] ${configFile} cannot be read, so no server is switched off for a codex worker:`, describeSecretFileError(err));
     }
     return [];
   }
