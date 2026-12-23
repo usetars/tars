@@ -24,6 +24,9 @@
  * 10. a short id two tasks the caller may read have, one of them in the queue, is answered with one of them instead of
  *     being refused with both long ids;
  * 11. cancelling a task that started by its long id reaches and cancels a legacy request that has the same short id.
+ * 12. a legacy request on a worker is answered only to those who may read it, and the task the id resolved to decides:
+ *     unknown to another project, already_started or already_ended to its asker and its agent, and no request sharing
+ *     its short id is acted on in its place.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
@@ -39,6 +42,7 @@ import { registerAgentRoutes } from '../../../../electron/services/api-routes/ag
 import { registerTaskRoutes } from '../../../../electron/services/api-routes/task-routes';
 import { agents } from '../../../../electron/core/agent-manager';
 import { oneTaskQueue } from '../../../../electron/core/one-task';
+import { enqueueRequest, requestDelivered } from '../../../../electron/core/task-requests';
 import { createTaskLedger, setLiveTaskLedger, type TaskLedger } from '../../../../electron/services/task-ledger';
 import type { RouteApp, RouteContext, RouteRequest } from '../../../../electron/services/api-routes/types';
 import type { AgentStatus, AppSettings } from '../../../../electron/types';
@@ -73,6 +77,13 @@ function started(worker: string, asker: string, ref: string, ended?: string): st
     ledger.terminalEnded(id, { result: ended, stopReason: 'end_turn' });
   }
   return id;
+}
+
+/** The legacy request a real dispatch records on the worker (core/task-requests.ts), queued or delivered. */
+function legacy(worker: string, asker: string, ref: string, delivered = false): void {
+  const agent = agents.get(worker)!;
+  enqueueRequest(agent, asker, { ref, title: 'review the notes' });
+  if (delivered) requestDelivered(agent, ref);
 }
 
 type Reply = { status: number; data: Record<string, unknown> };
@@ -202,6 +213,14 @@ describe('a short id two tasks have', () => {
       expect(String(reply.data.error)).toContain(two);
     }
   });
+
+  it('3. acts on the task the short id resolved to, never on a legacy request that shares it', async () => {
+    const ref = newRef();
+    started('dev', 'lead', ref, 'an older task');
+    legacy('peer', 'lead', ref);
+    expect(await cancel(ref, 'lead', 'it is no longer needed')).toMatchObject({ status: 409, data: { error: 'already_ended' } });
+    expect(agents.get('peer')!.taskQueue).toEqual([expect.objectContaining({ ref, requesterAgentId: 'lead', state: 'queued' })]);
+  });
 });
 
 describe('a task still waiting in its agent\'s queue', () => {
@@ -278,6 +297,24 @@ describe('another project\'s task', () => {
     }
   });
 
+  it('6. keeps a legacy request of another project\'s task unknown to those who may not read it', async () => {
+    const waiting = newRef(), running = newRef();
+    oneTaskQueue.enqueue('dev2', { title: 'waiting', requesterId: 'lead2' }, 1, waiting);
+    legacy('dev2', 'lead2', waiting);
+    const id = started('dev2', 'lead2', running, 'THEIR REPORT');
+    legacy('dev2', 'lead2', running, true);
+    const unknownRef = newRef();
+    for (const theirs of [waiting, running, id]) {
+      for (const caller of ['lead', 'dev', 'peer', undefined]) {
+        const reply = await cancel(theirs, caller);
+        const unknown = await cancel(unknownRef, caller);
+        expect(unknown.status, `unknown by ${caller}`).toBe(404);
+        expect(reply.status, `${theirs} by ${caller}`).toBe(404);
+        expect(but(reply, theirs), `${theirs} by ${caller}`).toBe(but(unknown, unknownRef));
+      }
+    }
+  });
+
   it('8. a call with no agent behind it learns of no task', async () => {
     const ref = newRef();
     const id = started('dev', 'lead', ref, 'THE REPORT');
@@ -295,6 +332,31 @@ describe('cancelling a task that started', () => {
     const id = started('dev', 'lead', ref);
     for (const known of [ref, id]) for (const caller of ['lead', 'dev']) {
       expect(await cancel(known, caller), `${known} by ${caller}`).toMatchObject({ status: 409, data: { error: 'already_started' } });
+    }
+  });
+
+  it('7. with a legacy request delivered, says it started to its asker and its agent', async () => {
+    const ref = newRef();
+    const id = started('dev', 'lead', ref);
+    oneTaskQueue.enqueue('dev', { title: 'review the notes', requesterId: 'lead' }, 1, ref);
+    expect(oneTaskQueue.takeTurn('dev', ref, undefined, 2)).toBe(true);
+    oneTaskQueue.runNamed('dev', id);
+    legacy('dev', 'lead', ref, true);
+    try {
+      for (const known of [ref, id]) for (const caller of ['lead', 'dev']) {
+        expect(await cancel(known, caller), `${known} by ${caller}`).toMatchObject({ status: 409, data: { error: 'already_started' } });
+      }
+    } finally {
+      oneTaskQueue.runEnded('dev');
+    }
+  });
+
+  it('7. with a legacy request delivered, says it ended once it has', async () => {
+    const ref = newRef();
+    const id = started('dev', 'lead', ref, 'THE REPORT');
+    legacy('dev', 'lead', ref, true);
+    for (const known of [ref, id]) for (const caller of ['lead', 'dev']) {
+      expect(await cancel(known, caller), `${known} by ${caller}`).toMatchObject({ status: 409, data: { error: 'already_ended' } });
     }
   });
 

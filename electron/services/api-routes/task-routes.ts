@@ -2,7 +2,7 @@ import { agents, saveAgents } from '../../core/agent-manager';
 import { hasOrchestratorPowers } from '../../core/agent-role';
 import { ptyProcesses, withdrawWaiting } from '../../core/pty-manager';
 import { requestDropped } from '../../core/task-requests';
-import { cancelRight, cancelVerdict } from '../../core/task-cancel';
+import { cancelRight, cancelVerdict, type CancelFleetMember } from '../../core/task-cancel';
 import { oneTaskQueue } from '../../core/one-task';
 import { envelopeValue } from '../../utils/envelope-value';
 import { liveChatStore } from '../../handlers/chat-handlers';
@@ -59,6 +59,18 @@ function readsTaskOf(req: RouteRequest): (agentId: string, requesterId: string |
     const worker = agents.get(agentId);
     return !!caller && !!worker && hasOrchestratorPowers(caller) && caller.projectPath === worker.projectPath;
   };
+}
+
+/**
+ * The legacy requests a caller may know of: a request of a task the caller may not read is no request at all, and a
+ * cancel answers it as an id no task has.
+ */
+function readableFleet(req: RouteRequest): CancelFleetMember[] {
+  const reads = readsTaskOf(req);
+  return [...agents.values()].map((agent) => ({
+    ...agent,
+    taskQueue: (agent.taskQueue ?? []).filter((r) => reads(agent.id, r.requesterAgentId)),
+  }));
 }
 
 /**
@@ -179,7 +191,9 @@ export function registerTaskRoutes(app_: RouteApp): void {
       sendJson({ success: true, cancelled: queued.ref, queuedRun: true, worker: { id: queued.agentId, name: worker?.name } });
       return;
     }
-    const verdict = cancelVerdict(req.params.id, callerId, reason, agents.values());
+    // The task the id resolved to (services/task-ids.ts) decides its own answer: a legacy request with the same short
+    // id neither answers for it nor is acted on in its place.
+    const verdict = cancelVerdict(req.params.id, callerId, reason, ids.taskId ? [] : readableFleet(req));
     // Started already (its turn taken, or typed in), and no longer held anywhere: said so, not "no such task" (2.0.5,
     // the window's frames of #535). Its asker, or the agent it was for, only: anyone else learns nothing of it.
     const gone = !verdict.ok && verdict.error === 'not_found';
