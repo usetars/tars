@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { choose, readTree, OWNERS, OUTSIDE } from '../../scripts/choose-tests.mjs';
+import { choose, readTree, OWNERS, OUTSIDE, WITH_AN_ACCOUNT } from '../../scripts/choose-tests.mjs';
 
 /**
  * Which tests a pull request's changed files can break (BAC-1123). For a pull request only: the whole suite is played
@@ -28,7 +28,10 @@ import { choose, readTree, OWNERS, OUTSIDE } from '../../scripts/choose-tests.mj
  * 15. the changelog, which every pull request changes and sixty specs import, plays them all, and nobody uses the rule;
  * 16. the rule is used on a train or on main, where everything must play;
  * 17. a change that looks like words alone changes what runs: a string, a directive, a comment a bundler obeys;
- * 18. an API route is taken for its server's alone while a hook, a mod or another part of the app calls it too.
+ * 18. an API route is taken for its server's alone while a hook, a mod or another part of the app calls it too;
+ * 19. a pull request is asked for a test that spends tokens or needs an account, or such a test is dropped unsaid;
+ * 20. a new test with a real CLI is taken for one that spends tokens, and no pull request plays it;
+ * 21. a pull request that changes a test which spends tokens is not asked to play it.
  */
 
 const APP: Record<string, string> = {
@@ -68,6 +71,7 @@ const APP: Record<string, string> = {
   'e2e/server.spec.ts': "spawn('mcp-x/dist/bundle.js');",
   'e2e/cli-matrix.spec.ts': "import './fixture.mjs';",
   'e2e/real-codex.live.spec.ts': "// the real codex",
+  'e2e/codex-real.live.spec.ts': "// the real codex, signed in",
   '__tests__/vault-store.test.ts': "import { store } from '../electron/services/vault-store';",
   '__tests__/hub.test.ts': "import { hub } from '../electron/core/hub';",
   '__tests__/alone.test.ts': 'const a = 1;',
@@ -157,7 +161,7 @@ describe('what a change to the words alone plays (17)', () => {
     const c = was(f, `// what it was\n${APP[f]}`);
     expect(c.e2e).toMatchObject({ all: false, files: [] });
     expect(c.matrix).toBe(false);
-    expect(c.live).toEqual({ files: [], outside: [] });
+    expect(c.live).toEqual({ files: [], outside: [], later: [], none: [] });
     expect(c.unit.files).toEqual(['__tests__/late.test.ts', '__tests__/scan.test.ts']);
   });
 
@@ -218,9 +222,26 @@ describe('what no suite plays, and the choice names', () => {
   it('names the real CLIs, and says which has no test in the repository (11, 12)', () => {
     expect(of('electron/core/hub.ts').live.files).toEqual(['e2e/real-codex.live.spec.ts']);
     expect(of('electron/core/hub.ts').live.outside).toEqual(Object.values(OUTSIDE));
-    expect(of('electron/providers/kilo-provider.ts').live).toEqual({ files: [], outside: [OUTSIDE.kilo] });
-    expect(of('src/components/VaultList.tsx').live).toEqual({ files: [], outside: [] });
+    expect(of('electron/providers/kilo-provider.ts').live).toEqual({ files: [], outside: [OUTSIDE.kilo], later: [], none: [] });
+    expect(of('src/components/VaultList.tsx').live).toEqual({ files: [], outside: [], later: [], none: [] });
     expect(of('electron/core/hub.ts', 'electron/providers/kilo-provider.ts').live.files, "one CLI's file takes nothing off another's").toEqual(['e2e/real-codex.live.spec.ts']);
+  });
+
+  it('says a CLI has no test with the real program (12)', () => {
+    const grok = readTree({ files: [...Object.keys(APP), 'electron/providers/grok-provider.ts'], read: (f: string) => APP[f] ?? 'export const grok = 1;' });
+    expect(choose(['electron/providers/grok-provider.ts'], grok).live).toEqual({ files: [], outside: [], later: [], none: ['grok'] });
+  });
+
+  it('leaves the tests that spend tokens to the version, and says which (19)', () => {
+    for (const f of ['electron/core/hub.ts', 'hooks/on-stop.sh', 'package.json']) {
+      expect(of(f).live.files, f).toEqual(['e2e/real-codex.live.spec.ts']);
+      expect(of(f).live.later, f).toEqual(['e2e/codex-real.live.spec.ts']);
+    }
+  });
+
+  it('asks for a test that spends tokens when the pull request changes it (21)', () => {
+    expect(of('e2e/codex-real.live.spec.ts').live).toEqual({ files: ['e2e/codex-real.live.spec.ts'], outside: [], later: [], none: [] });
+    expect(of('e2e/codex-real.live.spec.ts', 'electron/core/hub.ts').live.later, 'asked for once').toEqual([]);
   });
 });
 
@@ -229,6 +250,13 @@ describe('the table, against the repository itself', () => {
 
   it('names only files that exist', () => {
     for (const f of Object.keys(OWNERS)) expect(files, f).toContain(f);
+  });
+
+  it('names only tests that exist among those that need an account, and leaves the others to every pull request (20)', () => {
+    for (const f of Object.keys(WITH_AN_ACCOUNT)) expect(files, f).toContain(f);
+    const live = files.filter(f => /^e2e\/.*\.live\.spec\.ts$/.test(f));
+    const c = choose(['package.json'], readTree({ files, read: (f: string) => fs.readFileSync(f, 'utf8') }));
+    expect(c.live.files).toEqual(live.filter(f => !WITH_AN_ACCOUNT[f as keyof typeof WITH_AN_ACCOUNT]).sort());
   });
 
   it('leaves no CLI test named outside the repository once it is in it', () => {
