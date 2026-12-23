@@ -96,7 +96,9 @@ export default function NewShell({ children }: { children: ReactNode }) {
   const wide = useSyncExternalStore(onWide, () => window.matchMedia(WIDE).matches, () => true);
   const [kept, setKept] = useState(false);
   const folded = kept && wide;
-  useEffect(() => setKept(localStorage.getItem(FOLDED_KEY) === '1'), []);
+  useEffect(() => {
+    try { setKept(localStorage.getItem(FOLDED_KEY) === '1'); } catch { /* storage refused: stay open */ }
+  }, []);
   const drawerButton = useRef<HTMLButtonElement>(null);
   const leaveDrawer = useCallback(() => setDrawer(false), []);
   const fold = useCallback(() => {
@@ -105,7 +107,7 @@ export default function NewShell({ children }: { children: ReactNode }) {
       setDrawer(!drawer);
       return;
     }
-    localStorage.setItem(FOLDED_KEY, kept ? '0' : '1');
+    try { localStorage.setItem(FOLDED_KEY, kept ? '0' : '1'); } catch { /* not remembered, still folds */ }
     setKept(!kept);
   }, [wide, kept, drawer]);
   useEffect(() => {
