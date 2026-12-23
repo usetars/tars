@@ -23,7 +23,7 @@ import { hookChanges, type FolderHook, type FolderHooks } from './folder-hooks';
 export type Policy = {
   /** Whose agents an answer about hooks covers. Not chosen: the agent's alone. */
   hooksAnswerCovers?: 'project' | 'agent';
-  /** How long an answer about a send or an unknown call may be kept. Not chosen: never. */
+  /** How long an answer about a send may be kept. Not chosen: never. The rest's may always be kept, for its tool. */
   sendAnswerLasts?: 'never' | 'chat' | 'always';
 };
 
@@ -228,6 +228,7 @@ export function createProtections(deps: {
     if (ask.withheld) return ['deny'];
     const { sendAnswerLasts } = deps.policy();
     if (answerKey(ask.call) === undefined) return ['allow-once', 'deny'];
+    if (ask.call.kind === 'rest') return ['allow-once', 'allow-always', 'deny'];
     if (sendAnswerLasts === 'chat' && ask.conversationId) return ['allow-once', 'allow-chat', 'deny'];
     if (sendAnswerLasts === 'always') return ['allow-once', 'allow-always', 'deny'];
     return ['allow-once', 'deny'];
@@ -238,8 +239,8 @@ export function createProtections(deps: {
     const key = ask.withheld ? undefined : answerKey(ask.call);
     if (key === undefined) return false;
     const { sendAnswerLasts } = deps.policy();
-    if (sendAnswerLasts === 'chat') return !!ask.conversationId && !!forChat.get(ask.conversationId)?.has(key);
-    if (sendAnswerLasts === 'always') return kept.sends.some((r) => r.key === key && r.project === pathKey(ask.project));
+    if (ask.call.kind !== 'rest' && sendAnswerLasts === 'chat') return !!ask.conversationId && !!forChat.get(ask.conversationId)?.has(key);
+    if (ask.call.kind === 'rest' || sendAnswerLasts === 'always') return kept.sends.some((r) => r.key === key && r.project === pathKey(ask.project));
     return false;
   }
 

@@ -1,13 +1,13 @@
 /**
- * What a connector's call does, read before it runs (BAC-1134): it sends something to someone, it deletes, it writes in
- * its own service, it reads, or Tars cannot tell. The first two and the last ask the person first.
+ * What a connector's call does, read before it runs (BAC-1134): it reads, it sends something to someone, it deletes, or
+ * it is of the rest. Only a read goes without the person being asked.
  *
- * Read from the tool's name and from the action its arguments give, the gravest reading winning. A read is one its name
- * says and its connector declares; what a connector says of itself alone never keeps Tars from asking. This module
- * holds no answer and asks nothing: it says what a call is, where it goes, and the key an answer may be kept under.
+ * Read from the tool's name (whatNameSays) and from the action its arguments give, the gravest reading winning. What a
+ * connector says of itself may make Tars ask, never keep it from asking. This module holds no answer and asks nothing:
+ * it says what a call is, where it goes, and the key an answer may be kept under.
  */
 
-export type ConnectorKind = 'reads' | 'writes' | 'unknown' | 'sends' | 'deletes';
+export type ConnectorKind = 'reads' | 'rest' | 'sends' | 'deletes';
 
 /** What the connector declares of the tool, when Tars has it: MCP's readOnlyHint and destructiveHint. */
 export type ConnectorSays = { readOnly?: boolean; destructive?: boolean };
@@ -29,10 +29,15 @@ export type ConnectorCall = {
 const words = (list: string) => new Set(list.split(' '));
 const DELETES = words('delete remove destroy erase purge trash drop wipe clear empty unlink revoke');
 const SENDS = words('send resend forward publish broadcast notify invite share');
-/** A verb, or the name of the thing: a send, unless a word before it says the call reads or drafts. */
+/** A verb, or the name of the thing: a send, unless a word before it says otherwise (HANDLES, READS, a draft). */
 const SENT_THINGS = words('post reply respond comment message email mail tweet dm announce announcement invitation');
-const READS = words('get list search read fetch find query lookup view show describe count download export');
-const WRITES = words('create update edit add set save move rename upload label unlabel tag mark star archive unarchive draft assign schedule duplicate copy insert append write');
+const READS = words('get list search read view describe fetch find');
+/** What is done to a message without sending one. */
+const HANDLES = words('label unlabel tag untag mark star unstar archive unarchive move copy resolve unresolve pin unpin export download count open close');
+/** Verbs that make a read's name a mixed one, wherever they are. */
+const CHANGES = words('create update upsert edit add set save store move rename upload insert append write replace copy duplicate merge import sync execute apply enable disable assign');
+/** What joins two verbs: each side is read by itself. */
+const JOINS = words('and or then');
 
 /** The arguments that name what a tool of several uses does. */
 const ACTIONS = words('action operation op method command verb mutation');
@@ -53,16 +58,40 @@ function wordsOf(name: string): string[] {
   return name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 }
 
-/** What a name says: the gravest of its words, a thing that is sent counting as a send unless the call reads or drafts it. */
-function kindOfName(name: string): ConnectorKind {
-  const all = wordsOf(name);
-  if (all.some((w) => DELETES.has(w))) return 'deletes';
-  if (all.some((w) => SENDS.has(w))) return 'sends';
-  const thing = all.findIndex((w) => SENT_THINGS.has(w));
-  const read = all.findIndex((w) => READS.has(w));
-  if (thing >= 0 && (read < 0 || read > thing) && !all.includes('draft')) return 'sends';
-  if (read >= 0) return 'reads';
-  return all.some((w) => WRITES.has(w)) ? 'writes' : 'unknown';
+const GRAVITY: Record<ConnectorKind, number> = { reads: 0, rest: 1, sends: 2, deletes: 3 };
+
+/**
+ * What a tool's name says it does: the one rule on names.
+ *
+ * - `deletes`: one of its words deletes.
+ * - `sends`: one of its words sends, publishes, invites or shares; or it names a message, a comment or a post, unless a
+ *   word before says it is read, drafted, or only put in order.
+ * - `reads`: its first word, after the connector's own name, is one of READS, and no other word changes anything.
+ * - `rest`: anything else, a name Tars does not understand included.
+ *
+ * A name that joins two (`get_or_create`) is the gravest of them, so a read joined to anything but a read is no read.
+ */
+export function whatNameSays(tool: string, server = ''): ConnectorKind {
+  const all = wordsOf(tool);
+  const own = new Set(wordsOf(server));
+  let first = 0;
+  while (own.has(all[first]) && !READS.has(all[first])) first++;
+  if (!READS.has(all[first])) first = 0;
+  const parts: string[][] = [[]];
+  all.forEach((word, at) => {
+    if (JOINS.has(word)) parts.push([]);
+    // The connector's own name before a read says nothing, but for a word of it that deletes or sends.
+    else if (at >= first || DELETES.has(word) || SENDS.has(word)) parts[parts.length - 1].push(word);
+  });
+  return parts.map(partSays).reduce((gravest, kind) => (GRAVITY[kind] > GRAVITY[gravest] ? kind : gravest));
+}
+
+function partSays(part: string[]): ConnectorKind {
+  if (part.some((w) => DELETES.has(w))) return 'deletes';
+  if (part.some((w) => SENDS.has(w))) return 'sends';
+  const thing = part.findIndex((w) => SENT_THINGS.has(w) || SENT_THINGS.has(w.replace(/s$/, '')));
+  if (thing >= 0 && !part.includes('draft') && !part.slice(0, thing).some((w) => READS.has(w) || HANDLES.has(w))) return 'sends';
+  return READS.has(part[0]) && !part.some((w) => CHANGES.has(w)) ? 'reads' : 'rest';
 }
 
 const keyOf = (field: string) => field.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -107,22 +136,19 @@ function destinations(given: string[]): string[] {
   return [...new Set(each.map((t) => (t.includes('@') ? t.toLowerCase() : t)))];
 }
 
-const GRAVITY: Record<ConnectorKind, number> = { reads: 0, writes: 1, unknown: 2, sends: 3, deletes: 4 };
-
 /** A connector's call, by the name Claude Code gives its tool (`mcp__<server>__<tool>`), or null for any other tool. */
 export function connectorCall(toolName: string, input: unknown, says: ConnectorSays = {}): ConnectorCall | null {
   const name = /^mcp__(.+?)__(.+)$/.exec(toolName);
   if (!name) return null;
   const [, server, tool] = name;
   const read = readInput(input);
-  let kind = kindOfName(tool);
+  let kind = whatNameSays(tool, server);
   // An action only makes a call graver: `list` given to a tool that deletes does not make it a read.
   for (const action of read.actions) {
-    const said = kindOfName(action);
-    if ((said === 'sends' || said === 'deletes') && GRAVITY[said] > GRAVITY[kind]) kind = said;
+    const said = whatNameSays(action);
+    if (GRAVITY[said] > GRAVITY[kind]) kind = said;
   }
-  const doubtful = (kind === 'reads' && says.readOnly !== true) || (kind === 'writes' && says.destructive === true) || !read.whole;
-  if (doubtful && GRAVITY[kind] < GRAVITY.unknown) kind = 'unknown';
+  if (kind === 'reads' && (says.readOnly === false || says.destructive === true || !read.whole)) kind = 'rest';
   return {
     server, tool, kind,
     to: destinations(read.to),
@@ -134,12 +160,12 @@ export function connectorCall(toolName: string, input: unknown, says: ConnectorS
 
 /** Whether the person is asked before this call runs. */
 export function asksFirst(kind: ConnectorKind): boolean {
-  return GRAVITY[kind] >= GRAVITY.unknown;
+  return kind !== 'reads';
 }
 
 /**
  * What an answer to this call may be kept under, when the owner has answers kept: for a send, this connector, this
- * tool, this account and exactly this set of destinations; for an unknown call, this tool on this account. Undefined
+ * tool, this account and exactly this set of destinations; for the rest, this tool on this account. Undefined
  * when no answer is ever kept: a call that deletes or may delete, a send that names no destination.
  */
 export function answerKey(call: ConnectorCall): string | undefined {
