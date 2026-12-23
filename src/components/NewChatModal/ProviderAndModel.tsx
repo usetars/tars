@@ -177,6 +177,8 @@ export function ProviderAndModel({
         triggerLabel={current ? <span className="inline-flex items-center gap-1.5"><ProviderIconRenderer icon={current.icon} className="w-3.5 h-3.5 text-muted-foreground" />{current.label}</span> : provider}
         options={providers.map(({ value, label, hint, hintClassName, disabled }) => ({ value, label, hint, hintClassName, disabled }))}
         onChange={(id) => {
+          // The program it is on, picked again, changes nothing: its model and its server stay.
+          if (id === provider) return;
           onProviderChange(id as typeof provider);
           onModelChange(PROVIDER_DEFAULT_MODEL[id]);
           if (endpointChoice?.endpointId) onEndpointChoiceChange?.({ endpointId: null, traces: false });

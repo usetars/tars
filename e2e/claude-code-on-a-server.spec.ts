@@ -16,7 +16,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *
  * How it fails, written before the code:
  * 1. An agent running Claude Code on a server, opened, renamed and saved: it loses its server or its model, or its next
- *    start does not reach the server; or the window does not show the model it runs.
+ *    start does not reach the server; or the window does not show the model it runs, or drops it when the program the
+ *    agent is on is picked again.
  * 2. An agent on a server, whose program the window does not offer servers to: a save takes it off its server, or is
  *    refused although nothing of what it runs was changed.
  * 3. The user picks one of Claude's own models: the agent stays on the server, or starts there; or picking it for one
@@ -230,6 +231,10 @@ test('an agent running Claude Code on a model server is made, edited and kept th
     await openEdit(LEAVES);
     // The window has read the sign-in since the first dialog: absent here is not "not read yet".
     await expect.soft(signedOutLine(edit), '6: signed out is not said while it is on the server').toHaveCount(0);
+    // 1. Here, where the server is left anyway: the rename above is a save with nothing else touched.
+    await edit.getByRole('button', { name: 'What it runs', exact: true }).click();
+    await page.locator('[role="option"][data-value="claude"]').click({ timeout: 15_000 });
+    await expect.soft(modelOf(edit), '1: Claude Code picked again keeps it').toHaveText(MODEL);
     await modelOf(edit).click();
     const own = page.locator('[role="option"]:not([data-value^="@server/"]):not([data-value="default"])').first();
     await expect(own).toBeVisible({ timeout: 15_000 });
