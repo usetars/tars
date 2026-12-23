@@ -22400,13 +22400,6 @@
                       "fontWeight": "500"
                     }
                   ]
-                },
-                {
-                  "type": "frame",
-                  "id": "pj0Bp5",
-                  "name": "sp",
-                  "width": "fill_container",
-                  "height": 1
                 }
               ]
             },
