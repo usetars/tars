@@ -24,13 +24,30 @@
  * 14. A line being written, or one that is not JSON, throws.
  * 15. A key changes from one call to the next, or holds a path.
  * 16. The words of another agent are said to be the user's, with no name.
+ *
+ * And, for the sessions of every CLI (BAC-1179), written before the code that reads them:
+ * 17. A CLI whose sessions Tars can read is left out, or has a shape of its own: Qwen Code (its archive too), OpenCode's
+ *     two sets of tables, Kilo, Grok's two folders, pi started by hand, the Antigravity conversations an agent holds.
+ * 18. Something is read before a page asks: when Tars starts, or by the list of projects.
+ * 19. One project's page reads the transcripts of the others.
+ * 20. What has not changed is read again, after a restart too; or what has changed is not.
+ * 21. The answer waits for the last session, or does not say that it goes on; the oldest are read first.
+ * 22. The kept file holds a secret, a word of a session outside Tars's projects or of a project taken off Tars, or can be
+ *     read by another account; one that is damaged stops everything.
+ * 23. A CLI whose sessions Tars cannot read is passed over in silence, or named where nobody uses it.
+ * 24. A subagent's session, or a one-shot run's, is listed.
+ * 25. The number for each CLI counts what was sent and not what there is.
+ * 26. A project worked in with another CLI than Claude Code is not found, or a worktree is taken for a project.
+ * 27. The last date of each project reads whole transcripts.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { createProjectSessions, type ProjectSessionsDeps } from '../../../electron/services/project-sessions';
 import { encodeProjectDirName } from '../../../electron/utils/resume-session';
+import { opencodeUuidOf } from '../../../electron/providers/opencode-cli';
+import { opencodeOne, opencodeTwo } from '../../setup/fixtures/opencode-db';
 import { skipOnWindows } from '../../setup/platform-limits';
 
 const DAY = 86_400_000;
@@ -48,11 +65,18 @@ let removed: string[];
 let agents: ReturnType<ProjectSessionsDeps['agents']>;
 let secrets: string[];
 let clock: number;
+let ampHere: boolean;
 
 const sessions = (over: Partial<ProjectSessionsDeps> = {}) => createProjectSessions({
   claudeRoots: () => [path.join(home, '.claude', 'projects')],
   codexHome: () => path.join(home, '.codex'),
   piRoot: () => path.join(home, '.tars', 'pi', 'sessions'),
+  piOwnRoot: () => path.join(home, '.pi', 'agent', 'sessions'),
+  qwenRoot: () => path.join(home, '.qwen', 'projects'),
+  grokHome: () => path.join(home, '.grok'),
+  agyBrain: () => path.join(home, '.gemini', 'antigravity-cli', 'brain'),
+  databases: () => [{ provider: 'opencode', file: path.join(home, 'opencode.db') }, { provider: 'kilo', file: path.join(home, 'kilo.db') }],
+  ampHere: async () => ampHere,
   home,
   projects: () => [alpha, beta],
   removed: () => removed,
@@ -60,7 +84,7 @@ const sessions = (over: Partial<ProjectSessionsDeps> = {}) => createProjectSessi
   held: () => [],
   secrets: async () => secrets,
   now: () => clock,
-  countWaitMs: 5_000,
+  waitMs: 20_000,
   ...over,
 });
 
@@ -110,7 +134,9 @@ beforeEach(() => {
   agents = [];
   secrets = [];
   clock = NOW;
+  ampHere = false;
 });
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('listing', () => {
   it('1. a session of last year is listed, the newest first', async () => {
@@ -205,7 +231,9 @@ describe('listing', () => {
 
   it('7, 13. a count that is not ready is null, and said to be on its way', async () => {
     claude(alpha, 1);
-    const s = sessions({ countWaitMs: 0 });
+    const s = sessions({ waitMs: 0 });
+    await s.list();
+    await s.idle();
     expect(await s.list()).toMatchObject({ counting: true, sessions: [{ messages: null }] });
     await s.idle();
     const r = await s.list();
@@ -300,6 +328,336 @@ describe('listing', () => {
     expect((await sessions().list()).sessions).toEqual([expect.objectContaining({
       key: `pi:${id(5)}`, provider: 'pi', projectPath: beta, title: 'pi, look', messages: 2, agent: { id: 'p1', name: 'Pi' },
     })]);
+  });
+});
+
+/** A Qwen Code chat file, as its public code writes one. */
+function qwen(folder: string, n: number, o: { title?: string; archived?: boolean; ago?: number } = {}): string {
+  const dir = path.join(home, '.qwen', 'projects', folder.replace(/[^a-zA-Z0-9]/g, '-'), 'chats', ...(o.archived ? ['archive'] : []));
+  fs.mkdirSync(dir, { recursive: true });
+  const ago = o.ago ?? DAY;
+  const record = (type: string, more: object) => line({ uuid: `${type}${n}`, parentUuid: null, sessionId: id(n), timestamp: iso(ago), type, cwd: folder, version: '0.25.2', ...more });
+  const file = path.join(dir, `${id(n)}.jsonl`);
+  fs.writeFileSync(file, record('user', { message: { role: 'user', parts: [{ text: 'qwen, look' }] } })
+    + record('assistant', { message: { role: 'model', parts: [{ text: 'a thought', thought: true }, { functionCall: { name: 'ls' } }] } })
+    + record('tool_result', { message: { role: 'user', parts: [{ functionResponse: {} }] } })
+    + record('user', { subtype: 'notification', provenance: 'system', message: { role: 'user', parts: [{ text: 'a background task ended' }] } })
+    + record('assistant', { message: { role: 'model', parts: [{ text: 'looked' }] } })
+    + (o.title ? record('system', { subtype: 'custom_title', systemPayload: { customTitle: o.title } }) : ''));
+  const t = new Date(NOW - ago);
+  fs.utimesSync(file, t, t);
+  return file;
+}
+
+/** A grok session in a terminal, under its background service (grok 2.0.21, as terminal-answer.ts reads it). */
+function grokHosted(folder: string, n: number, words = 'grok, look'): void {
+  const dir = path.join(home, '.grok', 'agent-host', 'projects', folder.replace(/[^a-zA-Z0-9]/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, ''), 'agent-transcripts', id(n));
+  fs.mkdirSync(dir, { recursive: true });
+  const said = (role: string, content: object[]) => line({ role, message: { content } });
+  fs.writeFileSync(path.join(dir, `${id(n)}.jsonl`), said('user', [{ type: 'text', text: `<timestamp>2026-12-10T10:00:00Z</timestamp>\n<user_query>\n${words}\n</user_query>` }])
+    + said('assistant', [{ type: 'text', text: 'I look' }, { type: 'tool_use', name: 'ls' }]) + said('assistant', [{ type: 'text', text: 'looked' }]));
+}
+
+/** A grok session under the folder it documents. */
+function grokDocumented(folder: string, n: number, o: { title?: string; hidden?: boolean } = {}): void {
+  const dir = path.join(home, '.grok', 'sessions', encodeURIComponent(folder), id(n));
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'summary.json'), JSON.stringify({
+    info: { id: id(n), cwd: folder }, session_summary: 'a summary', ...(o.title ? { generated_title: o.title } : {}), created_at: iso(2 * DAY), updated_at: iso(DAY), num_messages: 9, num_chat_messages: 5, ...(o.hidden ? { hidden: true } : {}),
+  }));
+}
+
+/** A pi session started by hand, under the folder pi names after its own. */
+function piByHand(folder: string, n: number): void {
+  const dir = path.join(home, '.pi', 'agent', 'sessions', `--${folder.replace(/^[/\\]/, '').replace(/[/\\:]/g, '-')}--`);
+  fs.mkdirSync(dir, { recursive: true });
+  const said = (role: string, content: unknown) => line({ type: 'message', timestamp: iso(DAY), message: { role, ...(role === 'assistant' ? { stopReason: 'stop' } : {}), content } });
+  fs.writeFileSync(path.join(dir, `2026-12-10_${id(n)}.jsonl`), line({ type: 'session', version: 3, id: id(n), timestamp: iso(DAY), cwd: folder }) + said('user', 'pi, by hand') + said('assistant', [{ type: 'text', text: 'looked' }]));
+}
+
+function agy(n: number): void {
+  const dir = path.join(home, '.gemini', 'antigravity-cli', 'brain', id(n), '.system_generated', 'logs');
+  fs.mkdirSync(dir, { recursive: true });
+  const step = (o: object) => line({ created_at: '2026-12-10T10:00:00Z', ...o });
+  fs.writeFileSync(path.join(dir, 'transcript.jsonl'), step({ source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>\nagy, look\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nnot said\n</ADDITIONAL_METADATA>' })
+    + step({ source: 'MODEL', type: 'RUN_COMMAND', content: 'ls' }) + step({ source: 'MODEL', type: 'PLANNER_RESPONSE', content: 'looked' }));
+}
+
+const openData = (name: string) => path.join(home, name);
+
+describe('the sessions of every CLI', () => {
+  it('17. each in the same shape, with its title, its number of messages and its agent', async () => {
+    agents = [{ id: 'g1', name: 'Gravity', projectPath: alpha, provider: 'antigravity' }, { id: 'o1', name: 'Open', projectPath: alpha, provider: 'opencode' }];
+    claude(alpha, 1, { title: 'By claude' });
+    codex(alpha, 2, { name: 'By codex' });
+    qwen(alpha, 3, { title: 'By qwen' });
+    qwen(alpha, 4, { archived: true, ago: 9 * DAY });
+    grokHosted(alpha, 5);
+    grokDocumented(alpha, 6, { title: 'By grok' });
+    piByHand(alpha, 7);
+    agy(8);
+    const one = opencodeOne(openData('opencode.db'));
+    one.session({ id: 'ses_one00000', directory: alpha, title: 'By opencode', at: NOW - DAY });
+    one.say('ses_one00000', [['user', 'open, look'], ['assistant', 'looked']]);
+    one.close();
+    const kilo = opencodeOne(openData('kilo.db'));
+    kilo.session({ id: 'ses_kilo0000', directory: alpha, title: 'By kilo', at: NOW - DAY });
+    kilo.say('ses_kilo0000', [['user', 'kilo, look'], ['assistant', 'looked']]);
+    kilo.close();
+    const r = await sessions({ held: () => [{ agentId: 'g1', sessionIds: [id(8)] }, { agentId: 'o1', sessionIds: [opencodeUuidOf('ses_one00000')!] }] }).list({ projectPath: alpha });
+    const by = Object.fromEntries(r.sessions.map(s => [s.key, s]));
+    expect(Object.fromEntries(Object.entries(by).map(([key, s]) => [key, [s.title, s.messages, s.agent?.name ?? null]]))).toEqual({
+      [`claude:${id(1)}`]: ['By claude', 2, null],
+      [`codex:${id(2)}`]: ['By codex', 2, null],
+      [`qwen-code:${id(3)}`]: ['By qwen', 2, null],
+      [`qwen-code:${id(4)}`]: ['qwen, look', 2, null],
+      [`grok:${id(5)}`]: ['grok, look', 2, null],
+      // Its own record says how many messages, tool calls among them: not what the others count.
+      [`grok:${id(6)}`]: ['By grok', null, null],
+      [`pi:${id(7)}`]: ['pi, by hand', 2, null],
+      [`antigravity:${id(8)}`]: ['agy, look', 2, 'Gravity'],
+      'opencode:ses_one00000': ['By opencode', 2, 'Open'],
+      'kilo:ses_kilo0000': ['By kilo', 2, null],
+    });
+    for (const s of r.sessions) expect(Object.keys(s).sort(), s.key).toEqual(['agent', 'key', 'lastActiveAt', 'messages', 'projectPath', 'provider', 'title']);
+    expect(r.counting).toBeUndefined();
+    expect(r.unread).toEqual([]);
+    expect(Object.fromEntries((r.byProvider ?? []).map(p => [p.provider, p.count]))).toEqual({ claude: 1, codex: 1, 'qwen-code': 2, grok: 2, pi: 1, antigravity: 1, opencode: 1, kilo: 1 });
+  });
+
+  it('17. what was said in each can be read, but for the ones whose record Tars does not read', async () => {
+    agents = [{ id: 'g1', name: 'Gravity', projectPath: alpha, provider: 'antigravity' }];
+    qwen(alpha, 3); grokHosted(alpha, 5); grokDocumented(alpha, 6); piByHand(alpha, 7); agy(8);
+    const two = opencodeTwo(openData('opencode.db'));
+    two.session({ id: 'ses_two00000', directory: alpha, title: null, at: NOW - DAY });
+    two.say('ses_two00000', [['user', 'open, look'], ['assistant', 'looked']]);
+    two.close();
+    const s = sessions({ held: () => [{ agentId: 'g1', sessionIds: [id(8)] }] });
+    for (const [key, first] of [[`qwen-code:${id(3)}`, 'qwen, look'], [`grok:${id(5)}`, 'grok, look'], [`pi:${id(7)}`, 'pi, by hand'], [`antigravity:${id(8)}`, 'agy, look'], ['opencode:ses_two00000', 'open, look']]) {
+      const r = await s.read({ key });
+      expect(r, key).toMatchObject({ success: true, total: 2, session: { title: first }, messages: [{ who: 'you', text: first }, { who: 'agent', text: 'looked' }] });
+    }
+    expect(await s.read({ key: `grok:${id(6)}` })).toMatchObject({ success: false, code: 'unreadable', error: expect.stringContaining('Grok') });
+  });
+
+  it('24. no subagent, no one-shot run, no hidden session', async () => {
+    const db = opencodeOne(openData('opencode.db'));
+    db.session({ id: 'ses_parent00', directory: alpha, title: 'Mine', at: 2 });
+    db.session({ id: 'ses_child000', directory: alpha, title: 'A subagent', at: 3, parent: 'ses_parent00' });
+    db.close();
+    codex(alpha, 1, { source: 'exec' });
+    codex(alpha, 2, { source: { subagent: 'review' } });
+    grokDocumented(alpha, 3, { hidden: true });
+    expect((await sessions().list()).sessions.map(s => s.key)).toEqual(['opencode:ses_parent00']);
+  });
+
+  it('17. OpenCode\'s header names its agent, whoever holds the session now', async () => {
+    agents = [{ id: 'agent-3', name: 'Open', projectPath: alpha, provider: 'opencode' }];
+    const db = opencodeOne(openData('opencode.db'));
+    db.session({ id: 'ses_one00000', directory: alpha, title: 'New session', at: 2 });
+    db.say('ses_one00000', [['user', `[Tars: you are agent "Open" (id agent-3), worker of project ${alpha}.]\n\nwrite the page`]]);
+    db.close();
+    expect((await sessions().list()).sessions[0]).toMatchObject({ agent: { id: 'agent-3', name: 'Open' }, messages: 1 });
+  });
+
+  it('10, 17. a database that is not one is said, and the others answer', async () => {
+    claude(alpha, 1);
+    fs.writeFileSync(openData('kilo.db'), 'not a database, by far: long enough to hold a header of a hundred bytes or more, and some more after it.');
+    const r = await sessions().list();
+    expect(r.sessions.map(s => s.provider)).toEqual(['claude']);
+    expect(r.unread).toEqual([{ provider: 'kilo', error: expect.stringContaining('Kilo') }]);
+    expect(r.unread[0].error).not.toContain(home);
+  });
+
+  it('23. what Tars cannot read is named, where somebody uses it', async () => {
+    claude(alpha, 1);
+    expect((await sessions().list()).notRead).toBeUndefined();
+    agents = [{ id: 'a1', name: 'Amp', projectPath: beta, provider: 'amp' }];
+    expect((await sessions().list({ projectPath: alpha })).notRead).toBeUndefined();
+    expect((await sessions().list({ projectPath: beta })).notRead).toEqual([{ provider: 'amp' }]);
+    agents = [{ id: 'g1', name: 'Gravity', projectPath: alpha, provider: 'antigravity' }];
+    ampHere = true;
+    agy(8);
+    const held = { held: () => [{ agentId: 'g1', sessionIds: [id(8)] }] };
+    expect((await sessions(held).list({ projectPath: alpha })).notRead).toEqual([{ provider: 'amp' }]);
+    // One opened by hand: nothing says which folder it was in.
+    agy(9);
+    expect((await sessions(held).list({ projectPath: alpha })).notRead).toEqual([{ provider: 'amp' }, { provider: 'antigravity', byHand: true }]);
+  });
+
+  it('25. the number for each CLI is of all that match, whatever was sent', async () => {
+    for (let n = 1; n <= 12; n++) claude(alpha, n, { title: 'One' });
+    codex(alpha, 20, { name: 'One' });
+    const r = await sessions().list({ projectPath: alpha, limit: 3 });
+    expect(r).toMatchObject({ total: 13, byProvider: [{ provider: 'claude', count: 12 }, { provider: 'codex', count: 1 }] });
+    expect(r.sessions).toHaveLength(3);
+  });
+});
+
+describe('what it costs', () => {
+  const indexFile = () => path.join(home, 'private', 'sessions-index.json');
+  const foldersFile = () => path.join(home, 'private', 'session-folders.json');
+  const kept = (over: Partial<ProjectSessionsDeps> = {}) => sessions({ indexFile: indexFile(), foldersFile: foldersFile(), ...over });
+  const long = (n: number) => ({ extra: Array.from({ length: n }, (_, i) => answered('y'.repeat(500), 5000, `f${i}`)).join('') });
+
+  it('18. nothing is read before a page asks, nor by the list of projects', async () => {
+    claude(alpha, 1); qwen(beta, 2);
+    const reads = vi.spyOn(fs.promises, 'open');
+    const s = kept();
+    expect(await s.foundFolders()).toEqual([]);
+    await s.idle();
+    expect(s.stats()).toMatchObject({ bytes: 0, rows: 0 });
+    expect(reads).not.toHaveBeenCalled();
+  });
+
+  it('19. a project\'s page opens no transcript of another, and only the start of a file whose name does not say its folder', async () => {
+    const other = path.join(home, 'work', 'other');
+    fs.mkdirSync(other, { recursive: true });
+    claude(alpha, 1);
+    for (let n = 2; n < 12; n++) claude(beta, n, long(600));
+    for (let n = 20; n < 30; n++) codex(other, n);
+    const s = sessions();
+    await s.list({ projectPath: alpha });
+    await s.idle();
+    expect(s.stats().bytes).toBeLessThan(60_000);
+  });
+
+  it('20. what has not changed is not read again, after a restart either; what has is', async () => {
+    const file = claude(alpha, 1, { title: 'One', ...long(600) });
+    codex(alpha, 2, { name: 'Two' });
+    qwen(alpha, 3, { title: 'Three' });
+    const db = opencodeOne(openData('opencode.db'));
+    db.session({ id: 'ses_one00000', directory: alpha, title: 'Four', at: NOW - DAY });
+    db.say('ses_one00000', [['user', 'open, look']]);
+    db.close();
+    const first = kept();
+    const before = await first.list();
+    expect(before.sessions).toHaveLength(4);
+    await first.idle();
+
+    const second = kept();
+    expect(await second.list()).toEqual(before);
+    await second.idle();
+    expect(second.stats()).toMatchObject({ bytes: 0, rows: 0 });
+
+    fs.appendFileSync(file, said('one more', 0, 'u9'));
+    const again = opencodeOne(openData('opencode.db'));
+    again.session({ id: 'ses_two00000', directory: alpha, title: 'Five', at: NOW });
+    again.close();
+    const third = kept();
+    const after = await third.list();
+    expect(after.sessions.find(s => s.key === `claude:${id(1)}`)?.messages).toBe(603);
+    expect(after.sessions.map(s => s.title)).toContain('Five');
+    // Its two ends, and what it gained: never the whole of it.
+    expect(third.stats().bytes).toBeLessThan(fs.statSync(file).size);
+  });
+
+  it('20. a transcript that has gone is no longer listed', async () => {
+    const file = claude(alpha, 1);
+    claude(alpha, 2); codex(alpha, 3);
+    const first = kept();
+    await first.list();
+    await first.idle();
+    fs.rmSync(file);
+    fs.rmSync(path.join(home, '.codex', 'sessions'), { recursive: true });
+    expect((await kept().list()).sessions.map(s => s.key)).toEqual([`claude:${id(2)}`]);
+  });
+
+  it('21. it answers at once with what it has, says it goes on, then gives the rest', async () => {
+    for (let n = 1; n <= 40; n++) claude(alpha, n, { ago: n * DAY });
+    const s = kept({ waitMs: 0 });
+    expect(await s.list({ projectPath: alpha })).toMatchObject({ reading: true });
+    await s.idle();
+    const r = await s.list({ projectPath: alpha });
+    expect(r.reading).toBeUndefined();
+    expect(r.total).toBe(40);
+  });
+
+  it('21. the newest first', async () => {
+    for (let n = 1; n <= 30; n++) claude(alpha, n, { ago: ((n * 7) % 31) * DAY });
+    const opened: string[] = [];
+    const real = fs.promises.open;
+    vi.spyOn(fs.promises, 'open').mockImplementation(((file: string, ...rest: unknown[]) => { opened.push(path.basename(file)); return (real as (...a: unknown[]) => unknown)(file, ...rest); }) as never);
+    await sessions().list({ projectPath: alpha, limit: 1 });
+    const order = opened.filter((name, i) => opened.indexOf(name) === i).map(name => (Number(name.slice(-8, -6)) * 7) % 31);
+    expect(order).toHaveLength(30);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it('13. only as many messages are counted as were asked for', async () => {
+    for (let n = 1; n <= 6; n++) claude(alpha, n, { ago: n * DAY });
+    const r = await sessions().list({ projectPath: alpha, count: 2 });
+    expect(r.sessions.map(s => s.messages)).toEqual([2, 2, null, null, null, null]);
+    expect(r.counting).toBeUndefined();
+  });
+
+  it('22. what is kept holds no secret, and no word of a session outside Tars\'s projects', async () => {
+    const other = path.join(home, 'work', 'other');
+    fs.mkdirSync(other, { recursive: true });
+    secrets = ['hunter2-of-the-user'];
+    claude(alpha, 1, { title: `Rotate ${FAKE_KEY} with hunter2-of-the-user` });
+    codex(other, 2);
+    const db = opencodeOne(openData('opencode.db'));
+    db.session({ id: 'ses_one00000', directory: other, title: 'Private matters', at: NOW });
+    db.close();
+    const s = kept();
+    await s.list();
+    await s.idle();
+    const text = fs.readFileSync(indexFile(), 'utf8');
+    expect(text).toContain('Rotate');
+    expect(text).not.toMatch(/hunter2|sk-ant|fix the build|Private matters/);
+    if (process.platform !== 'win32') expect(fs.statSync(indexFile()).mode & 0o077).toBe(0);
+    // Taken off Tars, its words go at the next reading.
+    removed = [alpha];
+    claude(beta, 5);
+    const later = kept();
+    await later.list();
+    await later.idle();
+    expect(fs.readFileSync(indexFile(), 'utf8')).not.toContain('Rotate');
+  });
+
+  it.each(['', '{', '[]', '{"v":1,"files":7,"bases":{}}', '{"v":1,"files":[null,{"file":3}],"bases":[{"file":1}]}', '{"v":99,"files":[]}'])('22. a kept file that is damaged is read anew: %s', async text => {
+    claude(alpha, 1);
+    fs.mkdirSync(path.dirname(indexFile()), { recursive: true });
+    fs.writeFileSync(indexFile(), text);
+    fs.writeFileSync(foldersFile(), text);
+    const s = kept();
+    expect(await s.foundFolders()).toEqual([]);
+    expect((await s.list()).total).toBe(1);
+  });
+
+  it('26. the folders another CLI than Claude Code worked in are found, newest first, once a page has read them', async () => {
+    const made = (name: string) => { const p = path.join(home, 'work', name); fs.mkdirSync(p, { recursive: true }); return p; };
+    codex(made('by-codex'), 1, { ago: 2 * DAY });
+    codex(made('one-shot'), 2, { source: 'exec' });
+    qwen(made('by-qwen'), 3, { ago: 3 * DAY });
+    piByHand(made('by-pi'), 4);
+    grokDocumented(made('by-grok'), 5);
+    claude(made('by-claude'), 6);
+    codex(path.join(made('by-codex'), '.worktrees', 'x'), 7);
+    const db = opencodeTwo(openData('opencode.db'));
+    db.session({ id: 'ses_two00000', directory: made('by-opencode'), title: 'x', at: NOW - 9 * DAY });
+    db.close();
+    const s = kept();
+    await s.last();
+    await s.idle();
+    // After a restart too, from its own small file.
+    for (const from of [s, kept()]) {
+      const found = (await from.foundFolders()).map(f => path.basename(f.path));
+      expect([...found].sort()).toEqual(['by-codex', 'by-grok', 'by-opencode', 'by-pi', 'by-qwen']);
+      expect(found[found.length - 1]).toBe('by-opencode');
+    }
+  });
+
+  it('27. the last date of each project, from the start of a few files', async () => {
+    for (let n = 1; n <= 20; n++) claude(alpha, n, { ago: n * DAY, ...long(400) });
+    codex(beta, 30, { ago: 3 * DAY });
+    const s = sessions();
+    const r = await s.last();
+    expect(r.reading).toBeUndefined();
+    expect(Object.fromEntries(r.projects.map(p => [p.projectPath, p.lastActiveAt]))).toMatchObject({ [alpha]: iso(DAY) });
+    expect(r.projects.map(p => p.projectPath).sort()).toEqual([alpha, beta]);
+    expect(s.stats().bytes).toBeLessThan(80_000);
   });
 });
 
