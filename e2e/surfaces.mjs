@@ -315,8 +315,8 @@ export const VOLATILE = {
     // A gateway's address on this machine carries the local API's port, which
     // each run's E2E_PORT_OFFSET moves (e2e/ports.mjs). The field alone is
     // masked: its row's words stay compared. Series 2 (#957): the row is the
-    // gateway's « Address », in the Hermes connections block, on Hermes's page in Agents since 3.0.0.
-    selector: '#settings-block-hermes-gateways [data-settings-row]:has([data-settings-label]:text-is("Address")) input',
+    // gateway's « Address », on the Hermes connections' own page since 3.0.0.
+    selector: '#settings-block-hermes-gateways [data-settings-row]:has([data-settings-label]:text-is("Address")) [data-gateway-address]',
     why: "the local API's port, which moves with the run's E2E_PORT_OFFSET",
   },
   'log-chunk-counts': {
@@ -345,7 +345,7 @@ export const VOLATILE = {
   'webhook-url': {
     surfaces: settingsPageSurfaces('ai-providers'),
     platforms: ['win32'],
-    selector: 'input[value*="/api/webhooks/hermes"]',
+    selector: '[data-gateway-address]:text("/api/webhooks/hermes")',
     why: "the webhook URL, on the recording machine's tailnet when it has one",
   },
   'marketplace-plugin-count': {

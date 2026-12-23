@@ -19,7 +19,7 @@ import { SETTINGS_BLOCK_PAGE } from './settings-pages.mjs';
  * 4. A page of 2.1.0 whose name is no tab any more (Connected apps) opens on General from an old link.
  * 5. The search opens the wrong tab, keeps its results once one is picked, or finds nothing and says nothing.
  * 6. Whoever sends error reports finds no switch to stop, or it goes the moment it is turned off.
- * 7. Hermes's page does not lead back to Agents.
+ * 7. Hermes's page does not open its connections, counted, on a page of their own that leads back to it, then to Agents.
  * 8. Anything uncaught on the page.
  * 9. At 200 % (600 wide) the search is not on the title's line, at its right, or it covers the tabs, which are not on
  *    one line; the sidebar's button is not on that line. At any other width the search leaves the tabs' line.
@@ -217,8 +217,16 @@ test('settings: seven tabs, a search at their right, and every setting of 2.1.0 
     await tabs(page).filter({ hasText: 'Agents' }).click();
     await page.locator('[data-provider-row="hermes"]').click();
     await expect(page.locator('#settings-block-hermes')).toBeVisible();
-    await expect(page.locator('#settings-block-hermes-gateways')).toBeVisible();
+    await expect(page.locator('#settings-block-hermes-gateways')).toHaveCount(0);
+    const connections = page.locator('[data-provider-row="hermes-gateways"]');
+    await expect(connections).toHaveText('Hermes connections1');
     await stepShot(page, '04-hermes');
+    await connections.click();
+    await expect(page.locator('#settings-block-hermes-gateways').getByRole('region', { name: 'Hermes', exact: true })).toBeVisible();
+    await expect(page.locator('#settings-block-hermes')).toHaveCount(0);
+    await stepShot(page, '04-hermes-connections');
+    await page.getByRole('button', { name: 'Back to Hermes', exact: true }).click();
+    await expect(page.locator('#settings-block-hermes')).toBeVisible();
     await page.getByRole('button', { name: 'Back to Agents', exact: true }).click();
     await expect(page.locator('[data-provider-page="list"]')).toBeVisible();
     await stepShot(page, '05-agents');
