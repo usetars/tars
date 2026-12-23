@@ -13,17 +13,14 @@ import { SettingsCrumb } from './SettingsCrumb';
 import { AGENT_PAGE_OF } from './constants';
 import { useSettingsTarget } from './settings-target';
 import { SecretRow } from './SecretRow';
-import CliDetail, { type CliVersions } from './CliPanels';
+import CliDetail from './CliPanels';
 import { ClaudeAccountsSection } from './ClaudeAccountsSection';
 import { TasmaniaSection } from './TasmaniaSection';
-import { CLIS } from '@/lib/clis';
 import { KEY_PROVIDERS, keyProviderName } from '@/lib/key-providers';
 import type { HermesSessionState } from '@/types/electron';
-import { useShownClis } from '@/hooks/useShownClis';
-import { versionNumber } from '@/lib/cli-version';
 import { tildePath } from '@/lib/display-path';
 import { secretIsSet } from '@/lib/secret-settings';
-import { useCliDetection } from '@/hooks/useCliDetection';
+import { useCliVersions } from '@/hooks/useCliVersions';
 import { settingsSectionOffered } from '@/lib/claude-accounts-offered';
 import { useEndpoints } from '@/hooks/useEndpoints';
 import { InferenceEndpointsSection } from './InferenceEndpointsSection';
@@ -147,13 +144,9 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
   const waiting = servers.filter(e => !e.approved).length;
   // The retired custom-openai provider is shown only to whoever had filled it in.
   const previousSetting = !!appSettings.customOpenAIEnabled || !!appSettings.customOpenAIBaseUrl?.trim();
-  const [cliVersions, setCliVersions] = useState<CliVersions>(() =>
-    Object.fromEntries(CLIS.filter((c) => !c.soon).map((c) => [c.id, { path: null, version: null, loading: true }])),
-  );
-  const { clis } = useShownClis();
   const hermesState = useHermesState();
   // Ready is where the one detection found the CLI, and its version is asked of that very binary.
-  const { paths: detected, detecting, detectAgain } = useCliDetection();
+  const { clis: driven, versions: cliVersions, detecting, detectAgain } = useCliVersions();
 
   // Find installed apps: looks again, and keeps what it found where nothing was set.
   const findInstalled = async () => {
@@ -190,24 +183,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     setOllamaStatus({ checking: false, reachable: !!result?.reachable });
   }, []);
   useEffect(() => { checkOllama(); }, [checkOllama]);
-
-  useEffect(() => {
-    if (!detected) return;
-    let current = true;
-    void Promise.all(
-      CLIS.filter((c) => !c.soon).map(async (cli) => {
-        const path = (cli.pathKey && detected[cli.pathKey]) || null;
-        if (!path) return [cli.id, { path: null, version: null, loading: false }] as const;
-        try {
-          const result = await window.electronAPI?.shell?.version(path);
-          return [cli.id, { path, version: result?.success ? versionNumber(result.output) : null, loading: false }] as const;
-        } catch {
-          return [cli.id, { path, version: null, loading: false }] as const;
-        }
-      }),
-    ).then((entries) => { if (current) setCliVersions(Object.fromEntries(entries)); });
-    return () => { current = false; };
-  }, [detected]);
 
   // Same fields the provider cards carried, one entry per provider. The key
   // handlers are unchanged: type into local settings, persist on blur.
@@ -298,7 +273,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
   const throughOpenRouter = KEY_PROVIDERS.filter((k) => k.throughOpenRouter && !apiProviders.some((p) => p.id === k.id));
   const openRouterKey = secretIsSet(appSettings, 'openRouterApiKey');
 
-  const driven = clis.filter((c) => !c.soon);
   const installed = driven.filter((c) => cliVersions[c.id]?.loading || cliVersions[c.id]?.path || appSettings.cliPaths?.[c.pathKey as keyof CLIPaths]);
   const notInstalled = driven.filter((c) => !installed.includes(c));
   const withKey = apiProviders.filter((p) => secretIsSet(appSettings, p.keyField));
