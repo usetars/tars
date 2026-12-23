@@ -148,7 +148,7 @@ function Alone({ item }: { item: ChatItem }) {
  * A send the limit refused (`Chat · chats · every slot working`): its sentence,
  * each chat working with a way to it and its Stop, and the words kept.
  */
-function LimitBlock({ outcome, chats }: { outcome: Extract<SendOutcome, { kind: 'limit' }>; chats: ChatView[] }) {
+export function LimitBlock({ outcome, chats }: { outcome: Extract<SendOutcome, { kind: 'limit' }>; chats: ChatView[] }) {
   const [stopping, setStopping] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const stop = async (runnerId: string) => {

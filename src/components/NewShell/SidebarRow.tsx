@@ -31,6 +31,17 @@ const INK: Record<RowState, { word: string; mark: string }> = {
   rest: { word: 'text-text-muted', mark: 'bg-status-idle' },
 };
 
+/** A state beside a name, its square and its word, as Home writes it. At rest it is idle. */
+export function StateMark({ state }: { state: RowState }) {
+  const word = state === 'rest' ? 'idle' : state === 'asks' ? 'asks you' : state;
+  return (
+    <span data-state={state} className={`shrink-0 flex items-center gap-1.5 font-mono text-[11.5px] ${INK[state].word}`}>
+      <span aria-hidden className={`w-[7px] h-[7px] ${INK[state].mark}`} />
+      {word}
+    </span>
+  );
+}
+
 const boxClass = (current: boolean, open = false) =>
   `flex flex-col justify-center gap-[3px] h-[54px] px-3 transition-colors focus-visible:-outline-offset-2 ${
     current ? 'bg-accent-dim' : open ? 'bg-secondary' : 'hover:bg-secondary group-hover:bg-secondary'
@@ -213,7 +224,7 @@ export function ChatRow({ row, current, at, onDeleted }: {
   return (
     <div ref={area} data-chat-row className="group relative">
       {renaming ? (
-        <div className="px-3 py-1.5 bg-secondary">
+        <div className="px-3 py-1.5">
           <input
             autoFocus
             aria-label={`Title of ${title}`}
@@ -229,7 +240,7 @@ export function ChatRow({ row, current, at, onDeleted }: {
           <p className="mt-1 truncate font-mono text-[11.5px] text-text-muted">{name} #{chat.number}</p>
         </div>
       ) : (
-        <Link href={`/chats?chat=${encodeURIComponent(chat.id)}`} aria-current={current ? 'page' : undefined} className={boxClass(current, menuOpen)}>
+        <Link href={`/chats?chat=${encodeURIComponent(chat.id)}`} aria-current={current ? 'page' : undefined} className={boxClass(current, menuOpen || showing)}>
           <Face {...row} dots />
         </Link>
       )}

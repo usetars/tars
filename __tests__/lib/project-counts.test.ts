@@ -52,6 +52,8 @@ describe('countsLine', () => {
   it('says who asks first, then who works, and nobody at rest beside them (5, 6)', () => {
     expect(line(running, agent({}), asking, running)).toBe('1 asks you \u00b7 2 working');
     expect(line(running, failed, agent({ status: 'asleep' }))).toBe('1 working \u00b7 1 error');
+    // Stopped is not at rest: somebody stopped it (5.12 of design/b/shell-home.pen).
+    expect(line(running, failed, agent({ status: 'stopped' }), agent({}))).toBe('1 working \u00b7 1 error \u00b7 1 stopped');
     expect(line(asking, asking, agent({}))).toBe('2 ask you');
   });
 
