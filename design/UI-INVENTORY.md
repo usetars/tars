@@ -265,6 +265,13 @@ Agent · Claude account (and their light copies).
   signed out with sign in beside it in New agent, a new agent in auto, and
   New team on a folder that is not a git repository: First run (2.0.7) ·
   states (its rows `plain folder` and `new agent`, and its light copy)
+- The first project, on one screen, once Claude Code is signed in (3.0.0): the
+  folders of the last 30 days of conversations, ticked, and one click. Frames
+  A1 to A11 · First project (`design/b/first-launch.pen`): found, reading,
+  nothing found, a source not read, another account, many, added, refused, adding, a filter
+  without result, nothing read; their left
+  panel is the setup assistant's, not built yet. Photographed state by state
+  by `e2e/first-project.spec.ts`
 - Replace the orchestrator of <project>?: asked before a save would give the
   role to an agent while another agent of the same project holds it (the
   toggle, a new agent, a move to another project, a team with an orchestrator

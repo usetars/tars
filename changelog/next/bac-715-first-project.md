@@ -1,0 +1,1 @@
+On a new Tars, your projects are found for you: the folders of your last 30 days of Claude Code and Codex conversations, already ticked, and one click adds them. Each gets an orchestrator, and each conversation comes back as an agent, asleep until you wake it.

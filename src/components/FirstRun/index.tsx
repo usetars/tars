@@ -18,6 +18,8 @@ import {
   claudeStepState, deployOutcome, githubLine, readinessLines, setupChoice, setupItems, setupLines, teamLine, teamSummary,
   type SetupFacts, type SetupLine, type SetupStep,
 } from '@/lib/first-run';
+import { conversationsApi } from '@/lib/first-project';
+import { FirstProject } from './FirstProject';
 import { GitHubSignInModal } from './GitHubSignInModal';
 import { useFirstRunHold } from './hold';
 
@@ -81,6 +83,7 @@ export default function FirstRun() {
   const [said, setSaid] = useState<{ lines: Said[]; deployed: boolean; signedOut?: boolean } | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   const [reread, setReread] = useState(0);
+  const [steps, setSteps] = useState(false);
   const planned = (editing && edited) || team?.members || [];
   // The offer is asked for the team the next deploy writes AGENTS.md with (the Audit on #888): asked again whenever it changes.
   const plannedKey = JSON.stringify(planned);
@@ -173,6 +176,14 @@ export default function FirstRun() {
   };
 
   const deployed = !!said?.deployed && held;
+
+  // Signed in: the projects found, on one screen (3.0.0, FirstProject.tsx). Back shows the steps below. A Tars without
+  // the conversations' channels keeps the steps, and so does a step at work: a dialog open, a deploy, what it said.
+  const conversations = conversationsApi();
+  const atWork = signingIn || ghSigningIn || editing || deploying || !!said;
+  if (conversations && claude.done && !steps && !atWork) {
+    return <FirstProject api={conversations} folders={projects.filter(p => p.custom).map(p => p.path)} onBack={() => setSteps(true)} />;
+  }
 
   return (
     <section role="region" aria-label="First run" className="h-full overflow-y-auto flex flex-col items-center gap-3 px-6 py-6">
