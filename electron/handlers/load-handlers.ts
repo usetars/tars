@@ -2,6 +2,7 @@ import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { execFileHeld } from '../core/held-exec';
 import * as path from 'path';
 import { DATA_DIR, privatePath } from '../constants';
+import { emit } from '../host/events';
 import { host } from '../host/host';
 import type { AgentStatus, AppSettings } from '../types';
 import { safeGit } from '../utils/safe-git';
@@ -68,8 +69,7 @@ export function registerLoadHandlers(deps: LoadHandlerDeps): { window: LoadWindo
     const text = JSON.stringify(state);
     if (text === lastSent) return;
     lastSent = text;
-    const win = deps.getMainWindow();
-    if (win && !win.isDestroyed()) win.webContents.send('load:changed', state);
+    emit('load:changed', [state], 'main');
   };
   const tell = () => { void window.refresh().then(send, err => console.error(`[load] the state not read: ${(err as Error).message}`)); };
   const windowDeps: LoadWindowDeps = {

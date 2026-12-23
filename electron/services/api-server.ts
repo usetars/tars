@@ -7,10 +7,10 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as crypto from 'crypto';
 import { EventEmitter } from 'events';
-import { BrowserWindow } from 'electron';
 import { App as SlackApp } from '@slack/bolt';
 import { AgentStatus, AppSettings } from '../types';
 import { API_PORT, API_TOKEN_FILE, DATA_DIR, privatePath } from '../constants';
+import { emit } from '../host/events';
 import { moveOutOfAgentReach } from './settings-secrets';
 import { RouteApp, RouteContext, RouteRequest } from './api-routes';
 import { registerAllRoutes } from './api-routes';
@@ -276,7 +276,6 @@ function matchRoute(pattern: string | RegExp, pathname: string): Record<string, 
 }
 
 export function startApiServer(
-  mainWindow: BrowserWindow | null,
   appSettings: AppSettings,
   getSlackApp: () => SlackApp | null,
   slackResponseChannel: string | null,
@@ -309,7 +308,7 @@ export function startApiServer(
 
   const routeApp = createRouteApp();
   const ctx: RouteContext = {
-    mainWindow,
+    mainWindow: { isDestroyed: () => false, webContents: { send: (channel, ...args) => emit(channel, args, 'main') } },
     appSettings,
     getAppSettings: getAppSettings || (() => appSettings),
     getSlackApp,

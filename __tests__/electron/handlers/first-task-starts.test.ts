@@ -116,7 +116,7 @@ function deps(): IpcHandlerDependencies {
     ptyProcesses,
     saveAgents: vi.fn(),
     getAppSettings: () => ({} as AppSettings),
-    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, null, vi.fn(), vi.fn()),
+    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, vi.fn(), vi.fn()),
   };
   return new Proxy(fixed, {
     get(target, key: string) {

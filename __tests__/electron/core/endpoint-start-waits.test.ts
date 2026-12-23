@@ -122,7 +122,7 @@ function deps(): IpcHandlerDependencies {
     saveAgents: vi.fn(),
     getAppSettings: () => ({} as AppSettings),
     // The real one, as main.ts hands it.
-    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, null, vi.fn(), vi.fn()),
+    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, vi.fn(), vi.fn()),
   };
   return new Proxy(fixed, {
     get(target, key: string) {
@@ -160,7 +160,7 @@ function openTerminal(agent: AgentStatus, runs: string): { kill: ReturnType<type
   return terminal;
 }
 
-const start = (agent: AgentStatus) => initAgentPty(agent, null, vi.fn(), vi.fn());
+const start = (agent: AgentStatus) => initAgentPty(agent, vi.fn(), vi.fn());
 
 type Answer = { data: Record<string, unknown>; status: number };
 

@@ -16,6 +16,7 @@ import {
   dropConsentFile, followDeletion, recordConsent, settingsNotWritten, traceUploader, uploadPersistence,
 } from '../services/traces-runtime';
 import { whenAnswered } from '../services/trace-db';
+import { broadcastToAllWindows } from '../utils/broadcast';
 import { cleanBaseUrl } from '../services/inference-endpoints';
 import { withKeptKeys } from '../services/settings-secrets';
 import { approvalHeld, forgetApproval, recordApproval } from '../services/endpoint-approvals';
@@ -75,9 +76,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
   };
   const views = (): EndpointView[] => endpointViews(deps.getAppSettings(), [...agents.values()]);
   const view = (id: string) => views().find(v => v.id === id);
-  const tell = (channel: string, payload?: unknown) => {
-    for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, payload);
-  };
+  const tell = (channel: string, payload?: unknown) => broadcastToAllWindows(channel, payload);
 
   ipcMain.handle('endpoints:list', () => views());
 

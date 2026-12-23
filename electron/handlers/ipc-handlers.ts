@@ -5,6 +5,7 @@ import { apiListening, notListening } from '../core/api-listening';
 import { measureFleetDisk, readFleetResources } from '../services/fleet-resources-runtime';
 import { safeGit } from '../utils/safe-git';
 import { ipcMain, dialog } from 'electron';
+import { emit } from '../host/events';
 import { host } from '../host/host';
 import { stopTask, taskBannerOf } from '../services/task-banner';
 import { typeLaunchTask } from '../core/typed-task';
@@ -234,7 +235,7 @@ function registerTrayHandlers(deps: IpcHandlerDependencies): void {
 // ============== PTY Terminal IPC Handlers ==============
 
 function registerPtyHandlers(deps: IpcHandlerDependencies): void {
-  const { ptyProcesses, getMainWindow } = deps;
+  const { ptyProcesses } = deps;
 
   // Create a new PTY terminal
   ipcMain.handle('pty:create', async (_event, { cwd, cols, rows }: { cwd?: string; cols?: number; rows?: number }) => {
@@ -254,12 +255,12 @@ function registerPtyHandlers(deps: IpcHandlerDependencies): void {
 
     // Send data from PTY to renderer
     ptyProcess.onData((data) => {
-      getMainWindow()?.webContents.send('pty:data', { id, data });
+      emit('pty:data', [{ id, data }], 'main');
     });
 
     // Handle PTY exit
     ptyProcess.onExit(({ exitCode }) => {
-      getMainWindow()?.webContents.send('pty:exit', { id, exitCode });
+      emit('pty:exit', [{ id, exitCode }], 'main');
       ptyProcesses.delete(id);
     });
 
@@ -1379,7 +1380,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
 // ============== Skills IPC Handlers ==============
 
 function registerSkillHandlers(deps: IpcHandlerDependencies): void {
-  const { skillPtyProcesses, getMainWindow } = deps;
+  const { skillPtyProcesses } = deps;
 
   // Start skill installation (spawns npx directly: no login shell to avoid
   // users' zshrc/compdef issues breaking the install flow)
@@ -1412,12 +1413,12 @@ function registerSkillHandlers(deps: IpcHandlerDependencies): void {
 
     // Forward PTY output to renderer
     ptyProcess.onData((data) => {
-      getMainWindow()?.webContents.send('skill:pty-data', { id, data });
+      emit('skill:pty-data', [{ id, data }], 'main');
     });
 
     // Handle PTY exit
     ptyProcess.onExit(({ exitCode }) => {
-      getMainWindow()?.webContents.send('skill:pty-exit', { id, exitCode });
+      emit('skill:pty-exit', [{ id, exitCode }], 'main');
       skillPtyProcesses.delete(id);
     });
 
@@ -1550,7 +1551,7 @@ function registerSkillHandlers(deps: IpcHandlerDependencies): void {
 // ============== Plugin IPC Handlers ==============
 
 function registerPluginHandlers(deps: IpcHandlerDependencies): void {
-  const { pluginPtyProcesses, getMainWindow } = deps;
+  const { pluginPtyProcesses } = deps;
 
   // Start plugin installation (creates interactive PTY)
   // Start plugin installation (uses --no-rcs to skip shell rc files that may
@@ -1592,7 +1593,7 @@ function registerPluginHandlers(deps: IpcHandlerDependencies): void {
       : ['-c', finalCommand];
 
     refuseWhileQuitting('plugin install');
-    const onWindows = startPluginInstallOnWindows(id, command, { cols, rows }, env, pluginPtyProcesses, getMainWindow);
+    const onWindows = startPluginInstallOnWindows(id, command, { cols, rows }, env, pluginPtyProcesses);
     if (onWindows) return onWindows;
     const ptyProcess = spawnPty(shell, shellArgs, {
       name: 'xterm-256color',
@@ -1606,12 +1607,12 @@ function registerPluginHandlers(deps: IpcHandlerDependencies): void {
 
     // Forward PTY output to renderer
     ptyProcess.onData((data) => {
-      getMainWindow()?.webContents.send('plugin:pty-data', { id, data });
+      emit('plugin:pty-data', [{ id, data }], 'main');
     });
 
     // Handle PTY exit
     ptyProcess.onExit(({ exitCode }) => {
-      getMainWindow()?.webContents.send('plugin:pty-exit', { id, exitCode });
+      emit('plugin:pty-exit', [{ id, exitCode }], 'main');
       pluginPtyProcesses.delete(id);
     });
 
@@ -2852,7 +2853,7 @@ function registerOllamaHandlers(deps: IpcHandlerDependencies): void {
 // ============== Shell IPC Handlers ==============
 
 function registerShellHandlers(deps: IpcHandlerDependencies): void {
-  const { quickPtyProcesses, getMainWindow } = deps;
+  const { quickPtyProcesses } = deps;
 
   /**
    * Open a directory in a terminal: Terminal.app on macOS, the first one installed on Linux.
@@ -3028,12 +3029,12 @@ function registerShellHandlers(deps: IpcHandlerDependencies): void {
 
     // Forward PTY output to renderer
     ptyProcess.onData((data) => {
-      getMainWindow()?.webContents.send('shell:ptyOutput', { ptyId: id, data });
+      emit('shell:ptyOutput', [{ ptyId: id, data }], 'main');
     });
 
     // Handle PTY exit
     ptyProcess.onExit(({ exitCode }) => {
-      getMainWindow()?.webContents.send('shell:ptyExit', { ptyId: id, exitCode });
+      emit('shell:ptyExit', [{ ptyId: id, exitCode }], 'main');
       quickPtyProcesses.delete(id);
     });
 

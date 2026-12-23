@@ -127,7 +127,7 @@ describe('an agent terminal opened by initAgentPty', () => {
   it('1. once replaced, exits without a completion and without touching the agent', async () => {
     const agent = agentNamed('agent-restarted');
     const notify = vi.fn();
-    const oldId = await initAgentPty(agent, null, notify, vi.fn());
+    const oldId = await initAgentPty(agent, notify, vi.fn());
     agent.ptyId = 'the-terminal-that-replaced-it';
 
     spawned[0].exit(1);
@@ -141,7 +141,7 @@ describe('an agent terminal opened by initAgentPty', () => {
   it('2. still announces the exit of the terminal the agent names', async () => {
     const agent = agentNamed('agent-finished');
     const notify = vi.fn();
-    agent.ptyId = await initAgentPty(agent, null, notify, vi.fn());
+    agent.ptyId = await initAgentPty(agent, notify, vi.fn());
 
     spawned[0].exit(0);
 
@@ -153,7 +153,7 @@ describe('an agent terminal opened by initAgentPty', () => {
 
   it('1, 2. on Windows: the killed shell says nothing, the CLI that replaced it does', async () => {
     const agent = agentNamed('agent-windows-start');
-    const open = (a: AgentStatus) => initAgentPty(a, null, vi.fn(), vi.fn());
+    const open = (a: AgentStatus) => initAgentPty(a, vi.fn(), vi.fn());
     agent.ptyId = await open(agent);
     const shellId = agent.ptyId;
 
@@ -170,7 +170,7 @@ describe('an agent terminal opened by initAgentPty', () => {
 describe('a start on Windows, with a CLI typed by hand into the waiting shell', () => {
   async function waitingShell(id: string): Promise<{ agent: AgentStatus; open: (a: AgentStatus) => Promise<string> }> {
     const agent = agentNamed(id);
-    const open = (a: AgentStatus) => initAgentPty(a, null, vi.fn(), vi.fn());
+    const open = (a: AgentStatus) => initAgentPty(a, vi.fn(), vi.fn());
     agent.ptyId = await open(agent);
     return { agent, open };
   }
