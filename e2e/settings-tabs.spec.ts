@@ -29,10 +29,13 @@ import { SETTINGS_BLOCK_PAGE } from './settings-pages.mjs';
  *    program Tars cannot run (Cursor, GitHub Copilot, Devin, Mistral Vibe).
  * 12. A row of General, Chats, Notifications or Integrations is lower than 68, its name is not at 16, or it still lies in a
  *    card; its name is under its control, or out of the page, at any width.
+ * 13. Extensions with no tool server counts none, says so in other words than « No tool server yet. », or not where its
+ *    first row would be; its tabs are not one of three chosen.
  *
  * Red on the column of nine pages (5ce0f7a22e: the first step finds eight entries, General first and AI providers
  * third, and no search at their right). 9, 10 and 11 are red on ecec2fb00a: its search is under the tabs
  * when narrow, it has no « Your answers » and no NVIDIA NIM. 12 is red on 112cbb6d29, whose rows are 52 in cards.
+ * 13 is red on a2311fd6c9: « No tool servers yet », in the middle.
  * The artefact: values.json (the tabs, their boxes and where each link landed), the screenshots and the trace.
  * Reproduce: npx playwright test e2e/settings-tabs.spec.ts
  */
@@ -183,6 +186,20 @@ test('settings: seven tabs, a search at their right, and every setting of 2.1.0 
     }
     await page.setViewportSize({ width: 1440, height: 900 });
     keep({ drawn });
+
+    // 13. The sandbox has no tool server of its own.
+    await tabs(page).filter({ hasText: 'Extensions' }).click();
+    const tools = page.getByRole('tab', { name: /Tool servers/ });
+    await tools.click();
+    await expect(page.getByRole('tab', { selected: true })).toHaveText(/^Tool servers\s*0$/, { timeout: 15_000 });
+    const none = page.locator('[data-settings-block="mcp"] [data-settings-empty] p');
+    await expect(none).toHaveText('No tool server yet.');
+    const heading = (await page.locator('[data-settings-block="mcp"] h2').boundingBox())!;
+    const line = (await none.boundingBox())!;
+    keep({ noServer: { heading, line } });
+    expect(Math.abs(line.x - heading.x), 'at the left, under its title').toBeLessThanOrEqual(1);
+    expect(line.y - (heading.y + heading.height), 'where the first row would be').toBeLessThanOrEqual(12);
+    await stepShot(page, '04-no-tool-server');
 
     // 7.
     await tabs(page).filter({ hasText: 'Agents' }).click();

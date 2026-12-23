@@ -22,8 +22,8 @@ vi.mock('react', async (importOriginal) => ({
  * 3. The line names another figure than the free space that was reported.
  *
  * Since the settings redesign of 18 December (chapter c5, #955) the line is General's This computer block,
- * GeneralComputer, its row "Free disk space", its value in the secondary ink when the disk has room (frame 5.02 of
- * design/settings-1812/c5-general.pen) where System drew it in the muted one.
+ * GeneralComputer, its row "Free disk space", its value in the quiet ink when the disk has room (15.159 of
+ * design/b/settings.pen).
  */
 
 import { GeneralComputer } from '../../src/components/Settings/GeneralSection';

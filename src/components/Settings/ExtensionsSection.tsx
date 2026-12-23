@@ -3,7 +3,7 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowUpRight, Plus } from 'lucide-react';
-import { Button } from '@/components/ui';
+import { Button, SegmentedControl } from '@/components/ui';
 import { useElectronSkills } from '@/hooks/useElectron';
 import { SkillsSection, skillAgents } from './SkillsSection';
 import { McpSection } from './McpSection';
@@ -14,7 +14,7 @@ export type ExtensionsTab = 'skills' | 'tools' | 'memory';
 export type { ToolServerEditing };
 
 /**
- * Settings > Extensions: « Skills & plugins » and « Tool servers » (design/settings-1812/c6-extensions.pen), and
+ * Settings > Extensions (15.187 to 15.190 of design/b/settings.pen): « Skills & plugins » and « Tool servers », and
  * « Memory », a page of its own until 3.0.0. The page owns `tab` and `editing`, so that a link opens the right one.
  */
 export function ExtensionsSection({
@@ -42,7 +42,7 @@ export function ExtensionsSection({
   const showTabs = !(tab === 'tools' && editing);
 
   return (
-    <div data-extensions-tab={tab} className="flex flex-col gap-[18px]">
+    <div data-extensions-tab={tab} className="flex flex-col gap-[26px] max-[692px]:gap-5">
       {editing && !showTabs && (
         <SettingsCrumb
           tab="Tool servers"
@@ -51,23 +51,19 @@ export function ExtensionsSection({
         />
       )}
       {showTabs && (
-        <div className="flex flex-wrap items-center gap-2.5">
-        <div role="tablist" aria-label="Extensions" className="flex flex-1 gap-0">
-          {([['skills', 'Skills & plugins', skillCount], ['tools', 'Tool servers', toolCount], ['memory', 'Memory', null]] as const).map(([id, label, count]) => (
-            <Button
-              key={id}
-              role="tab"
-              aria-selected={tab === id}
-              active={tab === id}
-              onClick={() => onTabChange(id)}
-              className="-ml-px first:ml-0"
-            >
-              {label}
-              {count !== null && <span className="font-mono text-[11px] text-muted-foreground">{count}</span>}
-            </Button>
-          ))}
-        </div>
-        <ExtensionsHeaderAction tab={tab} editing={editing} onAdd={() => onEditingChange({ mode: 'add' })} />
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <SegmentedControl
+            tabs
+            size="md"
+            ariaLabel="Extensions"
+            value={tab}
+            onChange={onTabChange}
+            options={([['skills', 'Skills & plugins', skillCount], ['tools', 'Tool servers', toolCount], ['memory', 'Memory', null]] as const).map(([id, label, count]) => ({
+              value: id,
+              label: <>{label}{count !== null && <span className={`ml-2 font-mono text-[12px] ${tab === id ? '' : 'text-text-muted'}`}>{count}</span>}</>,
+            }))}
+          />
+          <ExtensionsHeaderAction tab={tab} editing={editing} onAdd={() => onEditingChange({ mode: 'add' })} />
         </div>
       )}
       {tab === 'memory' ? memory : tab === 'skills' ? (

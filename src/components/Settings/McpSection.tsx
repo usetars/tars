@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Plug, Plus, RefreshCw } from 'lucide-react';
+import { Plus, RefreshCw } from 'lucide-react';
 import { BrandSpinner, Button, DialogShell, Input, PanelCaption, PasswordInput } from '@/components/ui';
 import { ExtensionsBlock, ExtensionsRow } from './ExtensionsBlock';
+import { EmptyRows } from './EmptyRows';
 
 export interface ToolServer {
   name: string;
@@ -58,7 +59,8 @@ function draftProblem(d: Draft, servers: ToolServer[], editing: ToolServerEditin
 }
 
 /**
- * Settings > Extensions > Tool servers (frames 6.04 to 6.09 of design/settings-1812/c6-extensions.pen).
+ * Settings > Extensions > Tool servers (15.188 and 15.189 of design/b/settings.pen; the form, frames 6.05 to 6.09 of
+ * design/settings-1812/c6-extensions.pen).
  *
  * The servers a user added to Claude Code themselves; the ones Tars installs stay hidden (the IPC filters them).
  * `editing` comes from the page, whose header carries « Add a tool server » and, while a form is open, its title.
@@ -154,10 +156,7 @@ export function McpSection({
   if (servers.length === 0) {
     return (
       <ExtensionsBlock id="mcp" title="Claude Code">
-        <div data-tool-servers-empty className="h-[320px] flex flex-col items-center justify-center gap-3">
-          <Plug className="w-5 h-5 text-muted-foreground" />
-          <p className="text-[13px] text-foreground">No tool servers yet</p>
-        </div>
+        <EmptyRows>No tool server yet.</EmptyRows>
       </ExtensionsBlock>
     );
   }
@@ -167,8 +166,6 @@ export function McpSection({
       {servers.map(s => (
         <ExtensionsRow
           key={s.name}
-          strong
-          lead={<Plug className="w-3.5 h-3.5 text-muted-foreground" />}
           label={s.name}
           right={<Button size="sm" onClick={() => onEditingChange({ mode: 'edit', name: s.name })}>Edit</Button>}
         />

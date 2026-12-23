@@ -13,10 +13,11 @@ export interface SegmentedOption<T extends string = string> {
   disabledReason?: DisabledReason;
 }
 
-function Segment<T extends string>({ option, active, size, onChange }: {
+function Segment<T extends string>({ option, active, size, tab, onChange }: {
   option: SegmentedOption<T>;
   active: boolean;
   size: 'sm' | 'md';
+  tab: boolean;
   onChange: (value: T) => void;
 }) {
   const { control, tip } = useDisabledReason<HTMLButtonElement, { title?: string; disabled?: boolean; onClick: () => void }>(
@@ -26,8 +27,8 @@ function Segment<T extends string>({ option, active, size, onChange }: {
     <>
       <button
         type="button"
-        role="radio"
-        aria-checked={active}
+        role={tab ? 'tab' : 'radio'}
+        {...(tab ? { 'aria-selected': active } : { 'aria-checked': active })}
         className={`inline-flex items-center justify-center ${size === 'md' ? 'h-10' : 'h-9'} px-3.5 text-[14.5px] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:cursor-not-allowed ${
           active
             ? 'bg-accent-dim text-accent-ink'
@@ -58,6 +59,7 @@ export function SegmentedControl<T extends string>({
   ariaLabel,
   className = '',
   size = 'sm',
+  tabs = false,
 }: {
   options: readonly SegmentedOption<T>[];
   value: T;
@@ -66,11 +68,13 @@ export function SegmentedControl<T extends string>({
   className?: string;
   /** 36px (default) or the 40px used for a header-level switch, e.g. One agent | A team. */
   size?: 'sm' | 'md';
+  /** Each option shows a part of the page: tabs, to who cannot see them. */
+  tabs?: boolean;
 }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={`inline-flex items-center gap-0.5 ${className}`}>
+    <div role={tabs ? 'tablist' : 'radiogroup'} aria-label={ariaLabel} className={`inline-flex items-center gap-0.5 ${className}`}>
       {options.map((option) => (
-        <Segment key={option.value} option={option} active={option.value === value} size={size} onChange={onChange} />
+        <Segment key={option.value} option={option} active={option.value === value} size={size} tab={tabs} onChange={onChange} />
       ))}
     </div>
   );
