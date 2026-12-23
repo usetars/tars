@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { createHash } from 'crypto';
 import { execFileSync, spawn } from 'child_process';
-import { launchSandboxed, recordValues, writeNodeCli } from './fixture.mjs';
+import { launchSandboxed, recordValues, removeHome, writeNodeCli } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
@@ -93,6 +93,22 @@ test("an agent's CLI gets a temporary folder under ~/.tars/tmp that outlives Tar
   const launch = () => launchSandboxed(electron, home, {
     env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31468), DOROTHY_E2E: '1', DOROTHY_TMP_RETENTION_FIRST_MS: '15000' },
   });
+  // The retention's 15 s run from the launch, and the worker starts from a page that `next dev` compiles the first time
+  // it is opened: 45 s on a cold server (q951b-1, q952b-1 and q953b-1, 18/12), so the pass came while no CLI ran, and
+  // rightly deleted what a stopped agent leaves for 7 days. Compiled first, by a Tars on a home of its own.
+  const warmHome = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-agent-tmp-warm-'));
+  try {
+    const warm = await launchSandboxed(electron, warmHome, { env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31468), DOROTHY_E2E: '1' } });
+    try {
+      const page = await warm.firstWindow();
+      await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI);
+    } finally {
+      await warm.close();
+    }
+  } finally {
+    await removeHome(warmHome);
+  }
   const startWorker = async (app: Awaited<ReturnType<typeof launch>>) => {
     const page = await app.firstWindow();
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
@@ -107,6 +123,7 @@ test("an agent's CLI gets a temporary folder under ~/.tars/tmp that outlives Tar
     try {
       await startWorker(app);
       await expect.poll(() => seenLines().length, { timeout: 30_000 }).toBe(1);
+      expect(fs.existsSync(gone), 'the pass came before the worker ran: this run cannot say what a running agent keeps').toBe(true);
       // The retention's first pass, a few seconds after the launch, while the worker's CLI runs.
       await expect.poll(() => fs.existsSync(path.join(tmpRoot, shortIdOf('deleted-agent'))), { timeout: 30_000 }).toBe(false);
       await expect.poll(() => fs.existsSync(workerOld), { timeout: 30_000 }).toBe(false);
