@@ -164,6 +164,7 @@ import { installSlotShims } from './services/heavy-slot-cli';
 import { stopErrorTriage } from './services/error-triage';
 import { getAppSettings, saveAppSettings, setAppSettings } from './services/app-settings';
 import { dropPermissionAsks, endPermissionAsks, holdPermissionAsk, permissionHoldMs, PERMISSION_POLL_MS } from './services/permission-asks';
+import { endProtections } from './services/protections-runtime';
 import { startScreenQuestions } from './services/screen-questions';
 import { emitAgentStatus } from './services/agent-events';
 import { endAcpRunsOnQuit, agentsRunningOverAcp } from './services/acp/delegate';
@@ -877,6 +878,8 @@ app.on('before-quit', (event) => {
       ['endAcpRunsOnQuit', endAcpRunsOnQuit],
       // A permission question held for the window: the mod's request is answered, back to its dialog.
       ['endPermissionAsks', endPermissionAsks],
+      // And a protection's (BAC-1134): no agent starts and no connector's call goes from an answer nobody gave.
+      ['endProtections', endProtections],
       // The MCP servers shared between agents: their stdin closed, then each stopped by its own process.
       ['stopSharedMcp', stopSharedMcp],
       ['destroyTray', destroyTray],

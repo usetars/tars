@@ -777,6 +777,70 @@ export interface PermissionQuestionWhole {
   withheldWhy?: string;
 }
 
+/** One hook a folder brings (electron/services/folder-hooks.ts FolderHook). `runs` is shown as it is written. */
+export interface ProtectionHook {
+  event: string;
+  matcher?: string;
+  /** `command`, `http`, `prompt`...; `unknown` for a shape Tars does not know. */
+  kind: string;
+  runs: string;
+  /** Everything else its definition says, as JSON. */
+  options?: string;
+  /** The file it comes from. */
+  from: string;
+  /** The files of the folder it names directly. */
+  files: string[];
+  print: string;
+}
+
+/** What a question of the two protections may be answered; `answers` says which ones it takes. */
+export type ProtectionAnswer = 'allow' | 'allow-once' | 'allow-chat' | 'allow-always' | 'deny';
+
+interface ProtectionQuestionBase {
+  id: string;
+  /** What an allow names: the question as it was read. */
+  print: string;
+  project: string;
+  agentIds: string[];
+  answers: ProtectionAnswer[];
+  askedAt: string;
+  /** Unanswered by then: the agent runs without the hooks, the call is refused. */
+  until: string;
+}
+
+/** A question of the two protections, whole (protections.questions; electron/services/protection-asks.ts, BAC-1134). */
+export type ProtectionQuestion = ProtectionQuestionBase & (
+  | {
+    about: 'hooks';
+    hooks: ProtectionHook[];
+    /** What changed since the last set allowed there, and when that was. */
+    since?: { at: string; added: ProtectionHook[]; gone: ProtectionHook[]; stayed: ProtectionHook[] };
+  }
+  | {
+    about: 'connector';
+    call: {
+      server: string;
+      tool: string;
+      /** It sends, it deletes, or it is of the rest; `reads` only when Tars did not get the call whole. */
+      kind: 'reads' | 'rest' | 'sends' | 'deletes';
+      to: string[];
+      account: string[];
+      files: string[];
+      mayDelete: boolean;
+    };
+    fields: Record<string, string>;
+    /** Tars did not get it whole: it may be refused, never allowed. */
+    withheld?: true;
+    /** How many more of this agent's wait behind it. */
+    behind: number;
+  }
+);
+
+/** An answer the person kept (protections.kept). */
+export type ProtectionKept =
+  | { about: 'hooks'; id: string; project: string; agentId?: string; print: string; decision: 'allow' | 'deny'; at: string; hooks: ProtectionHook[] }
+  | { about: 'connector'; id: string; project: string; server: string; tool: string; to: string[]; at: string };
+
 /**
  * One decision on a worker's question, as the register keeps it (agent.permissionDecisions, BAC-906): who decided
  * (the worker's chef, the person in the window, the delay, or an owner's switch), what, when, and whether the answer
@@ -2457,6 +2521,21 @@ export interface ElectronAPI {
   chromeWithoutAsking?: {
     get: () => Promise<{ on: boolean }>;
     set: (on: boolean) => Promise<{ success: boolean; on: boolean; error?: string }>;
+  };
+
+  /**
+   * The two protections (BAC-1134): a folder's hooks are shown and asked about before an agent runs them, a
+   * connector's call before it sends, deletes or changes something. Only the person answers, here.
+   */
+  protections?: {
+    questions: () => Promise<ProtectionQuestion[]>;
+    /** `print`: the question's as it was read, required for every allow. Refused, the answer says why. */
+    answer: (id: string, answer: ProtectionAnswer, print?: string) => Promise<{ success: true } | { success: false; code: 'no-question' | 'another-question' | 'not-offered'; error: string }>;
+    kept: () => Promise<ProtectionKept[]>;
+    /** Takes a kept answer back: the next start, or the next call, asks again. */
+    forget: (id: string) => Promise<{ success: boolean }>;
+    /** The questions or the kept answers changed: read them again. */
+    onChanged: (callback: () => void) => () => void;
   };
 
   /**

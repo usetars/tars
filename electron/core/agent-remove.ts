@@ -11,6 +11,7 @@ import { endWorkerRequests } from './task-requests';
 import { forgetRestart } from './agent-restart';
 import { stopAcpRuns } from '../services/acp/delegate';
 import { dropPermissionAsks } from '../services/permission-asks';
+import { endProtectionAsksOf } from '../services/protections-runtime';
 import { ignoredNotCaches, saveUncommittedWork, submodulesWithWork } from '../services/save-worktree-work';
 import { gitRefusal } from './chat-slots';
 import { endBornOf, noteEndAsked, remoteLeft } from './agent-stop';
@@ -61,6 +62,7 @@ export async function removeAgent(id: string): Promise<RemovedAgent> {
   noteEndAsked(id);
   if (agent) await stopAcpRuns(agent.id, 'the agent was deleted');
   dropPermissionAsks(id);
+  endProtectionAsksOf(id);
   if (agent?.ptyId) {
     const ptyProcess = ptyProcesses.get(agent.ptyId);
     ptyProcesses.delete(agent.ptyId);

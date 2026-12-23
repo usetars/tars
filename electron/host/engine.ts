@@ -81,6 +81,7 @@ import { SECRETS_FILE } from '../services/settings-secrets';
 import { loadChromeSwitch } from '../services/chrome-without-asking';
 import { loadLeadsSwitch, onDecision } from '../services/lead-answers';
 import { setPermissionNotices } from '../services/permission-asks';
+import { loadProtections } from '../services/protections-runtime';
 import { agentStatusEmitter } from '../services/agent-events';
 import { createKeepAwake } from '../services/keep-awake';
 import { sweepRunTokenFolders } from '../services/acp/run-token-file';
@@ -474,6 +475,8 @@ export async function prepareEngine(): Promise<PreparedEngine> {
   loadChromeSwitch();
   // And the owner's switch, leads answer their workers' questions (BAC-906), the same way and for the same reason.
   loadLeadsSwitch();
+  // And the answers the person kept about a folder's hooks and what connectors send (BAC-1134), the same way.
+  loadProtections();
   // A worker's question now its lead's: the lead is told to read it with its tool; refused at the delay, the lead
   // and the person are told (services/lead-answers.ts). Each decision reaches the window as it is written.
   setPermissionNotices({

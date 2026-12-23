@@ -358,6 +358,7 @@ export function createProtections(deps: {
 
   /** The agent stopped or was removed: it starts from no later answer, and none of its calls goes. */
   function agentEnded(agentId: string): void {
+    const waited = lines.has(agentId) || [...hookQuestions.values()].some((e) => e.waiting.has(agentId));
     for (const entry of [...hookQuestions.values()]) {
       const waiters = entry.waiting.get(agentId);
       if (!waiters) continue;
@@ -368,7 +369,7 @@ export function createProtections(deps: {
     }
     for (const entry of lines.get(agentId) ?? []) settleCall(entry, { decision: 'deny', reason: 'The agent stopped before the person answered.' });
     refused.delete(agentId);
-    deps.changed();
+    if (waited) deps.changed();
   }
 
   return {

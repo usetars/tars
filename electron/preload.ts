@@ -527,6 +527,23 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('chromeWithoutAsking:set', on),
   },
 
+  // The two protections (BAC-1134): a folder's hooks before they run, a connector's call before it goes.
+  protections: {
+    questions: () =>
+      ipcRenderer.invoke('protections:questions'),
+    answer: (id: string, answer: string, print?: string) =>
+      ipcRenderer.invoke('protections:answer', id, answer, print),
+    kept: () =>
+      ipcRenderer.invoke('protections:kept'),
+    forget: (id: string) =>
+      ipcRenderer.invoke('protections:forget', id),
+    onChanged: (callback: () => void) => {
+      const listener = () => callback();
+      ipcRenderer.on('protections:changed', listener);
+      return () => ipcRenderer.removeListener('protections:changed', listener);
+    },
+  },
+
   // The owner's switch, leads answer their workers' questions (BAC-906, on by default): its own channel, in ~/.tars-private.
   leadsAnswerWorkers: {
     get: () =>

@@ -104,6 +104,7 @@ import { bindOnWindowName } from '../services/default-correctors';
 import { setFirstTask, spendFirstTask, withFirstTask } from '../core/first-task';
 import { agentInbox } from '../services/agent-inbox';
 import { registerChromeSwitchHandlers } from '../services/chrome-without-asking';
+import { registerProtectionHandlers } from '../services/protections-runtime';
 
 /**
  * Normalize a JIRA domain value to a full hostname.
@@ -203,6 +204,8 @@ export function registerIpcHandlers(deps: IpcHandlerDependencies): void {
   registerChromeSwitchHandlers(host());
   // The owner's switch, leads answer their workers' questions (BAC-906): its own channel, kept in ~/.tars-private.
   registerLeadsSwitchHandlers(host());
+  // The two protections' questions and the answers kept (BAC-1134): the window's alone, no API route reaches them.
+  registerProtectionHandlers(host());
   registerTrayHandlers();
   registerTracesHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, writeAppSettings: deps.writeAppSettings, bindEndpointProxy: ensureEndpointProxy });
   // The load window (trace feature C3): its approval and the owner's grants, reached from the window alone.

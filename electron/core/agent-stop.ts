@@ -1,6 +1,7 @@
 import type { AgentStatus } from '../types';
 import { stopAcpRuns } from '../services/acp/delegate';
 import { dropPermissionAsks } from '../services/permission-asks';
+import { endProtectionAsksOf } from '../services/protections-runtime';
 import { emitAgentStatus } from '../services/agent-events';
 import { oneLine } from '../utils/waiting-on';
 import { ptyProcesses, endTerminalTree } from './pty-manager';
@@ -116,6 +117,7 @@ async function stopAgentNow(
   await stopAcpRuns(agent.id, 'the agent was stopped');
   // And a permission question it left with Tars: its CLI is being ended.
   dropPermissionAsks(agent.id);
+  endProtectionAsksOf(agent.id);
 
   const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
   if (agent.ptyId) ptyProcesses.delete(agent.ptyId);
