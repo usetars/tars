@@ -1,0 +1,200 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+
+/**
+ * A Grok session whose hooks are not heard behaves as in 2.1.1 (BAC-1121).
+ *
+ * How it fails, written before the code:
+ * 1. A Grok session with no hook ever is still taken for a CLI whose turns
+ *    Tars sees: its task is followed for ever instead of being delivered, and
+ *    the queue waits behind a turn that never ends.
+ * 2. The first hook from a Grok session does not turn its end-of-turn flag on,
+ *    so a working session is treated as one without hooks.
+ * 3. A new Grok session inherits the previous session's flag: a restart with
+ *    no hooks is still followed, instead of delivered at once.
+ * 4. The stall watch ignores a silent Grok turn, or does not turn its flag
+ *    off: the caller waiting on it never gets delivered and the queue stays
+ *    blocked.
+ * 5. The next end hook after a stall closes the turn, changes status or gives
+ *    an answer, instead of only turning the flag on again.
+ * 6. Another CLI's end-of-turn rule changes with Grok's flag.
+ */
+
+vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() }, BrowserWindow: vi.fn() }));
+vi.mock('node-pty', () => ({ spawn: vi.fn() }));
+vi.mock('../../../../electron/utils/broadcast', () => ({ broadcastToAllWindows: vi.fn() }));
+vi.mock('../../../../electron/utils/agents-tick', () => ({ scheduleTick: vi.fn() }));
+vi.mock('../../../../electron/utils/path-builder', () => ({ buildFullPath: vi.fn(() => '/usr/bin') }));
+vi.mock('../../../../electron/services/agent-events', () => ({
+  emitAgentStatus: vi.fn(),
+  agentStatusEmitter: { emit: vi.fn(), on: vi.fn(), off: vi.fn() },
+}));
+vi.mock('../../../../electron/core/pty-manager', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../../electron/core/pty-manager')>();
+  return {
+    ...real,
+    ptyProcesses: new Map(),
+    writeProgrammaticInput: vi.fn(),
+    noteSessionStarted: vi.fn(),
+    noteSubmitted: vi.fn(),
+    rememberTerminalOwner: vi.fn(),
+  };
+});
+
+import { agents } from '../../../../electron/core/agent-manager';
+import { launchIntoTerminal } from '../../../../electron/core/agent-manager';
+import { registerHooksRoutes } from '../../../../electron/services/api-routes/hooks-routes';
+import { ptyProcesses } from '../../../../electron/core/pty-manager';
+import { hasEndOfTurn } from '../../../../electron/core/end-of-turn';
+import { holdsMessages, terminalTurnOf } from '../../../../electron/core/one-task';
+import { checkStalls } from '../../../../electron/services/stall-watch';
+import { grokTranscriptPath } from '../../../../electron/services/terminal-answer';
+import type { Launch } from '../../../../electron/platform';
+import type { RouteApp, RouteContext, RouteRequest } from '../../../../electron/services/api-routes/types';
+import type { AgentStatus } from '../../../../electron/types';
+
+const OWN = '0193f6a2-7c1e-7d3b-9a4e-5f2b8c1d0e7a';
+const NOW = Date.UTC(2026, 11, 23, 4, 0, 0);
+const MIN = 60_000;
+
+let projectPath: string;
+let grokHome: string;
+let savedGrokHome: string | undefined;
+
+const ctx = {
+  mainWindow: null, appSettings: {}, getAppSettings: () => ({}), getTelegramBot: () => null, getSlackApp: () => null,
+  slackResponseChannel: null, slackResponseThreadTs: null, handleStatusChangeNotificationCallback: vi.fn(), sendNotificationCallback: vi.fn(),
+  initAgentPtyCallback: vi.fn(async () => 'x'), agentStatusEmitter: { emit: vi.fn(), on: vi.fn() },
+} as unknown as RouteContext;
+
+function statusRoute(): (req: RouteRequest, send: unknown) => unknown {
+  const list: Array<{ pattern: string | RegExp; handler: (req: RouteRequest, send: unknown) => unknown }> = [];
+  const add = (pattern: string | RegExp, handler: (req: RouteRequest, send: unknown) => unknown) => { list.push({ pattern, handler }); };
+  registerHooksRoutes({ get: add, post: add, put: add, delete: add, patch: add } as unknown as RouteApp, ctx);
+  return list.find((r) => r.pattern === '/api/hooks/status')!.handler;
+}
+
+async function postStatus(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const answer: Record<string, unknown> = {};
+  await statusRoute()({ body, params: {}, raw: { headers: {} } } as unknown as RouteRequest, ((payload: Record<string, unknown>) => { Object.assign(answer, payload); }) as never);
+  await new Promise((r) => setTimeout(r, 20));
+  return answer;
+}
+
+function grokAgent(over: Partial<AgentStatus> = {}): AgentStatus {
+  const a = {
+    id: 'g1', name: 'G', provider: 'grok', status: 'idle', projectPath, ptyCwd: projectPath, skills: [], output: [],
+    lastActivity: new Date().toISOString(), ...over,
+  } as AgentStatus;
+  agents.set(a.id, a);
+  return a;
+}
+
+function fakeTerminal(id = 'pty-g1', pid = 4242): { id: string; pid: number; write: ReturnType<typeof vi.fn>; onData: ReturnType<typeof vi.fn>; onExit: ReturnType<typeof vi.fn> } {
+  const pty = { id, pid, write: vi.fn(), onData: vi.fn(), onExit: vi.fn() };
+  (ptyProcesses as Map<string, unknown>).set(id, pty);
+  return pty;
+}
+
+const launch = (cwd: string): Launch => ({
+  platform: 'posix', shell: '/bin/bash', args: ['-l', '-c', `cd '${cwd}' && exec grok`],
+  typedLine: `cd '${cwd}' && grok`, cwd, env: {},
+} as Launch);
+
+const procs = [
+  { pid: 100, ppid: 1, stat: 'S+', age: 3600, command: '/bin/zsh -l' },
+  { pid: 101, ppid: 100, stat: 'S+', age: 3600, command: '/Users/x/.local/bin/grok --trust' },
+];
+
+beforeEach(() => {
+  agents.clear();
+  (ptyProcesses as Map<string, unknown>).clear();
+  projectPath = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-grok-project-'));
+  grokHome = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-grok-home-'));
+  savedGrokHome = process.env.GROK_HOME;
+  process.env.GROK_HOME = grokHome;
+});
+
+afterEach(() => {
+  if (savedGrokHome === undefined) delete process.env.GROK_HOME;
+  else process.env.GROK_HOME = savedGrokHome;
+  vi.restoreAllMocks();
+});
+
+describe('Grok hooks heard flag (BAC-1121)', () => {
+  it('1, 2: starts off, and the first hook from the session turns it on', async () => {
+    const a = grokAgent();
+    expect(hasEndOfTurn(a)).toBe(false);
+    expect(terminalTurnOf({ ...a, status: 'running' }, true)).toBeUndefined();
+    expect(holdsMessages({ ...a, status: 'running' })).toBe(false);
+
+    const started = await postStatus({ agent_id: a.id, session_id: OWN, status: 'idle', source: 'startup' });
+    expect(started.registered).toBe(true);
+    expect(hasEndOfTurn(a)).toBe(true);
+    expect(terminalTurnOf({ ...a, status: 'running' }, true)).toBeDefined();
+  });
+
+  it('2: a first turn hook without SessionStart also turns the flag on', async () => {
+    const a = grokAgent();
+    expect(hasEndOfTurn(a)).toBe(false);
+    await postStatus({ agent_id: a.id, session_id: OWN, status: 'running', event: 'UserPromptSubmit', hook: 'UserPromptSubmit', current_task: 'work' });
+    expect(a.currentSessionId).toBe(OWN);
+    expect(hasEndOfTurn(a)).toBe(true);
+  });
+
+  it('3: a new session starts from zero, after the last one had its hooks heard', async () => {
+    const a = grokAgent();
+    await postStatus({ agent_id: a.id, session_id: OWN, status: 'idle', source: 'startup' });
+    expect(hasEndOfTurn(a)).toBe(true);
+
+    const pty = fakeTerminal();
+    await launchIntoTerminal(a, pty as never, launch(projectPath), { ptyProcesses, initAgentPty: vi.fn(async () => 'x'), delayMs: 0 });
+    expect(hasEndOfTurn(a)).toBe(false);
+  });
+
+  it('4: a silent Grok turn is found by the stall watch and turns the flag off', async () => {
+    const a = grokAgent({ status: 'running', currentSessionId: OWN, ptyId: 'pty-g1' });
+    fakeTerminal();
+    await postStatus({ agent_id: a.id, session_id: OWN, status: 'running', event: 'UserPromptSubmit', hook: 'UserPromptSubmit', current_task: 'work' });
+    expect(hasEndOfTurn(a)).toBe(true);
+    const file = grokTranscriptPath(projectPath, OWN, os.homedir())!;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{}\n');
+    const old = new Date(NOW - 31 * MIN);
+    fs.utimesSync(file, old, old);
+
+    await checkStalls(NOW, { procs: async () => procs, mcpServers: () => [] });
+    expect(a.stalledSince).toBeTruthy();
+    expect(hasEndOfTurn(a)).toBe(false);
+    expect(holdsMessages({ ...a, status: 'running' })).toBe(false);
+  });
+
+  it('5: the next end hook after a stall only turns the flag on, closing nothing', async () => {
+    const a = grokAgent({ status: 'running', currentSessionId: OWN, ptyId: 'pty-g1' });
+    fakeTerminal();
+    await postStatus({ agent_id: a.id, session_id: OWN, status: 'running', event: 'UserPromptSubmit', hook: 'UserPromptSubmit', current_task: 'work' });
+    const file = grokTranscriptPath(projectPath, OWN, os.homedir())!;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{}\n');
+    const old = new Date(NOW - 31 * MIN);
+    fs.utimesSync(file, old, old);
+    await checkStalls(NOW, { procs: async () => procs, mcpServers: () => [] });
+    expect(hasEndOfTurn(a)).toBe(false);
+    const before = a.status;
+    vi.mocked(ctx.handleStatusChangeNotificationCallback).mockClear();
+
+    await postStatus({ agent_id: a.id, session_id: OWN, status: 'idle', event: 'Stop', hook: 'Stop' });
+    expect(hasEndOfTurn(a)).toBe(true);
+    expect(a.status).toBe(before);
+    expect(ctx.handleStatusChangeNotificationCallback).not.toHaveBeenCalled();
+  });
+
+  it('6: another CLI keeps its end-of-turn rule with the Grok flag off', () => {
+    expect(hasEndOfTurn({ provider: 'claude' })).toBe(true);
+    expect(hasEndOfTurn({ provider: 'qwen-code' })).toBe(true);
+    expect(hasEndOfTurn({ provider: 'codex' })).toBe(true);
+    expect(hasEndOfTurn({ provider: 'opencode' })).toBe(false);
+  });
+});
