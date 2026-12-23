@@ -710,6 +710,17 @@ function markHiddenSettingsReset(home) {
   fs.writeFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), by: 'e2e fixture' })}\n`, { mode: 0o600 });
 }
 
+/**
+ * `next dev` draws its badge in the bottom left corner, over the sidebar's first icon, and takes the presses meant for
+ * it (v3-ui-1, 23/12: two specs and four witnesses). A packaged app has no badge. Runs in the page, before anything
+ * else of it; `devIndicators: false` would not do, Next still draws a pill there once a page has logged an error.
+ */
+function hideNextBadge() {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync('nextjs-portal { display: none !important; }');
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+}
+
 export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, hiddenSettingsReset = false, onLaunch, ...options } = {}) {
   writeSandboxGitIdentity(sandboxHome);
   if (!hiddenSettingsReset) markHiddenSettingsReset(sandboxHome);
@@ -722,6 +733,7 @@ export async function launchSandboxed(electron, sandboxHome, { env = {}, profile
   });
   // A spec that listens to the app from its first moment: its start does not wait for the questions below.
   onLaunch?.(app);
+  await app.context().addInitScript(hideNextBadge);
   // What the app inherited, checked the way its folders are below: a run
   // started by an agent inside Tars carries that agent's CLAUDE_MGR_API_URL
   // (the live Tars, 31415) and its token, and handed them to the app until
