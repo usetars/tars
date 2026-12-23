@@ -55,7 +55,7 @@ vi.mock('../../../electron/core/window-manager', () => ({ getMainWindow: () => n
 vi.mock('@slack/bolt', () => ({ App: class {}, LogLevel: { INFO: 'info' } }));
 import { agents, wireDialogProbe } from '../../../electron/core/agent-manager';
 import { spawnAgentPty } from '../../../electron/core/agent-pty';
-import { resetLaunches, launchBegins, sessionStarting, setSlotGate } from '../../../electron/core/agent-launch';
+import { resetLaunches, launchBegins, sessionStarting, setSlotGate, setStartGate } from '../../../electron/core/agent-launch';
 import { ptyProcesses } from '../../../electron/core/pty-manager';
 import { handleSlackCommand, sendToSuperAgentFromSlack } from '../../../electron/services/slack-bot';
 import { getSuperAgentInstructionsPath } from '../../../electron/utils';
@@ -104,11 +104,32 @@ beforeEach(() => {
   shell.speaksAfterMs = 20;
   // A cold start of one test is not a launch still on its way in the next.
   resetLaunches();
+  setStartGate(undefined);
   fs.rmSync(tmpHome, { recursive: true, force: true });
   fs.mkdirSync(project, { recursive: true });
   agents.clear();
   ptyProcesses.clear();
   spawned.length = 0;
+});
+
+describe('a taken-up agent started from a bot (the Audit\'s E.1 on #903)', () => {
+  const REASON = 'Its conversation is open in another terminal: close it there, then start this agent.';
+
+  it('Slack start refuses before opening a terminal, and says why', async () => {
+    const taken = agent({
+      id: 'agent-taken', name: 'Taken',
+      takenUpFrom: { provider: 'codex', sessionId: '019b0000-1111-7aaa-8bbb-222233334444', title: null, at: '2026-12-11T00:00:00Z' },
+    });
+    setStartGate(async agentId => agentId === taken.id ? REASON : null);
+    const before = spawned.length;
+    const replies: string[] = [];
+
+    await handleSlackCommand('start taken Rebase onto main', 'C1', async message => { replies.push(message); }, settings);
+
+    expect(replies).toHaveLength(1);
+    expect(replies[0]).toContain(REASON);
+    expect(spawned.length).toBe(before);
+  });
 });
 
 describe('the role, on the launches the bots make', () => {
