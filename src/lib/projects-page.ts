@@ -1,0 +1,179 @@
+import type { AgentStatus, ChatView } from '@/types/electron';
+import { projectNameOf } from '@/hooks/useChats';
+import { tildePath } from './display-path';
+import { agentSays } from './home';
+import { countsOf, pathOf, type ProjectCounts, type RowState } from './project-counts';
+import { sidebarList, type SidebarRow } from './sidebar-rows';
+import { flat } from './stop-line';
+
+/**
+ * What the Projects page and a project's own page say (8.01 to 8.19 of design/b/projects.pen). Its failures are listed,
+ * and pinned, in __tests__/lib/projects-page.test.ts.
+ */
+
+export interface ProjectPrefs {
+  /** The folders hidden from the sidebar. */
+  hidden: readonly string[];
+  /** Those taken off Tars, whoever else still knows them. */
+  removed: readonly string[];
+  defaultPath: string;
+}
+
+export interface ProjectsInput {
+  /** The folders main lists, `custom` when the user added them. */
+  known: ReadonlyArray<{ path: string; custom?: boolean }>;
+  /** Those Claude Code keeps sessions of. */
+  seen: ReadonlyArray<{ path: string; lastActivity?: Date | string }>;
+  agents: readonly AgentStatus[];
+  chats: readonly ChatView[];
+  prefs: ProjectPrefs;
+  now: number;
+}
+
+export interface ProjectLine {
+  path: string;
+  name: string;
+  /** The user added it: the only kind that can be removed. */
+  added: boolean;
+  hidden: boolean;
+  isDefault: boolean;
+  /** Its agents, the orchestrator first, those that only run a chat left out. */
+  team: AgentStatus[];
+  /** What the sidebar lists of it, its pinned chats included. */
+  chats: SidebarRow[];
+  snoozed: number;
+  settled: number;
+  /** What every agent of it does, those that run its chats included. */
+  counts: ProjectCounts;
+  /** When something last happened in it; null when nobody can say. */
+  activeAt: number | null;
+}
+
+const timeOf = (at: string | Date | undefined) => (at ? new Date(at).getTime() || 0 : 0);
+
+export function projectLines({ known, seen, agents, chats, prefs, now }: ProjectsInput): ProjectLine[] {
+  const hidden = new Set(prefs.hidden.map(pathOf));
+  const removed = new Set(prefs.removed.map(pathOf));
+  const added = new Set(known.filter(project => project.custom).map(project => pathOf(project.path)));
+  const paths = new Set([
+    ...known.map(project => project.path), ...seen.map(project => project.path),
+    ...agents.map(agent => agent.projectPath), ...chats.map(chat => chat.projectPath),
+  ].filter(Boolean).map(pathOf));
+
+  return [...paths].filter(path => !removed.has(path)).map(path => {
+    const here = agents.filter(agent => agent.projectPath && pathOf(agent.projectPath) === path);
+    const talks = chats.filter(chat => pathOf(chat.projectPath) === path);
+    const list = sidebarList({ chats: talks.map(chat => ({ ...chat, pinned: false })), agents: here, added: [], now });
+    const told = [...talks.map(chat => timeOf(chat.lastActivityAt)), ...seen.filter(project => pathOf(project.path) === path).map(project => timeOf(project.lastActivity))];
+    const line: ProjectLine = {
+      path,
+      name: projectNameOf(path),
+      added: added.has(path),
+      hidden: hidden.has(path),
+      isDefault: !!prefs.defaultPath && pathOf(prefs.defaultPath) === path,
+      team: here.filter(agent => agent.kind !== 'chat').sort((a, b) => Number(b.role === 'orchestrator') - Number(a.role === 'orchestrator')),
+      chats: list.projects[0]?.rows ?? [],
+      snoozed: list.snoozed.length,
+      settled: list.settled.length,
+      counts: countsOf(here, path),
+      activeAt: Math.max(0, ...told, ...here.map(agent => timeOf(agent.lastActivity))) || null,
+    };
+    // Placed by its turns: `lastActivity` moves at each repaint of a terminal, and the rows would change places.
+    return { line, turn: Math.max(0, ...told, ...here.map(agent => timeOf(agent.restSince ?? agent.statusSince ?? agent.lastActivity))) };
+  })
+    .sort((a, b) => Number(a.line.hidden) - Number(b.line.hidden) || b.turn - a.turn || a.line.name.localeCompare(b.line.name) || a.line.path.localeCompare(b.line.path))
+    .map(({ line }) => line);
+}
+
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** `5 projects · 6 agents · 1 hidden`, over the title. */
+export function projectsLine(lines: readonly ProjectLine[]): string {
+  const agents = lines.reduce((n, line) => n + line.team.length, 0);
+  const hidden = lines.filter(line => line.hidden).length;
+  return [count(lines.length, 'project'), agents > 0 && count(agents, 'agent'), hidden > 0 && `${hidden} hidden`].filter(Boolean).join(' · ');
+}
+
+/** The one state a project's row says: who works, else who asks, else what failed; null at rest. */
+export function workWord(counts: ProjectCounts): { word: string; state: RowState | null } {
+  if (counts.working > 0) return { word: `${counts.working} at work`, state: 'working' };
+  if (counts.asks > 0) return { word: count(counts.asks, 'asks you', 'ask you'), state: 'asks' };
+  if (counts.error > 0) return { word: count(counts.error, 'error'), state: 'error' };
+  return { word: 'at rest', state: null };
+}
+
+/** Under the number of a project's agents. */
+export function agentsNote(counts: ProjectCounts): string {
+  const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  if (total === 0) return 'none yet';
+  if (counts.stopped === total) return `${total} stopped`;
+  return [
+    counts.working > 0 && `${counts.working} at work`,
+    counts.asks > 0 && count(counts.asks, 'asks you', 'ask you'),
+    counts.error > 0 && count(counts.error, 'error'),
+  ].filter(Boolean).join(' · ') || 'at rest';
+}
+
+/** Under the number of its chats. */
+export function chatsNote({ open, snoozed, settled }: { open: number; snoozed: number; settled: number }): string {
+  const away = [snoozed > 0 && `${snoozed} snoozed`, settled > 0 && `${settled} settled`].filter(Boolean).join(' · ');
+  return away || (open > 0 ? 'none settled' : 'none yet');
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const two = (n: number) => String(n).padStart(2, '0');
+const clock = (at: Date) => `${two(at.getHours())}:${two(at.getMinutes())}`;
+const day = (at: Date, now: Date) => `${at.getDate()} ${MONTHS[at.getMonth()]}${at.getFullYear() === now.getFullYear() ? '' : ` ${at.getFullYear()}`}`;
+/** Whether it is the day that many days before today, whatever the hour or the length of a day. */
+const daysBefore = (at: Date, now: Date, days: number) => at.toDateString() === new Date(now.getFullYear(), now.getMonth(), now.getDate() - days).toDateString();
+const dateOf = (at: number | null) => (at === null || !Number.isFinite(at) ? null : new Date(at));
+
+/** `today 10:48`, `yesterday`, `3 Dec`; nothing for a moment nobody knows. */
+export function activeWords(ms: number | null, now: Date): string {
+  const at = dateOf(ms);
+  if (!at) return '';
+  if (daysBefore(at, now, 0)) return `today ${clock(at)}`;
+  return daysBefore(at, now, 1) ? 'yesterday' : day(at, now);
+}
+
+/** The same at the right of a message found: `09:21`, `yesterday`, `Mon`, `1 Dec`. */
+export function foundWhen(ms: number | null, now: Date): string {
+  const at = dateOf(ms);
+  if (!at) return '';
+  if (daysBefore(at, now, 0)) return clock(at);
+  if (daysBefore(at, now, 1)) return 'yesterday';
+  return [2, 3, 4, 5, 6].some(days => daysBefore(at, now, days)) ? DAYS[at.getDay()] : day(at, now);
+}
+
+/** The same in a tile: its large word, and the one under it. */
+export function activeTile(ms: number | null, now: Date): { large: string; small: string } {
+  const at = dateOf(ms);
+  if (!at) return { large: '', small: 'none yet' };
+  return daysBefore(at, now, 0) ? { large: clock(at), small: 'today' } : { large: day(at, now), small: clock(at) };
+}
+
+/** What a member's row says: Home's line, but for one asleep, whose state is said beside it: only since when. */
+export function teamSays(agent: AgentStatus, now: Date): string {
+  const at = dateOf(Date.parse(agent.asleepSince ?? ''));
+  if (agent.pathMissing || agent.waking || agent.status !== 'asleep' || flat(agent.error) || !at) return agentSays(agent, now);
+  return `since ${daysBefore(at, now, 0) ? '' : `${day(at, now)} `}${clock(at)}`;
+}
+
+/** What becomes of a removed project's agents: taken away, or stopped and left in Agents. */
+export type AgentsOnRemove = 'remove' | 'stop';
+
+/** How many chats a removal moves to Settled. */
+export const chatsToSettle = (chats: readonly ChatView[], projectPath: string): number =>
+  chats.filter(chat => pathOf(chat.projectPath) === pathOf(projectPath) && !chat.settledAt).length;
+
+/** What a removal does, one line each (8.11, and 8.27 where the agents stay): its agents, its chats, then its folder. */
+export function removalLines({ path, agents, chats }: { path: string; agents: number; chats: number }, onRemove: AgentsOnRemove): string[] {
+  const one = agents === 1;
+  const then = onRemove === 'remove' ? (one ? 'is removed' : 'are removed') : (one ? 'stays in Agents' : 'stay in Agents');
+  return [
+    ...(agents > 0 ? [`Its ${one ? 'agent stops' : `${agents} agents stop`} and ${then}.`] : []),
+    ...(chats > 0 ? [`Its ${chats === 1 ? 'chat moves' : `${chats} chats move`} to Settled.`] : []),
+    `${tildePath(path)} stays on disk, untouched.`,
+  ];
+}
