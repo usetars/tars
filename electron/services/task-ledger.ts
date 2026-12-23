@@ -3,7 +3,7 @@ import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { ensureSecretFileMode, writeAtomicSync, writeSecretFileSync } from '../utils/secret-file';
 import type { MessageSender } from '../core/pty-manager';
-import { taskOfPrompt } from '../core/task-requests';
+import { isTaskRef, taskOfPrompt } from '../core/task-requests';
 import { ANSWER_MAX } from './terminal-answer';
 
 /**
@@ -134,6 +134,8 @@ export interface HandOff {
    * launch's prompt, which has no sender line), the next turn is.
    */
   ref?: string;
+  /** The id its asker was given, when a launch's prompt carries none: kept with the task, never waited for (BAC-1109). */
+  launchRef?: string;
 }
 
 
@@ -206,8 +208,6 @@ const SOURCES: readonly TaskSource[] = ['terminal', 'agent', 'tars', 'telegram',
 const OUTCOMES: readonly TaskOutcome[] = ['running', 'completed', 'error', 'stopped'];
 /** A session id as Claude Code writes them: never a path, since it becomes one (task-cost.ts). */
 const SESSION_ID = /^[A-Za-z0-9_-]{1,100}$/;
-/** A task id as core/task-requests.ts makes it: t- and 8 hex characters. */
-const TASK_REF = /^t-[0-9a-f]{8}$/;
 
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200;
 const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -235,7 +235,7 @@ function taskOf(v: unknown): TaskRecord | null {
   if (!isTime(t.startedAt) || !isTime(t.lastAt) || !(t.endedAt === null || isTime(t.endedAt))) return null;
   if (!isCount(t.turns)) return null;
   if (!Array.isArray(t.sessionIds) || t.sessionIds.length > 1000 || !t.sessionIds.every((s) => typeof s === 'string' && SESSION_ID.test(s))) return null;
-  if (t.ref !== undefined && !(typeof t.ref === 'string' && TASK_REF.test(t.ref))) return null;
+  if (t.ref !== undefined && !isTaskRef(t.ref)) return null;
   if (t.stopReason !== undefined && !(typeof t.stopReason === 'string' && STOP_REASON.test(t.stopReason))) return null;
   let acp: AcpUsage | undefined;
   if (t.acp !== undefined) {
@@ -336,6 +336,9 @@ function lineOf(v: unknown): Line | null {
     return task ? { t: 'task', task } : null;
   }
   if (!isId(l.id) || !isTime(l.at)) return null;
+  if (l.t === 'ref') {
+    return isTaskRef(l.ref) ? { t: 'ref', id: l.id, at: l.at, ref: l.ref } : null;
+  }
   if (l.t === 'turn') {
     if (l.sessionId !== undefined && !(typeof l.sessionId === 'string' && SESSION_ID.test(l.sessionId))) return null;
     return { t: 'turn', id: l.id, at: l.at, ...(typeof l.sessionId === 'string' ? { sessionId: l.sessionId } : {}) };
@@ -369,6 +372,8 @@ function lineOf(v: unknown): Line | null {
 
 type Line =
   | { t: 'task'; task: TaskRecord }
+  /** A task's short id, added once the delegation that follows names it (BAC-1109): no text, no second text line. */
+  | { t: 'ref'; id: string; at: number; ref: string }
   | { t: 'turn'; id: string; at: number; sessionId?: string }
   | { t: 'end'; id: string; at: number; outcome: Exclude<TaskOutcome, 'running'> }
   | { t: 'acp'; id: string; at: number; outcome: Exclude<TaskOutcome, 'running'>; stopReason: string; usage: Omit<AcpUsage, 'costUSD'> | null; costUSD: number | null }
@@ -429,6 +434,8 @@ export interface TaskLedger {
    * a restart ends at the next launch anyway.
    */
   delegatedTask(taskId: string): void;
+  /** The short id the task's asker was given, kept with it when its prompt carried none (BAC-1109). */
+  named(taskId: string, ref: string): void;
   /**
    * Whether the agent's open task is a delegated one a run follows to its end
    * (runInTerminal), which reads its own interrupt: the interrupt watch leaves
@@ -438,6 +445,8 @@ export interface TaskLedger {
   delegatedOpen(agentId: string): boolean;
   /** One task by its id, with its run's answer when it has one. */
   task(id: string): TaskWithResult | undefined;
+  /** Every task kept with this short id (services/task-ids.ts): one, but for an id given twice. */
+  tasksOfRef(ref: string): TaskRecord[];
   /**
    * The answer of the agent's latest ended task that has one (by its end), kept across a restart: what get_agent_output
    * gives without a task id, whatever the agent does next (the DB brief fix-answer-per-task-2810.md).
@@ -492,6 +501,10 @@ export function createTaskLedger(opts: {
       return;
     }
     const task = byId.get(line.id);
+    if (line.t === 'ref') {
+      if (task && task.ref === undefined) task.ref = line.ref;
+      return;
+    }
     // A turn's usage comes after the Stop that ended its task.
     if (line.t === 'usage') {
       if (task) addUsage(task, line, line.sessionId);
@@ -665,7 +678,7 @@ export function createTaskLedger(opts: {
   return {
     handedOff(agentId, handOff) {
       const { ref, ...rest } = handOff;
-      const validRef = typeof ref === 'string' && TASK_REF.test(ref) ? ref : undefined;
+      const validRef = isTaskRef(ref) ? ref : undefined;
       const senderId = handOff.requesterAgentId;
       const requester = senderId && senderId !== agentId ? openTaskOf(senderId) : undefined;
       // A worker writing to the agent that handed it its task, or to the agent
@@ -703,7 +716,7 @@ export function createTaskLedger(opts: {
         return current.id;
       }
       const fresh = handOff && at - handOff.at <= HAND_OFF_TTL_MS ? handOff : undefined;
-      const ref = [fresh?.ref, tagged?.ref].find((value): value is string => typeof value === 'string' && TASK_REF.test(value));
+      const ref = [fresh?.ref, tagged?.ref, fresh?.launchRef].find(isTaskRef);
       const task: TaskRecord = {
         id: randomUUID(),
         ...(ref ? { ref } : {}),
@@ -838,6 +851,11 @@ export function createTaskLedger(opts: {
       if (task && task.endedAt === null) delegated.add(taskId);
     },
 
+    named(taskId, ref) {
+      const task = byId.get(taskId);
+      if (task && task.ref === undefined && isTaskRef(ref)) write({ t: 'ref', id: taskId, at: now(), ref });
+    },
+
     delegatedOpen(agentId) {
       const id = open.get(agentId);
       return !!id && delegated.has(id);
@@ -859,6 +877,10 @@ export function createTaskLedger(opts: {
       if (!task) return undefined;
       const result = results.get(id);
       return { ...task, sessionIds: [...task.sessionIds], ...(result !== undefined ? { result } : {}) };
+    },
+
+    tasksOfRef(ref) {
+      return [...byId.values()].filter((t) => t.ref === ref).map((t) => ({ ...t, sessionIds: [...t.sessionIds] }));
     },
 
     lastAnswerOf(agentId) {

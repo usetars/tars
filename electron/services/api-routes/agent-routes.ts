@@ -58,13 +58,14 @@ import { getTasmaniaStatus } from '../tasmania-client';
 import { emitAgentStatus } from '../agent-events';
 import { readRemoteLink, forgetRemoteLink } from '../remote-link';
 import { handOffFrom, liveTaskLedger, noteHandOff, watchTurns, type TaskWithResult } from '../task-ledger';
+import { severalTasksText, taskIdsOf } from '../task-ids';
 import { readTaskCosts } from '../task-cost';
 import { answerToRead, readFinalAnswer, readFinalAnswerWhenReady, type AnswerRead } from '../terminal-answer';
 import { typeLaunchTask } from '../../core/typed-task';
 import { accountDir } from '../claude-accounts/registry';
 import { announceTask, firstLineOf } from '../task-banner';
 import { keptSender, queueRight, queueView, replayJobOf, type RunTaskReplay } from '../agent-queues';
-import { taskOfPrompt, requestTitle, enqueueRequest, requestDelivered, requestDropped, requestStartsSession, requestGivenUp, mayInterrupt, mayRestart, cutWorkOf, projectLeadMayRestart, projectLeadMaySteer } from '../../core/task-requests';
+import { isTaskRef, taskOfPrompt, requestTitle, enqueueRequest, requestDelivered, requestDropped, requestStartsSession, requestGivenUp, mayInterrupt, mayRestart, cutWorkOf, projectLeadMayRestart, projectLeadMaySteer } from '../../core/task-requests';
 import { clientRequestIdOf, liveReceipts, payloadHash, type ReceiptOutcome } from '../request-receipts';
 import { isPermissionLevel, levelOf, modeGapMark, raises, type PermissionLevel } from '../../core/permission-ceiling';
 import { canInterrupt } from '../bus-store';
@@ -654,13 +655,14 @@ async function spawnAgentSessionInSlot(
   // Work handed over, for the task its first turn opens (task-ledger.ts).
   if (prompt.trim()) {
     const asker = request?.requesterAgentId;
-    noteHandOff(agent.id, asker
-      ? { source: 'agent', requesterAgentId: asker, text: prompt }
+    const by = asker
+      ? { source: 'agent' as const, requesterAgentId: asker }
       : opts.sender && opts.sender.kind !== 'tars'
-        ? { ...handOffFrom(opts.sender), text: prompt }
+        ? handOffFrom(opts.sender)
         : agent.requestedBy?.agentId
-          ? { source: 'agent', requesterAgentId: agent.requestedBy.agentId, text: prompt }
-          : { source: 'tars', text: prompt });
+          ? { source: 'agent' as const, requesterAgentId: agent.requestedBy.agentId }
+          : { source: 'tars' as const };
+    noteHandOff(agent.id, { ...by, text: prompt, ...(request ? { launchRef: request.ref } : {}) });
   }
   agent.currentTask = prompt;
   agent.output = [];
@@ -1444,6 +1446,7 @@ async function runInTerminal(
     turnTask = taskId;
     // It ends at its turn's rest, whatever it left running (the Audit's M1 on #453).
     ledger?.delegatedTask(taskId);
+    ledger?.named(taskId, job.ref);
     // Followed by its first id, it is the ledger's task from this moment on,
     // and open until its answer is read, however soon its turn ends.
     answering.add(taskId);
@@ -3361,10 +3364,11 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
    * GET /api/tasks/:id, GET /api/tasks?clientRequestId=...
    *
    * A delegated task, by the id it was given (queued, starting, then the
-   * ledger's task) or the ledger's own id, its answer included, read after a
-   * relaunch as well as before (4.4 item 3): by its asker, by the agent that
-   * ran it, or by Tars. Anybody else is answered as if it did not exist. By
-   * clientRequestId: the caller's own receipt names the task.
+   * ledger's task) or the ledger's own id (services/task-ids.ts), its answer
+   * included, read after a relaunch as well as before (4.4 item 3): by its
+   * asker, by the agent that ran it, or by Tars. Anybody else is answered as
+   * if it did not exist. By clientRequestId: the caller's own receipt names
+   * the task.
    */
   app_.get(/^\/api\/tasks(?:\/([^/]+))?$/, async (req, sendJson) => {
     const driver = resolveDriver(req, sendJson);
@@ -3391,6 +3395,11 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       const worker = agents.get(agentId);
       return !callerId || callerId === agentId || callerId === requesterId || (!!worker && readsAnswersOf(worker, req, requesterId));
     };
+    const ids = taskIdsOf(id, readsTask);
+    if (ids.several) {
+      sendJson({ error: severalTasksText(id, ids.several) }, 409);
+      return;
+    }
     if (queued && !readsTask(queued.task.agentId, queued.task.requesterId)) queued = undefined;
     // Its asker waits on it here: its end is this answer, and is not typed
     // into the asker's terminal as well (agent-watch.ts, isWaitingOn).
@@ -3418,10 +3427,11 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         });
         return;
       }
-      let found = id ? liveTaskLedger()?.task(queued?.state === 'started' ? queued.taskId : id) : undefined;
+      const taskId = queued?.state === 'started' ? queued.taskId : ids.taskId;
+      let found = taskId ? liveTaskLedger()?.task(taskId) : undefined;
       if (!found || !readsTask(found.agentId, found.requesterAgentId)) {
         // An id of the queue's shape: a task that waited its turn in another run of Tars.
-        sendJson({ error: /^t-[0-9a-f]{8}$/.test(id) ? unknownTaskText(oneTaskQueue.since) : 'No such task.' }, 404);
+        sendJson({ error: isTaskRef(id) ? unknownTaskText(oneTaskQueue.since) : 'No such task.' }, 404);
         return;
       }
       // Its end is the rest that ended it and the answer read after it: both.

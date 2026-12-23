@@ -81,6 +81,9 @@ import { hasPosixModes } from '../../setup/platform-limits';
  *     there; a stop reason that is not one is kept as it came.
  * 39. A delegated task's task id (the ref on its sender line) is lost, so a transcript with several tasks cannot be
  *     told which answer is its own; or a forged ref that is not t-xxxxxxxx is kept.
+ * 39b. (BAC-1109) A task that started its agent's session, whose first prompt carries no id, is kept without the short id
+ *     its asker was given; or that id makes its hand-off wait for a prompt that never comes; or one that is no id is kept;
+ *     or its text is written a second time when the delegation that follows names it.
  * 40. (BAC-1059) The inference endpoint a task ran on is not kept, or is lost at a restart, or follows the agent when it
  *     is moved later: its model then takes the public price of the same name. A forged one that is not text is kept.
  */
@@ -832,6 +835,50 @@ describe('a delegation into the agent\'s own terminal (2.0.4)', () => {
     const forged = JSON.stringify({ t: 'task', task: { ...ledger.task(third)!, id: 'forged-task', ref: 'not-a-ref' } });
     fs.appendFileSync(file, forged + '\n');
     expect(open().task('forged-task')).toBeUndefined();
+  });
+});
+
+describe('the short id of a task whose prompt carries none (BAC-1109)', () => {
+  it('39b. is kept from the launch that started the session on it, across a restart', () => {
+    const ledger = open();
+    ledger.handedOff('worker-1', { source: 'agent', requesterAgentId: 'lead', text: 'a fresh job', launchRef: 't-1234abcd' });
+    const id = ledger.turnStarted(agent(), { sessionId: 's1', text: 'a fresh job' })!;
+    for (const read of [ledger, open()]) {
+      expect(read.task(id)).toMatchObject({ ref: 't-1234abcd', requesterAgentId: 'lead', text: 'a fresh job' });
+      expect(read.tasksOfRef('t-1234abcd').map((t) => t.id)).toEqual([id]);
+    }
+    expect(ledger.tasksOfRef('t-99999999')).toEqual([]);
+  });
+
+  it('39b. is kept when the delegation that follows the task names it, and changes nothing else of it', () => {
+    const ledger = open();
+    const id = ledger.turnStarted(agent(), { sessionId: 's1', text: 'asked by Tars itself' })!;
+    ledger.turnStarted(agent(), { sessionId: 's1', text: 'and a second turn' });
+    const before = ledger.task(id)!;
+    ledger.named(id, 't-1234abcd');
+    ledger.named(id, 't-5678abcd');
+    for (const read of [ledger, open()]) expect(read.task(id)).toMatchObject({ turns: before.turns, startedAt: before.startedAt, sessionIds: before.sessionIds, ref: 't-1234abcd' });
+    ledger.stateChanged(agent({ status: 'idle' }));
+    expect(open().task(id)).toMatchObject({ outcome: 'completed', ref: 't-1234abcd' });
+  });
+
+  it('39b. one that is no task id is not kept', () => {
+    const ledger = open();
+    ledger.handedOff('worker-1', { source: 'agent', requesterAgentId: 'lead', text: 'a fresh job', launchRef: '../../etc' });
+    const id = ledger.turnStarted(agent(), { sessionId: 's1', text: 'a fresh job' })!;
+    ledger.named(id, 'not-an-id');
+    expect(ledger.task(id)!.ref).toBeUndefined();
+  });
+
+  it('39b. writes the text once when the delegation that follows names the task, and keeps it in memory and after a restart', () => {
+    const ledger = open();
+    const id = ledger.turnStarted(agent(), { sessionId: 's1', text: 'asked by Tars itself' })!;
+    ledger.named(id, 't-1234abcd');
+    ledger.named(id, 't-5678abcd');
+    const textLines = () => fs.readFileSync(textFile, 'utf8').split('\n').filter((line) => line.trim());
+    expect(textLines()).toHaveLength(1);
+    expect(ledger.task(id)!.text).toBe('asked by Tars itself');
+    expect(open().task(id)).toMatchObject({ ref: 't-1234abcd', text: 'asked by Tars itself' });
   });
 });
 
