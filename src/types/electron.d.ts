@@ -1918,6 +1918,32 @@ export type ChatSendAnswer =
     working?: Array<{ chatId: string; title: string; since: string }>;
   };
 
+/** A mark of one query word in a hit's excerpt: its UTF-16 range in `excerpt`. */
+export interface MessageSearchMark {
+  start: number;
+  end: number;
+}
+
+/** One hit of search:messages: where the words were said, and the marked excerpt around them. */
+export interface MessageSearchHit {
+  chatId: string;
+  chatTitle: string;
+  itemId: string;
+  at: string | null;
+  /** Who said it: You, an agent's name, a channel, Tars. */
+  speaker: string;
+  /** A short window of the message around the first word found, scrubbed of secrets. */
+  excerpt: string;
+  marks: MessageSearchMark[];
+}
+
+/** What search:messages answers: available is false when the index cannot be read this session; filling while it fills. */
+export interface MessageSearchAnswer {
+  available: boolean;
+  filling: boolean;
+  hits: MessageSearchHit[];
+}
+
 /** chats.json could not be read as it was: what was done, and where the file as it was is kept. */
 export interface ChatsProblem {
   kind: 'corrupt' | 'repaired' | 'newer' | 'unreadable' | 'write_failed';
@@ -3643,6 +3669,12 @@ export interface ElectronAPI {
     send: (params: { chatId: string; text: string; clientRequestId: string; mode?: 'auto' | 'queue' | 'steer' | 'restart' }) => Promise<ChatSendAnswer>;
     history: (params: { chatId: string; before?: number; limit?: number }) => Promise<ChatHistory | (ChatError & { seq: number })>;
     onEvent: (callback: (event: ChatEvent) => void) => () => void;
+  };
+
+  /** Searching the chats' messages. Mirror of the `search` namespace in electron/preload.ts. */
+  search: {
+    /** Words in the chats' messages; `available` false when the index cannot be read this session, `filling` while it fills. */
+    messages: (params: { query: string; limit?: number }) => Promise<MessageSearchAnswer>;
   };
 
   // Obsidian vault browsing & editing

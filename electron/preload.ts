@@ -1181,6 +1181,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
   },
 
+  // Searching the chats' messages (handlers/message-search-handlers.ts): what
+  // is indexed answers while the index fills, and says that it is filling.
+  search: {
+    messages: (params: { query: string; limit?: number }) => ipcRenderer.invoke('search:messages', params),
+  },
+
   // Tray menu events
   tray: {
     onFocusAgent: (callback: (agentId: string) => void) => {
