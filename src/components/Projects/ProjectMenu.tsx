@@ -9,14 +9,8 @@ import { removeProject, setDefaultProject, setProjectHidden, useProjectPrefs } f
 import { rendererPlatform } from '@/lib/display-path';
 import { ipcReason } from '@/lib/ipc-error';
 import { pathOf } from '@/lib/project-counts';
-import { chatsToSettle, removalLines, type AgentsOnRemove, type ProjectLine } from '@/lib/projects-page';
+import { chatsToSettle, removalLines, type ProjectLine } from '@/lib/projects-page';
 import type { ChatView } from '@/types/electron';
-
-/**
- * What a removal does with the project's agents: 'remove' is the window of 8.11, 'stop' the one of 8.27. The words and
- * what main is asked both follow it.
- */
-const AGENTS_ON_REMOVE: AgentsOnRemove = 'remove';
 
 const ICON = 'w-3.5 h-3.5 shrink-0';
 
@@ -57,14 +51,14 @@ function useAsked(run: () => Promise<string | null>, onDone: () => void) {
   return { busy, refused, ask };
 }
 
-/** 8.11, or 8.27 where the agents stay. */
+/** What goes and what stays, before a project is taken off Tars (8.11). Why main refused is said in its own words. */
 export function RemoveDialog({ line, chats, onClose, onRemoved }: { line: ProjectLine; chats: readonly ChatView[]; onClose: () => void; onRemoved?: () => void }) {
   const { busy, refused, ask } = useAsked(async () => {
-    const why = await removeProject(line.path, AGENTS_ON_REMOVE);
+    const why = await removeProject(line.path);
     await refreshChats();
     return why;
   }, () => { onClose(); onRemoved?.(); });
-  const says = removalLines({ path: line.path, agents: line.team.length, chats: chatsToSettle(chats, line.path) }, AGENTS_ON_REMOVE);
+  const says = removalLines({ path: line.path, agents: line.team.length, chats: chatsToSettle(chats, line.path) });
   return (
     <DialogShell
       width={640}

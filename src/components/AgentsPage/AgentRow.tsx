@@ -43,7 +43,7 @@ export interface AgentActions {
 }
 
 /** Stop, Start or Wake, one width whatever the word. */
-export function RunButton({ agent, actions, size = 'md', className = '' }: { agent: AgentStatus; actions: AgentActions; size?: 'sm' | 'md'; className?: string }) {
+export function RunButton({ agent, actions, size = 'md', className = '' }: { agent: AgentStatus; actions: Pick<AgentActions, 'run' | 'running'>; size?: 'sm' | 'md'; className?: string }) {
   const { word, Icon } = RUNS[runOf(agent)];
   return (
     <Button

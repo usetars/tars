@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import { agentDeletedNotice, type DeletedNotice } from '@/lib/chat-deleted';
 import { pathOf } from '@/lib/project-counts';
-import type { AgentsOnRemove, ProjectPrefs } from '@/lib/projects-page';
+import type { ProjectPrefs } from '@/lib/projects-page';
 
 /**
  * What the user decided of their projects, one reading for the whole window, so that the sidebar follows the Projects
@@ -74,9 +74,9 @@ export function setProjectHidden(path: string, isHidden: boolean): Promise<void>
 
 export const setDefaultProject = (path: string): Promise<void> => save({ defaultPath: path }, { defaultProjectPath: path });
 
-/** Takes a project off Tars. Answers why it is still there, or null once it is gone. */
-export async function removeProject(path: string, agents: AgentsOnRemove): Promise<string | null> {
-  const answer = await window.electronAPI?.projects?.remove({ path, agents });
+/** Takes a project off Tars, its agents with it. Answers why it is still there, or null once it is gone. */
+export async function removeProject(path: string): Promise<string | null> {
+  const answer = await window.electronAPI?.projects?.remove({ path, agents: 'remove' });
   await read();
   if (!answer) return 'This window cannot remove a project.';
   if (!answer.success) return answer.left?.length ? `${answer.error} Still there: ${answer.left.join(', ')}.` : answer.error;

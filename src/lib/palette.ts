@@ -2,7 +2,7 @@ import type { AgentStatus, ChatView, MessageSearchHit, MessageSearchMark, Projec
 import { projectNameOf } from '@/hooks/useChats';
 import { agentHref } from './open-agent';
 import { pathOf } from './project-counts';
-import { activeWords, foundWhen } from './projects-page';
+import { activeWords, foundWhen, sessionTitle } from './projects-page';
 import { cliWord, type SidebarList, type SidebarRow } from './sidebar-rows';
 
 /**
@@ -215,7 +215,7 @@ export function sessionsFound(sessions: readonly ProjectSession[], now: Date): P
     group.found.push({
       id: `session:${session.key}`,
       kind: 'session',
-      title: session.title || [head, when].filter(Boolean).join(', '),
+      title: sessionTitle(session, now),
       note: [cliWord(session.provider), session.agent?.name, session.messages !== null && `${session.messages} ${session.messages === 1 ? 'message' : 'messages'}`, when].filter(Boolean).join(' · '),
       open: { href: `/project?path=${encodeURIComponent(path)}&session=${encodeURIComponent(session.key)}` },
     });

@@ -1,9 +1,9 @@
-import type { AgentStatus, ChatView } from '@/types/electron';
+import type { AgentStatus, ChatView, ProjectSession } from '@/types/electron';
 import { projectNameOf } from '@/hooks/useChats';
 import { tildePath } from './display-path';
 import { agentSays } from './home';
 import { countsOf, pathOf, type ProjectCounts, type RowState } from './project-counts';
-import { sidebarList, type SidebarRow } from './sidebar-rows';
+import { cliWord, sidebarList, type SidebarRow } from './sidebar-rows';
 import { flat } from './stop-line';
 
 /**
@@ -163,20 +163,35 @@ export function teamSays(agent: AgentStatus, now: Date): string {
   return `since ${daysBefore(at, now, 0) ? '' : `${day(at, now)} `}${clock(at)}`;
 }
 
-/** What becomes of a removed project's agents: taken away, or stopped and left in Agents. */
-export type AgentsOnRemove = 'remove' | 'stop';
-
 /** How many chats a removal moves to Settled. */
 export const chatsToSettle = (chats: readonly ChatView[], projectPath: string): number =>
   chats.filter(chat => pathOf(chat.projectPath) === pathOf(projectPath) && !chat.settledAt).length;
 
-/** What a removal does, one line each (8.11, and 8.27 where the agents stay): its agents, its chats, then its folder. */
-export function removalLines({ path, agents, chats }: { path: string; agents: number; chats: number }, onRemove: AgentsOnRemove): string[] {
-  const one = agents === 1;
-  const then = onRemove === 'remove' ? (one ? 'is removed' : 'are removed') : (one ? 'stays in Agents' : 'stay in Agents');
+/** What a removal does, one line each (8.11): its agents, its chats, then its folder. */
+export function removalLines({ path, agents, chats }: { path: string; agents: number; chats: number }): string[] {
   return [
-    ...(agents > 0 ? [`Its ${one ? 'agent stops' : `${agents} agents stop`} and ${then}.`] : []),
+    ...(agents > 0 ? [agents === 1 ? 'Its agent stops and is removed.' : `Its ${agents} agents stop and are removed.`] : []),
     ...(chats > 0 ? [`Its ${chats === 1 ? 'chat moves' : `${chats} chats move`} to Settled.`] : []),
     `${tildePath(path)} stays on disk, untouched.`,
   ];
+}
+
+/** A session's title; its project and its moment for one whose CLI kept none. */
+export const sessionTitle = (session: ProjectSession, now: Date): string =>
+  session.title || [projectNameOf(session.projectPath), activeWords(Date.parse(session.lastActiveAt), now)].filter(Boolean).join(', ');
+
+/** The CLIs a project's sessions can be filtered by, in the order they come; none when there is only one. */
+export function sessionClis(sessions: readonly ProjectSession[]): string[] {
+  const clis = [...new Set(sessions.map(session => cliWord(session.provider)))];
+  return clis.length > 1 ? clis : [];
+}
+
+/** What is shown of the sessions before the rest is asked for. */
+const SESSIONS = 5;
+
+/** The sessions a project's page lists, and how many more a press shows. The open one is listed wherever it comes. */
+export function sessionsShown(sessions: readonly ProjectSession[], { cli, all, open }: { cli: string | null; all: boolean; open: string | null }): { rows: ProjectSession[]; more: number } {
+  const kept = sessions.filter(session => cli === null || cliWord(session.provider) === cli);
+  const rows = all ? kept : kept.filter((session, i) => i < SESSIONS || session.key === open);
+  return { rows, more: kept.length - rows.length };
 }

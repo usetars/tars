@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
-  activeTile, activeWords, agentsNote, chatsNote, chatsToSettle, projectLines, projectsLine, removalLines, teamSays, workWord,
+  activeTile, activeWords, agentsNote, chatsNote, chatsToSettle, projectLines, projectsLine, removalLines, sessionClis, sessionsShown, sessionTitle, teamSays, workWord,
   type ProjectLine, type ProjectsInput,
 } from '../../src/lib/projects-page';
-import type { AgentStatus, ChatView } from '../../src/types/electron';
+import type { AgentStatus, ChatView, ProjectSession } from '../../src/types/electron';
 
 /**
  * What the Projects page and a project's page say (src/lib/projects-page.ts). Frames: 8.01 to 8.19 of
@@ -18,8 +18,9 @@ import type { AgentStatus, ChatView } from '../../src/types/electron';
  * 8. a project with every agent stopped reads "at rest", and one with no agent anything but "none yet";
  * 9. a date reads in another day's words around midnight, prints NaN, or loses the year of an older one;
  * 10. the removal's window counts the chats already settled, says "1 agents", or a line about nothing;
- * 11. the two ways to remove a project differ by more than what becomes of its agents;
- * 12. an agent asleep says a sentence longer than its row, or hides why it could not wake.
+ * 11. an agent asleep says a sentence longer than its row, or hides why it could not wake;
+ * 12. (8.07, 8.08) the project's sessions hide how many more there are, or the one that is open; a filter names two
+ *     providers of one CLI twice, or is there for a single CLI; a session with no title has nothing to press.
  */
 
 // In the window's own time, as the page reads it.
@@ -149,7 +150,7 @@ describe('what the lines say', () => {
     expect(activeTile(null, NOW)).toEqual({ large: '', small: 'none yet' });
   });
 
-  it('says of an asleep agent since when, and why one could not wake (12)', () => {
+  it('says of an asleep agent since when, and why one could not wake (11)', () => {
     expect(teamSays(agent({ status: 'asleep', asleepSince: at(10, 10, 39) }), NOW)).toBe('since 10:39');
     expect(teamSays(agent({ status: 'asleep', asleepSince: at(6, 18, 2) }), NOW)).toBe('since 6 Dec 18:02');
     expect(teamSays(agent({ status: 'asleep', asleepSince: at(10, 10, 39), error: 'no terminal' }), NOW)).toContain('no terminal');
@@ -164,17 +165,42 @@ describe('the removal', () => {
   });
 
   it('says one thing a line, and nothing of what there is none of (10)', () => {
-    expect(removalLines({ path: ATLAS, agents: 4, chats: 5 }, 'remove')).toEqual([
+    expect(removalLines({ path: ATLAS, agents: 4, chats: 5 })).toEqual([
       'Its 4 agents stop and are removed.', 'Its 5 chats move to Settled.', '~/projects/atlas-api stays on disk, untouched.',
     ]);
-    expect(removalLines({ path: ATLAS, agents: 1, chats: 1 }, 'remove').slice(0, 2)).toEqual(['Its agent stops and is removed.', 'Its chat moves to Settled.']);
-    expect(removalLines({ path: ATLAS, agents: 0, chats: 0 }, 'remove')).toEqual(['~/projects/atlas-api stays on disk, untouched.']);
+    expect(removalLines({ path: ATLAS, agents: 1, chats: 1 }).slice(0, 2)).toEqual(['Its agent stops and is removed.', 'Its chat moves to Settled.']);
+    expect(removalLines({ path: ATLAS, agents: 0, chats: 0 })).toEqual(['~/projects/atlas-api stays on disk, untouched.']);
+  });
+});
+
+describe('the sessions of a project (12)', () => {
+  const session = (key: string, provider: ProjectSession['provider'] = 'claude', title: string | null = key): ProjectSession => ({ key, provider, projectPath: ATLAS, title, agent: null, messages: 3, lastActiveAt: at(9, 9, 0) });
+  const seven = ['1', '2', '3', '4', '5', '6', '7'].map(key => session(key, key === '6' ? 'codex' : key === '2' ? 'deepseek' : 'claude'));
+  const shown = (o: Partial<Parameters<typeof sessionsShown>[1]> = {}) => {
+    const { rows, more } = sessionsShown(seven, { cli: null, all: false, open: null, ...o });
+    return [rows.map(row => row.key).join(''), more];
+  };
+
+  it('shows five, says how many more, then all of them', () => {
+    expect(shown()).toEqual(['12345', 2]);
+    expect(shown({ all: true })).toEqual(['1234567', 0]);
+    expect(shown({ cli: 'claude' })).toEqual(['12345', 1]);
+    expect(shown({ cli: 'codex' })).toEqual(['6', 0]);
   });
 
-  it('changes one line when the agents stay (11)', () => {
-    const [removed, stays] = (['remove', 'stop'] as const).map(agents => removalLines({ path: ATLAS, agents: 4, chats: 5 }, agents));
-    expect(stays[0]).toBe('Its 4 agents stop and stay in Agents.');
-    expect(stays.slice(1)).toEqual(removed.slice(1));
-    expect(removalLines({ path: ATLAS, agents: 1, chats: 0 }, 'stop')[0]).toBe('Its agent stops and stays in Agents.');
+  it('keeps the open one among them, in its place, whatever the filter hides', () => {
+    expect(shown({ open: '7' })).toEqual(['123457', 1]);
+    expect(shown({ open: '2' })).toEqual(['12345', 2]);
+    expect(shown({ open: '7', cli: 'codex' })).toEqual(['6', 0]);
+  });
+
+  it('filters by the CLI they ran on, and offers no choice of one', () => {
+    expect(sessionClis(seven)).toEqual(['claude', 'codex']);
+    expect(sessionClis(seven.slice(0, 5))).toEqual([]);
+  });
+
+  it('names one without a title by its project and its moment', () => {
+    expect(sessionTitle(session('1', 'claude', null), NOW)).toBe('atlas-api, yesterday');
+    expect(sessionTitle(session('1'), NOW)).toBe('1');
   });
 });

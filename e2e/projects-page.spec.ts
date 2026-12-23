@@ -7,7 +7,7 @@ import { launchSandboxed, listenForErrors, recordValues, removeHome, stepShot } 
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
- * The Projects page and a project's own page in the real app: frames 8.01 to 8.19, 8.28 of design/b/projects.pen. How
+ * The Projects page and a project's own page in the real app: frames 8.01 to 8.19 of design/b/projects.pen. How
  * they can fail:
  * 1. a project is missing or twice, its agents, chats, branch or moment are not its own, or a hidden one is not last;
  * 2. a row's menu offers to remove a folder nobody added, or does not say why it does not; hiding a project leaves it in
@@ -21,7 +21,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    chat out of Settled, the project in the list or in the sidebar, or touches the folder on disk;
  * 8. a removed project whose folder Claude Code also knows comes back at the next reading;
  * 9. a folder that is gone from the disk reads as any other, or its agents can be started;
- * 10. a session opened to be read shows no words, or the wrong ones, or cannot be put away;
+ * 10. a project's page misses a past session or how many there are; one opened to be read shows no words, or the wrong
+ *    ones, or cannot be put away;
  * 11. what cannot be read shows an empty page with nothing to do, or stays there once it can;
  * 12. a very long name pushes a number or a button out, or the page is wider than the window, at 1200, 1600, 2560 or 200 %.
  * Red on the build before (train/assembly-300-c, 4ca83d4611): cards in place of rows, no menu, no question.
@@ -304,14 +305,20 @@ test('a project whose folder is gone, what cannot be read, an old session read, 
     const { sessions } = await page.evaluate(projectPath => window.electronAPI!.sessions!.list({ projectPath }), folder('atlas-demo'));
     expect(sessions).toHaveLength(1);
     await go(`${projectHref(folder('atlas-demo'))}&session=${encodeURIComponent(sessions[0].key)}`);
+    const kept = page.getByRole('region', { name: 'Sessions', exact: true });
+    await expect(kept.locator('[data-session-row]')).toHaveCount(1, { timeout: 60_000 });
+    seen.sessions = await words(kept);
     const reading = page.locator('[data-session]');
     await expect(reading).toContainText('Wire the inbox panel to the route.', { timeout: 60_000 });
     await expect(reading).toContainText('The panel now reads the route.');
     seen.session = await words(reading);
     await stepShot(page, '04-session');
-    await reading.getByRole('button', { expanded: true }).click();
+    await kept.getByRole('button', { expanded: true }).click();
     await expect(reading).toHaveCount(0);
-    expect(new URL(page.url()).searchParams.get('session')).toBeNull();
+    await expect.poll(() => new URL(page.url()).searchParams.get('session')).toBeNull();
+    // Opened from its row, it is the same.
+    await kept.getByRole('button', { name: /Wire the inbox panel/ }).click();
+    await expect(reading).toContainText('The panel now reads the route.', { timeout: 30_000 });
 
     seen.errors = errors;
     expect(errors).toEqual([]);
