@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import { AlarmClock, Ellipsis, GitCompare, MessageSquare, Pencil, Play, Square, Trash2, UserRound } from 'lucide-react';
+import { AlarmClock, Ellipsis, GitCompare, LayoutTemplate, MessageSquare, Pencil, Play, Square, Trash2, UserRound } from 'lucide-react';
 import { AgentMark, Button, Menu, MenuItem, MenuRule, SubMenu, useNameTip } from '@/components/ui';
 import { StateMark } from '@/components/NewShell/SidebarRow';
 import { useClaudeAccounts } from '@/hooks/useClaudeAccounts';
@@ -37,6 +37,7 @@ export interface AgentActions {
   openChat: (agent: AgentStatus) => void;
   edit: (agent: AgentStatus) => void;
   review: (agent: AgentStatus) => void;
+  saveAsTemplate: (agent: AgentStatus) => void;
   remove: (agent: AgentStatus) => void;
 }
 
@@ -88,6 +89,7 @@ function RowMenu({ agent, actions, anchor, onClose }: { agent: AgentStatus; acti
       <MenuItem icon={<Icon aria-hidden className={ICON} />} disabled={!!agent.waking || agent.pathMissing || actions.running.has(agent.id)} onClick={then(actions.run)}>{word}</MenuItem>
       <MenuItem icon={<Pencil aria-hidden className={ICON} />} onClick={then(actions.edit)}>Edit</MenuItem>
       <MenuItem icon={<GitCompare aria-hidden className={ICON} />} trailing={agent.branchName && <span className="min-w-0 max-w-[120px] truncate font-mono text-[11.5px] text-text-muted">{agent.branchName}</span>} onClick={then(actions.review)}>Open in Review</MenuItem>
+      <MenuItem icon={<LayoutTemplate aria-hidden className={ICON} />} onClick={then(actions.saveAsTemplate)}>Save as a template</MenuItem>
       <AccountMenu agent={agent} onDone={onClose} />
       <MenuRule />
       <MenuItem icon={<Trash2 aria-hidden className={ICON} />} danger onClick={then(actions.remove)}>Delete</MenuItem>

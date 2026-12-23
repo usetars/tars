@@ -1,4 +1,6 @@
 import type { AgentStatus } from '@/types/electron';
+import { applyOrder } from '@/components/TerminalsView/hooks/useProjectTabOrder';
+import { lastPathPart, tildePath } from './display-path';
 import { getProviderDef } from './providers';
 import { pathOf, stateOf, type RowState } from './project-counts';
 
@@ -43,6 +45,43 @@ export function keepAgent(agent: AgentStatus, { project, state, query }: AgentsK
   if (!inProject(agent, project) || (state !== 'all' && filterOf(agent) !== state)) return false;
   const words = query.trim().toLowerCase();
   return !words || [agent.name, agent.branchName].some(said => said?.toLowerCase().includes(words));
+}
+
+const madeAt = (agent: AgentStatus) => Date.parse(agent.createdAt || agent.lastActivity) || 0;
+
+/** An orchestrator first, then the newest first. */
+export const agentsInOrder = (agents: readonly AgentStatus[]): AgentStatus[] =>
+  [...agents].sort((a, b) => Number(b.role === 'orchestrator') - Number(a.role === 'orchestrator') || madeAt(b) - madeAt(a));
+
+/** One project's section of the page. */
+export interface ProjectGroup { path: string; agents: AgentStatus[] }
+
+/**
+ * The page's sections: one per project, in the order the Workspace's tabs are arranged, each holding its agents in the
+ * order they come. A project with nothing left after the filters has no section, and one missing from `order` still gets
+ * one, at the end.
+ */
+export function groupByProject(agents: readonly AgentStatus[], order: string[]): ProjectGroup[] {
+  const byPath = new Map<string, AgentStatus[]>();
+  for (const agent of agents) {
+    const group = byPath.get(agent.projectPath);
+    if (group) group.push(agent);
+    else byPath.set(agent.projectPath, [agent]);
+  }
+  return applyOrder([...byPath.keys()], order).map(path => ({ path, agents: byPath.get(path)! }));
+}
+
+/** The folder name, which is what the Workspace's tabs and the Projects page call a project. */
+export const projectName = (path: string): string => lastPathPart(path) || path;
+
+/**
+ * What each project is called in the picker: the folder name, unless two projects share one. Those two get their paths
+ * instead, so ~/work/tars and ~/Documents/tars are never two rows reading "tars".
+ */
+export function projectLabels(paths: string[]): Map<string, string> {
+  const seen = new Map<string, number>();
+  for (const path of paths) seen.set(projectName(path), (seen.get(projectName(path)) ?? 0) + 1);
+  return new Map(paths.map(path => [path, (seen.get(projectName(path)) ?? 0) > 1 ? tildePath(path) : projectName(path)]));
 }
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;

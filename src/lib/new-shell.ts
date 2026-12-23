@@ -5,7 +5,7 @@
  */
 
 /** The sidebar's entries that open a page in the main column. */
-export type ShellPlace = 'home' | 'tars' | 'chat' | 'projects' | 'dashboard' | 'kanban' | 'schedules';
+export type ShellPlace = 'home' | 'tars' | 'chat' | 'projects' | 'agents' | 'dashboard' | 'kanban' | 'schedules';
 
 /** Each entry and the path it owns, along with what is under it. */
 const OWNERS: Array<[ShellPlace, string]> = [
@@ -15,6 +15,8 @@ const OWNERS: Array<[ShellPlace, string]> = [
   ['projects', '/projects'],
   // A project's page, under Projects (`Shell · chats · project page, from the records`).
   ['projects', '/project'],
+  // Under More, whose icon it lights (7.35 of design/b/agents.pen).
+  ['agents', '/agents'],
   ['kanban', '/kanban'],
   ['schedules', '/crons'],
 ];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { insidePath, nothingFoundLine, progressLine, reviewProjects, searchRows } from '@/lib/review-repositories';
+import { insidePath, nothingFoundLine, pickFor, progressLine, reviewProjects, searchRows } from '@/lib/review-repositories';
 import type { AgentStatus } from '@/types/electron';
 
 /**
@@ -15,6 +15,9 @@ import type { AgentStatus } from '@/types/electron';
  *    moved out of the order main gave, a project named by its path.
  * 4. Nothing found: a sentence with "1 repositories" or "your 1 projects", or that hides the word looked for.
  * 5. A scan still running: a count of folders or repositories left out, or the folder named by its whole home path.
+ * 6. Opened on an agent's folder: the first repository of the list instead of it; its worktree, which no scan lists,
+ *    dropped for its project's; a project with no git read as a repository, or one that only holds repositories read as
+ *    one itself; nothing picked while the scan still runs.
  */
 
 const agent = (over: Partial<AgentStatus>) => ({ id: 'a', name: 'Agent', status: 'idle', projectPath: '/Users/you/tars', skills: [], output: [], lastActivity: '', currentTask: '', ...over }) as AgentStatus;
@@ -38,6 +41,28 @@ describe('insidePath (2)', () => {
     expect(insidePath('/Users/you/meridian', '/Users/you/meridian')).toBe('meridian');
     expect(insidePath('C:\\Users\\you\\meridian', 'C:\\Users\\you\\meridian\\sdk-js')).toBe('sdk-js');
     expect(insidePath('/Users/you/meridian', '/Users/you/.tars/worktrees/meridian-feat')).toBe('meridian-feat');
+  });
+});
+
+describe('pickFor (6)', () => {
+  const repo = (path: string) => ({ path });
+  const projects = [
+    { path: '/p/atlas', state: 'repository', repositories: [repo('/p/atlas')] },
+    { path: '/p/docs', state: 'no-git', repositories: [] },
+    { path: '/p/many', state: 'repositories', repositories: [repo('/p/many/api'), repo('/p/many/web')] },
+    { path: '/p/reading', repositories: [] },
+  ];
+  it('picks the folder the agent works in, its worktree included, though no scan lists it', () => {
+    expect(pickFor({ project: '/p/atlas/', repo: '/p/atlas/' }, projects)).toEqual({ kind: 'repo', project: '/p/atlas', repo: '/p/atlas' });
+    expect(pickFor({ project: '/p/atlas', repo: '/w/atlas-inbox' }, projects)).toEqual({ kind: 'repo', project: '/p/atlas', repo: '/w/atlas-inbox' });
+  });
+  it('says a project has no git, and takes the first repository of one that only holds several', () => {
+    expect(pickFor({ project: '/p/docs', repo: '/p/docs' }, projects)).toEqual({ kind: 'no-git', project: '/p/docs' });
+    expect(pickFor({ project: '/p/many', repo: '/p/many' }, projects)).toEqual({ kind: 'repo', project: '/p/many', repo: '/p/many/api' });
+  });
+  it('picks it before the scan has said anything', () => {
+    expect(pickFor({ project: '/p/reading', repo: '/p/reading' }, projects)).toEqual({ kind: 'repo', project: '/p/reading', repo: '/p/reading' });
+    expect(pickFor({ project: '/p/new', repo: '/p/new' }, projects)).toEqual({ kind: 'repo', project: '/p/new', repo: '/p/new' });
   });
 });
 
