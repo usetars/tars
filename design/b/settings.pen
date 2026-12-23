@@ -31002,7 +31002,7 @@
                                           "type": "rectangle",
                                           "id": "rg0537",
                                           "name": "square",
-                                          "fill": "$b-ok",
+                                          "fill": "$b-text-3",
                                           "width": 7,
                                           "height": 7
                                         },
@@ -31010,8 +31010,8 @@
                                           "type": "text",
                                           "id": "rg0538",
                                           "name": "t",
-                                          "fill": "$b-ok",
-                                          "content": "ready",
+                                          "fill": "$b-text-3",
+                                          "content": "installed",
                                           "fontFamily": "$font-mono",
                                           "fontSize": 11.5,
                                           "fontWeight": "normal"
@@ -31106,7 +31106,7 @@
                                           "type": "rectangle",
                                           "id": "rg0548",
                                           "name": "square",
-                                          "fill": "$b-ok",
+                                          "fill": "$b-text-3",
                                           "width": 7,
                                           "height": 7
                                         },
@@ -31114,8 +31114,8 @@
                                           "type": "text",
                                           "id": "rg0549",
                                           "name": "t",
-                                          "fill": "$b-ok",
-                                          "content": "ready",
+                                          "fill": "$b-text-3",
+                                          "content": "installed",
                                           "fontFamily": "$font-mono",
                                           "fontSize": 11.5,
                                           "fontWeight": "normal"
@@ -32513,7 +32513,7 @@
                                           "type": "rectangle",
                                           "id": "rg0693",
                                           "name": "square",
-                                          "fill": "$b-ok",
+                                          "fill": "$b-text-3",
                                           "width": 7,
                                           "height": 7
                                         },
@@ -32521,8 +32521,8 @@
                                           "type": "text",
                                           "id": "rg0694",
                                           "name": "t",
-                                          "fill": "$b-ok",
-                                          "content": "ready",
+                                          "fill": "$b-text-3",
+                                          "content": "installed",
                                           "fontFamily": "$font-mono",
                                           "fontSize": 11.5,
                                           "fontWeight": "normal"
@@ -32617,7 +32617,7 @@
                                           "type": "rectangle",
                                           "id": "rg0704",
                                           "name": "square",
-                                          "fill": "$b-ok",
+                                          "fill": "$b-text-3",
                                           "width": 7,
                                           "height": 7
                                         },
@@ -32625,8 +32625,8 @@
                                           "type": "text",
                                           "id": "rg0705",
                                           "name": "t",
-                                          "fill": "$b-ok",
-                                          "content": "ready",
+                                          "fill": "$b-text-3",
+                                          "content": "installed",
                                           "fontFamily": "$font-mono",
                                           "fontSize": 11.5,
                                           "fontWeight": "normal"
@@ -34024,7 +34024,7 @@
                                           "type": "rectangle",
                                           "id": "rg0849",
                                           "name": "square",
-                                          "fill": "$b-ok",
+                                          "fill": "$b-text-3",
                                           "width": 7,
                                           "height": 7
                                         },
@@ -34032,8 +34032,8 @@
                                           "type": "text",
                                           "id": "rg0850",
                                           "name": "t",
-                                          "fill": "$b-ok",
-                                          "content": "ready",
+                                          "fill": "$b-text-3",
+                                          "content": "installed",
                                           "fontFamily": "$font-mono",
                                           "fontSize": 11.5,
                                           "fontWeight": "normal"
@@ -34128,7 +34128,7 @@
                                           "type": "rectangle",
                                           "id": "rg0860",
                                           "name": "square",
-                                          "fill": "$b-ok",
+                                          "fill": "$b-text-3",
                                           "width": 7,
                                           "height": 7
                                         },
@@ -34136,8 +34136,8 @@
                                           "type": "text",
                                           "id": "rg0861",
                                           "name": "t",
-                                          "fill": "$b-ok",
-                                          "content": "ready",
+                                          "fill": "$b-text-3",
+                                          "content": "installed",
                                           "fontFamily": "$font-mono",
                                           "fontSize": 11.5,
                                           "fontWeight": "normal"
@@ -49007,7 +49007,7 @@
                                   "type": "rectangle",
                                   "id": "rg2180",
                                   "name": "square",
-                                  "fill": "$b-ok",
+                                  "fill": "$b-text-3",
                                   "width": 7,
                                   "height": 7
                                 },
@@ -49015,8 +49015,8 @@
                                   "type": "text",
                                   "id": "rg2181",
                                   "name": "t",
-                                  "fill": "$b-ok",
-                                  "content": "ready",
+                                  "fill": "$b-text-3",
+                                  "content": "installed",
                                   "fontFamily": "$font-mono",
                                   "fontSize": 11.5,
                                   "fontWeight": "normal"
@@ -49111,7 +49111,7 @@
                                   "type": "rectangle",
                                   "id": "rg2191",
                                   "name": "square",
-                                  "fill": "$b-ok",
+                                  "fill": "$b-text-3",
                                   "width": 7,
                                   "height": 7
                                 },
@@ -49119,8 +49119,8 @@
                                   "type": "text",
                                   "id": "rg2192",
                                   "name": "t",
-                                  "fill": "$b-ok",
-                                  "content": "ready",
+                                  "fill": "$b-text-3",
+                                  "content": "installed",
                                   "fontFamily": "$font-mono",
                                   "fontSize": 11.5,
                                   "fontWeight": "normal"
