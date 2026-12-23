@@ -33,6 +33,7 @@ export function PageCard({ page, onClose }: { page: MorePage; onClose: () => voi
       <div
         ref={card}
         role="dialog"
+        data-page-card
         aria-modal="true"
         aria-label={page.label}
         tabIndex={-1}
