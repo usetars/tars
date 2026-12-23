@@ -28,7 +28,7 @@ import { describe, expect, it } from 'vitest';
  * package of node_modules that loads Electron by itself: host/engine-start.test.ts runs the engine's half of the start
  * over an Electron that refuses every name, and only what that start reaches is proven there. And what Electron adds to
  * `process` other than resourcesPath (`process.getSystemVersion`, `process.versions.electron`): a plain Node has none
- * of it, so each use has its answer for when it is absent.
+ * of it, and no use of it in the engine throws without it.
  */
 
 const ROOT = path.resolve(__dirname, '../../electron');
