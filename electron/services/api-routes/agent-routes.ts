@@ -11,7 +11,7 @@ import * as fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
 import { agents, saveAgents, killStalePty, ensureProjectTrusted, appendAgentOutput, armTaskStartWatch, agentsRefusal, taskNeverTyped } from '../../core/agent-manager';
 import { markNoTerminal } from '../../core/no-terminal';
-import { launchPrompt, noteTurnCut, ptyProcesses, withdrawWaiting, writeProgrammaticInput, type DropInfo, type MessageSender } from '../../core/pty-manager';
+import { heldBy, launchPrompt, noteTurnCut, ptyProcesses, withdrawWaiting, writeProgrammaticInput, type DropInfo, type MessageSender } from '../../core/pty-manager';
 import { agentInbox } from '../agent-inbox';
 import { recordLaunched } from '../agent-inbox-recorder';
 import { spawnAgentPty, cliRunningIn, cliStoppedIn } from '../../core/agent-pty';
@@ -49,6 +49,7 @@ import { promptMemoryBlock, needsPromptInjection } from '../memory-hub';
 import { afterStopNote, bootstrapForHook, bootstrapText, guideForPrompt, guideIndex, guideTopic } from '../agent-guide';
 import { notePromptInjection } from '../start-context';
 import { noteHookInjection, waitForEndpointProxy } from '../traces-runtime';
+import { HELD_REASONS } from '../held-waits';
 import { ensureProjectFiles } from '../../utils/project-files';
 import { host } from '../../host/host';
 import { usableHermesConnection } from '../hermes-config';
@@ -867,19 +868,18 @@ function refuseTaskToOneself(caller: AgentStatus, sendJson: SendJson): void {
 /**
  * Why a message is not in the terminal yet, in words a caller can pass on.
  *
- * One string, because two routes say it and a second copy would drift.
+ * In one place, because two routes say it and a second copy would drift. A
+ * dialog the CLI shows comes first (a permission, a question): the Enter would
+ * answer it. Else what holds the terminal, one reason and the right one
+ * (HELD_REASONS): a sentence that named three left its reader to guess.
  */
-const HELD_REASON = 'Somebody is typing in that terminal, has left something in its field, or has a '
-  + "command's panel open there. The message goes in by itself as soon as the field is free: "
-  + 'whoever is at that terminal can send or clear what is typed, or close the panel.';
-
-/** The same, when what holds it is a dialog the CLI shows (a permission, a
- *  question): the Enter would answer it. */
 const DIALOG_REASON = 'That agent\'s CLI shows a dialog (a permission or a question), and a typed Enter would answer it. '
   + 'The message goes in by itself once the dialog is answered or refused.';
 
 function heldReasonFor(agent: AgentStatus): string {
-  return dialogShown(agent, agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined) ? DIALOG_REASON : HELD_REASON;
+  const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
+  if (dialogShown(agent, terminal)) return DIALOG_REASON;
+  return HELD_REASONS[(terminal && heldBy(terminal)) ?? 'other'];
 }
 
 /**
