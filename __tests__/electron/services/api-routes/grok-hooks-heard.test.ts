@@ -17,8 +17,9 @@ import * as path from 'node:path';
  * 4. The stall watch ignores a silent Grok turn, or does not turn its flag
  *    off: the caller waiting on it never gets delivered and the queue stays
  *    blocked.
- * 5. The next end hook after a stall closes the turn, changes status or gives
- *    an answer, instead of only turning the flag on again.
+ * 5. The next end hook after a stall (idle, completed or error) only turns
+ *    the flag on again: it leaves the stall and running status set, keeps the
+ *    task open, holds the heavy-run lease, and changes nothing else.
  * 6. Another CLI's end-of-turn rule changes with Grok's flag.
  */
 
@@ -27,10 +28,7 @@ vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 vi.mock('../../../../electron/utils/broadcast', () => ({ broadcastToAllWindows: vi.fn() }));
 vi.mock('../../../../electron/utils/agents-tick', () => ({ scheduleTick: vi.fn() }));
 vi.mock('../../../../electron/utils/path-builder', () => ({ buildFullPath: vi.fn(() => '/usr/bin') }));
-vi.mock('../../../../electron/services/agent-events', () => ({
-  emitAgentStatus: vi.fn(),
-  agentStatusEmitter: { emit: vi.fn(), on: vi.fn(), off: vi.fn() },
-}));
+vi.mock('../../../../electron/services/heavy-slot-runtime', () => ({ slotTurnEnded: vi.fn() }));
 vi.mock('../../../../electron/core/pty-manager', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../../electron/core/pty-manager')>();
   return {
@@ -48,9 +46,12 @@ import { launchIntoTerminal } from '../../../../electron/core/agent-manager';
 import { registerHooksRoutes } from '../../../../electron/services/api-routes/hooks-routes';
 import { ptyProcesses } from '../../../../electron/core/pty-manager';
 import { hasEndOfTurn } from '../../../../electron/core/end-of-turn';
-import { holdsMessages, terminalTurnOf } from '../../../../electron/core/one-task';
+import { holdsMessages, oneTaskQueue, terminalTurnOf } from '../../../../electron/core/one-task';
 import { checkStalls } from '../../../../electron/services/stall-watch';
 import { grokTranscriptPath } from '../../../../electron/services/terminal-answer';
+import { liveTaskLedger } from '../../../../electron/services/task-ledger';
+import { startTaskWatch, stopTaskWatch } from '../../../../electron/services/task-watch';
+import { slotTurnEnded } from '../../../../electron/services/heavy-slot-runtime';
 import type { Launch } from '../../../../electron/platform';
 import type { RouteApp, RouteContext, RouteRequest } from '../../../../electron/services/api-routes/types';
 import type { AgentStatus } from '../../../../electron/types';
@@ -118,6 +119,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  stopTaskWatch();
+  oneTaskQueue.runEnded('g1');
+  for (const item of oneTaskQueue.queued('g1')) oneTaskQueue.cancel(item.ref);
   if (savedGrokHome === undefined) delete process.env.GROK_HOME;
   else process.env.GROK_HOME = savedGrokHome;
   vi.restoreAllMocks();
@@ -171,10 +175,18 @@ describe('Grok hooks heard flag (BAC-1121)', () => {
     expect(holdsMessages({ ...a, status: 'running' })).toBe(false);
   });
 
-  it('5: the next end hook after a stall only turns the flag on, closing nothing', async () => {
+  it.each(['idle', 'completed', 'error'] as const)('5: the next end hook after a stall closes the turn (%s)', async (end) => {
+    const ledgerDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-grok-ledger-'));
+    startTaskWatch(path.join(ledgerDir, 'l.jsonl'), path.join(ledgerDir, 't.jsonl'), path.join(ledgerDir, 'r.jsonl'));
     const a = grokAgent({ status: 'running', currentSessionId: OWN, ptyId: 'pty-g1' });
     fakeTerminal('pty-g1', 100);
     await postStatus({ agent_id: a.id, session_id: OWN, status: 'running', event: 'UserPromptSubmit', hook: 'UserPromptSubmit', current_task: 'work' });
+    const task = liveTaskLedger()!.openTaskOf(a.id)!;
+    expect(task).toBeTruthy();
+    const delivered = oneTaskQueue.enqueue(a.id, { title: 'already delivered', how: 'task' });
+    oneTaskQueue.takeTurn(a.id, delivered.ref, undefined);
+    oneTaskQueue.delivered(delivered.ref, 'typed');
+    const callerAnswer = oneTaskQueue.lookup(delivered.ref);
     const file = grokTranscriptPath(projectPath, OWN, os.homedir())!;
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, '{}\n');
@@ -182,13 +194,26 @@ describe('Grok hooks heard flag (BAC-1121)', () => {
     fs.utimesSync(file, old, old);
     await checkStalls(NOW, { procs: async () => procs, mcpServers: () => [] });
     expect(hasEndOfTurn(a)).toBe(false);
-    const before = a.status;
+    expect(a.stalledSince).toBeTruthy();
+    vi.mocked(slotTurnEnded).mockClear();
     vi.mocked(ctx.handleStatusChangeNotificationCallback).mockClear();
 
-    await postStatus({ agent_id: a.id, session_id: OWN, status: 'idle', event: 'Stop', hook: 'Stop' });
+    await postStatus({
+      agent_id: a.id, session_id: OWN, status: end,
+      event: end === 'idle' ? 'Stop' : 'StopFailure', hook: end === 'idle' ? 'Stop' : 'StopFailure',
+      ...(end === 'error' ? { error_message: 'the turn failed' } : {}),
+    });
     expect(hasEndOfTurn(a)).toBe(true);
-    expect(a.status).toBe(before);
-    expect(ctx.handleStatusChangeNotificationCallback).not.toHaveBeenCalled();
+    expect(a.status).toBe(end);
+    expect(a.stalledSince).toBeUndefined();
+    expect(ctx.handleStatusChangeNotificationCallback).toHaveBeenCalledTimes(1);
+    const ended = liveTaskLedger()!.task(task.id);
+    expect(ended?.endedAt).not.toBeNull();
+    expect(ended?.outcome).toBe(end === 'error' ? 'error' : 'completed');
+    expect(liveTaskLedger()!.openTaskOf(a.id)).toBeUndefined();
+    expect(slotTurnEnded).toHaveBeenCalledTimes(1);
+    expect(slotTurnEnded).toHaveBeenCalledWith(a.id);
+    expect(oneTaskQueue.lookup(delivered.ref)).toEqual(callerAnswer);
   });
 
   it('6: another CLI keeps its end-of-turn rule with the Grok flag off', () => {
