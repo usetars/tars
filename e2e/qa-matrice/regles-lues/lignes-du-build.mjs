@@ -1,8 +1,12 @@
 // Le code du build lui-meme, pour un dossier personnel : ecrit ~/.tars comme un demarrage de Tars, et imprime les lignes de
 // commande que ses fournisseurs composent. HOME est celui du cas. electron est une doublure : seuls les chemins d'app servent.
-const Module = require('node:module');
-const path = require('node:path');
-const repo = path.resolve(__dirname, '..', '..', '..');
+import Module, { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Le build est en CommonJS.
+const require = createRequire(import.meta.url);
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const app = { isPackaged: false, getAppPath: () => repo, getPath: () => process.env.HOME, getVersion: () => require(path.join(repo, 'package.json')).version, getName: () => 'Tars', on() {}, once() {}, whenReady: () => new Promise(() => {}) };
 const any = new Proxy(function () {}, { get: (_t, k) => (k === Symbol.toPrimitive ? () => '' : any), apply: () => any, construct: () => any });
 const load = Module._load;

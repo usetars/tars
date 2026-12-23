@@ -1,7 +1,7 @@
 /**
  * Quels fichiers de regles chaque vraie CLI donne a son modele, comptes dans la demande qu'elle envoie (BAC-1071). Un mot
  * secret par fichier, le vrai programme, et sur la boucle locale un serveur de remplacement qui garde la demande ; codex par
- * `debug prompt-input`. Les lignes de commande sont celles du build (lignes-du-build.cjs) ; « 2.1.1 (avant) » est la ligne et
+ * `debug prompt-input`. Les lignes de commande sont celles du build (lignes-du-build.mjs) ; « 2.1.1 (avant) » est la ligne et
  * le ~/.tars de la 2.1.1. Aucun compte, aucune cle, aucun modele.
  *
  *   node e2e/qa-matrice/regles-lues/mesure.mjs <sortie.json>
@@ -134,7 +134,7 @@ async function one(cli, install, project, extra = {}) {
     const door = ['--settings', '{"crossSessionInbound":"refuse"}', '--disallowed-tools', 'SendMessage', 'ListAgents'];
     lines = { claudeWorker: ['BIN', ...door, '--add-dir', data, '--', 'Say OK'], claudeLead: ['BIN', '--disallowed-tools', 'Edit', '--add-dir', data, '--', 'Say OK'], codex: ['BIN', 'Say OK'] };
   } else {
-    lines = JSON.parse(execFileSync(process.execPath, [path.join(ici, 'lignes-du-build.cjs'), 'start', p], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim().split('\n').at(-1));
+    lines = JSON.parse(execFileSync(process.execPath, [path.join(ici, 'lignes-du-build.mjs'), 'start', p], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim().split('\n').at(-1));
   }
   bodies = [];
   let r; let text;
