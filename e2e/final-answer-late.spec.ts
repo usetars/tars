@@ -20,6 +20,8 @@ import { startFakeRelay } from '../__tests__/fixtures/fake-tars-relay';
  * And one more, to another project's orchestrator whose question to the user waited for Hermes (a stand-in):
  * - ASKED-LATE: as LATE, and Hermes takes the question between the Stop and the final answer, so Tars has a notice to
  *   type there (the Audit's B1 on #1034). Its answer is the final one, whole, and the notice goes in once, after it.
+ * LATE is handed a second time and read as task_status reads it, with no wait, over and over from its start: the first
+ * read that says it completed has its final answer. Red without the hold of GET /api/tasks/:id: it has none.
  * Asserted by each task's id: LATE's answer is the final one, whole, and nothing else; MISSING's has none, said within
  * the limit, and REPORT goes in without waiting for that limit; REPORT's keeps its report and its closing line, without
  * the note. Red before the fix: LATE and MISSING give the sentence; ASKED-LATE gives nothing on 275b37fbcd. The artefact: values.json (each answer as read, and how long after the Stop it came).
@@ -175,6 +177,15 @@ test('a final answer written after the end is the one given back, and one that n
     };
     const late = await answerOf(await hand('LATE>> run the tests'), 'LATE>>');
     seen.late = late;
+    // What task_status reads, asked every 50 ms: the first read that says the task ended.
+    const askedOften = await hand('LATE>> run the tests once more');
+    let atOnce: Task | undefined;
+    for (const until = Date.now() + 60_000; Date.now() < until;) {
+      atOnce = (await api('GET', `/api/tasks/${String(askedOften)}`)).task as Task | undefined;
+      if (atOnce && !['queued', 'starting', 'running'].includes(atOnce.outcome)) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    seen.atOnce = atOnce;
     const second = await hand('MISSING>> run them again');
     const third = await hand('REPORT>> ship the migration');
     const missing = await answerOf(second, 'MISSING>>');
@@ -208,6 +219,7 @@ test('a final answer written after the end is the one given back, and one that n
     seen.noticeAfterStopMs = noticeAfterStopMs;
 
     expect(late).toMatchObject({ outcome: 'completed', result: FINAL });
+    expect(atOnce, 'read with no wait, just after its end').toMatchObject({ outcome: 'completed', result: FINAL });
     expect(missing.outcome).toBe('completed');
     expect(missing.result).toBeUndefined();
     // The limit is 3 s; what is over it is the hook and the follow's own steps.
