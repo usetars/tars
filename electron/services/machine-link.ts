@@ -743,14 +743,18 @@ export function createMachineLinks(options: MachineLinkOptions) {
       const agents = options.agentsOn?.(id) ?? [];
       let stopped = 0;
       let failed: RevokeFailure[] = [];
-      if (agents.length && options.stopAgents) {
-        try {
-          const r = await options.stopAgents(id);
-          stopped = r.stopped;
-          failed = r.failed ?? [];
-        } catch (err) {
-          const why = err instanceof Error && err.message ? err.message : String(err);
-          failed = agents.map((agentId) => ({ id: agentId, name: agentId, why }));
+      if (agents.length) {
+        if (!options.stopAgents) {
+          failed = agents.map((agentId) => ({ id: agentId, name: agentId, why: 'its agents must be stopped before the machine is revoked' }));
+        } else {
+          try {
+            const r = await options.stopAgents(id);
+            stopped = r.stopped;
+            failed = r.failed ?? [];
+          } catch (err) {
+            const why = err instanceof Error && err.message ? err.message : String(err);
+            failed = agents.map((agentId) => ({ id: agentId, name: agentId, why }));
+          }
         }
       }
       if (failed.length && !opts.anyway) {

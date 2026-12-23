@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron';
 import { agents, saveAgents } from '../core/agent-manager';
-import { stopAgent } from '../core/agent-stop';
+import { stopAgent, stopsInFlightOf } from '../core/agent-stop';
 import { defaultMachineLinks } from '../services/machine-link';
 import { endRemoteSession } from '../services/remote-agents';
 import { broadcastToAllWindows } from '../utils/broadcast';
@@ -33,6 +33,7 @@ export function registerMachineLinkHandlers(): void {
       for (const agent of [...agents.values()].filter((a) => a.remote?.hostId === machineId)) {
         const name = agent.name || agent.id;
         if (agent.status === 'stopped') {
+          await stopsInFlightOf(agent.id);
           const left = leftLineOf(agent);
           if (!left) continue;
           const end = await endRemoteSession(agent);
@@ -61,8 +62,9 @@ export function registerMachineLinkHandlers(): void {
               scheduleTick();
             },
           });
+          if (!did) await stopsInFlightOf(agent.id);
           const left = leftLineOf(agent);
-          if (did && left) {
+          if (left) {
             failed.push({ id: agent.id, name, why: whyOf(left) });
           } else if (did) {
             stopped += 1;
