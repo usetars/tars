@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { EventEmitter } from 'node:events';
+import { startSource } from '../../setup/start-source';
 import { parseEnvelope } from '@sentry/core';
 
 /**
@@ -224,7 +225,7 @@ describe('what the renderer sends main', () => {
 });
 
 describe('main.ts', () => {
-  const main = fs.readFileSync(path.join(__dirname, '../../../electron/main.ts'), 'utf-8');
+  const main = startSource();
 
   it('6. starts with errorReportsEnabled false', () => {
     const settings = fs.readFileSync(path.join(__dirname, '../../../electron/services/app-settings.ts'), 'utf-8');
@@ -236,11 +237,11 @@ describe('main.ts', () => {
     expect(main).toMatch(/startErrorReports\(\(\) => getAppSettings\(\)\.errorReportsEnabled === true[,)]/);
     expect(main.indexOf('startErrorReports(')).toBeLessThan(main.indexOf('app.whenReady()'));
     // Every change goes through their one owner, which tells who follows them (app-settings.test.ts, 1 and 9).
-    expect(main).toMatch(/onAppSettingsChange\(\(\) => \{[^}]*errorReports\.sync\(\)/);
+    expect(main).toMatch(/onAppSettingsChange\(\(\) => \{[^}]*\breports\.sync\(\)/);
   });
 
   it('10. guards what the window sends the SDK', () => {
-    expect(main).toMatch(/startErrorReports\([\s\S]*?\n  guardRenderer: guardRendererBridge,\n\}\);/);
+    expect(main).toMatch(/startErrorReports\([\s\S]*?\n  guardRenderer: program\.guardRenderer,\n\}\);/);
   });
 });
 

@@ -134,8 +134,8 @@ const SITES: Site[] = [
   { file: 'electron/handlers/team-template-handlers.ts', line: 'return { ...member, role, orchestratorMode: … || undefined };', is: 'identity', why: 'a template\'s orchestrator member' },
   { file: 'electron/handlers/team-template-handlers.ts', line: 'orchestratorMode: … || undefined,', is: 'identity', why: 'a template\'s orchestrator member' },
 
-  // main.ts
-  { file: 'electron/main.ts', line: 'isSuperAgent,', is: 'definition', why: 'handed to the IPC handlers' },
+  // host/
+  { file: 'electron/host/engine.ts', line: 'isSuperAgent,', is: 'definition', why: 'handed to the IPC handlers' },
 
   // services/
   { file: 'electron/core/chat-inbox.ts', line: 'return [...fleet].find((a) => … && a.kind !== \'chat\' && sameProject(a.projectPath, projectPath));', is: 'identity', why: 'the project\'s orchestrator: Main\'s agent, and whom every sender reaches when the project has no chats (PR F)' },

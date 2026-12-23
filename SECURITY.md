@@ -420,7 +420,7 @@ and it is the owner's to turn on. Measured on claude 2.1.321 with the extension 
 (chrome-and-permissions-general.md):
 
 - Where it lives, and who changes it (the Audit's M1 and L3 on #582). One source: `~/.tars-private/owner-switches.json`,
-  read once at Tars's start, before any agent is loaded or launched (`loadChromeSwitch` in `main.ts`; read at its first
+  read once at Tars's start, before any agent is loaded or launched (`loadChromeSwitch` in `host/engine.ts`; read at its first
   use instead, a write by a bypass agent before the first claude launch would have turned it on for the run), and
   changed only by the window's own channel (`chromeWithoutAsking:set`,
   which no API route reaches), which writes the file and what Tars holds together. The terminal's launch and the

@@ -3,6 +3,7 @@ import '../../setup/throwaway-home';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { startSource } from '../../setup/start-source';
 
 /**
  * The settings have one owner, electron/services/app-settings.ts (3.0.0, S1 of splitting main.ts, BAC-615). They were
@@ -205,7 +206,7 @@ describe('a save that fails', () => {
 });
 
 describe('main.ts', () => {
-  const main = fs.readFileSync(path.resolve(__dirname, '../../../electron/main.ts'), 'utf8');
+  const main = startSource();
 
   it('9: holds no settings of its own, and loads them once, before anything reads them', () => {
     expect(main).not.toMatch(/\b(let|var)\s+\w*[sS]ettings\b/);
@@ -217,7 +218,7 @@ describe('main.ts', () => {
 
   it('1: tells the error reports and the keep-awake of each change, whoever made it', () => {
     const follow = /onAppSettingsChange\(\(\) => \{([^}]*)\}\);/.exec(main)?.[1] ?? '';
-    expect(follow).toContain('errorReports.sync()');
+    expect(follow).toContain('reports.sync()');
     expect(follow).toContain('keepAwake.sync()');
   });
 });
