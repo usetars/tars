@@ -1165,7 +1165,7 @@ A CLI reads its model, its effort, its permission flag, its orchestrator restric
 | The agent | What happens |
 |---|---|
 | no CLI running in its terminal | nothing; the next launch reads the new values |
-| on a CLI other than claude (codex, gemini, grok, opencode, kilo, pi, amp) | nothing until its next launch: their input field is not one the draft model follows, and all but codex, gemini, grok, kilo and pi report no end of turn |
+| on a CLI other than claude and Qwen Code (codex, gemini, grok, opencode, kilo, pi, agy, amp) | nothing until its next launch: this restart was written for, and measured on, the claude binary and Qwen Code. All of the others but amp do tell Tars when a turn ends; what is not measured for them is their input field, and going on with the same conversation after the restart |
 | `running`, or `waiting` on a permission answer | restarted when the turn ends, on the status change that ends it |
 | a note or room message held for it by agent-watch | restarted once that went in (it is bound to the session and would be dropped with it) |
 | work its session left running in the background when the turn ended (a Bash command, a Monitor, an asynchronous Agent) | restarted once that work reported back and the turn it started ended (`pendingBackgroundWork` in `services/agent-truth.ts`, read from the transcript) |

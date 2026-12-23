@@ -2457,7 +2457,7 @@ function whenItApplies(
     return {
       applies: 'next-start',
       session: 'new',
-      text: `${cli.displayName} reads these when it starts and does not tell Tars when its turns end, so they apply at its next start, `
+      text: `${cli.displayName} reads these when it starts, and Tars does not restart it for a change of settings, so they apply at its next start, `
         + 'on a new conversation: what it is doing now goes on untouched. Stopping it with stop_agent once its work is done applies them sooner.',
     };
   }

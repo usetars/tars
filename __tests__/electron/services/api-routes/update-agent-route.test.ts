@@ -711,11 +711,13 @@ describe('when it applies: a running turn is never cut', () => {
   it('16c. codex up: at its next start, on a new conversation, its terminal alive', async () => {
     const terminal = liveCli('pty-w1', 'codex');
     Object.assign(agents.get('w1')!, { ptyId: 'pty-w1', status: 'running' });
-    vi.mocked(restartForSettings).mockReturnValueOnce({ action: 'next-launch', why: 'its CLI does not report the end of a turn' });
+    vi.mocked(restartForSettings).mockReturnValueOnce({ action: 'next-launch', why: 'Tars does not restart this CLI for a change of settings' });
     const { answer, status } = await update('w1', { model: 'gpt-new', effort: 'high' });
     expect(status).toBe(200);
     expect(answer).toMatchObject({ applies: 'next-start', session: 'new' });
     expect(String(answer.text)).toMatch(/next start/);
+    // Codex's turns are read from its session log (hasEndOfTurn): the reason said is never that Tars cannot see them end.
+    expect(String(answer.text)).not.toMatch(/turns? ends?/);
     expect(terminal.kill).not.toHaveBeenCalled();
     expect(agents.get('w1')).toMatchObject({ model: 'gpt-new', effort: 'high', ptyId: 'pty-w1' });
   });
