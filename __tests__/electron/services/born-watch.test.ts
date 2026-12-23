@@ -20,6 +20,7 @@ import type { BornProcess } from '../../../electron/core/born-processes';
  * And from the Audit's train audit (M1, AUDIT-train-2-0-5-2.md):
  * 7. A secret after a flag (`--token <v>`, mysql's `-p<v>`, `--password <v>`, `--api-key <v>`) stays in the record
  *    and the hour-on note: the log rule misses them. They follow the window's rule (redact-command-line.ts).
+ * 8. A note that waits (behind a draft, or a task) is sent again at each pass, or keeps the other agents from being read.
  */
 
 const T0 = Date.parse('2026-10-28T10:00:00.000Z');
@@ -96,6 +97,26 @@ describe('what outlives an agent\'s session', () => {
     const { d } = deps([a], undefined, { containers: [{ id: 'c1', agentId: 'a1', name: 'maple-db' }, { id: 'c2', agentId: 'b2', name: 'other' }] });
     await bornWatchPass(T0, d);
     expect(a.leftRunning).toMatchObject({ pids: [], containers: ['maple-db (c1)'] });
+  });
+
+  it('8. a note that waits is sent once, and keeps no other agent from being read', async () => {
+    const [a, b] = [agent('w1'), agent('w2')];
+    const born = [{ pid: 9001, ppid: 1, agentId: 'w1', command: 'node next dev' }, { pid: 9002, ppid: 1, agentId: 'w2', command: 'node other' }];
+    const { d, told, saves } = deps([a, b], born);
+    await bornWatchPass(T0, d);
+    let arrive: (v: 'typed') => void = () => undefined;
+    const asked: string[] = [];
+    const waits: BornWatchDeps = { ...d, tell: async (_p, message) => { asked.push(message); return message.includes('9001') ? new Promise(r => { arrive = r; }) : 'typed'; } };
+    const pass = bornWatchPass(T0 + REPORT_AFTER_MS, waits);
+    await new Promise(r => setTimeout(r, 0));
+    void bornWatchPass(T0 + REPORT_AFTER_MS + 600_000, waits);
+    await new Promise(r => setTimeout(r, 0));
+    expect(asked).toHaveLength(2);
+    expect([a.leftRunning?.reportedAt, b.leftRunning?.reportedAt]).toEqual([undefined, new Date(T0 + REPORT_AFTER_MS).toISOString()]);
+    arrive('typed');
+    await pass;
+    expect(a.leftRunning?.reportedAt).toBe(new Date(T0 + REPORT_AFTER_MS).toISOString());
+    expect([told.length, saves()]).toEqual([0, 3]);
   });
 
   it('7. a secret after a flag is masked in the record and in the note, by the window\'s rule', async () => {

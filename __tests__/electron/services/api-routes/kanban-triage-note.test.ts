@@ -26,6 +26,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *    triage's own list, on disk, gives it again at the next rest.
  * 7. behind a task the agent works on, the dispatch answers `queued`, and that is read as not taken: given again, it
  *    is typed twice.
+ * 8. in the agent's own queue (mode `queued`), which calls nobody back, it is waited on for ever.
  */
 
 vi.mock('../../../../electron/core/agent-manager', () => ({ agents: new Map(), saveAgents: vi.fn() }));
@@ -34,7 +35,7 @@ vi.mock('../../../../electron/core/pty-manager', () => ({ ptyProcesses: new Map(
 vi.mock('../../../../electron/core/agent-pty', () => ({ cliRunningIn: (pty: unknown) => !!pty }));
 const dispatched = vi.hoisted(() => [] as Array<{ agentId: string; message: string; from: string; sender: unknown }>);
 /** How the dispatch goes: written at once, refused, or held in the terminal's queue and then written or dropped. */
-const dispatch = vi.hoisted(() => ({ mode: 'written' as 'written' | 'refused' | 'held' | 'queued' | 'gone', later: [] as Array<{ written(): void; dropped(): void }> }));
+const dispatch = vi.hoisted(() => ({ mode: 'written' as 'written' | 'refused' | 'held' | 'queued' | 'own-queue' | 'gone', later: [] as Array<{ written(): void; dropped(): void }> }));
 vi.mock('../../../../electron/services/api-routes/agent-routes', () => ({
   performDispatch: vi.fn(async (
     agent: { id: string },
@@ -47,6 +48,7 @@ vi.mock('../../../../electron/services/api-routes/agent-routes', () => ({
       dispatch.later.push({ written: () => opts.onWritten?.(), dropped: () => opts.onDropped?.() });
       return void sendJson({ success: true, mode: 'message', [dispatch.mode]: true }, 200);
     }
+    if (dispatch.mode === 'own-queue') return void sendJson({ success: true, mode: 'queued', queued: true }, 200);
     // A terminal that refuses the write (gone, or its queue full) calls nobody back.
     if (dispatch.mode !== 'gone') opts.onWritten?.();
     sendJson({ success: true, mode: 'message' }, 200);
@@ -167,6 +169,12 @@ describe("the error triage's note", () => {
     await vi.waitFor(() => expect(dispatch.later).toHaveLength(2));
     dispatch.later[1].dropped();
     expect(await dropped).toBe('not-now');
+  });
+
+  it("8. in the agent's own queue, kept on disk there, it is given", async () => {
+    put(agent('orch-tars', TARS, { role: 'orchestrator' }));
+    dispatch.mode = 'own-queue';
+    expect(await tellOrchestratorAsTars(TARS, NOTE)).toBe('typed');
   });
 
   it('7. queued behind a task the agent works on, it is "typed" once written, and nothing is said before', async () => {

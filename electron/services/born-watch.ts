@@ -34,10 +34,14 @@ function noteOf(agent: AgentStatus, left: NonNullable<AgentStatus['leftRunning']
     + 'Tars ends none of it by itself. Stop each by its PID (or the container by its id) if it is no longer needed, or start the agent again to look after it.';
 }
 
+/** The agents whose note is on its way: it may wait hours behind a draft, and is not sent again meanwhile. */
+const telling = new Set<string>();
+
 /** One pass over the fleet. Exported for its tests; startBornWatch runs it. */
 export async function bornWatchPass(now: number, deps: BornWatchDeps): Promise<void> {
   const [born, containers] = await Promise.all([deps.read(), deps.containers()]);
   let changed = false;
+  const notes: Array<Promise<void>> = [];
   for (const agent of deps.fleet()) {
     const mine = deps.hasSession(agent) ? [] : (born ?? []).filter(p => p.agentId === agent.id);
     const boxes = deps.hasSession(agent) ? [] : (containers ?? []).filter(c => c.agentId === agent.id);
@@ -55,12 +59,19 @@ export async function bornWatchPass(now: number, deps: BornWatchDeps): Promise<v
       ...(before?.reportedAt ? { reportedAt: before.reportedAt } : {}),
     };
     if (JSON.stringify(left) !== JSON.stringify(before)) { agent.leftRunning = left; changed = true; }
-    if (!left.reportedAt && now - Date.parse(left.since) >= REPORT_AFTER_MS && agent.projectPath) {
-      const delivery = await deps.tell(agent.projectPath, noteOf(agent, left));
-      if (delivery === 'typed') { left.reportedAt = new Date(now).toISOString(); agent.leftRunning = left; changed = true; }
+    if (!left.reportedAt && now - Date.parse(left.since) >= REPORT_AFTER_MS && agent.projectPath && !telling.has(agent.id)) {
+      telling.add(agent.id);
+      // Not awaited here: a note that waits holds up neither the other agents nor what this pass recorded.
+      notes.push(deps.tell(agent.projectPath, noteOf(agent, left)).then((delivery) => {
+        // Of the same leftovers still, though a later pass read them again.
+        if (delivery !== 'typed' || agent.leftRunning?.since !== left.since) return;
+        agent.leftRunning = { ...agent.leftRunning, reportedAt: new Date(now).toISOString() };
+        deps.save();
+      }).finally(() => { telling.delete(agent.id); }));
     }
   }
   if (changed) deps.save();
+  await Promise.all(notes);
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;
