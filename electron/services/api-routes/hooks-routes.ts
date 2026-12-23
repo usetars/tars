@@ -419,6 +419,7 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     function registerSession(): void {
       if (!agent) return;
       agent.currentSessionId = session_id;
+      if (agent.provider === 'grok') agent.hooksHeard = true;
       // What the task-start watch reads, instead of an emptied ownership field.
       agent.sessionRegisteredAt = new Date().toISOString();
       agent.sessionPtyId = agent.ptyId;
@@ -500,6 +501,22 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       agent.resumableSessionId = session_id;
     }
 
+    // A hook post is the CLI speaking again: the stall is over, and the error
+    // the stall watch set goes with it (a real StopFailure sets its own below).
+    const wasStalled = !!agent.stalledSince;
+
+    // A Grok session whose turn the stall watch found silent gets its flag
+    // back on the first hook that follows, without closing the turn or giving
+    // anyone an answer: its caller was already told delivered.
+    if (agent.provider === 'grok' && !agent.hooksHeard && wasStalled
+      && (status === 'idle' || status === 'completed' || status === 'error')) {
+      agent.hooksHeard = true;
+      sendJson({ success: true, agent: { id: agent.id, status: agent.status } });
+      return;
+    }
+    // The first hook received from a Grok session proves its hooks are heard.
+    if (agent.provider === 'grok') agent.hooksHeard = true;
+
     // The one post that proves a task reached the CLI. It cannot be read off
     // `status: 'running'`: PostToolUse sends that too, and a dispatch has
     // already set that status at spawn, so the hook names the event instead.
@@ -531,10 +548,6 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     const oldWaitingReason = agent.waitingReason;
     const oldWaitingOn = agent.waitingOn;
     const oldDialogSince = agent.dialogSince;
-
-    // A hook post is the CLI speaking again: the stall is over, and the error
-    // the stall watch set goes with it (a real StopFailure sets its own below).
-    const wasStalled = !!agent.stalledSince;
 
     // The late word of the question the turn's end just took from Tars (BAC-1092): nothing would ever end that wait.
     // That question alone, once, with no dialog on the screen. Any other post is a dialog somebody has to answer, at
