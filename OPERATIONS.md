@@ -920,6 +920,10 @@ governs the CLI updates below.
 
 ### Cut a release
 
+Pending changes live in `changelog/next/<ticket>-<short-slug>.md`, one file per pull request, one line per change that a user would notice.
+`npm run changelog:gather -- <version> <date>` writes them into `src/data/changelog.ts` and removes those files.
+`npm run check:changelog` checks pending files, and `npm run release` refuses while any line file remains.
+
 **`npm run release` is the only way a release is published.** Never `gh release create` by
 hand, never a script outside the repository, never a copy of the artifacts. On 16/09 all three
 happened: 1.7.0 and 1.7.1 were built in a worktree while the folder JeanBrasse opens stayed on 1.6.19,
@@ -967,8 +971,8 @@ a build of the version being released.
    locks, package and binary (`dist/version`), found where Node finds it from the checkout,
    which from a worktree is the main checkout's `node_modules` (the Audit, 2026-09-24: 43.4.1
    installed under a `^44.4.4`; the fix is `npm ci` then `npx install-electron`),
-   `v<version>` exists on GitHub neither as a release nor as a tag, the top entry of the
-   changelog is that version, and no newer version is published. A GitHub it cannot ask is a
+   `v<version>` exists on GitHub neither as a release nor as a tag, no line file remains under
+   `changelog/next/`, the top entry of the changelog is that version, and no newer version is published. A GitHub it cannot ask is a
    refusal, not a pass. Then the signing preflight (*Signing and notarization*): a Developer ID
    Application identity and notary credentials that answer, or it stops before building;
 2. runs `npm run electron:build` in this checkout (a worktree is fine), without `CI`, `GH_TOKEN`

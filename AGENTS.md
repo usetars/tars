@@ -83,7 +83,7 @@ Never the other way round. Do not "build it then draw it". If a surface is new, 
 
 | What | Where | When |
 |---|---|---|
-| Changelog entry + version bump | `src/data/changelog.ts`, `package.json` | Every change a user would notice. **Once a version has been released, it is frozen** - bump the patch (1.5.0 → 1.5.1 → 1.5.2) and add a new entry rather than editing the shipped one. Only extend the top entry while `gh release list` shows it has never been cut |
+| Changelog entry + version bump | `changelog/next/<ticket>-<short-slug>.md`, `src/data/changelog.ts`, `package.json` | One file per pull request, one line per change that a user would notice. `npm run changelog:gather -- <version> <date>` writes the next entry. Never edit a released entry; bump the patch. Only extend the top entry while it is unreleased. |
 | Download link | `landing/src/app/api/download/route.ts` | It resolves the latest GitHub release at request time, so it needs **no edit**, but a new version is only downloadable once it has actually been published, and publishing goes through `npm run release`, never `gh release create` by hand. Check `gh release list --repo usetars/tars` before claiming a version is available |
 | The docs that are now wrong | `README.md`, `SPECS.md`, `OPERATIONS.md`, `DESIGN.md` | Whichever ones the change falsified. A version number in the Tech Stack table, a file path in the structure tree, a limitation in §13 that is no longer true |
 | No em dashes | everywhere | `—` and `–` never appear in anything a user reads: interface copy, the changelog, the agent prompts Tars writes, the landing page, or the repo's own documents. JeanBrasse has asked for this twice. Rewrite the sentence rather than swapping in ` - ` every time. The one exception is the `next dev` block at the tail of this file, which is regenerated on every run |
@@ -158,6 +158,7 @@ npm test                                 # vitest, __tests__/**/*.test.ts
 npm run lint                             # eslint
 npm run lint:design                      # radius / shadows / gradients / raw palette / hex
 npm run check:names                      # no private name, from the list outside the repo; without it, it fails (--no-list where none can be)
+npm run check:changelog                  # pending changelog/next/ lines: plain, short, no dash, no hidden character
 npm run e2e:guard                        # every inventory page is covered by the manifest
 npm run e2e                              # Playwright drives the real Electron app, 43 surfaces
 ```
