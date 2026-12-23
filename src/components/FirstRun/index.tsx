@@ -192,7 +192,6 @@ export default function FirstRun() {
         <Step
           name="agent" n={1} done={agent.done}
           title="Get one agent ready"
-          detail="One is enough, whichever it is."
           state={{ word: agent.word, tone: agent.tone }}
           action={agent.open ? <Button variant="primary" onClick={() => router.push('/setup')}>Your agents</Button> : null}
         />

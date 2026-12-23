@@ -7,7 +7,7 @@ import { Button, Dropdown, PasswordInput, StatusSquare } from '@/components/ui';
 import type { KeyProvider, ProgramAccounts, ProgramKey, useSetupPrograms } from '@/hooks/useSetupPrograms';
 import { SECRET_MASK } from '@/lib/secret-settings';
 import {
-  blockedLine, programAction, programSteps, PROGRAMS, readyCount, stateTone, stateWord,
+  lookingLine, programAction, programSteps, PROGRAMS, readyCount, stateTone, stateWord,
   type ProgramDef, type ProgramId, type ProgramStep,
 } from '@/lib/setup-programs';
 
@@ -23,13 +23,13 @@ const INK = {
  * offers comes from its state alone (lib/setup-programs.ts), so one more state, or its button, is drawn here once for all.
  */
 export function Programs({ setup, onOpen }: { setup: Setup; onOpen: (id: ProgramId) => void }) {
-  const blocked = blockedLine(setup.states);
+  const looking = lookingLine(setup.states);
   return (
     <>
       <div className="min-h-8 shrink-0 flex flex-wrap items-center gap-x-2 font-mono text-[12.5px] text-text-muted">
         <span data-agents-count>{readyCount(setup.states, setup.keysSet)}</span>
         <span className="flex-1" />
-        {blocked && <span role="status">{blocked}</span>}
+        {looking && <span role="status">{looking}</span>}
       </div>
       <ul className="flex flex-col">
         {PROGRAMS.map(({ id, word, also }) => {
@@ -79,6 +79,7 @@ function Step({ n, step, children }: { n: number; step: ProgramStep; children?: 
       <p className="flex items-center gap-2.5">
         <Icon aria-label={said} className={`w-4 h-4 shrink-0 ${ink}`} />
         <span data-step-title className={`whitespace-pre text-[14.5px] ${title}`}>{`${n}  ${step.title}`}</span>
+        {step.aside && <span data-step-aside className="ml-auto shrink-0 font-mono text-[12.5px] text-text-muted">{step.aside}</span>}
       </p>
       {(step.text || children) && (
         <div className="pl-[26px] pt-0.5 flex flex-col gap-2.5">
