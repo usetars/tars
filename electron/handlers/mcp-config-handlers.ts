@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { host } from '../host/host';
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -7,6 +7,7 @@ import { updateSharedTextSync, writeSharedJsonSync } from '../utils/shared-file'
 import { removeTomlTable } from '../utils/toml-tables';
 import { parse as parseToml } from 'smol-toml';
 import { maskEnv, unmaskEnv } from '../utils/masked-env';
+import { codexHome } from '../providers/codex-cli';
 
 // Tars-managed MCP servers, hidden from the Custom MCP UI
 const DOROTHY_MANAGED_MCPS = new Set([
@@ -33,7 +34,7 @@ function getConfigPath(provider: string): string {
     case 'claude':
       return path.join(os.homedir(), '.claude', 'mcp.json');
     case 'codex':
-      return path.join(os.homedir(), '.codex', 'config.toml');
+      return path.join(codexHome(), 'config.toml');
     case 'gemini':
       return path.join(os.homedir(), '.gemini', 'settings.json');
     case 'antigravity':
@@ -395,7 +396,7 @@ function envToWrite(provider: string, name: string, sent: unknown, renamedFrom?:
 // ── IPC Registration ────────────────────────────────────────────────
 
 export function registerMcpConfigHandlers(): void {
-  ipcMain.handle('mcp:list', async (_event, params: { provider: string }) => {
+  host().handle('mcp:list', async (_event, params: { provider: string }) => {
     try {
       const servers = listServers(params.provider).map(server => ({ ...server, env: maskEnv(server.env) as Record<string, string> }));
       return { servers };
@@ -405,7 +406,7 @@ export function registerMcpConfigHandlers(): void {
     }
   });
 
-  ipcMain.handle('mcp:update', async (_event, params: {
+  host().handle('mcp:update', async (_event, params: {
     provider: string;
     name: string;
     command: string;
@@ -430,7 +431,7 @@ export function registerMcpConfigHandlers(): void {
     }
   });
 
-  ipcMain.handle('mcp:delete', async (_event, params: { provider: string; name: string }) => {
+  host().handle('mcp:delete', async (_event, params: { provider: string; name: string }) => {
     try {
       deleteServer(params.provider, params.name);
       return { success: true };

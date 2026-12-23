@@ -1,5 +1,5 @@
-import { app } from 'electron';
 import * as path from 'path';
+import { host } from '../host/host';
 
 /**
  * The bundled hooks folder: `<app>/hooks`, or `app.asar.unpacked/hooks` in a
@@ -13,7 +13,7 @@ import * as path from 'path';
  * compiled build at all.
  */
 export function getHooksPath(): string {
-  return hooksPathFor(app.getAppPath());
+  return hooksPathFor(host().paths.app);
 }
 
 /**

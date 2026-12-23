@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import * as http from 'node:http';
-import * as net from 'node:net';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { sid } from '../../fixtures/session-id';
 import { hasPosixModes } from '../../setup/platform-limits';
+import { heldPort } from '../../setup/held-port';
 
 /**
  * Who may start, stop, message, dispatch to, run a task on, delete and create
@@ -44,17 +44,6 @@ const HERMES_SECRET_LEGACY = path.join(tmp, 'hermes-webhook-secret');
 /** What each Hermes gateway may reach (services/hermes-gateways.ts): nothing until the user allows a project. */
 const HERMES_GATEWAYS = path.join(privateTmp, 'hermes-gateways.json');
 let port = 0;
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port: picked } = probe.address() as net.AddressInfo;
-      probe.close(() => resolve(picked));
-    });
-  });
-}
 
 vi.mock('../../../electron/constants', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../electron/constants')>();
@@ -168,7 +157,7 @@ const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 // 34 to 47 s beside 16 busy processes and 42 to 85 s beside 32. Beside 16, the
 // 10 s vitest gives a hook failed 3 runs out of 3; 120 s holds the worst here.
 beforeAll(async () => {
-  port = await freePort();
+  port = await heldPort();
   api = await import('../../../electron/services/api-server');
   ({ agents } = await import('../../../electron/core/agent-manager'));
   ({ ptyProcesses } = await import('../../../electron/core/pty-manager'));
@@ -176,7 +165,7 @@ beforeAll(async () => {
   tokens = await import('../../../electron/core/agent-tokens');
   overseer = await import('../../../electron/services/overseer');
   api.startApiServer(
-    null, { notificationsEnabled: false } as never, () => null, null, null,
+    { notificationsEnabled: false } as never, () => null, null, null,
     () => {}, () => {}, async () => 'pty', () => ({ notificationsEnabled: false } as never),
   );
   await new Promise<void>((resolve, reject) => {

@@ -23,6 +23,8 @@
     "e2e:guard": "node e2e/check-coverage.mjs",
     "e2e:matrix": "node e2e/matrix.mjs",
     "check:dashes": "node scripts/check-dashes.mjs",
+    "check:changelog": "node scripts/check-changelog.mjs",
+    "changelog:gather": "node scripts/changelog-gather.mjs",
     "check:names": "node scripts/check-private-names.mjs",
     "sandbox": "bash scripts/sandbox.sh",
     "build:renderer": "node scripts/build-renderer.mjs",
@@ -141,14 +143,20 @@
     },
     "dmg": {
       "title": "Tars",
+      "background": "build/dmg-background.png",
+      "window": {
+        "width": 660,
+        "height": 372
+      },
+      "iconSize": 96,
       "contents": [
         {
-          "x": 130,
-          "y": 220
+          "x": 172,
+          "y": 174
         },
         {
-          "x": 410,
-          "y": 220,
+          "x": 488,
+          "y": 174,
           "type": "link",
           "path": "/Applications"
         }

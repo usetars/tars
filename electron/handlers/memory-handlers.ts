@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { host } from '../host/host';
 import {
   listProjectMemories,
   readMemoryFileContent,
@@ -8,7 +8,7 @@ import {
 } from '../services/memory-service';
 
 export function registerMemoryHandlers(): void {
-  ipcMain.handle('memory:list-projects', async (_event, extraProjectPaths?: string[]) => {
+  host().handle('memory:list-projects', async (_event, extraProjectPaths?: string[]) => {
     try {
       const projects = await listProjectMemories(Array.isArray(extraProjectPaths) ? extraProjectPaths : []);
       return { projects, error: null };
@@ -17,19 +17,19 @@ export function registerMemoryHandlers(): void {
     }
   });
 
-  ipcMain.handle('memory:read-file', async (_event, filePath: string) => {
+  host().handle('memory:read-file', async (_event, filePath: string) => {
     return readMemoryFileContent(filePath);
   });
 
-  ipcMain.handle('memory:write-file', async (_event, filePath: string, content: string) => {
+  host().handle('memory:write-file', async (_event, filePath: string, content: string) => {
     return writeMemoryFileContent(filePath, content);
   });
 
-  ipcMain.handle('memory:create-file', async (_event, memoryDir: string, fileName: string, content: string) => {
+  host().handle('memory:create-file', async (_event, memoryDir: string, fileName: string, content: string) => {
     return createMemoryFile(memoryDir, fileName, content);
   });
 
-  ipcMain.handle('memory:delete-file', async (_event, filePath: string) => {
+  host().handle('memory:delete-file', async (_event, filePath: string) => {
     return deleteMemoryFile(filePath);
   });
 }

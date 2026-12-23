@@ -48,7 +48,7 @@ vi.mock('electron-updater', () => ({ autoUpdater: { on: vi.fn(), checkForUpdates
 vi.mock('electron', () => ({
   app: { getPath: () => tmpHome, getAppPath: () => process.cwd(), isPackaged: false, getVersion: () => '2.1.0', getName: () => 'Tars', on: vi.fn(), whenReady: vi.fn() },
   BrowserWindow: Object.assign(vi.fn(), { getAllWindows: () => [] }),
-  Notification: Object.assign(vi.fn(() => ({ show: vi.fn() })), { isSupported: () => false }),
+  Notification: vi.fn(),
   ipcMain: { handle: (channel: string, handler: unknown) => { handlers.set(channel, handler as Handler); } },
   protocol: { handle: vi.fn(), registerSchemesAsPrivileged: vi.fn() },
   shell: { openExternal: vi.fn() },
@@ -60,6 +60,7 @@ vi.setConfig({ testTimeout: 30_000 });
 type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>;
 const handlers = new Map<string, Handler>();
 
+import { subscribe, type EngineEvent } from '../../../electron/host/events';
 import { registerIpcHandlers, type IpcHandlerDependencies } from '../../../electron/handlers/ipc-handlers';
 import { agents } from '../../../electron/core/agent-manager';
 import { ptyProcesses } from '../../../electron/core/pty-manager';
@@ -213,6 +214,8 @@ describe('deleting an agent while git deletes its worktree', () => {
 
   it.skipIf(!posix)('4. a removal that fails after Delete has answered is told once, in one sentence', async () => {
     slowGit(REMOVAL_WAIT_MS / 1000 + 1, 'simulated refusal');
+    const notified: EngineEvent[] = [];
+    const leave = subscribe((e) => { if (e.kind === 'notification') notified.push(e); });
 
     const result = await handlers.get('agent:remove')!({}, 'w1');
     expect(result).toEqual({ success: true, worktreeRemoving: wt });
@@ -224,6 +227,11 @@ describe('deleting an agent while git deletes its worktree', () => {
       name: 'Backend Engineer',
       worktreeKept: `git could not remove it (simulated refusal), so its worktree was kept at ${wt}`,
     }]]);
+    leave();
+    expect(notified).toEqual([{
+      kind: 'notification', title: 'Tars: a worktree was kept', silent: false, opens: false,
+      body: `Backend Engineer is deleted, but git could not remove it (simulated refusal), so its worktree was kept at ${wt}.`,
+    }]);
     expect(fs.existsSync(wt)).toBe(true);
   });
 

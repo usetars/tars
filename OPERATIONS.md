@@ -82,15 +82,18 @@ That is `concurrently` over two things:
 `tsc` step. If you edit anything under `electron/` you must restart: there is no watch.
 The renderer hot-reloads normally.
 
-In dev the window loads `process.env.DOROTHY_DEV_URL || 'http://localhost:3000'` and opens
-DevTools automatically (suppressed when `DOROTHY_E2E=1`). In production it loads
-`app://-/index.html` off the custom protocol, served from `<appPath>/out`, and Developer Tools
-are off in every window (`webPreferences.devTools`, `core/devtools-policy.ts`). On macOS the
+The window opens on Home (`/home`). In dev it loads Home off
+`process.env.DOROTHY_DEV_URL || 'http://localhost:3000'` (a value that names a path, even `/`, is
+loaded as given) and opens DevTools automatically (suppressed when `DOROTHY_E2E=1`). In
+production it loads `app://-/home/index.html` off the custom protocol, served from
+`<appPath>/out`, and Developer Tools are off in every window (`webPreferences.devTools`,
+`core/devtools-policy.ts`). On macOS the
 menu is Tars's own, with no Reload, Force Reload or Toggle Developer Tools in a packaged build (a
 development build adds them to View); Windows and Linux have no menu, in any build. A test
 build takes the packaged rule with `DOROTHY_E2E_PACKAGED=1` (`e2e/devtools-packaged.spec.ts`,
 `e2e/app-menu.spec.ts`). A window whose page does not load shows one line saying which address
-failed and why, with Reload, instead of staying blank (`core/load-failure.ts`); the log has
+failed and why, with Reload, instead of staying blank (`core/load-failure.ts`); Reload retries
+that same address. The log has
 `[window] its page did not load: <address> · <error>`.
 
 From the second launch on, the main process no longer compiles its JavaScript from source, and
@@ -707,12 +710,32 @@ electron-builder config lives inline in `package.json` under `"build"`:
   everything read from disk by path at runtime
 - `extraResources`: one entry per `mcp-*` directory, filtered to `package.json` +
   `dist/bundle.js`, landing in `process.resourcesPath/<name>/`
+- `dmg`: the window the dmg opens on, frame 1.02 (the owner's decision of 2026-12-11: Tars's
+  background and an arrow from the app to Applications). It is light, `#FBFAF7` with a dark
+  arrow, and must stay so: over a picture, Finder writes the icons' names in black in both
+  appearances, and no setting changes that. `background` is
+  `build/dmg-background.png`, 660 x 372, with `build/dmg-background@2x.png`, 1320 x 744, beside
+  it: the frame's window body without its two icons and their names, which Finder draws.
+  electron-builder joins the two into one HiDPI tiff and sizes the window to the 1x picture, in
+  points (`window` says the same size). `iconSize` 96, the app at (172, 174) and the link to
+  `/Applications` at (488, 174), each the centre of its icon. `__tests__/dmg-background.test.ts`
+  holds the config, both pictures and the frame together, and refuses a picture on which black
+  names could not be read. A new picture carries the fill and the arrow only, at scale 1 and 2.
+  Only a Mac builds a dmg; the window is checked on the first dmg built with it, at the release gate:
+  `hdiutil attach -readonly -nobrowse` on `release/Tars-<version>-arm64.dmg`, `tiffutil -info`
+  on the tiff under the volume's `.background/` lists 660 x 372 and 1320 x 744, `hdiutil
+  detach`; then the dmg opened once in Finder, in dark and in light appearance, against the
+  frame, the icon names readable in both
 
 If `hooks/` or `out/` were left in the asar, `getHooksPath()` and `getAppBasePath()` (both of
 which do `appPath.replace('app.asar', 'app.asar.unpacked')`) would resolve to nothing and the
 app would boot with no hooks and a blank window.
 
 ### Signing and notarization
+
+A signed build starts with 25 GB of free disk and no other heavy run on the Mac, and it is stopped
+under 10 GB. The 25 GB is a margin, not a measure, until the free space written down during the
+next signed build replaces it.
 
 A macOS release is signed with a **Developer ID Application** identity, notarized by Apple and
 stapled, the app and the dmg, so that a copy downloaded through Safari (quarantined) opens
@@ -899,6 +922,10 @@ governs the CLI updates below.
 
 ### Cut a release
 
+Pending changes live in `changelog/next/<ticket>-<short-slug>.md`, one file per pull request, one line per change that a user would notice.
+`npm run changelog:gather -- <version> <date>` writes them into `src/data/changelog.ts` and removes those files.
+`npm run check:changelog` checks pending files, and `npm run release` refuses while any line file remains.
+
 **`npm run release` is the only way a release is published.** Never `gh release create` by
 hand, never a script outside the repository, never a copy of the artifacts. On 16/09 all three
 happened: 1.7.0 and 1.7.1 were built in a worktree while the folder JeanBrasse opens stayed on 1.6.19,
@@ -946,8 +973,8 @@ a build of the version being released.
    locks, package and binary (`dist/version`), found where Node finds it from the checkout,
    which from a worktree is the main checkout's `node_modules` (the Audit, 2026-09-24: 43.4.1
    installed under a `^44.4.4`; the fix is `npm ci` then `npx install-electron`),
-   `v<version>` exists on GitHub neither as a release nor as a tag, the top entry of the
-   changelog is that version, and no newer version is published. A GitHub it cannot ask is a
+   `v<version>` exists on GitHub neither as a release nor as a tag, no line file remains under
+   `changelog/next/`, the top entry of the changelog is that version, and no newer version is published. A GitHub it cannot ask is a
    refusal, not a pass. Then the signing preflight (*Signing and notarization*): a Developer ID
    Application identity and notary credentials that answer, or it stops before building;
 2. runs `npm run electron:build` in this checkout (a worktree is fine), without `CI`, `GH_TOKEN`
@@ -1169,7 +1196,7 @@ work.
 | `~/.tars-private/settings-secrets.json` | `electron/services/settings-secrets.ts` (`saveSettingsSplit`) | every secret of the settings: the bots' tokens, provider and CLI keys, SocialData's, X's, Jira's, Hermes's gateway token, gbrain's and Honcho's, mode `0600` (in `app-settings.json` until 2.0.4, moved at the first start with every copy of it erased) |
 | `~/.tars-private/api-token` | `electron/services/api-server.ts` | 32 random bytes hex, mode `0600` (in `~/.dorothy` until 2.0.4) |
 | `~/.tars-private/hermes-connection.json` | `electron/services/hermes-config.ts` | gateway mode/url/ssh (in `~/.dorothy` until 2.0.4); its token is in `~/.tars-private/hermes-token` |
-| `~/.tars/kanban-tasks.json` | nothing (read at launch by `moveLocalKanbanToHermes`, `electron/main.ts`) | the old local board, gone since 06/10: its open tasks move to the Hermes board once, and it stays as the backup |
+| `~/.tars/kanban-tasks.json` | nothing (read at launch by `moveLocalKanbanToHermes`, `electron/host/engine.ts`) | the old local board, gone since 06/10: its open tasks move to the Hermes board once, and it stays as the backup |
 | `~/.tars/kanban-moved-to-hermes.json` | `electron/services/kanban-board.ts` | local task id to Hermes task id, for every task moved |
 | `~/.tars/project-files/<name>-<hash>/` | `electron/utils/project-files.ts` | each project's folder, for its agents: `tools/` and `reports/` (`notes/` moves into `reports/notes` the first time Tars opens it, 2.0.4). `<name>` is the project folder's name in lower case letters, digits and dashes (40 at most), `<hash>` ten hex digits of the SHA-256 of its path as the platform compares paths (on Windows, case and separators do not count). Made when an agent of the project gets its identity or reads the guide's project-folder topic; never deleted by Tars, so a project removed from Tars keeps it: delete it by hand. Outside the repository, outside `~/.tars/tmp`, and not under `~/Documents`, which iCloud can evict |
 | `~/.tars/error-triage.json` | `electron/services/error-triage.ts` | each Sentry issue filed on the board, with its task and when, and when each task of the last 24 hours was filed; mode `0600`. Removed, nothing is filed twice (Hermes's idempotency key); unreadable, the triage stops |
@@ -1573,9 +1600,13 @@ the agents rather than raising the ceiling.
   copy. To check what an endpoint is told: the share switch, and the upload state, which says whether the install is
   registered and its id sent. After a deletion nothing is
   sent until sharing is turned on again and a pass registers a new install, whose new id then goes.
-- The cap and the retention are swept every hour and after any write that crosses the cap: the oldest ended sessions
-  go first, and open sessions are never deleted by retention. Past the cap with only open sessions left, request
-  metadata is still written and bodies are not (`bodiesDropped`).
+- The cap and the retention are swept every hour and after any write that crosses the cap. At the cap the ended
+  sessions go in three groups, the oldest first in each: those sent to the back-office in full, then those sent in part,
+  then those never sent; a send only begun counts as never sent. Neither the cap nor the retention deletes an open
+  session. Past the cap with only open sessions left, request metadata is still written and bodies are not
+  (`bodiesDropped`). The cap counts the contents, 512 bytes per request, the tool calls and the file versions kept, not
+  the links from each request to its messages, so `traces.db` is larger than the size it is held to; each request keeps
+  the weight of its links in `requests.link_bytes`.
 - Export: the back-office writes JSONL in the reader's trace format tables (`traces`, `turns`, `requests`,
   `request_messages`, `messages`), each message once.
 - Each session keeps what started it and its task's queue times, the commit it started from, the ledger's tasks it
@@ -1716,6 +1747,36 @@ agent died.
 | waits with `at most N runs at once` | the ceiling (`heavySlots`) is reached | wait, or raise the ceiling in the settings |
 
 ---
+
+## Agents on a remote host
+
+A worker can run its CLI on one of the owner's Linux hosts (2.0.7; SPECS.md §1 says how, SECURITY.md §5 what the host
+holds). What the host needs, and what to check when a launch fails.
+
+- **The owner, once, outside Tars:**
+  - an entry in `~/.ssh/config` (or a `user@host`) that logs in with a key, and the host's key in `known_hosts`. Tars runs ssh with `BatchMode=yes` and `StrictHostKeyChecking=yes`, so a passphrase or a host key not yet known fails there, in ssh's words, in the agent's terminal, whatever `accept-new` the config says;
+  - Claude Code installed and signed in on the host, as that account, and `claude` on the PATH of its login shell.
+- **What Tars's ssh takes of that config, and what it overrides:** the target, user, port, keys and proxy are the config's. Multiplexing is turned off (`ControlMaster=no`, `ControlPath=none`): a `ControlPersist` there would keep the tunnel to this computer open past the agent's terminal. A `RemoteCommand` there is overridden (`RemoteCommand=none`): with one, every launch would fail with "Cannot execute command-line and remote command".
+- **The host:** bash, tmux 3.0 or newer (an older one is refused: it runs the session's arguments through `sh -c`), base64, sed, jq and curl (the hooks), and an sshd that allows remote forwarding (`AllowTcpForwarding remote` or `yes`).
+- **The host's folder:** Tars prepares it before each launch as a worktree of the project, from a bare repository at `~/.tars-remote/projects/<key>` on the host, on branch `tars/<agent id>`: the project comes from its network origin without credentials, or from a bundle of the local repository when there is none. A folder that already exists and is not that worktree ends the launch with `the folder already exists on this host and is not this project's worktree`. Its names, and the work root's, are letters, digits and `. _ - + @` only.
+- **The tunnel's port:** the host takes the first of the agent's six candidate ports, from 41000 to 42999, that nothing listens on. With none free, the launch ends with `no free port on this host for the tunnel to Tars`.
+- **Adding the host:** in the window (`remoteHosts.set`; its page is the window's part). Then place the agent (`update_agent` with `remote: { hostId }`, or the window), and hand it a task, or start it from the window.
+- **Removing the host:** refused while agents are placed on it (`host_in_use`, naming them). Bring them back with `remote: null`, or place them elsewhere: each move ends the agent's session on the host it leaves.
+- **What a launch shows:** the terminal's first lines are the two ssh's. If the preparation fails, the CLI never starts, and the terminal ends with ssh's exit code (`error`).
+- **A dropped connection:** when the terminal's ssh ends while the agent's tmux session still runs on the host, the terminal stays alive and re-attaches with a backoff of 2, 5, 15, 30, then 60 seconds; before attaching, the wrapper replays in order the hooks' posts spooled while the tunnel was down. When the session is gone, the terminal ends with the last ssh's code.
+- **What to look at on the host:**
+  - `tmux ls` shows `tars-<agent id>` while it runs;
+  - `~/.tars-remote/agents/<id>/` holds `settings.json`, `mcp.tmpl` and `mcp.json`, and never `env` once the CLI has started;
+  - `~/.tars/logs/hooks.log` holds the hooks' posts.
+- **A stop, a removal, a move or a restart** ends the tmux session over ssh. When the host cannot be reached, the stop's record says the session was left there, with ssh's words; end it there with `~/.tars-remote/bin/tars-remote stop <agent id>`.
+- **Files Tars leaves on this computer:** a launch's preparation file in `~/.tars-private/remote-launch/` lives for the moment the preparation takes; Tars's start removes any a stopped Tars left.
+- **Not yet:**
+  - quitting Tars leaves the session on the host until the agent's next launch, which ends it first.
+
+Its E2E, `e2e/remote-agents.spec.ts`, needs a container runtime (docker; on macOS, `colima start`) and builds
+`tars-e2e-remote-host:1` from `e2e/remote-host/Dockerfile` the first time (about 250 MB). It skips, and says so, when
+docker does not answer. Run it inside the heavy-run slot (it is Docker): `tars-slot run --label "..." -- npx
+playwright test e2e/remote-agents.spec.ts`.
 
 ## Orchestration: the cross-project guard
 
@@ -2405,7 +2466,7 @@ orchestrator a whole turn to read what it has been handed. Every other way it is
 | a codex agent in auto starts with `--ask-for-approval never --sandbox workspace-write`, not `--approve-for-me` | that codex has no `--approve-for-me` (`codex --help \| grep approve-for-me`), or it did not answer `--help` at that launch: more than 10 s on a loaded machine, or no node found for it (the log has `[codex] ... did not answer --help:` and why; add node's folder in Settings, CLI Paths). The answer is read beside the window before each launch's line is built, kept per binary and version, and a codex that did not answer is asked again at the next launch: restart the agent |
 | a codex agent exits as it starts, `Error: invalid transport in mcp_servers.<name>` on its screen, and its task lands in the shell | codex was told to switch off a server its config.toml does not define, which it refuses. Tars switches off only the servers that file defines (`services/mcp-roles.ts`); a line typed by hand with such a `-c mcp_servers.<name>.enabled=false` fails the same way |
 | a codex agent's commands go on after it was stopped, or `codex app-server` processes outlive Tars | that codex was started without `--no-daemon`: its turn ran in codex's shared background server, not in the terminal Tars ended. Tars passes it since 2.1.0 where `codex --help` lists it, read before the launch; a codex that did not answer `--help` starts on databases of its own instead, which keeps it out of that server too (the log says why it did not answer). The user's own codex, in a terminal of theirs, starts that server too, and it is theirs. `ps -axo pid,command \| grep 'codex app-server'` shows the daemon: stop it by its pid |
-| `delegate_task` says a task was delivered, with no answer | the agent's CLI gives Tars no prompt hook (gemini, opencode, amp, pi; codex, the row above): the task went into its terminal and Tars cannot see its turn end. Read the terminal (`get_agent_output`), or have it report with `send_message` to "requester" |
+| `delegate_task` says a task was delivered, with no answer | the agent's CLI gives Tars no prompt hook and no session log or database Tars reads (amp): the task went into its terminal and Tars cannot see its turn end. Read the terminal (`get_agent_output`), or have it report with `send_message` to "requester" |
 | a delegated task's answer stops at 4000 characters | the transcript was not found, and the hooks' copy was returned: an API-key provider whose CLI keeps its transcripts outside `~/.claude` and the Claude account folders. `GET /api/tasks/<id>` shows what was read |
 | a delegated task never started: "its turn did not begin within 15 minutes" | the task was typed into the terminal but no UserPromptSubmit came: a field or a dialog held it, or the CLI's hooks are not installed. The queue moved on |
 | an orchestrator never hears that its agent finished | the link and the queue. `jq '.agents[] \| select(.id=="<child>") \| {requestedBy, taskQueue}' ~/.tars/agents.json`: `requestedBy` absent means spent, a `ptyId` that is not the agent's current one is inert by design, and `taskQueue` lists the requests still out, `queued` (not typed yet) or `delivered` (waiting for their turn) |
@@ -3292,6 +3353,8 @@ counted). A run whose agent did not take its own model, on a CLI that reports no
 ## Lifecycle
 
 ### Boot order (`electron/main.ts`, `app.whenReady()`)
+
+Up to `startAgentAutosave()`, it is `prepareEngine()` (`electron/host/engine.ts`), before the window opens.
 
 `ensureTarsClaudeMd()` → `migrateFromClaudeManager()` → `loadAgents()` →
 `startAgentAutosave()` → `initTray()` → `initVaultDb()` → `startApiServer()` →

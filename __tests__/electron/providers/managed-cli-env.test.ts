@@ -223,7 +223,7 @@ describe('which CLIs the variable is for', () => {
 
 describe('the renderer and restore path', () => {
   it('puts the variable in the env handed to the spawn', async () => {
-    await initAgentPty(agent({ provider: 'claude' }), null, vi.fn(), vi.fn());
+    await initAgentPty(agent({ provider: 'claude' }), vi.fn(), vi.fn());
 
     expect(spawnCalls.length).toBe(1);
     expect(spawnCalls[0].env.DISABLE_AUTOUPDATER).toBe('1');
@@ -231,7 +231,7 @@ describe('the renderer and restore path', () => {
   });
 
   it('leaves it out for a CLI that does not read it', async () => {
-    await initAgentPty(agent({ id: 'codex-agent', provider: 'codex' }), null, vi.fn(), vi.fn());
+    await initAgentPty(agent({ id: 'codex-agent', provider: 'codex' }), vi.fn(), vi.fn());
 
     expect(spawnCalls.length).toBe(1);
     expect(spawnCalls[0].env.DISABLE_AUTOUPDATER).toBeUndefined();

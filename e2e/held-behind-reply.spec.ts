@@ -74,7 +74,8 @@ test("a message to an idle agent goes in after its panel answered the terminal's
   const standIn = path.join(home, 'stand-in.jsonl');
 
   const app = await launchSandboxed(electron, home, {
-    env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31466), DOROTHY_E2E: '1' },
+    // The explicit root `/` opens Workspace, whose panels this spec drives; a bare origin opens Home.
+    env: { NODE_ENV: 'development', DOROTHY_DEV_URL: `${DEV_URL}/`, DOROTHY_API_PORT: apiPort(31466), DOROTHY_E2E: '1' },
   });
   try {
     const page = await app.firstWindow();

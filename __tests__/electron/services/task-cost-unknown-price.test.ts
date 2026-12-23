@@ -22,6 +22,8 @@ import type { TaskRecord } from '../../../electron/services/task-ledger';
  *     page prices it. One Tars does not know reads unknown: a family has no one rate, Haiku 5.5 is a tenth of Haiku
  *     4.5 (BAC-1059).
  * P5. One reply of an unknown model in a task makes the task's cost unknown, not the sum of the others.
+ * P6. An opencode task on a model the opencode catalogue does not list, but another provider does, is priced at that
+ *     other provider's rate instead of unknown.
  */
 
 const T0 = Date.UTC(2026, 11, 17, 6, 0, 0);
@@ -125,5 +127,23 @@ describe('a task whose model has no known price', () => {
     expect(cost.tokens?.input).toBe(2 * M);
     expect(cost.costUSD).toBeNull();
     expect(cost.byModel).toEqual({ 'claude-sonnet-5': expect.closeTo(3, 9) });
+  });
+
+  it('P6. an opencode task on a model priced only by another provider: tokens counted, cost unknown', async () => {
+    fs.writeFileSync(path.join(DATA_DIR, 'model-catalog.json'), JSON.stringify({
+      opencode: { models: { 'another-model': { id: 'another-model', name: 'Another', cost: { input: 1, output: 2 } } } },
+      openrouter: { models: { 'DeepSeek-V4.1-Flash-1214': { id: 'DeepSeek-V4.1-Flash-1214', name: 'DeepSeek V4.1 Flash', cost: { input: 0.5, output: 2 } } } },
+    }));
+    resetCatalogCache();
+
+    const cost = (await readTaskCosts([task({
+      provider: 'opencode',
+      usageByModel: { 'DeepSeek-V4.1-Flash-1214': { input: M, output: M, cacheRead: 0, cacheWrite: 0 } },
+      usageTurns: 1,
+    })], { homeDir: home })).get('task-a')!;
+
+    expect(cost.tokens).toEqual({ input: M, output: M, cacheRead: 0, cacheWrite: 0 });
+    expect(cost.costUSD).toBeNull();
+    expect(cost.byModel).toEqual({});
   });
 });

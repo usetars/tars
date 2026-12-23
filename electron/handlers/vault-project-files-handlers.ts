@@ -1,4 +1,4 @@
-import { ipcMain, shell } from 'electron';
+import { host } from '../host/host';
 import * as fs from 'fs';
 import * as path from 'path';
 import { DATA_DIR } from '../constants';
@@ -98,26 +98,22 @@ function watchProjectFiles(): void {
 }
 
 export function registerVaultProjectFilesHandlers(): void {
-  ipcMain.handle('vault:project-folders', async () => {
+  host().handle('vault:project-folders', async () => {
     watchProjectFiles();
     return { folders: listProjectFolders(knownProjects()) };
   });
-  ipcMain.handle('vault:project-files', async (_e, p: { key?: unknown; sub?: unknown } = {}) => listProjectFiles(p.key, p.sub));
-  ipcMain.handle('vault:project-place', async (_e, p: { key?: unknown; place?: unknown; offset?: unknown; limit?: unknown } = {}) =>
+  host().handle('vault:project-files', async (_e, p: { key?: unknown; sub?: unknown } = {}) => listProjectFiles(p.key, p.sub));
+  host().handle('vault:project-place', async (_e, p: { key?: unknown; place?: unknown; offset?: unknown; limit?: unknown } = {}) =>
     listProjectPlace(p.key, p.place, { offset: p.offset, limit: p.limit }));
-  ipcMain.handle('vault:project-file:read', async (_e, p: { key?: unknown; place?: unknown; sub?: unknown; name?: unknown } = {}) =>
+  host().handle('vault:project-file:read', async (_e, p: { key?: unknown; place?: unknown; sub?: unknown; name?: unknown } = {}) =>
     readProjectFile(p.key, placeOf(p), p.name));
-  ipcMain.handle('vault:project-file:write', async (_e, p: { key?: unknown; place?: unknown; sub?: unknown; name?: unknown; text?: unknown; mtimeSeen?: unknown } = {}) =>
+  host().handle('vault:project-file:write', async (_e, p: { key?: unknown; place?: unknown; sub?: unknown; name?: unknown; text?: unknown; mtimeSeen?: unknown } = {}) =>
     writeProjectFile(p.key, placeOf(p), p.name, p.text, p.mtimeSeen === undefined ? null : p.mtimeSeen));
   // "show folder" opens the folder; "show in folder" shows the file in it.
-  ipcMain.handle('vault:project-file:show', async (_e, p: { key?: unknown; place?: unknown; sub?: unknown; name?: unknown } = {}) => {
+  host().handle('vault:project-file:show', async (_e, p: { key?: unknown; place?: unknown; sub?: unknown; name?: unknown } = {}) => {
     const at = locateProjectFile(p.key, placeOf(p), p.name);
     if ('error' in at) return at;
-    if (at.isFile) shell.showItemInFolder(at.path);
-    else {
-      const failed = await shell.openPath(at.path);
-      if (failed) return { error: failed, code: 'open_failed' };
-    }
-    return { success: true };
+    const failed = await (at.isFile ? host().showInFolder(at.path) : host().openPath(at.path));
+    return failed ? { error: failed, code: 'open_failed' } : { success: true };
   });
 }

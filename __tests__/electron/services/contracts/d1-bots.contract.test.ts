@@ -242,7 +242,7 @@ beforeEach(() => {
   stats = STATS;
   seedFleet();
   setGetClaudeStatsRef(async () => stats ?? undefined);
-  initSlackBot(() => settings, s => { saved.push({ slackChannelId: s.slackChannelId }); }, null);
+  initSlackBot(() => settings, s => { saved.push({ slackChannelId: s.slackChannelId }); });
 });
 
 afterEach(() => {

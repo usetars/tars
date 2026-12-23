@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import * as http from 'http';
-import * as net from 'net';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { startSource } from '../../setup/start-source';
+import { heldPort } from '../../setup/held-port';
 
 /**
  * The local API when its port is already taken.
@@ -41,27 +42,17 @@ import * as path from 'path';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-api-port-'));
 /**
- * A port nothing else holds, picked by the system once for this file. It was
- * 31961, fixed, and a suite run by another agent at the same moment took it
- * first: the squatter below then raced a stranger instead of the server. The
- * system never hands out 31415 or 31499, so a running Tars or sandbox still
- * cannot fail this.
+ * A port nothing else holds, picked once for this file, and one the system
+ * hands to nobody while it is given back (setup/held-port.ts). It was 31961,
+ * fixed, and a suite run by another agent at the same moment took it first:
+ * the squatter below then raced a stranger instead of the server. 31415 and
+ * 31499 are out of its reach, so a running Tars or sandbox still cannot fail
+ * this.
  */
 let port = 0;
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port: picked } = probe.address() as net.AddressInfo;
-      probe.close(() => resolve(picked));
-    });
-  });
-}
-
 beforeAll(async () => {
-  port = await freePort();
+  port = await heldPort();
 });
 
 vi.mock('../../../electron/constants', async (importOriginal) => {
@@ -91,7 +82,6 @@ function releasePort(): Promise<void> {
 
 function start(): void {
   api.startApiServer(
-    null,
     { notificationsEnabled: true } as never,
     () => null,
     null,
@@ -327,7 +317,7 @@ describe('the local API when it has given up', () => {
   });
 
   it('G4. the app marks its API starting before its window and its IPC, so no start runs before Tars listens', async () => {
-    const main = fs.readFileSync(path.resolve('electron/main.ts'), 'utf8');
+    const main = startSource();
     const ready = main.indexOf('app.whenReady().then(');
     const starting = main.indexOf("noteApiPhase('starting')", ready);
     expect(starting).toBeGreaterThan(ready);

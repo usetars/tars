@@ -3,6 +3,7 @@ import * as net from 'net';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { heldPort } from '../../setup/held-port';
 
 /**
  * The local API and the connections it keeps alive between two requests.
@@ -37,19 +38,8 @@ import * as path from 'path';
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-api-keepalive-'));
 let port = 0;
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port: picked } = probe.address() as net.AddressInfo;
-      probe.close(() => resolve(picked));
-    });
-  });
-}
-
 beforeAll(async () => {
-  port = await freePort();
+  port = await heldPort();
 });
 
 vi.mock('../../../electron/constants', async (importOriginal) => {
@@ -60,11 +50,8 @@ vi.mock('../../../electron/constants', async (importOriginal) => {
 let api: typeof import('../../../electron/services/api-server');
 
 /**
- * The server listening on a free port. The port picked in beforeAll was free
- * then, and only then: vitest's other workers bind random ports of their own,
- * and one can take it before a test binds it again. The server then retries the
- * same port on its own schedule, so a port taken meanwhile is dropped here for
- * another one, three picks at most.
+ * The server listening on a port from the held range (setup/held-port.ts). A
+ * port taken meanwhile is dropped here for another one, three picks at most.
  */
 async function start(): Promise<void> {
   for (let pick = 1; ; pick++) {
@@ -72,14 +59,13 @@ async function start(): Promise<void> {
     if (phase === 'listening') return;
     api.stopApiServer();
     if (pick === 3) throw new Error(`never listened, ${pick} ports picked: ${phase}`);
-    port = await freePort();
+    port = await heldPort();
   }
 }
 
 /** Starts the server on `port`: 'listening', or what it came to instead ('retrying' once the port is taken). */
 function bind(): Promise<string> {
   api.startApiServer(
-    null,
     { notificationsEnabled: false } as never,
     () => null,
     null,

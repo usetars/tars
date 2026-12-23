@@ -79,11 +79,11 @@ describe('the handlers take the main window\'s calls only', () => {
 
   beforeEach(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'load-boundary-'));
+    (await import('../../electron/host/electron-host')).setMainWindow(() => ({ webContents: W, isDestroyed: () => false }) as never);
     const { registerLoadHandlers } = await import('../../electron/handlers/load-handlers');
     dispose = registerLoadHandlers({
       getAppSettings: () => ({ inferenceEndpoints: [endpoint], traces: { record: true } }) as never,
       agents: new Map(),
-      getMainWindow: () => ({ webContents: W, isDestroyed: () => false }) as never,
       projects: () => [project],
       dirs: {
         pools: path.join(dir, 'pools'), runs: path.join(dir, 'runs'), grants: path.join(dir, 'private', 'load-grants.json'),

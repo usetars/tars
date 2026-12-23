@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { startSource } from '../../setup/start-source';
 import { format } from 'util';
 import { hasPosixModes } from '../../setup/platform-limits';
 
@@ -311,7 +312,7 @@ describe('the app itself', () => {
     // that only happens on the first read never happens at all, and the file
     // stays in ~/.tars for the length of that run. The call belongs in
     // whenReady, which is the one place that runs once per start.
-    const main = fs.readFileSync(path.join(process.cwd(), 'electron', 'main.ts'), 'utf-8');
+    const main = startSource();
     const ready = main.slice(main.indexOf('app.whenReady()'));
     const body = ready.slice(0, ready.indexOf('\n});') + 4);
 

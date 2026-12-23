@@ -33,6 +33,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { startSource } from '../../setup/start-source';
 import {
   CHROME_SWITCH_FILE, chromeActsWithoutAsking, chromeLaunchEnv, isClaudeInChromeTool, registerChromeSwitchHandlers,
   resetChromeSwitch, setChromeActsWithoutAsking,
@@ -116,7 +117,7 @@ describe("the owner's Claude in Chrome switch", () => {
     restart();
     expect(chromeActsWithoutAsking()).toBe(true);
     // main.ts reads it before it loads the agents, so before any launch or question.
-    const main = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'electron', 'main.ts'), 'utf8');
+    const main = startSource();
     const read = main.indexOf('loadChromeSwitch();');
     expect(read, 'main.ts reads the switch at its start').toBeGreaterThan(-1);
     expect(read).toBeLessThan(main.indexOf('loadAgents();'));

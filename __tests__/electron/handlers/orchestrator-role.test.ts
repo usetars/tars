@@ -122,7 +122,7 @@ function deps(): IpcHandlerDependencies {
     ptyProcesses,
     saveAgents: vi.fn(),
     getAppSettings: () => settings,
-    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, null, vi.fn(), vi.fn()),
+    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, vi.fn(), vi.fn()),
     // As main.ts hands it over.
     isSuperAgent,
   };

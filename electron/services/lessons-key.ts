@@ -1,15 +1,14 @@
 import * as fs from 'fs';
 import * as crypto from 'crypto';
-import { safeStorage } from 'electron';
 import { privatePath } from '../constants';
+import { host } from '../host/host';
 import { writeSecretFileSync } from '../utils/secret-file';
 
 /**
  * The key that signs the lessons (services/lessons.ts; SECURITY.md §11).
  *
- * 32 random bytes, sealed by the system's store through Electron's safeStorage and kept sealed beside the lessons,
- * in ~/.tars-private/lessons-key.sealed. Only the asynchronous calls are used (the synchronous ones are
- * deprecated in Electron 45 and gone in 46).
+ * 32 random bytes, sealed by the system's store through the engine's host (Electron's safeStorage in the desktop
+ * app, host/electron-host.ts) and kept sealed beside the lessons, in ~/.tars-private/lessons-key.sealed.
  *
  * What it is worth depends on the system. On macOS the sealing key is a keychain item bound to Tars's signature:
  * another process of the account cannot unseal it without a prompt, so an entry it writes into the store does not
@@ -26,17 +25,17 @@ export async function loadLessonsKey(file = LESSONS_KEY_FILE()): Promise<Buffer 
   try { sealed = fs.readFileSync(file, 'utf8').trim(); } catch { sealed = undefined; }
   if (sealed) {
     try {
-      const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(Buffer.from(sealed, 'base64'));
-      const key = Buffer.from(result, 'hex');
+      const { plain, sealAgain } = await host().unseal(Buffer.from(sealed, 'base64'));
+      const key = Buffer.from(plain, 'hex');
       if (key.length !== 32) throw new Error(`the unsealed key is ${key.length} bytes, not 32`);
-      if (shouldReEncrypt) await seal(file, key);
+      if (sealAgain) await seal(file, key);
       return key;
     } catch (err) {
       console.warn(`[lessons] the lessons key in ${file} does not unseal, kept as it is: no lesson is given or recorded this run (${(err as Error).message})`);
       return undefined;
     }
   }
-  if (!(await safeStorage.isAsyncEncryptionAvailable())) {
+  if (!(await host().canSeal())) {
     console.warn('[lessons] no system store to seal a key with: no lesson is given or recorded');
     return undefined;
   }
@@ -46,6 +45,6 @@ export async function loadLessonsKey(file = LESSONS_KEY_FILE()): Promise<Buffer 
 }
 
 async function seal(file: string, key: Buffer): Promise<void> {
-  const sealed = await safeStorage.encryptStringAsync(key.toString('hex'));
+  const sealed = await host().seal(key.toString('hex'));
   writeSecretFileSync(file, `${sealed.toString('base64')}\n`);
 }

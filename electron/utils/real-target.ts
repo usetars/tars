@@ -1,8 +1,9 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { DATA_DIR_NAME, PRIVATE_DIR_NAME } from '../constants';
+import { DATA_DIR, DATA_DIR_NAME, PRIVATE_DIR, PRIVATE_DIR_NAME } from '../constants';
 import { LEGACY_DATA_DIR_NAME } from '../core/data-dir-move';
+import { isUnder, samePath } from '../platform/path-compare';
 import { isWithinDir } from './path-identity';
 import { fileId, isUnderSafeRoot, withoutHomeCover, type HomeRootDeps } from './home-root';
 
@@ -135,6 +136,28 @@ export function inCredentialPlace(target: string, real: string | null, deps: { h
   const own = new Set(['.claude', DATA_DIR_NAME, PRIVATE_DIR_NAME].map(name => path.join(home, name)));
   return blockedPlaces(home).filter(place => !own.has(place)).some(place => [target, real].some(p => !!p
     && (p === place || p.startsWith(place + path.sep) || isWithinDir(p, place))));
+}
+
+/**
+ * Whether `target`, as spelled or where it really lies (`real`, its real path
+ * when it has one), is Tars's own data or private store, or a folder or file
+ * inside one: DATA_DIR, PRIVATE_DIR, their names under `home`, and the
+ * pre-2.0.4 `~/.dorothy`.
+ *
+ * inCredentialPlace leaves DATA_DIR and PRIVATE_DIR out on purpose: the Brain
+ * may read `~/.tars/CLAUDE.md` and write instruction files there. A handler
+ * that must never open Tars's records or keys (fs:read-project-files, and any
+ * root it accepts) asks this instead.
+ */
+export function inTarsStore(target: string, real: string | null | undefined, deps: { home?: string } = {}): boolean {
+  const home = deps.home ?? os.homedir();
+  const stores = [
+    DATA_DIR, PRIVATE_DIR,
+    path.join(home, DATA_DIR_NAME), path.join(home, PRIVATE_DIR_NAME),
+    path.join(home, LEGACY_DATA_DIR_NAME),
+  ];
+  return [target, real].some(p => !!p && stores.some(store =>
+    samePath(p, store) || isUnder(p, store) || isWithinDir(p, store)));
 }
 
 const MARKDOWN = /\.(md|markdown|mdx)$/i;

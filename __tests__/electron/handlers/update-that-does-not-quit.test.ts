@@ -34,17 +34,10 @@ vi.mock('electron', () => ({
 type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>;
 const handlers = new Map<string, Handler>();
 
-import { registerIpcHandlers, type IpcHandlerDependencies } from '../../../electron/handlers/ipc-handlers';
+import { registerDesktopRequests } from '../../../electron/host/desktop-requests';
 import { beginRun, endRun, recordRun, RUN_STATE_FILE } from '../../../electron/services/run-state';
 
-const deps = () => new Proxy({} as Record<string, unknown>, {
-  get(target, key: string) {
-    if (!(key in target)) target[key] = key.endsWith('ptyProcesses') || key === 'agents' ? new Map() : vi.fn();
-    return target[key];
-  },
-}) as unknown as IpcHandlerDependencies;
-
-beforeAll(() => { registerIpcHandlers(deps()); });
+beforeAll(() => { registerDesktopRequests({ getMainWindow: () => null }); });
 afterAll(() => { fs.rmSync(tmpHome, { recursive: true, force: true }); });
 
 describe('an update that starts and does not quit Tars', () => {

@@ -67,14 +67,14 @@ afterEach(() => {
 
 describe("an agent's electron-builder does not find a signing identity by itself", () => {
   it.each(['claude', 'codex', 'gemini', 'opencode', 'deepseek'])('D1. a %s agent\'s terminal gets CSC_IDENTITY_AUTO_DISCOVERY=false', async provider => {
-    await initAgentPty(agent(`a-${provider}`, provider), null, vi.fn(), vi.fn());
+    await initAgentPty(agent(`a-${provider}`, provider), vi.fn(), vi.fn());
     expect(spawnCalls).toHaveLength(1);
     expect(spawnCalls[0].env.CSC_IDENTITY_AUTO_DISCOVERY).toBe('false');
   });
 
   it('D2. "true" in the environment it is started from does not take it back', async () => {
     process.env.CSC_IDENTITY_AUTO_DISCOVERY = 'true';
-    await initAgentPty(agent('a-true', 'claude'), null, vi.fn(), vi.fn());
+    await initAgentPty(agent('a-true', 'claude'), vi.fn(), vi.fn());
     expect(spawnCalls[0].env.CSC_IDENTITY_AUTO_DISCOVERY).toBe('false');
   });
 

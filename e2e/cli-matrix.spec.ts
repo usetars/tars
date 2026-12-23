@@ -10,9 +10,10 @@ import { writeFakeClis } from './fake-clis.mjs';
  * Every CLI talks to every other (2.0.4, the maintainer's request of 2026-10-18: "every CLI can talk to every other
  * without trouble").
  *
- * The real app on a sandbox HOME, nine agents in one project, one per CLI Tars drives: claude, codex, Qwen Code,
- * gemini, opencode, pi, amp, grok, and OpenRouter (a key provider on the claude binary). Their CLIs are the
- * stand-ins of e2e/fake-clis.mjs and e2e/fake-codex.mjs, each faithful to its real CLI where Tars depends on it:
+ * The real app on a sandbox HOME, ten agents in one project: claude, codex, Qwen Code, gemini, opencode, pi, amp,
+ * grok twice (one whose hooks are heard, one whose hooks never are), and OpenRouter (a key provider on the claude
+ * binary). Their CLIs are the stand-ins of e2e/fake-clis.mjs and e2e/fake-codex.mjs, each faithful to its real CLI
+ * where Tars depends on it:
  * where it keeps and reads its MCP servers, what its MCP servers get of its environment, how it takes a first prompt
  * and a typed task, how its turns show (hooks, session files), how it asks (an approval, Claude Code's own
  * questions). Tars registers its MCP server in each CLI's configuration as a packaged Tars does at its start.
@@ -33,16 +34,17 @@ import { writeFakeClis } from './fake-clis.mjs';
  * fails when a cell outside it is red (a regression) and when a cell in it turns green or goes red for another
  * reason (the table is then out of date: the PR that fixed it removes its rule). On main (371d3c70), in short:
  *   - gemini cannot call Tars: its MCP servers get no TOKEN variable (documented by gemini, not measured on a real install);
- *   - Tars reads no answer and no turn from a CLI without hooks (opencode, amp, grok); pi's are read from its session file (#483);
- * OpenRouter starts since #458 and codex since #465; gemini's tasks close since #478, and opencode and pi reach Tars's
- * tools since #476: their rules went with them.
+ *   - Tars reads no answer and no turn from a CLI without hooks (amp, a grok whose hooks are not heard); pi's are read
+ *     from its session file (#483) and opencode's from its database (services/opencode-sessions.ts);
+ * OpenRouter starts since #458 and codex since #465; gemini's tasks close since #478, opencode and pi reach Tars's
+ * tools since #476, and opencode answers its turns since its database is read: their rules went with them.
  * KNOWN_RED has the rules, each with what its cells must say. A project of its own since 19/10 (playwright.config.ts):
  * `npm run e2e:matrix`, run at every release gate and by `npm run e2e:auto` (OPERATIONS.md).
  * The artefact, in the run directory: matrix.json (pair, step, result, detail), matrix.md, the fakes' logs,
  * values.json, screenshots of the Agents page, reproduce.txt (the command).
  */
 
-type Agent = { id: string; name: string; provider: string; fake: string };
+type Agent = { id: string; name: string; provider: string; fake: string; label?: string };
 const AGENTS: Agent[] = [
   { id: 'x-claude', name: 'Claude Agent', provider: 'claude', fake: 'claude' },
   { id: 'x-codex', name: 'Codex Agent', provider: 'codex', fake: 'codex' },
@@ -51,12 +53,15 @@ const AGENTS: Agent[] = [
   { id: 'x-opencode', name: 'OpenCode Agent', provider: 'opencode', fake: 'opencode' },
   { id: 'x-pi', name: 'Pi Agent', provider: 'pi', fake: 'pi' },
   { id: 'x-amp', name: 'Amp Agent', provider: 'amp', fake: 'amp' },
-  { id: 'x-grok', name: 'Grok Agent', provider: 'grok', fake: 'grok' },
+  { id: 'x-grok', name: 'Grok Agent', provider: 'grok', fake: 'grok', label: 'grok' },
+  { id: 'x-grok-no-hooks', name: 'Grok Old Agent', provider: 'grok', fake: 'grok-no-hooks', label: 'grok-no-hooks' },
   { id: 'x-openrouter', name: 'OpenRouter Agent', provider: 'openrouter', fake: 'claude' },
 ];
-// To reproduce a few cells only: E2E_MATRIX_ONLY=claude,codex (providers).
+// The label names an agent in the cells and the table: both grok agents share the provider `grok`.
+const labelOf = (a: Agent) => a.label ?? a.provider;
+// To reproduce a few cells only: E2E_MATRIX_ONLY=claude,codex (providers or labels; `grok` runs both grok agents).
 const ONLY = process.env.E2E_MATRIX_ONLY ? new Set(process.env.E2E_MATRIX_ONLY.split(',')) : null;
-const RUN = ONLY ? AGENTS.filter((a) => ONLY.has(a.provider)) : AGENTS;
+const RUN = ONLY ? AGENTS.filter((a) => ONLY.has(a.provider) || ONLY.has(labelOf(a))) : AGENTS;
 const STEPS = ['delegate.reaches', 'delegate.answer', 'turn', 'message', 'reply'] as const;
 type Step = (typeof STEPS)[number];
 type Cell = { from: string; to: string; step: Step | 'starts'; result: 'green' | 'red'; detail: string };
@@ -68,8 +73,8 @@ const ALL: Step[] = ['delegate.reaches', 'delegate.answer', 'turn', 'message', '
 const KNOWN_RED: Rule[] = [
   { from: ['gemini'], steps: ALL, why: 'gemini hands its MCP servers no variable named like TOKEN (documented by gemini, not measured on a real install): Tars\'s server has no token to present then, since #466 put the shared one out of its reach, and Tars answers Unauthorized', seen: /Unauthorized|B never got the message|no task reached B/ },
   { to: ['gemini'], steps: ['reply'], why: 'gemini has no identity (above; documented, not measured)', seen: /Unauthorized/ },
-  { to: ['opencode', 'amp', 'grok'], steps: ['delegate.answer'], why: 'a CLI without hooks: Tars reads no answer from it', seen: /gives Tars no hook/ },
-  { to: ['opencode', 'amp', 'grok'], steps: ['turn'], why: 'a CLI without hooks: running once the task goes in, never at rest again', seen: /after running/ },
+  { to: ['amp', 'grok-no-hooks'], steps: ['delegate.answer'], why: 'a CLI without hooks (a grok whose hooks are not heard): Tars reads no answer from it', seen: /gives Tars no hook/ },
+  { to: ['amp', 'grok-no-hooks'], steps: ['turn'], why: 'a CLI without hooks (a grok whose hooks are not heard): running once the task goes in, never at rest again', seen: /after running/ },
 ];
 
 const expectedRed = (cell: Cell): Rule | undefined => KNOWN_RED.find((r) =>
@@ -167,7 +172,7 @@ test(`every cli delegates to, messages and hears back from every other`, async (
       const agent = await get(a.id);
       const ok = !!launch && !launch.refused && !!agent?.cliRunning;
       if (ok) alive.add(a.id);
-      cell(a.provider, a.provider, 'starts', ok, launch?.refused ? `its CLI refused ${JSON.stringify(launch.refused)}` : `cliRunning ${agent?.cliRunning}, status ${agent?.status}`);
+      cell(labelOf(a), labelOf(a), 'starts', ok, launch?.refused ? `its CLI refused ${JSON.stringify(launch.refused)}` : `cliRunning ${agent?.cliRunning}, status ${agent?.status}`);
     }
     keep({ launches: RUN.map((a) => ({ id: a.id, launch: recs(a).find((r) => r.launch) ?? null })) });
     await stepShot(page, 'cli-matrix-agents-new-interface');
@@ -192,10 +197,10 @@ test(`every cli delegates to, messages and hears back from every other`, async (
         if (A === B) continue;
         if (!alive.has(A.id) || !alive.has(B.id)) {
           const dead = !alive.has(A.id) ? A : B;
-          for (const step of STEPS) cell(A.provider, B.provider, step, false, `${dead.provider}'s CLI is not running`);
+          for (const step of STEPS) cell(labelOf(A), labelOf(B), step, false, `${labelOf(dead)}'s CLI is not running`);
           continue;
         }
-        const tag = `${A.provider}-${B.provider}`.toUpperCase().replace(/[^A-Z0-9]+/g, '');
+        const tag = `${labelOf(A)}-${labelOf(B)}`.toUpperCase().replace(/[^A-Z0-9]+/g, '');
         // delegate_task, and B's turn as the window reads it.
         let sinceA = recs(A).length;
         let sinceB = recs(B).length;
@@ -215,10 +220,10 @@ test(`every cli delegates to, messages and hears back from every other`, async (
         const after = (await get(B.id))?.status ?? '';
         const sender = `Message from agent "${A.name}" ("${A.id}")`;
         const reached = typedInto(B, sinceB).find((t) => t.includes(`ANSWER${tag}`));
-        cell(A.provider, B.provider, 'delegate.reaches', !!reached && reached.includes(sender), reached ? reached.slice(0, 200) : result ? `A's call: ${String(result.text).split('\n')[0]}` : called(A, 'delegate_task', sinceA, B.id) ? 'A called delegate_task: no answer and nothing typed within 45 s' : 'A never called delegate_task');
+        cell(labelOf(A), labelOf(B), 'delegate.reaches', !!reached && reached.includes(sender), reached ? reached.slice(0, 200) : result ? `A's call: ${String(result.text).split('\n')[0]}` : called(A, 'delegate_task', sinceA, B.id) ? 'A called delegate_task: no answer and nothing typed within 45 s' : 'A never called delegate_task');
         const text = String(result?.text ?? '');
-        cell(A.provider, B.provider, 'delegate.answer', !!result && !result.isError && text.includes(`echo ANSWER${tag}`), result ? text.split('\n').slice(0, 2).join(' ') : called(A, 'delegate_task', sinceA, B.id) ? 'A called delegate_task: no answer within 45 s' : 'A never called delegate_task');
-        cell(A.provider, B.provider, 'turn', !!reached && before !== 'running' && seen.has('running') && after !== 'running', `${reached ? '' : 'no task reached B; '}before ${before}, during ${[...seen].filter(Boolean).join('/')}, after ${after}`);
+        cell(labelOf(A), labelOf(B), 'delegate.answer', !!result && !result.isError && text.includes(`echo ANSWER${tag}`), result ? text.split('\n').slice(0, 2).join(' ') : called(A, 'delegate_task', sinceA, B.id) ? 'A called delegate_task: no answer within 45 s' : 'A never called delegate_task');
+        cell(labelOf(A), labelOf(B), 'turn', !!reached && before !== 'running' && seen.has('running') && after !== 'running', `${reached ? '' : 'no task reached B; '}before ${before}, during ${[...seen].filter(Boolean).join('/')}, after ${after}`);
 
         // send_message A to B, and B's send_message back to A.
         sinceA = recs(A).length;
@@ -228,12 +233,12 @@ test(`every cli delegates to, messages and hears back from every other`, async (
         const sent = toolResult(A, 'send_message', sinceA, B.id);
         await expect.poll(() => typedInto(B, sinceB).some((t) => t.includes(`REPLY${tag}`)), { timeout: sent && !sent.isError ? 20_000 : 2_000 }).toBe(true).catch(() => undefined);
         const got = typedInto(B, sinceB).find((t) => t.includes(`REPLY${tag}`));
-        cell(A.provider, B.provider, 'message', !!got && got.includes(sender), got ? got.slice(0, 200) : sent ? `A's call: ${String(sent.text).split('\n')[0]}` : 'A never called send_message');
+        cell(labelOf(A), labelOf(B), 'message', !!got && got.includes(sender), got ? got.slice(0, 200) : sent ? `A's call: ${String(sent.text).split('\n')[0]}` : 'A never called send_message');
         const back = `Message from agent "${B.name}" ("${B.id}")`;
         await expect.poll(() => typedInto(A, sinceA).some((t) => t.includes(`REPLY${tag}`) && t.includes(back)), { timeout: got ? 20_000 : 1_000 }).toBe(true).catch(() => undefined);
         const reply = typedInto(A, sinceA).find((t) => t.includes(`REPLY${tag}`) && t.includes(back));
         const bSent = toolResult(B, 'send_message', sinceB, A.id);
-        cell(A.provider, B.provider, 'reply', !!reply, reply ? reply.slice(0, 200) : bSent ? `B's call: ${String(bSent.text).split('\n')[0]}` : got ? 'B never called send_message' : 'B never got the message');
+        cell(labelOf(A), labelOf(B), 'reply', !!reply, reply ? reply.slice(0, 200) : bSent ? `B's call: ${String(bSent.text).split('\n')[0]}` : got ? 'B never called send_message' : 'B never got the message');
         await page.waitForTimeout(500);
       }
     }
@@ -242,7 +247,7 @@ test(`every cli delegates to, messages and hears back from every other`, async (
     // The run directory: the matrix, its table, the fakes' logs, the command.
     const out = test.info().outputPath();
     fs.writeFileSync(path.join(out, 'matrix.json'), JSON.stringify(cells, null, 2));
-    const providers = RUN.map((a) => a.provider);
+    const providers = RUN.map(labelOf);
     const mark = (from: string, to: string) => STEPS.map((s) => (cells.find((c) => c.from === from && c.to === to && c.step === s)?.result === 'green' ? 'G' : 'r')).join('');
     fs.writeFileSync(path.join(out, 'matrix.md'), [
       '# CLI matrix', '',

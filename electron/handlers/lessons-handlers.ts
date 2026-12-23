@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { host } from '../host/host';
 import { agents } from '../core/agent-manager';
 import { lessonsStore } from '../services/lessons-runtime';
 import { defaultsBoundIn, suggestedCorrectors } from '../services/default-correctors';
@@ -26,7 +26,7 @@ import { maskForWindow } from '../services/lesson-text';
  *   migration made some of the project's agents correctors: whom, and when, each with the owner's Remove.
  */
 export function registerLessonsHandlers(deps: { typeNote: (agentId: string, text: string) => boolean | Promise<boolean> }): void {
-  ipcMain.handle('lessons:list', () => {
+  host().handle('lessons:list', () => {
     const store = lessonsStore();
     store.retryLoad();
     const failure = store.loadFailure();
@@ -51,9 +51,9 @@ export function registerLessonsHandlers(deps: { typeNote: (agentId: string, text
     };
   });
 
-  ipcMain.handle('lessons:promote', (_e, id: unknown) => typeof id === 'string' && lessonsStore().promote(id));
+  host().handle('lessons:promote', (_e, id: unknown) => typeof id === 'string' && lessonsStore().promote(id));
 
-  ipcMain.handle('lessons:withdraw', async (_e, id: unknown) => {
+  host().handle('lessons:withdraw', async (_e, id: unknown) => {
     if (typeof id !== 'string') return false;
     const store = lessonsStore();
     const lesson = store.list().find(l => l.id === id);
@@ -66,7 +66,7 @@ export function registerLessonsHandlers(deps: { typeNote: (agentId: string, text
     return true;
   });
 
-  ipcMain.handle('lessons:correctors', (_e, projectPath: unknown) => {
+  host().handle('lessons:correctors', (_e, projectPath: unknown) => {
     if (typeof projectPath !== 'string') return { correctors: [], suggested: [] };
     const store = lessonsStore();
     const failure = store.correctorsLoadFailure();
@@ -78,14 +78,14 @@ export function registerLessonsHandlers(deps: { typeNote: (agentId: string, text
     };
   });
 
-  ipcMain.handle('lessons:thread', (_e, projectPath: unknown) => {
+  host().handle('lessons:thread', (_e, projectPath: unknown) => {
     if (typeof projectPath !== 'string') return { notices: [], summaries: [] };
     // The version's migration told the owner, once, whom it made a corrector here (services/default-correctors.ts).
     const defaultsBound = defaultsBoundIn(projectPath);
     return { ...lessonsStore().thread(projectPath), ...(defaultsBound ? { defaultsBound } : {}) };
   });
 
-  ipcMain.handle('lessons:correctors:set', (_e, projectPath: unknown, ids: unknown) => {
+  host().handle('lessons:correctors:set', (_e, projectPath: unknown, ids: unknown) => {
     if (typeof projectPath !== 'string' || !Array.isArray(ids) || !ids.every((id): id is string => typeof id === 'string')) return false;
     const store = lessonsStore();
     // Agents of that project only: a corrector teaches where it works. One named before its agent left may stay or

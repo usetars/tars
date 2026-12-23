@@ -14,8 +14,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * longer has it" while it ran. This spec plays the matrix's order with the real app on a sandbox HOME and the real
  * orchestrator MCP server (mcp-orchestrator/dist/bundle.js), one per asker, each with the identity Tars hands it:
  * 1. `dev`, a claude agent whose CLI is a stand-in that runs Tars's own hooks around each turn and writes its reply in
- *    the transcript, is the project's orchestrator and delegates to `oc` (opencode) and `ap` (amp), whose CLIs give
- *    Tars no hook: Tars never sees their turns end, and their links to `dev` stay up;
+ *    the transcript, is the project's orchestrator and delegates to `oc` (opencode, whose turns Tars reads from its
+ *    database: its answer comes back and its link to `dev` is spent) and `ap` (amp, whose CLI gives Tars no hook: its
+ *    link to `dev` stays up);
  * 2. `ap`, made the project's orchestrator, delegates a task to `dev`: it goes in under ap's line with its task id,
  *    and ap reads dev's answer;
  * 3. `oc`, made the orchestrator in turn, delegates a second task to `dev`: under oc's line with its own id, and oc
@@ -92,6 +93,46 @@ process.stdin.on('data', (d) => log({ typed: d.toString() }));
 process.stdin.resume();
 `;
 
+/** opencode's stand-in: logs its launch and typed input, draws its bar and writes each turn in its database. */
+const OPENCODE_CLI = String.raw`
+const fs = require('fs'), path = require('path');
+const db = require(process.env.OPENCODE_DB);
+const log = (entry) => fs.appendFileSync(path.join(process.env.HOME, 'opencode.jsonl'), JSON.stringify({ at: new Date().toISOString(), pid: process.pid, ...entry }) + '\n');
+log({ launched: process.argv.slice(2) });
+process.stdout.write('\n  ' + path.basename(process.cwd()) + '  tab agents  ctrl+p commands\n');
+let chain = Promise.resolve();
+const answer = (prompt) => {
+  chain = chain.then(() => new Promise((resolve) => {
+    db.beginTurn(prompt);
+    setTimeout(() => { db.endTurn('opencode stand-in answer'); resolve(); }, 80);
+  }));
+};
+const promptAt = process.argv.indexOf('--prompt');
+if (promptAt >= 0 && process.argv[promptAt + 1]) answer(process.argv[promptAt + 1]);
+let typed = '';
+let pasting = false;
+if (process.stdin.isTTY) process.stdin.setRawMode(true);
+process.stdin.on('data', (chunk) => {
+  let data = String(chunk);
+  log({ typed: data });
+  while (data.length) {
+    if (pasting) {
+      const end = data.indexOf('\x1b[201~');
+      if (end === -1) { typed += data; data = ''; } else { typed += data.slice(0, end); data = data.slice(end + 6); pasting = false; }
+      continue;
+    }
+    const start = data.indexOf('\x1b[200~');
+    const keys = start === -1 ? data : data.slice(0, start);
+    data = start === -1 ? '' : data.slice(start + 6);
+    if (start !== -1) pasting = true;
+    for (const ch of keys) {
+      if (ch === '\r') { if (typed.trim()) answer(typed); typed = ''; } else typed += ch;
+    }
+  }
+});
+process.stdin.resume();
+`;
+
 type Agent = { id: string; status: string; cliRunning?: boolean; currentSessionId?: string };
 type Api = { electronAPI: {
   agent: { start(p: { id: string; prompt: string }): Promise<unknown>; get(id: string): Promise<Agent | null> };
@@ -111,7 +152,7 @@ test(`a second task delegated into a claude agent is its own asker's, after a fi
   const claude = path.join(bin, 'claude');
   fs.writeFileSync(claude, `#!${process.execPath}\nconst HOOKS = ${JSON.stringify(HOOKS)};\n${STAND_IN}`, { mode: 0o755 });
   const opencode = path.join(bin, 'opencode');
-  fs.writeFileSync(opencode, `#!${process.execPath}\n${NO_HOOK_CLI}`, { mode: 0o755 });
+  fs.writeFileSync(opencode, `#!${process.execPath}\nprocess.env.OPENCODE_DB = ${JSON.stringify(path.resolve('e2e', 'opencode-db.cjs'))};\n${OPENCODE_CLI}`, { mode: 0o755 });
   const amp = path.join(bin, 'amp');
   fs.writeFileSync(amp, `#!${process.execPath}\n${NO_HOOK_CLI}`, { mode: 0o755 });
   const agent = (id: string, name: string, role: string, provider: string, cliPath: string) => ({
@@ -197,7 +238,7 @@ test(`a second task delegated into a claude agent is its own asker's, after a fi
       return Object.fromEntries(['oc', 'ap'].map((id) => [id, manager.agents.get(id)?.requestedBy?.agentId ?? null]));
     }, { dist });
 
-    // 1. dev, the orchestrator, hands oc and ap a task each: CLIs with no hook, whose turns Tars never sees end.
+    // 1. dev, the orchestrator, hands oc and ap a task each: oc answers from its database, ap has no hook.
     const asDev = await mcpAs('dev');
     const toOc = await asDev('delegate_task', { id: 'oc', prompt: 'NOHOOK look at the logs', timeoutSeconds: 60 });
     const toAp = await asDev('delegate_task', { id: 'ap', prompt: 'AMPTASK sort the inbox', timeoutSeconds: 60 });
@@ -224,10 +265,13 @@ test(`a second task delegated into a claude agent is its own asker's, after a fi
     await page.waitForTimeout(1500);
     await stepShot(page, 'usage-new-interface');
 
-    // 1. The links the matrix had: oc's and ap's still name dev.
+    // 1. oc's link is spent once its answer comes back; ap's, whose CLI says nothing of its turns, still names dev.
     expect.soft(toOc.isError, toOc.text.slice(0, 300)).toBe(false);
+    expect.soft(toOc.text).toContain('opencode stand-in answer');
+    expect.soft(toOc.text).toContain('ended: end_turn');
+    expect.soft(toOc.text).toContain('cost unknown');
     expect.soft(toAp.isError, toAp.text.slice(0, 300)).toBe(false);
-    expect.soft(linksBefore, 'oc\'s and ap\'s links to dev, up since their turns never end').toEqual({ oc: 'dev', ap: 'dev' });
+    expect.soft(linksBefore, 'oc\'s link spent after its answer, ap\'s still up').toEqual({ oc: null, ap: 'dev' });
     // 2 and 3. Each task under its asker's line with its id, each asker its own answer.
     expect.soft(devTurns, 'dev\'s turns').toHaveLength(2);
     // Since #569 the sender line ends its own line, and the task is the line under it.

@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { host } from '../host/host';
 import * as os from 'os';
 import type * as pty from 'node-pty';
 import { v4 as uuidv4 } from 'uuid';
@@ -59,9 +59,9 @@ export function registerGithubHandlers(deps: GithubHandlerDeps): void {
   /** The sign-in terminals this file started: only those are written to, resized or ended through its channels. */
   const logins = new Set<string>();
 
-  ipcMain.handle('github:status', async () => ghState(ghRun(deps.getAppSettings())));
+  host().handle('github:status', async () => ghState(ghRun(deps.getAppSettings())));
 
-  ipcMain.handle('github:login-start', async (_e, p: unknown): Promise<Result<{ ptyId: string }>> => {
+  host().handle('github:login-start', async (_e, p: unknown): Promise<Result<{ ptyId: string }>> => {
     try {
       const { cols, rows } = (p ?? {}) as { cols?: unknown; rows?: unknown };
       const run = ghRun(deps.getAppSettings());
@@ -110,7 +110,7 @@ export function registerGithubHandlers(deps: GithubHandlerDeps): void {
   const loginTerm = (ptyId: unknown): pty.IPty | undefined =>
     (typeof ptyId === 'string' && logins.has(ptyId) ? pluginPtyProcesses.get(ptyId) : undefined);
 
-  ipcMain.handle('github:login-write', async (_e, p: unknown): Promise<Result> => {
+  host().handle('github:login-write', async (_e, p: unknown): Promise<Result> => {
     const { ptyId, data } = (p ?? {}) as { ptyId?: unknown; data?: unknown };
     const term = loginTerm(ptyId);
     if (!term || typeof data !== 'string') return { success: false, error: 'There is no such sign-in terminal.' };
@@ -118,7 +118,7 @@ export function registerGithubHandlers(deps: GithubHandlerDeps): void {
     return { success: true };
   });
 
-  ipcMain.handle('github:login-resize', async (_e, p: unknown): Promise<Result> => {
+  host().handle('github:login-resize', async (_e, p: unknown): Promise<Result> => {
     const { ptyId, cols, rows } = (p ?? {}) as { ptyId?: unknown; cols?: unknown; rows?: unknown };
     const term = loginTerm(ptyId);
     if (!term || typeof cols !== 'number' || typeof rows !== 'number' || cols < 1 || rows < 1) {
@@ -128,7 +128,7 @@ export function registerGithubHandlers(deps: GithubHandlerDeps): void {
     return { success: true };
   });
 
-  ipcMain.handle('github:login-kill', async (_e, p: unknown): Promise<Result> => {
+  host().handle('github:login-kill', async (_e, p: unknown): Promise<Result> => {
     const { ptyId } = (p ?? {}) as { ptyId?: unknown };
     const term = loginTerm(ptyId);
     if (!term) return { success: false, error: 'There is no such sign-in terminal.' };
@@ -138,6 +138,6 @@ export function registerGithubHandlers(deps: GithubHandlerDeps): void {
     return { success: true };
   });
 
-  ipcMain.handle('github:create-repository', async (_e, projectPath: unknown) =>
+  host().handle('github:create-repository', async (_e, projectPath: unknown) =>
     createGithubRepository(typeof projectPath === 'string' ? projectPath : '', { isProject: deps.isProject, ...ghRun(deps.getAppSettings()) }));
 }

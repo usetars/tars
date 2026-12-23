@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
+import { startSource } from '../../setup/start-source';
 
 /**
  * Tars turning its status line off must not delete somebody else's.
@@ -162,18 +163,19 @@ describe('turning it on', () => {
  * another program's configuration, so it is worth a case that cannot run.
  */
 describe('the startup sync', () => {
-  const mainSource = () => fs.readFileSync(path.join(process.cwd(), 'electron', 'main.ts'), 'utf-8');
+  const mainSource = () => startSource();
+  const settingsSource = () => fs.readFileSync(path.join(process.cwd(), 'electron', 'services', 'app-settings.ts'), 'utf-8');
 
   it('does not default statusLineEnabled, so absent stays unchosen', () => {
-    expect(mainSource()).not.toMatch(/statusLineEnabled:\s*(true|false)/);
+    expect(settingsSource()).not.toMatch(/statusLineEnabled:\s*(true|false)/);
   });
 
   it('acts only on an explicit choice, never on an absent one', () => {
     const source = mainSource();
     // `!== false` was the whole bug: absent read as on for the comment above it
     // and as off for the default below it, and the else branch deleted the key.
-    expect(source).not.toContain('appSettings.statusLineEnabled !== false');
-    expect(source).toContain('appSettings.statusLineEnabled === true');
-    expect(source).toContain('appSettings.statusLineEnabled === false');
+    expect(source).not.toContain('getAppSettings().statusLineEnabled !== false');
+    expect(source).toContain('getAppSettings().statusLineEnabled === true');
+    expect(source).toContain('getAppSettings().statusLineEnabled === false');
   });
 });

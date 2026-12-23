@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import * as http from 'node:http';
-import * as net from 'node:net';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { heldPort } from '../../setup/held-port';
 
 /**
  * Who an agent is on the local API: the agent its token was minted for, and
@@ -25,22 +25,12 @@ import * as path from 'node:path';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-identity-'));
 /**
- * A port nothing else holds, picked by the system before the server starts. It
- * was 31967, fixed, and a suite run by another agent at the same moment could
- * take it first. The system never hands out 31415, 31498 or 31499.
+ * A port nothing else holds, picked once for this file, and one the system
+ * hands to nobody while it is given back (setup/held-port.ts). It was 31967,
+ * fixed, and a suite run by another agent at the same moment could take it
+ * first. 31415, 31498 and 31499 are out of its reach.
  */
 let port = 0;
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port: picked } = probe.address() as net.AddressInfo;
-      probe.close(() => resolve(picked));
-    });
-  });
-}
 
 // Everything the server could write goes to the temp dir. saveBus() in
 // particular writes on every call, and unredirected it would write over the
@@ -139,13 +129,13 @@ const get = (pathname: string, headers: Record<string, string>) => call('GET', p
 const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 
 beforeAll(async () => {
-  port = await freePort();
+  port = await heldPort();
   api = await import('../../../electron/services/api-server');
   ({ agents } = await import('../../../electron/core/agent-manager'));
   ({ mintAgentToken, tarsInstanceId } = await import('../../../electron/core/agent-tokens'));
   busStore = await import('../../../electron/services/bus-store');
   api.startApiServer(
-    null, { notificationsEnabled: false } as never, () => null, null, null,
+    { notificationsEnabled: false } as never, () => null, null, null,
     () => {}, () => {}, async () => 'pty', () => ({ notificationsEnabled: false } as never),
   );
   await new Promise<void>((resolve, reject) => {
