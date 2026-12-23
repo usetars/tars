@@ -26,6 +26,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    ones, or cannot be put away;
  * 11. what cannot be read shows an empty page with nothing to do, or stays there once it can;
  * 12. a very long name pushes a number or a button out, or the page is wider than the window, at 1200, 1600, 2560 or 200 %.
+ * 13. one CLI has more than the others here: the page falls when what Claude Code alone keeps cannot be read, or a
+ *    project's last moment is known only when Claude Code wrote it.
  * Red on the build before (train/assembly-300-c, 4ca83d4611): cards in place of rows, no menu, no question.
  * The artefact: values.json (what each state says, what the disk holds after) and a screenshot per step.
  * Reproduce: npx playwright test e2e/projects-page.spec.ts --retries=0
@@ -272,6 +274,15 @@ test('a project whose folder is gone, what cannot be read, an old session read, 
   for (const name of [LONG, ...more]) fs.mkdirSync(folder(name));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify(['atlas-demo', 'harbor-demo', 'pier-demo', 'old-demo', 'gone-demo', LONG, ...more].map(folder)));
   fs.rmdirSync(folder('gone-demo'));
+  // 13. Nobody of Tars in pier-demo, and one session codex had there.
+  const rollouts = path.join(home, '.codex', 'sessions', '2026', '10', '03');
+  const told = (n: number, type: string, payload: unknown) => JSON.stringify({ timestamp: `2026-10-03T12:00:0${n}.000Z`, type, payload });
+  fs.mkdirSync(rollouts, { recursive: true });
+  fs.writeFileSync(path.join(rollouts, 'rollout-2026-10-03T12-00-00-00000000-0000-4000-8000-000000000009.jsonl'), [
+    told(0, 'session_meta', { id: '00000000-0000-4000-8000-000000000009', timestamp: '2026-10-03T12:00:00.000Z', cwd: folder('pier-demo'), source: 'cli' }),
+    told(1, 'event_msg', { type: 'item_completed', item: { type: 'UserMessage', content: [{ type: 'text', text: 'Sort the notes by month.' }] } }),
+    told(2, 'event_msg', { type: 'item_completed', item: { type: 'AgentMessage', content: [{ type: 'text', text: 'They are sorted.' }] } }),
+  ].join('\n') + '\n');
 
   const errors: string[] = [];
   const seen: Record<string, unknown> = {};
@@ -282,20 +293,24 @@ test('a project whose folder is gone, what cannot be read, an old session read, 
     // 11. What cannot be read says so, and reads again once it can.
     await app.evaluate(({ ipcMain }) => {
       const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers;
-      const answer = handlers.get('claude:getData')!;
+      const answer = handlers.get('agent:list')!;
       const held = globalThis as unknown as { __refuse: boolean };
       held.__refuse = true;
-      handlers.set('claude:getData', (...a: unknown[]) => { if (held.__refuse) throw new Error('Tars cannot open ~/.claude.json'); return answer(...a); });
+      handlers.set('agent:list', (...a: unknown[]) => { if (held.__refuse) throw new Error('Tars cannot open agents.json'); return answer(...a); });
+      // 13. Claude Code's own data stays unreadable to the end: this page asks no CLI for more than the others.
+      handlers.set('claude:getData', () => { throw new Error('Tars cannot open ~/.claude.json'); });
     });
     await go('/projects');
     const alert = page.getByRole('main').getByRole('alert');
     await expect(alert).toContainText('Could not read your projects', { timeout: 60_000 });
-    await expect(alert).toContainText('Tars cannot open ~/.claude.json');
+    await expect(alert).toContainText('Tars cannot open agents.json');
     await stepShot(page, '01-unread');
     await app.evaluate(() => { (globalThis as unknown as { __refuse: boolean }).__refuse = false; });
     await alert.getByRole('button', { name: 'Retry', exact: true }).click();
     await expect(row(LONG)).toBeVisible({ timeout: 60_000 });
     await expect(alert).toHaveCount(0);
+    await expect(row('pier-demo')).toContainText('3 Oct', { timeout: 60_000 });
+    seen.codexOnly = await words(row('pier-demo'));
 
     // 12. The numbers stay on their columns and every button whole, at each width and at 200 %.
     const edges: Record<string, number[]> = {};

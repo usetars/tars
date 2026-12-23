@@ -188,7 +188,7 @@ export function ProjectPage() {
             <BrandSpinner label={`Reading ${line.name}`} />
             <p className="text-[14.5px] text-text-secondary">Reading {line.name}</p>
           </div>
-        ) : unread && fleet.agents.length === 0 && fleet.readError ? (
+        ) : unread ? (
           <div role="alert" className="flex flex-col items-start gap-3">
             <p className="text-[17px] text-foreground">Your agents could not be read.</p>
             <p className="font-mono text-[12px] text-text-muted [overflow-wrap:anywhere]">{unread}</p>

@@ -22,7 +22,7 @@ export interface ProjectPrefs {
 export interface ProjectsInput {
   /** The folders main lists, `custom` when the user added them. */
   known: ReadonlyArray<{ path: string; custom?: boolean }>;
-  /** Those Claude Code keeps sessions of. */
+  /** Those a CLI keeps sessions of, whichever it is, and when it last wrote one. */
   seen: ReadonlyArray<{ path: string; lastActivity?: Date | string }>;
   agents: readonly AgentStatus[];
   chats: readonly ChatView[];

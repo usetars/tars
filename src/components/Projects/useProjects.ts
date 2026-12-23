@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useChats } from '@/hooks/useChats';
-import { useClaude } from '@/hooks/useClaude';
 import { useElectronAgents, useElectronFS } from '@/hooks/useElectron';
+import { useLastSessions } from '@/hooks/useLastSessions';
 import { useProjectPrefs } from '@/hooks/useProjectPrefs';
 import { pathOf } from '@/lib/project-counts';
 import { projectLines, type ProjectLine, type ProjectsInput } from '@/lib/projects-page';
@@ -26,7 +26,6 @@ async function moveOldProjects(): Promise<boolean> {
 
 /** Everything the Projects page and a project's page are drawn from. */
 export function useProjects() {
-  const { data, error: claudeError, loading: claudeLoading, refresh: readClaude } = useClaude();
   const fleet = useElectronAgents();
   const { projects, isLoading: foldersLoading, openFolderDialog, refresh: readFolders } = useElectronFS();
   const { chats, at } = useChats();
@@ -37,7 +36,8 @@ export function useProjects() {
 
   useEffect(() => { void moveOldProjects().then(moved => { if (moved) void readFolders(); }); }, [readFolders]);
 
-  const input = useMemo((): ProjectsInput => ({ known: projects, seen: data?.projects ?? [], agents, chats: chats ?? [], prefs, now }), [projects, data, agents, chats, prefs, now]);
+  const seen = useLastSessions([...projects.map(project => project.path), ...agents.map(agent => agent.projectPath)].filter(Boolean).map(pathOf));
+  const input = useMemo((): ProjectsInput => ({ known: projects, seen, agents, chats: chats ?? [], prefs, now }), [projects, seen, agents, chats, prefs, now]);
   const lines = useMemo(() => projectLines(input), [input]);
   /** One project's line, a folder Tars does not list, or no longer, included: its page can still be opened. */
   const lineOf = useCallback((path: string): ProjectLine => {
@@ -46,8 +46,8 @@ export function useProjects() {
   }, [lines, input]);
 
   const { readError, refresh: readFleet } = fleet;
-  const unread = !data && claudeError ? claudeError : agents.length === 0 ? readError : null;
-  const retry = useCallback(() => Promise.all([readClaude(), readFleet(), readFolders()]), [readClaude, readFleet, readFolders]);
+  const unread = agents.length === 0 ? readError : null;
+  const retry = useCallback(() => Promise.all([readFleet(), readFolders()]), [readFleet, readFolders]);
   const addFolder = useCallback(async (path: string): Promise<void> => {
     const answer = await window.electronAPI?.fs?.addCustomProject(path);
     if (!answer?.success) throw new Error(answer?.error || 'the app did not add it');
@@ -62,5 +62,5 @@ export function useProjects() {
   }, [openFolderDialog, addFolder]);
 
   const loading = foldersLoading || fleet.isLoading || chats === null || !prefs.ready;
-  return { lines, lineOf, fleet, chats: input.chats, prefs, now, loading, claudeLoading, unread, retry, add, addFolder };
+  return { lines, lineOf, fleet, chats: input.chats, prefs, now, loading, unread, retry, add, addFolder };
 }

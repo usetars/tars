@@ -101,12 +101,12 @@ function Ghosts() {
 /** Every project (8.01 to 8.06, 8.19 of design/b/projects.pen): its team, what it does, when it last did, and its page. */
 export function ProjectsPage() {
   const router = useRouter();
-  const { lines, chats, prefs, now, loading, claudeLoading, unread, retry, add } = useProjects();
+  const { lines, chats, prefs, now, loading, unread, retry, add } = useProjects();
   const { branches } = useBranches(lines.map(line => line.path));
   const [problem, setProblem] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
 
-  const waiting = !unread && (loading || claudeLoading);
+  const waiting = !unread && loading;
   const addProject = async () => {
     setProblem(null);
     try {
