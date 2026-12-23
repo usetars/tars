@@ -303,7 +303,7 @@ This block is kept as plain text, with no Next.js markers: `agentRules: false` i
 | `src/types/electron.d.ts` | Renderer-side mirror of the preload surface. Must be updated in the same commit as `preload.ts` |
 | `src/app/globals.css` | The entire token system (`--bg-*`, `--text-*`, `--accent-*`, `--success/warning/danger/info`, `--chart-*`) for light and `.dark` |
 | `src/components/ui/index.ts` | `Button`, `Label/Input/Select/Textarea`, `Dropdown`, `StatusBadge`, `Loading`, `PageHeader`. The only directory allowed to define raw appearance |
-| `src/components/ClientLayout.tsx` | Mounts the shell, `NewShell/` (its sidebar, the main column, a page of More as a card), the splash, the update dialog, and the theme boot (`tars-theme` in `localStorage`, dark unless explicitly `light`) |
+| `src/components/ClientLayout.tsx` | Mounts the shell, `NewShell/` (its sidebar, the main column, a page of More as a card), the splash, and the theme boot (`tars-theme` in `localStorage`, dark unless explicitly `light`) |
 | `src/components/TerminalsView/` | The xterm grid that is Workspace, including the scroll-lock and multi-terminal hooks |
 | `src/lib/providers.ts` | Frontend provider registry: icon, badge, models, default model. One entry per provider; NewChatModal and Settings both read it |
 | `design/tars-redesign.pen` | Pencil source of truth, every page drawn in NewShell (`Shell · <page>`, `Shell · <page> card`), the frames of the classic shell moved to a retired area for their content. Written by the `pen` CLI as plain JSON: draw through the CLI (Workflow Rule 1), never the `pencil` MCP tools |

@@ -125,6 +125,7 @@ stays as the super orchestrator's space, "Tars, all projects", and the chats are
 | Surface | Frames |
 |---|---|
 | The sidebar: Add a project and New chat beside the mark, the search, Tars, all projects (today's room, /chat), the pinned chats, each project's agents and chats, the snoozed and settled ones, the pages as icons at the foot (Workspace, Kanban, Schedules, More, Settings) | `b/shell-home.pen`: 4.01 to 4.08 |
+| The sidebar's update line, only while there is one, and no window: Update to x (a click starts it), Downloading with its percentage and bar, Stopped with its reason and Retry, x is ready with Restart, Restarting, the restart failed with Retry | `b/shell-home.pen`: 4.10 to 4.14, 4.59 |
 | More open: Projects, Agents, Review, Logs, Vault, Extensions, Usage, Traces, Resources, Brain, What's New | `b/shell-home.pen`: 4.08 |
 | A page of More, opened as a card above the app, over a scrim, the page under it not moving | `tars-redesign.pen`: Shell · chats · Settings card |
 | Tars, all projects: the current Chat page, unchanged, in the new shell | `chat-redesign-a.pen`: Chat · chats · Tars, all projects |
