@@ -18,9 +18,9 @@ export interface KnownProject {
   name: string;
 }
 
-/** A gateway's caption: its name in capitals, then its id and its own route. */
-export function gatewayCaption(gateway: HermesGatewayView): { title: string; sub: string } {
-  return { title: gateway.label.toUpperCase(), sub: `${gateway.id} · ${gateway.path}` };
+/** What a gateway's name is followed by: its id and its own route. */
+export function gatewayCaption(gateway: HermesGatewayView): string {
+  return `${gateway.id} · ${gateway.path}`;
 }
 
 /**

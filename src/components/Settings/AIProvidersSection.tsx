@@ -32,8 +32,10 @@ interface AIProvidersSectionProps {
   onUpdateLocalSettings: (updates: Partial<AppSettings>) => void;
   /** What secrets.set answered (useSettings' setSecretState). */
   onSecretChanged: (field: string, set: boolean) => void;
-  /** Hermes's page: where it runs, and the Hermes connections. */
+  /** Hermes's page: where it runs. */
   hermes: ReactNode;
+  /** The page it opens: the Hermes connections. */
+  hermesConnections: ReactNode;
   /** What Claude Code's page ends with: what is always and never allowed, Git. */
   claude: ReactNode;
   /** What the Agents tab draws under its list: when an agent asks. */
@@ -115,7 +117,16 @@ const TOOL_PATHS: { key: 'gws' | 'gcloud' | 'gh' | 'node' | 'minimax'; label: st
 
 const OLLAMA_DEFAULT_BASE_URL = 'http://localhost:11434';
 
-export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLocalSettings, onSecretChanged, hermes, claude, after }: AIProvidersSectionProps) => {
+/** The last row of Hermes's page (15.165): how many Hermes connections there are, and the way to them. */
+function HermesConnectionsRow({ onOpen }: { onOpen: () => void }) {
+  const [count, setCount] = useState<number | null>(null);
+  useEffect(() => {
+    window.electronAPI?.hermes?.gateways?.list().then(r => setCount(r.gateways.length)).catch(() => setCount(null));
+  }, []);
+  return <ListRow id="hermes-gateways" name="Hermes connections" value={count === null ? undefined : String(count)} onOpen={onOpen} />;
+}
+
+export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLocalSettings, onSecretChanged, hermes, hermesConnections, claude, after }: AIProvidersSectionProps) => {
   // Not on a Windows build, which has no Claude accounts yet (lib/claude-accounts-offered.ts): read after hydration, as the bridge is.
   const [accountsOffered, setAccountsOffered] = useState(true);
   useEffect(() => setAccountsOffered(settingsSectionOffered('claude-accounts')), []);
@@ -326,12 +337,13 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
   if (page) {
     const cli = driven.find((c) => c.id === page);
     const api = apiProviders.find((p) => p.id === page);
-    const title = cli?.name ?? api?.name ?? ({ hermes: 'Hermes', ollama: 'Ollama', tasmania: 'Tasmania', 'custom-openai': 'Custom (OpenAI-compatible)', 'previous-custom': 'Claude Code on one address' } as Record<string, string>)[page] ?? page;
+    const title = cli?.name ?? api?.name ?? ({ hermes: 'Hermes', 'hermes-gateways': 'Hermes connections', ollama: 'Ollama', tasmania: 'Tasmania', 'custom-openai': 'Custom (OpenAI-compatible)', 'previous-custom': 'Claude Code on one address' } as Record<string, string>)[page] ?? page;
     return (
       <div data-provider-page={page} className="flex flex-col gap-[26px] max-[692px]:gap-5">
-        <SettingsCrumb tab="Agents" title={title} onBack={() => setPage(null)} />
+        <SettingsCrumb tab="Agents" from={page === 'hermes-gateways' ? 'Hermes' : undefined} title={title} onBack={() => setPage(page === 'hermes-gateways' ? 'hermes' : null)} />
 
-        {page === 'hermes' && <div className="flex flex-col gap-[26px] max-[692px]:gap-5">{hermes}</div>}
+        {page === 'hermes' && <div>{hermes}<HermesConnectionsRow onOpen={() => setPage('hermes-gateways')} /></div>}
+        {page === 'hermes-gateways' && hermesConnections}
 
         {cli && (
           <>

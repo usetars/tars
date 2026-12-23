@@ -75,7 +75,7 @@ export const AGENT_PAGE_OF: Partial<Record<SettingsSection, string>> = {
   git: 'claude',
   tasmania: 'tasmania',
   hermes: 'hermes',
-  'hermes-gateways': 'hermes',
+  'hermes-gateways': 'hermes-gateways',
 };
 
 /** A page as a group of its blocks, each block a leaf with its title: the shape the Windows filter and the tests read. */

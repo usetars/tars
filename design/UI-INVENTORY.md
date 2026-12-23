@@ -212,7 +212,7 @@ are drawn as their frames; every other row is still that of `design/settings-181
 | General | Updates, Startup, Appearance with the window's colors, Session recording with its two switches, This computer; Privacy only for whoever already sends error reports |
 | Chats | Text size in sessions |
 | Notifications | Notifications, Tell me when |
-| Agents | One list, each agent opening its own page: Claude Code's with its defaults, its accounts, what is always and never allowed and Git (15.194 to 15.196), any other program's with its key and Program location (15.197), Hermes's with its connections, Custom (OpenAI-compatible) with the model servers, Tasmania; then When an agent asks, with the supervisor's switches |
+| Agents | One list, each agent opening its own page: Claude Code's with its defaults, its accounts, what is always and never allowed and Git (15.194 to 15.196), any other program's with its key and Program location (15.197), Hermes's with where it runs and the page of its connections (15.171 to 15.176, the new key in a dialog of the main process), Custom (OpenAI-compatible) with the model servers, Tasmania; then When an agent asks, with the supervisor's switches |
 | Integrations | X, Google, Slack, Discord |
 | Extensions | Skills & plugins, Tool servers, Memory |
 | Remote access | Nothing yet |

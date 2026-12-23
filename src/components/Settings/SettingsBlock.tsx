@@ -6,8 +6,6 @@ interface SettingsBlockProps {
   id: string;
   /** The block's title; none when it would repeat the page's title. */
   title?: string;
-  /** A block's one action, at the right of its title (Add a Hermes connection...). */
-  action?: ReactNode;
   children: ReactNode;
 }
 
@@ -27,8 +25,8 @@ export const PageSection = ({ title, action, children }: { title?: string; actio
 );
 
 /** One titled block of a tab, under the anchor its links scroll to. */
-export const SettingsBlock = ({ id, title, action, children }: SettingsBlockProps) => (
+export const SettingsBlock = ({ id, title, children }: SettingsBlockProps) => (
   <section id={`settings-block-${id}`} data-settings-block={id} className="scroll-mt-4">
-    <PageSection title={title} action={action}>{children}</PageSection>
+    <PageSection title={title}>{children}</PageSection>
   </section>
 );

@@ -92,7 +92,6 @@ function SettingsPageInner() {
   }, [sectionParam]);
   const navigate = (page: SettingsPageId, block?: SettingsSection) => {
     setQuery('');
-    setAddingGateway(false);
     setToolEditing(null);
     setActivePage(page);
     setScrollTo(block ?? null);
@@ -103,8 +102,6 @@ function SettingsPageInner() {
   const [query, setQuery] = useState('');
   const pick = (hit: SettingsHit) => navigate(hit.page, hit.block);
   const [showInstallTerminal, setShowInstallTerminal] = useState(false);
-  // The name row that Hermes connections' action opens, closed by going elsewhere.
-  const [addingGateway, setAddingGateway] = useState(false);
   const [installCommand, setInstallCommand] = useState('');
 
   const {
@@ -148,13 +145,8 @@ function SettingsPageInner() {
     <SettingsBlock
       key={block.id}
       id={block.id}
-      // A first block named as its tab does not say its name twice.
-      title={block.title === page.label ? undefined : block.title}
-      action={block.id === 'hermes-gateways' ? (
-        <Button variant="secondary" onClick={() => setAddingGateway(true)} disabled={addingGateway}>
-          Add a Hermes connection
-        </Button>
-      ) : undefined}
+      // A first block named as its tab, or as the page it is alone on, does not say its name twice.
+      title={block.title === page.label || block.id === 'hermes' || block.id === 'hermes-gateways' ? undefined : block.title}
     >
       {renderBlock(block.id)}
     </SettingsBlock>
@@ -238,7 +230,8 @@ function SettingsPageInner() {
             onSaveAppSettings={handleSaveAppSettings}
             onUpdateLocalSettings={updateLocalAppSettings}
             onSecretChanged={setSecretState}
-            hermes={page.blocks.filter(b => AGENT_PAGE_OF[b.id] === 'hermes').map(drawBlock)}
+            hermes={page.blocks.filter(b => b.id === 'hermes').map(drawBlock)}
+            hermesConnections={page.blocks.filter(b => b.id === 'hermes-gateways').map(drawBlock)}
             claude={page.blocks.filter(b => ['permissions-allow', 'permissions-deny', 'git'].includes(b.id)).map(drawBlock)}
             after={blocks.filter(b => b.id !== 'ai-providers' && b.id !== 'permissions-supervisor').map(drawBlock)}
           />
@@ -263,7 +256,7 @@ function SettingsPageInner() {
       case 'hermes':
         return <HermesSection />;
       case 'hermes-gateways':
-        return <HermesGatewaysSection adding={addingGateway} onAddingChange={setAddingGateway} />;
+        return <HermesGatewaysSection />;
       case 'memory':
         return (
           <MemorySection

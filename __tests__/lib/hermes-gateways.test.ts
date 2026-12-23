@@ -4,7 +4,7 @@ import { allowedProjects, chipsOf, gatewayAddresses, gatewayCaption, notSavedLin
 /**
  * What Settings, Hermes, Gateways says of each gateway (2.0.4, the window of #469; frames `Gateways · Settings,
  * Hermes` and `· states`). Written before the code. Every way it can be wrong:
- * 1. A gateway's caption: its name not in capitals, or its id and route not the gateway's own.
+ * 1. A gateway's caption: its id and route not the gateway's own.
  * 2. No connection info yet: an address made up from nothing.
  * 3. Tailscale serves Tars: the tailnet address not https, not on the tailnet's name, or another gateway's route.
  * 4. Tailscale running without serve, installed but stopped, or absent, or serve on with no tailnet name: a tailnet
@@ -25,12 +25,9 @@ const gw = (id: string, label: string, projects: string[] = []) => ({
 const SERVED = { apiPort: 31415, tailscale: { installed: true, running: true, dnsName: 'mac.tailnet.ts.net', serveConfigured: true } };
 
 describe('gatewayCaption', () => {
-  it('writes the name in capitals, then its id and its own route (1)', () => {
-    expect(gatewayCaption(gw('default', 'Hermes'))).toEqual({ title: 'HERMES', sub: 'default · /api/webhooks/hermes' });
-    expect(gatewayCaption(gw('gw-3f9a1c', 'Hermes on the VPS'))).toEqual({
-      title: 'HERMES ON THE VPS', sub: 'gw-3f9a1c · /api/webhooks/hermes/gw-3f9a1c',
-    });
-    expect(gatewayCaption(gw('gw-00aa11', 'Hermès du bureau')).title).toBe('HERMÈS DU BUREAU');
+  it('writes its id and its own route (1)', () => {
+    expect(gatewayCaption(gw('default', 'Hermes'))).toBe('default · /api/webhooks/hermes');
+    expect(gatewayCaption(gw('gw-3f9a1c', 'Hermes on the VPS'))).toBe('gw-3f9a1c · /api/webhooks/hermes/gw-3f9a1c');
   });
 });
 
