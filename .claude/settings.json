@@ -1,0 +1,13 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/scripts/ticket-guard.mjs\" --session" }] }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "mcp__.*(?:[Ll]inear|[Gg]it[Hh]ub).*",
+        "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/scripts/ticket-guard.mjs\" || exit 2" }]
+      }
+    ]
+  }
+}
