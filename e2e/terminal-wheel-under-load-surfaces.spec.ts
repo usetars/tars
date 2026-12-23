@@ -63,7 +63,7 @@ const SURFACES = [
     port: 31589,
     open: async (page: Page) => {
       await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
-      await page.getByText('Frontend Engineer', { exact: true }).first().click();
+      await page.locator('[data-agent-card]').getByText('Frontend Engineer', { exact: true }).click();
     },
   },
   {
