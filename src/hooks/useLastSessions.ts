@@ -2,32 +2,37 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
+/** How long main is given to go on reading before it is asked again. */
+const AGAIN_MS = 2000;
+
 /**
- * When a CLI last wrote a conversation in each of these projects, whichever CLI it is: `sessions.list` reads them all
- * alike. One project after the other, one session each, so nothing long is counted. A folder with none, or that could
- * not be read, is left out: the page then says what its agents and its chats know.
+ * When a CLI last wrote a conversation in each of Tars's projects, whichever CLI it is, asked again while main is still
+ * reading. A project with none, or that could not be read, is left out: the page then says what its agents and its chats
+ * know. `read`: main has been through them all, and knows every folder a CLI worked in.
  */
-export function useLastSessions(paths: readonly string[]): ReadonlyArray<{ path: string; lastActivity: string }> {
-  const [read, setRead] = useState<Record<string, string>>({});
+export function useLastSessions(paths: readonly string[]): { seen: ReadonlyArray<{ path: string; lastActivity: string }>; read: boolean } {
+  const [found, setFound] = useState<Record<string, string>>({});
+  const [read, setRead] = useState(false);
   const asked = [...new Set(paths)].sort().join('\n');
   useEffect(() => {
     const sessions = window.electronAPI?.sessions;
     if (!sessions || !asked) return;
     let left = false;
-    void (async () => {
-      const found: Record<string, string> = {};
-      for (const path of asked.split('\n')) {
-        try {
-          const { sessions: [last] } = await sessions.list({ projectPath: path, limit: 1 });
-          if (last) found[path] = last.lastActiveAt;
-        } catch (error) {
-          console.error('projects: the last session was not read', path, error);
-        }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = async () => {
+      try {
+        const { projects, reading } = await sessions.last();
         if (left) return;
+        setFound(Object.fromEntries(projects.map(project => [project.projectPath, project.lastActiveAt])));
+        if (reading) timer = setTimeout(() => void ask(), AGAIN_MS);
+        else setRead(true);
+      } catch (error) {
+        console.error('projects: the last sessions were not read', error);
       }
-      setRead(found);
-    })();
-    return () => { left = true; };
+    };
+    void ask();
+    return () => { left = true; clearTimeout(timer); };
   }, [asked]);
-  return useMemo(() => Object.entries(read).map(([path, lastActivity]) => ({ path, lastActivity })), [read]);
+  const seen = useMemo(() => Object.entries(found).map(([path, lastActivity]) => ({ path, lastActivity })), [found]);
+  return { seen, read };
 }

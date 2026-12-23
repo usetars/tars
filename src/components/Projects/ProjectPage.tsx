@@ -11,11 +11,12 @@ import { StateMark } from '@/components/NewShell/SidebarRow';
 import ProjectSetup from '@/components/ProjectSetup';
 import { AgentMark, BrandSpinner, Button, useNameTip } from '@/components/ui';
 import type { useElectronAgents } from '@/hooks/useElectron';
+import { useProjectSessions } from '@/hooks/useProjectSessions';
 import { tildePath } from '@/lib/display-path';
 import { ipcReason } from '@/lib/ipc-error';
 import { agentHref } from '@/lib/open-agent';
 import { countsOf, stateOf } from '@/lib/project-counts';
-import { activeTile, agentsNote, chatsNote, foundWhen, teamSays } from '@/lib/projects-page';
+import { activeTile, agentsNote, chatsNote, foundWhen, sessionsTile, teamSays } from '@/lib/projects-page';
 import { agentLine, type SidebarRow } from '@/lib/sidebar-rows';
 import { flat } from '@/lib/stop-line';
 import type { AgentStatus } from '@/types/electron';
@@ -133,6 +134,7 @@ export function ProjectPage() {
   const { lines, lineOf, fleet, chats, now: at, loading, unread, retry, addFolder } = useProjects();
   const line = asked ? lineOf(asked) : loading ? null : lines[0] ?? null;
   const { branches, read: readBranch } = useBranches(line ? [line.path] : []);
+  const past = useProjectSessions(line?.path ?? null);
   const [problem, setProblem] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'team' | 'orchestrator' | 'remove' | null>(null);
   const actions = useRun(fleet, setProblem);
@@ -199,6 +201,7 @@ export function ProjectPage() {
             <div className="flex gap-3">
               <Tile name="Agents" large={`${line.team.length}`} small={agentsNote(countsOf(line.team, line.path))} />
               <Tile name="Chats" large={`${line.chats.length}`} small={chatsNote({ open: line.chats.length, snoozed: line.snoozed, settled: line.settled })} />
+              <Tile name="Sessions" {...sessionsTile(past.list?.byProvider ?? (past.list && !past.list.reading ? [] : undefined))} />
               <Tile name="Last active" {...active} />
             </div>
 
@@ -231,7 +234,7 @@ export function ProjectPage() {
               </section>
             </div>
 
-            <ProjectSessions key={line.path} projectPath={line.path} open={session} now={now} onOpen={openSession} />
+            <ProjectSessions key={line.path} past={past} open={session} now={now} onOpen={openSession} />
 
             {!line.missing && (
               <ProjectSetup

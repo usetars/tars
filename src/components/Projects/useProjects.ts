@@ -36,7 +36,9 @@ export function useProjects() {
 
   useEffect(() => { void moveOldProjects().then(moved => { if (moved) void readFolders(); }); }, [readFolders]);
 
-  const seen = useLastSessions([...projects.map(project => project.path), ...agents.map(agent => agent.projectPath)].filter(Boolean).map(pathOf));
+  const { seen, read } = useLastSessions([...projects.map(project => project.path), ...agents.map(agent => agent.projectPath)].filter(Boolean).map(pathOf));
+  // The first reading may have found folders another CLI than Claude Code worked in.
+  useEffect(() => { if (read) void readFolders(); }, [read, readFolders]);
   const input = useMemo((): ProjectsInput => ({ known: projects, seen, agents, chats: chats ?? [], prefs, now }), [projects, seen, agents, chats, prefs, now]);
   const lines = useMemo(() => projectLines(input), [input]);
   /** One project's line, a folder Tars does not list, or no longer, included: its page can still be opened. */

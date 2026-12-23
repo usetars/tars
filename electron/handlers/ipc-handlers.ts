@@ -103,6 +103,8 @@ import { registerFirstRunHandlers } from './first-run-handlers';
 import { registerConversationsHandlers } from './conversations-handlers';
 import { registerProjectsHandlers } from './projects-handlers';
 import { registerSessionsHandlers } from './sessions-handlers';
+import type { ProjectSessions } from '../services/project-sessions';
+import { folderIssueOf } from '../services/recent-conversations';
 import type { RemovedProjects } from '../services/removed-projects';
 import { bindOnWindowName } from '../services/default-correctors';
 import { setFirstTask, spendFirstTask, withFirstTask } from '../core/first-task';
@@ -169,6 +171,7 @@ const CUSTOM_PROJECTS_FILE = path.join(DATA_DIR, 'projects.json');
 
 /** The projects the user took off Tars (services/removed-projects.ts); set as the channels are registered. */
 let removedProjects: RemovedProjects | undefined;
+let pastSessions: ProjectSessions | undefined;
 
 function readCustomProjects(): string[] {
   try {
@@ -559,7 +562,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   // The first run's channels (2.0.7): a project's git, what it lacks for PR delivery, a team deployed whole or not at all.
   registerFirstRunHandlers({ createAgent: createAgentFromConfig, projectPaths: () => [...readCustomProjects(), ...[...agents.values()].map(a => a.projectPath)], getAppSettings });
   // The conversations of Tars's projects, whatever their age, to read: the window's alone.
-  registerSessionsHandlers({ agents, readProjects: readCustomProjects, removed: () => removedProjects?.list() ?? [] });
+  pastSessions = registerSessionsHandlers({ agents, readProjects: readCustomProjects, removed: () => removedProjects?.list() ?? [], getAppSettings });
   // The last 30 days of conversations, listed and taken up as agents (3.0.0's first run): the window's alone.
   const conversations = registerConversationsHandlers({
     agents, saveAgents, getAppSettings, createAgent: createAgentFromConfig, readProjects: readCustomProjects, writeProjects: writeCustomProjects,
@@ -2440,6 +2443,13 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
       // Decoded once per folder, without blocking (services/project-index.ts).
       // One the user removed stays out, though Claude Code knows its folder.
       for (const folder of await projectFolders(claudeDir)) if (!removedProjects?.has(folder.projectPath)) await push(folder.projectPath, folder.name);
+
+      // Those another CLI worked in, as a page last found them: no session is read here. A name in a file any program can
+      // write: checked as a folder the first run would add, and given no right by being listed (projectFileRoots).
+      const own = { home: os.homedir(), codexHome: codexHome() };
+      for (const { path: folder } of await pastSessions?.foundFolders() ?? []) {
+        if (!removedProjects?.has(folder) && !folderIssueOf(folder, own)) await push(folder, `found:${folder}`);
+      }
 
       return projects;
     } catch (err) {
