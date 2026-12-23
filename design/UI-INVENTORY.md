@@ -221,13 +221,14 @@ Custom (OpenAI-compatible) lists the model servers an open harness (Codex, Pi, Q
 through Tars, which keeps the key. New agent and Edit agent then offer what the agent runs as one list and its
 model as one list, a model server's models under its name, with no Record traces switch and no working folder.
 
-Claude accounts is off until turned on. On, it lists up to five Claude
+Claude Code's page shows the one Claude account it is signed in with. Adding a
+second one turns several accounts on: it then lists up to five Claude
 subscriptions, each with its 5 h and weekly use, and the two thresholds that
 move agents between them; the account an agent runs on then shows, with a menu
 that pins it, on its card in Agents, its pane header on the Dashboard and its
 window. A move by Tars is one grey line in the agent's pane and window, and the
-control's title says where the agent came from. Frames: 15.194 and 15.196 of
-`design/b/settings.pen`, and
+control's title says where the agent came from. Frames: 15.194, 15.196,
+15.198 and 15.199 of `design/b/settings.pen`, and
 Agent · Claude account (and their light copies).
 
 ## Overlays and dialogs (18)

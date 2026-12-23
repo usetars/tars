@@ -231,7 +231,7 @@ test('settings: seven tabs, a search at their right, and every setting of 2.1.0 
     const claude = page.locator('[data-provider-page="claude"]');
     await expect(claude).toBeVisible();
     const accounts = process.platform === 'win32' ? [] : ['Accounts'];
-    await expect.poll(() => titles('claude')).toEqual(['Defaults', ...accounts, 'Always allowed', 'Never allowed', 'Git']);
+    await expect.poll(() => titles('claude')).toEqual(['Defaults', ...accounts, 'Git', 'Always allowed', 'Never allowed']);
     await expect(claude.getByText('Program location', { exact: true })).toBeVisible();
     await expect(claude.getByRole('switch', { name: 'Add Claude as co-author', exact: true })).toHaveCount(1);
     const rules = await claude.locator('[data-settings-block="permissions-allow"] [data-settings-row]').evaluateAll(rows => rows.map(r => Math.round(r.getBoundingClientRect().height)));
