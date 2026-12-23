@@ -1,4 +1,4 @@
-import { app, ipcMain } from 'electron';
+import { ipcMain } from 'electron';
 import { execFileHeldAsync } from '../core/held-exec';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -7,6 +7,7 @@ import * as os from 'os';
 import * as http from 'http';
 import * as https from 'https';
 import { API_PORT } from '../constants';
+import { host } from '../host/host';
 import { configuredHermesConnection, readHermesConnection, writeHermesConnection } from '../services/hermes-config';
 import { resetLiveSession } from '../services/overseer';
 import { relayStatus } from '../services/hermes-relay';
@@ -271,7 +272,7 @@ interface TailscaleInfo {
  * reference screenshots (QA's note on #222). A packaged Tars never reads it.
  */
 function tailscalePlaces(): string[] {
-  const named = app?.isPackaged ? undefined : process.env.DOROTHY_TAILSCALE_BIN;
+  const named = host().isPackaged ? undefined : process.env.DOROTHY_TAILSCALE_BIN;
   if (named === undefined) return tailscaleCandidates();
   return named.trim() ? [named] : [];
 }

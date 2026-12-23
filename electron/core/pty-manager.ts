@@ -11,7 +11,8 @@ import { holdExitUntilTerminalsExit, killPty as endTerminal, onBeforeKill, shell
 import { killTree } from '../platform/kill-tree';
 import { v4 as uuidv4 } from 'uuid';
 import * as os from 'os';
-import { app, BrowserWindow } from 'electron';
+import { BrowserWindow } from 'electron';
+import { host } from '../host/host';
 import { Draft, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, feedDraftSubmitting, isKeystroke, messageEnter, typesText } from './input-draft';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { envelopeValue } from '../utils/envelope-value';
@@ -92,11 +93,8 @@ export async function endAllTerminals(graceMs: number = TERMINAL_GRACE_MS, rootI
   if (count === 0) return;
   // win32: the app's exit then waits for each ConPTY terminal to report its
   // own, past this grace if it must (pty-kill.ts). Nothing elsewhere, where
-  // `app` is not even read.
-  holdExitUntilTerminalsExit([...trees, ...shells], {
-    once: (event, listener) => app.once(event, listener),
-    exit: code => app.exit(code),
-  });
+  // the host is not even asked.
+  holdExitUntilTerminalsExit([...trees, ...shells], { onQuit: fn => host().onQuit(fn) });
   // Skill and plugin runners (npx, a shell -c) have no interactive shell to
   // relay a second hangup either: only an agent terminal's shell root waits
   // for its jobs.

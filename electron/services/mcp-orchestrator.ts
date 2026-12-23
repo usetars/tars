@@ -1,8 +1,9 @@
-import { app, ipcMain } from 'electron';
+import { ipcMain } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
 import type { AppSettings } from '../types';
+import { host } from '../host/host';
 import { getAllProviders } from '../providers';
 import { execCli, cliFailureText, nodeServerCommand, CliNotRunnableError } from '../providers/cli-exec';
 import { updateSharedJsonSync } from '../utils/shared-file';
@@ -30,7 +31,7 @@ import { tarsInstanceId } from '../core/agent-tokens';
  */
 export function getMcpOrchestratorPath(): string {
   // Always use the packaged app path - works for all users
-  return path.join(process.resourcesPath, 'mcp-orchestrator', 'dist', 'bundle.js');
+  return path.join(host().paths.resources, 'mcp-orchestrator', 'dist', 'bundle.js');
 }
 
 /**
@@ -41,7 +42,7 @@ export function getMcpOrchestratorPath(): string {
  */
 export function getMcpTelegramPath(): string {
   // Always use the packaged app path - works for all users
-  return path.join(process.resourcesPath, 'mcp-telegram', 'dist', 'bundle.js');
+  return path.join(host().paths.resources, 'mcp-telegram', 'dist', 'bundle.js');
 }
 
 /**
@@ -50,7 +51,7 @@ export function getMcpTelegramPath(): string {
  */
 export function getMcpKanbanPath(): string {
   // Always use the packaged app path - works for all users
-  return path.join(process.resourcesPath, 'mcp-kanban', 'dist', 'bundle.js');
+  return path.join(host().paths.resources, 'mcp-kanban', 'dist', 'bundle.js');
 }
 
 /**
@@ -58,7 +59,7 @@ export function getMcpKanbanPath(): string {
  * Always uses the packaged app path - MCP servers are bundled in extraResources
  */
 export function getMcpVaultPath(): string {
-  return path.join(process.resourcesPath, 'mcp-vault', 'dist', 'bundle.js');
+  return path.join(host().paths.resources, 'mcp-vault', 'dist', 'bundle.js');
 }
 
 /**
@@ -66,7 +67,7 @@ export function getMcpVaultPath(): string {
  * Always uses the packaged app path - MCP servers are bundled in extraResources
  */
 export function getMcpSocialDataPath(): string {
-  return path.join(process.resourcesPath, 'mcp-socialdata', 'dist', 'bundle.js');
+  return path.join(host().paths.resources, 'mcp-socialdata', 'dist', 'bundle.js');
 }
 
 /**
@@ -74,7 +75,7 @@ export function getMcpSocialDataPath(): string {
  * Always uses the packaged app path - MCP servers are bundled in extraResources
  */
 export function getMcpXPath(): string {
-  return path.join(process.resourcesPath, 'mcp-x', 'dist', 'bundle.js');
+  return path.join(host().paths.resources, 'mcp-x', 'dist', 'bundle.js');
 }
 
 /**
@@ -82,7 +83,7 @@ export function getMcpXPath(): string {
  * This is the one that makes memory provider-agnostic: every CLI gets it.
  */
 export function getMcpMemoryPath(): string {
-  return path.join(process.resourcesPath, 'mcp-memory', 'dist', 'bundle.js');
+  return path.join(host().paths.resources, 'mcp-memory', 'dist', 'bundle.js');
 }
 
 /**
@@ -97,7 +98,7 @@ export async function setupMcpOrchestrator(appSettings?: AppSettings): Promise<v
     // gone at unmount, and each session outside that copy would fail to
     // connect them until the installed Tars started again. Such a start
     // leaves the registrations as they are (the Orchestrator's brief after #231).
-    if (isTransientAppPath(process.resourcesPath)) {
+    if (isTransientAppPath(host().paths.resources)) {
       console.warn('[mcp] Tars runs from a disk image or a translocated copy: the MCP servers are not registered from it');
       await installBundledSkills();
       return;
@@ -175,7 +176,7 @@ export async function setupMcpOrchestrator(appSettings?: AppSettings): Promise<v
     try { recorded = JSON.parse(fs.readFileSync(runtimeFile, 'utf-8')); } catch { /* none yet */ }
     const sameProgram = recorded.command === nodeCommand && recorded.userCommand === userCommand;
     const movedBefore = new Set(sameProgram && Array.isArray(recorded.providers) ? recorded.providers : []);
-    const mayMove = app.isPackaged === true;
+    const mayMove = host().isPackaged;
     const failed = new Set<string>();
     let foundAny = false;
 
@@ -271,7 +272,7 @@ async function installBundledSkills(): Promise<void> {
 
   for (const skillName of bundledSkills) {
     try {
-      const sourceDir = path.join(app.getAppPath(), 'skills', skillName);
+      const sourceDir = path.join(host().paths.app, 'skills', skillName);
       const sourceFile = path.join(sourceDir, 'SKILL.md');
 
       if (!fs.existsSync(sourceFile)) {
@@ -483,7 +484,7 @@ export function setupOrchestratorSetupHandler(): void {
   ipcMain.handle('orchestrator:setup', async () => {
     try {
       const orchestratorPath = getMcpOrchestratorPath();
-      if (isTransientAppPath(process.resourcesPath)) {
+      if (isTransientAppPath(host().paths.resources)) {
         return {
           success: false,
           error: 'Tars is running from its disk image or a temporary copy. Move it to Applications, open it from there, then set up the orchestrator.',

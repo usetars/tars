@@ -4,7 +4,8 @@ import { registerTracesHandlers } from './traces-handlers';
 import { apiListening, notListening } from '../core/api-listening';
 import { measureFleetDisk, readFleetResources } from '../services/fleet-resources-runtime';
 import { safeGit } from '../utils/safe-git';
-import { ipcMain, dialog, app } from 'electron';
+import { ipcMain, dialog } from 'electron';
+import { host } from '../host/host';
 import { stopTask, taskBannerOf } from '../services/task-banner';
 import { typeLaunchTask } from '../core/typed-task';
 import { stopAgent } from '../core/agent-stop';
@@ -225,7 +226,7 @@ function registerTrayHandlers(deps: IpcHandlerDependencies): void {
   });
 
   ipcMain.handle('tray:quit', async () => {
-    app.quit();
+    host().quit();
     return { success: true };
   });
 }
@@ -1951,8 +1952,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
 
   // Get app settings (notifications, etc.)
   ipcMain.handle('app:getVersion', async () => {
-    const { app } = await import('electron');
-    return { version: app.getVersion() };
+    return { version: host().version };
   });
 
   // The data folder this run uses, and what the user must be told about it (core/data-dir-move.ts).
