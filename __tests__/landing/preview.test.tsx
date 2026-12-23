@@ -27,8 +27,8 @@ import { DEFAULT_APP_SETTINGS, SETTINGS_PAGES } from '../../src/components/Setti
  *    or a later one it has not written yet;
  * 3. it puts the theme somewhere the app does not: the Window colors row of
  *    GeneralSection.tsx, Dark and Light, in the block Settings lists as
- *    Appearance, on its page General; or it promises a digit for every page while NewShell's
- *    SHORTCUTS do not hold all ten, 0 to 9.
+ *    Appearance, on its page General; or it promises a digit for every page while the
+ *    shell's PAGE_KEYS do not hold all ten, 0 to 9.
  *
  * Added after the code, for a mutant of its bench that survived (A2):
  * 5. the row is renamed while its switch keeps the name, and the landing
@@ -120,9 +120,9 @@ describe('the landing\'s preview of 2.0.0', () => {
     const block = page?.blocks.find(b => b.id === drawn);
     expect([page?.label, block?.title]).toEqual(['General', 'Appearance']);
     expect(shown).toContain(`Settings, ${page!.label}, ${block!.title}.`);
-    // A digit for every page: NewShell's SHORTCUTS hold all ten.
-    const shell = read('src/components/NewShell/NewShell.tsx');
-    const from = shell.indexOf('const SHORTCUTS');
+    // A digit for every page: the shell's PAGE_KEYS hold all ten.
+    const shell = read('src/components/NewShell/more-pages.tsx');
+    const from = shell.indexOf('const PAGE_KEYS');
     const table = shell.slice(from, shell.indexOf('\n};', from));
     expect([...table.matchAll(/^ {2}'(\d)': \{/gm)].map(m => m[1]).sort()).toEqual(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
     expect(shown).toContain('Cmd and a digit (Ctrl on Windows) opens a page');
