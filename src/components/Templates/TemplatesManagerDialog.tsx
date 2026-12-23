@@ -32,11 +32,10 @@ export function TemplatesManagerDialog({ open, onClose }: TemplatesManagerDialog
   const [showCreate, setShowCreate] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [query, setQuery] = useState('');
-  // What a built-in and a new template open on (lib/starting-cli.ts), once known. A template names a program, never a
-  // server of models: with a server alone, they stay as written.
+  // What a built-in and a new template open on (lib/starting-cli.ts), once known.
   const [starting, setStarting] = useState<Starting | null>(null);
   const readStarting = useCallback((next: Starting) => setStarting(next), []);
-  const run = starting?.run && !starting.run.endpointId ? starting.run : null;
+  const run = starting?.run ?? null;
   const builtinTemplates = useMemo(() => written.map(t => t.overridden ? t : onStartingRun(t, run)), [written, run]);
 
   const hasNestedDialog = !!instantiateTarget || !!editTarget || showCreate || showImport;
@@ -92,8 +91,10 @@ export function TemplatesManagerDialog({ open, onClose }: TemplatesManagerDialog
   async function handleDuplicate(template: AgentTemplate) {
     const made = await duplicate(template.id);
     // Main copies a built-in as it is written: the copy is put on what this list shows.
-    const { provider, model } = template;
-    if (made.success && made.template && made.template.provider !== provider) await update({ id: made.template.id, provider, model });
+    const { provider, model, endpointId, permissionMode } = template;
+    if (made.success && made.template && (made.template.provider !== provider || made.template.endpointId !== endpointId)) {
+      await update({ id: made.template.id, provider, model, endpointId, permissionMode });
+    }
   }
 
   async function handleExport(template: AgentTemplate) {
@@ -187,6 +188,7 @@ export function TemplatesManagerDialog({ open, onClose }: TemplatesManagerDialog
       {instantiateTarget && (
         <InstantiateDialog
           template={instantiateTarget}
+          lack={starting?.lack}
           onClose={() => setInstantiateTarget(null)}
           onCreated={() => { setInstantiateTarget(null); onClose(); }}
         />

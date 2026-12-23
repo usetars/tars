@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { onStartingRun, onStartingTeam, startingOn, type StartingRun } from '../../src/lib/starting-cli';
+import { modeOnServer, nothingToRun, onStartingRun, onStartingTeam, startingOn, type StartingRun } from '../../src/lib/starting-cli';
 import { PROGRAMS, type ProgramId, type ProgramKind, type ProgramState } from '../../src/lib/setup-programs';
 import type { TeamTemplate } from '../../src/types/electron';
 
@@ -26,6 +26,11 @@ import type { TeamTemplate } from '../../src/types/electron';
  * 12. A built-in already on that program loses its model.
  * 13. Claude Code on a server of models keeps the auto mode, which freezes there (BAC-964); or is given more rights than
  *     the built-in had.
+ * 14. On a server of models, Claude Code goes first because it is Claude Code; or the program of the user's last agent,
+ *     which can use that server, is passed over for another; or one only installed goes before one that is ready.
+ * 15. Nothing here can run an agent, and nothing says so: the dialog opens on Claude Code, whose start is refused. Or it
+ *     does not say which program the user's server needs, or names one that failed there. Or it says so of a Claude Code
+ *     that is there and only signed out, which the dialog offers to sign in, or before the programs are known.
  */
 
 const states = (some: Partial<Record<ProgramId, ProgramKind>>) =>
@@ -103,6 +108,35 @@ describe('startingOn', () => {
   });
 });
 
+describe('a server of models', () => {
+  const on = (provider: string, endpointId = 'e1') => ({ provider: provider as never, endpointId, model: 'my-model' });
+  const keys = [on('codex'), on('qwen-code'), on('claude')];
+
+  it('14. runs on the program of the last agent, else on one that is ready, else on an installed one', () => {
+    // Claude Code signed out of its account: it can still use the server, and is no better than another for it.
+    const all = states({ claude: 'to-connect', codex: 'to-install', 'qwen-code': 'installed', keys: 'ready' });
+    expect(startingOn(all, { keys: [on('claude'), on('qwen-code')] }, [])).toEqual(run(on('qwen-code')));
+    expect(startingOn(all, { keys }, [agent('claude', '2026-12-01T10:00:00.000Z')])).toEqual(run(on('claude')));
+    expect(startingOn(states({ claude: 'to-connect', keys: 'ready' }), { keys: [on('claude')] }, [])).toEqual(run(on('claude')));
+    // The user's own order of servers stands.
+    expect(startingOn(all, { keys: [on('qwen-code', 'e2'), on('claude', 'e2'), on('qwen-code', 'e1')] }, [])).toEqual(run(on('qwen-code', 'e2')));
+    // A provider's key goes before a server, as it did.
+    expect(startingOn(all, { keys: [{ provider: 'deepseek' }, ...keys] }, [])).toEqual(run({ provider: 'deepseek' }));
+  });
+
+  it('15. says which program to install when none here can run an agent', () => {
+    const NONE = run(null);
+    expect(nothingToRun(states({}), NONE, ['Qwen Code', 'OpenCode', 'Kilo'])).toBe('Your model server needs Qwen Code, OpenCode or Kilo: install one first');
+    expect(nothingToRun(states({}), NONE, ['Kilo'])).toBe('Your model server needs Kilo: install it first');
+    expect(nothingToRun(states({}), NONE, [])).toBe('No agent program is installed: Settings, Agents lists them');
+    expect(nothingToRun(states({ claude: 'to-connect' }), NONE, [])).toBe(null);
+    expect(nothingToRun(states({ claude: 'refused' }), NONE, [])).toBe(null);
+    expect(nothingToRun(states({ claude: 'checking' }), NONE, [])).toBe(null);
+    expect(nothingToRun(states({}), PENDING, [])).toBe(null);
+    expect(nothingToRun(states({ codex: 'installed' }), run({ provider: 'codex' }), [])).toBe(null);
+  });
+});
+
 describe('a built-in on what it starts on', () => {
   const builtin = { builtin: true, overridden: false, provider: 'claude' as const, model: 'sonnet', permissionMode: 'auto' as const, displayName: 'Reviewer' };
 
@@ -129,5 +163,8 @@ describe('a built-in on what it starts on', () => {
     expect(onStartingRun(builtin, onServer)).toMatchObject({ endpointId: 'e1', permissionMode: 'normal' });
     expect(onStartingRun({ ...builtin, permissionMode: 'bypass' as const }, onServer).permissionMode).toBe('bypass');
     expect(onStartingRun(builtin, SERVER).permissionMode).toBe('auto');
+    expect(modeOnServer('auto', 'claude', 'e1')).toBe('normal');
+    expect(modeOnServer('auto', 'claude', null)).toBe('auto');
+    expect(modeOnServer('plan', 'claude', 'e1')).toBe('plan');
   });
 });

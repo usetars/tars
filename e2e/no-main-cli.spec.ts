@@ -26,7 +26,12 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 6. no error in the page;
  * 7. a new Tars set up from its first screen, with Codex alone, then with a server of models alone (an Ollama whose
  *    list of models is read, Claude Code there and signed out; then a server of the user's own): the first project's
- *    orchestrator is on that program, with a model the server has, on the screen before it is made and in the fleet after.
+ *    orchestrator is on that program, with a model the server has, on the screen before it is made and in the fleet after;
+ *    with a server of the user's own and Claude Code there, signed out, it runs on Claude Code, which asks before it acts;
+ * 8. with a server of the user's own and Qwen Code alone, New agent, New team and a built-in template open on Qwen Code on
+ *    that server, and the template's agent is made there;
+ * 9. with that server and no program to use it, New agent, New team, a template's Use and the assistant each say which to
+ *    install, their button closed, and no agent is made.
  * Red on 4ca83d4611: 1 says "connecting to Hermes", 2 to 4 open on Claude, 7 makes it on Claude, `old` has no provider in the file and
  * `newer` runs on Claude Code's launch line.
  * The artefact: values.json (what each form held, the fleet, the launches), the screenshots, the app's trace with
@@ -180,7 +185,9 @@ test('with Codex alone on the computer, new agents, teams and templates open on 
 });
 
 const MODEL = 'qwen3-coder:30b';
-type Lead = { provider?: string; model?: string; endpointId?: string };
+type Lead = { provider?: string; model?: string; endpointId?: string; permissionMode?: string };
+const BASE_URL = 'http://127.0.0.1:9/v1';
+const SERVER = { id: 'ep-000001', name: 'My server', baseUrl: BASE_URL, approvedBaseUrl: BASE_URL, approved: true, models: ['my-model'], createdAt: '2026-12-01T08:00:00.000Z' };
 
 test('the first project runs on the program that is ready: Codex alone, then a server of models alone', async () => {
   test.setTimeout(10 * 60_000);
@@ -191,12 +198,11 @@ test('the first project runs on the program that is ready: Codex alone, then a s
   });
   await new Promise<void>((resolve) => ollama.listen(0, '127.0.0.1', resolve));
   const ollamaBaseUrl = `http://127.0.0.1:${(ollama.address() as AddressInfo).port}`;
-  const baseUrl = 'http://127.0.0.1:9/v1';
-  const own = { id: 'ep-000001', name: 'My server', baseUrl, approvedBaseUrl: baseUrl, approved: true, models: ['my-model'], createdAt: '2026-12-01T08:00:00.000Z' };
   const cases: Array<{ name: string; found: (cli: Record<string, string>) => Found; settings?: object; said: RegExp; lead: Lead }> = [
     { name: 'codex-alone', found: ({ codex }) => ({ paths: { codex } }), said: /codex/i, lead: { provider: 'codex' } },
     { name: 'ollama-alone', found: ({ claude }) => ({ paths: { claude }, ollama: 'real' }), settings: { ollamaBaseUrl }, said: /ollama · qwen3-coder:30b/i, lead: { provider: 'ollama', model: MODEL } },
-    { name: 'own-server', found: ({ codex }) => ({ paths: { codex } }), settings: { inferenceEndpoints: [own] }, said: /codex · my-model/i, lead: { provider: 'codex', model: 'my-model', endpointId: 'ep-000001' } },
+    { name: 'own-server', found: ({ codex }) => ({ paths: { codex } }), settings: { inferenceEndpoints: [SERVER] }, said: /codex · my-model/i, lead: { provider: 'codex', model: 'my-model', endpointId: 'ep-000001' } },
+    { name: 'own-server-claude', found: ({ claude }) => ({ paths: { claude } }), settings: { inferenceEndpoints: [SERVER] }, said: /claude · my-model/i, lead: { provider: 'claude', model: 'my-model', endpointId: 'ep-000001' } },
   ];
   const values: Record<string, unknown> = {};
   try {
@@ -222,12 +228,15 @@ test('the first project runs on the program that is ready: Codex alone, then a s
         await project.getByRole('button', { name: 'Add 1 project' }).click();
         const leads = () => page.evaluate(async () => {
           const all = await (window as unknown as Bridge).electronAPI.agent.list() as Array<Lead & { role?: string }>;
-          return all.filter((a) => a.role === 'orchestrator').map(({ provider, model, endpointId }) => ({ provider, model, endpointId }));
+          return all.filter((a) => a.role === 'orchestrator').map(({ provider, model, endpointId, permissionMode }) => ({ provider, model, endpointId, permissionMode }));
         });
         await expect.poll(async () => (await leads()).length, { timeout: 60_000, message: `${name}: its orchestrator is made` }).toBe(1);
         values[name] = { said: await project.innerText(), lead: (await leads())[0] };
         recordValues(values);
-        expect.soft((await leads())[0], name).toEqual({ provider: lead.provider, model: lead.model, endpointId: lead.endpointId });
+        const { permissionMode, ...made } = (await leads())[0];
+        expect.soft(made, name).toEqual({ provider: lead.provider, model: lead.model, endpointId: lead.endpointId });
+        // Claude Code's auto mode has no answer from a server of models (BAC-964).
+        if (name === 'own-server-claude') expect.soft(permissionMode, name).toBe('normal');
       } finally {
         await app.close();
         await removeHome(home);
@@ -235,5 +244,96 @@ test('the first project runs on the program that is ready: Codex alone, then a s
     }
   } finally {
     ollama.close();
+  }
+});
+
+test("with a server of one's own and no Claude Code, everything opens on a program that can use it, or says which to install", async () => {
+  test.setTimeout(10 * 60_000);
+  const NEEDS = 'Your model server needs Qwen Code, OpenCode or Kilo: install one first';
+  const values: Record<string, unknown> = {};
+  for (const there of [true, false]) {
+    const name = there ? 'server-qwen-code' : 'server-no-program';
+    const { home, bin } = seed(name, () => {}, ['shop'], { signedIn: false });
+    const file = path.join(home, '.tars', 'app-settings.json');
+    const kept = JSON.parse(fs.readFileSync(file, 'utf8')) as { cliPaths: Record<string, string> };
+    // The recorder that stands for a CLI, under Qwen Code's name.
+    const qwen = path.join(bin, path.basename(kept.cliPaths.codex).replace('codex', 'qwen'));
+    if (there) fs.copyFileSync(kept.cliPaths.codex, qwen);
+    fs.writeFileSync(file, JSON.stringify({
+      ...kept, cliPaths: there ? { qwencode: qwen } : {}, inferenceEndpoints: [SERVER], defaultProjectPath: path.join(home, 'work', 'shop'),
+    }, null, 2));
+    const app = await launchSandboxed(electron, home, {
+      newTars: true,
+      env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31993), DOROTHY_E2E: '1' },
+    });
+    try {
+      const page = await app.firstWindow();
+      await computer(app, { paths: there ? { qwencode: qwen } : {} });
+      const dialog = (title: string | RegExp) => page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+      const agents = () => page.evaluate(async () => {
+        const all = await (window as unknown as Bridge).electronAPI.agent.list() as Lead[];
+        return all.map(({ provider, model, endpointId }) => ({ provider, model, endpointId }));
+      });
+      const open = async (button: string) => {
+        await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
+        await splashGone(page);
+        await page.getByRole('button', { name: button, exact: true }).click({ timeout: 60_000 });
+      };
+      const said: Record<string, unknown> = {};
+
+      if (!there) {
+        // 9. The assistant.
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.getByRole('button', { name: 'Start', exact: true }).click({ timeout: 300_000 });
+        const step = page.getByRole('region', { name: 'Agents', exact: true });
+        await expect.soft(step.getByText('needs Qwen Code, OpenCode or Kilo', { exact: true })).toBeVisible({ timeout: 60_000 });
+        await expect.soft(step.getByRole('button', { name: 'Continue' })).toBeDisabled();
+        await stepShot(page, `06-${name}-assistant`);
+      }
+
+      // 8, 9. New agent.
+      await open('New agent');
+      const agent = dialog('New agent');
+      if (there) {
+        await expect.soft(agent.getByRole('button', { name: 'What it runs', exact: true })).toHaveText(/Qwen Code/, { timeout: 30_000 });
+        await expect.soft(agent.getByRole('button', { name: 'Model', exact: true })).toHaveText(/my-model/);
+      } else {
+        await expect.soft(agent.getByText(NEEDS)).toBeVisible({ timeout: 30_000 });
+      }
+      await expect.soft(agent.getByRole('button', { name: 'Create and start', exact: true })).toBeEnabled({ enabled: there });
+      said.agent = await agent.innerText();
+      await stepShot(page, `06-${name}-new-agent`);
+
+      // 8, 9. New team.
+      await open('New team');
+      const team = dialog('New team');
+      if (there) await expect.soft(team.getByRole('button', { name: 'Qwen Code', exact: true })).toHaveCount(6, { timeout: 30_000 });
+      else await expect.soft(team.getByText(NEEDS)).toBeVisible({ timeout: 30_000 });
+      await expect.soft(team.getByRole('button', { name: /^Deploy 6 agents$/ })).toBeEnabled({ enabled: there });
+      said.team = await team.innerText();
+      await stepShot(page, `06-${name}-new-team`);
+
+      // 8, 9. A built-in template, used.
+      await open('Templates');
+      await page.getByRole('button', { name: 'use', exact: true }).first().click({ timeout: 30_000 });
+      const use = dialog(/^Use /);
+      await use.getByRole('button', { name: 'Select a project…', exact: true }).click();
+      await page.getByRole('option').filter({ hasText: 'shop' }).first().click();
+      const create = use.getByRole('button', { name: /^Create/ });
+      if (there) {
+        await create.click();
+        await expect.soft.poll(agents, { timeout: 60_000, message: "the template's agent is made on the server" }).toEqual([{ provider: 'qwen-code', model: 'my-model', endpointId: 'ep-000001' }]);
+      } else {
+        await expect.soft(use.getByText(NEEDS)).toBeVisible();
+        await expect.soft(create).toBeDisabled();
+        expect.soft(await agents()).toEqual([]);
+      }
+      await stepShot(page, `06-${name}-template`);
+      values[name] = { ...said, agents: await agents() };
+      recordValues(values);
+    } finally {
+      await app.close();
+      await removeHome(home);
+    }
   }
 });

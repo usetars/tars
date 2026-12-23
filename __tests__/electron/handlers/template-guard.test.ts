@@ -170,3 +170,54 @@ describe('a built-in template moved to another CLI', () => {
     expect(await builtin()).toMatchObject({ provider: 'codex', model: 'gpt-6-sol' });
   });
 });
+
+/**
+ * A template on a server of models of the user's (BAC-1174). It fails when:
+ * 1. the server is lost as it is saved, changed or copied: the agent made from it runs on the program's own account;
+ * 2. put on another program, it keeps the server and the model chosen for the first one;
+ * 3. a file shared with somebody else names a server of this computer, or its model; or a file read names one, and its
+ *    agents send their work there;
+ * 4. what is no server's id is kept.
+ */
+describe('a template on a server of models', () => {
+  const ON = { ...GOOD, provider: 'pi', model: 'my-model', endpointId: 'ep-000001' };
+  const list = async () => (await call('template:list', undefined)).templates as Array<Record<string, unknown>>;
+  const made = async () => (await call('template:create', ON)).template as { id: string };
+
+  it('1. keeps it when it is saved, changed and copied', async () => {
+    const { id } = await made();
+    await call('template:update', { id, displayName: 'Renamed' });
+    const { template: copy } = await call('template:duplicate', id);
+    expect(copy).toMatchObject({ provider: 'pi', model: 'my-model', endpointId: 'ep-000001' });
+    expect((await list()).find(t => t.id === id)).toMatchObject({ displayName: 'Renamed', endpointId: 'ep-000001' });
+    const builtin = (await list()).find(t => t.builtin)!;
+    await call('template:update', { id: builtin.id, provider: 'pi', model: 'my-model', endpointId: 'ep-000001' });
+    expect((await list()).find(t => t.id === builtin.id)).toMatchObject({ provider: 'pi', endpointId: 'ep-000001' });
+  });
+
+  it('2. leaves it behind on another program', async () => {
+    const { id } = await made();
+    const builtin = (await list()).find(t => t.builtin)!;
+    await call('template:update', { id: builtin.id, provider: 'pi', model: 'my-model', endpointId: 'ep-000001' });
+    for (const one of [id, builtin.id]) {
+      await call('template:update', { id: one, provider: 'codex' });
+      const now = (await list()).find(t => t.id === one)!;
+      expect([now.provider, now.model, now.endpointId]).toEqual(['codex', undefined, undefined]);
+    }
+  });
+
+  it('3. never leaves this computer, nor comes from another', async () => {
+    const { id } = await made();
+    const { payload } = await call('template:export', [id]);
+    expect(JSON.stringify(payload)).not.toMatch(/ep-000001|my-model/);
+    const { templates } = await call('template:import', file(ON));
+    const [read] = templates as Array<Record<string, unknown>>;
+    expect([read.provider, read.model, read.endpointId]).toEqual(['pi', undefined, undefined]);
+  });
+
+  it('4. is refused when it is no server', async () => {
+    for (const endpointId of ['http://evil.example', 42, 'ep-1']) {
+      expect(await call('template:create', { ...ON, endpointId }), String(endpointId)).toMatchObject({ success: false });
+    }
+  });
+});

@@ -49,7 +49,7 @@ export const MAX_HOLD_SECONDS = 3600;
 const MAX_NAME = 60;
 const MAX_KEY_BYTES = 8 * 1024;
 const DROP_NAME = /^[A-Za-z0-9._-]{1,64}\.key$/;
-const ENDPOINT_ID = /^ep-[0-9a-f]{6}$/;
+export const ENDPOINT_ID = /^ep-[0-9a-f]{6}$/;
 export const MAX_EXTRA_HEADERS = 16;
 export const MAX_EXTRA_HEADER_VALUE = 1024;
 /** An HTTP header name (RFC 9110 token), 64 characters at most. */

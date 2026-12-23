@@ -127,15 +127,18 @@ export function ollamaFacts({ installed, version, running, claude, models }: {
 }
 
 /** The providers' keys, which run on the claude program, and a server of one's own, which runs under other ones too. */
-export function keysFacts({ named, server, claude }: {
+export function keysFacts({ named, server, claude, needs }: {
   /** The providers whose key is set. */
   named: readonly string[];
   /** One of the user's own servers can be used by a program installed here. */
   server: boolean;
   claude: boolean | null;
+  /** One of those servers is there, and nothing here uses it: which programs would (programsForServer). */
+  needs?: string;
 }): ProgramFacts {
   const usable = [...(claude ? named : []), ...(server ? ['Custom'] : [])];
   if (usable.length) return { found: true, version: null, connected: true, who: usable.join(', ') };
+  if (needs) return { found: claude === null ? null : false, version: null, connected: null, lack: needs };
   if (!named.length) return { found: true, version: null, connected: false, lack: 'no key' };
   return { found: claude === null ? null : false, version: null, connected: null, lack: NO_CLAUDE };
 }
