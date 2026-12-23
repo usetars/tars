@@ -112,7 +112,7 @@ app's anymore. A state drawn again is drawn in NewShell, and its classic frame d
 
 | Surface | Frames |
 |---|---|
-| Every page in the main column: the sidebar 264 wide, its page's icon current at the foot, the page under its own header | `tars-redesign.pen`: Shell · Dashboard, Shell · Kanban, Shell · Schedules, Shell · Projects |
+| Every page in the main column: the sidebar 264 wide (under 900 wide a drawer, opened by the button above the page), its page's icon current at the foot, the page under its own header | `tars-redesign.pen`: Shell · Dashboard, Shell · Kanban, Shell · Schedules, Shell · Projects |
 | Every page of More as a card: its icon and name in the card's head, the page's subtitle and actions under it, then the page; the card is what Cmd and a digit open (Ctrl on Windows) for Agents, Review, Logs, Vault, Extensions and Usage, the main menu's digits navigating | `tars-redesign.pen`: Shell · Agents card, Shell · Review card, Shell · Logs card, Shell · Vault card, Shell · Extensions card, Shell · Usage card, Shell · Resources card, Shell · Brain card, Shell · What's New card |
 | The theme, in Settings, General, Appearance: Window colors, Dark or Light (the terminals keep their own, Session colors) | `settings-1812/c5-general.pen`: 5.02 · Settings, General |
 | Windows: the caption buttons over the shell's top right, over a page and over a card | `tars-redesign.pen`: Shell · Windows caption · project page, Shell · Windows caption · a card open |

@@ -99,10 +99,10 @@ export function HomePage() {
 
   return (
     <div data-home={project ?? ''} className="-mx-[26px] -my-[22px] h-[calc(100vh-var(--band,0px))] overflow-y-auto">
-      <div className="min-h-full h-full max-[899px]:h-auto flex flex-col gap-8 max-[899px]:gap-3 pt-[52px] pr-16 pb-10 pl-14 max-[899px]:p-6 min-[2200px]:pt-16 min-[2200px]:pr-24 min-[2200px]:pb-14 min-[2200px]:pl-20">
+      <div className="min-h-full h-full max-[899px]:h-auto flex flex-col gap-8 max-[899px]:gap-3 pt-[52px] pr-16 pb-10 pl-14 max-[899px]:px-6 max-[899px]:pt-4 max-[899px]:pb-6 min-[2200px]:pt-16 min-[2200px]:pr-24 min-[2200px]:pb-14 min-[2200px]:pl-20">
         <header className="shrink-0 flex items-end gap-3">
           <div className="flex-1 min-w-0 flex flex-col gap-2.5">
-            <p data-volatile className="truncate font-mono text-[12px] text-text-muted" title={project ?? undefined}>{[project && projectNameOf(project), day].filter(Boolean).join(' · ')}</p>
+            <p data-volatile className="truncate font-mono text-[12px] text-text-muted max-[899px]:h-8 max-[899px]:pl-10 max-[899px]:leading-8" title={project ?? undefined}>{[project && projectNameOf(project), day].filter(Boolean).join(' · ')}</p>
             <h1 className="text-[44px] max-[899px]:text-[28px] leading-[1.1] font-semibold text-foreground">{title}</h1>
             {line && <p data-home-counts className="text-[17px] leading-[1.4] text-text-secondary">{line}</p>}
           </div>
