@@ -29,6 +29,8 @@ export type Etat = 'vert' | 'rouge' | 'illisible' | 'pas joue';
 export type Cas = {
   id: string; ligne: number; role: Role; via: string; model?: string; effort?: string;
   statut: string; raison?: string; provider?: string; requires?: string; preuve?: string;
+  /** Un defaut connu de Tars : la CLI le joue avec elle-meme, ou il sort rouge sous ce nom ; les autres ne jouent pas avec elle dans ce role. */
+  defaut?: string;
 };
 export type Cote = { via?: string; model?: string; effort?: string; note?: string };
 export type CliEntry = {
@@ -201,7 +203,10 @@ export type AgentSpec = { id: string; name: string; role: Role; provider: string
   differe?: boolean;
 };
 /** Un couple de la ligne 1. `raison` dit pourquoi il ne se joue pas ; vide, il se joue. `ecarte` : la matrice l'ecarte, pas cette machine. */
-export type Couple = { chef: AgentSpec; ouvrier: AgentSpec; cliChef: string; cliOuvrier: string; raison: string; ecarte: boolean };
+export type Couple = { chef: AgentSpec; ouvrier: AgentSpec; cliChef: string; cliOuvrier: string; raison: string; ecarte: boolean;
+  /** Le defaut connu que ce couple montre. */
+  defaut?: string;
+};
 export type CaseResult = { cas: Cas; etat: 'a jouer' | Etat; raison: string; detail?: string };
 export type CliPlan = {
   entry: CliEntry; def: CliDef; bin: string; project: string; playable: boolean; endpointUrl: string;
@@ -244,14 +249,16 @@ export function agentDe(entry: CliEntry, role: Role, a: { id: string; name: stri
 function couplesDe(entry: CliEntry, matrice: Matrice, home: string, lead: AgentSpec, worker: AgentSpec): Couple[] {
   const x = entry.cli;
   const ecart = (cli: CliEntry, role: Role) => cli.cas.filter((c) => c.ligne === 1 && c.role === role).map((c) => classify(c, cli).raison).find(Boolean) ?? '';
+  const defautDe = (cli: CliEntry) => cli.cas.find((c) => c.ligne === 1 && c.role === 'worker')?.defaut ?? '';
   const soi = ecart(entry, 'worker');
-  const out: Couple[] = [{ chef: lead, ouvrier: worker, cliChef: x, cliOuvrier: x, raison: soi, ecarte: !!soi }];
+  const mien = defautDe(entry);
+  const out: Couple[] = [{ chef: lead, ouvrier: worker, cliChef: x, cliOuvrier: x, raison: soi, ecarte: !!soi, ...(mien ? { defaut: mien } : {}) }];
   for (const autre of matrice.clis) {
     const y = autre.cli;
     if (y === x) continue;
     const manque = manqueA(autre, [coteDe(autre, 'lead').via, coteDe(autre, 'worker').via]);
-    const chezLui = ecart(autre, 'worker');
-    const deLui = ecart(autre, 'lead') || soi;
+    const chezLui = ecart(autre, 'worker') || defautDe(autre);
+    const deLui = ecart(autre, 'lead') || soi || mien;
     const project = path.join(home, 'projects', `${x}-l1-${y}`);
     out.push({
       chef: lead, cliChef: x, cliOuvrier: y, raison: chezLui || manque, ecarte: !!chezLui,

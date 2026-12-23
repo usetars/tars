@@ -17,12 +17,14 @@ export type Pas = { /** When it happened, epoch ms; else one second after the li
   | { recoit: string; enCours?: boolean }
   | { dit: string }
   /** `serveur` absent: a tool of the CLI's own. `rend` absent: the call has no result yet. */
-  | { appelle: string; serveur?: string; args: Record<string, unknown>; rend?: string; echec?: boolean }
+  | { appelle: string; serveur?: string; args: Record<string, unknown>; rend?: string; echec?: boolean; /** pi: its result in several texts. */ parts?: string[] }
 );
 
 export const ORCHESTRATEUR = 'claude-mgr-orchestrator';
 
 export const enveloppeDe = (nom: string, id: string, tache = 't-1a2b3c4d') => `Message from agent "${nom}" ("${id}"), task ${tache}: \n`;
+/** What Tars adds to the first message of a session it opens (agent-routes.ts), as read in the runs of 23/12. */
+export const presentation = (id: string, nom = id): string => `\n\nMessage from Tars: \n[Tars: you are agent "${nom}" (id ${id}), worker of project /bac.]\n\n## Working rules\n- ...`;
 /** What delegate_task returns once the task has ended (mcp-orchestrator/src/tools/agents.ts, runText). */
 export const rendu = (texte: string, tache = '6011054d-6d66-435f-8f13-11c5f3410a20') => `${texte}\n\n---\nended: end_turn | 59759 tokens | task ${tache}`;
 /** What task_status returns (taskText), its tokens and its cost on its first line. */
@@ -171,6 +173,12 @@ export function ecrireSession(home: string, cli: CliFactice, session: string, pa
   return file;
 }
 
+/** A script of pi's `codemode`, and what it printed: `texts` as they are, or the results of the tools it called. */
+export const script = (code: string, ...affiche: unknown[]): Pas => ({
+  appelle: 'codemode', args: { code }, rend: '', parts: ['Script completed\nWall time 0.1 seconds\nOutput:\n', ...affiche.map((x) => (typeof x === 'string' ? x : JSON.stringify(x)))],
+});
+export const resultatMcp = (text: string, isError = false) => ({ content: [{ type: 'text', text }], isError });
+
 /** One session of pi, in the folder Tars gives that agent. */
 export function ecrirePi(home: string, agent: string, session: string, pas: Pas[], fichier = `s${++suite}`): string {
   const out: unknown[] = [{ type: 'session', version: 3, id: session, timestamp: new Date(instantSuivant()).toISOString(), cwd: home }];
@@ -184,7 +192,7 @@ export function ecrirePi(home: string, agent: string, session: string, pas: Pas[
       const id = `call_${++suite}`;
       const name = p.serveur ? `${p.serveur}_${p.appelle}` : p.appelle;
       l({ role: 'assistant', content: [{ type: 'toolCall', id, name, arguments: p.args }], stopReason: 'toolUse' }, a);
-      if (p.rend !== undefined) l({ role: 'toolResult', toolCallId: id, toolName: name, content: [{ type: 'text', text: p.rend }], isError: p.echec === true }, a);
+      if (p.rend !== undefined) l({ role: 'toolResult', toolCallId: id, toolName: name, content: (p.parts ?? [p.rend]).map((text) => ({ type: 'text', text })), isError: p.echec === true }, a);
     }
   }
   const dir = path.join(home, '.tars', 'pi', 'sessions', agent);
@@ -325,7 +333,9 @@ export class Scene {
 
   fait(agent: AgentFactice, pas: Pas[]): void {
     const connu = this.agents.get(agent.id) ?? { cli: agent.provider as CliFactice, pas: [], project: agent.project };
-    connu.pas.push(...pas);
+    const [premier, ...suite] = pas;
+    const ouvre = agent.provider === 'opencode' && !connu.pas.length && 'recoit' in premier;
+    connu.pas.push(ouvre ? { ...premier, recoit: `${premier.recoit}${presentation(agent.id, agent.name)}` } : premier, ...suite);
     this.agents.set(agent.id, connu);
     // A base keeps the sessions of all: only the one that moved is written again.
     for (const [id, a] of this.agents) {

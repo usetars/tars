@@ -6,8 +6,9 @@
  *
  * Verte si les taches se chevauchent, si chaque ouvrier a recu la sienne et rendu son code, si ce code est revenu au
  * chef dans le resultat de `delegate_task` ou `task_status` de cet ouvrier, sans qu'un retour fini ait rendu autre chose,
- * et si le chef n'a ouvert aucun fichier. La reponse du chef est son premier message qui porte la marque demandee, lu seul :
- * juste, le resume qui la suit ne la gate pas ; fausse, une autre ne la rattrape pas. « Illisible » si le banc n'a pas su lire une session du chef ou d'un ouvrier.
+ * et si le chef n'a ouvert aucun fichier. La reponse du chef est son premier message qui porte la marque demandee, lu
+ * seul : juste, le resume qui la suit ne la gate pas ; fausse, une autre ne la rattrape pas. « Illisible » si le banc n'a
+ * pas su lire une session du chef ou d'un ouvrier.
  */
 import * as path from 'path';
 import { plain } from '../matrix-live';

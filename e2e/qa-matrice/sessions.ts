@@ -8,8 +8,10 @@
  *   car elles ne portent pas leur identifiant : il est dans leur chemin.
  * - Elle appartient a l'agent que `.tars/agents.json` lui donne (`currentSessionId`, `resumableSessionId`). Une session
  *   que deux agents reclament n'est a personne. Tars ne connait pas les sessions d'opencode : la leur va a l'agent
- *   opencode du meme dossier dont le banc a ecrit le premier message (`noterEnvoi`). Un sous-agent suit sa mere.
+ *   opencode du meme dossier que Tars nomme a la fin de son premier message, sinon a celui dont le banc a ecrit ce message
+ *   (`noterEnvoi`). Un sous-agent suit sa mere.
  *   Tars donne a chaque agent pi un dossier de sessions a lui : tout ce qui s'y trouve est a cet agent.
+ * - pi appelle les outils de Tars lui-meme, ou depuis un script de son outil `codemode`, lu alors sans l'executer (codemode.ts).
  * - Un appel et son resultat vont ensemble par leur identifiant ; Antigravity n'en ecrit pas : la, c'est par leur ordre, et
  *   une etape qui manque se dit.
  * - Le dossier de grok ou d'Antigravity peut etre celui d'un compte, ou d'autres sessions sont deja : seules celles ecrites
@@ -21,6 +23,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { appelsDuScript, apparier, resultatsDuScript, type AppelScript } from './codemode';
 
 export const CLIS_LUES = ['claude', 'codex', 'qwen-code', 'opencode', 'kilo', 'pi', 'grok', 'antigravity'] as const;
 export type CliLue = (typeof CLIS_LUES)[number];
@@ -106,6 +109,8 @@ class Lecture {
   private place = 0;
   lateral = false;
   ts = NaN;
+  /** Les scripts de pi qui n'appellent que des outils de Tars, et combien d'appels chacun. */
+  scripts = new Map<string, AppelScript[]>();
 
   rang(): number { return ++this.place; }
 
@@ -198,6 +203,33 @@ const lireClaude = (l: Lecture, j: Json): void => {
   }
 };
 
+const OUTIL_DE_TARS = /\b(delegate_task|task_status|send_message)\b/;
+
+/** Un script de pi : ses appels a Tars prennent sa place. Sinon il reste un outil comme un autre, illisible s'il cite Tars. */
+const appelPi = (l: Lecture, id: string, nom: string, arguments_: unknown): void => {
+  const code = chaine(objet(arguments_).code);
+  const lus = nom === 'codemode' ? appelsDuScript(code) : undefined;
+  if (lus?.length && lus.every((x) => nomEtServeur(x.nom).serveur === SERVEUR_TARS)) {
+    l.scripts.set(id, lus);
+    for (const [i, x] of lus.entries()) l.appel(`${id}#${i}`, x.nom, x.args);
+    return;
+  }
+  l.appel(id, nom, arguments_);
+  const a = l.appels[l.appels.length - 1];
+  // Un script qui n'appelle rien cherche seulement un outil.
+  if (a.serveur !== SERVEUR_TARS && lus?.length !== 0 && OUTIL_DE_TARS.test(a.brut)) l.anomalies.push(`outil de Tars cite dans un appel de ${a.nom} (${a.id})`);
+};
+
+const resultatPi = (l: Lecture, id: string, contenu: unknown, echec: boolean): void => {
+  const appels = l.scripts.get(id);
+  if (!appels) { l.resultat(id, texteDe(contenu), echec); return; }
+  // Le script a echoue : aucun de ses appels n'a rien rendu.
+  if (echec) { for (const i of appels.keys()) l.resultat(`${id}#${i}`, texteDe(contenu), true); return; }
+  const rendus = resultatsDuScript(liste(contenu).map((b) => chaine(objet(b).text)));
+  if (rendus && apparier(appels, rendus)) { for (const [i, x] of rendus.entries()) l.resultat(`${id}#${i}`, x.texte, x.echec); return; }
+  if (appels.some((x) => !x.nom.endsWith('send_message'))) l.anomalies.push(`resultat d'un script de pi qui ne se rend pas a ses appels (${id})`);
+};
+
 const lirePi = (l: Lecture, j: Json): void => {
   if (j.type !== 'message') return;
   const m = objet(j.message);
@@ -205,16 +237,12 @@ const lirePi = (l: Lecture, j: Json): void => {
   if (!['system', 'user', 'assistant', 'toolResult'].includes(chaine(m.role))) return;
   l.connues++;
   if (m.role === 'user') l.texte('utilisateur', texteDe(m.content));
-  if (m.role === 'toolResult') l.resultat(chaine(m.toolCallId), texteDe(m.content), m.isError === true);
+  if (m.role === 'toolResult') resultatPi(l, chaine(m.toolCallId), m.content, m.isError === true);
   if (m.role !== 'assistant') return;
   for (const brut of liste(m.content)) {
     const b = objet(brut);
     if (b.type === 'text') l.texte('assistant', chaine(b.text));
-    if (b.type !== 'toolCall') continue;
-    l.appel(chaine(b.id), chaine(b.name), b.arguments);
-    // pi peut appeler un outil de Tars depuis un outil a lui : ce que Tars a rendu n'est alors plus lisible a part.
-    const a = l.appels[l.appels.length - 1];
-    if (a.serveur !== SERVEUR_TARS && /\b(delegate_task|task_status|send_message)\b/.test(a.brut)) l.anomalies.push(`outil de Tars cite dans un appel de ${a.nom} (${a.id})`);
+    if (b.type === 'toolCall') appelPi(l, chaine(b.id), chaine(b.name), b.arguments);
   }
 };
 
@@ -541,11 +569,17 @@ const lireEnvois = (home: string): Envoi[] =>
 const plie = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const reel = (d: string): string => { try { return fs.realpathSync(d); } catch { return d; } };
 
-/** L'agent d'une session d'opencode : un agent opencode de son dossier, a qui le banc a ecrit son premier message en dernier avant elle. */
-const agentParEnvoi = (s: Session, agents: Json[], envois: Envoi[]): string | undefined => {
-  const premier = plie(s.textes.find((t) => t.qui === 'utilisateur')?.texte ?? '');
+/** Ce que Tars ajoute au premier message d'une session qu'il ouvre : qui est l'agent (electron/services/api-routes/agent-routes.ts). */
+const PRESENTATION = /\n\nMessage from Tars: \n\[Tars: you are agent "[^\n]*?" \(id ([^\s()]+)\), /;
+
+/** L'agent d'une session d'opencode : celui de son dossier que Tars y nomme ; sinon celui a qui le banc a ecrit son premier message en dernier avant elle. */
+const agentParMessage = (s: Session, agents: Json[], envois: Envoi[]): string | undefined => {
+  const entier = s.textes.find((t) => t.qui === 'utilisateur')?.texte ?? '';
+  const nomme = PRESENTATION.exec(entier)?.[1];
+  const premier = plie(entier);
   if (!premier || s.creee === undefined) return undefined;
   const siens = agents.filter((a) => a.provider === s.cli && reel(chaine(a.projectPath)) === reel(s.dossier ?? '')).map((a) => chaine(a.id));
+  if (nomme) return siens.includes(nomme) ? nomme : undefined;
   return envois.filter((e) => siens.includes(e.agent) && e.a <= s.creee! && plie(e.texte) === premier).pop()?.agent;
 };
 
@@ -588,7 +622,7 @@ export function lireBac(home: string, codes: string[] = []): Bac {
     if (mere) return aQui(mere, vues.add(s.id));
     if (s.proprietaire) return s.proprietaire;
     if (disputees.has(s.id)) return undefined;
-    return agentDe.get(s.id) ?? (s.cli === 'opencode' ? agentParEnvoi(s, (agents ?? []).map(objet), envois) : undefined);
+    return agentDe.get(s.id) ?? (s.cli === 'opencode' ? agentParMessage(s, (agents ?? []).map(objet), envois) : undefined);
   };
   for (const s of sessions) {
     const agent = aQui(s);

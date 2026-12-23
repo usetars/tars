@@ -27,7 +27,8 @@
  * S13. A session kept in a base with others (opencode, kilo) is mixed with them, or read as if its CLI's own added text,
  *      or its thinking, had been said; or one broken row hides the rest unsaid.
  * S14. A session of opencode, which Tars does not know, is given to the wrong agent of its folder, or to one of another
- *      folder; or two agents were typed the same words and both get it; or one the bench never typed to gets one.
+ *      folder; or two agents were typed the same words and both get it; or one nobody typed to gets one; or the lines Tars
+ *      adds to its first message, which name its agent, hide whose it is (the live run of 23/12), or name one of elsewhere.
  * S15. What a sub-agent of the CLI did is not held against the agent that started it, or passes for its answer.
  * S16. A session of pi is given to another agent than the one whose folder it is in; its thinking passes for its words; or a
  *      tool of Tars it called from inside a tool of its own is taken for a call never made, and the line for a red of Tars.
@@ -40,13 +41,16 @@
  *      call cancelled, in error or not ended passes for an answer.
  * S12. A finished return that is not the worker's final answer goes unseen beside one that is, or an unfinished one is
  *      counted as wrong (L1 of the audit).
+ * S19. A script of pi's `codemode` (the live run of 23/12): a call of Tars's tools it makes is not seen, or one it only
+ *      looks for passes for a call; a computed argument is guessed; one of several results is given to the wrong call; a
+ *      result it did not print, or printed cut, passes for an empty one; words of a prompt pass for code.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { copierSessions } from '../e2e/qa-matrice/matrix-live';
 import { anomaliesDe, direAnomalies, enveloppe, lecturesDe, lireBac, lireSessions, noterEnvoi, reponseRendue, retoursDe, retoursFaux, sessionsParAgent, toursDe, type Session } from '../e2e/qa-matrice/sessions';
-import { ORCHESTRATEUR, abimer, baseGrok, ecrireAgents, ecrireAgy, ecrireEnBase, ecrireGrok, ecrirePi, ecrireSession, enveloppeDe, journalGrok, nouveauBac, ouvrir, poserRunQwen, rendu, statut, transcriptAgy, transcriptGrok, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
+import { ORCHESTRATEUR, abimer, baseGrok, ecrireAgents, ecrireAgy, ecrireEnBase, ecrireGrok, ecrirePi, ecrireSession, enveloppeDe, journalGrok, nouveauBac, ouvrir, poserRunQwen, rendu, script, resultatMcp, presentation, statut, transcriptAgy, transcriptGrok, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
 
 const CLIS: CliFactice[] = ['codex', 'claude', 'qwen-code'];
 let home = '';
@@ -239,6 +243,67 @@ describe('S16: pi', () => {
   });
 });
 
+describe('S19: a script of pi', () => {
+  const T = 'tools.mcp__claude_mgr_orchestrator__';
+  const lire = (...pas: Pas[]) => {
+    ecrireAgents(home, { a: undefined });
+    ecrirePi(home, 'a', 'ses_a', [{ recoit: 'consigne' }, ...pas, { dit: 'MOT' }]);
+    const { par, anomalies } = lireBac(home);
+    return { sessions: par.get('a')!, causes: anomalies.map((x) => x.cause) };
+  };
+  const enCours = (agent: string, tache: string) => resultatMcp(`Task ${tache} is still running in agent ${agent}'s terminal: only your wait of 5 s is over, and this is no failure.`);
+
+  it.each([
+    ['text(r)', [resultatMcp(rendu('RENDU'))]], ['text(JSON.stringify(r))', [resultatMcp(rendu('RENDU'))]], ['return r;', [resultatMcp(rendu('RENDU'))]],
+  ])('its one call and what it gave back are read: %s', (fin, affiche) => {
+    const { sessions, causes } = lire(script(`// tools.x({})\nconst r = await ${T}delegate_task({ id: "w", 'prompt': 'l\\'outil tools.read({}) \\u00e9', timeoutSeconds: 5, allowCrossProject: true });\n${fin}`, ...affiche));
+    expect(causes).toEqual([]);
+    expect(sessions[0].appels.map((x) => [x.serveur, x.nom, x.args])).toEqual([['claude-mgr-orchestrator', 'delegate_task', { id: 'w', prompt: 'l\'outil tools.read({}) é', timeoutSeconds: 5, allowCrossProject: true }]]);
+    expect(retoursDe(sessions, 'w').map((x) => x.texte)).toEqual(['RENDU']);
+  });
+  it('one that only looks for a tool calls none, and is no fault', () => {
+    const { sessions, causes } = lire(script('const t = ALL_TOOLS.filter(x => /delegate_task/.test(x.name)); text(t);', [{ name: 'delegate_task' }]), script('text(await searchTools("send_message", { limit: 5 }))', []));
+    expect(causes).toEqual([]);
+    expect(sessions[0].appels.map((x) => x.nom)).toEqual(['codemode', 'codemode']);
+  });
+  it('two calls at once keep each its own result', () => {
+    const deux = `const [a, b] = await Promise.allSettled([${T}delegate_task({ id: "un", prompt: "x" }), ${T}delegate_task({ id: "deux", prompt: "y" })]); text(JSON.stringify([a, b]));`;
+    const { sessions, causes } = lire(
+      script(deux, [{ status: 'fulfilled', value: enCours('un', 't1') }, { status: 'fulfilled', value: enCours('deux', 't2') }]),
+      script(`const r = await ${T}task_status({ taskId: "t1" }); const s = await ${T}task_status({ taskId: "t2" }); text([r, s]);`, [resultatMcp('Task t1 on agent un: completed (end_turn). 9 tokens\n\nUN'), resultatMcp('Task t2 on agent deux: completed (end_turn). 9 tokens\n\nDEUX')]),
+    );
+    expect(causes).toEqual([]);
+    expect(retoursDe(sessions, 'un').map((x) => x.texte)).toEqual(['UN']);
+    expect(retoursDe(sessions, 'deux').map((x) => x.texte)).toEqual(['DEUX']);
+  });
+  const statuts = `text([await ${T}task_status({ taskId: "t1" }), await ${T}task_status({ taskId: "t2" })]);`;
+  it.each([
+    ['a computed argument', script(`const id = "w"; text(await ${T}delegate_task({ id, prompt: "x" }));`, resultatMcp(rendu('MOT')))],
+    ['a tool taken by its name', script('text(await tools["delegate_task"]({ id: "w" }));', resultatMcp(rendu('MOT')))],
+    ['two results printed the other way round', script(statuts, [resultatMcp('Task t2 on agent deux: running.'), resultatMcp('Task t1 on agent un: running.')])],
+    ['two finished answers that name nobody', script(`text([await ${T}delegate_task({ id: "un", prompt: "x" }), await ${T}delegate_task({ id: "deux", prompt: "y" })]);`, [resultatMcp(rendu('UN')), resultatMcp(rendu('DEUX'))])],
+    ['one result of two', script(statuts, resultatMcp('Task t1 on agent un: running.'))],
+    ['a result printed cut', script(`const r = await ${T}delegate_task({ id: "w", prompt: "x" }); text(JSON.stringify(r).slice(0, 9));`, '{"content')],
+    ['nothing printed', script(`await ${T}delegate_task({ id: "w", prompt: "x" });`)],
+  ])('said to be unreadable: %s', (_quoi, pas) => {
+    const { sessions, causes } = lire(pas);
+    expect(causes).toEqual([expect.stringMatching(/outil de Tars cite|script de pi/)]);
+    expect(retoursDe(sessions, 'w')).toEqual([]);
+  });
+  it('a script that failed gave no answer, and a message needs none', () => {
+    const { sessions, causes } = lire(
+      { ...script(`text(await ${T}delegate_task({ id: "w", prompt: "x" }))`, 'TypeError'), echec: true } as Pas, script(`await ${T}send_message({ id: "c", message: "MOT" });`),
+    );
+    expect(causes).toEqual([]);
+    expect(retoursDe(sessions, 'w')).toEqual([]);
+    expect(sessions[0].appels.map((x) => x.nom)).toEqual(['delegate_task', 'send_message']);
+  });
+  it('a file it opened is seen', () => {
+    const { sessions } = lire(script('text(await tools.read({ path: "mot.txt" }));', 'MOT'));
+    expect(lecturesDe(sessions, ['mot.txt'], [])).toHaveLength(1);
+  });
+});
+
 describe('S14: whose session of opencode it is', () => {
   const T = Date.UTC(2026, 11, 22, 9, 0, 0);
   const agents = (ids: Record<string, string>) => {
@@ -273,6 +338,15 @@ describe('S14: whose session of opencode it is', () => {
     session('ses_2', 'une phrase autour de : fais ceci', T + 60, 'p');
     expect(deQui()).toEqual({});
     expect(lireBac(home, ['MOT']).anomalies.map((a) => a.cause)).toEqual([expect.stringContaining('sans agent'), expect.stringContaining('sans agent')]);
+  });
+  it('the one Tars names at the end of its first message, whoever typed it', () => {
+    agents({ un: 'p', deux: 'p', ailleurs: 'q' });
+    noterEnvoi(home, 'un', 'fais ceci', T);
+    session('ses_1', `fais ceci${presentation('un')}`, T + 10, 'p');
+    session('ses_2', `${enveloppeDe('Chef', 'un')}fais ceci${presentation('deux', 'Le "deux"')}`, T + 11, 'p');
+    session('ses_3', `fais ceci${presentation('ailleurs')}`, T + 12, 'p');
+    session('ses_4', `fais ceci${presentation('inconnu')}`, T + 13, 'p');
+    expect(deQui()).toEqual({ un: ['ses_1'], deux: ['ses_2'] });
   });
   it('never an agent on another CLI', () => {
     fs.mkdirSync(path.join(home, 'p'));

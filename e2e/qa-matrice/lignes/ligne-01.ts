@@ -4,7 +4,8 @@
  * Les couples (`plan.couples`) : cette CLI avec elle-meme, puis avec chaque autre, comme chef et comme ouvrier. La ligne
  * est verte si tous sont verts. Un couple injouable sur cette machine (binaire, connexion) reste « pas joue » avec sa
  * raison, et la ligne avec lui. Un couple que la matrice ecarte (une CLI dont le banc ne lit pas les sessions, un defaut
- * connu) est nomme dans le tableau des couples sans peser sur la ligne : il n'y est pas jouable.
+ * connu) est nomme dans le tableau des couples sans peser sur la ligne : il n'y est pas jouable. Un defaut connu se joue
+ * une fois, chez la CLI qui l'a, avec elle-meme : il y sort rouge sous son nom, et ne compte que dans le role qui l'a.
  *
  * Quatre cellules par couple, lues dans les sessions des deux agents (../sessions.ts), jamais sur leurs ecrans :
  * - delegate.reaches : la session de l'ouvrier porte la tache, au nom du chef ;
@@ -73,14 +74,17 @@ async function jouerCouple(ctx: LigneContexte, chef: AgentSpec, ouvrier: AgentSp
   }
 }
 
-type Issue = CoupleState & { cellules: CellCheck[]; detail: string; compte: boolean };
+type Issue = CoupleState & { cellules: CellCheck[]; detail: string; compte: boolean; defaut: boolean };
+
+/** Ce qu'une reponse que Tars ne lit pas rend rouge ; une autre cellule rouge n'est pas ce defaut. */
+const CELLULES_DU_DEFAUT = ['delegate.answer', 'turn'];
 
 const nomDe = (c: { chef: string; ouvrier: string }) => `${c.chef} -> ${c.ouvrier}`;
 
 async function jouerUn(ctx: LigneContexte, c: Couple): Promise<Issue> {
-  const noms = { chef: c.cliChef, ouvrier: c.cliOuvrier };
+  const clis = { chef: c.cliChef, ouvrier: c.cliOuvrier };
   const issue = (etat: Issue['etat'], raison: string, detail = '', cellules: CellCheck[] = []): Issue =>
-    ({ ...noms, etat, raison, detail, cellules, compte: !c.ecarte });
+    ({ ...clis, etat, raison, detail, cellules, compte: !c.ecarte, defaut: !!c.defaut });
   if (c.raison) return issue('pas joue', c.raison);
   const aDemarrer = [c.chef, c.ouvrier].filter((a) => a.differe).map((a) => a.id);
   try {
@@ -89,7 +93,9 @@ async function jouerUn(ctx: LigneContexte, c: Couple): Promise<Issue> {
     const { cells, mal } = await jouerCouple(ctx, c.chef, c.ouvrier);
     const reds = cells.filter((x) => !x.green);
     if (mal.length) return issue('illisible', direAnomalies(mal), reds.map((x) => `${x.name}: ${x.detail}`).join(' | '), cells);
-    return issue(reds.length ? 'rouge' : 'vert', reds.map((x) => x.name).join(', '), reds.map((x) => `${x.name}: ${x.detail}`).join(' | '), cells);
+    const noms = reds.map((x) => x.name);
+    const connu = c.defaut && noms.includes('delegate.answer') && noms.every((n) => CELLULES_DU_DEFAUT.includes(n)) ? `${c.defaut} : ` : '';
+    return issue(reds.length ? 'rouge' : 'vert', `${connu}${noms.join(', ')}`, reds.map((x) => `${x.name}: ${x.detail}`).join(' | '), cells);
   } finally {
     if (aDemarrer.length) await ctx.arreter(aDemarrer);
   }
@@ -125,7 +131,7 @@ export const ligne01: ModuleLigne = {
     const cli = ctx.plan.entry.cli;
     return {
       ...verdict(issues),
-      roles: { lead: verdict(issues.filter((x) => x.chef === cli)), worker: verdict(issues.filter((x) => x.ouvrier === cli)) },
+      roles: { lead: verdict(issues.filter((x) => x.chef === cli && !x.defaut)), worker: verdict(issues.filter((x) => x.ouvrier === cli)) },
       cellules: issues.flatMap((x) => x.cellules),
       couples: issues.map(({ chef, ouvrier, etat, raison }) => ({ chef, ouvrier, etat, raison })),
     };

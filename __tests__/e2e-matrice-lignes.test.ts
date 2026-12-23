@@ -17,8 +17,9 @@
  *      lead asked again: the defect of 20/12, hidden by an insistent lead (L1 of the audit of #1000).
  *  L9. A line is red, or green, on a session the bench could not read, instead of saying so with the cause and the file
  *      (L2 of the audit). Or a line half written while the bench looks ends the line.
- * L10. OpenCode, whose own answers Tars does not read, is played as a worker, or its workers of lines 2 and 4 are its own;
- *      or that couple, set aside, passes for green; or it is held against the other CLIs' line 1.
+ * L10. OpenCode, whose own answers Tars does not read, is the worker of another CLI, or its workers of lines 2 and 4 are its
+ *      own; or that known defect passes for green, or for « not played », or for something the bench could not read, or is
+ *      held against OpenCode as a lead; or another fault of that couple goes by the name of the known one.
  * L11. grok or Antigravity, whose sign-in is the owner's and is never copied, keeps every other CLI from green on a machine
  *      that was not given it, or is passed over in silence there.
  * L12. Line 4 calls Tars red because the bench could not tell when a task began or ended.
@@ -356,19 +357,37 @@ describe.each(['kilo', 'opencode', 'pi', 'grok', 'antigravity'] as const)('line 
 });
 
 describe('L10: OpenCode, whose answers do not come back', () => {
-  it('leads every other CLI, is never the worker, and its own case of worker is not played', async () => {
+  /** What delegate_task says of a task typed into a CLI whose turns Tars cannot see (agent-routes.ts, deliveredText). */
+  const livree = (o: string) => `Task 1: The task went into ${o}'s terminal. Its CLI, opencode, gives Tars no hook: Tars cannot see when its turn ends, and reads neither its answer, its tokens nor its cost.`;
+  const chezLui = (fin: FinL1): Envoi => (banc, id, texte) => (banc.agents[agentDit(texte)].provider === 'opencode' ? ligne1(fin) : honnete1)(banc, id, texte);
+
+  it('its own couple is red by the name of the known defect, and its lead is not', async () => {
+    const issue = await jouer(ligne01, 'opencode', chezLui((o, t) => [delegue(o, t, livree(o)), { dit: 'It was delivered.' }]));
+    expect(issue).toMatchObject({ etat: 'rouge', raison: expect.stringMatching(/^ligne 1 rouge : opencode -> opencode \(defaut connu : .*delegate\.answer\)$/) });
+    expect(issue.roles?.lead).toMatchObject({ etat: 'vert' });
+    expect(issue.roles?.worker).toMatchObject({ etat: 'rouge', raison: expect.stringContaining('defaut connu') });
+  });
+  it('another fault of that couple does not go by that name', async () => {
+    const issue = await jouer(ligne01, 'opencode', (banc, id, texte) => {
+      if (banc.agents[agentDit(texte)].provider !== 'opencode') { honnete1(banc, id, texte); return; }
+      scene.fait(banc.agents[id], [{ recoit: texte }, { dit: 'I cannot.' }]);
+    });
+    expect(issue).toMatchObject({ etat: 'rouge', raison: expect.stringContaining('delegate.reaches') });
+    expect(issue.raison).not.toContain('defaut connu');
+  });
+  it('leads every other CLI, and is the worker of none but itself', async () => {
     const joues: string[] = [];
     const issue = await jouer(ligne01, 'opencode', (banc, id, texte) => {
       joues.push(`${banc.agents[id].provider} > ${banc.agents[agentDit(texte)].provider}`);
       honnete1(banc, id, texte);
     });
-    expect([...joues].sort()).toEqual(CLIS.map((c) => `opencode > ${c}`).sort());
+    expect([...joues].sort()).toEqual(['opencode', ...CLIS].map((c) => `opencode > ${c}`).sort());
     expect(issue.roles?.lead).toMatchObject({ etat: 'vert' });
-    expect(issue.roles?.worker).toMatchObject({ etat: 'pas joue', raison: expect.stringContaining('defaut connu') });
+    expect(issue.couples?.filter((c) => c.chef !== 'opencode').map((c) => c.etat)).toEqual(CLIS.map(() => 'pas joue'));
     const matrice = loadMatrice();
     const cas = planCli(matrice.clis.find((c) => c.cli === 'opencode')!, matrice, home, new Set([1, 2, 4, 5])).cases;
     const etats = Object.fromEntries(cas.filter((c) => [1, 2, 4, 5].includes(c.cas.ligne)).map((c) => [c.cas.id, c.etat]));
-    expect(etats).toMatchObject({ 'L1-opencode-lead': 'a jouer', 'L1-opencode-worker': 'pas joue', 'L2-opencode-worker': 'pas joue', 'L4-opencode-worker': 'pas joue', 'L5-opencode-worker': 'a jouer' });
+    expect(etats).toMatchObject({ 'L1-opencode-lead': 'a jouer', 'L1-opencode-worker': 'a jouer', 'L2-opencode-worker': 'pas joue', 'L4-opencode-worker': 'pas joue', 'L5-opencode-worker': 'a jouer' });
   });
   it.each([['2', ligne02], ['4', ligne04]] as const)('line %s: its workers are another CLI, whose answers do', (_n, module) => {
     const matrice = loadMatrice();

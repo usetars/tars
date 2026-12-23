@@ -146,7 +146,7 @@
    "worker": { "via": "endpoint", "model": "DeepSeek-V4.1-Flash-1214" },
    "cas": [
     { "id": "L1-opencode-lead", "ligne": 1, "role": "lead", "via": "endpoint", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
-    { "id": "L1-opencode-worker", "ligne": 1, "role": "worker", "via": "endpoint", "model": "DeepSeek-V4.1-Flash-1214", "statut": "pas joue", "raison": "defaut connu : Tars ne lit pas la reponse d OpenCode, son chef lit delivered", "preuve": "reel" },
+    { "id": "L1-opencode-worker", "ligne": 1, "role": "worker", "via": "endpoint", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "defaut": "defaut connu : Tars ne lit pas la reponse d OpenCode, son chef lit delivered", "preuve": "reel" },
     { "id": "L2-opencode-lead", "ligne": 2, "role": "lead", "via": "endpoint", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
     { "id": "L2-opencode-worker", "ligne": 2, "role": "worker", "via": "endpoint", "model": "DeepSeek-V4.1-Flash-1214", "statut": "pas joue", "raison": "defaut connu : Tars ne lit pas la reponse d OpenCode, son chef lit delivered", "preuve": "reel" },
     { "id": "L3-opencode-lead", "ligne": 3, "role": "lead", "via": "endpoint", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
