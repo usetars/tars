@@ -680,6 +680,9 @@ updates either. `e2e/sandbox-build.packed.spec.ts` checks a packed build:
 `TARS_PACKED_APP="release/mac-arm64/Tars Sandbox.app" npx playwright test e2e/sandbox-build.packed.spec.ts`.
 `e2e/window-csp.packed.spec.ts` takes the same variable and measures the window's Content Security Policy
 on it (SPECS §11): every surface with no violation, and a script added to the page refused.
+`e2e/terminals.packed.spec.ts` takes it too, on macOS and Linux: an agent's terminal in the package is read, typed into and
+stopped. A build Tars ships refuses to be driven, so this one needs a package built with both doors open, never published: the
+fuse `enableNodeCliInspectArguments` on, and the switch check of `electron/core/packaged-integrity.ts` out.
 
 Note `electron:pack` does **not** run `next build`: it packages whatever is already in `out/`.
 Run `npm run build:renderer` first if the renderer changed.
