@@ -313,6 +313,8 @@ describe('agent-routes', () => {
    * 8. (BAC-1174, before its code) With no provider asked for, the agent is kept with none, and runs on Claude Code
    *    without a word; or it is made on Claude when the agent that makes it runs on another CLI. Or a cliPath is judged against Claude
    *    Code's; or a list holding a known name is taken for it.
+   * 9. (3.0.0, before its code) The CLI of the agent that asks takes no new agent, and Claude Code is taken without a
+   *    word, there or not. How the pick itself fails: pick-cli.test.ts.
    */
   describe('POST /api/agents: any provider and any CLI (2.0.2)', () => {
     const create = async (body: Record<string, unknown>, creator: Partial<AgentStatus> = {}) => {
@@ -347,16 +349,31 @@ describe('agent-routes', () => {
       expect(agents.size).toBe(1);
     });
 
-    it("8. with no provider asked for, writes the CLI of the agent that makes it", async () => {
-      for (const [own, kept] of [['codex', 'codex'], ['claude', 'claude'], [undefined, 'claude'], ['gemini', 'claude']] as const) {
+    it("8. with no provider asked for, writes the CLI of the agent that makes it, and says so", async () => {
+      for (const [own, kept] of [['codex', 'codex'], ['claude', 'claude'], [undefined, 'claude']] as const) {
         const app = makeRouteApp();
         registerAgentRoutes(app, ctx);
         const handler = app.routes.find(r => r.method === 'POST' && r.pattern === '/api/agents')!.handler;
         agents.set('creator', makeAgent({ id: 'creator', provider: own }));
         const sendJson = vi.fn();
         await handler(makeReq({ callerAgentId: 'creator', body: { projectPath: '/test/project', name: 'Made' } }), sendJson, ctx);
-        expect(sendJson.mock.calls[0][0].agent.provider, String(own)).toBe(kept);
+        const [answer] = sendJson.mock.calls[0];
+        expect(answer.agent.provider, String(own)).toBe(kept);
+        expect(answer.agent.madeByAgent).toBe(true);
+        expect(answer.cli).toEqual({ provider: kept, why: expect.stringContaining('the CLI of the agent that asked') });
       }
+      expect((await create({ provider: 'pi' }, { provider: 'codex' }))[0].cli).toEqual({ provider: 'pi', why: 'it was named' });
+    });
+
+    it('9. when that CLI takes no new agent, never Claude Code in silence: one found here, said with why, or a refusal', async () => {
+      const [none, status] = await create({}, { provider: 'gemini' });
+      expect([status, none.code]).toEqual([400, 'no_cli']);
+      for (const id of offeredProviderIds()) expect(none.error).toContain(id);
+      expect(agents.size).toBe(1);
+      detected.paths = { opencode: '/opt/opencode' };
+      const [made] = await create({}, { provider: 'gemini' });
+      expect(made.agent.provider).toBe('opencode');
+      expect(made.cli).toEqual({ provider: 'opencode', why: expect.stringMatching(/takes no new agent.*found on this computer/) });
     });
 
     it('3. keeps a CLI provider with its model, effort and permission mode', async () => {

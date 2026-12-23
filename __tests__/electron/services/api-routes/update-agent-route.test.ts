@@ -722,6 +722,16 @@ describe('when it applies: a running turn is never cut', () => {
     expect(agents.get('w1')).toMatchObject({ model: 'gpt-new', effort: 'high', ptyId: 'pty-w1' });
   });
 
+  it('16i. Qwen Code up: restarted as Claude Code is, and the answer says so, not that it waits for its next start', async () => {
+    liveCli('pty-w1', 'qwen');
+    Object.assign(agents.get('w1')!, { provider: 'qwen-code', ptyId: 'pty-w1', status: 'running', resumableSessionId: '11111111-2222-3333-4444-555555555555' });
+    vi.mocked(restartForSettings).mockReturnValueOnce({ action: 'waiting', for: 'turn' });
+    const { answer, status } = await update('w1', { effort: 'low' });
+    expect(status).toBe(200);
+    expect(answer).toMatchObject({ applies: 'when-free', waitingFor: 'turn' });
+    expect(String(answer.text)).not.toMatch(/next start/);
+  });
+
   it('16d. no CLI up: at its next start, which continues the conversation only on the first start since Tars opened', async () => {
     const session = '11111111-2222-3333-4444-555555555555';
     agents.get('w2')!.resumableSessionId = session;
