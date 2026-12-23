@@ -57,7 +57,7 @@ export function createProjectRemoval(deps: ProjectRemovalDeps): { remove(params:
     const there = () => members().filter(a => mode === 'remove' || a.status !== 'stopped');
     const nameOf = (a: ProjectAgent) => a.name || a.id;
     if (mode === 'remove' && !deps.mayDelete() && members().length) {
-      return no('busy', 'This version cannot delete a project\'s agents with it yet: choose to stop them instead. Nothing was removed.');
+      return no('busy', 'Tars can\'t remove this project yet: its agents may hold work that isn\'t saved.');
     }
 
     // The chats first: they are the one step that can be undone.

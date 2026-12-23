@@ -103,7 +103,8 @@ describe('what is refused changes nothing', () => {
 
   it('13. deleting the agents, in a build that may lose their work; with no agent there, nothing is at risk', async () => {
     agent('a', alpha);
-    expect(await removal({ mayDelete: () => false }).remove({ path: alpha, agents: 'remove' })).toMatchObject({ success: false, code: 'busy' });
+    expect(await removal({ mayDelete: () => false }).remove({ path: alpha, agents: 'remove' }))
+      .toMatchObject({ success: false, code: 'busy', error: 'Tars can\'t remove this project yet: its agents may hold work that isn\'t saved.' });
     untouched();
     expect(await removal({ mayDelete: () => false }).remove({ path: alpha, agents: 'stop' })).toMatchObject({ success: true });
     expect(await removal({ mayDelete: () => false }).remove({ path: beta, agents: 'remove' })).toMatchObject({ success: true, agents: 0 });
