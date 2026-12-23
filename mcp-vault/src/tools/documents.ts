@@ -2,7 +2,6 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { registerTools, text, tool } from "../../../mcp-shared/src/tools.js";
 import { apiRequest } from "../utils/api.js";
-import { callerName, getCallerIdentity } from "../../../mcp-shared/src/tars-api.js";
 
 interface VaultDocument {
   id: string;
@@ -110,10 +109,6 @@ export function registerDocumentTools(server: McpServer): void {
       },
       failure: "creating document",
       async run({ title, content, folder, tags }) {
-        // The caller's, from its shared call or its environment (tars-api.ts).
-        const author = callerName() || "agent";
-        const agent_id = getCallerIdentity().agentId || undefined;
-
         // The folder it names, found or made; a name it would have to guess is refused (resolveFolder).
         const target = await resolveFolder(folder);
 
@@ -121,8 +116,6 @@ export function registerDocumentTools(server: McpServer): void {
           title,
           content,
           folder_id: target.id,
-          author,
-          agent_id,
           tags,
         }) as { success: boolean; document: VaultDocument };
 

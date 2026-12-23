@@ -268,7 +268,9 @@ is not built. No suite takes the ports of the installed Tars (31415 to 31417): `
 
 Stand-ins a spec may point the app at, read only under `DOROTHY_E2E=1`: `TARS_CHAT_RAM_GB` (the RAM the
 chats' limit is computed from), `DOROTHY_HEALTH_EVERY_MS` (how often the health samples are taken,
-200 ms at least; `e2e/health-reports.spec.ts` takes one a second), `DOROTHY_STATUS_EVERY_MS` (how often a status is
+200 ms at least; `e2e/health-reports.spec.ts` takes one a second), `DOROTHY_DIALOG_HOLD_ALERT_MS` (how long a message
+waits behind a dialog before the notification, a whole number of ms, 200 at least, else 2 minutes;
+`e2e/late-permission-wait.spec.ts`), `DOROTHY_STATUS_EVERY_MS` (how often a status is
 set against its CLI's record, 200 ms at least) and `DOROTHY_SLEEP_AFTER_MS` (the sleep's delay, 2 s at least;
 both in `e2e/status-from-events.spec.ts`). `DOROTHY_TELEGRAM_API_URL`, a stand-in of Telegram's Bot API that 2.0.4's
 bot read, is read by nothing since the bot went in 2.0.5: `e2e/telegram-through-hermes.spec.ts` still sets it, to show
@@ -706,12 +708,32 @@ electron-builder config lives inline in `package.json` under `"build"`:
   everything read from disk by path at runtime
 - `extraResources`: one entry per `mcp-*` directory, filtered to `package.json` +
   `dist/bundle.js`, landing in `process.resourcesPath/<name>/`
+- `dmg`: the window the dmg opens on, frame 1.02 (the owner's decision of 2026-12-11: Tars's
+  background and an arrow from the app to Applications). It is light, `#FBFAF7` with a dark
+  arrow, and must stay so: over a picture, Finder writes the icons' names in black in both
+  appearances, and no setting changes that. `background` is
+  `build/dmg-background.png`, 660 x 372, with `build/dmg-background@2x.png`, 1320 x 744, beside
+  it: the frame's window body without its two icons and their names, which Finder draws.
+  electron-builder joins the two into one HiDPI tiff and sizes the window to the 1x picture, in
+  points (`window` says the same size). `iconSize` 96, the app at (172, 174) and the link to
+  `/Applications` at (488, 174), each the centre of its icon. `__tests__/dmg-background.test.ts`
+  holds the config, both pictures and the frame together, and refuses a picture on which black
+  names could not be read. A new picture carries the fill and the arrow only, at scale 1 and 2.
+  Only a Mac builds a dmg; the window is checked on the first dmg built with it, at the release gate:
+  `hdiutil attach -readonly -nobrowse` on `release/Tars-<version>-arm64.dmg`, `tiffutil -info`
+  on the tiff under the volume's `.background/` lists 660 x 372 and 1320 x 744, `hdiutil
+  detach`; then the dmg opened once in Finder, in dark and in light appearance, against the
+  frame, the icon names readable in both
 
 If `hooks/` or `out/` were left in the asar, `getHooksPath()` and `getAppBasePath()` (both of
 which do `appPath.replace('app.asar', 'app.asar.unpacked')`) would resolve to nothing and the
 app would boot with no hooks and a blank window.
 
 ### Signing and notarization
+
+A signed build starts with 25 GB of free disk and no other heavy run on the Mac, and it is stopped
+under 10 GB. The 25 GB is a margin, not a measure, until the free space written down during the
+next signed build replaces it.
 
 A macOS release is signed with a **Developer ID Application** identity, notarized by Apple and
 stapled, the app and the dmg, so that a copy downloaded through Safari (quarantined) opens
@@ -1572,9 +1594,13 @@ the agents rather than raising the ceiling.
   copy. To check what an endpoint is told: the share switch, and the upload state, which says whether the install is
   registered and its id sent. After a deletion nothing is
   sent until sharing is turned on again and a pass registers a new install, whose new id then goes.
-- The cap and the retention are swept every hour and after any write that crosses the cap: the oldest ended sessions
-  go first, and open sessions are never deleted by retention. Past the cap with only open sessions left, request
-  metadata is still written and bodies are not (`bodiesDropped`).
+- The cap and the retention are swept every hour and after any write that crosses the cap. At the cap the ended
+  sessions go in three groups, the oldest first in each: those sent to the back-office in full, then those sent in part,
+  then those never sent; a send only begun counts as never sent. Neither the cap nor the retention deletes an open
+  session. Past the cap with only open sessions left, request metadata is still written and bodies are not
+  (`bodiesDropped`). The cap counts the contents, 512 bytes per request, the tool calls and the file versions kept, not
+  the links from each request to its messages, so `traces.db` is larger than the size it is held to; each request keeps
+  the weight of its links in `requests.link_bytes`.
 - Export: the back-office writes JSONL in the reader's trace format tables (`traces`, `turns`, `requests`,
   `request_messages`, `messages`), each message once.
 - Each session keeps what started it and its task's queue times, the commit it started from, the ledger's tasks it
@@ -3355,4 +3381,6 @@ and it may hold the only copy of a version never published (see *Which builds ar
 `AGENTS.md` at the repo root carries a Next.js block kept as plain text, with no markers
 (`node_modules/next/dist/server/lib/generate-agent-files.js`): `agentRules: false` in
 `next.config.ts` makes `next dev` remove a marked block instead of rewriting it.
-Claude Code before 2.1.277 does not read `AGENTS.md`.
+Claude Code reads `AGENTS.md` in every session from 2.1.281 on. An older one reads `CLAUDE.md`, which this
+repository no longer has, so it works here with none of the repository's rules: always before 2.1.277, and in
+some sessions from 2.1.277 to 2.1.280. Update it before working here (`claude --version`).

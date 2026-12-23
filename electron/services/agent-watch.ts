@@ -15,6 +15,7 @@ import { endSteeredWork } from './steer-cut';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { scheduleTick } from '../utils/agents-tick';
 import { carriedSince, type CarriedNote } from './carry-over';
+import { twoZones } from '../utils/two-zones';
 import { wakeAgent } from '../core/agent-asleep';
 import { inboxAgentOf } from '../core/chat-inbox';
 import { linkSpent, requestTitle, setRequestsEndedHook, type RequestsEndedDetail, type RequestsEndedWhy, type RequestWorker, type TaskRequest } from '../core/task-requests';
@@ -104,6 +105,8 @@ type News = {
   taskRef?: string;
   /** The first line of a task that has no request id (a delegated run over ACP), for the note to name it. */
   title?: string;
+  /** For a request given up when its terminal ended, or the write into it failed: when it was dropped, epoch ms. */
+  droppedAt?: number;
 };
 
 /**
@@ -433,6 +436,7 @@ function tellRequestsEnded(worker: RequestWorker, requests: TaskRequest[], why: 
       kind: 'not_delivered', status: child.status, reason: why, handedAt: child.workHandedAt, ...(request.ref ? { taskRef: request.ref } : {}),
       ...(why === 'steered' && detail?.by ? { by: detail.by } : {}),
       ...(why === 'steered' && reason ? { detail: reason } : {}),
+      ...(detail?.at !== undefined ? { droppedAt: detail.at } : {}),
     });
   }
 }
@@ -995,7 +999,10 @@ function describeNews(news: News, to: string): string {
     if (news.reason === 'not-taken') return 'never ran what you asked of it: its CLI never took the message Tars typed in, no turn began on it, and it is back at its prompt. Nothing was retried; ask again if it is still needed';
     const why = news.reason === 'stopped' ? 'it was stopped before it ran it'
       : news.reason === 'restart' ? 'Tars stopped before it ran it'
-      : 'it was waiting behind text typed in its field, and its terminal ended before it could go in';
+      : news.reason === 'not-written' ? `Tars could not write it into its terminal${news.droppedAt !== undefined ? ` at ${twoZones(news.droppedAt)}` : ''}`
+      : news.droppedAt !== undefined
+        ? `it was waiting behind text typed in its field, and its terminal ended at ${twoZones(news.droppedAt)} before it could go in`
+        : 'it was waiting behind text typed in its field, and its terminal ended before it could go in';
     return `never ran what you asked of it: ${why}. Nothing was retried; ask again if it is still needed`;
   }
   if (news.kind === 'kept') return news.detail ?? 'has items waiting in its queue';

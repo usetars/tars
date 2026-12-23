@@ -182,7 +182,10 @@ async function slackMessage(user: string, text: string, channelType: 'im' | 'cha
 function normalize(value: unknown): unknown {
   const repo = process.cwd();
   return JSON.parse(JSON.stringify(value, (_k, v) => typeof v === 'string'
+    // A drop notice names when the terminal ended, in both zones: the clock and the machine's offset are not what a
+    // scenario did, and the snapshot stays the same on every machine and at every hour.
     ? posixUnder(posixUnder(v.split(tmpHome).join('<HOME>').split(repo).join('<REPO>'), '<HOME>'), '<REPO>')
+      .replace(/\b(ended|stopped) at \d{2}:\d{2} UTC(?: \([^)]*\))?/g, '$1 at <TIME>')
     : v));
 }
 

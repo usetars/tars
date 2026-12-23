@@ -14,19 +14,76 @@ import { grokHome } from '../providers/grok-home';
  * transcript Claude Code keeps (~/.claude/projects/<project>/<session>.jsonl),
  * in full. The hooks' copy of it (lastCleanOutput) is cut at 4000 bytes.
  *
+ * A finished task's final answer is what its agent wrote after its last action
+ * (BAC-1072), never a sentence from before it. The CLI may write that line
+ * just after the Stop that ends the task: it is waited for, up to
+ * FINAL_ANSWER_WAIT_MS, then said missing. A task that was cut, stopped or
+ * failed owes no final answer: what its agent had written is given back.
+ *
  * Claude Code writes one record per content block, every block of one message
- * under the same message id: the final message is the last assistant message
- * with text in the task's time, and its text is all of its text blocks, in
+ * under the same message id: a message's text is all of its text blocks, in
  * order. A subagent's records (isSidechain) and Tars's injected context
  * (isMeta) are not the agent's answer.
  */
 
 /** Slack after the end the ledger heard of: the Stop's post is made after the CLI wrote the record. */
 const END_SLACK_MS = 2_000;
+/** How long a finished task's final answer is waited for (BAC-1072): measured late by a few hundred ms at most. */
+export const FINAL_ANSWER_WAIT_MS = 3_000;
+/** How often the transcripts are looked at meanwhile: read again only when one of them grew. */
+const FINAL_ANSWER_POLL_MS = 100;
+/** The longest what Tars types about a question waits for that answer: the wait, and a follower's own steps. */
+const ANSWER_READ_MAX_MS = FINAL_ANSWER_WAIT_MS + 2_000;
 /** What an answer keeps: a million characters, far past any final message, under the API's 4 MB body. */
 export const ANSWER_MAX = 1_000_000;
 
-type Window = { since: number; until: number };
+/** `endedAt`: when the task ended. A prompt after it opens the next turn, of which nothing is this task's. */
+type Window = { since: number; until: number; endedAt?: number };
+
+/** Each agent's followed task whose final answer is not read yet, and what is told once it is. */
+const toRead = new Map<string, { endedAt: () => number | null; readers: Set<() => void> }>();
+
+/** Says that this task's final answer will be read once it ends (`endedAt`). Returns what says it was, or never will be. */
+export function answerToRead(agentId: string, endedAt: () => number | null): () => void {
+  const entry = { endedAt, readers: new Set<() => void>() };
+  toRead.set(agentId, entry);
+  return () => {
+    // Not the next task's, when it began meanwhile.
+    if (toRead.get(agentId) === entry) toRead.delete(agentId);
+    for (const told of entry.readers) told();
+  };
+}
+
+/**
+ * While the final answer of the task this agent just ended is still to be read, what settles once it was, or
+ * ANSWER_READ_MAX_MS after the end whatever happens; undefined the rest of the time. A message typed there reads as the
+ * prompt after the task, and a final line written after it as that prompt's answer (the Audit's B1 on #1034): what
+ * Tars types about a question waits for it (user-questions.ts).
+ */
+export function answerBeingRead(agentId: string): Promise<void> | undefined {
+  const entry = toRead.get(agentId);
+  const endedAt = entry?.endedAt() ?? null;
+  const left = endedAt === null ? 0 : endedAt + ANSWER_READ_MAX_MS - Date.now();
+  if (!entry || left <= 0) return undefined;
+  return new Promise((resolve) => {
+    const told = () => {
+      clearTimeout(limit);
+      entry.readers.delete(told);
+      resolve();
+    };
+    const limit = setTimeout(told, left);
+    entry.readers.add(told);
+  });
+}
+
+/** What a transcript holds for a task: its answer, and whether the agent wrote anything there for it. */
+export type AnswerRead = { answer: string | null; spoke: boolean };
+
+/** One transcript's lines, read in order. `cut`: the task was cut, stopped or failed, so all its agent wrote counts. */
+interface AnswerReader {
+  line(line: string): void;
+  read(cut: boolean): AnswerRead;
+}
 
 /**
  * A task's answer from the messages the agent wrote in it, in order: its report, the longest of them (the later of
@@ -45,41 +102,74 @@ export function reportOf(messages: readonly string[]): string | null {
   return whole.length <= ANSWER_MAX ? whole.join('') : `${whole.slice(0, ANSWER_MAX).join('')}\n[cut at ${ANSWER_MAX} of ${whole.length} characters]`;
 }
 
-/** Reads lines one by one, keeping the task's messages in order, each message's text blocks joined. */
-function answerReader(window: Window) {
-  let id: string | null = null;
-  let parts: string[] = [];
-  const messages: string[] = [];
+/** A message of the agent's in the task. */
+interface Said {
+  id: string | null;
+  at: number;
+  texts: string[];
+  /** Why it stopped, as Claude Code says it on every line of a message (`tool_use`, `end_turn`...). Qwen Code says nothing. */
+  stop: string | null;
+  /** Its last block is a tool call: what tells, when nothing says why it stopped. */
+  call: boolean;
+  qwen: boolean;
+}
+
+/** Whether the agent wrote it beside an action: narration, never a final answer. */
+const besideAction = (m: Said): boolean => (m.stop === null ? m.call : m.stop === 'tool_use');
+
+/** Reads lines one by one, keeping the task's messages in order: Claude Code's transcript, and Qwen Code's. */
+function answerReader(window: Window): AnswerReader {
+  const messages: Said[] = [];
+  let nextPromptAt = Infinity;
   return {
     line(line: string): void {
-      if (!line.includes('"assistant"')) return;
-      let rec: { type?: unknown; timestamp?: unknown; isSidechain?: unknown; isMeta?: unknown; uuid?: unknown; message?: { id?: unknown; content?: unknown; parts?: unknown } };
+      const prompt = window.endedAt !== undefined && line.includes('"user"');
+      if (!prompt && !line.includes('"assistant"')) return;
+      let rec: { type?: unknown; timestamp?: unknown; isSidechain?: unknown; isMeta?: unknown; uuid?: unknown; message?: { id?: unknown; content?: unknown; parts?: unknown; stop_reason?: unknown } };
       try {
         rec = JSON.parse(line);
       } catch {
         return;
       }
-      if (rec.type !== 'assistant' || rec.isSidechain === true || rec.isMeta === true) return;
+      if ((rec.type !== 'assistant' && rec.type !== 'user') || rec.isSidechain === true || rec.isMeta === true) return;
       const at = Date.parse(String(rec.timestamp ?? ''));
       if (!Number.isFinite(at) || at < window.since || at > window.until) return;
-      const content = Array.isArray(rec.message?.content) ? rec.message.content as Array<{ type?: unknown; text?: unknown }> : [];
+      type Block = { type?: unknown; text?: unknown; thought?: unknown; functionCall?: unknown };
+      const list = (v: unknown): Block[] => (Array.isArray(v) ? v.filter((b) => b && typeof b === 'object') : []);
+      const content = list(rec.message?.content);
       // Qwen Code writes `parts` (Gemini's shape), a part of thinking marked `thought`.
-      const qwenParts = Array.isArray(rec.message?.parts) ? rec.message.parts as Array<{ text?: unknown; thought?: unknown }> : [];
-      const texts = [
-        ...content.filter((b) => b?.type === 'text' && typeof b.text === 'string' && b.text.trim()).map((b) => b.text as string),
-        ...qwenParts.filter((b) => b && b.thought !== true && typeof b.text === 'string' && b.text.trim()).map((b) => b.text as string),
-      ];
-      if (!texts.length) return;
-      const messageId = typeof rec.message?.id === 'string' ? rec.message.id : typeof rec.uuid === 'string' ? rec.uuid : null;
-      if (messageId === null || messageId !== id) {
-        if (parts.length) messages.push(parts.join('\n\n'));
-        id = messageId;
-        parts = [];
+      const parts = list(rec.message?.parts);
+      if (rec.type === 'user') {
+        const typed = typeof rec.message?.content === 'string' || [...content.filter((b) => b.type === 'text'), ...parts].some((b) => typeof b.text === 'string');
+        if (typed && window.endedAt !== undefined && at > window.endedAt) nextPromptAt = Math.min(nextPromptAt, at);
+        return;
       }
-      parts.push(...texts);
+      const id = typeof rec.message?.id === 'string' ? rec.message.id : typeof rec.uuid === 'string' ? rec.uuid : null;
+      let message = messages[messages.length - 1];
+      if (!message || id === null || message.id !== id) {
+        message = { id, at, texts: [], stop: null, call: false, qwen: parts.length > 0 };
+        messages.push(message);
+      }
+      if (typeof rec.message?.stop_reason === 'string') message.stop = rec.message.stop_reason;
+      for (const b of [...content, ...parts]) {
+        if (b.type === 'tool_use' || b.functionCall !== undefined) message.call = true;
+        else if ((b.type === 'text' || parts.length > 0) && b.thought !== true && typeof b.text === 'string' && b.text.trim()) {
+          message.texts.push(b.text);
+          message.call = false;
+        }
+      }
     },
-    answer(): string | null {
-      return reportOf(parts.length ? [...messages, parts.join('\n\n')] : messages);
+    read(cut: boolean): AnswerRead {
+      const own = messages.filter((m) => m.at < nextPromptAt);
+      const last = own[own.length - 1];
+      const report = (said: Said[]) => reportOf(said.map((m) => m.texts.join('\n\n')));
+      if (cut || !last) return { answer: report(own), spoke: own.length > 0 };
+      // Not there yet: the agent's last message is an action's, or its text is still to be written.
+      if (besideAction(last) || !last.texts.length) return { answer: null, spoke: true };
+      // A report that ended a turn stays when a memory note and a closing line followed it (reportOf). Qwen Code does
+      // not say which message ended a turn: of its own, only those after the last action.
+      const lastAction = own.map(besideAction).lastIndexOf(true);
+      return { answer: report(own.filter((m, i) => !besideAction(m) && (!m.qwen || i > lastAction))), spoke: true };
     },
   };
 }
@@ -88,7 +178,7 @@ function answerReader(window: Window) {
 export function finalAnswerOf(lines: Iterable<string>, window: Window): string | null {
   const reader = answerReader(window);
   for (const line of lines) reader.line(line);
-  return reader.answer();
+  return reader.read(false).answer;
 }
 
 /**
@@ -96,44 +186,54 @@ export function finalAnswerOf(lines: Iterable<string>, window: Window): string |
  * message, its `content`; the user's input, the system's errors and the tool steps are not. agy writes its times to
  * the second, so the task is opened in the file by its prompt: the first prompt written in or after the second the
  * task began, the replies after it in the file being the task's (a reply of the task before, written in that same
- * second, comes before it). Without that prompt, the replies from that second on.
+ * second, comes before it). Without that prompt, the replies from that second on. The model is asked again only once
+ * its tools ran (its Stop says NO_TOOL_CALL): the final answer is its last reply, with no tool step after it. A prompt
+ * from the second the task ended, or later, opens the next one, typed in while this answer is waited for.
  */
-function agyAnswerReader(window: Window) {
+function agyAnswerReader(window: Window): AnswerReader {
   const messages: string[] = [];
   const fromSecond = Math.floor(window.since / 1000) * 1000;
   let opened = false;
+  let atWork = false;
+  let over = false;
   const early: string[] = [];
   return {
     line(line: string): void {
       const step = agyStep(line);
-      if (!step || step.at < fromSecond || step.at > window.until) return;
+      if (over || !step || step.at < fromSecond || step.at > window.until) return;
       if (step.kind === 'prompt') {
+        if (window.endedAt !== undefined && (step.at > window.endedAt || (opened && step.at >= Math.floor(window.endedAt / 1000) * 1000))) {
+          over = true;
+          return;
+        }
         opened = true;
+        atWork = false;
         return;
       }
-      (opened ? messages : early).push(step.text);
+      atWork = step.kind === 'tool';
+      if (step.kind === 'reply') (opened ? messages : early).push(step.text);
     },
-    answer(): string | null {
-      return reportOf(opened ? messages : early);
+    read(cut: boolean): AnswerRead {
+      const said = opened ? messages : early;
+      return { answer: cut ? reportOf(said) : atWork ? null : reportOf(said.slice(-1)), spoke: said.length > 0 || atWork };
     },
   };
 }
 
 /** One transcript, streamed: only the answer is kept, never a line of it. */
-async function answerInFile(file: string, window: Window, agy = false): Promise<string | null> {
-  if (!fs.existsSync(file)) return null;
-  const reader = agy ? agyAnswerReader(window) : answerReader(window);
+async function answerInFile(file: string, reader: AnswerReader, cut: boolean): Promise<AnswerRead> {
+  if (!fs.existsSync(file)) return { answer: null, spoke: false };
   const input = fs.createReadStream(file, { encoding: 'utf-8' });
   const lines = readline.createInterface({ input, crlfDelay: Infinity });
   try {
     for await (const line of lines) reader.line(line);
   } catch {
-    return reader.answer();
+    // Read as far as it could be.
   } finally {
     lines.close();
     input.destroy();
   }
-  return reader.answer();
+  return reader.read(cut);
 }
 
 /** A session id as grok writes them: a UUID, never a path (it names its transcript's folder and file). */
@@ -198,10 +298,11 @@ const GROK_SYNTHETIC_PROMPTS = [
   'Workers finished their turns, and their final outputs are',
 ] as const;
 
-type GrokSegment = { flat: string; messages: string[] };
-type GrokEvent = { kind: 'prompt'; flat: string } | { kind: 'assistant'; text: string };
+/** `afterAction`: how many of its messages came before its last tool call. */
+type GrokSegment = { flat: string; messages: string[]; afterAction: number; acted: boolean };
+type GrokEvent = { kind: 'prompt'; flat: string } | { kind: 'assistant'; text: string } | { kind: 'tool' };
 
-/** One line of grok's transcript: a real user prompt, or an assistant message that is not beside a tool call. */
+/** One line of grok's transcript: a real user prompt, a tool call or its result, or an assistant message beside none. */
 function grokEventOf(line: string): GrokEvent | null {
   if (!line.trim()) return null;
   let rec: { role?: unknown; content?: unknown; message?: { role?: unknown; content?: unknown } };
@@ -218,7 +319,7 @@ function grokEventOf(line: string): GrokEvent | null {
     if (typeof content === 'string') raw = content;
     else if (Array.isArray(content)) {
       const blocks = content as Array<{ type?: unknown; text?: unknown }>;
-      if (blocks.some((b) => b && (b.type === 'tool_result' || b.type === 'tool_use' || b.type === 'tool_call'))) return null;
+      if (blocks.some((b) => b && (b.type === 'tool_result' || b.type === 'tool_use' || b.type === 'tool_call'))) return { kind: 'tool' };
       const texts = blocks.filter((b) => b?.type === 'text' && typeof b.text === 'string').map((b) => b.text as string);
       if (texts.length) raw = texts.join('\n');
     }
@@ -238,7 +339,7 @@ function grokEventOf(line: string): GrokEvent | null {
     else if (Array.isArray(content)) {
       const blocks = content as Array<{ type?: unknown; text?: unknown }>;
       // Narration written beside a tool call is not the final answer.
-      if (blocks.some((b) => b && (b.type === 'tool_use' || b.type === 'tool_call'))) return null;
+      if (blocks.some((b) => b && (b.type === 'tool_use' || b.type === 'tool_call'))) return { kind: 'tool' };
       const texts = blocks.filter((b) => b?.type === 'text' && typeof b.text === 'string' && b.text.trim()).map((b) => b.text as string);
       if (texts.length) text = texts.join('\n\n');
     }
@@ -247,24 +348,42 @@ function grokEventOf(line: string): GrokEvent | null {
   return null;
 }
 
-/** The final answer of the task from grok's segments: by its task id, then its clipped text, else the last turn. */
-function grokAnswerOfSegments(segments: readonly GrokSegment[], task?: { ref?: string; text?: string }): string | null {
+/** The task's own segment of grok's: by its task id, then its clipped text, else the last turn. */
+function grokSegmentOf(segments: readonly GrokSegment[], task?: { ref?: string; text?: string }): GrokSegment | null {
   if (!segments.length) return null;
   if (task?.ref && /^t-[0-9a-f]{8}$/.test(task.ref)) {
     const tagged = new RegExp(`(?:^|[^0-9a-zA-Z])task ${task.ref}(?![0-9a-f])`);
     for (let i = segments.length - 1; i >= 0; i--) {
-      if (tagged.test(segments[i].flat)) return reportOf(segments[i].messages);
+      if (tagged.test(segments[i].flat)) return segments[i];
     }
   }
   if (task?.text) {
     const wanted = task.text.replace(/\s+/g, ' ').trim();
     if (wanted) {
       for (let i = segments.length - 1; i >= 0; i--) {
-        if (segments[i].flat.includes(wanted)) return reportOf(segments[i].messages);
+        if (segments[i].flat.includes(wanted)) return segments[i];
       }
     }
   }
-  return reportOf(segments[segments.length - 1].messages);
+  return segments[segments.length - 1];
+}
+
+function grokAnswerReader(task?: { ref?: string; text?: string }): AnswerReader {
+  const segments: GrokSegment[] = [];
+  return {
+    line(line: string): void {
+      const event = grokEventOf(line);
+      const open = segments[segments.length - 1];
+      if (event?.kind === 'prompt') segments.push({ flat: event.flat, messages: [], afterAction: 0, acted: false });
+      else if (event?.kind === 'assistant') open?.messages.push(event.text);
+      else if (event && open) Object.assign(open, { afterAction: open.messages.length, acted: true });
+    },
+    read(cut: boolean): AnswerRead {
+      const own = grokSegmentOf(segments, task);
+      if (!own) return { answer: null, spoke: false };
+      return { answer: reportOf(cut ? own.messages : own.messages.slice(own.afterAction)), spoke: own.acted || own.messages.length > 0 };
+    },
+  };
 }
 
 /**
@@ -273,84 +392,91 @@ function grokAnswerOfSegments(segments: readonly GrokSegment[], task?: { ref?: s
  * timestamps, so the prompt opens the turn; auto-wake and notification prompts neither open nor split one.
  */
 export function finalGrokAnswerOf(lines: Iterable<string>, task?: { ref?: string; text?: string }): string | null {
-  const segments: GrokSegment[] = [];
-  for (const line of lines) {
-    const event = grokEventOf(line);
-    if (!event) continue;
-    if (event.kind === 'prompt') segments.push({ flat: event.flat, messages: [] });
-    else if (segments.length) segments[segments.length - 1].messages.push(event.text);
-  }
-  return grokAnswerOfSegments(segments, task);
+  const reader = grokAnswerReader(task);
+  for (const line of lines) reader.line(line);
+  return reader.read(false).answer;
 }
 
-/** One grok transcript, streamed: only the segments are kept, never a line of it. */
-async function grokAnswerInFile(file: string, task?: { ref?: string; text?: string }): Promise<string | null> {
-  if (!fs.existsSync(file)) return null;
-  const segments: GrokSegment[] = [];
-  const input = fs.createReadStream(file, { encoding: 'utf-8' });
-  const lines = readline.createInterface({ input, crlfDelay: Infinity });
-  try {
-    for await (const line of lines) {
-      const event = grokEventOf(line);
-      if (!event) continue;
-      if (event.kind === 'prompt') segments.push({ flat: event.flat, messages: [] });
-      else if (segments.length) segments[segments.length - 1].messages.push(event.text);
-    }
-  } catch {
-    return grokAnswerOfSegments(segments, task);
-  } finally {
-    lines.close();
-    input.destroy();
+/** What a task's answer is read from. `configDir`: see readFinalAnswer. */
+export interface AnsweredTask {
+  sessionIds: string[]; projectPath: string | null; worktreePath: string | null; startedAt: number; endedAt: number | null;
+  configDir?: string; provider?: string | null; ref?: string; text?: string;
+}
+
+/** The transcripts a task's answer may be in, the latest session's first, an account's folder before ~/.claude. */
+function transcriptsOf(task: AnsweredTask, homeDir: string): string[] {
+  const roots = task.provider === 'grok'
+    ? [task.worktreePath, task.projectPath].filter((r, i, all): r is string => !!r && all.indexOf(r) === i)
+    : transcriptRoots(task.worktreePath ?? undefined, task.projectPath ?? undefined);
+  return [...task.sessionIds].reverse().flatMap((sessionId): Array<string | null> => {
+    // agy keeps its conversations under its own home, whatever the folder.
+    if (task.provider === ANTIGRAVITY_PROVIDER_ID) return [agyTranscriptPath(sessionId, homeDir)];
+    return roots.flatMap((root) => {
+      if (task.provider === 'grok') return [grokTranscriptPath(root, sessionId, homeDir)];
+      if (task.provider === QWEN_PROVIDER_ID) return [qwenTranscriptPath(root, sessionId, homeDir)];
+      return [
+        ...(task.configDir ? [path.join(task.configDir, 'projects', encodeProjectDirName(root), `${sessionId}.jsonl`)] : []),
+        transcriptPath(root, sessionId, homeDir),
+      ];
+    });
+  }).filter((file): file is string => file !== null);
+}
+
+/** The first of these transcripts the agent wrote in for the task says its answer, or that it is not there. */
+async function readAnswer(task: AnsweredTask, files: readonly string[], cut: boolean): Promise<AnswerRead> {
+  const window: Window = {
+    since: task.startedAt, until: (task.endedAt ?? Date.now()) + END_SLACK_MS, ...(task.endedAt !== null ? { endedAt: task.endedAt } : {}),
+  };
+  let spoke = false;
+  for (const file of files) {
+    // grok writes no timestamps: its prompt opens the task, and its task id or clipped text finds it.
+    const reader = task.provider === 'grok' ? grokAnswerReader({ ref: task.ref, text: task.text })
+      : task.provider === ANTIGRAVITY_PROVIDER_ID ? agyAnswerReader(window) : answerReader(window);
+    const found = await answerInFile(file, reader, cut);
+    if (found.answer !== null || (found.spoke && !cut)) return found;
+    spoke ||= found.spoke;
   }
-  return grokAnswerOfSegments(segments, task);
+  return { answer: null, spoke };
 }
 
 /**
  * The final answer of a terminal task, from its sessions' transcripts (Claude
  * Code's, Qwen Code's, the Antigravity CLI's, grok's), the
- * latest session that answered first; null when none is there to read (a CLI
- * that writes no such transcript, a session never written). `configDir` is
+ * latest session the agent wrote in for it; null when it is not there (a CLI
+ * that writes no such transcript, a session never written, an agent whose last
+ * word is an action). `cut`: a task that was cut, stopped or failed, which gives
+ * back what its agent had written. `configDir` is
  * the CLAUDE_CONFIG_DIR its CLI ran with (a Claude account after the first),
  * which keeps its transcripts under projects/ instead of ~/.claude.
  */
-export async function readFinalAnswer(
-  task: { sessionIds: string[]; projectPath: string | null; worktreePath: string | null; startedAt: number; endedAt: number | null; configDir?: string; provider?: string | null; ref?: string; text?: string },
-  homeDir = os.homedir(),
-): Promise<string | null> {
-  const window = { since: task.startedAt, until: (task.endedAt ?? Date.now()) + END_SLACK_MS };
-  // agy keeps its conversations under its own home, whatever the folder.
-  if (task.provider === ANTIGRAVITY_PROVIDER_ID) {
-    for (const sessionId of [...task.sessionIds].reverse()) {
-      const answer = await answerInFile(agyTranscriptPath(sessionId, homeDir), window, true);
-      if (answer !== null) return answer;
+export async function readFinalAnswer(task: AnsweredTask, homeDir = os.homedir(), cut = false): Promise<string | null> {
+  return (await readAnswer(task, transcriptsOf(task, homeDir), cut)).answer;
+}
+
+/**
+ * A finished task's final answer, waited for up to `waitMs` when it is not in its transcript yet: Claude Code and Qwen
+ * Code write it there a moment after the Stop that ends the task (BAC-1072). `answer` null and `spoke` true: it is
+ * missing. `spoke` false: Tars reads no transcript of this task at all. `onWait`: told once, when it is not there and
+ * the wait begins, so that nothing else of the agent's waits with it.
+ */
+export async function readFinalAnswerWhenReady(task: AnsweredTask, homeDir = os.homedir(), waitMs = FINAL_ANSWER_WAIT_MS, onWait?: () => void): Promise<AnswerRead> {
+  const files = transcriptsOf(task, homeDir);
+  const sizes = () => files.map((file) => fs.statSync(file, { throwIfNoEntry: false })?.size ?? -1).join();
+  const deadline = Date.now() + waitMs;
+  let waiting = false;
+  for (;;) {
+    const read = sizes();
+    const found = await readAnswer(task, files, false);
+    if (found.answer !== null) return found;
+    if (!waiting) {
+      waiting = true;
+      onWait?.();
     }
-    return null;
+    // A transcript can be large: read again only once one of them grew.
+    do {
+      const left = deadline - Date.now();
+      if (left <= 0) return found;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(FINAL_ANSWER_POLL_MS, left)));
+    } while (sizes() === read);
   }
-  // grok writes no timestamps: its prompt opens the task, and its task id or clipped text finds it.
-  if (task.provider === 'grok') {
-    const roots = [task.worktreePath, task.projectPath].filter((r, i, all): r is string => !!r && all.indexOf(r) === i);
-    for (const sessionId of [...task.sessionIds].reverse()) {
-      for (const root of roots) {
-        const file = grokTranscriptPath(root, sessionId, homeDir);
-        if (!file) continue;
-        const answer = await grokAnswerInFile(file, { ref: task.ref, text: task.text });
-        if (answer !== null) return answer;
-      }
-    }
-    return null;
-  }
-  const roots = transcriptRoots(task.worktreePath ?? undefined, task.projectPath ?? undefined);
-  for (const sessionId of [...task.sessionIds].reverse()) {
-    for (const root of roots) {
-      const files = task.provider === QWEN_PROVIDER_ID ? [qwenTranscriptPath(root, sessionId, homeDir)] : [
-        ...(task.configDir ? [path.join(task.configDir, 'projects', encodeProjectDirName(root), `${sessionId}.jsonl`)] : []),
-        transcriptPath(root, sessionId, homeDir),
-      ];
-      for (const file of files) {
-        const answer = await answerInFile(file, window);
-        if (answer !== null) return answer;
-      }
-    }
-  }
-  return null;
 }

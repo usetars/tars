@@ -5,6 +5,10 @@ vi.mock('uuid', () => ({
   v4: vi.fn(() => 'vault-uuid'),
 }));
 
+vi.mock('../../../../electron/core/agent-manager', () => ({
+  agents: new Map(),
+}));
+
 vi.mock('../../../../electron/constants', () => ({
   VAULT_DIR: '/tmp/vault-test',
   MIME_TYPES: { '.png': 'image/png', '.jpg': 'image/jpeg' },

@@ -111,7 +111,7 @@ describe(`the main thread, on a trace store of ${GIB} GiB`, () => {
     try {
       const one = (sql: string) => (db.prepare(sql).get() as { n: number }).n;
       expect(one(`SELECT COUNT(*) AS n FROM requests WHERE request_id NOT LIKE 'treq_seed%'`)).toBe(result.facts.sent);
-      expect(one('SELECT COALESCE(SUM(stored), 0) AS n FROM blobs') + one('SELECT COALESCE(SUM(512 + COALESCE(link_bytes, 0)), 0) AS n FROM requests')
+      expect(one('SELECT COALESCE(SUM(stored), 0) AS n FROM blobs') + 512 * one('SELECT COUNT(*) AS n FROM requests')
         + one('SELECT COALESCE(SUM(length(CAST(tool_call_id AS BLOB)) + length(CAST(part_json AS BLOB))), 0) AS n FROM tool_calls')
         + one('SELECT COALESCE(SUM(length(data)), 0) AS n FROM workspace_versions')).toBe(result.facts.storeSize);
     } finally { db.close(); }

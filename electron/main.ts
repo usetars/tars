@@ -71,6 +71,7 @@ import {
   pluginPtyProcesses,
   endAllTerminals,
   setFieldProbe,
+  setHeldDialogAlert,
   setMessageRecorder,
   writeProgrammaticInput,
   onDialogKeys,
@@ -161,7 +162,7 @@ import { keepQueue, keptQueueRefs, restoreQueues } from './services/agent-queues
 import { oneTaskQueue } from './core/one-task';
 import { replayQueuedItem } from './services/api-routes/agent-routes';
 import { startTaskWatch, turnInterrupted } from './services/task-watch';
-import { cliRunningIn } from './core/agent-pty';
+import { cliRunningIn, terminalIsTheCli } from './core/agent-pty';
 import { beginRun, endStep, noteSkipped, noteStep, recordHeld, startNotice, type PreviousRun } from './services/run-state';
 import { endRestartRecovery, startRestartRecovery } from './services/restart-recovery';
 import { startStallWatch, stopStallWatch, readProcesses, cliProcess, processTreeOf } from './services/stall-watch';
@@ -188,7 +189,8 @@ import { migrateLocalTasks, setKanbanAgentDirectory } from './services/kanban-bo
 import { hermesKanban, tellAgentAsTars, tellOrchestratorAsTars } from './services/api-routes/kanban-routes';
 import { memoryFolderOwners, startMemoryGuard } from './services/memory-guard';
 import { homedir } from 'os';
-import { giveSlotBackForOwner, startHeavySlot, stopHeavySlot, slotStatus } from './services/heavy-slot-runtime';
+import { giveSlotBackForOwner, machineNow, startHeavySlot, stopHeavySlot, slotStatus } from './services/heavy-slot-runtime';
+import { machineAlertsEveryMs, machineAlertsReader, machineAlertsStatus, startMachineAlerts } from './services/machine-alerts';
 import { chatNameOf, inboxAgentOf } from './core/chat-inbox';
 import { installSlotShims } from './services/heavy-slot-cli';
 import { startErrorTriage, stopErrorTriage } from './services/error-triage';
@@ -964,6 +966,11 @@ app.whenReady().then(async () => {
       const agent = agents.get(id);
       return agent ? dialogShown(agent, terminal) : false;
     },
+    nameOf: (id) => agents.get(id)?.name || undefined,
+    liveTerminalOf: (id) => {
+      const ptyId = agents.get(id)?.ptyId;
+      return ptyId ? ptyProcesses.get(ptyId) : undefined;
+    },
   }));
   // Requests still out from the run before: what was queued or typed into a
   // terminal that is gone never ran, and each requester is told (the Audit's
@@ -1039,6 +1046,20 @@ app.whenReady().then(async () => {
   ipcMain.handle('heavySlot:status', () => slotStatus());
   // The owner gives a lease back from the window (the Audit's M2 on #537); its holder and orchestrator are told.
   ipcMain.handle('heavySlot:giveBack', (_e, id: unknown) => typeof id === 'string' && giveSlotBackForOwner(id));
+  // The machine's disk, memory and swap, always watched: every project's orchestrator told once per level crossed,
+  // and Tars stops nothing (services/machine-alerts.ts, 3.0.0). Read from the slot's shared reading.
+  startMachineAlerts(machineAlertsEveryMs(process.env), {
+    read: machineAlertsReader(process.env, app.isPackaged, async () => {
+      const m = await machineNow();
+      return { at: Date.parse(m.at), diskFreeGb: m.diskFreeGb, memFreePct: m.memFreePct, swapUsedMb: m.swapUsedMb };
+    }),
+    projects: () => [...new Set([...agents.values()].map((a) => a.projectPath))],
+    tell: tellOrchestratorAsTars,
+    orchestratorName: (project) => inboxAgentOf(project, agents.values())?.name ?? null,
+    log: (line) => retentionLog(`[machine-alerts] ${line}`, path.join(DATA_DIR, 'logs', 'machine-alerts.log')),
+    changed: (view) => broadcastToAllWindows('machineAlerts:changed', view),
+  });
+  ipcMain.handle('machineAlerts:status', () => machineAlertsStatus());
   // codex's turns, read from its session log and posted as its terminal's hooks
   // would post them, with that terminal's own token (services/codex-sessions.ts).
   // What a CLI without Tars's hooks would have posted, posted as its terminal,
@@ -1218,6 +1239,19 @@ app.whenReady().then(async () => {
   // And nothing is typed into a dialog its CLI shows: a permission, an
   // AskUserQuestion. Its Enter would answer it (the Audit, 2026-09-24).
   wireDialogProbe();
+  // A message held behind a dialog past the limit is told once, never left
+  // silent for hours. The person is told; Tars never presses Enter on a guess.
+  setHeldDialogAlert((agentId, count, heldMs) => {
+    const agent = agents.get(agentId);
+    const name = agent?.name || `Agent ${agentId.slice(0, 6)}`;
+    const minutes = Math.max(1, Math.round(heldMs / 60_000));
+    sendNotification(
+      `${name} is waiting for your answer`,
+      `${count === 1 ? 'A message has' : `${count} messages have`} been waiting for ${minutes} minute${minutes === 1 ? '' : 's'} behind a question this agent asks. Open the agent and answer it: ${count === 1 ? 'the message goes' : 'the messages go'} in right after.`,
+      agentId,
+      appSettings,
+    );
+  });
   // And the keys the window types into a dialog witness the owner's answer to an orchestrator's AskUserQuestion,
   // which Tars then reads in the transcript and records as the owner's words (services/owner-answers.ts, BAC-625).
   const ownerAnswers = createOwnerAnswers({
@@ -1376,7 +1410,7 @@ app.on('before-quit', (event) => {
     // tree read and its hangup sent before endAllTerminals first yields. The
     // delegated runs' grace below is synchronous, so the two graces run at
     // once instead of one after the other.
-    const terminals = endAllTerminals();
+    const terminals = endAllTerminals(undefined, terminalIsTheCli);
     // The commands Tars started outside the terminals get SIGTERM, then SIGKILL after their grace
     // (END_GRACE_MS, core/version-probe.ts): git removes its index.lock in between. Waited on with the terminals.
     let commandsEnded: Promise<void> = Promise.resolve();

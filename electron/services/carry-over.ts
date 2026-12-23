@@ -59,10 +59,11 @@ function noteOf(v: unknown): CarriedNote | null {
   if (news.background !== undefined && !(Array.isArray(news.background) && news.background.length <= 50
     && news.background.every((b) => typeof b === 'string' && BACKGROUND_ID.test(b)))) return null;
   if (news.handedAt !== undefined && typeof news.handedAt !== 'string') return null;
+  if (news.droppedAt !== undefined && typeof news.droppedAt !== 'number') return null;
   // Only the fields agent-watch writes: nothing else rides along into a note.
   const kept: CarriedNote['news'] = { kind: news.kind as string, status: news.status as string };
   if (news.since !== undefined && typeof news.since !== 'string') return null;
-  for (const key of ['reason', 'background', 'handedAt', 'since'] as const) if (news[key] !== undefined) kept[key] = news[key];
+  for (const key of ['reason', 'background', 'handedAt', 'since', 'droppedAt'] as const) if (news[key] !== undefined) kept[key] = news[key];
   return { requesterId: v.requesterId, childId: v.childId, news: kept, at: v.at };
 }
 

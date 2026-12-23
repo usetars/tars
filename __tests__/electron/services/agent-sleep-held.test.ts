@@ -32,7 +32,10 @@ vi.mock('../../../electron/core/agent-asleep', () => ({
   waitsOnItself: vi.fn(() => false),
   restPendingOf: vi.fn(() => undefined),
 }));
-vi.mock('../../../electron/core/agent-pty', () => ({ cliRunningIn: vi.fn((terminal: unknown) => !!terminal) }));
+vi.mock('../../../electron/core/agent-pty', () => ({
+  cliRunningIn: vi.fn((terminal: unknown) => !!terminal),
+  terminalIsTheCli: vi.fn(() => false),
+}));
 vi.mock('../../../electron/core/agent-launch', () => ({ cliLaunchedAt: vi.fn(() => 0), sessionStarting: vi.fn(() => false) }));
 vi.mock('../../../electron/core/end-of-turn', () => ({ hasClaudeHooks: vi.fn(() => true) }));
 vi.mock('../../../electron/core/task-requests', () => ({ isOwedByRequests: vi.fn(() => false) }));
