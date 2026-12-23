@@ -1,0 +1,180 @@
+import { describe, it, expect } from 'vitest';
+import {
+  activeTile, activeWords, agentsNote, chatsNote, chatsToSettle, projectLines, projectsLine, removalLines, teamSays, workWord,
+  type ProjectLine, type ProjectsInput,
+} from '../../src/lib/projects-page';
+import type { AgentStatus, ChatView } from '../../src/types/electron';
+
+/**
+ * What the Projects page and a project's page say (src/lib/projects-page.ts). Frames: 8.01 to 8.19 of
+ * design/b/projects.pen. Written before the code. How it can fail:
+ * 1. a project is listed twice for a slash at its end, or one with only agents, or only chats, is missing;
+ * 2. a project taken off Tars is still listed, or a hidden one is gone, or is not last;
+ * 3. the most recently active is not first, or a project climbs the list each time a terminal repaints;
+ * 4. the line over the title counts the agents of a project that is not listed, or says "1 projects", or "0 hidden";
+ * 5. an agent that runs a chat counts as a member, or its orchestrator counts as a chat and is not one of the rows;
+ * 6. a pinned chat is missing from its project's chats, or one put away is there;
+ * 7. "at work" counts who asks, who rests or who sleeps; a project where one only asks reads "at rest";
+ * 8. a project with every agent stopped reads "at rest", and one with no agent anything but "none yet";
+ * 9. a date reads in another day's words around midnight, prints NaN, or loses the year of an older one;
+ * 10. the removal's window counts the chats already settled, says "1 agents", or a line about nothing;
+ * 11. the two ways to remove a project differ by more than what becomes of its agents;
+ * 12. an agent asleep says a sentence longer than its row, or hides why it could not wake.
+ */
+
+// In the window's own time, as the page reads it.
+const NOW = new Date(2026, 11, 10, 10, 49);
+const at = (day: number, hour: number, minute: number, month = 11, year = 2026) => new Date(year, month, day, hour, minute).toISOString();
+const ATLAS = '/Users/x/projects/atlas-api';
+const PIER = '/Users/x/notes/pier-notes';
+
+const agent = (o: Partial<AgentStatus>): AgentStatus => ({
+  id: 'a', name: 'Backend', status: 'idle', provider: 'claude', role: 'worker', projectPath: ATLAS, skills: [], output: [],
+  createdAt: at(1, 9, 0), lastActivity: at(10, 8, 0), restSince: at(10, 8, 0), ...o,
+} as AgentStatus);
+const chat = (o: Partial<ChatView>): ChatView => ({
+  id: 'c', projectPath: ATLAS, number: 2, title: 'Release notes', titleSource: 'user', runnerId: null, sessionIds: [],
+  pinned: false, snoozedUntil: null, settledAt: null, inbox: false, createdAt: at(1, 9, 0), updatedAt: at(1, 9, 0),
+  lastActivityAt: at(10, 7, 0), runner: null, ...o,
+} as ChatView);
+const orion = agent({ id: 'orion', name: 'Orion', role: 'orchestrator' });
+const main = chat({ id: 'main', number: 1, title: 'Main', runnerId: 'orion', runner: { id: 'orion', name: 'Orion', status: 'idle', waking: false, live: true, lastActivity: at(10, 8, 0), permissionAsk: null } });
+
+const lines = (o: Partial<ProjectsInput>): ProjectLine[] => projectLines({
+  known: [], seen: [], agents: [], chats: [], prefs: { hidden: [], removed: [], defaultPath: '' }, now: NOW.getTime(), ...o,
+});
+const names = (list: ProjectLine[]) => list.map(line => line.name);
+
+describe('projectLines', () => {
+  it('lists each folder once, whoever knows it (1)', () => {
+    const list = lines({
+      known: [{ path: `${ATLAS}/`, custom: true }],
+      agents: [agent({}), agent({ id: 'b', projectPath: '/w/harbor' })],
+      chats: [main, chat({ id: 'p', projectPath: PIER })],
+      seen: [{ path: ATLAS, lastActivity: new Date(at(9, 9, 0)) }],
+    });
+    expect(names(list).sort()).toEqual(['atlas-api', 'harbor', 'pier-notes']);
+    expect(list.find(line => line.name === 'atlas-api')).toMatchObject({ path: ATLAS, added: true });
+    expect(list.find(line => line.name === 'harbor')).toMatchObject({ added: false });
+  });
+
+  it('leaves out what was removed, and puts what is hidden last (2)', () => {
+    const list = lines({
+      known: [{ path: '/w/old', custom: true }, { path: PIER, custom: true }, { path: '/w/gone' }],
+      agents: [agent({ projectPath: '/w/old', restSince: at(10, 10, 48) })],
+      chats: [chat({ projectPath: '/w/gone', settledAt: at(10, 9, 0) })],
+      prefs: { hidden: ['/w/old/'], removed: ['/w/gone/'], defaultPath: PIER },
+    });
+    expect(names(list)).toEqual(['pier-notes', 'old']);
+    expect(list.map(line => [line.hidden, line.isDefault])).toEqual([[false, true], [true, false]]);
+  });
+
+  it('puts the most recently active first, by its turns and not by what its terminals print (3)', () => {
+    const work = (id: string, projectPath: string, since: string, printed: string) => agent({ id, projectPath, status: 'running', restSince: undefined, statusSince: since, lastActivity: printed });
+    const one = work('1', '/w/one', at(10, 10, 40), at(10, 10, 41));
+    const two = work('2', '/w/two', at(10, 10, 30), at(10, 10, 48));
+    const list = lines({ agents: [two, one] });
+    expect(names(list)).toEqual(['one', 'two']);
+    expect(list.map(line => line.activeAt)).toEqual([Date.parse(at(10, 10, 41)), Date.parse(at(10, 10, 48))]);
+    expect(names(lines({ known: [{ path: '/w/b' }, { path: '/w/a' }], agents: [one] }))).toEqual(['one', 'a', 'b']);
+  });
+
+  it('counts its members and its chats as the sidebar lists them (5, 6)', () => {
+    const runner = agent({ id: 'r', name: 'Release notes', kind: 'chat' });
+    const [atlas] = lines({
+      agents: [agent({ id: 'fe', name: 'Frontend' }), orion, runner],
+      chats: [
+        main,
+        chat({ id: 'pin', title: 'Plan', pinned: true }),
+        chat({ id: 'open', number: 3, runnerId: 'r', runner: { ...main.runner!, id: 'r' } }),
+        chat({ id: 'later', snoozedUntil: at(12, 9, 0) }),
+        chat({ id: 'done', settledAt: at(9, 9, 0), pinned: true }),
+      ],
+    });
+    expect(atlas.team.map(member => member.name)).toEqual(['Orion', 'Frontend']);
+    expect(atlas.chats.map(row => row.title)).toEqual(['Orion', 'Frontend', 'Plan', 'Release notes']);
+    expect([atlas.snoozed, atlas.settled]).toEqual([1, 1]);
+  });
+});
+
+describe('what the lines say', () => {
+  const counts = (...agents: Partial<AgentStatus>[]) => lines({ known: [{ path: ATLAS }], agents: agents.map((o, i) => agent({ id: `${i}`, ...o })) })[0].counts;
+  const working: Partial<AgentStatus> = { status: 'running' };
+  const asking: Partial<AgentStatus> = { status: 'waiting', restSince: undefined, waitingOn: { kind: 'question', text: 'Which one?' } as AgentStatus['waitingOn'] };
+
+  it('counts projects, agents and hidden ones over the title (4)', () => {
+    const list = lines({ known: [{ path: PIER }], agents: [orion, agent({ id: 'b' })], prefs: { hidden: [PIER], removed: [], defaultPath: '' } });
+    expect(projectsLine(list)).toBe('2 projects · 2 agents · 1 hidden');
+    expect(projectsLine(lines({ agents: [orion] }))).toBe('1 project · 1 agent');
+    expect(projectsLine([])).toBe('0 projects');
+  });
+
+  it('says who works, else who asks, else that it rests (7)', () => {
+    expect(workWord(counts(working, working, asking))).toEqual({ word: '2 at work', state: 'working' });
+    expect(workWord(counts(asking, {}))).toEqual({ word: '1 asks you', state: 'asks' });
+    expect(workWord(counts({ status: 'asleep' }, {}))).toEqual({ word: 'at rest', state: null });
+    expect(workWord(counts())).toEqual({ word: 'at rest', state: null });
+  });
+
+  it('says it of a team, stopped and missing ones included (7, 8)', () => {
+    expect(agentsNote(counts(working, working, asking, { status: 'asleep' }))).toBe('2 at work · 1 asks you');
+    expect(agentsNote(counts({ status: 'stopped' }, { status: 'stopped' }))).toBe('2 stopped');
+    expect(agentsNote(counts({ status: 'stopped' }, {}))).toBe('at rest');
+    expect(agentsNote(counts({ status: 'error' }, working))).toBe('1 at work · 1 error');
+    expect(agentsNote(counts())).toBe('none yet');
+  });
+
+  it('says how many chats were put away (6, 8)', () => {
+    expect(chatsNote({ open: 5, snoozed: 1, settled: 12 })).toBe('1 snoozed · 12 settled');
+    expect(chatsNote({ open: 2, snoozed: 0, settled: 0 })).toBe('none settled');
+    expect(chatsNote({ open: 0, snoozed: 0, settled: 0 })).toBe('none yet');
+    expect(chatsNote({ open: 0, snoozed: 0, settled: 3 })).toBe('3 settled');
+  });
+
+  it('writes a moment as today, yesterday or its day (9)', () => {
+    const said = (iso: string) => activeWords(Date.parse(iso), NOW);
+    expect(said(at(10, 0, 1))).toBe('today 00:01');
+    expect(said(at(9, 23, 59))).toBe('yesterday');
+    expect(said(at(3, 9, 0))).toBe('3 Dec');
+    expect(said(at(12, 9, 0, 9, 2025))).toBe('12 Oct 2025');
+    expect(activeWords(null, NOW)).toBe('');
+    expect(activeWords(Number.NaN, NOW)).toBe('');
+    // The first of January: yesterday is in another month and another year.
+    expect(activeWords(Date.parse(at(31, 22, 0)), new Date(2027, 0, 1, 8, 0))).toBe('yesterday');
+  });
+
+  it('writes the same moment in a tile, the large word first (9)', () => {
+    expect(activeTile(Date.parse(at(10, 10, 48)), NOW)).toEqual({ large: '10:48', small: 'today' });
+    expect(activeTile(Date.parse(at(6, 18, 2)), NOW)).toEqual({ large: '6 Dec', small: '18:02' });
+    expect(activeTile(null, NOW)).toEqual({ large: '', small: 'none yet' });
+  });
+
+  it('says of an asleep agent since when, and why one could not wake (12)', () => {
+    expect(teamSays(agent({ status: 'asleep', asleepSince: at(10, 10, 39) }), NOW)).toBe('since 10:39');
+    expect(teamSays(agent({ status: 'asleep', asleepSince: at(6, 18, 2) }), NOW)).toBe('since 6 Dec 18:02');
+    expect(teamSays(agent({ status: 'asleep', asleepSince: at(10, 10, 39), error: 'no terminal' }), NOW)).toContain('no terminal');
+    expect(teamSays(agent({ status: 'running', currentTask: 'Wires the inbox', statusSince: at(10, 10, 47) }), NOW)).toBe('Wires the inbox · 2m');
+  });
+});
+
+describe('the removal', () => {
+  it('counts the chats it will settle, not those already put there (10)', () => {
+    const chats = [main, chat({ id: 'later', snoozedUntil: at(12, 9, 0) }), chat({ id: 'done', settledAt: at(9, 9, 0) }), chat({ id: 'else', projectPath: PIER })];
+    expect(chatsToSettle(chats, `${ATLAS}/`)).toBe(2);
+  });
+
+  it('says one thing a line, and nothing of what there is none of (10)', () => {
+    expect(removalLines({ path: ATLAS, agents: 4, chats: 5 }, 'remove')).toEqual([
+      'Its 4 agents stop and are removed.', 'Its 5 chats move to Settled.', '~/projects/atlas-api stays on disk, untouched.',
+    ]);
+    expect(removalLines({ path: ATLAS, agents: 1, chats: 1 }, 'remove').slice(0, 2)).toEqual(['Its agent stops and is removed.', 'Its chat moves to Settled.']);
+    expect(removalLines({ path: ATLAS, agents: 0, chats: 0 }, 'remove')).toEqual(['~/projects/atlas-api stays on disk, untouched.']);
+  });
+
+  it('changes one line when the agents stay (11)', () => {
+    const [removed, stays] = (['remove', 'stop'] as const).map(agents => removalLines({ path: ATLAS, agents: 4, chats: 5 }, agents));
+    expect(stays[0]).toBe('Its 4 agents stop and stay in Agents.');
+    expect(stays.slice(1)).toEqual(removed.slice(1));
+    expect(removalLines({ path: ATLAS, agents: 1, chats: 0 }, 'stop')[0]).toBe('Its agent stops and stays in Agents.');
+  });
+});

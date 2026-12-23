@@ -19,7 +19,9 @@ import type { AgentStatus, ChatView } from '../../src/types/electron';
  * 11. an agent with no model, or no branch, prints "undefined", "Default" or an empty dot: the frames (4.01) say nothing;
  * 12. a search misses a chat put away, or matches nothing on the project's name, or is thrown by case or spaces;
  * 13. a date that does not parse prints NaN;
- * 14. a chat put away hides that it asks something: a permission or a question is said whichever chat it is in.
+ * 14. a chat put away hides that it asks something: a permission or a question is said whichever chat it is in;
+ * 15. a project taken off Tars, or hidden from the sidebar, is still a group there, for its settled chats or for the
+ *     agents it left; or its settled chats, which can still be read, are gone with it.
  */
 
 const NOW = Date.parse('2026-12-22T10:00:00.000Z');
@@ -132,6 +134,19 @@ describe('sidebarList', () => {
     expect(read({ status: 'completed' })).toEqual(['rest', '12m']);
     expect(read({ status: 'idle', restSince: undefined, statusSince: before(150) })).toEqual(['rest', '2h']);
     expect(read({ status: 'idle', restSince: 'soon', statusSince: undefined })).toEqual(['rest', '']);
+  });
+});
+
+describe('a project left out of the sidebar', () => {
+  const settled = chat({ id: 'done', title: 'Old plan', settledAt: before(5) });
+  const other = agent({ id: 'fe', name: 'Frontend', projectPath: '/p/pier' });
+  const left = (without: string[]) => sidebarList({ chats: [settled], agents: [agent({ status: 'stopped' }), other], added: ['/p/atlas'], without, now: NOW });
+
+  it('has no group, however its path is written, and keeps its settled chats (15)', () => {
+    expect(titles(left([]).projects.map(project => ({ title: project.name })))).toEqual(['atlas', 'pier']);
+    const list = left(['/p/atlas/']);
+    expect(list.projects.map(project => project.name)).toEqual(['pier']);
+    expect(titles(list.settled)).toEqual(['Old plan']);
   });
 });
 
