@@ -1,8 +1,8 @@
-import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { DATA_DIR } from '../constants';
+import { execFileHeld } from '../core/held-exec';
 import type { AgentStatus, AppSettings } from '../types';
 import { host } from '../host/host';
 import { broadcastToAllWindows } from '../utils/broadcast';
@@ -78,7 +78,7 @@ function secretValues(): string[] {
 function openByAnyProcess(file: string): Promise<boolean | null> {
   if (process.platform === 'win32') return Promise.resolve(null);
   return new Promise(resolve => {
-    execFile('lsof', ['-t', '--', file], { timeout: 5_000, windowsHide: true, env: { ...process.env, PATH: buildFullPath() } }, (err, stdout) => {
+    execFileHeld('lsof', ['-t', '--', file], { timeout: 5_000, windowsHide: true, env: { ...process.env, PATH: buildFullPath() } }, (err, stdout) => {
       if (!err) return resolve(String(stdout).trim().length > 0);
       // lsof exits 1 when nothing holds the file; anything else (no lsof, a timeout) cannot tell.
       resolve((err as { code?: unknown }).code === 1 ? false : null);
