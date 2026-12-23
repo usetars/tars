@@ -10,6 +10,11 @@ vi.mock('react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react')>()),
   ...(await import('./hook-runtime')).hooks,
 }));
+// GeneralSection reads the theme from the zustand store since 3.0.0 (its Appearance row, #653). zustand, from
+// node_modules, calls the real React, which the hook runtime does not stand in for: the store is, at its default.
+vi.mock('../../src/store', () => ({
+  useStore: <T,>(select: (s: { darkMode: boolean; setDarkMode: (dark: boolean) => void }) => T) => select({ darkMode: true, setDarkMode: () => {} }),
+}));
 
 /**
  * Settings > Preferences on a Windows build offers no "Send error reports"

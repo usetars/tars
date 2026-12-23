@@ -319,7 +319,8 @@ app.whenReady().then(async () => {
   registerBusHandlers();
   // The chats' records, and the migration that makes each project's
   // orchestrator's conversation its chat #1, Main (handlers/chat-handlers.ts).
-  registerChatHandlers({ agents, chatsShown: () => getAppSettings().newInterface === true });
+  // Its follower always runs: every window shows chats since 3.0.0.
+  registerChatHandlers({ agents });
 
   // The overseer's watch timer: an unprompted briefing reaches the Chat page
   // through the same broadcast channel every other live update uses.

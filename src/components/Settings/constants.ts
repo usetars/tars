@@ -36,7 +36,7 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
         // as six blocks, no Advanced. 'general', 'terminal' and 'system' keep their ids, so their old links still land.
         { id: 'general', title: 'Updates', keywords: ['update', 'version', 'restart', 'check for updates automatically', 'claude', 'amp'] },
         { id: 'startup', title: 'Startup', keywords: ['resume my agents when Tars opens', 'keep this computer awake', 'sleep', 'launch'] },
-        { id: 'terminal', title: 'Appearance', keywords: ['text size in sessions', 'session colors', 'font', 'theme', 'dark', 'light', 'new interface'] },
+        { id: 'terminal', title: 'Appearance', keywords: ['window colors', 'text size in sessions', 'session colors', 'font', 'theme', 'dark', 'light'] },
         { id: 'session-recording', title: 'Session recording', keywords: ['record sessions', 'share recordings', 'traces'] },
         { id: 'privacy', title: 'Privacy', keywords: ['send error reports', 'crash', 'sentry', 'privacy policy'] },
         { id: 'system', title: 'This computer', keywords: ['free disk space', 'disk', 'leftover project copies'] },
@@ -159,7 +159,6 @@ export const DEFAULT_APP_SETTINGS = {
   autoCheckUpdates: true,
   errorReportsEnabled: false,
   autoStartAgentsOnLaunch: true,
-  newInterface: false,
   opencodeEnabled: false,
   opencodeDefaultModel: '',
   openRouterEnabled: false,

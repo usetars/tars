@@ -8,6 +8,7 @@ import type { AppSettings } from './types';
 import type { DiskSpace } from '@/types/electron';
 import { PRIVACY_POLICY_URL } from './constants';
 import { diskLine } from '@/lib/orphan-folders';
+import { useStore } from '@/store';
 
 /*
  * Settings › General, the page Settings opens on (frames 5.02 and 5.16 to 5.18 of design/settings-1812/c5-general.pen):
@@ -92,9 +93,35 @@ export const GeneralStartup = ({ appSettings, onSaveAppSettings }: BlockProps) =
 
 const FONT_SIZES = Array.from({ length: 24 - 8 + 1 }, (_, i) => String(8 + i));
 
-/** Appearance: what were Terminal's font size and theme, said of the agents' sessions, and the new interface. */
+/**
+ * The window's theme, its one place since the new interface is the only one (3.0.0): the classic sidebar's Light/Dark
+ * button went with that shell. ClientLayout boots it from `tars-theme` and keeps that in step.
+ */
+const WindowColors = () => {
+  const darkMode = useStore((s) => s.darkMode);
+  const setDarkMode = useStore((s) => s.setDarkMode);
+  return (
+    <SettingsRow
+      label="Window colors"
+      control={
+        <SegmentedControl
+          ariaLabel="Window colors"
+          value={darkMode ? 'dark' : 'light'}
+          onChange={(theme) => setDarkMode(theme === 'dark')}
+          options={[
+            { value: 'dark', label: 'Dark' },
+            { value: 'light', label: 'Light' },
+          ]}
+        />
+      }
+    />
+  );
+};
+
+/** Appearance: the window's colors, then what were Terminal's font size and theme, said of the agents' sessions. */
 export const GeneralAppearance = ({ appSettings, onSaveAppSettings }: BlockProps) => (
   <>
+    <WindowColors />
     <SettingsRow
       label="Text size in sessions"
       control={
@@ -118,16 +145,6 @@ export const GeneralAppearance = ({ appSettings, onSaveAppSettings }: BlockProps
             { value: 'dark', label: 'Dark' },
             { value: 'light', label: 'Light' },
           ]}
-        />
-      }
-    />
-    <SettingsRow
-      label="New interface"
-      control={
-        <Toggle
-          label="New interface"
-          enabled={appSettings.newInterface === true}
-          onChange={() => onSaveAppSettings({ newInterface: appSettings.newInterface !== true })}
         />
       }
     />

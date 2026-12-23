@@ -59,7 +59,7 @@ test('members added and renamed in new team deploy without a worktree or a word 
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
-    autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface: false, cliPaths: { claude: signedInClaude(home) },
+    autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { claude: signedInClaude(home) },
   }));
   const at = '2026-12-18T08:00:00.000Z';
   fs.writeFileSync(path.join(dir, 'team-templates.json'), JSON.stringify({ user: [{
