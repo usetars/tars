@@ -2,8 +2,9 @@
 
 import dynamic from 'next/dynamic';
 import type { ComponentType } from 'react';
-import { Archive, BarChart2, Bot, Brain, FileDiff, Folder, Gauge, Gift, Puzzle, ScrollText, Settings, Waypoints } from 'lucide-react';
+import { Archive, BarChart2, Bot, Brain, CalendarClock, FileDiff, Folder, Gauge, Gift, House, LayoutGrid, Puzzle, ScrollText, Settings, SquareKanban, Waypoints } from 'lucide-react';
 import { LoadingPanel } from '@/components/ui';
+import type { ShellPlace } from '@/lib/new-shell';
 
 const loading = () => <LoadingPanel what="Opening the page" />;
 
@@ -39,6 +40,32 @@ export const MORE_PAGES: MorePage[] = [
   { id: 'settings', label: 'Settings', icon: Settings, Page: dynamic(() => import('@/app/settings/page'), { ssr: false, loading }) },
   { id: 'whats-new', label: "What's New", icon: Gift, Page: dynamic(() => import('@/app/whats-new/page'), { ssr: false, loading }) },
 ];
+
+/** The pages of the row at the sidebar's foot. */
+export const FOOT_PAGES: Array<{ place: ShellPlace; href: string; label: string; icon: ComponentType<{ className?: string }> }> = [
+  { place: 'home', href: '/home', label: 'Home', icon: House },
+  { place: 'dashboard', href: '/', label: 'Workspace', icon: LayoutGrid },
+  { place: 'kanban', href: '/kanban', label: 'Kanban', icon: SquareKanban },
+  { place: 'schedules', href: '/crons', label: 'Schedules', icon: CalendarClock },
+];
+
+/**
+ * Cmd and a digit (Ctrl on Windows, pageShortcutDigit), the digits the classic sidebar gave each page: a page of
+ * the main menu is navigated to, a page of More opens as its card above the page, which does not move. Home has none:
+ * the ten are taken.
+ */
+export const PAGE_KEYS: Record<string, { href: string } | { card: MorePageId }> = {
+  '1': { href: '/' },
+  '2': { card: 'agents' },
+  '3': { href: '/kanban' },
+  '4': { href: '/crons' },
+  '5': { card: 'review' },
+  '6': { card: 'logs' },
+  '7': { card: 'vault' },
+  '8': { href: '/projects' },
+  '9': { card: 'extensions' },
+  '0': { card: 'usage' },
+};
 
 export interface MoreEntry {
   /** A page's card, or Projects, a page of its own. */

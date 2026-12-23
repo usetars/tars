@@ -1,11 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ComponentProps, ReactNode } from 'react';
-import dynamic from 'next/dynamic';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Folder, Plus } from 'lucide-react';
+import { NewAgentDialog } from '@/components/NewAgentDialog';
 import PermissionAskNotice from '@/components/PermissionAskNotice';
 import { StateMark } from '@/components/NewShell/SidebarRow';
 import { AgentMark, Button, LoadingPanel } from '@/components/ui';
@@ -19,8 +19,6 @@ import { countsOf, pathOf } from '@/lib/project-counts';
 import { AskBand } from './ask-card';
 import { HomeFocus } from './HomeFocus';
 import { HomeRow } from './HomeRow';
-
-const NewChatModal = dynamic(() => import('@/components/NewChatModal'), { ssr: false });
 
 const LAST = 'tars-home-project';
 const lastShown = () => { try { return localStorage.getItem(LAST); } catch { return null; } };
@@ -47,7 +45,7 @@ function Ask({ ask, primary }: { ask: HomeAsk; primary: boolean }) {
 export function HomePage() {
   const router = useRouter();
   const asked = useSearchParams().get('path');
-  const { agents, isLoading, readError, refresh, createAgent, startAgent } = useElectronAgents();
+  const { agents, isLoading, readError, refresh } = useElectronAgents();
   const { projects, isLoading: projectsLoading, openFolderDialog, refresh: refreshProjects } = useElectronFS();
   const { chats, at: readAt } = useChats();
   // The moment the times are said at: the last listing's, or the page's opening before there is one.
@@ -83,17 +81,6 @@ export function HomePage() {
       setProblem(`Not added: ${ipcReason(error, 'the call failed').replace(/[.\s]+$/, '')}.`);
     }
   }, [openFolderDialog, refreshProjects, router]);
-
-  const submit: ComponentProps<typeof NewChatModal>['onSubmit'] = async (projectPath, skills, prompt, model, worktree, character, name, secondaryProjectPath, permissionMode, provider, localModel, obsidianVaultPaths, effort, role, cliPath, endpoint) => {
-    try {
-      const picked = provider !== 'local' && model && model !== 'default' ? model : undefined;
-      const agent = await createAgent({ projectPath, skills, worktree, character, name, secondaryProjectPath, permissionMode, effort, provider, model: picked, localModel, obsidianVaultPaths, role, cliPath, endpointId: endpoint?.endpointId ?? undefined, traces: endpoint?.traces });
-      if (prompt) await startAgent(agent.id, prompt, { model: picked, provider, localModel });
-      setAdding(false);
-    } catch (error) {
-      return { error: ipcReason(error, 'no reason was given') };
-    }
-  };
 
   const unread = !loading && !!readError && agents.length === 0;
   const counts = countsOf(agents, project ?? '');
@@ -179,7 +166,7 @@ export function HomePage() {
       </div>
 
       {adding && project && (
-        <NewChatModal open onClose={() => setAdding(false)} onSubmit={submit} projects={projects.map(p => ({ path: p.path, name: p.name }))} onBrowseFolder={openFolderDialog} initialProjectPath={project} initialOrchestrator />
+        <NewAgentDialog projectPath={project} orchestrator onClose={() => setAdding(false)} />
       )}
     </div>
   );
