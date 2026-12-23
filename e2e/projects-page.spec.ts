@@ -168,7 +168,8 @@ test('the projects: each with its own agents and chats, hidden, made the default
     const chats = page.getByRole('region', { name: 'Chats', exact: true });
     await expect(team.locator('[data-team-member]')).toHaveCount(3);
     await expect(chats.locator('[data-project-chat]')).toHaveCount(3);
-    seen.tiles = await Promise.all(['Agents', 'Chats', 'Last active'].map(name => words(tile(name))));
+    await expect(tile('Sessions')).toHaveText(/Sessions\s*1\s*claude 1/, { timeout: 30_000 });
+    seen.tiles = await Promise.all(['Agents', 'Chats', 'Sessions', 'Last active'].map(name => words(tile(name))));
     expect((seen.tiles as string[]).slice(0, 2)).toEqual(['Agents 3 at rest', 'Chats 3 none settled']);
     await expect(team.locator('[data-team-member]').filter({ hasText: 'QA' }).getByRole('button', { name: 'Wake', exact: true })).toBeEnabled();
     await expect(team.locator('[data-team-member]').filter({ hasText: 'Frontend' }).getByRole('button', { name: 'Start', exact: true })).toBeEnabled();
@@ -208,7 +209,7 @@ test('the projects: each with its own agents and chats, hidden, made the default
     const asked = await askRemoval();
     seen.asked = await words(asked);
     await expect(asked).toContainText('Its 3 agents stop and are removed.');
-    await expect(asked).toContainText('Its chat moves to Settled.');
+    await expect(asked).toContainText('Its chat moves to Settled, read only.');
     await expect(asked).toContainText('atlas-demo stays on disk, untouched.');
     await stepShot(page, '07-remove');
     await asked.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -338,8 +339,9 @@ test('a project whose folder is gone, what cannot be read, an old session read, 
     await page.keyboard.press('Escape');
 
     // 10. A session of October, found by its title in the search and read on its project's page.
-    const { sessions } = await page.evaluate(projectPath => window.electronAPI!.sessions!.list({ projectPath }), folder('atlas-demo'));
-    expect(sessions).toHaveLength(1);
+    const past = () => page.evaluate(projectPath => window.electronAPI!.sessions!.list({ projectPath }), folder('atlas-demo'));
+    await expect.poll(async () => (await past()).sessions.length, { timeout: 30_000 }).toBe(1);
+    const { sessions } = await past();
     await go(`${projectHref(folder('atlas-demo'))}&session=${encodeURIComponent(sessions[0].key)}`);
     const kept = page.getByRole('region', { name: 'Sessions', exact: true });
     await expect(kept.locator('[data-session-row]')).toHaveCount(1, { timeout: 60_000 });

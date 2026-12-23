@@ -635,6 +635,8 @@ describe('what it costs', () => {
     grokDocumented(made('by-grok'), 5);
     claude(made('by-claude'), 6);
     codex(path.join(made('by-codex'), '.worktrees', 'x'), 7);
+    codex(made('an-agents-worktree'), 8);
+    agents = [{ id: 'a', name: 'A', projectPath: alpha, worktreePath: made('an-agents-worktree') }];
     const db = opencodeTwo(openData('opencode.db'));
     db.session({ id: 'ses_two00000', directory: made('by-opencode'), title: 'x', at: NOW - 9 * DAY });
     db.close();

@@ -694,8 +694,9 @@ export function createProjectSessions(deps: ProjectSessionsDeps): ProjectSession
   const findFolders = async (): Promise<void> => {
     const at = new Map<string, { path: string; at: number }>();
     const rest = breather();
+    const lent = new Set(deps.agents().flatMap(a => (a.worktreePath ? [spelled(a.worktreePath)] : [])));
     const add = (folder: string, when: number) => {
-      if (!path.isAbsolute(folder) || isWorktree(folder)) return;
+      if (!path.isAbsolute(folder) || isWorktree(folder) || lent.has(spelled(folder))) return;
       const key = fold(folder);
       const known = at.get(key);
       if (!known) at.set(key, { path: folder, at: when });
