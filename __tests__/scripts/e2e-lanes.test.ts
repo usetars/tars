@@ -5,7 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { LANE_STEP, laneOffset, laneScreen } from '../../e2e/lanes.mjs';
+import { LANE_STEP, laneHome, laneOffset, laneScreen } from '../../e2e/lanes.mjs';
 import { openLaneScreens } from '../../e2e/lane-screens.mjs';
 import { whatIsMissing } from '../../e2e/preflight.mjs';
 
@@ -27,6 +27,8 @@ import { whatIsMissing } from '../../e2e/preflight.mjs';
  * 10. A run of one lane needs Xvfb.
  * 11. The global setup imports, itself or through another file, one the config imports: Playwright hands it the module
  *    without its exports and no spec starts (seen on 1.62.1, 23/12, on this change's first writing).
+ * 12. Two lanes share the runner's home folder, and what one spec's tools write there is read by another's.
+ * 13. A lane's home outlives its run, or a run of one lane leaves the home it was given.
  */
 
 const REPO = path.resolve(__dirname, '..', '..');
@@ -148,6 +150,18 @@ describe('the screen of a lane', () => {
   it('6. a worker with no screen made for it keeps the one it was given', () => {
     expect(laneScreen({ DISPLAY: ':5', TEST_PARALLEL_INDEX: '0' })).toBe(':5');
     expect(laneScreen({})).toBeUndefined();
+  });
+
+  it.skipIf(process.platform === 'win32')('12, 13. each lane has a home of its own, empty, gone when the run ends', async () => {
+    xvfb(NEXT);
+    const given = env();
+    const close = await openLaneScreens(3, { platform: 'linux', env: given });
+    const homes = [0, 1, 2].map(lane => laneHome({ ...given, TEST_PARALLEL_INDEX: String(lane) })!);
+    expect(new Set(homes).size).toBe(3);
+    for (const home of homes) expect(fs.readdirSync(home)).toEqual([]);
+    await close();
+    expect(homes.filter(home => fs.existsSync(home))).toEqual([]);
+    expect(laneHome({ HOME: '/somewhere', TEST_PARALLEL_INDEX: '0' })).toBe('/somewhere');
   });
 
   it('7. refused where the lanes would share one', async () => {
