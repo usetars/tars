@@ -112,7 +112,7 @@ for (const onChat of [true, false]) {
         const modal = page.getByRole('dialog');
         // Series 2 (#974; QA's port of 18/12): no provider tiles any more; Claude Code signed out is said under "What it
         // runs", with its sign in.
-        await expect(modal.locator('[data-claude-signed-out]')).toContainText('Claude Code is signed out', { timeout: 30_000 });
+        await expect(modal.locator('[data-claude-signed-out]')).toContainText('Claude Code is not signed in', { timeout: 30_000 });
         seen.newAgentProvider = await modal.locator('[data-claude-signed-out]').innerText();
         await expect(modal.getByText(/· auto/).first()).toBeVisible();
         seen.newAgentOptions = (await modal.getByText(/· auto/).first().innerText()).trim();
