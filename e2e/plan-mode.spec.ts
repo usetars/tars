@@ -14,8 +14,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * Claude Code in plan, and Codex worker. Both CLIs are stand-ins that write
  * the arguments they were started with into a file, so nothing real runs.
  *
- * The person opens Planner's window: its Skills tab shows plan chosen. Codex
- * worker's window: plan dimmed, with its reason. New agent: Options offers
+ * The person opens Planner's detail from its row in Agents: its Skills tab
+ * shows plan chosen under Permissions. Codex worker's detail: plan dimmed,
+ * with its reason. New agent: Options offers
  * plan first; chosen, then OpenRouter as the provider, plan is dimmed with its
  * reason and the choice falls back to manual; back on Claude Code, plan is
  * chosen again and the agent is created and started. agents.json says plan,
@@ -26,7 +27,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
 
-test('plan, a permission mode: chosen for Claude Code in New agent and passed to its CLI, dimmed with its reason for another CLI, and shown in an agent\'s window', async () => {
+test('plan, a permission mode: chosen for Claude Code in New agent and passed to its CLI, dimmed with its reason for another CLI, and shown in an agent\'s detail', async () => {
   test.setTimeout(300_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-plan-mode-'));
   const real = fs.realpathSync(home);
@@ -85,38 +86,38 @@ test('plan, a permission mode: chosen for Claude Code in New agent and passed to
     await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 30_000 });
 
     const modes = (scope: Locator) => scope.getByRole('radiogroup', { name: 'Permission mode' });
-    const windowModes = async (name: string) => {
-      await page.locator('[data-agent-card]').getByText(name, { exact: true }).click();
-      const dialog = page.getByRole('dialog').last();
-      await dialog.getByRole('radiogroup', { name: 'Agent rail' }).getByRole('radio', { name: 'Skills', exact: true }).click();
-      return { dialog, group: modes(dialog) };
+    const detailModes = async (id: string) => {
+      await page.locator(`[data-agent-card="${id}"] [data-agent-open]`).click();
+      const detail = page.locator(`[data-agent-detail="${id}"]`);
+      await detail.getByRole('tab', { name: 'Skills', exact: true }).click();
+      return { detail, group: detail.getByRole('radiogroup', { name: 'Permissions', exact: true }) };
     };
 
-    // An agent's window: Planner's Skills tab shows plan chosen.
+    // An agent's detail: Planner's Skills tab shows plan chosen.
     {
-      const { dialog, group } = await windowModes('Planner');
+      const { detail, group } = await detailModes('p1');
       await expect(group.getByRole('radio', { name: 'Plan', exact: true })).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
-      seen.windowPlanner = await group.getByRole('radio').evaluateAll(els => els.map(e => `${e.textContent}${e.getAttribute('aria-checked') === 'true' ? '*' : ''}`));
-      await stepShot(page, '01-window-planner');
-      await dialog.getByRole('button', { name: 'close', exact: true }).click();
-      await expect(dialog).toHaveCount(0);
+      seen.detailPlanner = await group.getByRole('radio').evaluateAll(els => els.map(e => `${e.textContent}${e.getAttribute('aria-checked') === 'true' ? '*' : ''}`));
+      await stepShot(page, '01-detail-planner');
+      await detail.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(page.locator('[data-agent-detail]')).toHaveCount(0);
     }
 
-    // Codex worker's window: plan dimmed, with its reason.
+    // Codex worker's detail: plan dimmed, with its reason.
     {
-      const { dialog, group } = await windowModes('Codex worker');
+      const { detail, group } = await detailModes('c1');
       const plan = group.getByRole('radio', { name: 'Plan', exact: true });
       await expect(plan).toBeDisabled({ timeout: 30_000 });
       await expect(plan).toHaveAccessibleDescription('Codex has no plan mode here: plan would run as manual.');
       await expect(group.getByRole('radio', { name: 'Manual', exact: true })).toHaveAttribute('aria-checked', 'true');
-      seen.windowCodex = await page.locator(`[id="${await plan.getAttribute('aria-describedby')}"]`).textContent();
-      await stepShot(page, '02-window-codex');
-      await dialog.getByRole('button', { name: 'close', exact: true }).click();
-      await expect(dialog).toHaveCount(0);
+      seen.detailCodex = await page.locator(`[id="${await plan.getAttribute('aria-describedby')}"]`).textContent();
+      await stepShot(page, '02-detail-codex');
+      await detail.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(page.locator('[data-agent-detail]')).toHaveCount(0);
     }
 
     // New agent: Options offers plan first.
-    await page.getByRole('button', { name: '+ Agent', exact: true }).click();
+    await page.getByRole('button', { name: 'New agent', exact: true }).click();
     const modal = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'New agent', exact: true }) });
     await expect(modal).toBeVisible();
     await modal.getByRole('button', { name: 'Project', exact: true }).click();

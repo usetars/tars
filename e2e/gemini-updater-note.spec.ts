@@ -19,7 +19,8 @@ import { writeFakeClis } from './fake-clis.mjs';
  *
  * The stand-in gemini (e2e/fake-clis.mjs) with a newer version out: it draws its update screen, since nothing turns
  * its updater off here, which is what the line says. No task is typed into it. Red at e09921bdd0 (no launch), green
- * once the start goes on. The artefact: values.json (the launch, the line as the window is handed it, the panel's
+ * once the start goes on. The panel is the Workspace's, reached from the agent's row in Agents by its detail's
+ * Open its chat. The artefact: values.json (the launch, the line as the window is handed it, the panel's
  * rows) and the panel's screenshot.
  */
 
@@ -83,10 +84,14 @@ test('a gemini agent starts when its settings file cannot be written, and its te
     values.line = kept.split(/\r?\n/).find((l) => l.startsWith('[Tars] '));
     values.status = (await page.evaluate((id) => (window as unknown as Api).electronAPI.agent.get(id), AGENT.id))?.status;
 
-    // And in the panel a person opens.
-    await page.locator('[data-agent-card]').getByText(AGENT.name, { exact: true }).click();
-    await expect(page.locator('.xterm')).toHaveCount(1, { timeout: 15_000 });
-    const rows = page.locator('.xterm .xterm-rows > div');
+    // And in the panel a person opens from the Agents page.
+    // The way a person takes: the agent's row, its detail, then Open its chat, which is its panel in the Workspace.
+    await page.locator(`[data-agent-card="${AGENT.id}"] [data-agent-open]`).click();
+    await page.locator(`[data-agent-detail="${AGENT.id}"]`).getByRole('button', { name: 'Open its chat', exact: true }).click();
+    const panel = page.locator(`[data-agent-panel="${AGENT.id}"]`);
+    await expect(panel.locator('.xterm')).toHaveCount(1, { timeout: 15_000 });
+    await expect(page.locator('.xterm')).toHaveCount(1);
+    const rows = panel.locator('.xterm .xterm-rows > div');
     await expect.poll(async () => (await rows.allInnerTexts()).join('\n').replace(/ /g, ' ').includes('[Tars] Tars could not turn off Gemini\'s updater'), { timeout: 15_000, message: 'the panel does not show it (2)' }).toBe(true);
     values.panel = (await rows.allInnerTexts()).map((r) => r.replace(/ /g, ' ').trimEnd()).filter(Boolean);
     values.screens = lines().filter((r) => r.updateScreen).length;
