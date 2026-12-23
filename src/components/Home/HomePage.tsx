@@ -11,6 +11,7 @@ import { StateMark } from '@/components/NewShell/SidebarRow';
 import { AgentMark, Button, LoadingPanel } from '@/components/ui';
 import { projectNameOf, useChats } from '@/hooks/useChats';
 import { useElectronAgents, useElectronFS } from '@/hooks/useElectron';
+import { useSetupFirst } from '@/hooks/useSetupFirst';
 import { tildePath } from '@/lib/display-path';
 import { asksOf, dayWords, homeLine, homeProject, homeTeam, homeTitle, othersThatAsk, type HomeAsk } from '@/lib/home';
 import { ipcReason } from '@/lib/ipc-error';
@@ -57,7 +58,9 @@ export function HomePage() {
   const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const loading = isLoading || projectsLoading;
+  // A new Tars has nothing to show here: its setup assistant opens instead.
+  const setup = useSetupFirst(!isLoading && !readError && agents.length === 0);
+  const loading = isLoading || projectsLoading || setup;
   const paths = useMemo(() => [
     ...projects.filter(project => project.custom).map(project => project.path),
     ...agents.map(agent => agent.projectPath), ...(chats ?? []).map(chat => chat.projectPath),
