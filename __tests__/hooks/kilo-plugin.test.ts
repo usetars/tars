@@ -38,6 +38,13 @@
  *     posts the turn twice.
  * 16. A turn interrupted by the person (`MessageAbortedError`) leaves Tars on `running`: it posts no idle status.
  * 17. Windows detection misses Kilo's install folder, `%USERPROFILE%\.kilo\bin` (the curl installer's `~/.kilo/bin`).
+ *
+ * Written before Tars put a Kilo agent to sleep (3.0.0), which ends kilo and all it holds inside its process:
+ * 18. A turn ends with a subagent still at work, or a run of its own scheduled, and its rest says nothing is held, or
+ *     carries no count: put to sleep, the agent loses it.
+ * 19. A subagent that ended goes on being counted, or another session's end takes one off: the agent never sleeps, or
+ *     sleeps too soon.
+ * 20. A run scheduled after the turn's end is never said; or the next turn does not clear it.
  */
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 import * as crypto from 'node:crypto';
@@ -194,6 +201,50 @@ describe('a turn (4, 5, 6, 10)', () => {
     await ev('session.idle', { sessionID: ROOT });
     expect(posts.map((p) => p.route)).not.toContain('/api/hooks/output');
     expect(posts.at(-1)!.body.status).toBe('idle');
+  });
+});
+
+describe('what kilo holds at a rest (18, 19, 20)', () => {
+  const OTHER_CHILD = 'ses_bbbbbbbbbbbbbbbbbbbbbbbbbb';
+  const pendingOf = (posts: Post[]) => posts.filter((p) => p.body.status === 'idle' && p.body.event === 'Stop').map((p) => p.body.pending);
+  const turn = async (ev: ReturnType<typeof harness>['ev'], during: () => Promise<unknown> = async () => undefined) => {
+    await ev('session.status', { sessionID: ROOT, status: { type: 'busy' } });
+    await during();
+    await ev('session.idle', { sessionID: ROOT });
+  };
+
+  it('18. counts the subagents still at work, from their creation to their end', async () => {
+    const { posts, ev } = harness({ messages: [user('m1', 'x')] });
+    await ev('session.created', { info: { id: ROOT } });
+    await turn(ev);
+    await turn(ev, async () => {
+      await ev('session.created', { info: { id: CHILD, parentID: ROOT } });
+      await ev('session.created', { info: { id: OTHER_CHILD, parentID: ROOT } });
+      await ev('session.status', { sessionID: CHILD, status: { type: 'busy' } });
+    });
+    await ev('session.idle', { sessionID: CHILD });
+    await turn(ev);
+    await ev('session.status', { sessionID: OTHER_CHILD, status: { type: 'idle' } });
+    await turn(ev);
+    expect(pendingOf(posts)).toEqual([0, 2, 1, 0].map((background) => ({ crons: 0, background })));
+  });
+
+  it('18. an interrupted turn says it too', async () => {
+    const { posts, ev } = harness({ messages: [user('m1', 'x')] });
+    await ev('session.created', { info: { id: ROOT } });
+    await ev('session.status', { sessionID: ROOT, status: { type: 'busy' } });
+    await ev('session.created', { info: { id: CHILD, parentID: ROOT } });
+    await ev('session.error', { sessionID: ROOT, error: { name: 'MessageAbortedError' } });
+    expect(pendingOf(posts)).toEqual([{ crons: 0, background: 1 }]);
+  });
+
+  it('20. a run scheduled within the turn or after it is said, until the next turn begins', async () => {
+    const { posts, ev } = harness({ messages: [user('m1', 'x')] });
+    await ev('session.created', { info: { id: ROOT } });
+    await turn(ev, () => Promise.resolve(ev('session.status', { sessionID: ROOT, status: { type: 'scheduled' } })));
+    await turn(ev);
+    await ev('session.status', { sessionID: ROOT, status: { type: 'scheduled' } });
+    expect(pendingOf(posts)).toEqual([1, 0, 1].map((crons) => ({ crons, background: 0 })));
   });
 });
 

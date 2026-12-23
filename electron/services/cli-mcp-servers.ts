@@ -522,6 +522,15 @@ export function mcpServersFor(
       json(path.join(home, '.opencode', 'config.json'));
       break;
     }
+    case 'kilo': {
+      // Tars's own record, handed to each agent in its terminal's environment (providers/kilo-provider.ts), then the
+      // user's file, laid out as opencode's.
+      const dataDir = roots?.home ? path.join(home, '.tars') : DATA_DIR;
+      specs.push(...specsOfMap(readJson(path.join(dataDir, 'kilo-mcp.json'))));
+      const configHome = env.XDG_CONFIG_HOME?.trim() || path.join(home, '.config');
+      json(path.join(configHome, 'kilo', 'kilo.json'), ['mcp']);
+      break;
+    }
     case 'amp': {
       const settings = readJson(path.join(home, '.config', 'amp', 'settings.json'));
       if (settings && typeof settings === 'object') specs.push(...specsOfMap((settings as JsonRecord)['amp.mcpServers']));

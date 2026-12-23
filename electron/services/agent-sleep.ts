@@ -1,3 +1,4 @@
+import * as os from 'os';
 import { hasClaudeHooks } from '../core/end-of-turn';
 import type { AgentStatus } from '../types';
 import { agents, markAgentsDirty, saveAgents } from '../core/agent-manager';
@@ -9,6 +10,7 @@ import { fallAsleep, waitsOnItself } from '../core/agent-asleep';
 export { restPendingOf, waitsOnItself } from '../core/agent-asleep';
 import { terminalSnapshot } from '../core/terminal-mirror';
 import { getProvider } from '../providers';
+import { opencodeDbPath, opencodeUuidOf, sessionRestOf, type SessionRest } from '../providers/opencode-cli';
 import { isSuperAgent } from '../utils';
 import { resolveResumeSessionId } from '../utils/resume-session';
 import { broadcastToAllWindows } from '../utils/broadcast';
@@ -121,7 +123,7 @@ export function sleepRefusal(f: SleepFacts, opts: { anyAge?: boolean } = {}): Sl
   if (!f.procs || f.terminalPid === undefined) return 'no-process-table';
   const cli = cliProcess(f.terminalPid, f.procs, f.binary);
   if (!cli) return 'no-process-table';
-  if (toolAtWork(cli.pid, f.procs, f.mcpServers) || signOfLife(cli.pid, f.procs)) return 'busy';
+  if (toolAtWork(cli.pid, f.procs, f.mcpServers, { grok: f.binary === 'grok' }) || signOfLife(cli.pid, f.procs)) return 'busy';
   return null;
 }
 
@@ -142,10 +144,23 @@ export function bornOutsideOf(agentId: string, terminalPid: number | undefined, 
 /**
  * The CLIs whose conversation a wake resumes, by their binary: the claude binary's (its providers included) and Qwen
  * Code's, through `--resume`; codex's (2.0.4, `codex resume`); agy's (2.0.7, `--conversation`); pi's (BAC-906,
- * `--session`, its file in the agent's own session folder). Any other is never put to sleep: woken, it would start a
- * new conversation.
+ * `--session`, its file in the agent's own session folder); and since 3.0.0 grok's (`--resume`), opencode's
+ * (`--session`) and Kilo's (`-s`). Any other, amp's, is never put to sleep: woken, it would start a new conversation.
  */
-const RESUMED_BINARIES = ['claude', 'qwen', 'codex', 'agy', 'pi'];
+const RESUMED_BINARIES = ['claude', 'qwen', 'codex', 'agy', 'pi', 'grok', 'opencode', 'kilo'];
+
+/**
+ * The CLIs that keep subagents, timers or runs of their own going after a turn, inside their process, and whose end of
+ * turn counts them (hooks/grok, hooks/kilo). No transcript Tars reads shows them: with no count, they are taken to be
+ * there.
+ */
+const COUNTS_WHAT_IT_HOLDS = ['grok', 'kilo'];
+
+/** What opencode's database, or Kilo's, says of the conversation a wake would resume; undefined for another CLI. */
+function databaseRestOf(binary: string, sessionId: string | null): SessionRest | undefined {
+  if (sessionId === null || (binary !== 'opencode' && binary !== 'kilo')) return undefined;
+  return sessionRestOf(sessionId, opencodeDbPath(process.env, os.homedir(), binary));
+}
 
 /** What the sleep rule reads of an agent, from the fleet as it is. Exported for its tests. */
 export function factsOf(agent: AgentStatus, procs: Proc[] | undefined, now: number, born?: BornProcess[]): SleepFacts {
@@ -155,6 +170,9 @@ export function factsOf(agent: AgentStatus, procs: Proc[] | undefined, now: numb
   // The CLI looked for under its terminal, by the name of the binary its provider runs (BAC-887: Qwen Code's was
   // looked for as claude's, never found, so never put to sleep).
   const binary = getProvider(agent.provider).binaryName;
+  const database = databaseRestOf(binary, resumeId);
+  // opencode's session has a UUID made from its id for Tars, which its tombstone holds, and is resumed by its own.
+  const knownAs = binary === 'opencode' && resumeId !== null ? opencodeUuidOf(resumeId) : resumeId;
   return {
     agent,
     orchestrator: isSuperAgent(agent),
@@ -167,7 +185,9 @@ export function factsOf(agent: AgentStatus, procs: Proc[] | undefined, now: numb
     // prompt registers its new conversation only at its first prompt, so until then its id to resume is the one the
     // restart killed, and woken on it, every post of it would be refused. It stays awake instead.
     resumable: (hasClaudeHooks(agent) || RESUMED_BINARIES.includes(binary)) && resumeId !== null
-      && resumeId !== agent.lastKilledSessionId,
+      && knownAs !== agent.lastKilledSessionId
+      // Not in its database, or not to be read there: not known to resume.
+      && database !== 'unknown',
     owed: holdsFor(agent.id)
       || owedKanban().some((k) => k.agentId === agent.id)
       || waitingDeliveries().some((d) => d.targetAgentId === agent.id)
@@ -178,7 +198,9 @@ export function factsOf(agent: AgentStatus, procs: Proc[] | undefined, now: numb
       || isOwedByRequests(fleet, agent.id),
     // Its timers and background agents live inside its CLI: what its last Stop
     // counted, or the transcript's background work since this CLI started.
-    pending: waitsOnItself(agent.restPending, () => pendingBackgroundWork(agent, cliLaunchedAt(terminal) ?? 0)),
+    pending: waitsOnItself(agent.restPending, () => pendingBackgroundWork(agent, cliLaunchedAt(terminal) ?? 0))
+      || (COUNTS_WHAT_IT_HOLDS.includes(binary) && !agent.restPending)
+      || database === 'working',
     fieldInUse: !!terminal && !!fieldInUse(terminal),
     procs,
     terminalPid: terminal?.pid,

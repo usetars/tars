@@ -30,8 +30,15 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
   const children = new Set();
   /** Sessions this process created, as opposed to one it continues. */
   const created = new Set();
+  /** Those of them at work: from their creation to their own idle. */
+  const working = new Set();
   let root = null;
   let busy = false;
+  /** Kilo said the agent's session has a run of its own to come (`scheduled`), and no turn began since. */
+  let scheduled = false;
+  /** What kilo still holds inside its process at a rest, which no process shows: an agent put to sleep would lose it
+   *  (services/agent-sleep.ts). */
+  const pending = () => ({ crons: scheduled ? 1 : 0, background: working.size });
   /** Permission questions kilo answered meanwhile (its card, or --auto in its TUI): never answered again. */
   const answered = new Set();
 
@@ -91,7 +98,7 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
         usage: { model: last.modelID, input_tokens: sum.input, output_tokens: sum.output, cache_read_input_tokens: sum.read, cache_creation_input_tokens: sum.write },
       });
     }
-    await post('/api/hooks/status', { session_id: id, status: 'idle', event: 'Stop', hook: 'Stop' });
+    await post('/api/hooks/status', { session_id: id, status: 'idle', event: 'Stop', hook: 'Stop', pending: pending() });
   }
 
   async function turnStarted(id) {
@@ -150,7 +157,10 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
       try {
         const p = event?.properties ?? {};
         const info = p.info;
-        if (info?.parentID && info.id) children.add(info.id);
+        if (info?.parentID && info.id) {
+          if (event.type === 'session.created') working.add(info.id);
+          children.add(info.id);
+        }
         if (event.type === 'session.created') {
           if (!info?.id || info.parentID) return;
           created.add(info.id);
@@ -162,11 +172,25 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
           if (p.requestID) answered.add(p.requestID);
           return;
         }
-        if (!id || children.has(id)) return;
+        if (children.has(id)) {
+          if (event.type === 'session.status') {
+            if (p.status?.type === 'idle') working.delete(id);
+            else working.add(id);
+          } else if (event.type === 'session.idle' || event.type === 'session.error') working.delete(id);
+          return;
+        }
+        if (!id) return;
         if (id !== root) await register(id, created.has(id) ? 'startup' : 'resume');
         switch (event.type) {
           case 'session.status':
-            if (p.status?.type === 'busy') await turnStarted(id);
+            if (p.status?.type === 'busy') {
+              scheduled = false;
+              await turnStarted(id);
+            } else if (p.status?.type === 'scheduled') {
+              scheduled = true;
+              // Said after the turn's end: the count sent with it is no longer the right one.
+              if (!busy) await post('/api/hooks/status', { session_id: id, status: 'idle', event: 'Stop', hook: 'Stop', pending: pending() });
+            }
             return;
           case 'session.idle':
             await turnEnded(id);
@@ -177,7 +201,7 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
             // The person's own Esc ends the turn: a rest, as Claude Code's interrupt is. Put the status back to idle
             // so Tars does not stay on `running`.
             if (name === 'MessageAbortedError') {
-              await post('/api/hooks/status', { session_id: id, status: 'idle', event: 'Stop', hook: 'Stop' });
+              await post('/api/hooks/status', { session_id: id, status: 'idle', event: 'Stop', hook: 'Stop', pending: pending() });
               return;
             }
             const message = p.error?.data?.message ?? p.error?.message ?? name;
