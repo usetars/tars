@@ -315,7 +315,7 @@ describe.skipIf(cannotPlantPosixInstall())('a claude whose place says no version
 
   it('15. two links to one program each keep their own answer', async () => {
     const shim = path.join(dir, 'shim');
-    fs.writeFileSync(shim, `#!/bin/sh\ncase "$0" in *new*) ${says('2.1.312')};; *) ${says('2.1.200')};; esac\n`, { mode: 0o755 });
+    fs.writeFileSync(shim, `#!/bin/sh\ncase "$0" in */new/claude) ${says('2.1.312')};; *) ${says('2.1.200')};; esac\n`, { mode: 0o755 });
     const [fresh, old] = ['new', 'old'].map((name) => {
       fs.mkdirSync(path.join(dir, name));
       fs.symlinkSync(shim, path.join(dir, name, 'claude'));
@@ -362,7 +362,8 @@ describe.skipIf(cannotPlantPosixInstall())('a claude whose place says no version
     fs.symlinkSync(binary, path.join(dir, 'claude'));
     await ask(path.join(dir, 'claude'));
     expect(read(path.join(dir, 'claude'))).toBe('2.1.300');
-    expect(fs.readdirSync(versions)).toEqual(['2.1.300']);
+    // $0 is the path it was started under, the link's.
+    expect([runs(path.join(dir, 'claude')), runs(binary)]).toEqual([[], []]);
   });
 });
 
