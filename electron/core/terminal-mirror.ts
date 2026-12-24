@@ -105,6 +105,8 @@ interface Mirror {
   /** The CLI this terminal runs (its binary, `codex`, `agy`, `claude`...), or undefined when nobody said: a dialog of
    *  one CLI is looked for in that CLI's terminal alone (codexDialogOnScreen, agyDialogOnScreen). */
   cli?: string;
+  /** The question seen open here, by which CLI's reader, until that CLI's own field shows that it is over (questionOpen). */
+  asked?: Question;
   /** The last snapshot, until the next write or resize. A full mirror
    *  serializes on the main process in about 24 ms at rest at 2,500 lines (100
    *  to 230 ms at 5,000 under load, the Audit's gate of #319), and agent:get asks
@@ -183,6 +185,8 @@ function forget(pty: IPty, mirror: Mirror): void {
 export function resizeTerminalMirror(pty: IPty | undefined, cols: number, rows: number): void {
   const mirror = pty && mirrors.get(pty);
   if (!mirror || !isTerminalSize(cols, rows)) return;
+  // Read before the rows go: a question may no longer fit in the new size, and is as open as before.
+  questionOpen(pty);
   mirror.snapshot = undefined;
   mirror.term.resize(cols, rows);
   // xterm reflows the normal screen into the new width, and leaves each line
@@ -302,14 +306,99 @@ const ACCOUNT_QUESTION_TITLE = /^\s*This session belongs to another account\s*$/
  * an orchestrator keeps the channel, and can. Both the footer and that dialog
  * belong to Claude's terminal alone: a codex agent at rest quotes them on the
  * last row of its answer, where they are only words.
+ *
+ * And true from then on, whatever the screen shows, until that CLI's own field
+ * is back on it (questionOpen).
  */
 export function dialogOnScreen(pty: IPty | undefined): boolean {
-  const rows = bottomRows(pty);
-  if (!rows) return false;
-  return (runs(pty, 'claude') && (claudeDialogFooter(joined(rows)) || rows.some(row => HELD_PEER_MESSAGE.test(row))))
-    || (runs(pty, 'agy') && rows.some(row => AGY_PICKER_FOOTER.test(row)))
-    || codexDialogOnScreen(pty) !== undefined || agyDialogOnScreen(pty) !== undefined;
+  return questionOpen(pty) !== undefined;
 }
+
+/** A question on a CLI's screen: whose, and what it asks when its title can be read. */
+interface Question { cli: 'claude' | 'codex' | 'agy'; title?: string }
+
+/** The question the rows of the screen show now. */
+function questionSeen(pty: IPty | undefined): Question | undefined {
+  const rows = bottomRows(pty);
+  if (!rows) return undefined;
+  const codex = codexDialogOnScreen(pty);
+  if (codex !== undefined) return { cli: 'codex', title: codex };
+  const agy = agyDialogOnScreen(pty);
+  if (agy !== undefined) return { cli: 'agy', title: agy };
+  if (runs(pty, 'claude') && (claudeDialogFooter(joined(rows)) || rows.some(row => HELD_PEER_MESSAGE.test(row)))) return { cli: 'claude' };
+  if (runs(pty, 'agy') && rows.some(row => AGY_PICKER_FOOTER.test(row))) return { cli: 'agy' };
+  // What codex keeps of a question its terminal is too short for: the answer it marks, its title cut or gone.
+  if (codexAnswerMarked(pty)) return { cli: 'codex', title: mirrors.get(pty!)?.asked?.title };
+  return undefined;
+}
+
+/**
+ * The question open in the terminal of `pty`: one rule for every CLI whose questions are read from the screen. A
+ * question seen open is over only on a proof, that CLI's own field back on the screen (FIELD_BACK), and never because
+ * its rows are gone: a terminal made too short or too narrow for it, or a long one that scrolls, hides it, and an Enter
+ * would answer it all the same. In doubt it is open: Tars types nothing, and what waits is told of (heldDialogWords).
+ */
+function questionOpen(pty: IPty | undefined): Question | undefined {
+  const mirror = pty && mirrors.get(pty);
+  if (!mirror) return undefined;
+  const seen = questionSeen(pty);
+  if (seen) mirror.asked = seen;
+  else if (mirror.asked && FIELD_BACK[mirror.asked.cli](mirror)) mirror.asked = undefined;
+  return mirror.asked;
+}
+
+/** What the open question asks, as last read while it could be: codex's and agy's, for their agent's status. */
+export function openQuestionTitle(pty: IPty | undefined): string | undefined {
+  return questionOpen(pty)?.title;
+}
+
+/** Whether a question is open of which the screen shows nothing now: Tars cannot say that it is over. */
+export function questionOutOfSight(pty: IPty | undefined): boolean {
+  return questionOpen(pty) !== undefined && questionSeen(pty) === undefined;
+}
+
+/** The CLI of that terminal has ended, or another is launched in it: the question it had open ended with it. */
+export function forgetQuestion(terminal: object | undefined): void {
+  const mirror = terminal && mirrors.get(terminal as IPty);
+  if (mirror) mirror.asked = undefined;
+}
+
+/** An option of any of these questions, the marked one or not. */
+const NUMBERED_OPTION = /^(?:[❯>›]\s*)?\d+\.\s/;
+
+/**
+ * Claude Code's field and the Antigravity CLI's: their mark on a row of its own between two rules, as every recording of
+ * the real Claude Code draws it (`terminal-streams`), or alone near the bottom, nothing typed in it, where the rules are
+ * out of the screen. Never with an option under it: a question's own rows may hold a mark, and its options come last.
+ */
+function fieldUnderRule(mirror: Mirror): boolean {
+  const rows = screenLines(mirror.term).map(line => line.trim().replace(/^│\s*|\s*│$/g, ''));
+  const rule = (row: string | undefined) => /─{4,}/.test(row ?? '');
+  return rows.some((row, at) => {
+    if (!/^[❯>](?:\s|$)/.test(row) || NUMBERED_OPTION.test(row)) return false;
+    const below = rows.slice(at + 1).filter(Boolean);
+    if (below.some(under => NUMBERED_OPTION.test(under))) return false;
+    return (rule(rows[at - 1]) && below.some(rule)) || (row.length === 1 && below.length <= 3);
+  });
+}
+
+/** By what each CLI's screen proves that its question is over: it takes text again. */
+const FIELD_BACK: Record<Question['cli'], (mirror: Mirror) => boolean> = {
+  claude: fieldUnderRule,
+  agy: fieldUnderRule,
+  // codex's field is the last row its mark begins, and codex shows the cursor in it; over a question it hides the
+  // cursor (0.178, its own code), which tells the field from a message of the conversation, drawn with the same mark.
+  // A form that takes text draws that same field, cursor included, under its own count ("Field 1/2", "Question 1/3").
+  codex: (mirror) => {
+    if (mirror.core.coreService.isCursorHidden) return false;
+    const rows = screenLines(mirror.term).map(line => line.trim());
+    const at = lastRow(rows, row => /^[›»]/.test(row));
+    if (at < 0 || NUMBERED_OPTION.test(rows[at])) return false;
+    if (rows.slice(0, at).some(row => /^(?:Field|Question) \d+\/\d+\b/.test(row))) return false;
+    const below = rows.slice(at + 1).filter(Boolean);
+    return below.length <= 3 && !below.some(row => /\besc\s+to\s+cancel\b/i.test(row) || CODEX_DIALOG_ANSWER.test(row));
+  },
+};
 
 /**
  * Whether the terminal of `pty` may run `cli`: it does, or nobody said which CLI it runs. A dialog of one CLI is never
@@ -497,6 +586,21 @@ export function codexDialogOnScreen(pty: IPty | undefined): string | undefined {
  */
 export function codexDialogWhole(pty: IPty | undefined): string | undefined {
   return codexDialogRead(pty)?.block;
+}
+
+/**
+ * Whether the last row codex marks is an answer of one of its questions. In a terminal too short for a question codex
+ * cuts its title ("[… 4 lines]") and keeps the marked answer in sight. Quoted in the conversation, those words have
+ * codex's own field under them, whose mark comes last.
+ */
+function codexAnswerMarked(pty: IPty | undefined): boolean {
+  const mirror = pty && mirrors.get(pty);
+  if (!mirror || !runs(pty, 'codex')) return false;
+  const rows = screenLines(mirror.term).map(line => line.trim());
+  const at = lastRow(rows, row => /^[›»]/.test(row));
+  if (at < 0 || !CODEX_DIALOG_OPTION.test(rows[at])) return false;
+  const answer = rows.slice(at).join(' ');
+  return CODEX_DIALOG_ANSWER.test(answer) || /\bRun the tool and remember\b/.test(answer);
 }
 
 function codexDialogRead(pty: IPty | undefined): { line: string; block: string } | undefined {

@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import type { IPty } from 'node-pty';
-import { codexDialogOnScreen, codexDialogWhole } from '../core/terminal-mirror';
+import { codexDialogOnScreen, codexDialogWhole, dialogOnScreen } from '../core/terminal-mirror';
 import type { AgentWaitingOn } from '../types';
 import type { CodexLogged } from './codex-sessions';
 import type { HoldOptions, TypedDelivery } from './permission-asks';
@@ -259,7 +259,8 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
     const block = pty ? codexDialogWhole(pty) : undefined;
     if (!block) {
       looked.delete(agent.id);
-      if (held.has(agent.id)) {
+      // Out of sight is not answered: a terminal too short for it hides it, and it stays held until codex's field is back.
+      if (held.has(agent.id) && !dialogOnScreen(pty)) {
         held.delete(agent.id);
         stuck.delete(agent.id);
         spent.delete(agent.id);

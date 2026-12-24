@@ -73,6 +73,11 @@ import * as os from 'node:os';
  *     the turn ended with no output;
  * 28. a question that took a key from Tars takes a second one, its mark moved or its rows laid out again; or, still there, it is shown to
  *     nobody; or the same question, asked again after it left the screen, is nobody's from Tars.
+ * A question is over once codex's field is back, never because its rows are gone, written before the code:
+ * 29. a terminal too short for the question drops it for its lead and for the person, though codex still asks; or it is
+ *     asked of them a second time when the terminal grows back;
+ * 30. another question opens before the field was back: the first one is still held, or an answer given to it is typed
+ *     into the second.
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir() } }));
@@ -262,6 +267,40 @@ describe('which codex dialogs are held', () => {
     expect(hold).toHaveBeenCalledTimes(1);
     t.show(AT_REST);
     await typing;
+  });
+
+  it('29. a question its terminal is too short for stays held, once, until the field is back', () => {
+    const t = terminal(COMMAND());
+    const hold = vi.fn();
+    const drop = vi.fn();
+    const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop, logged: () => T1 };
+    looks(deps);
+    expect(hold).toHaveBeenCalledTimes(1);
+    t.show(['  [… 9 lines]']);
+    looks(deps);
+    expect(drop).not.toHaveBeenCalled();
+    t.show(COMMAND());
+    looks(deps);
+    expect(hold).toHaveBeenCalledTimes(1);
+    t.show(AT_REST);
+    looks(deps);
+    expect(drop).toHaveBeenCalledTimes(1);
+  });
+
+  it('30. a question that opens before the field was back replaces the one held, whose answer types nothing', async () => {
+    const t = terminal(COMMAND());
+    const hold = vi.fn();
+    const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn(), logged: () => T1 };
+    looks(deps);
+    t.show(['  [… 9 lines]']);
+    looks(deps);
+    t.show(COMMAND().map((r) => r.replace('echo ran > ran.txt', 'echo next')));
+    looks(deps);
+    expect(hold).toHaveBeenCalledTimes(2);
+    expect(hold.mock.calls[1][1].fields.dialog).toContain('$ echo next');
+    const first = hold.mock.calls[0][2].deliver as (d: 'allow' | 'deny') => Promise<unknown>;
+    for (const decision of ['allow', 'deny'] as const) expect(await first(decision)).toMatchObject({ delivered: 'not-delivered' });
+    expect(t.typed).toEqual([]);
   });
 
   it('11. a shortened command, or a dialog cut at the top of the screen, is held withheld', () => {

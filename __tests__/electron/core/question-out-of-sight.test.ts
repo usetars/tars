@@ -1,0 +1,344 @@
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import * as zlib from 'node:zlib';
+
+/**
+ * A question seen open on an agent's screen is open until its CLI takes text again: its own field is back on the screen.
+ * One rule for every CLI whose questions Tars reads from the screen (core/terminal-mirror.ts questionOpen), each one
+ * giving only what its field looks like.
+ *
+ * How it can fail, written before the code:
+ * 1. a terminal made too short or too narrow for the question, or a question that scrolls, reads as answered: what waits
+ *    is typed, or its Enter is;
+ * 2. once it is answered, what waited never goes in, or goes in twice;
+ * 3. something else is taken for the field: a message of the conversation drawn with the field's mark, a mark in the
+ *    text the question shows, a choice that takes text, a form's own text field, a blank screen;
+ * 4. a question that opens in a terminal already too short for its title is not seen;
+ * 5. the CLI ended, or was launched again in that terminal, and its question holds what comes next for good;
+ * 6. the CLI shows something else before its field is back (a list, a screen of its own), and that reads as the end;
+ * 7. the field of the real CLI, as recorded, is not known for one, and an answered question holds for good;
+ * 8. the agent's status loses what it is asked while the question is out of sight, or keeps it once it is over;
+ * 9. the person, or the sender, is told to answer a question that is no longer to be seen, or is told nothing.
+ * Red on the version before: 1, 4, 6, 8 and 9.
+ */
+
+type FakePty = {
+  onData: (listener: (data: string) => void) => { dispose(): void };
+  onExit: () => { dispose(): void };
+  emit(data: string): void;
+  write: ReturnType<typeof vi.fn>; kill: ReturnType<typeof vi.fn>; resize: ReturnType<typeof vi.fn>; pid: number; process: string;
+};
+const spawns: FakePty[] = [];
+vi.mock('node-pty', () => ({
+  spawn: vi.fn(() => {
+    const data: Array<(data: string) => void> = [];
+    const p: FakePty = {
+      onData: (listener) => { data.push(listener); return { dispose() {} }; },
+      onExit: () => ({ dispose() {} }),
+      emit: (chunk) => { for (const listener of data) listener(chunk); },
+      write: vi.fn(), kill: vi.fn(), resize: vi.fn(), pid: 1, process: 'the-cli',
+    };
+    spawns.push(p);
+    return p;
+  }),
+}));
+vi.mock('electron', () => ({
+  app: { getPath: () => os.tmpdir() }, BrowserWindow: Object.assign(vi.fn(), { getAllWindows: () => [] }), Notification: vi.fn(),
+  ipcMain: { handle: vi.fn() },
+}));
+vi.mock('../../../electron/utils/broadcast', () => ({ broadcastToAllWindows: vi.fn() }));
+vi.mock('../../../electron/utils/agents-tick', () => ({ scheduleTick: vi.fn() }));
+vi.mock('../../../electron/services/agent-events', () => ({ emitAgentStatus: vi.fn() }));
+
+import { attachTerminalMirror, dialogOnScreen, questionOutOfSight, resizeTerminalMirror } from '../../../electron/core/terminal-mirror';
+import { spawnAgentPty } from '../../../electron/core/agent-pty';
+import { agents, wireDialogProbe } from '../../../electron/core/agent-manager';
+import { dialogShown, noteCliLaunched, questionAsked } from '../../../electron/core/agent-launch';
+import {
+  FIELD_PROBE_MS, TYPING_PAUSE_MS, heldDialogWords, ptyProcesses, resetTerminalInput, setCliProbe, setDialogProbe, setHeldDialogAlert,
+  writeProgrammaticInput,
+} from '../../../electron/core/pty-manager';
+import type { AgentStatus } from '../../../electron/types';
+import type { IPty } from 'node-pty';
+
+const RULE = '─'.repeat(100);
+const HIDE = '\x1b[?25l';
+const SHOW = '\x1b[?25h';
+const YES = '› 1. Yes, proceed (y)';
+const NO = '  3. No, and tell Codex what to do differently (esc)';
+const FOOTER = '  Press enter to confirm or esc to cancel';
+const CODEX_COMMAND = ['› Please run it', '', '  Would you like to run the following command?', '', '  $ npm run build', '',
+  YES, "  2. Yes, and don't ask again for this command in this session (a)", NO, '', FOOTER];
+const CODEX_FORM = ['› Please call it', '', '  Field 1/1', '  Allow the probe MCP server to run tool "ping"?',
+  '  › 1. Allow                   Run the tool and continue', '    4. Cancel                  Cancel this tool call', '  enter to submit | esc to cancel'];
+const CODEX_FIELD = ['› Please run it', '', '• Ran it', '', '› Ask Codex to do anything', '', '  gpt-6 · 98% context left'];
+
+interface Case { what: string; cli: 'claude' | 'codex' | 'agy'; provider: string; asks: string[]; field: string[]; short: string[] }
+/** Each CLI's question, its field once answered, and rows its terminal may keep of the question when too short for it. */
+const CASES: Case[] = [
+  { what: 'codex, a command', cli: 'codex', provider: 'codex', asks: CODEX_COMMAND, field: CODEX_FIELD, short: ['  [… 9 lines]'] },
+  { what: "codex, a tool's form", cli: 'codex', provider: 'codex', asks: CODEX_FORM, field: CODEX_FIELD, short: ['  Field 1/1'] },
+  {
+    what: 'Claude Code, a list no hook reports', cli: 'claude', provider: 'claude',
+    asks: ['Select a model', '', '❯ 1. Default', '  2. Another', '', '↑/↓ to navigate · enter to select · esc to cancel'],
+    field: ['● Done.', '', RULE, '❯\u00a0Try "fix the build"', RULE, '  ? for shortcuts'], short: ['  2. Another'],
+  },
+  {
+    what: "Claude Code, another session's message", cli: 'claude', provider: 'claude',
+    asks: ['A message from another session', '', '❯ Deny, drop it and tell the sender it was declined', '  Deliver this message to Claude', '', '  ctrl+x a to always deliver ›'],
+    field: ['● Done.', '', RULE, '❯\u00a0', RULE, '  ? for shortcuts'], short: ['❯ Deny, drop it and tell the sender it was declined'],
+  },
+  {
+    what: 'the Antigravity CLI, a command', cli: 'agy', provider: 'antigravity',
+    asks: ['Command', RULE, '', 'Requesting permission for:', '   npm run build', '', 'Run this command?', '> 1. Yes, run command', '  4. No, cancel', '',
+      '  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command', 'esc to cancel          Gemini 4 Hydrogen · low'],
+    field: ['  Done.', '', RULE, '> ', RULE, '? for shortcuts          Gemini 4 Hydrogen · low'], short: ['> 1. Yes, run command'],
+  },
+  {
+    what: 'the Antigravity CLI, whether it trusts the folder', cli: 'agy', provider: 'antigravity',
+    asks: ['Do you trust the contents of this project?', '> Yes, I trust this folder', '  No, exit', '', '  ↑/↓ Navigate · enter Confirm'],
+    field: ['', RULE, '> ', RULE, '? for shortcuts'], short: ['> Yes, I trust this folder'],
+  },
+];
+const CODEX = CASES[0];
+const CLAUDE = CASES[2];
+const AGY = CASES[4];
+
+const paste = (text: string) => `\x1b[200~${text}\x1b[201~`;
+let terminal: IPty;
+const fake = () => terminal as unknown as FakePty;
+const written = () => fake().write.mock.calls.map((c) => String(c[0]));
+const worker = () => agents.get('w')!;
+/** What a CLI draws: over a question codex hides the cursor, in its field it shows it. */
+const show = (rows: string[], cursor = true) => fake().emit(`\x1b[2J\x1b[H${rows.join('\r\n')}${cursor ? SHOW : HIDE}`);
+const resize = (cols: number, rows: number) => resizeTerminalMirror(terminal, cols, rows);
+const send = (text = 'a message') => writeProgrammaticInput(terminal, text, true, { agentId: 'w', from: 'Tars' });
+
+/** An agent at rest on that CLI, its terminal opened as the app opens it. */
+function on({ cli, provider }: Pick<Case, 'cli' | 'provider'>): void {
+  terminal = spawnAgentPty({ binaryName: cli, shell: '/bin/bash', args: ['-l'], cwd: os.tmpdir(), cols: 120, rows: 30, env: { CLAUDE_AGENT_ID: 'w' } });
+  ptyProcesses.set('pty-w', terminal);
+  agents.set('w', {
+    id: 'w', name: 'Worker', status: 'idle', provider, projectPath: os.tmpdir(), skills: [], output: [],
+    lastActivity: new Date().toISOString(), ptyId: 'pty-w',
+  } as unknown as AgentStatus);
+}
+
+// Whether a CLI still runs is read from the terminal's foreground program, which is darwin and linux's: a Windows host
+// reads these as linux (on Windows the CLI is the terminal's own process, and its end is the terminal's).
+const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+beforeAll(() => {
+  if (process.platform === 'win32') Object.defineProperty(process, 'platform', { ...hostPlatform, value: 'linux' });
+});
+afterAll(() => { Object.defineProperty(process, 'platform', hostPlatform); });
+beforeEach(() => { vi.useFakeTimers(); wireDialogProbe(); });
+afterEach(() => {
+  resetTerminalInput(terminal);
+  setDialogProbe(null);
+  setCliProbe(null);
+  setHeldDialogAlert(null);
+  agents.clear();
+  ptyProcesses.clear();
+  vi.useRealTimers();
+});
+
+describe('a question its screen no longer shows', () => {
+  it.each(CASES)('1, 2. holds what waits until the field is back, then it goes in once: $what', async (c) => {
+    on(c);
+    show(c.asks, false);
+    expect(send()).toBe('held');
+    // The window's own notice takes the room: the terminal keeps three rows, then one, and the CLI draws what fits.
+    for (const [rows, cols] of [[3, 120], [1, 120], [3, 20]]) {
+      resize(cols, rows);
+      await vi.advanceTimersByTimeAsync(20_000);
+      show(c.short, false);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(written()).toEqual([]);
+    }
+
+    resize(120, 30);
+    show(c.field);
+    await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS + 5 * FIELD_PROBE_MS);
+    expect(written()).toEqual([paste('a message'), '\r']);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(written()).toHaveLength(2);
+  });
+
+  it('1. a message sent once the question is out of sight waits too', async () => {
+    on(CODEX);
+    show(CODEX.asks, false);
+    resize(120, 3);
+    show(CODEX.short, false);
+    expect(send()).toBe('held');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(written()).toEqual([]);
+  });
+
+  it('1. its Enter waits, the question opened once the message was pasted', async () => {
+    on(CODEX);
+    show(CODEX.field);
+    send();
+    show(CODEX.asks, false);
+    resize(120, 3);
+    show(CODEX.short, false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(written()).toEqual([paste('a message')]);
+  });
+
+  it('1. a question whose title scrolled away is open', () => {
+    on(CODEX);
+    show(CODEX.asks, false);
+    expect(dialogOnScreen(terminal)).toBe(true);
+    show([...Array.from({ length: 27 }, (_, i) => `    line ${i}`), '  4. No'], false);
+    expect(dialogOnScreen(terminal)).toBe(true);
+  });
+});
+
+describe('what is not the field', () => {
+  it.each<[string, Case, string[], boolean]>([
+    ['a message of the conversation, codex asking', CODEX, ['', '› Please run it', ''], false],
+    ['the marked answer', CODEX, [YES], true],
+    ["a form's own text field, codex's cursor in it", CODEX, ['  Field 2/2', '  › type here'], true],
+    ["a question's own text field, codex's cursor in it", CODEX, ['  Question 2/3', '', '› type here'], true],
+    ['a field with the footer of a form', CODEX, ['› type here', '  enter to submit | esc to cancel'], true],
+    ['a list that codex shows', CODEX, ['  Select Model', '', '› 1. gpt-6 (current)', '  2. gpt-6-mini'], false],
+    ['a screen of its own', CODEX, ['/ T R A N S C R I P T /', '', '› Please run it', '', '• Ran it', '', ' q to quit'], false],
+    ['codex, a blank screen', CODEX, [], true],
+    ['Claude Code, a blank screen', CLAUDE, [], true],
+    ['a mark in the text of the question', CLAUDE, ['  the notes say:', '>', '  1. Yes', '❯ 2. No'], true],
+    ['Claude Code, a choice that takes text', CLAUDE, [RULE, '❯ 3. Type something', RULE], true],
+    ['Claude Code, a message of the conversation', CLAUDE, ['', '❯ do it', '', '● Working'], true],
+    ['a choice marked', AGY, ['> Yes, I trust this folder', '  No, exit'], true],
+    ['the Antigravity CLI, a choice that takes text', AGY, [RULE, '> 3. Other', RULE], true],
+  ])('3, 6. %s', (_what, c, rows, cursor) => {
+    on(c);
+    show(c.asks, false);
+    expect(dialogOnScreen(terminal)).toBe(true);
+    show(rows, cursor);
+    expect(dialogOnScreen(terminal)).toBe(true);
+    show(c.field);
+    expect(dialogOnScreen(terminal)).toBe(false);
+  });
+
+  it('6. with a list in place of the question, nothing is typed and the person is told', async () => {
+    on(CODEX);
+    show(CODEX.asks, false);
+    const told = vi.fn();
+    setHeldDialogAlert(told);
+    send();
+    show(['  Select Model', '', '› 1. gpt-6 (current)', '  2. gpt-6-mini'], false);
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(written()).toEqual([]);
+    expect(told).toHaveBeenCalledTimes(1);
+    expect(told.mock.calls[0].slice(0, 2)).toEqual(['w', 1]);
+  });
+
+  it('codex at its highest effort draws another mark, and that is its field', () => {
+    on(CODEX);
+    show(CODEX.asks, false);
+    dialogOnScreen(terminal);
+    show(['• Ran it', '', '» ', '', '  gpt-6 ultra']);
+    expect(dialogOnScreen(terminal)).toBe(false);
+  });
+});
+
+describe('a question in a terminal already too short for it', () => {
+  it.each([
+    ['a command', ['  [… 5 lines]', YES]],
+    ['a command, refused by the choice marked', ['  [… 5 lines]', NO.replace('  3.', '› 3.')]],
+    ["a tool's form", ['  Field 1/1', '  › 1. Allow                   Run the tool and continue']],
+    ["a tool's form, on its second choice", ['  › 2. Allow for this session  Run the tool and remember this choice for this session']],
+  ])("4. is known by the answer codex marks: %s", (_what, rows) => {
+    on(CODEX);
+    resize(120, 3);
+    show(rows, false);
+    expect(dialogOnScreen(terminal)).toBe(true);
+    expect(send()).toBe('held');
+  });
+
+  it("4. those words above codex's field are only words", () => {
+    on(CODEX);
+    show(['• It offered:', YES, '', '› ', '', '  ? for shortcuts']);
+    expect(dialogOnScreen(terminal)).toBe(false);
+  });
+});
+
+describe('the CLI ended', () => {
+  it('5. its question ends with it', () => {
+    on(CODEX);
+    show(CODEX.asks, false);
+    resize(120, 3);
+    show(CODEX.short, false);
+    expect(dialogShown(worker(), terminal)).toBe(true);
+    // Back at the shell the CLI was typed into.
+    fake().process = 'bash';
+    show(['bash-3.2$ ']);
+    expect(dialogShown(worker(), terminal)).toBe(false);
+    expect(questionAsked(terminal)).toBeUndefined();
+  });
+
+  it('5. another launched in that terminal starts with none', () => {
+    on(CODEX);
+    show(CODEX.asks, false);
+    expect(dialogShown(worker(), terminal)).toBe(true);
+    noteCliLaunched(terminal);
+    show(['  loading']);
+    expect(dialogShown(worker(), terminal)).toBe(false);
+  });
+});
+
+describe('the field of the real Claude Code, as recorded', () => {
+  it.each(['claude-fullscreen-long-turn', 'claude-inline-session', 'claude-inline-boot'])('7. ends a question: %s', (name) => {
+    const file = path.join(__dirname, '../../fixtures/terminal-streams', `${name}.jsonl.gz`);
+    const [head, ...steps] = zlib.gunzipSync(fs.readFileSync(file)).toString('utf8').trim().split('\n').map((l) => JSON.parse(l));
+    const listeners: Array<(data: string) => void> = [];
+    const pty = { onData: (l: (data: string) => void) => { listeners.push(l); return { dispose() {} }; }, onExit: () => ({ dispose() {} }) } as unknown as IPty;
+    const emit = (data: string) => { for (const l of listeners) l(data); };
+    attachTerminalMirror(pty, { cols: head.start[0], rows: head.start[1], watchRepaint: false, label: 'claude', cli: 'claude' });
+    emit(`\x1b[2J\x1b[H${CLAUDE.asks.join('\r\n')}`);
+    expect(dialogOnScreen(pty)).toBe(true);
+    emit('\x1b[2J\x1b[H');
+    expect(dialogOnScreen(pty)).toBe(true);
+    const decoder = new TextDecoder('utf-8');
+    const over = steps.some((step: { o?: string; r?: [number, number] }) => {
+      if (step.r) resizeTerminalMirror(pty, ...step.r);
+      if (step.o !== undefined) emit(decoder.decode(Buffer.from(step.o, 'base64'), { stream: true }));
+      return !dialogOnScreen(pty);
+    });
+    expect(over).toBe(true);
+  });
+});
+
+describe('what is said of it', () => {
+  it.each([{ ...CODEX, title: 'Would you like to run the following command? $ npm run build' }, { ...AGY, title: 'Run this command? npm run build' }])(
+    '8. the agent keeps what it is asked until the field is back: $what', ({ title, ...c }) => {
+      on(c);
+      show(c.asks, false);
+      expect(questionAsked(terminal)).toBe(title);
+      resize(120, 3);
+      show(c.short, false);
+      expect(questionAsked(terminal)).toBe(title);
+      resize(120, 30);
+      show(c.field);
+      expect(questionAsked(terminal)).toBeUndefined();
+    });
+
+  it('9. the person is told whether the question is still to be seen', () => {
+    on(CODEX);
+    show(CODEX.asks, false);
+    dialogOnScreen(terminal);
+    expect(questionOutOfSight(terminal)).toBe(false);
+    show(CODEX.short, false);
+    expect(questionOutOfSight(terminal)).toBe(true);
+    show(CODEX.field);
+    expect(questionOutOfSight(terminal)).toBe(false);
+
+    expect(heldDialogWords(1, 2 * 60_000, false)).toBe('A message has been waiting for 2 minutes behind a question this agent asks. Open the agent and answer it: the message goes in right after.');
+    const unseen = heldDialogWords(2, 60_000, true);
+    expect(unseen).toContain('2 messages have been waiting for 1 minute behind a question this agent asked.');
+    expect(unseen).toContain('cannot tell that it is over');
+    expect(unseen).toContain("the messages go in once the agent's input field shows");
+  });
+});

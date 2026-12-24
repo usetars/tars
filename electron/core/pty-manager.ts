@@ -487,6 +487,20 @@ export function setDialogProbe(probe: DialogProbe | null): void {
   dialogProbe = probe;
 }
 
+/**
+ * What the person is told of messages held behind a question for `heldMs`. `outOfSight`: the question is no longer on the
+ * agent's screen and nothing shows that it is over (core/terminal-mirror.ts questionOutOfSight), so Tars does not say
+ * that it is there to answer.
+ */
+export function heldDialogWords(count: number, heldMs: number, outOfSight: boolean): string {
+  const minutes = Math.max(1, Math.round(heldMs / 60_000));
+  const waiting = `${count === 1 ? 'A message has' : `${count} messages have`} been waiting for ${minutes} minute${minutes === 1 ? '' : 's'} behind a question this agent `;
+  const go = count === 1 ? 'the message goes' : 'the messages go';
+  return outOfSight
+    ? `${waiting}asked. Tars no longer sees it on the agent's screen, and cannot tell that it is over. Open the agent, answer it if it is still there: ${go} in once the agent's input field shows.`
+    : `${waiting}asks. Open the agent and answer it: ${go} in right after.`;
+}
+
 /** Tells the person once that a message is still held behind a dialog. */
 export type HeldDialogAlert = (agentId: string, count: number, heldMs: number) => void;
 let heldDialogAlert: HeldDialogAlert | null = null;

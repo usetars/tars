@@ -2,7 +2,7 @@ import { hasClaudeHooks } from './end-of-turn';
 import type { AgentPermissionMode, AgentProvider } from '../types';
 import { ptyProcesses, type MessageSender } from './pty-manager';
 import { cliRunningIn } from './agent-pty';
-import { dialogOnScreen, kiloTuiReady } from './terminal-mirror';
+import { dialogOnScreen, forgetQuestion, kiloTuiReady, openQuestionTitle } from './terminal-mirror';
 import { lastInterruptAt } from '../services/agent-truth';
 
 /**
@@ -202,6 +202,8 @@ const cliLaunchedAtByTerminal = new WeakMap<object, number>();
 
 export function noteCliLaunched(ptyProcess: object): void {
   cliLaunchedAtByTerminal.set(ptyProcess, Date.now());
+  // Whatever question the CLI before it had open there ended with it.
+  forgetQuestion(ptyProcess);
 }
 
 export function cliLaunchedAt(ptyProcess: object | undefined): number | undefined {
@@ -321,10 +323,18 @@ export function dialogOpen(agent: {
 /**
  * A dialog the hook reported, or one on the screen whose hook has not arrived
  * yet (dialogOnScreen, terminal-mirror.ts). The screen only ever adds a
- * dialog: it never takes away one the hook reported.
+ * dialog: it never takes away one the hook reported. A CLI that ended takes
+ * the question it had open with it.
  */
 export function dialogShown(agent: Parameters<typeof dialogOpen>[0], ptyProcess: import('node-pty').IPty | undefined): boolean {
+  if (!cliRunningIn(ptyProcess)) forgetQuestion(ptyProcess);
   return dialogOpen(agent) || dialogOnScreen(ptyProcess);
+}
+
+/** What the question open on the screen of `ptyProcess` asks, for the status of an agent whose CLI says it nowhere else. */
+export function questionAsked(ptyProcess: import('node-pty').IPty | undefined): string | undefined {
+  if (!cliRunningIn(ptyProcess)) forgetQuestion(ptyProcess);
+  return openQuestionTitle(ptyProcess);
 }
 
 export function agentTakesTyping(

@@ -15,7 +15,7 @@ import { launchPrompt, noteTurnCut, ptyProcesses, withdrawWaiting, writeProgramm
 import { agentInbox } from '../agent-inbox';
 import { recordLaunched } from '../agent-inbox-recorder';
 import { spawnAgentPty, cliRunningIn, cliStoppedIn } from '../../core/agent-pty';
-import { accountQuestionOnScreen } from '../../core/terminal-mirror';
+import { accountQuestionOnScreen, questionOutOfSight } from '../../core/terminal-mirror';
 import { accountEnvFor } from '../../core/account-env';
 import { NEW_CONVERSATION_LINE, NEW_CONVERSATION_NOTE } from '../../utils/claude-session-owner';
 import { stripAnsi } from '../../utils/ansi';
@@ -815,8 +815,15 @@ const HELD_REASON = 'Somebody is typing in that terminal, has left something in 
 const DIALOG_REASON = 'That agent\'s CLI shows a dialog (a permission or a question), and a typed Enter would answer it. '
   + 'The message goes in by itself once the dialog is answered or refused.';
 
+/** The same, when the question is no longer on the agent's screen and nothing shows that it is over. */
+const OUT_OF_SIGHT_REASON = 'That agent\'s CLI asked a question that its screen no longer shows, and Tars cannot tell that it is over: '
+  + 'a typed Enter could answer it. The message goes in by itself once the agent\'s input field shows. The user is told too: '
+  + 'opening the agent shows what it waits for.';
+
 function heldReasonFor(agent: AgentStatus): string {
-  return dialogShown(agent, agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined) ? DIALOG_REASON : HELD_REASON;
+  const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
+  if (!dialogShown(agent, terminal)) return HELD_REASON;
+  return questionOutOfSight(terminal) ? OUT_OF_SIGHT_REASON : DIALOG_REASON;
 }
 
 /**
