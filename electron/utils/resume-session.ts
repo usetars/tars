@@ -3,11 +3,12 @@ import * as os from 'os';
 import * as path from 'path';
 import { transcriptProjectDirName } from '../platform/claude-project-dir';
 import { codexHome, codexRolloutOf } from '../providers/codex-cli';
-import { piSessionDir, piSessionFileOf } from '../providers/pi-session-file';
+import { firstLine, piSessionDir, piSessionFileOf } from '../providers/pi-session-file';
 import { opencodeDbPath, opencodeSessionOf } from '../providers/opencode-cli';
 import { KILO_SESSION_ID } from '../providers/kilo-cli';
 import { DATA_DIR, DATA_DIR_NAME, PROJECT_REGISTRY_FILE } from '../constants';
 import { foldersBefore } from '../core/project-former-paths';
+import { samePath } from '../platform/path-compare';
 import { asksWhichAccount, claudeJsonIn } from './claude-session-owner';
 import { grokHome } from '../providers/grok-home';
 
@@ -76,6 +77,16 @@ export function spellingsOf(root: string): string[] {
  */
 export function transcriptRoots(...paths: Array<string | undefined>): string[] {
   return [...new Set(paths.filter((p): p is string => !!p).flatMap(spellingsOf))];
+}
+
+/**
+ * Whether a Qwen Code session began where a project was before its folder was moved. Qwen Code opens a session only from
+ * the folder its first line names (sessionService.ts, sessionBelongsToCurrentProject): resumed, the agent would not start.
+ */
+function beganBeforeTheMove(file: string, folder: string, projectPath: string): boolean {
+  if (!foldersBefore(folder, projectPath, PROJECT_REGISTRY_FILE, []).length) return false;
+  const { cwd } = JSON.parse(firstLine(file)) as { cwd?: unknown };
+  return typeof cwd === 'string' && !spellingsOf(folder).some(here => samePath(cwd, here));
 }
 
 /**
@@ -168,7 +179,8 @@ export function resolveResumeSessionId(
     for (const root of roots) {
       for (const spelling of spellingsOf(root)) {
         try {
-          if (fs.existsSync(fileOf(spelling, sessionId))) return sessionId;
+          const file = fileOf(spelling, sessionId);
+          if (fs.existsSync(file) && !(agent.provider === 'qwen-code' && beganBeforeTheMove(file, root, agent.projectPath ?? ''))) return sessionId;
         } catch {
           // An unreadable home directory is not a reason to fail the start.
         }

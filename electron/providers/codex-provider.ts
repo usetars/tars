@@ -117,6 +117,9 @@ export class CodexProvider implements CLIProvider {
     // command line.
     const session = params.resumeSessionId && CODEX_SESSION_ID.test(params.resumeSessionId) ? params.resumeSessionId : undefined;
     if (session) command += params.forkSession ? ' fork' : ' resume';
+    // In the agent's folder, even when the session began in another: its project's was moved since. Without it codex asks
+    // which of the two to work in before it opens the session (codex-rs/tui/src/session_resume.rs).
+    if (session && params.workingDir) command += ` --cd ${shellQuote(params.workingDir)}`;
 
     // A key from Settings: its interactive session reads none from its
     // environment (0.163), so a model provider of Tars's names CODEX_API_KEY,

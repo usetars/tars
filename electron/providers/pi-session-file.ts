@@ -17,7 +17,7 @@ export function piSessionDir(dataDir: string, agentId: string): string {
 }
 
 /** The first line of a file, read from its first 64 KiB: a header is one short line. */
-function firstLine(file: string): string {
+export function firstLine(file: string): string {
   const fd = fs.openSync(file, 'r');
   try {
     const buffer = Buffer.alloc(64 * 1024);
@@ -47,4 +47,14 @@ export function piSessionFileOf(dir: string, sessionId: string): string | undefi
     }
   }
   return undefined;
+}
+
+/** Whether the folder a session of pi's ran in is gone: pi asks what to do before it opens such a one. */
+export function piSessionFolderGone(file: string): boolean {
+  try {
+    const { cwd } = JSON.parse(firstLine(file)) as { cwd?: unknown };
+    return typeof cwd === 'string' && !!cwd && !fs.existsSync(cwd);
+  } catch {
+    return false;
+  }
 }

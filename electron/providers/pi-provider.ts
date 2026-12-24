@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import type { AppSettings } from '../types';
 import { keyEnvFor } from '../services/cli-keys';
 import { DATA_DIR } from '../constants';
-import { piSessionDir, piSessionFileOf } from './pi-session-file';
+import { piSessionDir, piSessionFileOf, piSessionFolderGone } from './pi-session-file';
 import type {
   CLIProvider,
   InteractiveCommandParams,
@@ -74,7 +74,9 @@ export class PiProvider implements CLIProvider {
     // refuses (hooks-routes.ts, the tombstone), as agy does. Such a restart starts a new session.
     if (params.agentId && params.resumeSessionId && !params.forkSession && /^[0-9a-fA-F-]{36}$/.test(params.resumeSessionId)) {
       const file = piSessionFileOf(piSessionDir(DATA_DIR, params.agentId), params.resumeSessionId);
-      if (file) command += ` --session '${file.replace(/'/g, "'\\''")}'`;
+      // Its project's folder was moved since: a copy of it, begun in the folder pi starts in. `--session` would have pi
+      // ask which folder to work in, and nobody answers in an agent's terminal.
+      if (file) command += ` ${piSessionFolderGone(file) ? '--fork' : '--session'} '${file.replace(/'/g, "'\\''")}'`;
     }
 
     // For interactive PTY sessions, launch the TUI (no subcommand).
