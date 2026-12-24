@@ -157,11 +157,11 @@ export function createProjectLocate(deps: ProjectLocateDeps): { locate(params: u
     const { open: closed, working: started } = await lookAtThem(from, to);
     if (started.length) return no('refused', stillWorking(started));
     await Promise.all(closed.map(a => deps.close(a).catch(err => console.error(`[project-locate] ${a.name || a.id} could not be closed: ${reasonOf(err)}`))));
-    // Nowhere to open them again but in the new folder.
-    const asleep = closed.length ? ` ${who(closed)} asleep until the folder is found.` : '';
-
     // One may have started while they closed. From here to the end of the move, nothing else of Tars's runs.
     const left = openIn(from, to);
+    // Nowhere to open them again but in the new folder.
+    const shut = closed.filter(a => !left.some(l => l.id === a.id));
+    const asleep = shut.length ? ` ${who(shut)} asleep until the folder is found.` : '';
     const last = refusal(from, to) ?? (left.length ? no('refused', stillWorking(left)) : null);
     if (last) return { ...last, error: `${last.error}${asleep}` };
     const moved = deps.move({ from, to }, ...places());
