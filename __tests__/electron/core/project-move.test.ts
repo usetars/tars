@@ -27,6 +27,10 @@ import { projectFilesKey } from '../../../electron/utils/project-files';
  * 12. The project's reports and observations stay under the old path's name.
  * 13. The copies kept meanwhile stay on the disk, or are readable by other accounts.
  * 14. A move that finds nothing to rename, a project no program ever worked in, is refused.
+ * 15. Claude Code's file names the project twice, in two spellings: the move is refused, or one of the two is lost.
+ * 16. A project inside the one that moved keeps its reports, its observations or its record under the old path.
+ * 17. A project moved back to where it was once is given the settings it had then, not those it has now.
+ * 18. Something is said to be back as it was, when another program changed it meanwhile and it was left.
  */
 
 let home: string;
@@ -55,7 +59,7 @@ const all = (dir = home, out: Record<string, string> = {}): Record<string, strin
 const deps = (over: Partial<MoveDeps> = {}): MoveDeps => ({
   dataDir: at('.tars'), privateDir: at('.tars-private'), claudeJson: at('.claude.json'),
   claudeRoots: () => [at('.claude', 'projects')], qwenRoot: () => at('.qwen', 'projects'),
-  folders: () => [`${from}/.worktrees/fix_one`], others: () => [`${from}-hermes`],
+  folders: () => [`${from}/.worktrees/fix_one`], projects: () => [from, `${from}-hermes`],
   lessonsKey: () => undefined, now: () => Date.parse('2026-12-24T10:00:00.000Z'),
   flush: () => { flushed += 1; }, adopt: () => { adopted += 1; }, ...over,
 });
@@ -134,6 +138,41 @@ describe('everything under its path', () => {
     expect(fs.readdirSync(at('.tars-private', 'project-moves'))).toEqual([]);
   });
 
+  it('15. a project Claude Code names twice moves, with what each of the two held', () => {
+    const held = read(at('.claude.json'));
+    // With a last slash here; on Windows, in another case too.
+    held.projects[`${from}/`] = { mcpServers: { second: {} }, allowedTools: ['Bash'] };
+    write(at('.claude.json'), held);
+    expect(move()).toMatchObject({ ok: true, conversations: 4 });
+    const { projects } = read(at('.claude.json'));
+    const mine = Object.keys(projects).filter(k => k.replace(/\/$/, '') === to);
+    expect(mine).toHaveLength(1);
+    expect(projects[mine[0]]).toEqual({ hasTrustDialogAccepted: true, mcpServers: { db: { command: 'x' }, second: {} }, allowedTools: ['Bash'] });
+  });
+
+  it('16. a project inside it follows whole', () => {
+    const inside = `${from}/packages/api`;
+    write(at('.tars', 'project-files', projectFilesKey(inside)!, 'reports', 'i.md'), 'its report');
+    write(at('.tars', 'observations', `${inside.replace(/[^a-zA-Z0-9]/g, '-')}.jsonl`), '{"i":1}');
+    write(at('.tars-private', 'project-registry.json'), { version: 1, projects: [{ path: inside, formerPaths: [{ path: '/older' }] }] });
+    expect(move({ projects: () => [from, inside, `${from}-hermes`] })).toMatchObject({ ok: true });
+    const there = `${to}/packages/api`;
+    expect(fs.readFileSync(at('.tars', 'project-files', projectFilesKey(there)!, 'reports', 'i.md'), 'utf8')).toBe('its report');
+    expect(fs.existsSync(at('.tars', 'observations', `${there.replace(/[^a-zA-Z0-9]/g, '-')}.jsonl`))).toBe(true);
+    const records = read(at('.tars-private', 'project-registry.json')).projects as Array<{ path: string; formerPaths: Array<{ path: string }> }>;
+    expect(Object.fromEntries(records.map(r => [r.path, r.formerPaths.map(f => f.path)]))).toEqual({ [there]: ['/older', inside], [to]: [from] });
+  });
+
+  it('17. moved back, it keeps the settings it has now', () => {
+    expect(move()).toMatchObject({ ok: true });
+    const held = read(at('.claude.json'));
+    held.projects[to].mcpServers = { added: {} };
+    write(at('.claude.json'), held);
+    expect(moveProject({ from: to, to: from }, deps({ folders: () => [], projects: () => [to, `${from}-hermes`] }))).toMatchObject({ ok: true });
+    expect(read(at('.claude.json')).projects[from]).toEqual({ hasTrustDialogAccepted: true, mcpServers: { added: {} } });
+    expect(fs.existsSync(claude(from, 's1.jsonl'))).toBe(true);
+  });
+
   it('14. a project no program worked in moves too', () => {
     for (const dir of ['.claude', '.qwen']) fs.rmSync(at(dir), { recursive: true });
     fs.rmSync(at('.claude.json'));
@@ -166,7 +205,7 @@ describe('what stops it, before anything changes', () => {
     refused(/^Tars already keeps reports/);
   });
   it('3. another project shares the name its conversations are kept under', () => {
-    refused(/shares/, { others: () => [at('projects.atlas')] });
+    refused(/shares/, { projects: () => [from, at('projects.atlas')] });
   });
   it('9. a file cannot be read, whichever comes last', () => {
     for (const file of [at('.claude.json'), at('.tars', 'agents.json'), at('.tars-private', 'hermes-gateways.json')]) {
@@ -212,6 +251,21 @@ describe('all of it or nothing', () => {
       expect(adopted).toBe(1);
       return true;
     });
+  });
+
+  it('18. what another program changed meanwhile is left, and named', () => {
+    const file = at('.tars', 'projects.json');
+    let steps = 0;
+    const done = move({ beforeStep: () => {
+      if (!fs.readFileSync(file, 'utf8').includes(to)) return;
+      steps += 1;
+      fs.writeFileSync(file, '["/changed"]');
+      throw new Error('no');
+    } });
+    expect(steps).toBe(1);
+    expect(done).toMatchObject({ ok: false, code: 'failed', error: expect.stringMatching(/Everything is back as it was, but projects\.json, which another program changed meanwhile\.$/) });
+    expect(fs.readFileSync(file, 'utf8')).toBe('["/changed"]');
+    expect(fs.existsSync(claude(from, 's1.jsonl'))).toBe(true);
   });
 
   it('6. so does what memory cannot read again', () => {

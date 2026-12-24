@@ -22,6 +22,7 @@ import { lessonTrusted, signLesson, type Lesson } from '../../../electron/servic
  * 9. A lesson moves without its signature, and is refused from then on; or one that was refused is signed by the move.
  * 10. A field this Tars does not know is dropped on the way.
  * 11. A folder on another computer (a remote agent's) is changed.
+ * 12. Lessons that were never valid, left where the project was once, keep it from ever moving back there.
  */
 
 const FROM = '/Users/you/projects/atlas';
@@ -158,6 +159,12 @@ describe("the project's lessons", () => {
     expect(() => moved('lessons.json', store([lesson(FROM, 'l1')]), { ...ctx, lessonsKey: () => undefined })).toThrow(MoveRefused);
     const none = store([lesson(OTHER, 'l3')]);
     expect(() => moved('lessons.json', none, { ...ctx, lessonsKey: () => undefined })).not.toThrow();
+  });
+
+  it('12. lessons that are not valid there do not stop it', () => {
+    const forged = { ...lesson(TO, 'l9'), tripwire: 'x' } as Lesson;
+    expect(() => moved('lessons.json', store([lesson(FROM, 'l1'), forged]))).not.toThrow();
+    expect(() => moved('lessons.json', store([lesson(FROM, 'l1'), lesson(TO, 'l9')]))).toThrow(MoveRefused);
   });
 
   it('9. a store of a newer Tars is not one to change', () => {

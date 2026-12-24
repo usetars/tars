@@ -35,7 +35,7 @@ let to: string;
 let fleet: LocateAgent[];
 let listed: string[];
 let git: string[][];
-let moves: Array<MoveRequest & { folders: string[]; others: string[] }>;
+let moves: Array<MoveRequest & { folders: string[]; projects: string[] }>;
 
 const worktree = (name: string) => {
   fs.mkdirSync(path.join(to, '.git', 'worktrees', name), { recursive: true });
@@ -52,7 +52,7 @@ const locator = (over: Partial<ProjectLocateDeps> = {}) => createProjectLocate({
   problem: () => null,
   check: () => null,
   repair: async (folder, worktrees) => { git.push([folder, ...worktrees]); },
-  move: (request, folders, others) => { moves.push({ ...request, folders, others }); return { ok: true, conversations: 1 }; },
+  move: (request, folders, projects) => { moves.push({ ...request, folders, projects }); return { ok: true, conversations: 1 }; },
   ...over,
 });
 const locate = (over: Partial<ProjectLocateDeps> = {}, params: unknown = { path: from, to }) => locator(over).locate(params);
@@ -72,7 +72,7 @@ afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); });
 describe('a project found again', () => {
   it('moves what is kept under its path, and says where it is', async () => {
     expect(await locate()).toEqual({ success: true, path: to });
-    expect(moves).toEqual([{ from, to, folders: [], others: [] }]);
+    expect(moves).toEqual([{ from, to, folders: [], projects: [from] }]);
     expect(git, 'no repository, no git').toEqual([]);
   });
 
@@ -152,7 +152,7 @@ describe('what stops it, before anything moves', () => {
   it('3. but one whose name only starts the same is not', async () => {
     fleet.push({ id: 'b', name: 'Ben', projectPath: `${to}-2`, status: 'idle' });
     expect(await locate()).toMatchObject({ success: true });
-    expect(moves[0].others).toEqual([`${to}-2`]);
+    expect(moves[0].projects).toEqual([from, `${to}-2`]);
   });
   it('4. an agent of it is running, by its name', async () => {
     fleet[0].status = 'running';
