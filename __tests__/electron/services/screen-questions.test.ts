@@ -78,6 +78,11 @@ import * as os from 'node:os';
  *     asked of them a second time when the terminal grows back;
  * 30. another question opens before the field was back: the first one is still held, or an answer given to it is typed
  *     into the second.
+ * A question is seen whole down to its last choice, a no, written before the code:
+ * 31. its no is under the last row the terminal shows ("↓", codex 0.178 at 56 by 41), and a yes goes in; or, that no
+ *     in sight, a yes no longer does.
+ * And of the person's word while the lead's answer waits for its key, written before the code:
+ * 32. what stops an answer is asked before the wait for a quiet second, and the key goes in.
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir() } }));
@@ -88,7 +93,7 @@ import type { CodexLogged } from '../../../electron/services/codex-sessions';
 import type { IPty } from 'node-pty';
 
 type Fake = IPty & { show: (rows: string[]) => void; typed: string[] };
-function terminal(rows: string[], onKey?: (key: string, t: Fake) => void): Fake {
+function terminal(rows: string[], onKey?: (key: string, t: Fake) => void, size = { cols: 120, rows: 30 }): Fake {
   const data: Array<(chunk: string) => void> = [];
   const typed: string[] = [];
   const pty = {
@@ -98,7 +103,7 @@ function terminal(rows: string[], onKey?: (key: string, t: Fake) => void): Fake 
     kill: vi.fn(), resize: vi.fn(), pid: 1, process: 'codex', typed,
     show: (r: string[]) => { for (const listener of data) listener('\x1b[2J\x1b[H' + r.join('\r\n')); },
   };
-  attachTerminalMirror(pty as never, { cols: 120, rows: 30, watchRepaint: false, label: 'codex' });
+  attachTerminalMirror(pty as never, { ...size, watchRepaint: false, label: 'codex' });
   (pty as unknown as Fake).show(rows);
   return pty as unknown as Fake;
 }
@@ -508,6 +513,62 @@ describe("Tars types only one of the question's own choices", () => {
   it.each(['allow', 'deny'] as const)('16. a form, its footer right under its choices or over two rows, gets nothing: %s', async (decision) => {
     expect(await typedFor(FORM, decision)).toEqual([]);
     expect(await typedFor([...FORM.slice(0, -1), '  enter to submit | esc to', '  cancel'], decision)).toEqual([]);
+  });
+});
+
+describe('a question is whole down to its last choice', () => {
+  /** codex 0.178's own screen at 56 by 41, its folder's name aside: the second choice says the whole command again. */
+  const AGAIN = 'echo the tide tables of the harbor are read again';
+  const LONG = `echo ran > /opt/checks/runs/20260101T000000Z-000001/home/tmp/dorothy-e2e-person-abcdef/projects/harbor/ran.txt && ${`${AGAIN} && `.repeat(14)}echo QUESTION-ENDS-HERE`;
+  const TOP = [
+    '', '  Would you like to run the following command?', '', '  Environment: local', '', '  Reason: it leaves one file in the harbor project', '',
+    '  $ echo ran >', '  /opt/checks/runs/20260101T000000Z-000001/home/tmp/do', '  rothy-e2e-person-abcdef/projects/harbor/ran.txt &&',
+    ...Array.from({ length: 14 }, () => `  ${AGAIN} &&`), '  echo QUESTION-ENDS-HERE', '', '',
+    '› 1. Yes, proceed (y)', "  2. Yes, and don't ask again for commands that start",
+    ...['with `echo ran > /opt/checks/runs/20260101T000000Z-', '000001/home/tmp/dorothy-e2e-person-abcdef/projects/', 'harbor/ran.txt && echo the tide tables of the',
+      'harbor are read again && echo the tide tables of', 'the harbor are read again && echo the tide tables', 'of the harbor are read again && echo the tide',
+      'tables of the harbor are read again && echo the', 'tide tables of the harbor are read again && echo', 'the tide tables of the harbor are read again &&',
+      'echo the tide tables of the harbor are read again'].map((row) => `     ${row}`),
+  ];
+  const FOOT = '  Press enter to confirm or esc to cancel';
+  const heldOf = (rows: string[], size: { cols: number; rows: number }) => {
+    resetScreenQuestions();
+    const t = terminal(rows, (_key, term) => term.show(AT_REST), size);
+    const hold = vi.fn();
+    looks({ agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn(),
+      logged: () => ({ ...T1, asks: LONG, ...(t.typed.length ? { outputs: 3, open: 0 } : {}) }) });
+    const [, question, opts] = hold.mock.calls[0] as [unknown, { withheld?: true }, { offers: (d: 'allow' | 'deny') => boolean; deliver: (d: 'allow' | 'deny') => Promise<unknown> }];
+    return { t, question, opts };
+  };
+
+  it('31. its no out of sight: refused, never allowed, and no key goes in', async () => {
+    const { t, question, opts } = heldOf([...TOP, '↓', FOOT], { cols: 56, rows: 41 });
+    expect(question.withheld).toBe(true);
+    expect(opts.offers('deny')).toBe(false);
+    for (const decision of ['allow', 'deny'] as const) expect(await opts.deliver(decision)).toMatchObject({ delivered: 'not-delivered' });
+    expect(t.typed).toEqual([]);
+  });
+
+  it('31. the same one, its no in sight, can be allowed', async () => {
+    const { t, question, opts } = heldOf([...TOP, '  3. No, and tell Codex what to do differently (esc)', '', FOOT], { cols: 56, rows: 42 });
+    expect(question.withheld).toBeUndefined();
+    expect(opts.offers('deny')).toBe(true);
+    expect(await opts.deliver('allow')).toEqual({ delivered: 'typed' });
+    expect(t.typed).toEqual(['1']);
+  });
+
+  it('32. stopped while it waits for the quiet second, it types nothing, a no as a yes', async () => {
+    for (const decision of ['allow', 'deny'] as const) {
+      resetScreenQuestions();
+      const t = terminal(COMMAND(), (_key, term) => term.show(AT_REST));
+      const hold = vi.fn();
+      let why: string | undefined;
+      looks({ agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn(), logged: () => ({ ...T1, stopped: 't1' }),
+        holdInput: () => ({ release: () => 0, quietFor: () => { why = 'the person took this question back'; return 5000; } }) });
+      const deliver = hold.mock.calls[0][2].deliver as (d: 'allow' | 'deny', stopped?: () => string | undefined) => Promise<unknown>;
+      expect(await deliver(decision, () => why), decision).toEqual({ delivered: 'not-delivered', why: 'nothing was typed: the person took this question back' });
+      expect(t.typed).toEqual([]);
+    }
   });
 });
 

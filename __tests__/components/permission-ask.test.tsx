@@ -563,11 +563,12 @@ describe('the line answers the question Tars holds', () => {
 
     it('it says how many lines it has beside its time, and only it does (22)', () => {
       const typed = mount(() => PermissionAskNotice({ agent: asking({ permissionAsk: { ...TYPED, fields: { dialog: SCREEN } } }), layout: 'window' }));
-      expect(textOf(typed.result as never)).toMatch(/6 lines · asked at \d\d:\d\d/);
+      // Its time names the day too, any day but the question's own.
+      expect(textOf(typed.result as never)).toMatch(/6 lines · asked (?:on \d+ \w+ )?at \d\d:\d\d/);
       const one = mount(() => PermissionAskNotice({ agent: asking({ permissionAsk: { ...TYPED, screen: 'Proceed?', fields: { dialog: 'Proceed?' } } }), layout: 'window' }));
-      expect(textOf(one.result as never)).toMatch(/1 line · asked at/);
+      expect(textOf(one.result as never)).toMatch(/1 line · asked (?:on|at) /);
       const hook = mount(() => PermissionAskNotice({ agent: asking(), layout: 'window' }));
-      expect(textOf(hook.result as never)).not.toMatch(/lines? · asked at/);
+      expect(textOf(hook.result as never)).not.toMatch(/lines? · asked (?:on|at) /);
     });
 
     it('one Tars cannot allow is written once, its reason under its title, refused or answered in the terminal (23)', () => {

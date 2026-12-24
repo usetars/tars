@@ -94,13 +94,15 @@ function isWhole(rows: string[], command: string): boolean {
 /**
  * Why Tars cannot say that the question of `block` was seen whole, or undefined once that is proven: under the title of a
  * command's question, codex's own rows (the environment, the reason), then the command codex logged for the one call
- * that can be asking, whole, then the choices, nothing else in between. Whatever is not that is not proven.
+ * that can be asking, whole, then the choices, down to the no that ends them, nothing else in between. Whatever is not
+ * that is not proven.
  */
 function unseen(block: string, log: CodexLogged | undefined): string | undefined {
   const rows = block.split('\n').map((row) => row.trim());
   const title = [1, 2, 3].find((n) => rows.slice(0, n).join(' ') === COMMAND_TITLE);
   const command = log?.asks;
-  const last = choicesOf(block)[0]?.row;
+  const choices = choicesOf(block);
+  const last = /^No\b/.test(choices.at(-1)?.words ?? '') ? choices[0].row : undefined;
   if (title && last && command && !NOT_SHOWN.test(command)) {
     const asked = rows.slice(title, last);
     const at = asked.findIndex((row, i) => row.startsWith('$ ') && isWhole([row.slice(2), ...asked.slice(i + 1)], command));
@@ -293,14 +295,14 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
     }, {
       cli: 'codex', answerVia: 'typed', screen: block,
       offers: (decision) => !taken && !!optionFor(block, decision),
-      deliver: async (decision) => {
+      deliver: async (decision, stopped) => {
         const until = Date.now() + ANSWER_MS;
         const before = deps.logged?.(agent.id);
         delivering.add(agent.id);
         let typed: TypedDelivery;
         try {
           typed = await typeAnswer(deps.ptyOf(agent.id), block, decision, undefined, deps.holdInput,
-            decision === 'allow' ? proof : undefined);
+            () => stopped?.() ?? (decision === 'allow' ? proof() : undefined));
         } finally {
           delivering.delete(agent.id);
         }

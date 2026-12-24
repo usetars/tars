@@ -66,6 +66,11 @@
  * 35. the lead that names a question it read before is told anything but that it is the person's;
  * 36. the person's answer comes as the question goes, or names the one before it, or they take that one back: the lead
  *     is given what comes next.
+ * And the person's word while an answer is on its way, written before the code:
+ * 37. they allow, then refuse before that yes went in: once it did, what comes next is the lead's;
+ * 38. they refuse, or take the question back, while the lead's answer waits for its key, or for its program to ask
+ *     again: it goes in all the same, or the person's is lost;
+ * 39. so does a yes of theirs that waits for its program to ask again, their no after it.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'events';
@@ -84,6 +89,7 @@ import { registerLeadRoutes } from '../../../../electron/services/api-routes/lea
 import { agents } from '../../../../electron/core/agent-manager';
 import {
   PERMISSION_HOLD_MS, keepPermission, permissionQuestionOf, resetPermissionAsks, answerPermission, setPermissionNotices, holdPermissionAsk,
+  PERMISSION_POLL_MS,
 } from '../../../../electron/services/permission-asks';
 import { decisionsOf, resetDecisions, resetLeadsSwitch, setLeadsAnswerWorkers, LEADS_SWITCH_FILE } from '../../../../electron/services/lead-answers';
 import * as fs from 'node:fs';
@@ -232,6 +238,26 @@ describe("a worker's question, answered by its lead", () => {
     expect(decisionsOf()[0]).toMatchObject({ by: { kind: 'person' }, decision: 'deny' });
   });
 
+  it.each([['lead', 'deny'], ['lead', 'take back'], ['the user', 'deny']])('38, 39. a yes of %s given between two asks goes nowhere once the person says %s', async (whose, word) => {
+    const once = async () => (await call('POST', '/api/hooks/permission', { agent_id: 'w', session_id: S1, tool: 'Bash', tool_use_id: 'toolu_1', input: { command: 'npm publish' }, via: 'mod' })).body;
+    const first = once();
+    await vi.advanceTimersByTimeAsync(PERMISSION_POLL_MS);
+    expect((await first).decision).toBe('pending');
+    const read = fp();
+    if (whose === 'lead') expect((await answer('lead', { decision: 'allow', fingerprint: read })).status).toBe(200);
+    else expect(answerPermission('w', 'allow', 'the user', undefined, read)).toBe(true);
+    if (word === 'deny') expect(answerPermission('w', 'deny', 'the user', undefined, read)).toBe(false);
+    else expect(keepPermission('w', read)).toMatchObject({ success: false });
+
+    const again = once();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(agents.get('w')).toMatchObject({ status: 'waiting', permissionAsk: { keptByPerson: true } });
+    expect(await answer('lead', { decision: 'allow', fingerprint: fp() })).toMatchObject({ status: 409, body: { code: 'kept-by-person' } });
+    expect(answerPermission('w', 'deny', 'the user')).toBe(true);
+    expect((await again).decision).toBe('deny');
+    expect(decisionsOf()[1]).toMatchObject({ decision: 'allow', delivered: 'not-delivered', deliveredWhy: 'the person took this question back' });
+  });
+
   it('12. a lead not in bypass reads and answers nothing: the question is the person\'s', async () => {
     agents.get('lead')!.permissionMode = 'auto';
     void modAsks();
@@ -325,7 +351,7 @@ describe('a question answered by a key typed at the CLI\'s dialog (codex)', () =
     await vi.advanceTimersByTimeAsync(0);
     expect(answerPermission('w', 'deny', 'the user')).toBe(true);
     await vi.advanceTimersByTimeAsync(0);
-    expect(deliver).toHaveBeenCalledWith('deny');
+    expect(deliver.mock.calls.map(([d]) => d)).toEqual(['deny']);
     expect(decisionsOf()[0]).toMatchObject({ by: { kind: 'person' }, decision: 'deny', delivered: 'typed' });
   });
 });
@@ -506,7 +532,7 @@ describe('a question the person took back or answered is theirs for the turn', (
     expect(decisionsOf()[0]).toMatchObject({ decision: 'deny', delivered: 'not-delivered' });
     await shows(rm('narrow'));
     await isThePersons('asked again');
-    expect(deliver.mock.calls).toEqual([['deny']]);
+    expect(deliver.mock.calls.map(([d]) => d)).toEqual(['deny']);
   });
 
   it.each(['allow', 'ask'] as const)('31. answered %s, then asked again', async (decision) => {
@@ -709,6 +735,41 @@ describe('a question the person took back or answered is theirs for the turn', (
     await isThePersons('what follows it');
   });
 
+  it('37. a no that comes while their yes is on its way is their last word', async () => {
+    let arrive: (went: Went) => void = () => {};
+    deliver.mockImplementationOnce(() => new Promise((resolve) => { arrive = resolve; }));
+    expect(answerPermission('w', 'allow', 'the user', undefined, fp())).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answerPermission('w', 'deny', 'the user')).toBe(false);
+    arrive({ delivered: 'typed' });
+    await vi.advanceTimersByTimeAsync(0);
+    await shows(other);
+    await isThePersons('the next question');
+  });
+
+  it.each(['deny', 'take back'] as const)('38. the person\'s word while the lead\'s answer waits for its key stops it: %s', async (word) => {
+    const keys: string[] = [];
+    let go: () => void = () => {};
+    // As screen-questions.ts does: it waits, asks whether to go on, then types.
+    deliver.mockImplementationOnce(async (d: 'allow' | 'deny', stopped?: () => string | undefined): Promise<Went> => {
+      await new Promise<void>((resolve) => { go = resolve; });
+      const why = stopped?.();
+      if (why) return { delivered: 'not-delivered', why };
+      keys.push(d);
+      return { delivered: 'typed' };
+    });
+    const read = fp();
+    const yes = answer('lead', { decision: 'allow', fingerprint: read });
+    await vi.advanceTimersByTimeAsync(0);
+    if (word === 'deny') expect(answerPermission('w', 'deny', 'the user')).toBe(false);
+    else expect(keepPermission('w', read)).toMatchObject({ success: false });
+    go();
+    expect(await yes).toMatchObject({ status: 409, body: { code: 'not-delivered', error: expect.stringMatching(/the person took this question back/) } });
+    expect(keys).toEqual([]);
+    await shows(rm('wide'));
+    await isThePersons('asked again');
+  });
+
   it('34. the next turn begins with none', async () => {
     expect(answerPermission('w', 'deny', 'the user')).toBe(true);
     await vi.advanceTimersByTimeAsync(0);
@@ -763,6 +824,36 @@ describe('a CLI that says what became of an answer (25 to 29)', () => {
     await says({ decision: 'deny' });
     expect((await second).status).toBe(200);
     expect(held()).toEqual(CLOSED);
+  });
+
+  it('a no that comes while their yes is on its way is their last word (37)', async () => {
+    const asks = once();
+    expect(answerPermission('w', 'allow', 'the user', undefined, fp())).toBe(true);
+    expect((await asks).body.decision).toBe('allow');
+    expect(answerPermission('w', 'deny', 'the user')).toBe(false);
+    await says({ decision: 'allow' });
+    expect(held()).toEqual(CLOSED);
+    void once({ tool_use_id: 'per_2', input: { patterns: 'b.txt', diff: '-c\n+d' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await answer('lead', { decision: 'allow', fingerprint: fp() })).toMatchObject({ status: 409, body: { code: 'kept-by-person' } });
+  });
+
+  it('a lead\'s answer its program did not get yet is withdrawn at the person\'s word (38)', async () => {
+    for (const word of ['deny', 'take back'] as const) {
+      resetPermissionAsks();
+      worker.status = 'running';
+      const asks = once();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect((await asks).body.decision).toBe('pending');
+      const yes = answer('lead', { decision: 'allow', fingerprint: fp() });
+      if (word === 'deny') expect(answerPermission('w', 'deny', 'the user')).toBe(true);
+      else expect(keepPermission('w', fp())).toEqual({ success: true });
+      expect((await yes).body, word).toMatchObject({ code: 'not-delivered', error: expect.stringMatching(/the person took this question back/) });
+      const next = once();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect((await next).body.decision, word).toBe(word === 'deny' ? 'deny' : 'pending');
+      await says({ decision: 'deny' });
+    }
   });
 
   it('nothing said in 10 s is not delivered, and that answer never goes later (26)', async () => {
