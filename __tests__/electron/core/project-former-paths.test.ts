@@ -177,6 +177,8 @@ describe('8. what was recorded before a move is still the project\'s', () => {
     write({ version: 1, projects: [{ path: '/a', formerPaths: [{ path: '/a/app' }] }] });
     const now = projectNowOf(['/a'], file, 'darwin');
     expect([now('/a/app'), now('/a/app/.worktrees/x'), now('/a/.worktrees/x'), now('/a/web')]).toEqual(['/a', '/a/.worktrees/x', '/a/.worktrees/x', '/a/web']);
+    const since = projectNowOf(['/a', '/a/app'], file, 'darwin');
+    expect([since('/a/app'), since('/a/app/.worktrees/x')], 'a new project is there now').toEqual(['/a/app', '/a/app/.worktrees/x']);
   });
 
   it('finds a project that was inside another, and moved again by itself', () => {
