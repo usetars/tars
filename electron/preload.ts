@@ -400,6 +400,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('fs:list-projects'),
     readTextFile: (filePath: string) =>
       ipcRenderer.invoke('fs:read-text-file', filePath),
+    isSvg: (filePath: string) =>
+      ipcRenderer.invoke('fs:is-svg', filePath),
     writeTextFile: (params: { filePath: string; content: string }) =>
       ipcRenderer.invoke('fs:write-text-file', params),
     readProjectFiles: (params: { paths: string[]; relative: string[] }) =>

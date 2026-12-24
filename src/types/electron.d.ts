@@ -2106,6 +2106,8 @@ export interface ElectronAPI {
   fs: {
     listProjects: () => Promise<{ path: string; name: string; lastModified?: string; custom?: boolean }[]>;
     readTextFile: (filePath: string) => Promise<{ content: string; error?: string }>;
+    /** Whether a file a page may show is an SVG by its bytes; false for any other file. */
+    isSvg: (filePath: string) => Promise<boolean>;
     writeTextFile: (params: { filePath: string; content: string }) => Promise<{ success: boolean; error?: string }>;
     readProjectFiles: (params: { paths: string[]; relative: string[] }) => Promise<{ files: Record<string, string> }>;
     addCustomProject: (projectPath: string) => Promise<{ success: boolean; projects?: string[]; error?: string }>;

@@ -49,6 +49,7 @@ export const CHANGELOG: Release[] = [
       'Your Telegram through Hermes no longer goes silent until Tars is restarted when Hermes cuts the connection in the middle of an answer: what waits goes a few seconds later, and your replies are read again.',
       'On macOS, the window that opens with Tars\'s .dmg now has Tars\'s light background, with a dark arrow from Tars to Applications, instead of a grey window with a dashed arrow.',
       'An agent set to manual now asks first on every provider behind an API key, and on Codex, which asks before it writes and before a command its own sandbox would stop. Amp, OpenCode and Pi never ask, and Tars now says so.',
+      'Documents, memory notes and the files you attach now show PNG, JPEG, GIF and WebP pictures only. An SVG picture reads "SVG image not shown" instead.',
       'Fixed an answer to Codex that could be passed on wrongly. Messages to an agent now wait until its question is answered. Updating is recommended.',
     ],
   },

@@ -97,7 +97,9 @@ import { readCodexModels } from '../providers/codex-cli';
 import { agyAccountModels } from '../providers/agy-models';
 import { cliKeyStates, withCliKey } from '../services/cli-keys';
 import { keepSecrets, secretStates, setSecret, settingsForWindow, type SecretField } from '../services/settings-secrets';
-import { editedFile, isSecretFile, mayBeProject, windowMayRead, windowMayWrite } from '../utils/window-file-access';
+import { editedFile, isSecretFile, localFileServes, mayBeProject, windowMayRead, windowMayWrite } from '../utils/window-file-access';
+import { fileHead } from '../utils/picture-file';
+import { isSvg } from '../utils/picture-type';
 import { mcpConfigPathFor } from '../services/mcp-roles';
 import { registerFirstRunHandlers } from './first-run-handlers';
 import { bindOnWindowName } from '../services/default-correctors';
@@ -2498,6 +2500,16 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
       return { content: fs.readFileSync(target, 'utf-8') };
     } catch (err) {
       return { content: '', error: err instanceof Error ? err.message : String(err) };
+    }
+  });
+
+  // For the words shown in place of a document's picture that did not load: an SVG or not, of a file a page may show.
+  ipcMain.handle('fs:is-svg', async (_event, filePath: string) => {
+    try {
+      const target = path.resolve(String(filePath || ''));
+      return localFileServes(target) && fs.statSync(target).isFile() && isSvg(fileHead(target));
+    } catch {
+      return false;
     }
   });
 

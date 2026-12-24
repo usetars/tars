@@ -5,6 +5,7 @@ import { getAppBasePath } from '../utils';
 import { openExternalUrl, OPENS_WEB } from '../utils/external-url';
 import { API_PORT, MIME_TYPES } from '../constants';
 import { localFileServes } from '../utils/window-file-access';
+import { fileHead, servedType } from '../utils/picture-file';
 import { titleBarOptions } from '../platform/desktop-shell';
 import { installEditContextMenu } from './edit-context-menu';
 import { devToolsAllowed } from './devtools-policy';
@@ -342,7 +343,7 @@ export function setupProtocolHandler() {
 
       if (filePath && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
         const ext = path.extname(filePath).toLowerCase();
-        const mimeType = MIME_TYPES[ext] || 'application/octet-stream';
+        const mimeType = servedType(fileHead(filePath), MIME_TYPES[ext] || 'application/octet-stream');
         return new Response(await fs.promises.readFile(filePath), {
           headers: { 'Content-Type': mimeType },
         });
