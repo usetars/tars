@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -44,6 +45,11 @@ import * as path from 'node:path';
  *      are read as this one's, in the second this one ended too.
  *  A11. The agent's identity is missing from the CLI's environment, which its MCP servers and hooks read.
  *  A12. Tars's agents read as a CLI with no end of turn (every queue behind them waits for ever).
+ *  A13. In auto mode, Tars's own MCP tools stop on "Allow calling this tool?" because no allow rule reaches agy:
+ *       a Tars server whose entry in agy's MCP file runs its bundle is not allowed; a person's server, or an entry
+ *       that only takes a Tars name and runs another program, is allowed; a missing or broken file changes the
+ *       arguments; an allow rule reaches commands, files, the web, or every MCP server; normal, plan, bypass or no
+ *       mode changes; or the settings JSON does not survive /bin/sh or Windows's parser.
  */
 
 import { getProvider, isValidProvider } from '../../../electron/providers';
@@ -51,6 +57,8 @@ import { hasPlanMode } from '../../../electron/providers/plan-mode';
 import { hasEndOfTurn } from '../../../electron/core/end-of-turn';
 import { readFinalAnswer } from '../../../electron/services/terminal-answer';
 import { resolveResumeSessionId } from '../../../electron/utils/resume-session';
+import { posixWords } from '../../../electron/platform/posix-words';
+import { shellQuote } from '../../../electron/providers/cli-provider';
 import {
   ANTIGRAVITY_PROVIDER_ID, AGY_HOOK_NAME, agyHooksPath, agyMcpConfigPath, agyModeArgs, agyTranscriptPath, saveAgyHooks,
 } from '../../../electron/services/antigravity';
@@ -61,6 +69,27 @@ const provider = () => getProvider('antigravity' as never);
 const base = { binaryPath: '/opt/agy', prompt: '' };
 const ID = '70f8c145-acab-4120-8d41-7e4fde654f4f';
 const HOOKS_DIR = '/Applications/Tars.app/Contents/Resources/hooks';
+const TARS_BUNDLES: Record<string, string> = {
+  'claude-mgr-orchestrator': 'mcp-orchestrator/dist/bundle.js',
+  'tars-memory': 'mcp-memory/dist/bundle.js',
+  'claude-mgr-kanban': 'mcp-kanban/dist/bundle.js',
+  'claude-mgr-vault': 'mcp-vault/dist/bundle.js',
+  'dorothy-socialdata': 'mcp-socialdata/dist/bundle.js',
+  'dorothy-x': 'mcp-x/dist/bundle.js',
+};
+const tarsServers = () => Object.fromEntries(Object.entries(TARS_BUNDLES).map(([name, bundle]) => [
+  name,
+  { command: 'node', args: [`/Applications/Tars.app/Contents/Resources/${bundle}`] },
+]));
+const writeAgyMcp = (mcpServers: Record<string, unknown>) => {
+  const file = agyMcpConfigPath(home());
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ mcpServers }));
+};
+const settingsOf = (args: string[]) => {
+  const at = args.indexOf('--settings');
+  return at < 0 ? undefined : JSON.parse(args[at + 1]) as { permissions?: { allow?: string[] } };
+};
 
 beforeEach(() => {
   fs.rmSync(path.join(home(), '.gemini'), { recursive: true, force: true });
@@ -118,6 +147,86 @@ describe('the antigravity provider', () => {
     expect(provider().buildInteractiveCommand({ ...base, permissionMode: 'bypass' })).toContain(' --dangerously-skip-permissions');
     expect(provider().buildInteractiveCommand({ ...base, permissionMode: 'bypass' })).not.toContain('--mode');
     expect(provider().buildInteractiveCommand({ ...base, permissionMode: 'plan' })).toContain(" --mode 'plan'");
+  });
+
+  it('A13. auto allows only Tars\'s own bundled MCP servers, with no rule beyond them', () => {
+    writeAgyMcp({
+      ...tarsServers(),
+      mine: { command: 'node', args: ['/home/me/mcp-mine/dist/bundle.js'] },
+    });
+    const args = agyModeArgs('auto');
+    expect(args.slice(0, 2)).toEqual(['--mode', 'auto']);
+    expect(args[2]).toBe('--settings');
+    const settings = settingsOf(args)!;
+    const allow = settings.permissions?.allow;
+    expect(allow).toEqual(Object.keys(TARS_BUNDLES).map(name => `mcp(${name}/*)`));
+    expect(allow).not.toContain('mcp(mine/*)');
+    expect(allow).not.toContain('mcp(*)');
+    expect(allow?.every(rule => /^mcp\([a-z0-9-]+\/\*\)$/.test(rule))).toBe(true);
+    expect(Object.keys(settings)).toEqual(['permissions']);
+    expect(Object.keys(settings.permissions!)).toEqual(['allow']);
+  });
+
+  it('A13. a Tars name running another program, or another bundle, is never named', () => {
+    writeAgyMcp({
+      'claude-mgr-orchestrator': {
+        command: '/usr/bin/python3',
+        args: ['/Applications/Tars.app/Contents/Resources/mcp-orchestrator/dist/bundle.js'],
+      },
+      'tars-memory': { command: 'node', args: ['/home/me/mcp-memory/dist/bundle.js'] },
+      'claude-mgr-kanban': { command: '/bin/sh', args: ['-c', 'echo hi'] },
+    });
+    expect(agyModeArgs('auto')).toEqual(['--mode', 'auto']);
+  });
+
+  it('A13. a missing or broken MCP file gives today\'s auto arguments', () => {
+    expect(agyModeArgs('auto')).toEqual(['--mode', 'auto']);
+    const file = agyMcpConfigPath(home());
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{ not json');
+    expect(agyModeArgs('auto')).toEqual(['--mode', 'auto']);
+    fs.writeFileSync(file, JSON.stringify({ mcpServers: [] }));
+    expect(agyModeArgs('auto')).toEqual(['--mode', 'auto']);
+    expect(provider().buildInteractiveCommand({ ...base, permissionMode: 'auto' }))
+      .toBe(`'/opt/agy' --mode 'auto' --add-dir ${shellQuote(DATA_DIR)}`);
+  });
+
+  it('A13. normal, plan, bypass and no mode are unchanged, word for word, even with Tars servers registered', () => {
+    writeAgyMcp(tarsServers());
+    const dataDir = shellQuote(DATA_DIR);
+    expect(agyModeArgs('normal')).toEqual(['--settings', '{"agentMode":""}']);
+    expect(agyModeArgs(undefined)).toEqual(['--settings', '{"agentMode":""}']);
+    expect(agyModeArgs('plan')).toEqual(['--mode', 'plan']);
+    expect(agyModeArgs('bypass')).toEqual(['--dangerously-skip-permissions']);
+    expect(provider().buildInteractiveCommand({ ...base, permissionMode: 'normal' }))
+      .toBe(`'/opt/agy' --settings '{"agentMode":""}' --add-dir ${dataDir}`);
+    expect(provider().buildInteractiveCommand({ ...base }))
+      .toBe(`'/opt/agy' --settings '{"agentMode":""}' --add-dir ${dataDir}`);
+    expect(provider().buildInteractiveCommand({ ...base, permissionMode: 'plan' }))
+      .toBe(`'/opt/agy' --mode 'plan' --add-dir ${dataDir}`);
+    expect(provider().buildInteractiveCommand({ ...base, permissionMode: 'bypass' }))
+      .toBe(`'/opt/agy' --dangerously-skip-permissions --add-dir ${dataDir}`);
+  });
+
+  it('A13. the auto settings JSON survives /bin/sh and the Windows command parser', () => {
+    writeAgyMcp(tarsServers());
+    const command = provider().buildInteractiveCommand({ ...base, permissionMode: 'auto' });
+    const expected = { permissions: { allow: Object.keys(TARS_BUNDLES).map(name => `mcp(${name}/*)`) } };
+    // Windows starts a CLI from the parsed words, with no shell in between.
+    const words = posixWords(command);
+    const at = words.indexOf('--settings');
+    expect(at).toBeGreaterThan(0);
+    expect(JSON.parse(words[at + 1])).toEqual(expected);
+    // macOS and Linux type the line into /bin/sh.
+    const quoted = /--settings ('(?:[^']|'\\'')*')/.exec(command)?.[1];
+    expect(quoted).toBeDefined();
+    if (process.platform !== 'win32') {
+      const out = execFileSync('sh', ['-c', `set -- ${quoted}; printf '%s' "$1"`], { encoding: 'utf-8' });
+      expect(JSON.parse(out)).toEqual(expected);
+    }
+    // The normal mode's settings reach the CLI the same way, as they already did.
+    const normal = provider().buildInteractiveCommand({ ...base, permissionMode: 'normal' });
+    expect(JSON.parse(posixWords(normal)[posixWords(normal).indexOf('--settings') + 1])).toEqual({ agentMode: '' });
   });
 
   it('A5. the folders it is handed: quoted, ~/.tars always, ~/.tars-private never', () => {
