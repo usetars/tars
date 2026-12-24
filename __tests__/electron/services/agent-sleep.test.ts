@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { checkSleep, factsOf, restPendingOf, sleepRefusal, sleepTiming, waitsOnItself, SLEEP_AFTER_MS, type SleepFacts } from '../../../electron/services/agent-sleep';
+import { checkSleep, factsOf, restPendingOf, sleepRefusal, sleepTiming, stillWorks, waitsOnItself, SLEEP_AFTER_MS, type SleepFacts } from '../../../electron/services/agent-sleep';
 import { agents } from '../../../electron/core/agent-manager';
 import { enqueueRequest } from '../../../electron/core/task-requests';
 import type { AgentStatus } from '../../../electron/types';
@@ -76,6 +76,10 @@ import type { McpServerSpec, Proc } from '../../../electron/services/stall-watch
  *     which Claude's idle prompt (waiting on idle) moves about 60 s after each turn, so an agent at rest never
  *     sleeps. restSince keeps the clock across idle, completed and waiting(idle); only leaving rest clears it.
  *     waiting(permission) is not rest. A record without restSince counts from statusSince.
+ * 28. (3.0.0, before its code) A project's folder is found again and its agents at rest are closed for it
+ *     (services/project-locate.ts): one that works, asks, waits on what it started, is owed something or holds a draft
+ *     is closed too, and that is lost; or one at rest is said to work, for its role, its age, or a CLI Tars cannot
+ *     resume, and the user must stop it by hand.
  */
 
 const NOW = Date.parse('2026-10-05T12:00:00.000Z');
@@ -156,6 +160,15 @@ describe('the rule', () => {
     expect(sleepRefusal(facts({ owes: true }), { anyAge: true })).toBe('owes');
     expect(sleepRefusal(facts({ fieldInUse: true }), { anyAge: true })).toBe('field');
     expect(sleepRefusal(facts({ resumable: false }), { anyAge: true })).toBe('not-resumable');
+  });
+
+  it('28. still works: what ending its CLI would cut, and nothing else', () => {
+    for (const at of [{ status: 'running' }, { status: 'waiting', waitingReason: 'permission' }, { status: 'waiting' }] as const) expect(stillWorks(facts({}, at)), JSON.stringify(at)).toBe(true);
+    for (const over of [{ starting: true }, { owed: true }, { owes: true }, { pending: true }, { fieldInUse: true }]) expect(stillWorks(facts(over)), JSON.stringify(over)).toBe(true);
+    expect(stillWorks(facts({ procs: procs({ pid: 4200, ppid: CLI, stat: 'S', age: 60, command: '/bin/zsh -c npm test' }) }))).toBe(true);
+    expect(stillWorks(facts())).toBe(false);
+    for (const over of [{ orchestrator: true }, { resumable: false }, { cliRunning: false }, { bornOutside: [7001] }, { procs: undefined }]) expect(stillWorks(facts(over)), JSON.stringify(over)).toBe(false);
+    for (const at of [{ statusSince: ago(1) }, { status: 'completed' }, { status: 'waiting', waitingReason: 'idle' }, { status: 'error' }] as const) expect(stillWorks(facts({}, at)), JSON.stringify(at)).toBe(false);
   });
 
   it('3. leaves alone an agent at work, in a dialog, in error, stopped, asleep, without a CLI, or starting', () => {

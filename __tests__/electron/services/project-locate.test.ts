@@ -8,6 +8,7 @@
  * 2. The new folder is not one: gone, a file, the home, a folder of Tars's own, one with credentials.
  * 3. It is another project's, holds one, or is inside one: two projects would then be one.
  * 4. An agent of it works, or is starting, meanwhile: it writes under the old name while that name goes. It is named.
+ *    One at rest is no reason to refuse: Tars closes it, and opens it again on its conversation once all has followed.
  * 5. An agent starts between the question and the move.
  * 6. Two moves at once.
  * 7. The worktrees keep pointing at the old folder: git says "not a git repository" in each.
@@ -23,6 +24,11 @@
  * 17. git was told already, by a first try or by the user: the worktrees it names where they are now are forgotten.
  * 18. The project is in Tars twice, under a link's name and its own: one of the two is lost.
  * 19. The project is a link, whose folder moved: it is said to be there still.
+ * 20. An agent is closed for a move that is refused all the same, or before the user could be told to stop another.
+ * 21. The move fails once they are closed: each is opened in a folder that is not there, and fails; or nothing says that
+ *     they are closed.
+ * 22. One cannot be opened again: the project that moved is said not to have.
+ * 23. The new folder was only added to Tars, no agent in it: it is refused, with nothing the user can do.
  * 16. git is told first, then the move is refused: what it changed stays.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -38,6 +44,7 @@ let to: string;
 let fleet: LocateAgent[];
 let listed: string[];
 let git: string[][];
+let done: string[];
 let moves: Array<MoveRequest & { folders: string[]; projects: string[] }>;
 
 const worktree = (name: string) => {
@@ -50,12 +57,15 @@ const locator = (over: Partial<ProjectLocateDeps> = {}) => createProjectLocate({
   projects: () => listed,
   agents: () => fleet,
   sessionFolders: () => [],
-  running: a => a.status === 'running',
+  open: a => ['running', 'open'].includes(a.status),
+  working: async list => list.filter(a => a.status === 'running').map(a => a.id),
+  close: async a => { done.push(`close ${a.id}`); fleet.find(x => x.id === a.id)!.status = 'asleep'; },
+  reopen: async a => { done.push(`open ${a.id}`); },
   notAProject: folder => (folder === home ? 'it is the home folder itself' : null),
   problem: () => null,
   check: () => null,
   repair: async (folder, worktrees) => { git.push([folder, ...worktrees]); },
-  move: (request, folders, projects) => { moves.push({ ...request, folders, projects }); return { ok: true, conversations: 1 }; },
+  move: (request, folders, projects) => { done.push('move'); moves.push({ ...request, folders, projects }); return { ok: true, conversations: 1 }; },
   ...over,
 });
 const locate = (over: Partial<ProjectLocateDeps> = {}, params: unknown = { path: from, to }) => locator(over).locate(params);
@@ -68,6 +78,7 @@ beforeEach(() => {
   listed = [from];
   fleet = [{ id: 'a', name: 'Ana', projectPath: from, status: 'idle' }];
   git = [];
+  done = [];
   moves = [];
 });
 afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); });
@@ -111,7 +122,7 @@ describe('a project found again', () => {
     expect(await locate({}, { path: linked, to })).toMatchObject({ success: true });
     expect(git).toEqual([[to, path.join(to, '.worktrees', 'fix')]]);
     fleet = [{ id: 'b', name: 'Ben', projectPath: path.join(home, 'other'), worktreePath: path.join(from, '.worktrees', 'fix'), status: 'running' }];
-    expect(await locate({}, { path: linked, to })).toMatchObject({ success: false, error: expect.stringMatching(/^Ben is still running/) });
+    expect(await locate({}, { path: linked, to })).toMatchObject({ success: false, error: expect.stringMatching(/^Ben is still working/) });
   });
 
   it('17. once git knows, its worktrees are still the project\'s', async () => {
@@ -122,6 +133,27 @@ describe('a project found again', () => {
     fs.writeFileSync(path.join(to, '.git', 'worktrees', 'x', 'gitdir'), `${path.join(x, '.git')}\n`);
     expect(await locate()).toMatchObject({ success: true });
     expect(moves[0].folders).toEqual([path.join(from, 'wt', 'x')]);
+  });
+
+  it('4. its agents at rest are closed first, and opened again once all has followed', async () => {
+    fleet = [
+      { id: 'a', name: 'Ana', projectPath: from, status: 'open' }, { id: 'b', name: 'Ben', projectPath: from, status: 'idle' },
+      { id: 'w', name: 'Wes', projectPath: path.join(home, 'other'), worktreePath: path.join(from, '.worktrees', 'w'), status: 'open' },
+      { id: 'o', name: 'Oz', projectPath: `${from}-hermes`, status: 'open' },
+    ];
+    expect(await locate()).toMatchObject({ success: true });
+    expect(done).toEqual(['close a', 'close w', 'move', 'open a', 'open w']);
+  });
+
+  it('22. one that cannot be opened again leaves the project moved', async () => {
+    fleet[0].status = 'open';
+    expect(await locate({ reopen: async () => { throw new Error('no'); } })).toEqual({ success: true, path: to });
+  });
+
+  it('23. to a folder added to Tars, where no agent is', async () => {
+    listed = [from, to];
+    expect(await locate()).toMatchObject({ success: true });
+    expect(moves[0].projects, 'one project, not two').toEqual([from]);
   });
 
   it('19. a link that leads nowhere any more is a project that moved', async () => {
@@ -158,6 +190,7 @@ describe('what stops it, before anything moves', () => {
   it('1. its folder is still there', async () => {
     fs.mkdirSync(from, { recursive: true });
     await refused(/atlas is still there\.$/);
+    expect(await locate(), 'for the page to look again').toMatchObject({ code: 'there' });
   });
   it('1. it is no project of Tars\'s', async () => {
     await refused(/not a project of Tars/, {}, { path: path.join(home, 'projects', 'other'), to });
@@ -174,8 +207,8 @@ describe('what stops it, before anything moves', () => {
       await refused(/already a project of Tars|holds another project|is inside another project/);
     }
     fleet = [fleet[0]];
-    listed = [from, to];
-    await refused(/already a project of Tars/);
+    listed = [from, path.join(to, 'packages', 'web')];
+    await refused(/holds another project/);
   });
   it('3. but one whose name only starts the same is not', async () => {
     fleet.push({ id: 'b', name: 'Ben', projectPath: `${to}-2`, status: 'idle' });
@@ -191,13 +224,22 @@ describe('what stops it, before anything moves', () => {
     await refused(/^Tars has it twice, as .*projects\/atlas and .*link\/atlas\. Remove one of the two first\.$/);
     await refused(/^Tars has it twice/, {}, { path: linked, to });
   });
-  it('4. an agent of it is running, by its name', async () => {
+  it('4. an agent of it is working, by its name', async () => {
     fleet[0].status = 'running';
-    await refused(/^Ana is still running\. Stop it first\.$/);
+    await refused(/^Ana is still working\. Stop it first\.$/);
     fleet.push({ id: 'b', name: 'Ben', projectPath: from, status: 'running' });
-    await refused(/^Ana and Ben are still running\. Stop them first\.$/);
+    await refused(/^Ana and Ben are still working\. Stop them first\.$/);
     fleet.push({ id: 'c', name: 'Cleo', projectPath: from, status: 'running' });
-    await refused(/^Ana and 2 more are still running\. Stop them first\.$/);
+    await refused(/^Ana and 2 more are still working\. Stop them first\.$/);
+  });
+  it('20. nobody is closed for a move that is refused', async () => {
+    worktree('fix');
+    fleet = [{ id: 'a', name: 'Ana', projectPath: from, status: 'open' }, { id: 'b', name: 'Ben', projectPath: from, status: 'running' }];
+    await refused(/^Ben is still working\. Stop it first\.$/);
+    fleet[1].status = 'idle';
+    await refused(/^taken\.$/, { check: () => 'taken.' });
+    await refused(/^git could not/, { repair: async () => { throw new Error('fatal: no'); } });
+    expect(done).toEqual([]);
   });
   it('4. another project\'s may run', async () => {
     fleet.push({ id: 'b', name: 'Ben', projectPath: `${from}-hermes`, status: 'running' });
@@ -205,7 +247,14 @@ describe('what stops it, before anything moves', () => {
   });
   it('5. one starts while git works', async () => {
     worktree('fix');
-    await refused(/^Ana is still running/, { repair: async () => { fleet[0].status = 'running'; } });
+    await refused(/^Ana is still working/, { repair: async () => { fleet[0].status = 'running'; } });
+  });
+  it('5. one starts while the others close', async () => {
+    fleet = [{ id: 'a', name: 'Ana', projectPath: from, status: 'open' }, { id: 'b', name: 'Ben', projectPath: from, status: 'idle' }];
+    await refused(/^Ben is still working\. Stop it first\. Ana is asleep until the folder is found\.$/, {
+      close: async a => { fleet.find(x => x.id === a.id)!.status = 'asleep'; fleet[1].status = 'open'; },
+    });
+    expect(done, 'nor opened where there is no folder').toEqual([]);
   });
   it('8. git could not', async () => {
     worktree('fix');
@@ -233,6 +282,12 @@ describe('what stops it, before anything moves', () => {
     go();
     expect(await first).toMatchObject({ success: true });
     expect(moves).toHaveLength(1);
+  });
+  it('21. the move fails once its agents are closed: they stay asleep, and that is said', async () => {
+    fleet = ['a', 'b', 'c'].map((id, i) => ({ id, name: ['Ana', 'Ben', 'Cleo'][i], projectPath: from, status: 'open' }));
+    const failing = { move: () => ({ ok: false as const, code: 'failed' as const, error: 'the disk is full. Everything is back as it was.' }) };
+    expect(await locate(failing)).toEqual({ success: false, code: 'failed', error: 'the disk is full. Everything is back as it was. Ana and 2 more are asleep until the folder is found.' });
+    expect(done).toEqual(['close a', 'close b', 'close c']);
   });
   it('10. what the move itself says is said', async () => {
     expect(await locate({ move: () => ({ ok: false, code: 'refused', error: 'Claude Code already keeps conversations there.' }) }))
