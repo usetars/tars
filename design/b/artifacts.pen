@@ -1868,7 +1868,7 @@
                   "type": "text",
                   "id": "ar002c",
                   "fill": "$b-text-3",
-                  "content": "edits allowed",
+                  "content": "Manual",
                   "fontFamily": "$font-mono",
                   "fontSize": 12,
                   "fontWeight": "normal"
@@ -2207,30 +2207,7 @@
                               "type": "text",
                               "id": "ar003P",
                               "fill": "$b-text",
-                              "content": "Edits",
-                              "fontFamily": "Geist",
-                              "fontSize": 14,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "ar003Q",
-                          "name": "kind",
-                          "height": 32,
-                          "gap": 8,
-                          "padding": [
-                            0,
-                            8
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "ar003R",
-                              "fill": "$b-text",
-                              "content": "Chat",
+                              "content": "Manual",
                               "fontFamily": "Geist",
                               "fontSize": 14,
                               "fontWeight": "normal"
@@ -3158,30 +3135,7 @@
                               "type": "text",
                               "id": "ar00GJ",
                               "fill": "$b-text",
-                              "content": "Edits",
-                              "fontFamily": "Geist",
-                              "fontSize": 14,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "ar00GK",
-                          "name": "kind",
-                          "height": 32,
-                          "gap": 8,
-                          "padding": [
-                            0,
-                            8
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "ar00GL",
-                              "fill": "$b-text",
-                              "content": "Chat",
+                              "content": "Manual",
                               "fontFamily": "Geist",
                               "fontSize": 14,
                               "fontWeight": "normal"
@@ -3952,7 +3906,7 @@
                   "type": "text",
                   "id": "ar00fK",
                   "fill": "$b-text-3",
-                  "content": "edits allowed",
+                  "content": "Manual",
                   "fontFamily": "$font-mono",
                   "fontSize": 12,
                   "fontWeight": "normal"

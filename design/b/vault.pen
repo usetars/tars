@@ -29560,8 +29560,7 @@
                   "id": "va0CKd",
                   "name": "button New document",
                   "height": 40,
-                  "fill": "$b-accent",
-                  "stroke": "$b-accent",
+                  "stroke": "$b-line-strong",
                   "strokeWidth": 1,
                   "gap": 8,
                   "padding": [
@@ -29579,13 +29578,13 @@
                       "height": 14,
                       "icon": "plus",
                       "library": "lucide",
-                      "fill": "$b-on-accent"
+                      "fill": "$b-text"
                     },
                     {
                       "type": "text",
                       "id": "va0CKf",
                       "name": "t",
-                      "fill": "$b-on-accent",
+                      "fill": "$b-text",
                       "content": "New document",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
@@ -29619,7 +29618,7 @@
           "type": "frame",
           "id": "va0COk",
           "layoutPosition": "absolute",
-          "x": 372,
+          "x": 240,
           "y": 110,
           "name": "Cmd+K",
           "reusable": true,
@@ -30057,7 +30056,7 @@
           "type": "ref",
           "ref": "va0COk",
           "name": "Cmd+K",
-          "x": 572,
+          "x": 440,
           "y": 110
         }
       ]
@@ -30140,7 +30139,7 @@
           "type": "ref",
           "ref": "va0COk",
           "name": "Cmd+K",
-          "x": 1052,
+          "x": 920,
           "y": 110
         }
       ]
@@ -33190,7 +33189,7 @@
                   "type": "text",
                   "id": "va0E30",
                   "fill": "$b-text-3",
-                  "content": "edits allowed",
+                  "content": "Manual",
                   "fontFamily": "$font-mono",
                   "fontSize": 12,
                   "fontWeight": "normal"
@@ -33597,30 +33596,7 @@
                               "type": "text",
                               "id": "va0E3t",
                               "fill": "$b-text",
-                              "content": "Edits",
-                              "fontFamily": "Geist",
-                              "fontSize": 14,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "va0E3u",
-                          "name": "kind",
-                          "height": 32,
-                          "gap": 8,
-                          "padding": [
-                            0,
-                            8
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "va0E3v",
-                              "fill": "$b-text",
-                              "content": "Chat",
+                              "content": "Manual",
                               "fontFamily": "Geist",
                               "fontSize": 14,
                               "fontWeight": "normal"
