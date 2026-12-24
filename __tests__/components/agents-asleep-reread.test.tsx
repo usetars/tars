@@ -23,6 +23,8 @@ vi.mock('react', async (importOriginal) => ({
  * And a folder that goes, comes back or is found somewhere else moves nothing but the paths and what is noted of them:
  * 4. the list is read again and set aside as unchanged, so the agent's button keeps offering a start, and not the stop
  *    that finding the folder again asks for.
+ * And text left in an agent's field, which Stop asks about, moves nothing else either:
+ * 5. the tick that brings it, or takes it away, is set aside, and so is the list read again.
  */
 
 type Tick = (items: AgentTickItem[]) => void;
@@ -107,6 +109,17 @@ describe('an asleep agent is read again, so its reason is main\'s', () => {
     tick!([tickItem(hook.result.agents[0])]);
     await settle();
     expect(list.mock.calls.length).toBe(calls);
+  });
+
+  it('text left in a field is known, and gone, though nothing else of its agent changed (5)', async () => {
+    tick!([tickItem(hook.result.agents[0], { fieldText: 'text' })]);
+    expect(hook.result.agents[0].fieldText).toBe('text');
+    tick!([tickItem(hook.result.agents[0], { fieldText: undefined })]);
+    expect(hook.result.agents[0].fieldText).toBeUndefined();
+    listed = [agent({ asleepSince: '2026-10-29T10:00:00.000Z', fieldText: 'unsure' })];
+    folders!();
+    await settle();
+    expect(hook.result.agents[0].fieldText).toBe('unsure');
   });
 
   it('a folder that goes, or is found somewhere else, is known though nothing else of its agent changed (4)', async () => {

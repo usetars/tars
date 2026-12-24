@@ -30,6 +30,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 13. the page says that conversations follow for a CLI nobody saw resume one from the new folder.
  * 14. (8.48) the agent of a chat holds the folder back and is not named as its chat, or its row on the page has no Stop, the
  *     chat open or snoozed.
+ * 15. (8.49, 8.50) text left in the field of an agent at rest is called work, its row does not say it, or its Stop loses it
+ *     with nothing asked; or Cancel stops it.
  * Red on the build before (feat/v3-sessions-every-cli): no "Locate the folder" on the page; 9 to 13, on 7aebd35f9.
  * The artefact: values.json (what the disk holds before, after and after a restart) and a screenshot per step.
  * Reproduce: npx playwright test e2e/locate-the-folder.spec.ts --retries=0
@@ -323,15 +325,24 @@ test('a folder moved while Tars is open is noticed, with agents or none, and its
     // Keys count as someone typing for 5 seconds: Ben would be named with Cal.
     await expect.poll(() => Date.now() - typed, { timeout: 15_000 }).toBeGreaterThan(6_000);
 
-    // 11. At rest with a draft in its field: named too, and stopped from the same page, by its row.
+    // 11, 15. At rest with text left in its field: named for that, and stopped from the same page, by its row, once asked.
     await page.evaluate(() => window.electronAPI!.agent.sendInput({ id: 'cal', input: 'half a thought' }));
     await use();
-    await expect(missing).toContainText('Not moved: Cal is still working. Stop it first.', { timeout: 30_000 });
+    await expect(missing).toContainText('Not moved: Cal has text left in its field. Stop it first.', { timeout: 30_000 });
     seen.drafter = (await get('cal')).status;
     expect(seen.drafter).toMatch(/^(idle|completed)$/);
     const cal = page.locator('[data-team-member="cal"]');
+    await expect(cal).toContainText('Text left in its field', { timeout: 30_000 });
     await stepShot(page, '13-a-draft-is-named');
+    const asks = page.getByRole('dialog', { name: 'Stop Cal?' });
     await cal.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect(asks).toContainText('The text left in its field will be lost.');
+    await stepShot(page, '13-stop-asks');
+    await asks.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(asks).toHaveCount(0);
+    expect((await get('cal')).cliRunning).toBe(true);
+    await cal.getByRole('button', { name: 'Stop', exact: true }).click();
+    await asks.getByRole('button', { name: 'Stop', exact: true }).click();
     await expect.poll(async () => { const a = await get('cal'); return `${a.status} ${a.cliRunning}`; }, { timeout: 30_000 }).toBe('stopped false');
     await expect(cal.getByRole('button', { name: 'Start', exact: true })).toHaveAttribute('aria-disabled', 'true');
 

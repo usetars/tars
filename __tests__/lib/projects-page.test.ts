@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  activeTile, activeWords, agentsNote, chatsNote, chatsToSettle, folderGone, missingWords, notMovedWords, projectLines, projectsLine, notReadWords, removalLines, sessionClis, sessionsShown, sessionsTile, sessionTitle, teamSays, workWord,
+  activeTile, activeWords, agentsNote, chatsNote, chatsToSettle, fieldSays, folderGone, missingWords, notMovedWords, projectLines, projectsLine, notReadWords, removalLines, sessionClis, sessionsShown, sessionsTile, sessionTitle, teamSays, workWord,
   type ProjectLine, type ProjectsInput,
 } from '../../src/lib/projects-page';
 import { followed, willFollow } from '../../src/lib/conversations-follow';
@@ -42,7 +42,9 @@ import type { AgentStatus, ChatView, ProjectSession } from '../../src/types/elec
  * 21. (8.41, 8.44) where one works, asks or fails, those stopped are not counted beside it; or they are where all the
  *     others rest;
  * 22. (8.48) a chat put away whose agent holds back the project's folder has no row, and nothing on the page stops it; or it
- *     has one with nothing open, with the folder there, or for an agent already in the team; or it counts as an open chat.
+ *     has one with nothing open, with the folder there, or for an agent already in the team; or it counts as an open chat;
+ * 23. (8.49) the row of an agent at rest does not say that text is left in its field, which holds the folder back; or says it
+ *     for sure where Tars cannot follow the field, with the folder there, or of one that works or asks.
  */
 
 // In the window's own time, as the page reads it.
@@ -143,6 +145,22 @@ describe('the chats put away that hold back a missing folder (22)', () => {
   it('have none for an agent of the team, which has its own', () => {
     const [atlas] = lines({ missing: [ATLAS], agents: [{ ...orion, ptyId: 'pty-2', pathMissing: true, projectMissingSince: at(10, 10, 47) }], chats: [chat({ ...main, ...snoozed })] });
     expect(atlas.holding).toEqual([]);
+  });
+});
+
+describe('text left in a field (23)', () => {
+  const missing = { ptyId: 'pty-1', pathMissing: true, projectMissingSince: at(10, 10, 47) };
+
+  it('is said on the row of an agent at rest whose folder is missing, as sure as Tars is', () => {
+    expect(fieldSays(agent({ ...missing, fieldText: 'text' }))).toBe('Text left in its field');
+    expect(fieldSays(agent({ ...missing, fieldText: 'unsure' }))).toBe('Text may be left in its field');
+  });
+
+  it('is not said with none, with the folder there, or of one that works or asks', () => {
+    expect(fieldSays(agent(missing))).toBeNull();
+    expect(fieldSays(agent({ fieldText: 'text' }))).toBeNull();
+    expect(fieldSays(agent({ ...missing, fieldText: 'text', status: 'running' }))).toBeNull();
+    expect(fieldSays(agent({ ...missing, fieldText: 'text', status: 'waiting', restSince: undefined }))).toBeNull();
   });
 });
 

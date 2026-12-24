@@ -17,7 +17,9 @@ vi.mock('react', async (importOriginal) => ({
  * 1. the agent that runs a chat holds back a folder to be found again, and its row neither says that it works nor stops it;
  * 2. a row has a button with the folder there, or for an agent with nothing open: the frames have one nowhere else;
  * 3. the orchestrator has one here too, beside its own in the team;
- * 4. the button is inside the link: pressed, it opens the chat; or it stops another agent.
+ * 4. the button is inside the link: pressed, it opens the chat; or it stops another agent;
+ * 5. what Stop asks, or says when it fails, names the agent and not the chat, which the page does not show;
+ * 6. text left in its agent's field holds the folder back, and the row does not say so (8.49).
  */
 
 const NOW = new Date(2026, 11, 10, 10, 49);
@@ -44,6 +46,15 @@ describe('a chat of a project whose folder is missing', () => {
     (button[0].props.actions as { run: (a: AgentStatus) => void }).run(button[0].props.agent as AgentStatus);
     expect(pressed).toEqual(['r']);
     expect(says, 'its state in place of its date').not.toContain('1 Dec');
+  });
+
+  it('names it by its chat when it is stopped (5)', () => {
+    expect(draw(agent({})).button[0].props.agent).toMatchObject({ id: 'r', name: 'Release notes' });
+  });
+
+  it('says that text is left in its field (6)', () => {
+    expect(draw(agent({ status: 'idle', fieldText: 'text' })).says).toContain('Text left in its field');
+    expect(draw(agent({ fieldText: 'text' })).says).not.toContain('Text left');
   });
 
   it('stops one at rest too, whose terminal is open (1)', () => {

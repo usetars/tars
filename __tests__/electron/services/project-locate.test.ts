@@ -34,6 +34,8 @@
  * 22. One cannot be opened again: the project that moved is said not to have.
  * 23. The new folder was only added to Tars, no agent in it: it is refused, with nothing the user can do.
  * 26. (8.48) one that runs a chat is named as the agents are, by its orchestrator and its chat, and not as the page names it.
+ * 27. (8.49) one at rest with text left in its field is said to work; or what Tars cannot read is said for sure, text or
+ *     work; or with several held back for different reasons, one reason is said of all.
  * 16. git is told first, then the move is refused: what it changed stays.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -41,6 +43,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { createProjectLocate, type LocateAgent, type ProjectLocateDeps } from '../../../electron/services/project-locate';
+import type { HeldBack } from '../../../electron/services/agent-sleep';
 import type { MoveRequest } from '../../../electron/core/project-move/move';
 
 let home: string;
@@ -50,6 +53,8 @@ let fleet: LocateAgent[];
 let listed: string[];
 let git: string[][];
 let done: string[];
+/** Why each that runs is held back, when it is not by work. */
+let held: Map<string, HeldBack>;
 let moves: Array<MoveRequest & { folders: string[]; projects: string[] }>;
 
 const worktree = (name: string) => {
@@ -63,7 +68,7 @@ const locator = (over: Partial<ProjectLocateDeps> = {}) => createProjectLocate({
   agents: () => fleet,
   sessionFolders: () => [],
   open: a => ['running', 'open'].includes(a.status),
-  working: async list => list.filter(a => a.status === 'running').map(a => a.id),
+  working: async list => list.flatMap(a => (a.status === 'running' ? [{ id: a.id, why: held.get(a.id) ?? 'works' as const }] : [])),
   close: async a => { done.push(`close ${a.id}`); fleet.find(x => x.id === a.id)!.status = 'asleep'; },
   reopen: async a => { done.push(`open ${a.id}`); },
   notAProject: folder => (folder === home ? 'it is the home folder itself' : null),
@@ -84,6 +89,7 @@ beforeEach(() => {
   fleet = [{ id: 'a', name: 'Ana', projectPath: from, status: 'idle' }];
   git = [];
   done = [];
+  held = new Map();
   moves = [];
 });
 afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); });
@@ -236,6 +242,17 @@ describe('what stops it, before anything moves', () => {
     await refused(/^Ana and Ben are still working\. Stop them first\.$/);
     fleet.push({ id: 'c', name: 'Cleo', projectPath: from, status: 'running' });
     await refused(/^Ana and 2 more are still working\. Stop them first\.$/);
+  });
+  it('27. says why each is held back, and only what is known', async () => {
+    const one = async (why: HeldBack, says: RegExp) => { held.set('a', why); fleet[0].status = 'running'; await refused(says); };
+    await one('text', /^Ana has text left in its field\. Stop it first\.$/);
+    await one('unsure', /^Ana may have text left in its field\. Stop it first\.$/);
+    await one('unread', /^Ana may still be working\. Stop it first\.$/);
+    fleet.push({ id: 'b', name: 'Ben', projectPath: from, status: 'running' });
+    held.set('a', 'text').set('b', 'text');
+    await refused(/^Ana and Ben have text left in their fields\. Stop them first\.$/);
+    held.delete('b');
+    await refused(/^Ben is still working\. Ana has text left in its field\. Stop them first\.$/);
   });
   it('26. one that runs a chat is named by its chat', async () => {
     fleet = [{ id: 'r', name: 'Orion · Release notes', chat: 'Release notes', projectPath: from, status: 'running' }];

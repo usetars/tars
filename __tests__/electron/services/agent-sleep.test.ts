@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { checkSleep, factsOf, restPendingOf, sleepRefusal, sleepTiming, stillWorks, waitsOnItself, SLEEP_AFTER_MS, type SleepFacts } from '../../../electron/services/agent-sleep';
+import { checkSleep, factsOf, restPendingOf, sleepRefusal, sleepTiming, heldBackBy, waitsOnItself, SLEEP_AFTER_MS, type SleepFacts } from '../../../electron/services/agent-sleep';
 import { agents } from '../../../electron/core/agent-manager';
 import { enqueueRequest } from '../../../electron/core/task-requests';
 import type { AgentStatus } from '../../../electron/types';
@@ -82,6 +82,8 @@ import type { McpServerSpec, Proc } from '../../../electron/services/stall-watch
  *     resume, and the user must stop it by hand.
  * 29. (3.0.0, before its code) For the same: the processes cannot be read, or its CLI has ended and something else runs
  *     in its terminal, and it is closed as if nothing ran.
+ * 30. (3.0.0, before its code; 8.49 of design/b/projects.pen) For the same: one at rest with text left in its field is
+ *     said to work; or one that works is said to hold text only; or what Tars cannot read is said for sure.
  */
 
 const NOW = Date.parse('2026-10-05T12:00:00.000Z');
@@ -165,12 +167,24 @@ describe('the rule', () => {
   });
 
   it('28. still works: what ending its CLI would cut, and nothing else', () => {
-    for (const at of [{ status: 'running' }, { status: 'waiting', waitingReason: 'permission' }, { status: 'waiting' }] as const) expect(stillWorks(facts({}, at)), JSON.stringify(at)).toBe(true);
-    for (const over of [{ starting: true }, { owed: true }, { owes: true }, { pending: true }, { fieldInUse: true }]) expect(stillWorks(facts(over)), JSON.stringify(over)).toBe(true);
-    expect(stillWorks(facts({ procs: procs({ pid: 4200, ppid: CLI, stat: 'S', age: 60, command: '/bin/zsh -c npm test' }) }))).toBe(true);
-    expect(stillWorks(facts())).toBe(false);
-    for (const over of [{ orchestrator: true }, { resumable: false }, { cliRunning: false }, { bornOutside: [7001] }, { terminalPid: undefined }]) expect(stillWorks(facts(over)), JSON.stringify(over)).toBe(false);
-    for (const at of [{ statusSince: ago(1) }, { status: 'completed' }, { status: 'waiting', waitingReason: 'idle' }, { status: 'error' }] as const) expect(stillWorks(facts({}, at)), JSON.stringify(at)).toBe(false);
+    for (const at of [{ status: 'running' }, { status: 'waiting', waitingReason: 'permission' }, { status: 'waiting' }] as const) expect(heldBackBy(facts({}, at)), JSON.stringify(at)).toBe('works');
+    for (const over of [{ starting: true }, { owed: true }, { owes: true }, { pending: true }, { fieldInUse: true }]) expect(heldBackBy(facts(over)), JSON.stringify(over)).toBe('works');
+    expect(heldBackBy(facts({ procs: procs({ pid: 4200, ppid: CLI, stat: 'S', age: 60, command: '/bin/zsh -c npm test' }) }))).toBe('works');
+    expect(heldBackBy(facts())).toBeNull();
+    for (const over of [{ orchestrator: true }, { resumable: false }, { cliRunning: false }, { bornOutside: [7001] }, { terminalPid: undefined }]) expect(heldBackBy(facts(over)), JSON.stringify(over)).toBeNull();
+    for (const at of [{ statusSince: ago(1) }, { status: 'completed' }, { status: 'waiting', waitingReason: 'idle' }, { status: 'error' }] as const) expect(heldBackBy(facts({}, at)), JSON.stringify(at)).toBeNull();
+  });
+
+  it('30. text left in the field of one at rest is said, and as unsure where Tars cannot follow it; one that works, works', () => {
+    const tool = procs({ pid: 4200, ppid: CLI, stat: 'S', age: 60, command: '/bin/zsh -c npm test' });
+    for (const fieldText of ['text', 'unsure'] as const) {
+      const left = { fieldInUse: true, fieldText };
+      expect(heldBackBy(facts(left))).toBe(fieldText);
+      // Where processes cannot be read (Windows), the text is still known.
+      expect(heldBackBy(facts({ ...left, procs: undefined }))).toBe(fieldText);
+      expect(heldBackBy(facts(left, { status: 'running' }))).toBe('works');
+      for (const over of [{ owed: true }, { owes: true }, { pending: true }, { starting: true }, { procs: tool }]) expect(heldBackBy(facts({ ...left, ...over })), JSON.stringify(over)).toBe('works');
+    }
   });
 
   it('3. leaves alone an agent at work, in a dialog, in error, stopped, asleep, without a CLI, or starting', () => {
@@ -353,14 +367,14 @@ describe("an Antigravity CLI agent (2.0.7)", () => {
   });
 });
 
-describe('what cannot be told is work (29)', () => {
+describe('what cannot be told holds it back, and is not said to be work (29)', () => {
   it('processes that cannot be read, or another program where its CLI was; a shell alone is not', () => {
-    expect(stillWorks(facts({ procs: undefined }))).toBe(true);
+    expect(heldBackBy(facts({ procs: undefined })), 'never said to work').toBe('unread');
     const shell: Proc = { pid: CLI, ppid: 1, stat: 'S', age: 3000, command: '-zsh' };
     const under = (stat: string): Proc => ({ pid: 4200, ppid: CLI, stat, age: 60, command: 'npm run dev' });
-    expect(stillWorks(facts({ cliRunning: false, procs: [shell, under('S')] }))).toBe(true);
-    expect(stillWorks(facts({ cliRunning: false, procs: [shell, under('Z')] }))).toBe(false);
-    expect(stillWorks(facts({ cliRunning: false, procs: [shell] }))).toBe(false);
+    expect(heldBackBy(facts({ cliRunning: false, procs: [shell, under('S')] }))).toBe('unread');
+    expect(heldBackBy(facts({ cliRunning: false, procs: [shell, under('Z')] }))).toBeNull();
+    expect(heldBackBy(facts({ cliRunning: false, procs: [shell] }))).toBeNull();
   });
 });
 
