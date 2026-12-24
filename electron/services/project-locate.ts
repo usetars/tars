@@ -25,7 +25,7 @@ export interface ProjectLocateDeps {
   working(agents: LocateAgent[]): Promise<string[]>;
   /** Its CLI ended, its conversation kept: asleep, until something needs it. */
   close(agent: LocateAgent): Promise<void>;
-  /** Woken on its conversation. */
+  /** Started on its conversation, asleep or not. */
   reopen(agent: LocateAgent): Promise<void>;
   /** Why a folder cannot be a project, or null. */
   notAProject(folder: string): string | null;
@@ -68,7 +68,13 @@ const who = (agents: LocateAgent[]) => {
 };
 const stillWorking = (agents: LocateAgent[]) => `${who(agents)} still working. Stop ${agents.length === 1 ? 'it' : 'them'} first.`;
 
-export function createProjectLocate(deps: ProjectLocateDeps): { locate(params: unknown): Promise<ProjectLocated | ProjectNotLocated> } {
+export interface ProjectLocate {
+  locate(params: unknown): Promise<ProjectLocated | ProjectNotLocated>;
+  /** The folders were looked at again: one a move failed for may be back where it was. */
+  lookedAgain(): void;
+}
+
+export function createProjectLocate(deps: ProjectLocateDeps): ProjectLocate {
   let busy = false;
   /** The agents closed for a project whose move then failed, by its folder: opened once it is found, or back. */
   const closedFor = new Map<string, Set<string>>();
@@ -124,11 +130,11 @@ export function createProjectLocate(deps: ProjectLocateDeps): { locate(params: u
     });
   };
 
-  /** Those still asleep: one stopped, opened or deleted since is left as it is. */
+  /** One stopped, opened or deleted since is left as it is; one woken while there was no folder could not start. */
   const openAgain = (from: string) => {
     const ids = closedFor.get(from);
     closedFor.delete(from);
-    for (const a of ids ? deps.agents().filter(a => ids.has(a.id) && a.status === 'asleep') : []) {
+    for (const a of ids ? deps.agents().filter(a => ids.has(a.id) && a.status !== 'stopped' && !deps.open(a)) : []) {
       deps.reopen(a).catch(err => console.error(`[project-locate] ${a.name || a.id} stays asleep: ${reasonOf(err)}`));
     }
   };
@@ -189,9 +195,13 @@ export function createProjectLocate(deps: ProjectLocateDeps): { locate(params: u
       busy = true;
       try {
         const answer = await run(path.resolve(from), path.resolve(to));
-        if (answer.success || answer.code === 'there') openAgain(path.resolve(from));
+        if (answer.success || (answer.code === 'there' && isFolder(from))) openAgain(path.resolve(from));
         return answer;
       } finally { busy = false; }
+    },
+    lookedAgain() {
+      // A move under way opens its own.
+      if (!busy) for (const from of [...closedFor.keys()].filter(isFolder)) openAgain(from);
     },
   };
 }

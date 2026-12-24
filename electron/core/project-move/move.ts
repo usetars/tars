@@ -118,6 +118,8 @@ export function realOf(p: string, realpath: (p: string) => string = fs.realpathS
 }
 
 const inodeOf = (p: string) => fs.lstatSync(p, { bigint: true }).ino.toString();
+/** Still the file it was, by its number; some disks number none, and say 0. */
+export const sameInode = (was: string, is: string) => was !== '0' && was === is;
 
 /** One folder under two names: on a disk that takes `Atlas` and `atlas` as one. */
 function sameEntry(a: string, b: string): boolean {
@@ -307,7 +309,7 @@ function takeBack(step: Step, dir: string): string | undefined {
     if (present(step.from) && !sameEntry(step.from, step.to)) {
       // Not renamed yet, its new name taken or not by what an earlier step was to take away; or renamed, and somebody has
       // made the old name again: neither is touched.
-      if (present(step.to) && inodeOf(step.from) !== step.inode) throw new Error(`both ${step.from} and ${step.to} are there`);
+      if (present(step.to) && !sameInode(step.inode, inodeOf(step.from))) throw new Error(`both ${step.from} and ${step.to} are there`);
       return undefined;
     }
     fs.renameSync(step.to, step.from);

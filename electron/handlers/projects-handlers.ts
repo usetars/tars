@@ -2,7 +2,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { DATA_DIR, PRIVATE_DIR } from '../constants';
 import { wakeAgent } from '../core/agent-asleep';
-import { sessionStarting } from '../core/agent-launch';
+import { launchAgent, sessionStarting } from '../core/agent-launch';
 import { agentsLoadFailure, readAgentPaths, settleAgents } from '../core/agent-manager';
 import { removeAgent } from '../core/agent-remove';
 import { stopAgent } from '../core/agent-stop';
@@ -79,7 +79,7 @@ export function registerProjectsHandlers(deps: ProjectsHandlerDeps): RemovedProj
     agentsChanged: () => { deps.saveAgents(); scheduleTick(); },
     changed: list => broadcastToAllWindows('projects:missing-changed', list),
   });
-  const lookAgain = () => folders.look().catch(err => console.warn('[projects] the folders could not be looked at:', err));
+  const lookAgain = () => folders.look().then(() => location.lookedAgain()).catch(err => console.warn('[projects] the folders could not be looked at:', err));
   setInterval(() => void lookAgain(), LOOK_EVERY_MS).unref();
 
   const announce = (agent: AgentStatus) => {
@@ -158,7 +158,7 @@ export function registerProjectsHandlers(deps: ProjectsHandlerDeps): RemovedProj
     },
     reopen: async ({ id }) => {
       const agent = agents.get(id);
-      const answer = agent && await wakeAgent(agent, 'Tars', 'wake');
+      const answer = agent && await (agent.status === 'asleep' ? wakeAgent(agent, 'Tars', 'wake') : launchAgent(id, ''));
       if (answer && !answer.success) throw new Error(answer.error);
     },
     notAProject: folder => folderIssueOf(folder, { home: os.homedir(), codexHome: codexHome() }) ?? (mayBeProject(folder) ? null : 'it holds credentials, or files of Tars\'s own'),
