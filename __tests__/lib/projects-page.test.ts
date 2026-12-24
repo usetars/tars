@@ -38,7 +38,9 @@ import type { AgentStatus, ChatView, ProjectSession } from '../../src/types/elec
  * 19. (8.41) an agent at rest in a project whose folder is missing says when the folder went, which the page says above,
  *     or since when it sleeps, and not when it was last active;
  * 20. (8.42, 8.43) where the conversations of no CLI of the project are known to follow, the CLIs are listed one by one;
- *     or where only some are, those that may start over are not named.
+ *     or where only some are, those that may start over are not named;
+ * 21. (8.41, 8.44) where one works, asks or fails, those stopped are not counted beside it; or they are where all the
+ *     others rest.
  */
 
 // In the window's own time, as the page reads it.
@@ -140,6 +142,9 @@ describe('what the lines say', () => {
     expect(agentsNote(counts({ status: 'stopped' }, { status: 'stopped' }))).toBe('2 stopped');
     expect(agentsNote(counts({ status: 'stopped' }, {}))).toBe('at rest');
     expect(agentsNote(counts({ status: 'error' }, working))).toBe('1 at work · 1 error');
+    expect(agentsNote(counts(working, { status: 'stopped' }, { status: 'stopped' }, { status: 'stopped' }))).toBe('1 at work · 3 stopped');
+    expect(agentsNote(counts(asking, { status: 'error' }, { status: 'stopped' }, {}))).toBe('1 asks you · 1 error · 1 stopped');
+    expect(agentsNote(counts({ status: 'asleep' }, { status: 'asleep' }, { status: 'stopped' }))).toBe('at rest');
     expect(agentsNote(counts())).toBe('none yet');
   });
 
