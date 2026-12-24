@@ -5,7 +5,7 @@ Every surface the app can render today. A frame must exist for each line here;
 
 The app's pages live in two Pencil documents, the second a fork of the first
 rather than a companion to it; the Chat, the site and the shared pieces have
-theirs, named below. `design/tars-redesign.pen` holds 496 root frames, among them every page in NewShell (32, `Shell · …`) and the note of the retired classic frames, 83 of them drawn and not built yet: the 72 listed at the end, and the 11 of the Usage activity grid in their own section. Every frame but the app icon, the launch pictures, the library sheet and the two of 2.1.0 (the window's own page and the macOS menu, below: direction B's dark values written as plain colours, and macOS's own menu colours) uses the tokens, so each has its light version.
+theirs, named below. `design/tars-redesign.pen` holds 495 root frames, among them every page in NewShell (32, `Shell · …`) and the note of the retired classic frames, 83 of them drawn and not built yet: the 72 listed at the end, and the 11 of the Usage activity grid in their own section. Every frame but the app icon, the launch pictures, the library sheet and the two of 2.1.0 (the window's own page and the macOS menu, below: direction B's dark values written as plain colours, and macOS's own menu colours) uses the tokens, so each has its light version.
 `design/chat-design.pen` holds 72 of those, the other two hundred and eighty-seven being newer than the
 fork; the two panel history frames this document dropped with the history view;
 and the eleven frames of the Chat
