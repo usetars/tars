@@ -293,7 +293,7 @@ async function spawnAgentSessionAlone(
       return false;
     }
     try {
-      started = await spawnAgentSessionInSlot(agent, prompt, opts, ctx, sendJson, cliAtFirst);
+      started = await spawnAgentSessionInSlot(agent, prompt, opts, ctx, sendJson, cliAtFirst, endedMeanwhile);
       return started;
     } finally {
       slot.release();
@@ -330,6 +330,7 @@ async function spawnAgentSessionInSlot(
   sendJson: SendJson,
   /** Whether a CLI ran in its terminal when this start was asked for, which ends it knowingly. */
   cliAtFirst: boolean,
+  endedMeanwhile: () => string | undefined,
 ): Promise<boolean> {
   // Raw cwd for pty.spawn; toLaunch quotes it for the `cd` command. These
   // must be separate: passing the shell-escaped form to pty.spawn would
@@ -432,6 +433,17 @@ async function spawnAgentSessionInSlot(
     }
   }
 
+  // What the CLI's line needs is read from the CLI (codex's flags), off the main thread.
+  await cliProvider.prepareLaunch?.(binaryPath, effectiveMode);
+
+  // The last wait of this start is over. An agent stopped or deleted during one of them (the slot, the memory, that
+  // read) may have been started again since: this one goes no further, its conversation not taken nor any terminal ended.
+  const ended = endedMeanwhile();
+  if (ended) {
+    sendJson({ error: ended }, 409);
+    return false;
+  }
+
   // The task as the CLI receives it, and as it gets typed in if the argument
   // never becomes a turn.
   // And how Tars works (services/agent-guide.ts): a claude terminal gets it
@@ -469,10 +481,7 @@ async function spawnAgentSessionInSlot(
   const taskPrompt = `${identityHeader}${guideBlock}${memoryBlock}\n\n${newConversation ? `${NEW_CONVERSATION_NOTE}\n\n` : ''}${afterStopNote(agent, prompt)}${firstBlock}${launchPrompt(opts.sender, prompt)}`;
 
   // Build the CLI command through the provider so non-claude CLIs (codex,
-  // gemini, grok, opencode, kilo, pi) get their own syntax instead of claude flags,
-  // once what its line needs is read from the CLI (codex's flags), off the
-  // main thread.
-  await cliProvider.prepareLaunch?.(binaryPath, effectiveMode);
+  // gemini, grok, opencode, kilo, pi) get their own syntax instead of claude flags.
   let cliCommand: string;
   try {
     cliCommand = cliProvider.buildInteractiveCommand({

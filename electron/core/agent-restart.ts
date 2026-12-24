@@ -3,7 +3,7 @@ import { agents, saveAgents } from './agent-manager';
 import { ptyProcesses, fieldInUse, onFieldChange, type FieldInUse } from './pty-manager';
 import { cliRunningIn } from './agent-pty';
 import { killPty } from './pty-kill';
-import { launchAgent, CLI_BOOT_MS, dialogOpen, noteCliLaunched, cliLaunchedAt } from './agent-launch';
+import { launchAgent, CLI_BOOT_MS, dialogOpen, noteCliLaunched, cliLaunchedAt, startInHand } from './agent-launch';
 import { agentStatusEmitter } from '../services/agent-events';
 import { holdsFor } from '../services/agent-watch';
 import { pendingBackgroundWork } from '../services/agent-truth';
@@ -408,6 +408,8 @@ async function restartNow(agent: AgentStatus, cause: 'settings' | 'asked'): Prom
     if (ended) return { success: false, error: ended };
     if (notReady && (agent.status === 'running' || agent.status === 'waiting')) return { success: false, error: notReady.message };
     if (notReady) throw notReady;
+    // A start already in hand would have the launch below refused (oneStartAtATime): asked before the terminal is closed.
+    if (startInHand(agent.id)) return { success: false, error: `${agent.name || agent.id} is already being started: it was not restarted.` };
     if (agent.ptyId) {
       const old = ptyProcesses.get(agent.ptyId);
       ptyProcesses.delete(agent.ptyId);

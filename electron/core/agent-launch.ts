@@ -156,6 +156,12 @@ export function launchBegins(agentId: string, opts: { withTask?: boolean } = {})
 /** Each agent's start in hand, by what says whether it was stopped or deleted since (watchEnds, core/agent-stop.ts). */
 const startsInHand = new Map<string, () => string | undefined>();
 
+/** Whether a start of the agent is in hand, which a second one would be refused for (oneStartAtATime). */
+export function startInHand(agentId: string): boolean {
+  const ended = startsInHand.get(agentId);
+  return !!ended && !ended();
+}
+
 /**
  * One start of an agent at a time, from its first check to its CLI's command. A start waits on the way, up to seconds
  * for a launcher's version (services/state-mod.ts), and a second one passed the same check meanwhile, that no CLI runs:
@@ -164,8 +170,7 @@ const startsInHand = new Map<string, () => string | undefined>();
  * goes no further, so it holds nobody.
  */
 export async function oneStartAtATime<T>(agentId: string, ended: () => string | undefined, start: () => Promise<T>, refused: () => T): Promise<T> {
-  const inHand = startsInHand.get(agentId);
-  if (inHand && !inHand()) return refused();
+  if (startInHand(agentId)) return refused();
   startsInHand.set(agentId, ended);
   try {
     return await start();

@@ -75,7 +75,7 @@ import type { TaskQuery } from '../services/task-cost';
 import { oneReadingAtATime } from '../core/one-reading-at-a-time';
 import { consumeResumeSessionId, launchResumes, resolveResumeSessionId, resumeAsksAccount, spendResume } from '../utils/resume-session';
 import { NEW_CONVERSATION_LINE, NEW_CONVERSATION_NOTE } from '../utils/claude-session-owner';
-import { registerAgentLauncher, launchAgent, launchBegins, launchAbandoned, oneStartAtATime, sessionStarting, type AgentLauncher } from '../core/agent-launch';
+import { registerAgentLauncher, launchAgent, launchBegins, launchAbandoned, oneStartAtATime, sessionStarting, type AgentLaunchOptions, type AgentLaunchResult, type AgentLauncher } from '../core/agent-launch';
 import { noTerminalAnswer } from '../core/no-terminal';
 import { orchestratorMoved } from '../core/chat-identity';
 import { launchSettings, restartForSettings, noteLaunch, restartAgent, pendingRestarts } from '../core/agent-restart';
@@ -567,7 +567,9 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   // agent's CLI into its terminal: the handler below and the restart that
   // applies changed settings both come through here. See
   // core/agent-launch.ts.
-  const launchInTerminal: AgentLauncher = async (id, prompt, options) => {
+  const launchInTerminal = async (
+    id: string, prompt: string, options: AgentLaunchOptions | undefined, endedMeanwhile: () => string | undefined,
+  ): Promise<AgentLaunchResult> => {
     const agent = agents.get(id);
     if (!agent) throw new Error('Agent not found');
 
@@ -652,7 +654,6 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
 
     // ── For local provider, recreate PTY with Tasmania env vars baked in ──
     if (provider === 'local') {
-      const endedMeanwhile = watchEnds(agent);
       const tasmaniaStatus = await getTasmaniaStatus();
       if (tasmaniaStatus.status !== 'running' || !tasmaniaStatus.endpoint) {
         throw new Error('Tasmania is not running or no model is loaded. Start a model in Tasmania settings first.');
@@ -838,6 +839,12 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
         // Memory is context, not a precondition.
       }
     }
+    // The last wait before the line goes in is over. An agent stopped or deleted during one of them may have been
+    // started again since: this start goes no further, and has changed nothing. Nor over a CLI that came up meanwhile.
+    const ended = endedMeanwhile();
+    if (ended) return { success: false, error: ended };
+    const cameUp = cliUp();
+    if (cameUp) return cameUp;
     // And how Tars works, which a claude terminal gets in its bootstrap
     // (services/agent-guide.ts). Both go in the command with a task only. A
     // start without one (Start, autostart, a restart, a wake) types no prompt:
@@ -1004,13 +1011,16 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     const agent = agents.get(id);
     if (!agent) throw new Error('Agent not found');
     // Never beside a start of this agent already in hand, one through the API included (core/agent-launch.ts).
-    return oneStartAtATime(id, watchEnds(agent), () => startAgentCliAlone(id, prompt, options), () => ({
+    const endedMeanwhile = watchEnds(agent);
+    return oneStartAtATime(id, endedMeanwhile, () => startAgentCliAlone(id, prompt, options, endedMeanwhile), () => ({
       success: false,
       cliRunning: true,
       error: `${agent.name || id} is already being started. Nothing was typed into its terminal: give it the task there once its CLI is up.`,
     }));
   };
-  const startAgentCliAlone: AgentLauncher = async (id, prompt, options) => {
+  const startAgentCliAlone = async (
+    id: string, prompt: string, options: AgentLaunchOptions | undefined, endedMeanwhile: () => string | undefined,
+  ): Promise<AgentLaunchResult> => {
     // The agent's first task (core/first-task.ts): typed by a start that opens a new conversation, read from the one
     // this launch resolves (a wake gives no option and continues it all the same), and spent once it launched.
     const agent = agents.get(id);
@@ -1018,7 +1028,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     const first = withFirstTask(agent, prompt ?? '', { message: options?.message, resumes });
     const launch = launchBegins(id, { withTask: !!first.prompt.trim() });
     try {
-      const result = await launchInTerminal(id, first.prompt, first.took ? { ...options, firstTask: true } : options);
+      const result = await launchInTerminal(id, first.prompt, first.took ? { ...options, firstTask: true } : options, endedMeanwhile);
       if (!result.success) launchAbandoned(id, launch);
       else if (first.spent) {
         spendFirstTask(agents.get(id), first.took);
