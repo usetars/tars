@@ -93,8 +93,9 @@ The programs an agent left running (14.53) are closed when that agent is stopped
 Traces lists a message by its kind and its size, and shows its text only once it is opened; its frames draw grey bars in place of that text (14.96), never a real conversation. Each state is dark and light. They describe no surface the app renders
 until their code lands.
 
-Every question and form these documents open over a page is the app's one dialog: 70 from the top, centred in the window, no cross,
-closed by `Cancel` or Escape. A list open in it lies over it and never makes it taller.
+Every question and form a document of 3.0.0 opens over a page, those of `design/b/machines.pen` too, is the app's one dialog: 70 from the top,
+centred in the window, no cross, closed by `Cancel`, `Done` or Escape, and nothing orange behind it. A list open in it lies over it and never
+makes it taller. Cmd+K is a search, not a dialog: it stays at 110.
 
 What holds back a project whose folder is missing is named, and can be stopped, on its page: an agent of the team (8.41), a
 chat's own agent, whose row then has its state and "Stop" in place of its date (8.48, only while the folder is missing; a
