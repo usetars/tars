@@ -13,7 +13,7 @@ import { PromptBlock, TemplateFactRows } from './TemplateReview';
 
 interface InstantiateDialogProps {
   template: AgentTemplate;
-  /** What to install, when nothing here can run an agent. */
+  /** What is missing, when nothing here can run an agent. */
   lack?: string | null;
   onClose: () => void;
   onCreated?: (agentId: string) => void;

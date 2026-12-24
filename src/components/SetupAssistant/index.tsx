@@ -41,7 +41,9 @@ export default function SetupAssistant() {
 
 function Assistant({ agents }: { agents: ReturnType<typeof useElectronAgents>['agents'] }) {
   const router = useRouter();
-  const [progress, setProgress] = useState<SetupProgress>(() => resumeAt(localStorage.getItem(SETUP_KEY), STEPS, agents.length > 0));
+  const [progress, setProgress] = useState<SetupProgress>(() => (
+    resumeAt(localStorage.getItem(SETUP_KEY), STEPS, agents.length > 0, new URLSearchParams(window.location.search).get('step'))
+  ));
   const setup = useSetupPrograms();
   const agentsReady = canContinue(setup.states);
   // The program whose page is open, in the Agents step.

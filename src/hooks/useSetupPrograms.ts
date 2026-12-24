@@ -62,7 +62,7 @@ const PROVIDERS: ReadonlyArray<{ id: string; key?: string; on?: Switch; alone?: 
 ];
 
 /** The programs named to who has a server of models and nothing to use it: they speak to any such server. */
-const FOR_A_SERVER = ['qwen-code', 'opencode', 'kilo'] as const;
+const FOR_A_SERVER = ['kilo', 'opencode', 'qwen-code'] as const;
 
 const COMMANDS = PROGRAMS.flatMap(p => p.command ? [p.command] : []);
 
@@ -198,13 +198,13 @@ export function useSetupPrograms() {
   const onServer = [...new Set<AgentProvider>([...ENDPOINT_HARNESSES, 'claude'])].filter(id => !harnesses.some(h => h.harness === id && h.toolCalls === 'failed'));
   const server = servers.length > 0 && onServer.some(has);
   const looked = onServer.every(id => { const is = versions[id]; return !!is && !is.loading; });
-  const forServer = servers.length > 0 && !server && looked ? FOR_A_SERVER.filter(id => onServer.includes(id)).map(id => getProviderDef(id)?.label ?? id) : [];
+  const needs = servers.length > 0 && !server && looked ? FOR_A_SERVER.filter(id => onServer.includes(id)).map(id => getProviderDef(id)?.label ?? id) : [];
 
   const factsOf = (id: ProgramId): ProgramFacts => {
     const asked = PROGRAMS.find(p => p.id === id)?.command;
     if (id === 'hermes') return hermesFacts({ ...command('hermes'), session: session?.session ?? 'none', sessionVersion: session?.version });
     if (id === 'ollama') return ollamaFacts({ ...command('ollama'), running: ollama && ollama.reachable, claude, models: ollama?.models?.length });
-    if (id === 'keys') return keysFacts({ named, server, claude, needs: forServer.length ? `needs ${oneOf(forServer)}` : undefined });
+    if (id === 'keys') return keysFacts({ named, server, claude, needs: needs.length ? `needs ${oneOf(needs)}` : undefined });
     if (asked) { const { installed, version } = command(asked); return { found: installed, version, connected: null }; }
     return cliFacts(id);
   };
@@ -228,7 +228,7 @@ export function useSetupPrograms() {
   // The keys and the servers say "none" until they are read.
   const keysRead = settings !== null && endpoints !== null && claude !== null;
   const found = startingOn(keysRead ? states : { ...states, keys: { kind: 'checking' } }, runs, agents, !timeUp);
-  const starting = { ...found, lack: nothingToRun(states, found, forServer) };
+  const starting = { ...found, lack: nothingToRun(states, found, needs.length ? { name: servers[0].name, needs } : null) };
 
   const programKey = (id: ProgramId): ProgramKey | undefined => {
     const state = keyOf(id);

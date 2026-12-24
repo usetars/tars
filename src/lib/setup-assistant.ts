@@ -62,12 +62,14 @@ export const change = (progress: SetupProgress, at: SetupStepId): SetupProgress 
 
 /**
  * Where the assistant opens: where it was left, never past a required step nobody passed. `hasAgents`: a Tars set up
- * before the assistant existed opens on the finished list.
+ * before the assistant existed opens on the finished list. `asked`: the step a button elsewhere leads to, which opens in
+ * place of that list.
  */
-export function resumeAt(kept: string | null, steps: readonly SetupStepInfo[], hasAgents: boolean): SetupProgress {
+export function resumeAt(kept: string | null, steps: readonly SetupStepInfo[], hasAgents: boolean, asked?: string | null): SetupProgress {
   const read = parse(kept);
-  if (!read) return hasAgents ? { at: 'ready', done: steps.map(s => s.id), finished: true } : startOver();
-  if (read.finished) return { ...read, at: 'ready' };
+  const listed = steps.find(s => s.id === asked)?.id ?? 'ready';
+  if (!read) return hasAgents ? { at: listed, done: steps.map(s => s.id), finished: true } : startOver();
+  if (read.finished) return { ...read, at: listed };
   const wanted = STEPS.findIndex(s => s.id === read.at);
   const missed = steps.find(s => s.need === 'required' && !read.done.includes(s.id));
   // The step it was left at, else the next one this Tars shows.

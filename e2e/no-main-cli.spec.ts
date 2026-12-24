@@ -249,7 +249,7 @@ test('the first project runs on the program that is ready: Codex alone, then a s
 
 test("with a server of one's own and no Claude Code, everything opens on a program that can use it, or says which to install", async () => {
   test.setTimeout(10 * 60_000);
-  const NEEDS = 'Your model server needs Qwen Code, OpenCode or Kilo: install one first';
+  const NEEDS = 'My server needs Kilo, OpenCode or Qwen Code';
   const values: Record<string, unknown> = {};
   for (const there of [true, false]) {
     const name = there ? 'server-qwen-code' : 'server-no-program';
@@ -286,7 +286,7 @@ test("with a server of one's own and no Claude Code, everything opens on a progr
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.getByRole('button', { name: 'Start', exact: true }).click({ timeout: 300_000 });
         const step = page.getByRole('region', { name: 'Agents', exact: true });
-        await expect.soft(step.getByText('needs Qwen Code, OpenCode or Kilo', { exact: true })).toBeVisible({ timeout: 60_000 });
+        await expect.soft(step.getByText('needs Kilo, OpenCode or Qwen Code', { exact: true })).toBeVisible({ timeout: 60_000 });
         await expect.soft(step.getByRole('button', { name: 'Continue' })).toBeDisabled();
         await stepShot(page, `06-${name}-assistant`);
       }
