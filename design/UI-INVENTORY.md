@@ -39,7 +39,13 @@ same change. Draw anything for the site in `landing.pen`.
 
 `design/b/first-launch.pen` holds the installation and the setup assistant of 3.0.0, in direction B: 75 states numbered 1.10 to 1.86,
 then A1 to A15 for the first project, 450 root frames. `design/b/settings.pen` holds its Settings, a whole page with seven tabs and a
-search at their right: 54 states numbered 15.159 to 15.224, 316 root frames; 15.220 is gone too, its number stays empty: the account signed in is 15.221, 15.223 and 15.224. 15.179 to 15.181, the answers Tars keeps for you, are in
+search at their right: 62 states numbered 15.159 to 15.232, 364 root frames; 15.220 is gone too, its number stays empty: the account signed in is 15.221, 15.223 and 15.224.
+15.225 to 15.232 are the sign-in under way there, in the words of 1.23, 1.25 and 1.38: its button reads `Finish in your browser`, and a
+line under it gives the code the page must show, opens the page again or cancels, which goes back to the row alone (15.225; 15.226 with
+another account, the first one kept). Until the code is there, the button is busy under its own word. A sign-in that did not finish says
+why on one line, which holds the one way on, and the row above gives up its own button: refused (15.227; 15.231, the first account kept),
+the code expired (15.228), no answer (15.229), not accepted (15.230, over an earlier session), the session ended (15.232). That line goes
+with the next sign-in, or when one leaves Settings. 15.222 asks in the app's one dialog: 70 from the top, a title of 32, no cross. 15.179 to 15.181, the answers Tars keeps for you, are in
 `design/b/protections.pen`, and 15.186 is gone: its number stays empty. 15.194 to 15.199 are the detail of a coding agent, the same page
 for each: Claude Code's holds its accounts, its co-author line and its rules, with one account in 15.198 and accounts that need you in
 15.199; Codex's has two rows. Every state is dark and light, at
