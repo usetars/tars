@@ -46,7 +46,8 @@ import * as os from 'node:os';
  * 13. the number typed is not the one codex gives that choice in the list its dialog ends on;
  * 14. a list that is not whole on the screen (a number missing, no footer under it) is answered all the same;
  * 15. a dialog whose first row cannot be told is held as whole, and can be allowed;
- * 16. a form, or a choice carried onto a second row, is no longer answered.
+ * 16. a choice carried onto a second row is no longer answered, or a tool's form is: it gives no proof of what it
+ *     allows, so no answer from Tars has a choice in it, neither a yes nor a no.
  * What codex kept of the answer is read in its session's log before anything is said of it, written before the code:
  * 17. a refusal is told as taken when codex did not stop that turn, or an allow when no output of its call came;
  * 18. the log is not found, cannot be read, or is another session's: told as refused or allowed, rather than typed and
@@ -137,7 +138,7 @@ describe("a codex worker's approval, answered by a key", () => {
       '    2. Allow for this session  Run the tool and remember this choice for this session',
       '    3. Always allow            Run the tool and remember this choice for future tool calls',
       '    4. Cancel                  Cancel this tool call', '  enter to submit | esc to cancel']))!;
-    expect(optionFor(form, 'allow')?.key).toBe('1');
+    expect(optionFor(form, 'allow')).toBeUndefined();
     expect(optionFor(form, 'deny')).toBeUndefined();
   });
 
@@ -451,9 +452,9 @@ describe("Tars types only one of the question's own choices", () => {
     expect(await typedFor(asks(['  $ echo x'], long), 'allow')).toEqual(['1']);
   });
 
-  it('16. a form, its footer right under its choices or over two rows, is answered', async () => {
-    expect(await typedFor(FORM, 'allow')).toEqual(['1']);
-    expect(await typedFor([...FORM.slice(0, -1), '  enter to submit | esc to', '  cancel'], 'allow')).toEqual(['1']);
+  it.each(['allow', 'deny'] as const)('16. a form, its footer right under its choices or over two rows, gets nothing: %s', async (decision) => {
+    expect(await typedFor(FORM, decision)).toEqual([]);
+    expect(await typedFor([...FORM.slice(0, -1), '  enter to submit | esc to', '  cancel'], decision)).toEqual([]);
   });
 });
 
@@ -569,7 +570,10 @@ describe('what codex kept of the answer, read in its log', () => {
   it('21. says which of its choices the dialog offers', () => {
     const hold = vi.fn();
     screenQuestionsPass({ agents: () => [agent()], ptyOf: () => terminal(FORM), hold, drop: vi.fn() } as never);
-    const { offers } = hold.mock.calls[0][2] as { offers: (d: 'allow' | 'deny') => boolean };
-    expect([offers('allow'), offers('deny')]).toEqual([true, false]);
+    const form = hold.mock.calls[0][2] as { offers: (d: 'allow' | 'deny') => boolean };
+    expect([form.offers('allow'), form.offers('deny')]).toEqual([false, false]);
+    screenQuestionsPass({ agents: () => [agent({ id: 'other' })], ptyOf: () => terminal(COMMAND()), hold, drop: vi.fn() } as never);
+    const { offers } = hold.mock.calls[1][2] as { offers: (d: 'allow' | 'deny') => boolean };
+    expect([offers('allow'), offers('deny')]).toEqual([true, true]);
   });
 });
