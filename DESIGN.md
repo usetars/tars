@@ -644,7 +644,7 @@ progress.
   brown shadow, left `globals.css` on 2026-08-23 (a337e7a). Not to be revived.
 - **Don't use a gradient.** Lint fails on `bg-gradient`.
 - **Don't set a radius inline.** Lint fails on `style={{ borderRadius`. Radius
-  comes from the theme: 2px on buttons, inputs, selects, and every `.rounded-*`
+  comes from the theme: 0 on buttons, inputs, selects, and every `.rounded-*`
   class the app still carries. `rounded-full` is meant to survive only on dots and
   avatars under 12px, and it has not held: the sidebar's 20px badge counters and
   the New-agent step circles are round today. Each is a bug, not a precedent.
