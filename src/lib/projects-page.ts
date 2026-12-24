@@ -198,6 +198,15 @@ export function activeTile(ms: number | null, now: Date): { large: string; small
 export const folderGone = (agent: AgentStatus): boolean => !!agent.pathMissing && !agent.projectMissingSince;
 
 /**
+ * What the row of an agent at rest says of the text left in its field, which holds back a folder to be found again (8.49),
+ * as sure as Tars is of it; null for any other.
+ */
+export function fieldSays(agent: AgentStatus): string | null {
+  if (!agent.projectMissingSince || !agent.fieldText || stateOf(agent) !== 'rest') return null;
+  return agent.fieldText === 'text' ? 'Text left in its field' : 'Text may be left in its field';
+}
+
+/**
  * What a member's row says: Home's line, but for one asleep, whose state is said beside it, and for one at rest in a
  * project whose folder is missing (8.14, 8.41): only when it was last active. The page says since when the folder is missing.
  */

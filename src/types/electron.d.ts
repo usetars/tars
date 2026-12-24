@@ -412,6 +412,8 @@ export interface AgentTickItem {
    *  the wheel in fullscreen and no longer reads the reports. Always set on
    *  agents:tick; optional for items the renderer builds itself. */
   leftFullscreen?: boolean;
+  /** Text left in its field. See AgentStatus.fieldText. */
+  fieldText?: AgentStatus['fieldText'];
   /** For an agent on a remote host, whether Tars's terminal is attached to it. See AgentStatus.remoteLink. */
   remoteLink?: 'up' | 'down';
 }
@@ -1015,6 +1017,9 @@ export interface AgentStatus {
   /** Set by agent:list and agent:get: the CLI repaints inline on an alternate
    *  screen it never left, so wheel reports reach nothing. */
   leftFullscreen?: boolean;
+  /** Set by agent:list, agent:get and agents:tick: text is left in its field, typed and not sent, or `unsure`, there may
+   *  be. Stopping it loses that text. */
+  fieldText?: 'text' | 'unsure';
   character?: AgentCharacter;
   name?: string;
   statusLine?: string;    // ANSI-stripped last meaningful output line

@@ -4,6 +4,7 @@ import { agents, markAgentsDirty, saveAgents } from '../core/agent-manager';
 import { ptyProcesses, endTerminalTree, fieldInUse } from '../core/pty-manager';
 import { noteTarsEnding } from './traces-runtime';
 import { cliRunningIn, terminalIsTheCli } from '../core/agent-pty';
+import { fieldTextIn, type FieldText } from '../core/field-text';
 import { cliLaunchedAt, sessionStarting } from '../core/agent-launch';
 import { fallAsleep, waitsOnItself } from '../core/agent-asleep';
 export { restPendingOf, waitsOnItself } from '../core/agent-asleep';
@@ -80,6 +81,8 @@ export interface SleepFacts {
   pending: boolean;
   /** Its field holds a draft, a write or a pause (fieldInUse). */
   fieldInUse: boolean;
+  /** Text is left in it, or may be (core/field-text.ts). */
+  fieldText?: FieldText;
   procs: Proc[] | undefined;
   terminalPid: number | undefined;
   /** Which CLI runs in the terminal, by its binary's name (getProvider(...).binaryName): claude unless said (cliProcess). */
@@ -126,26 +129,38 @@ export function sleepRefusal(f: SleepFacts, opts: { anyAge?: boolean } = {}): Sl
 }
 
 /**
- * Whether ending this agent's CLI now would cut something: a turn, a question, what it started or waits for, what is held
- * for it, a draft, or a program Tars cannot tell. Its role, how long it has rested and whether its CLI's conversations come back are not work: asked for
- * a project whose folder was moved (services/project-locate.ts), whose agents are closed and opened again.
+ * Why an agent is not closed now: it works; what runs in its terminal cannot be told; or text is left in its field, or may
+ * be. Each is said to the person as it is, never more.
  */
-export function stillWorks(f: SleepFacts): boolean {
-  if (f.starting || f.agent.status === 'running' || (f.agent.status === 'waiting' && f.agent.waitingReason !== 'idle')) return true;
-  if (f.owed || f.owes || f.pending || f.fieldInUse) return true;
-  if (f.terminalPid === undefined) return false;
+export type HeldBack = 'works' | 'unread' | FieldText;
+
+/**
+ * What ending this agent's CLI now would cut, or null: a turn, a question, what it started or waits for, what is held for it,
+ * text left in its field, or a program Tars cannot tell. Its role, how long it has rested and whether its CLI's conversations
+ * come back hold nothing back: asked for a project whose folder was moved (services/project-locate.ts), whose agents are
+ * closed and opened again.
+ */
+export function heldBackBy(f: SleepFacts): HeldBack | null {
+  if (f.starting || f.agent.status === 'running' || (f.agent.status === 'waiting' && f.agent.waitingReason !== 'idle')) return 'works';
+  if (f.owed || f.owes || f.pending) return 'works';
+  const cli = f.procs && f.terminalPid !== undefined ? cliProcess(f.terminalPid, f.procs, f.binary) : undefined;
+  if (cli && f.procs && (toolAtWork(cli.pid, f.procs, f.mcpServers) || signOfLife(cli.pid, f.procs))) return 'works';
+  if (f.fieldText) return f.fieldText;
+  // Tars types there, or somebody just did.
+  if (f.fieldInUse) return 'works';
+  if (f.terminalPid === undefined || cli) return null;
   // What runs in its terminal cannot be told: it is not ended.
-  if (!f.procs) return true;
-  const cli = cliProcess(f.terminalPid, f.procs, f.binary);
-  if (!cli) return f.procs.some(p => p.ppid === f.terminalPid && !p.stat.startsWith('Z'));
-  return !!toolAtWork(cli.pid, f.procs, f.mcpServers) || signOfLife(cli.pid, f.procs);
+  return !f.procs || f.procs.some(p => p.ppid === f.terminalPid && !p.stat.startsWith('Z')) ? 'unread' : null;
 }
 
-/** Those of these agents that still work, by the process table as it is now. */
-export async function agentsStillWorking(list: AgentStatus[]): Promise<AgentStatus[]> {
+/** Those of these agents that are not to be closed, each with why, by the process table as it is now. */
+export async function agentsHeldBack(list: AgentStatus[]): Promise<Array<{ id: string; why: HeldBack }>> {
   const procs = list.some(a => a.ptyId) ? await readProcesses() : undefined;
   const now = Date.now();
-  return list.filter(a => stillWorks(factsOf(a, procs, now)));
+  return list.flatMap(a => {
+    const why = heldBackBy(factsOf(a, procs, now));
+    return why ? [{ id: a.id, why }] : [];
+  });
 }
 
 /**
@@ -203,6 +218,7 @@ export function factsOf(agent: AgentStatus, procs: Proc[] | undefined, now: numb
     // counted, or the transcript's background work since this CLI started.
     pending: waitsOnItself(agent.restPending, () => pendingBackgroundWork(agent, cliLaunchedAt(terminal) ?? 0)),
     fieldInUse: !!terminal && !!fieldInUse(terminal),
+    fieldText: fieldTextIn(terminal),
     procs,
     terminalPid: terminal?.pid,
     binary,

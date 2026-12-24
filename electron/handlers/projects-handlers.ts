@@ -11,7 +11,7 @@ import { ptyProcesses } from '../core/pty-manager';
 import { host } from '../host/host';
 import { codexHome } from '../providers/codex-cli';
 import { agentStatusEmitter, emitAgentStatus } from '../services/agent-events';
-import { agentsStillWorking, sleepNow } from '../services/agent-sleep';
+import { agentsHeldBack, sleepNow } from '../services/agent-sleep';
 import { loadAppSettings } from '../services/app-settings';
 import { reloadBus, settleBus } from '../services/bus-store';
 import { allChats, chatRunBy, removeRunnerOf } from '../services/chat-runners';
@@ -151,7 +151,7 @@ export function registerProjectsHandlers(deps: ProjectsHandlerDeps): RemovedProj
       const agent = agents.get(id);
       return !!agent && (sessionStarting(agent) || (!!agent.ptyId && ptyProcesses.has(agent.ptyId)));
     },
-    working: async list => (await agentsStillWorking(list.flatMap(a => agents.get(a.id) ?? []))).map(a => a.id),
+    working: list => agentsHeldBack(list.flatMap(a => agents.get(a.id) ?? [])),
     close: async ({ id }) => {
       const agent = agents.get(id);
       if (agent) await sleepNow(agent, 'its project\'s folder is being found again');

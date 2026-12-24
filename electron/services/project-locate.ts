@@ -3,10 +3,11 @@ import * as path from 'path';
 import { realOf, type MoveRequest, type Moved } from '../core/project-move/move';
 import { moverOf } from '../core/project-move/places';
 import { isUnder, samePath } from '../platform/path-compare';
+import type { HeldBack } from './agent-sleep';
 
 /**
  * A project whose folder the user moved, found again from its page (projects:locate): the new folder is looked at, none
- * of the project's agents may be working, git is told where the worktrees are now, those at rest are closed, everything
+ * of the project's agents may be working or hold text in its field, git is told where the worktrees are now, those at rest are closed, everything
  * kept under the path follows (core/project-move), all of it or nothing, and they are opened again on their conversations. The folder is where the user put it: nothing in it is moved or written,
  * but the links git keeps between a repository and its worktrees. project-locate.test.ts says each way this goes wrong.
  */
@@ -29,8 +30,8 @@ export interface ProjectLocateDeps {
   sessionFolders(): string[];
   /** Its CLI holds a terminal, or is starting. */
   open(agent: LocateAgent): boolean;
-  /** Which of these still work, by their ids: closing them would cut something. */
-  working(agents: LocateAgent[]): Promise<string[]>;
+  /** Which of these are not to be closed, by their ids, and why: it would cut something. */
+  working(agents: LocateAgent[]): Promise<Array<{ id: string; why: HeldBack }>>;
   /** Its CLI ended, its conversation kept: asleep, until something needs it. */
   close(agent: LocateAgent): Promise<void>;
   /** Started on its conversation, asleep or not. */
@@ -69,12 +70,26 @@ const isFolder = (p: string) => { try { return fs.statSync(p).isDirectory(); } c
 const isGone = (p: string) => { try { fs.statSync(p); return false; } catch (err) { return ['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException).code ?? ''); } };
 const namesIn = (dir: string) => { try { return fs.readdirSync(dir); } catch { return []; } };
 
-/** `Ana is`, `Ana and Ben are`, `Ana and 2 more are`. */
+/** `Ana`, `Ana and Ben`, `Ana and 2 more`. */
 const who = (agents: LocateAgent[]) => {
   const names = agents.map(a => a.chat || a.name || a.id);
-  return names.length === 1 ? `${names[0]} is` : `${names[0]} and ${names.length === 2 ? names[1] : `${names.length - 1} more`} are`;
+  return names.length === 1 ? names[0] : `${names[0]} and ${names.length === 2 ? names[1] : `${names.length - 1} more`}`;
 };
-const stillWorking = (agents: LocateAgent[]) => `${who(agents)} still working. Stop ${agents.length === 1 ? 'it' : 'them'} first.`;
+type Held = LocateAgent & { why: HeldBack };
+/** What is said of one and of several held back, the surest first, and no more than Tars can read. */
+const SAID: ReadonlyArray<[why: HeldBack, one: string, several: string]> = [
+  ['works', 'is still working', 'are still working'],
+  ['text', 'has text left in its field', 'have text left in their fields'],
+  ['unread', 'may still be working', 'may still be working'],
+  ['unsure', 'may have text left in its field', 'may have text left in their fields'],
+];
+const stopFirst = (held: Held[]) => {
+  const said = SAID.flatMap(([why, one, several]) => {
+    const these = held.filter(a => a.why === why);
+    return these.length ? [`${who(these)} ${these.length === 1 ? one : several}.`] : [];
+  });
+  return `${said.join(' ')} Stop ${held.length === 1 ? 'it' : 'them'} first.`;
+};
 
 export interface ProjectLocate {
   locate(params: unknown): Promise<ProjectLocated | ProjectNotLocated>;
@@ -95,10 +110,10 @@ export function createProjectLocate(deps: ProjectLocateDeps): ProjectLocate {
     return deps.agents().filter(a => (its(a.projectPath) || its(a.worktreePath)) && deps.open(a));
   };
   /** Those open now, and those of them that work. */
-  const lookAtThem = async (from: string, to: string): Promise<{ open: LocateAgent[]; working: LocateAgent[] }> => {
+  const lookAtThem = async (from: string, to: string): Promise<{ open: LocateAgent[]; working: Held[] }> => {
     const open = openIn(from, to);
-    const ids = open.length ? await deps.working(open) : [];
-    return { open, working: open.filter(a => ids.includes(a.id)) };
+    const held = new Map((open.length ? await deps.working(open) : []).map(a => [a.id, a.why]));
+    return { open, working: open.flatMap(a => { const why = held.get(a.id); return why ? [{ ...a, why }] : []; }) };
   };
 
   /** Why the project cannot be moved now, or null, but for its agents. Asked before git works, and again right before the move. */
@@ -151,7 +166,7 @@ export function createProjectLocate(deps: ProjectLocateDeps): ProjectLocate {
     const refused = refusal(from, to);
     if (refused) return refused;
     const { working } = await lookAtThem(from, to);
-    if (working.length) return no('refused', stillWorking(working));
+    if (working.length) return no('refused', stopFirst(working));
 
     const worktrees = worktreesOf(from, to);
     const back = moverFor(to, from);
@@ -180,15 +195,15 @@ export function createProjectLocate(deps: ProjectLocateDeps): ProjectLocate {
     const since = refusal(from, to);
     if (since) return since;
     const { open: closed, working: started } = await lookAtThem(from, to);
-    if (started.length) return no('refused', stillWorking(started));
+    if (started.length) return no('refused', stopFirst(started));
     closedFor.set(from, new Set([...closedFor.get(from) ?? [], ...closed.map(a => a.id)]));
     await Promise.all(closed.map(a => deps.close(a).catch(err => console.error(`[project-locate] ${a.name || a.id} could not be closed: ${reasonOf(err)}`))));
     // One may have started while they closed. From here to the end of the move, nothing else of Tars's runs.
     const left = openIn(from, to);
     // Nowhere to open them again but in the new folder.
     const shut = closed.filter(a => !left.some(l => l.id === a.id));
-    const asleep = shut.length ? ` ${who(shut)} asleep until the folder is found.` : '';
-    const last = refusal(from, to) ?? (left.length ? no('refused', stillWorking(left)) : null);
+    const asleep = shut.length ? ` ${who(shut)} ${shut.length === 1 ? 'is' : 'are'} asleep until the folder is found.` : '';
+    const last = refusal(from, to) ?? (left.length ? no('refused', stopFirst(left.map(a => ({ ...a, why: 'works' })))) : null);
     if (last) return last.code === 'there' ? last : { ...last, error: `${last.error}${asleep}` };
     const moved = deps.move({ from, to }, ...places());
     if (!moved.ok) return no(moved.code, `${moved.error}${asleep}`);

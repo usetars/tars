@@ -215,6 +215,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       status: string; displayStatus: string; statusLine: string;
       currentTask: string; projectName: string; lastActivity: string; provider: string;
       leftFullscreen?: boolean;
+      fieldText?: 'text' | 'unsure';
     }>) => void) => {
       const listener = (_: unknown, data: unknown) => callback(data as Parameters<typeof callback>[0]);
       ipcRenderer.on('agents:tick', listener);

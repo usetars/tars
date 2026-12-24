@@ -13,6 +13,7 @@ import { v4 as uuidv4 } from 'uuid';
 import * as os from 'os';
 import { emit } from '../host/events';
 import { host } from '../host/host';
+import { noteFieldText } from './field-text';
 import { Draft, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, feedDraftSubmitting, isKeystroke, messageEnter, typesText } from './input-draft';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { envelopeValue } from '../utils/envelope-value';
@@ -1986,6 +1987,7 @@ export function onFieldChange(listener: (ptyProcess: pty.IPty) => void): () => v
 }
 
 function fieldChanged(ptyProcess: pty.IPty): void {
+  noteFieldText(ptyProcess, inputs.get(ptyProcess)?.draft);
   for (const listener of fieldListeners) {
     try {
       listener(ptyProcess);

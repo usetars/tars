@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { GitBranch, LayoutGrid, Plus, RefreshCw, SquarePen, Users } from 'lucide-react';
 import { runOf, RunButton, type AgentActions } from '@/components/AgentsPage/AgentRow';
+import { useStopAsk } from '@/components/AgentsPage/StopDialog';
 import { NewAgentDialog } from '@/components/NewAgentDialog';
 import { StateMark } from '@/components/NewShell/SidebarRow';
 import ProjectSetup from '@/components/ProjectSetup';
@@ -16,7 +17,7 @@ import { tildePath } from '@/lib/display-path';
 import { ipcReason } from '@/lib/ipc-error';
 import { agentHref } from '@/lib/open-agent';
 import { countsOf, stateOf } from '@/lib/project-counts';
-import { activeTile, agentsNote, chatsNote, folderGone, sessionsTile, teamSays } from '@/lib/projects-page';
+import { activeTile, agentsNote, chatsNote, fieldSays, folderGone, sessionsTile, teamSays } from '@/lib/projects-page';
 import { agentLine, type SidebarRow } from '@/lib/sidebar-rows';
 import type { AgentStatus } from '@/types/electron';
 import { FolderMoved, LocateDialog, MissingFolder, useLocate } from './LocateFolder';
@@ -49,7 +50,7 @@ function useRun({ startAgent, stopAgent, wakeAgent }: ReturnType<typeof useElect
       setRunning(ids => { const left = new Set(ids); left.delete(agent.id); return left; });
     }
   }, [startAgent, stopAgent, wakeAgent, onProblem]);
-  return { run: agent => void run(agent), running };
+  return { run, running };
 }
 
 function Tile({ name, large, small }: { name: string; large: string; small: string }) {
@@ -75,9 +76,10 @@ function Head({ name, count, children }: { name: string; count: number; children
 
 function Member({ agent, actions, now }: { agent: AgentStatus; actions: Pick<AgentActions, 'run' | 'running'>; now: Date }) {
   const state = stateOf(agent);
-  const says = teamSays(agent, now);
+  const left = fieldSays(agent);
+  const says = left ?? teamSays(agent, now);
   const line = agentLine(agent);
-  const ink = folderGone(agent) || (state === 'error' && !agent.projectMissingSince) ? 'text-status-error' : state === 'asks' ? 'text-status-waiting' : 'text-text-secondary';
+  const ink = folderGone(agent) || (state === 'error' && !agent.projectMissingSince) ? 'text-status-error' : left || state === 'asks' ? 'text-status-waiting' : 'text-text-secondary';
   return (
     <li data-team-member={agent.id} className="h-[60px] flex items-center gap-3 border-b border-border">
       <Link href={agentHref(agent.id)} className="group flex-1 min-w-0 h-full flex items-center gap-3 focus-visible:-outline-offset-2">
@@ -123,7 +125,9 @@ export function ProjectPage() {
   const past = useProjectSessions(line?.path ?? null);
   const [problem, setProblem] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'team' | 'orchestrator' | 'remove' | null>(null);
-  const actions = useRun(fleet, setProblem);
+  const { run, running } = useRun(fleet, setProblem);
+  const stop = useStopAsk(run);
+  const actions = { run: stop.run, running };
   const locate = useLocate(line, to => { router.replace(projectHref(to), { scroll: false }); void retry(); });
   const again = useNameTip<HTMLButtonElement, { onClick: () => void }>({ onClick: () => { if (line) void readBranch(line.path); } }, 'Read the branch again');
 
@@ -193,7 +197,7 @@ export function ProjectPage() {
             </div>
 
             {line.missing && (
-              <MissingFolder line={line} locate={locate} now={now} onRemove={() => setDialog('remove')} />
+              <MissingFolder line={line} locate={locate} now={now} onRemove={() => setDialog('remove')} quiet={stop.asking} />
             )}
             <FolderMoved locate={locate} />
 
@@ -233,6 +237,7 @@ export function ProjectPage() {
         )}
       </div>
       <LocateDialog line={line} locate={locate} />
+      {stop.dialog}
       {dialog === 'team' && <TeamDialog line={line} fleet={fleet} onClose={() => setDialog(null)} />}
       {dialog === 'orchestrator' && <NewAgentDialog projectPath={line.path} orchestrator onClose={() => { setDialog(null); void fleet.refresh(); }} />}
       {dialog === 'remove' && <RemoveDialog line={line} chats={chats} onClose={() => setDialog(null)} onRemoved={gone} />}

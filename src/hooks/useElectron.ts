@@ -57,6 +57,8 @@ export function useElectronAgents() {
             prevAgent.error !== agent.error ||
             prevAgent.cliRunning !== agent.cliRunning ||
             prevAgent.leftFullscreen !== agent.leftFullscreen ||
+            // Text left in its field, which Stop asks about.
+            prevAgent.fieldText !== agent.fieldText ||
             // A new terminal under the same agent: its panel resends its size.
             prevAgent.ptyId !== agent.ptyId ||
             // Another agent's save can take this one's role, and a role
@@ -312,7 +314,7 @@ export function useElectronAgents() {
         // idle): the Chat counts it neither stopped nor idle.
         const changed = (a: AgentStatus, t: (typeof tickAgents)[number]) =>
           a.status !== t.status || a.currentTask !== t.currentTask || a.cliRunning !== t.cliRunning ||
-          a.leftFullscreen !== t.leftFullscreen || !!a.launching !== !!t.launching ||
+          a.leftFullscreen !== t.leftFullscreen || a.fieldText !== t.fieldText || !!a.launching !== !!t.launching ||
           // A permission question Tars holds, which the tick carries (#318).
           askKey(a.permissionAsk) !== askKey(t.permissionAsk) ||
           // Asleep since when, and who is waking it (#322): the tick carries both.
@@ -332,7 +334,7 @@ export function useElectronAgents() {
         return prev.map(a => {
           const tick = tickAgents.find(t => t.id === a.id);
           if (tick && changed(a, tick)) {
-            return { ...a, status: tick.status as AgentStatus['status'], currentTask: tick.currentTask, lastActivity: tick.lastActivity, cliRunning: tick.cliRunning, leftFullscreen: tick.leftFullscreen, launching: tick.launching, permissionAsk: tick.permissionAsk ?? undefined, asleepSince: tick.asleepSince, waking: tick.waking, checkpoint: tick.checkpoint, programStatus: tick.programStatus, waitingOn: tick.waitingOn, restSince: tick.restSince, statusSince: tick.statusSince };
+            return { ...a, status: tick.status as AgentStatus['status'], currentTask: tick.currentTask, lastActivity: tick.lastActivity, cliRunning: tick.cliRunning, leftFullscreen: tick.leftFullscreen, fieldText: tick.fieldText, launching: tick.launching, permissionAsk: tick.permissionAsk ?? undefined, asleepSince: tick.asleepSince, waking: tick.waking, checkpoint: tick.checkpoint, programStatus: tick.programStatus, waitingOn: tick.waitingOn, restSince: tick.restSince, statusSince: tick.statusSince };
           }
           return a;
         });

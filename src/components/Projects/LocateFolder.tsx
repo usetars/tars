@@ -62,8 +62,8 @@ export function useLocate(line: ProjectLine | null, onMoved: (to: string) => voi
 }
 type Locate = ReturnType<typeof useLocate>;
 
-/** 8.14, and 8.36 when it was not moved. Behind the question, the one orange button is the question's. */
-export function MissingFolder({ line, locate, now, onRemove }: { line: ProjectLine; locate: Locate; now: Date; onRemove: () => void }) {
+/** 8.14, and 8.36 when it was not moved. Behind the question, the one orange button is the question's; `quiet`, there is none (8.50). */
+export function MissingFolder({ line, locate, now, onRemove, quiet = false }: { line: ProjectLine; locate: Locate; now: Date; onRemove: () => void; quiet?: boolean }) {
   const since = missingWords(line.missingSince, now);
   return (
     <div data-project-missing role="alert" className="py-3 flex items-center gap-3 border-y border-danger">
@@ -76,7 +76,7 @@ export function MissingFolder({ line, locate, now, onRemove }: { line: ProjectLi
         {locate.refused && <p className="text-[13.5px] leading-[1.45] text-danger [overflow-wrap:anywhere]">{locate.refused}</p>}
       </div>
       <Button onClick={onRemove}>Remove the project</Button>
-      <Button variant={locate.picked ? 'secondary' : 'primary'} onClick={() => void locate.pick()}><FolderSearch aria-hidden className="w-3.5 h-3.5" />Locate the folder</Button>
+      <Button variant={locate.picked || quiet ? 'secondary' : 'primary'} onClick={() => void locate.pick()}><FolderSearch aria-hidden className="w-3.5 h-3.5" />Locate the folder</Button>
     </div>
   );
 }
