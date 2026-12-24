@@ -480,7 +480,8 @@ export function setTurnInProgressProbe(probe: TurnProbe | null): void {
   turnInProgress = probe;
 }
 
-export type DialogProbe = (agentId: string) => boolean;
+/** 'keeps': one is open, and its CLI keeps for its field the words typed at it. */
+export type DialogProbe = (agentId: string) => boolean | 'keeps';
 let dialogProbe: DialogProbe | null = null;
 
 export function setDialogProbe(probe: DialogProbe | null): void {
@@ -542,7 +543,7 @@ function turnRunning(agentId: string): boolean {
   }
 }
 
-function dialogOpenIn(ptyProcess: pty.IPty, state: TerminalInput): boolean {
+function dialogOpenIn(ptyProcess: pty.IPty, state: TerminalInput): boolean | 'keeps' {
   const agentId = state.agentId ?? terminalOwner.get(ptyProcess);
   if (!dialogProbe || !agentId) return false;
   try {
@@ -1055,7 +1056,10 @@ export function writeHumanInput(ptyProcess: pty.IPty, data: string): void {
   // dialog had held back waited for ever (found by the in-app proof). Even
   // while Tars owns the field: a message whose Enter waits out a dialog must
   // not keep the person from answering it (takeField).
-  if (dialogOpenIn(ptyProcess, state)) {
+  const dialog = dialogOpenIn(ptyProcess, state);
+  if (dialog) {
+    // Words are no answer to it, where a digit or a space may be: they stay the person's until they send them.
+    if (dialog === 'keeps' && typesText(data) && !/^[\d ]$/.test(data)) state.draft = { ...state.draft, state: 'unknown' };
     // Told first: the witness notes where the CLI's transcript ends before the CLI can take this key and write its
     // answer there (QA's gate of #884, red on a fast machine when told after).
     tellDialogKeys(state.agentId ?? terminalOwner.get(ptyProcess), data);

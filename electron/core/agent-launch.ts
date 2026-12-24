@@ -331,6 +331,14 @@ export function dialogShown(agent: Parameters<typeof dialogOpen>[0], ptyProcess:
   return dialogOpen(agent) || dialogOnScreen(ptyProcess);
 }
 
+/**
+ * Whether the words typed at a question open there may be kept for the CLI's field: Claude Code's, and any with its
+ * hooks, before the first session since its launch.
+ */
+export function keepsWhatIsTyped(agent: StartingAgent, ptyProcess: import('node-pty').IPty | undefined): boolean {
+  return hasClaudeHooks(agent) && !(Date.parse(agent.sessionRegisteredAt ?? '') >= (cliLaunchedAt(ptyProcess) ?? 0));
+}
+
 /** What the question open on the screen of `ptyProcess` asks, for the status of an agent whose CLI says it nowhere else. */
 export function questionAsked(ptyProcess: import('node-pty').IPty | undefined): string | undefined {
   if (!cliRunningIn(ptyProcess)) forgetQuestion(ptyProcess);
