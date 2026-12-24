@@ -129,7 +129,7 @@ export function sleepRefusal(f: SleepFacts, opts: { anyAge?: boolean } = {}): Sl
 }
 
 /**
- * Why an agent is not closed now: it works; what runs in its terminal cannot be told, or a key was just typed there; or
+ * Why an agent is not closed now: it works; what runs in its terminal cannot be told, or somebody, or Tars, just typed there; or
  * text is left in its field, or may be. Each is said to the person as it is, never more.
  */
 export type HeldBack = 'works' | 'unread' | FieldText;
