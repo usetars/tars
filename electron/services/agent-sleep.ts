@@ -129,8 +129,8 @@ export function sleepRefusal(f: SleepFacts, opts: { anyAge?: boolean } = {}): Sl
 }
 
 /**
- * Why an agent is not closed now: it works; what runs in its terminal cannot be told; or text is left in its field, or may
- * be. Each is said to the person as it is, never more.
+ * Why an agent is not closed now: it works; what runs in its terminal cannot be told, or a key was just typed there; or
+ * text is left in its field, or may be. Each is said to the person as it is, never more.
  */
 export type HeldBack = 'works' | 'unread' | FieldText;
 
@@ -146,8 +146,8 @@ export function heldBackBy(f: SleepFacts): HeldBack | null {
   const cli = f.procs && f.terminalPid !== undefined ? cliProcess(f.terminalPid, f.procs, f.binary) : undefined;
   if (cli && f.procs && (toolAtWork(cli.pid, f.procs, f.mcpServers) || signOfLife(cli.pid, f.procs))) return 'works';
   if (f.fieldText) return f.fieldText;
-  // Tars types there, or somebody just did.
-  if (f.fieldInUse) return 'works';
+  // Tars types there, or somebody just did: not work Tars has seen.
+  if (f.fieldInUse) return 'unread';
   if (f.terminalPid === undefined || cli) return null;
   // What runs in its terminal cannot be told: it is not ended.
   return !f.procs || f.procs.some(p => p.ppid === f.terminalPid && !p.stat.startsWith('Z')) ? 'unread' : null;
