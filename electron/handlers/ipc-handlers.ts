@@ -1089,6 +1089,8 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     return {
       ...agent,
       output: screen === undefined ? agent.output : [screen],
+      // The size that screen is drawn at, for a window that shows it as it is.
+      cols: ptyProcess.cols, rows: ptyProcess.rows,
       cliRunning: cliRunningIn(ptyProcess),
       leftFullscreen: leftFullscreenIn(ptyProcess),
       launching, waking: publishedWaking(agent, launching), waitingOn: publishedWaitingOn(agent),

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Button, Input, StatusSquare } from '@/components/ui';
 import type { AgentStatus, PermissionQuestionWhole } from '@/types/electron';
-import { ANOTHER_QUESTION, lineNamesEveryField, permissionAskLine, questionFields, refusalStep } from '@/lib/permission-ask';
+import { ANOTHER_QUESTION, lineNamesEveryField, permissionAskLine, questionFields, refusalStep, refusedLine } from '@/lib/permission-ask';
 import { ipcReason } from '@/lib/ipc-error';
 import { flat } from '@/lib/stop-line';
 import { leadNote, screenLines } from '@/lib/permission-decisions';
@@ -323,6 +323,12 @@ export default function PermissionAskNotice({ agent, layout, onAskedInTerminal }
   const fields = withheld ? [] : shown
     ? questionFields(shown.fields, shown.jsonFields)
     : questionFields(Object.fromEntries(Object.entries(ask.fields).filter(([n]) => !cutNames.has(n))), ask.jsonFields ?? []);
+  // A question read on a screen is its own field: written once, as the screen showed it.
+  const values = shown?.fields ?? ask.fields;
+  const besides = screen.length > 0 ? fields.filter(f => values[f.name] !== ask.screen) : fields;
+  // One that Tars cannot allow says why under its title, and is written once too.
+  const unread = withheld && screen.length > 0;
+  const said = state.said ?? (unread ? { text: refusedLine('allow', withheldWhy), tone: 'error' as const } : undefined);
   // Why Claude Code asks and the rule that asked, the question shown's, flattened as the line does.
   const why = state.whole ? flat(state.whole.reason) : line.reason;
   const rule = state.whole ? flat(state.whole.rule) : line.rule;
@@ -344,21 +350,22 @@ export default function PermissionAskNotice({ agent, layout, onAskedInTerminal }
           <StatusSquare tone="waiting" />
           <span className="text-xs text-foreground truncate" title={line.title}>{state.whole ? `Asks to use ${flat(state.whole.tool)}` : line.who.replace(/:$/, '')}</span>
         </div>
-        {line.at && <span className="shrink-0 font-mono text-[11px] text-text-muted">{line.at}</span>}
+        {line.at && <span className="shrink-0 font-mono text-[11px] text-text-muted">{screen.length > 0 ? `${screen.length} line${screen.length === 1 ? '' : 's'} · ${line.at}` : line.at}</span>}
       </div>
-      {state.said && !late && (
-        <p data-ask-said={state.said.tone} className={`shrink-0 flex items-center gap-2 text-xs ${state.said.tone === 'idle' ? 'text-muted-foreground' : 'text-foreground'}`}>
-          <StatusSquare tone={state.said.tone} />
-          <span className="min-w-0 break-words">{state.said.text}</span>
+      {said && !late && (
+        <p data-ask-said={said.tone} className={`shrink-0 flex items-center gap-2 text-xs ${said.tone === 'idle' ? 'text-muted-foreground' : 'text-foreground'}`}>
+          <StatusSquare tone={said.tone} />
+          <span className="min-w-0 break-words">{said.text}</span>
         </p>
       )}
-      <div data-ask-details className="min-h-0 flex flex-col gap-2 overflow-y-auto">
+      {/* Its scroll bar always shows, on macOS too: the app's thin one is the system's, hidden until it scrolls. */}
+      <div data-ask-details className="min-h-0 flex flex-col gap-2 overflow-y-auto" style={{ scrollbarWidth: 'auto', scrollbarColor: 'auto' }}>
         {screen.length > 0 && (
           <pre data-ask-screen className={`px-2.5 py-[7px] border border-border ${TERMINAL_SURFACE_CLASS} font-mono text-xs leading-[18px] text-foreground whitespace-pre overflow-x-auto select-text`}>
             {screen.join('\n')}
           </pre>
         )}
-        {withheld ? (
+        {unread ? null : withheld ? (
           <>
             {line.subject && (
               <p className={`px-2.5 py-[7px] border border-border ${TERMINAL_SURFACE_CLASS} font-mono text-xs leading-[18px] text-foreground break-all select-text`}>
@@ -368,7 +375,7 @@ export default function PermissionAskNotice({ agent, layout, onAskedInTerminal }
             )}
             {withheldWhy && <p data-withheld-why className="font-mono text-[11px] leading-[15px] text-muted-foreground break-words">{withheldWhy}</p>}
           </>
-        ) : fields.map((f, i) => (
+        ) : besides.map((f, i) => (
           <div key={f.name} data-ask-field={f.name} className="flex flex-col gap-1">
             <p className="font-mono text-[11px] leading-[15px] text-text-muted break-all">{f.size ? `${f.name} · ${f.size}` : f.name}</p>
             <p className={`px-2.5 py-[7px] border border-border ${TERMINAL_SURFACE_CLASS} font-mono text-xs leading-[18px] text-foreground break-all select-text`}>

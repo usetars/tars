@@ -332,6 +332,22 @@ export function disposeTerminalSafely(term: Pick<Terminal, 'dispose'>): void {
 /** The one piece of xterm's core disposeTerminalSafely reaches, as xterm 5.3 names it. */
 type PausedResize = { _core?: { _renderService?: { _pausedResizeTask?: { flush(): void } } } };
 
+/**
+ * A terminal larger than the box that shows it, its last written row brought to the bottom of that box: where a
+ * program puts its choices. While an agent's question is open its terminal keeps the size the question was drawn at,
+ * whatever room a view has (src/lib/permission-ask.ts questionOpen).
+ */
+export function showLastRows(box: HTMLElement, term: Terminal): void {
+  const screen = term.element?.querySelector('.xterm-screen');
+  if (!screen) return;
+  const { active } = term.buffer;
+  let last = term.rows - 1;
+  while (last > 0 && !active.getLine(active.baseY + last)?.translateToString(true).trim()) last--;
+  const at = screen.getBoundingClientRect();
+  const end = at.top - box.getBoundingClientRect().top + box.scrollTop + ((last + 1) * at.height) / term.rows + 8;
+  box.scrollTop = Math.max(0, end - box.clientHeight);
+}
+
 /** What a terminal says when keys typed into it reach no terminal in main. */
 export const NOT_RUNNING_LINE = '\r\n\x1b[90m(Not running: start this agent to type here.)\x1b[0m\r\n';
 

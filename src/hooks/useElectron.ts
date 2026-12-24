@@ -300,6 +300,8 @@ export function useElectronAgents() {
           a.leftFullscreen !== t.leftFullscreen || !!a.launching !== !!t.launching ||
           // A permission question Tars holds, which the tick carries (#318).
           askKey(a.permissionAsk) !== askKey(t.permissionAsk) ||
+          // What it waits on, a dialog of its own included: its terminal keeps its size meanwhile (questionOpen).
+          a.waitingOn?.text !== t.waitingOn?.text ||
           // Asleep since when, and who is waking it (#322): the tick carries both.
           a.asleepSince !== t.asleepSince || wakingKey(a.waking) !== wakingKey(t.waking) ||
           // The line the agent last wrote about itself (#513), which the tick carries.
@@ -314,7 +316,7 @@ export function useElectronAgents() {
         return prev.map(a => {
           const tick = tickAgents.find(t => t.id === a.id);
           if (tick && changed(a, tick)) {
-            return { ...a, status: tick.status as AgentStatus['status'], currentTask: tick.currentTask, lastActivity: tick.lastActivity, cliRunning: tick.cliRunning, leftFullscreen: tick.leftFullscreen, launching: tick.launching, permissionAsk: tick.permissionAsk ?? undefined, asleepSince: tick.asleepSince, waking: tick.waking, checkpoint: tick.checkpoint, programStatus: tick.programStatus };
+            return { ...a, status: tick.status as AgentStatus['status'], currentTask: tick.currentTask, lastActivity: tick.lastActivity, cliRunning: tick.cliRunning, leftFullscreen: tick.leftFullscreen, launching: tick.launching, permissionAsk: tick.permissionAsk ?? undefined, waitingOn: tick.waitingOn, asleepSince: tick.asleepSince, waking: tick.waking, checkpoint: tick.checkpoint, programStatus: tick.programStatus };
           }
           return a;
         });

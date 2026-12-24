@@ -130,6 +130,28 @@ export function lineNamesEveryField(tool: string, fields: Record<string, string>
   return Object.entries(fields).every(([name, value]) => (tool === 'Bash' && name === 'description') || value.trim() !== '');
 }
 
+/**
+ * Whether its program has a question open: one Tars holds, or a dialog of its own that Tars only knows of. Until the
+ * agent works again, not until Tars lets go of the question: it does so before it types the answer.
+ */
+export function questionOpen(agent: Pick<AgentStatus, 'status' | 'permissionAsk' | 'waitingOn'>): boolean {
+  return agent.status === 'waiting' && (!!agent.permissionAsk || !!agent.waitingOn);
+}
+
+/**
+ * Why an answer to a question on a program's screen is not taken, from the engine's reason (screen-questions.ts) in the
+ * window's words, and what to do: answer in the terminal when only it can, else nothing was typed and the question
+ * stands. Frame: `Agent states (2.1.3) · agent window, an answer refused`.
+ */
+export function refusedLine(decision: 'allow' | 'deny', reason: string | undefined): string {
+  const mark = /(?:^|: )answer it in its terminal$/;
+  const raw = (reason ?? '').replace(/^dialog: /, '').replace(/^nothing was typed(?:: |$)/, '');
+  const why = raw.replace(mark, '').replace(/(?:^|: )nothing was typed$/, '')
+    .replace('Tars has no proof that it is whole on the screen', 'the whole question is no longer on its screen')
+    .replace('the dialog on its screen had changed', 'the question on its screen had changed');
+  return `Not ${decision === 'allow' ? 'allowed' : 'denied'}${why ? `: ${why}` : ''}. ${mark.test(raw) ? 'Answer it in the terminal.' : 'Nothing was typed.'}`;
+}
+
 /** Main's sentence for `another-question` (permission-asks.ts), said too when the question read whole is another. */
 export const ANOTHER_QUESTION = 'The agent asked about another call meanwhile: read the new question before you answer it';
 

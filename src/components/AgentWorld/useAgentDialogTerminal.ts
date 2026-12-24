@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import type { AgentStatus } from '@/types/electron';
 import { isElectron } from '@/hooks/useElectron';
 import { onAgentMoveLine } from '@/hooks/useClaudeAccounts';
@@ -12,6 +12,12 @@ interface UseAgentDialogTerminalOptions {
   agent: AgentStatus | null;
   isFullscreen: boolean;
   skipHistoricalOutput: boolean;
+  /**
+   * The agent's program has a question open: its terminal keeps the size the question was drawn at, whatever room the
+   * window has. A program given another size draws its question again, shorter in a short terminal, and a question that
+   * is no longer whole on the screen cannot be allowed. Its place is given back once the question is over.
+   */
+  keepSize: boolean;
 }
 
 export function useAgentDialogTerminal({
@@ -19,6 +25,7 @@ export function useAgentDialogTerminal({
   agent,
   isFullscreen,
   skipHistoricalOutput,
+  keepSize,
 }: UseAgentDialogTerminalOptions) {
   const [terminalReady, setTerminalReady] = useState(false);
   const [isAtBottom, setIsAtBottom] = useState(true);
@@ -28,6 +35,30 @@ export function useAgentDialogTerminal({
   const fitAddonRef = useRef<import('xterm-addon-fit').FitAddon | null>(null);
   const agentIdRef = useRef<string | null>(null);
   const isAtBottomRef = useRef(true);
+  /** What shows the terminal through a hole smaller than it, while it keeps its size. */
+  const scrollBoxRef = useRef<HTMLDivElement>(null);
+  const keepSizeRef = useRef(keepSize);
+  /** Where followLastRows left the box: anywhere else, the person moved it, and it stays there. */
+  const leftAtRef = useRef<number | null>(null);
+
+  // Before the observer below hears of the new layout.
+  useLayoutEffect(() => {
+    keepSizeRef.current = keepSize;
+    leftAtRef.current = null;
+  }, [keepSize]);
+
+  /** While the terminal keeps its size, its last written rows in sight: where a program puts its choices. */
+  const followLastRows = useCallback(() => {
+    const box = scrollBoxRef.current;
+    const term = xtermRef.current;
+    if (!keepSizeRef.current || !box || !term) return;
+    // A box that grew stops short of where it was, at its end: nobody moved it.
+    const atItsEnd = box.scrollTop >= box.scrollHeight - box.clientHeight - 1;
+    const left = leftAtRef.current;
+    if (left !== null && Math.abs(box.scrollTop - left) > 1 && !(atItsEnd && box.scrollTop < left)) return;
+    showLastRows(box, term);
+    leftAtRef.current = box.scrollTop;
+  }, []);
 
   // Keep agentIdRef current
   useEffect(() => {
@@ -109,6 +140,8 @@ export function useAgentDialogTerminal({
         });
 
         const fitAndResize = () => {
+          // It takes its program's own size, with its screen, below.
+          if (keepSizeRef.current) return;
           try {
             fitAddon.fit();
             term.scrollToBottom();
@@ -162,6 +195,7 @@ export function useAgentDialogTerminal({
           }
         }
         if (cancelled) return;
+        if (keepSizeRef.current && latestAgent?.cols && latestAgent.rows) term.resize(latestAgent.cols, latestAgent.rows);
         // Asleep, the window shows the screen its CLI slept on, as it was,
         // and says over it that a key wakes it (AgentTerminalDialog): a line
         // written here would say it is not running, and the screen's reset
@@ -236,10 +270,15 @@ export function useAgentDialogTerminal({
     };
   }, [terminalReady, agent?.id]);
 
-  // Resize observer
-  useEffect(() => {
+  // Resize observer. Observed again when the question opens or ends: an observer calls once for what it begins to
+  // observe, which is how the terminal takes its place back, once, when the question is over.
+  useLayoutEffect(() => {
     if (!terminalRef.current || !fitAddonRef.current) return;
     const observer = new ResizeObserver(() => {
+      if (keepSizeRef.current) {
+        followLastRows();
+        return;
+      }
       if (fitAddonRef.current && xtermRef.current) {
         try {
           fitAddonRef.current.fit();
@@ -256,14 +295,37 @@ export function useAgentDialogTerminal({
         }
       }
     });
-    observer.observe(terminalRef.current);
+    observer.observe(keepSize && scrollBoxRef.current ? scrollBoxRef.current : terminalRef.current);
     return () => observer.disconnect();
-  }, [terminalReady]);
+  }, [terminalReady, keepSize, followLastRows]);
+
+  // While the terminal keeps its size: its last rows follow what the program writes, and the wheel goes over its whole
+  // screen first, then does what it always does (its history, or the program's own scrolling).
+  useEffect(() => {
+    const box = scrollBoxRef.current;
+    const term = xtermRef.current;
+    if (!keepSize || !terminalReady || !box || !term) return;
+    const written = term.onWriteParsed(followLastRows);
+    const onWheel = (event: WheelEvent) => {
+      if (event.shiftKey || event.ctrlKey || event.deltaY === 0) return;
+      const from = box.scrollTop;
+      box.scrollTop += event.deltaMode === 0 ? event.deltaY : event.deltaMode === 1 ? event.deltaY * 18 : event.deltaY * box.clientHeight;
+      if (box.scrollTop === from) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    box.addEventListener('wheel', onWheel, { capture: true, passive: false });
+    return () => {
+      written.dispose();
+      box.removeEventListener('wheel', onWheel, { capture: true });
+    };
+  }, [terminalReady, keepSize, followLastRows]);
 
   // Re-fit when entering/exiting fullscreen
   useEffect(() => {
     if (!terminalReady || !fitAddonRef.current || !xtermRef.current) return;
     const t1 = setTimeout(() => {
+      if (keepSizeRef.current) return;
       fitAddonRef.current?.fit();
       if (isAtBottomRef.current) {
         xtermRef.current?.scrollToBottom();
@@ -274,6 +336,7 @@ export function useAgentDialogTerminal({
       }
     }, 50);
     const t2 = setTimeout(() => {
+      if (keepSizeRef.current) return;
       fitAddonRef.current?.fit();
       if (isAtBottomRef.current) {
         xtermRef.current?.scrollToBottom();
@@ -291,5 +354,5 @@ export function useAgentDialogTerminal({
     }
   }, []);
 
-  return { terminalReady, terminalRef, xtermRef, agentIdRef, isAtBottom, scrollToBottom };
+  return { terminalReady, scrollBoxRef, terminalRef, xtermRef, agentIdRef, isAtBottom, scrollToBottom };
 }

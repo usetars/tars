@@ -11,6 +11,7 @@ import { useMessageWaiting } from '@/hooks/useMessagesWaiting';
 import { TERMINAL_SURFACE_CLASS } from '@/lib/terminal-theme';
 import { stopLine } from '@/lib/stop-line';
 import { asleepHint, asleepLine, wakingLine } from '@/lib/asleep-line';
+import { questionOpen } from '@/lib/permission-ask';
 import 'xterm/css/xterm.css';
 
 import type { AgentTerminalDialogProps, PanelType } from './AgentDialogTypes';
@@ -105,11 +106,14 @@ export default function AgentTerminalDialog({
   }, [open, agent, initialPanel]);
 
   // Terminal hooks
-  const { terminalReady, terminalRef, xtermRef, isAtBottom, scrollToBottom } = useAgentDialogTerminal({
+  // While its program asks, the terminal keeps the size the question was drawn at, and is seen behind its block.
+  const asking = !!agent && questionOpen(agent);
+  const { terminalReady, scrollBoxRef, terminalRef, xtermRef, isAtBottom, scrollToBottom } = useAgentDialogTerminal({
     open,
     agent,
     isFullscreen,
     skipHistoricalOutput,
+    keepSize: asking,
   });
 
   const collapseTerminalPanel = useCallback(() => {
@@ -289,17 +293,24 @@ export default function AgentTerminalDialog({
               header rows are not the panel header the board uses. */}
           <div className="flex-1 min-w-0 flex flex-col">
             {/* A permission question Tars holds for this agent, in full, with
-                when it was asked. Frame: `Permission asked of Tars`. */}
-            <PermissionAskNotice agent={agent} layout="window" />
-            <TaskBanner agent={agent} />
-            <MessageWaitingNotice waiting={messageWaiting} />
-            <div className="flex-1 min-h-0 relative">
-              <div
-                ref={terminalRef}
-                className={`absolute inset-0 p-2 ${TERMINAL_SURFACE_CLASS}`}
-                style={{ cursor: 'text' }}
-                onClick={() => xtermRef.current?.focus()}
-              />
+                when it was asked, and the notices under it: 40 % of the
+                column at most while it is open, the question giving up its
+                height first. Frames: `Permission asked of Tars`, `Agent states
+                (2.1.3) · agent window, a long question`. */}
+            <div data-agent-notices className={`shrink-0 flex flex-col ${asking ? 'max-h-[40%]' : ''}`}>
+              <PermissionAskNotice agent={agent} layout="window" />
+              <TaskBanner agent={agent} />
+              <MessageWaitingNotice waiting={messageWaiting} />
+            </div>
+            <div data-agent-terminal className="flex-1 min-h-0 relative">
+              <div ref={scrollBoxRef} className={`absolute inset-0 ${asking ? 'overflow-auto' : ''} ${TERMINAL_SURFACE_CLASS}`}>
+                <div
+                  ref={terminalRef}
+                  className={`p-2 ${asking ? 'w-max min-w-full min-h-full' : 'h-full'}`}
+                  style={{ cursor: 'text' }}
+                  onClick={() => xtermRef.current?.focus()}
+                />
+              </div>
               {!terminalReady && (
                 <div className={`absolute inset-0 flex items-center justify-center ${TERMINAL_SURFACE_CLASS}`}>
                   <BrandSpinner size={30} label="Loading terminal" />
