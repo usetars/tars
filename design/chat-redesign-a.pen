@@ -53332,7 +53332,7 @@
                               "id": "JrucT",
                               "name": "detail",
                               "fill": "$text-muted",
-                              "content": "a draft in its field",
+                              "content": "text left in the field",
                               "lineHeight": 1.3333333333333333,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -84926,7 +84926,7 @@
                               "id": "pH6XB",
                               "name": "detail",
                               "fill": "$text-muted",
-                              "content": "a draft in its field",
+                              "content": "text left in the field",
                               "lineHeight": 1.3333333333333333,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -86420,6 +86420,1231 @@
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "mu0001",
+                  "name": "column",
+                  "clip": true,
+                  "width": 256,
+                  "fill": "$surface",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "mu0002",
+                      "name": "agent database",
+                      "width": "fill_container",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "layout": "vertical",
+                      "gap": 4,
+                      "padding": [
+                        8,
+                        12
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "mu0003",
+                          "name": "r1",
+                          "width": "fill_container",
+                          "height": 16,
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "mu0004",
+                              "name": "agent mark",
+                              "width": 16,
+                              "height": 16,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "mu0005",
+                                  "name": "grid",
+                                  "layout": "vertical",
+                                  "gap": 1,
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0006",
+                                      "name": "row 3",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0007",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0008",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0009",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu000a",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu000b",
+                                      "name": "row 2",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu000c",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu000d",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu000e",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu000f",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0010",
+                                      "name": "row 1",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0011",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0012",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0013",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0014",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0015",
+                                      "name": "row 0",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0016",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0017",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0018",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0019",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu001a",
+                              "name": "name",
+                              "fill": "$text-primary",
+                              "content": "database",
+                              "lineHeight": 1.2307692307692308,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu001b",
+                              "name": "mono",
+                              "fill": "$text-muted",
+                              "content": "codex",
+                              "lineHeight": 1.4545454545454546,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu001c",
+                              "name": "sp",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu001d",
+                              "name": "StatusBadge no answer",
+                              "fill": "$status-waiting",
+                              "content": "no answer",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mu001e",
+                          "name": "r2",
+                          "width": "fill_container",
+                          "height": 20,
+                          "gap": 8,
+                          "padding": [
+                            0,
+                            0,
+                            0,
+                            24
+                          ],
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mu001f",
+                              "name": "detail",
+                              "fill": "$text-muted",
+                              "content": "Since 14:02 · 12 min",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu0020",
+                              "name": "MetaChip · 1 queued",
+                              "height": 20,
+                              "fill": "$surface-raised",
+                              "padding": [
+                                0,
+                                6
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mu0021",
+                                  "name": "label",
+                                  "fill": "$text-secondary",
+                                  "content": "1 queued",
+                                  "lineHeight": 1.5238095238095237,
+                                  "fontFamily": "$font-mono",
+                                  "fontSize": 10.5,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "mu0022",
+                      "name": "agent mobile",
+                      "width": "fill_container",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "layout": "vertical",
+                      "gap": 4,
+                      "padding": [
+                        8,
+                        12
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "mu0023",
+                          "name": "r1",
+                          "width": "fill_container",
+                          "height": 16,
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "mu0024",
+                              "name": "agent mark",
+                              "width": 16,
+                              "height": 16,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "mu0025",
+                                  "name": "grid",
+                                  "layout": "vertical",
+                                  "gap": 1,
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0026",
+                                      "name": "row 3",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0027",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0028",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0029",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu002a",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu002b",
+                                      "name": "row 2",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu002c",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu002d",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu002e",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu002f",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0030",
+                                      "name": "row 1",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0031",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0032",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0033",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0034",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0035",
+                                      "name": "row 0",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0036",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0037",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0038",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0039",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu003a",
+                              "name": "name",
+                              "fill": "$text-primary",
+                              "content": "mobile",
+                              "lineHeight": 1.2307692307692308,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu003b",
+                              "name": "mono",
+                              "fill": "$text-muted",
+                              "content": "pi",
+                              "lineHeight": 1.4545454545454546,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu003c",
+                              "name": "sp",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu003d",
+                              "name": "StatusBadge waiting",
+                              "fill": "$status-waiting",
+                              "content": "waiting",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mu003e",
+                          "name": "r2",
+                          "width": "fill_container",
+                          "height": 20,
+                          "gap": 8,
+                          "padding": [
+                            0,
+                            0,
+                            0,
+                            24
+                          ],
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mu003f",
+                              "name": "detail",
+                              "fill": "$text-muted",
+                              "content": "a question is open",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu0040",
+                              "name": "MetaChip · 2 held",
+                              "height": 20,
+                              "fill": "$surface-raised",
+                              "padding": [
+                                0,
+                                6
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mu0041",
+                                  "name": "label",
+                                  "fill": "$text-secondary",
+                                  "content": "2 held",
+                                  "lineHeight": 1.5238095238095237,
+                                  "fontFamily": "$font-mono",
+                                  "fontSize": 10.5,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "mu0042",
+                      "name": "agent site",
+                      "width": "fill_container",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "layout": "vertical",
+                      "gap": 4,
+                      "padding": [
+                        8,
+                        12
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "mu0043",
+                          "name": "r1",
+                          "width": "fill_container",
+                          "height": 16,
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "mu0044",
+                              "name": "agent mark",
+                              "width": 16,
+                              "height": 16,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "mu0045",
+                                  "name": "grid",
+                                  "layout": "vertical",
+                                  "gap": 1,
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0046",
+                                      "name": "row 3",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0047",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0048",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0049",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu004a",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu004b",
+                                      "name": "row 2",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu004c",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu004d",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu004e",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu004f",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0050",
+                                      "name": "row 1",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0051",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0052",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0053",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0054",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0055",
+                                      "name": "row 0",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0056",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0057",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0058",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0059",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu005a",
+                              "name": "name",
+                              "fill": "$text-primary",
+                              "content": "site",
+                              "lineHeight": 1.2307692307692308,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu005b",
+                              "name": "mono",
+                              "fill": "$text-muted",
+                              "content": "gemini",
+                              "lineHeight": 1.4545454545454546,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu005c",
+                              "name": "sp",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu005d",
+                              "name": "StatusBadge idle",
+                              "fill": "$status-idle",
+                              "content": "idle",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mu005e",
+                          "name": "r2",
+                          "width": "fill_container",
+                          "height": 20,
+                          "gap": 8,
+                          "padding": [
+                            0,
+                            0,
+                            0,
+                            24
+                          ],
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mu005f",
+                              "name": "detail",
+                              "fill": "$text-muted",
+                              "content": "the field may hold text",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu0060",
+                              "name": "MetaChip · 1 held",
+                              "height": 20,
+                              "fill": "$surface-raised",
+                              "padding": [
+                                0,
+                                6
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mu0061",
+                                  "name": "label",
+                                  "fill": "$text-secondary",
+                                  "content": "1 held",
+                                  "lineHeight": 1.5238095238095237,
+                                  "fontFamily": "$font-mono",
+                                  "fontSize": 10.5,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "mu0062",
+                      "name": "agent billing",
+                      "width": "fill_container",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "layout": "vertical",
+                      "gap": 4,
+                      "padding": [
+                        8,
+                        12
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "mu0063",
+                          "name": "r1",
+                          "width": "fill_container",
+                          "height": 16,
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "mu0064",
+                              "name": "agent mark",
+                              "width": 16,
+                              "height": 16,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "mu0065",
+                                  "name": "grid",
+                                  "layout": "vertical",
+                                  "gap": 1,
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0066",
+                                      "name": "row 3",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0067",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0068",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0069",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu006a",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu006b",
+                                      "name": "row 2",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu006c",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu006d",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu006e",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu006f",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0070",
+                                      "name": "row 1",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0071",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0072",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0073",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0074",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0075",
+                                      "name": "row 0",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0076",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0077",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0078",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0079",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu007a",
+                              "name": "name",
+                              "fill": "$text-primary",
+                              "content": "billing",
+                              "lineHeight": 1.2307692307692308,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu007b",
+                              "name": "mono",
+                              "fill": "$text-muted",
+                              "content": "kilo",
+                              "lineHeight": 1.4545454545454546,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu007c",
+                              "name": "sp",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu007d",
+                              "name": "StatusBadge idle",
+                              "fill": "$status-idle",
+                              "content": "idle",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mu007e",
+                          "name": "r2",
+                          "width": "fill_container",
+                          "height": 20,
+                          "gap": 8,
+                          "padding": [
+                            0,
+                            0,
+                            0,
+                            24
+                          ],
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mu007f",
+                              "name": "detail",
+                              "fill": "$text-muted",
+                              "content": "someone is typing",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu0080",
+                              "name": "MetaChip · 1 held",
+                              "height": 20,
+                              "fill": "$surface-raised",
+                              "padding": [
+                                0,
+                                6
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mu0081",
+                                  "name": "label",
+                                  "fill": "$text-secondary",
+                                  "content": "1 held",
+                                  "lineHeight": 1.5238095238095237,
+                                  "fontFamily": "$font-mono",
+                                  "fontSize": 10.5,
+                                  "fontWeight": "normal"
+                                }
+                              ]
                             }
                           ]
                         }
@@ -88509,6 +89734,414 @@
                       ]
                     }
                   ]
+                },
+                {
+                  "type": "frame",
+                  "id": "mu0082",
+                  "name": "column",
+                  "clip": true,
+                  "width": 256,
+                  "fill": "$surface",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "mu0083",
+                      "name": "agent database",
+                      "width": "fill_container",
+                      "fill": "$surface-raised",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "layout": "vertical",
+                      "gap": 4,
+                      "padding": [
+                        8,
+                        12
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "mu0084",
+                          "name": "r1",
+                          "width": "fill_container",
+                          "height": 16,
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "mu0085",
+                              "name": "agent mark",
+                              "width": 16,
+                              "height": 16,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "mu0086",
+                                  "name": "grid",
+                                  "layout": "vertical",
+                                  "gap": 1,
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0087",
+                                      "name": "row 3",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0088",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0089",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu008a",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu008b",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu008c",
+                                      "name": "row 2",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu008d",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu008e",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu008f",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0090",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0091",
+                                      "name": "row 1",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0092",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0093",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0094",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0095",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0096",
+                                      "name": "row 0",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0097",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0098",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0099",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu009a",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu009b",
+                              "name": "name",
+                              "fill": "$text-primary",
+                              "content": "database",
+                              "lineHeight": 1.2307692307692308,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu009c",
+                              "name": "mono",
+                              "fill": "$text-muted",
+                              "content": "codex",
+                              "lineHeight": 1.4545454545454546,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu009d",
+                              "name": "sp",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu009e",
+                              "name": "StatusBadge no answer",
+                              "fill": "$status-waiting",
+                              "content": "no answer",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mu009f",
+                          "name": "r2",
+                          "width": "fill_container",
+                          "height": 20,
+                          "gap": 8,
+                          "padding": [
+                            0,
+                            0,
+                            0,
+                            24
+                          ],
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mu00a0",
+                              "name": "detail",
+                              "fill": "$text-muted",
+                              "content": "Since 14:02 · 12 min",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu00a1",
+                              "name": "MetaChip · 1 queued",
+                              "height": 20,
+                              "fill": "$surface",
+                              "padding": [
+                                0,
+                                6
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mu00a2",
+                                  "name": "label",
+                                  "fill": "$text-secondary",
+                                  "content": "1 queued",
+                                  "lineHeight": 1.5238095238095237,
+                                  "fontFamily": "$font-mono",
+                                  "fontSize": 10.5,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mu00a3",
+                          "name": "actions",
+                          "gap": 8,
+                          "padding": [
+                            8,
+                            0,
+                            2,
+                            24
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "mu00a4",
+                              "name": "Button secondary sm · open terminal",
+                              "height": 26,
+                              "fill": "$surface",
+                              "stroke": "$border",
+                              "strokeWidth": 1,
+                              "gap": 6,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mu00a5",
+                                  "name": "label",
+                                  "fill": "$text-primary",
+                                  "content": "open terminal",
+                                  "lineHeight": 1.2,
+                                  "fontFamily": "$font-ui",
+                                  "fontSize": 12,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu00a6",
+                              "name": "Button ghost sm · write",
+                              "height": 26,
+                              "gap": 6,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mu00a7",
+                                  "name": "label",
+                                  "fill": "$text-secondary",
+                                  "content": "write",
+                                  "lineHeight": 1.2,
+                                  "fontFamily": "$font-ui",
+                                  "fontSize": 12,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu00a8",
+                              "name": "Button ghost sm · more",
+                              "width": 26,
+                              "height": 26,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "mu00a9",
+                                  "name": "ellipsis",
+                                  "width": 12,
+                                  "height": 12,
+                                  "icon": "ellipsis",
+                                  "library": "lucide",
+                                  "fill": "$text-secondary"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
                 }
               ]
             }
@@ -89300,7 +90933,7 @@
                       "strokeWidth": {
                         "bottom": 1
                       },
-                      "gap": 8,
+                      "gap": 6,
                       "padding": [
                         0,
                         5,
@@ -89428,7 +91061,7 @@
                       "strokeWidth": {
                         "bottom": 1
                       },
-                      "gap": 8,
+                      "gap": 6,
                       "padding": [
                         0,
                         5,
@@ -89517,7 +91150,7 @@
                               "id": "b1G7vy",
                               "name": "count",
                               "fill": "$text-muted",
-                              "content": "2 running",
+                              "content": "1 running",
                               "lineHeight": 1.3333333333333333,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -89539,7 +91172,7 @@
                               "id": "QjLOn",
                               "name": "count",
                               "fill": "$status-waiting",
-                              "content": "1 waiting",
+                              "content": "1 no answer",
                               "lineHeight": 1.3333333333333333,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -89579,7 +91212,7 @@
                       "strokeWidth": {
                         "bottom": 1
                       },
-                      "gap": 8,
+                      "gap": 6,
                       "padding": [
                         0,
                         5,
@@ -122539,7 +124172,7 @@
                               "id": "xDvTg",
                               "name": "detail",
                               "fill": "$text-muted",
-                              "content": "a draft in its field",
+                              "content": "text left in the field",
                               "lineHeight": 1.3333333333333333,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -154166,7 +155799,7 @@
                               "id": "rM0b0",
                               "name": "detail",
                               "fill": "$text-muted",
-                              "content": "a draft in its field",
+                              "content": "text left in the field",
                               "lineHeight": 1.3333333333333333,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -155660,6 +157293,1231 @@
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "mu00bf",
+                  "name": "column",
+                  "clip": true,
+                  "width": 256,
+                  "fill": "$surface",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "mu00c0",
+                      "name": "agent database",
+                      "width": "fill_container",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "layout": "vertical",
+                      "gap": 4,
+                      "padding": [
+                        8,
+                        12
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "mu00c1",
+                          "name": "r1",
+                          "width": "fill_container",
+                          "height": 16,
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "mu00c2",
+                              "name": "agent mark",
+                              "width": 16,
+                              "height": 16,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "mu00c3",
+                                  "name": "grid",
+                                  "layout": "vertical",
+                                  "gap": 1,
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "mu00c4",
+                                      "name": "row 3",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00c5",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00c6",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00c7",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00c8",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu00c9",
+                                      "name": "row 2",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00ca",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00cb",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00cc",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00cd",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu00ce",
+                                      "name": "row 1",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00cf",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00d0",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00d1",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00d2",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu00d3",
+                                      "name": "row 0",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00d4",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00d5",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00d6",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00d7",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu00d8",
+                              "name": "name",
+                              "fill": "$text-primary",
+                              "content": "database",
+                              "lineHeight": 1.2307692307692308,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu00d9",
+                              "name": "mono",
+                              "fill": "$text-muted",
+                              "content": "codex",
+                              "lineHeight": 1.4545454545454546,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu00da",
+                              "name": "sp",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu00db",
+                              "name": "StatusBadge no answer",
+                              "fill": "$status-waiting",
+                              "content": "no answer",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mu00dc",
+                          "name": "r2",
+                          "width": "fill_container",
+                          "height": 20,
+                          "gap": 8,
+                          "padding": [
+                            0,
+                            0,
+                            0,
+                            24
+                          ],
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mu00dd",
+                              "name": "detail",
+                              "fill": "$text-muted",
+                              "content": "Since 14:02 · 12 min",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu00de",
+                              "name": "MetaChip · 1 queued",
+                              "height": 20,
+                              "fill": "$surface-raised",
+                              "padding": [
+                                0,
+                                6
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mu00df",
+                                  "name": "label",
+                                  "fill": "$text-secondary",
+                                  "content": "1 queued",
+                                  "lineHeight": 1.5238095238095237,
+                                  "fontFamily": "$font-mono",
+                                  "fontSize": 10.5,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "mu00e0",
+                      "name": "agent mobile",
+                      "width": "fill_container",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "layout": "vertical",
+                      "gap": 4,
+                      "padding": [
+                        8,
+                        12
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "mu00e1",
+                          "name": "r1",
+                          "width": "fill_container",
+                          "height": 16,
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "mu00e2",
+                              "name": "agent mark",
+                              "width": 16,
+                              "height": 16,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "mu00e3",
+                                  "name": "grid",
+                                  "layout": "vertical",
+                                  "gap": 1,
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "mu00e4",
+                                      "name": "row 3",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00e5",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00e6",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00e7",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00e8",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu00e9",
+                                      "name": "row 2",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00ea",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00eb",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00ec",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00ed",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu00ee",
+                                      "name": "row 1",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00ef",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00f0",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00f1",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00f2",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu00f3",
+                                      "name": "row 0",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00f4",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00f5",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00f6",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu00f7",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu00f8",
+                              "name": "name",
+                              "fill": "$text-primary",
+                              "content": "mobile",
+                              "lineHeight": 1.2307692307692308,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu00f9",
+                              "name": "mono",
+                              "fill": "$text-muted",
+                              "content": "pi",
+                              "lineHeight": 1.4545454545454546,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu00fa",
+                              "name": "sp",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu00fb",
+                              "name": "StatusBadge waiting",
+                              "fill": "$status-waiting",
+                              "content": "waiting",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mu00fc",
+                          "name": "r2",
+                          "width": "fill_container",
+                          "height": 20,
+                          "gap": 8,
+                          "padding": [
+                            0,
+                            0,
+                            0,
+                            24
+                          ],
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mu00fd",
+                              "name": "detail",
+                              "fill": "$text-muted",
+                              "content": "a question is open",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu00fe",
+                              "name": "MetaChip · 2 held",
+                              "height": 20,
+                              "fill": "$surface-raised",
+                              "padding": [
+                                0,
+                                6
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mu00ff",
+                                  "name": "label",
+                                  "fill": "$text-secondary",
+                                  "content": "2 held",
+                                  "lineHeight": 1.5238095238095237,
+                                  "fontFamily": "$font-mono",
+                                  "fontSize": 10.5,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "mu0100",
+                      "name": "agent site",
+                      "width": "fill_container",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "layout": "vertical",
+                      "gap": 4,
+                      "padding": [
+                        8,
+                        12
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "mu0101",
+                          "name": "r1",
+                          "width": "fill_container",
+                          "height": 16,
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "mu0102",
+                              "name": "agent mark",
+                              "width": 16,
+                              "height": 16,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "mu0103",
+                                  "name": "grid",
+                                  "layout": "vertical",
+                                  "gap": 1,
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0104",
+                                      "name": "row 3",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0105",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0106",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0107",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0108",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0109",
+                                      "name": "row 2",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu010a",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu010b",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu010c",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu010d",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu010e",
+                                      "name": "row 1",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu010f",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0110",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0111",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0112",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0113",
+                                      "name": "row 0",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0114",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0115",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0116",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0117",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu0118",
+                              "name": "name",
+                              "fill": "$text-primary",
+                              "content": "site",
+                              "lineHeight": 1.2307692307692308,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu0119",
+                              "name": "mono",
+                              "fill": "$text-muted",
+                              "content": "gemini",
+                              "lineHeight": 1.4545454545454546,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu011a",
+                              "name": "sp",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu011b",
+                              "name": "StatusBadge idle",
+                              "fill": "$status-idle",
+                              "content": "idle",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mu011c",
+                          "name": "r2",
+                          "width": "fill_container",
+                          "height": 20,
+                          "gap": 8,
+                          "padding": [
+                            0,
+                            0,
+                            0,
+                            24
+                          ],
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mu011d",
+                              "name": "detail",
+                              "fill": "$text-muted",
+                              "content": "the field may hold text",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu011e",
+                              "name": "MetaChip · 1 held",
+                              "height": 20,
+                              "fill": "$surface-raised",
+                              "padding": [
+                                0,
+                                6
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mu011f",
+                                  "name": "label",
+                                  "fill": "$text-secondary",
+                                  "content": "1 held",
+                                  "lineHeight": 1.5238095238095237,
+                                  "fontFamily": "$font-mono",
+                                  "fontSize": 10.5,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "mu0120",
+                      "name": "agent billing",
+                      "width": "fill_container",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "layout": "vertical",
+                      "gap": 4,
+                      "padding": [
+                        8,
+                        12
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "mu0121",
+                          "name": "r1",
+                          "width": "fill_container",
+                          "height": 16,
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "mu0122",
+                              "name": "agent mark",
+                              "width": 16,
+                              "height": 16,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "mu0123",
+                                  "name": "grid",
+                                  "layout": "vertical",
+                                  "gap": 1,
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0124",
+                                      "name": "row 3",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0125",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0126",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0127",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0128",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0129",
+                                      "name": "row 2",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu012a",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu012b",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu012c",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu012d",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu012e",
+                                      "name": "row 1",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu012f",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0130",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0131",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0132",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0133",
+                                      "name": "row 0",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0134",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0135",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0136",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0137",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu0138",
+                              "name": "name",
+                              "fill": "$text-primary",
+                              "content": "billing",
+                              "lineHeight": 1.2307692307692308,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu0139",
+                              "name": "mono",
+                              "fill": "$text-muted",
+                              "content": "kilo",
+                              "lineHeight": 1.4545454545454546,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu013a",
+                              "name": "sp",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu013b",
+                              "name": "StatusBadge idle",
+                              "fill": "$status-idle",
+                              "content": "idle",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mu013c",
+                          "name": "r2",
+                          "width": "fill_container",
+                          "height": 20,
+                          "gap": 8,
+                          "padding": [
+                            0,
+                            0,
+                            0,
+                            24
+                          ],
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mu013d",
+                              "name": "detail",
+                              "fill": "$text-muted",
+                              "content": "someone is typing",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu013e",
+                              "name": "MetaChip · 1 held",
+                              "height": 20,
+                              "fill": "$surface-raised",
+                              "padding": [
+                                0,
+                                6
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mu013f",
+                                  "name": "label",
+                                  "fill": "$text-secondary",
+                                  "content": "1 held",
+                                  "lineHeight": 1.5238095238095237,
+                                  "fontFamily": "$font-mono",
+                                  "fontSize": 10.5,
+                                  "fontWeight": "normal"
+                                }
+                              ]
                             }
                           ]
                         }
@@ -157749,6 +160607,414 @@
                       ]
                     }
                   ]
+                },
+                {
+                  "type": "frame",
+                  "id": "mu0140",
+                  "name": "column",
+                  "clip": true,
+                  "width": 256,
+                  "fill": "$surface",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "mu0141",
+                      "name": "agent database",
+                      "width": "fill_container",
+                      "fill": "$surface-raised",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "layout": "vertical",
+                      "gap": 4,
+                      "padding": [
+                        8,
+                        12
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "mu0142",
+                          "name": "r1",
+                          "width": "fill_container",
+                          "height": 16,
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "mu0143",
+                              "name": "agent mark",
+                              "width": 16,
+                              "height": 16,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "mu0144",
+                                  "name": "grid",
+                                  "layout": "vertical",
+                                  "gap": 1,
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0145",
+                                      "name": "row 3",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0146",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0147",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0148",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0149",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu014a",
+                                      "name": "row 2",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu014b",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu014c",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu014d",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu014e",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu014f",
+                                      "name": "row 1",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0150",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0151",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0152",
+                                          "name": "on",
+                                          "fill": "$text-secondary",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0153",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "mu0154",
+                                      "name": "row 0",
+                                      "gap": 1,
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0155",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0156",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0157",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        },
+                                        {
+                                          "type": "rectangle",
+                                          "id": "mu0158",
+                                          "name": "off",
+                                          "fill": "$surface-raised",
+                                          "width": 3,
+                                          "height": 3
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu0159",
+                              "name": "name",
+                              "fill": "$text-primary",
+                              "content": "database",
+                              "lineHeight": 1.2307692307692308,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu015a",
+                              "name": "mono",
+                              "fill": "$text-muted",
+                              "content": "codex",
+                              "lineHeight": 1.4545454545454546,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu015b",
+                              "name": "sp",
+                              "width": "fill_container",
+                              "height": 1
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu015c",
+                              "name": "StatusBadge no answer",
+                              "fill": "$status-waiting",
+                              "content": "no answer",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mu015d",
+                          "name": "r2",
+                          "width": "fill_container",
+                          "height": 20,
+                          "gap": 8,
+                          "padding": [
+                            0,
+                            0,
+                            0,
+                            24
+                          ],
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mu015e",
+                              "name": "detail",
+                              "fill": "$text-muted",
+                              "content": "Since 14:02 · 12 min",
+                              "lineHeight": 1.3333333333333333,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu015f",
+                              "name": "MetaChip · 1 queued",
+                              "height": 20,
+                              "fill": "$surface",
+                              "padding": [
+                                0,
+                                6
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mu0160",
+                                  "name": "label",
+                                  "fill": "$text-secondary",
+                                  "content": "1 queued",
+                                  "lineHeight": 1.5238095238095237,
+                                  "fontFamily": "$font-mono",
+                                  "fontSize": 10.5,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mu0161",
+                          "name": "actions",
+                          "gap": 8,
+                          "padding": [
+                            8,
+                            0,
+                            2,
+                            24
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "mu0162",
+                              "name": "Button secondary sm · open terminal",
+                              "height": 26,
+                              "fill": "$surface",
+                              "stroke": "$border",
+                              "strokeWidth": 1,
+                              "gap": 6,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mu0163",
+                                  "name": "label",
+                                  "fill": "$text-primary",
+                                  "content": "open terminal",
+                                  "lineHeight": 1.2,
+                                  "fontFamily": "$font-ui",
+                                  "fontSize": 12,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu0164",
+                              "name": "Button ghost sm · write",
+                              "height": 26,
+                              "gap": 6,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mu0165",
+                                  "name": "label",
+                                  "fill": "$text-secondary",
+                                  "content": "write",
+                                  "lineHeight": 1.2,
+                                  "fontFamily": "$font-ui",
+                                  "fontSize": 12,
+                                  "fontWeight": "500"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "mu0166",
+                              "name": "Button ghost sm · more",
+                              "width": 26,
+                              "height": 26,
+                              "justifyContent": "center",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "icon",
+                                  "id": "mu0167",
+                                  "name": "ellipsis",
+                                  "width": 12,
+                                  "height": 12,
+                                  "icon": "ellipsis",
+                                  "library": "lucide",
+                                  "fill": "$text-secondary"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
                 }
               ]
             }
@@ -158540,7 +161806,7 @@
                       "strokeWidth": {
                         "bottom": 1
                       },
-                      "gap": 8,
+                      "gap": 6,
                       "padding": [
                         0,
                         5,
@@ -158668,7 +161934,7 @@
                       "strokeWidth": {
                         "bottom": 1
                       },
-                      "gap": 8,
+                      "gap": 6,
                       "padding": [
                         0,
                         5,
@@ -158757,7 +162023,7 @@
                               "id": "h88aoB",
                               "name": "count",
                               "fill": "$text-muted",
-                              "content": "2 running",
+                              "content": "1 running",
                               "lineHeight": 1.3333333333333333,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -158779,7 +162045,7 @@
                               "id": "qEiha",
                               "name": "count",
                               "fill": "$status-waiting",
-                              "content": "1 waiting",
+                              "content": "1 no answer",
                               "lineHeight": 1.3333333333333333,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -158819,7 +162085,7 @@
                       "strokeWidth": {
                         "bottom": 1
                       },
-                      "gap": 8,
+                      "gap": 6,
                       "padding": [
                         0,
                         5,
@@ -163502,6 +166768,146 @@
                 },
                 {
                   "type": "frame",
+                  "id": "mu00aa",
+                  "name": "message 09:46 orchestrator",
+                  "width": "fill_container",
+                  "gap": 12,
+                  "padding": [
+                    8,
+                    24
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "mu00ab",
+                      "name": "time",
+                      "fill": "$text-muted",
+                      "textGrowth": "fixed-width",
+                      "width": 36,
+                      "content": "09:46",
+                      "lineHeight": 1.8181818181818181,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "mu00ac",
+                      "name": "body",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "mu00ad",
+                          "name": "who",
+                          "gap": 6,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mu00ae",
+                              "name": "from",
+                              "fill": "$text-primary",
+                              "content": "orchestrator",
+                              "lineHeight": 1.5384615384615385,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "icon",
+                              "id": "mu00af",
+                              "name": "arrow-right",
+                              "width": 12,
+                              "height": 12,
+                              "icon": "arrow-right",
+                              "library": "lucide",
+                              "fill": "$text-secondary"
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu00b0",
+                              "name": "to",
+                              "fill": "$text-secondary",
+                              "content": "mobile",
+                              "lineHeight": 1.5384615384615385,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "mu00b1",
+                          "name": "text",
+                          "fill": "$text-secondary",
+                          "textGrowth": "fixed-width",
+                          "width": 720,
+                          "content": "Check the queue on a small screen.",
+                          "lineHeight": 1.4285714285714286,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mu00b2",
+                          "name": "delivery",
+                          "gap": 8,
+                          "padding": [
+                            4,
+                            0,
+                            0,
+                            0
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "mu00b3",
+                              "name": "MetaChip · held",
+                              "height": 20,
+                              "fill": "$surface-raised",
+                              "padding": [
+                                0,
+                                6
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mu00b4",
+                                  "name": "label",
+                                  "fill": "$text-secondary",
+                                  "content": "held",
+                                  "lineHeight": 1.5238095238095237,
+                                  "fontFamily": "$font-mono",
+                                  "fontSize": 10.5,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu00b5",
+                              "name": "note",
+                              "fill": "$text-muted",
+                              "content": "a question is open in mobile: it goes in once that is answered",
+                              "lineHeight": 1.6666666666666667,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
                   "id": "SqYEe",
                   "name": "message 09:47 orchestrator",
                   "width": "fill_container",
@@ -165375,6 +168781,117 @@
               "children": [
                 {
                   "type": "frame",
+                  "id": "mu00b6",
+                  "name": "needs you · mobile",
+                  "width": "fill_container",
+                  "height": 40,
+                  "stroke": "$border",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "padding": [
+                    0,
+                    24
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "mu00b7",
+                      "name": "lead",
+                      "width": 48,
+                      "height": 16,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "mu00b8",
+                          "name": "StatusSquare waiting",
+                          "fill": "$status-waiting",
+                          "width": 6,
+                          "height": 6
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "mu00b9",
+                      "name": "text",
+                      "fill": "$text-primary",
+                      "content": "A question is open in mobile, so 2 messages are held until it is answered.",
+                      "lineHeight": 1.2307692307692308,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "mu00ba",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "mu00bb",
+                      "name": "mono",
+                      "fill": "$text-muted",
+                      "content": "since 09:46",
+                      "lineHeight": 1.4545454545454546,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "mu00bc",
+                      "name": "action",
+                      "width": 108,
+                      "height": 26,
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        12
+                      ],
+                      "justifyContent": "end",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "mu00bd",
+                          "name": "Button secondary sm · open terminal",
+                          "height": 26,
+                          "fill": "$surface",
+                          "stroke": "$border",
+                          "strokeWidth": 1,
+                          "gap": 6,
+                          "padding": [
+                            0,
+                            10
+                          ],
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mu00be",
+                              "name": "label",
+                              "fill": "$text-primary",
+                              "content": "open terminal",
+                              "lineHeight": 1.2,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
                   "id": "AbF1x",
                   "name": "needs you · audit",
                   "width": "fill_container",
@@ -167173,6 +170690,146 @@
                               "name": "note",
                               "fill": "$text-muted",
                               "content": "waits for you: docs never reports the end of a turn",
+                              "lineHeight": 1.6666666666666667,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "mu0168",
+                  "name": "message 09:46 orchestrator",
+                  "width": "fill_container",
+                  "gap": 12,
+                  "padding": [
+                    8,
+                    24
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "mu0169",
+                      "name": "time",
+                      "fill": "$text-muted",
+                      "textGrowth": "fixed-width",
+                      "width": 36,
+                      "content": "09:46",
+                      "lineHeight": 1.8181818181818181,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "mu016a",
+                      "name": "body",
+                      "width": "fill_container",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "mu016b",
+                          "name": "who",
+                          "gap": 6,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mu016c",
+                              "name": "from",
+                              "fill": "$text-primary",
+                              "content": "orchestrator",
+                              "lineHeight": 1.5384615384615385,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            },
+                            {
+                              "type": "icon",
+                              "id": "mu016d",
+                              "name": "arrow-right",
+                              "width": 12,
+                              "height": 12,
+                              "icon": "arrow-right",
+                              "library": "lucide",
+                              "fill": "$text-secondary"
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu016e",
+                              "name": "to",
+                              "fill": "$text-secondary",
+                              "content": "mobile",
+                              "lineHeight": 1.5384615384615385,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "mu016f",
+                          "name": "text",
+                          "fill": "$text-secondary",
+                          "textGrowth": "fixed-width",
+                          "width": 720,
+                          "content": "Check the queue on a small screen.",
+                          "lineHeight": 1.4285714285714286,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "mu0170",
+                          "name": "delivery",
+                          "gap": 8,
+                          "padding": [
+                            4,
+                            0,
+                            0,
+                            0
+                          ],
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "mu0171",
+                              "name": "MetaChip · held",
+                              "height": 20,
+                              "fill": "$surface-raised",
+                              "padding": [
+                                0,
+                                6
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "mu0172",
+                                  "name": "label",
+                                  "fill": "$text-secondary",
+                                  "content": "held",
+                                  "lineHeight": 1.5238095238095237,
+                                  "fontFamily": "$font-mono",
+                                  "fontSize": 10.5,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "mu0173",
+                              "name": "note",
+                              "fill": "$text-muted",
+                              "content": "a question is open in mobile: it goes in once that is answered",
                               "lineHeight": 1.6666666666666667,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -169057,6 +172714,117 @@
               "fill": "$surface-raised",
               "layout": "vertical",
               "children": [
+                {
+                  "type": "frame",
+                  "id": "mu0174",
+                  "name": "needs you · mobile",
+                  "width": "fill_container",
+                  "height": 40,
+                  "stroke": "$border",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "padding": [
+                    0,
+                    24
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "mu0175",
+                      "name": "lead",
+                      "width": 48,
+                      "height": 16,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "mu0176",
+                          "name": "StatusSquare waiting",
+                          "fill": "$status-waiting",
+                          "width": 6,
+                          "height": 6
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "mu0177",
+                      "name": "text",
+                      "fill": "$text-primary",
+                      "content": "A question is open in mobile, so 2 messages are held until it is answered.",
+                      "lineHeight": 1.2307692307692308,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 13,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "mu0178",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "mu0179",
+                      "name": "mono",
+                      "fill": "$text-muted",
+                      "content": "since 09:46",
+                      "lineHeight": 1.4545454545454546,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "mu017a",
+                      "name": "action",
+                      "width": 108,
+                      "height": 26,
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        12
+                      ],
+                      "justifyContent": "end",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "mu017b",
+                          "name": "Button secondary sm · open terminal",
+                          "height": 26,
+                          "fill": "$surface",
+                          "stroke": "$border",
+                          "strokeWidth": 1,
+                          "gap": 6,
+                          "padding": [
+                            0,
+                            10
+                          ],
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "mu017c",
+                              "name": "label",
+                              "fill": "$text-primary",
+                              "content": "open terminal",
+                              "lineHeight": 1.2,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
                 {
                   "type": "frame",
                   "id": "LlImZ",
@@ -171311,8 +175079,8 @@
                       "name": "mark",
                       "width": 10,
                       "height": 10,
-                      "layout": "none",
-                      "fill": "$accent"
+                      "fill": "$accent",
+                      "layout": "none"
                     },
                     {
                       "type": "frame",
@@ -174136,8 +177904,8 @@
                       "name": "mark",
                       "width": 10,
                       "height": 10,
-                      "layout": "none",
-                      "fill": "$accent"
+                      "fill": "$accent",
+                      "layout": "none"
                     },
                     {
                       "type": "frame",
@@ -177003,8 +180771,8 @@
                       "name": "mark",
                       "width": 10,
                       "height": 10,
-                      "layout": "none",
-                      "fill": "$accent"
+                      "fill": "$accent",
+                      "layout": "none"
                     },
                     {
                       "type": "frame",
@@ -180178,8 +183946,8 @@
                       "name": "mark",
                       "width": 10,
                       "height": 10,
-                      "layout": "none",
-                      "fill": "$accent"
+                      "fill": "$accent",
+                      "layout": "none"
                     },
                     {
                       "type": "frame",
@@ -183481,8 +187249,8 @@
                       "name": "mark",
                       "width": 10,
                       "height": 10,
-                      "layout": "none",
-                      "fill": "$accent"
+                      "fill": "$accent",
+                      "layout": "none"
                     },
                     {
                       "type": "frame",
@@ -186384,8 +190152,8 @@
                       "name": "mark",
                       "width": 10,
                       "height": 10,
-                      "layout": "none",
-                      "fill": "$accent"
+                      "fill": "$accent",
+                      "layout": "none"
                     },
                     {
                       "type": "frame",
@@ -188318,8 +192086,8 @@
                               "name": "mark",
                               "width": 10,
                               "height": 10,
-                              "layout": "none",
-                              "fill": "$accent"
+                              "fill": "$accent",
+                              "layout": "none"
                             },
                             {
                               "type": "text",
@@ -189322,8 +193090,8 @@
                       "name": "mark",
                       "width": 10,
                       "height": 10,
-                      "layout": "none",
-                      "fill": "$accent"
+                      "fill": "$accent",
+                      "layout": "none"
                     },
                     {
                       "type": "frame",
@@ -195136,8 +198904,8 @@
                       "name": "mark",
                       "width": 10,
                       "height": 10,
-                      "layout": "none",
-                      "fill": "$accent"
+                      "fill": "$accent",
+                      "layout": "none"
                     },
                     {
                       "type": "frame",
@@ -197961,8 +201729,8 @@
                       "name": "mark",
                       "width": 10,
                       "height": 10,
-                      "layout": "none",
-                      "fill": "$accent"
+                      "fill": "$accent",
+                      "layout": "none"
                     },
                     {
                       "type": "frame",
@@ -200828,8 +204596,8 @@
                       "name": "mark",
                       "width": 10,
                       "height": 10,
-                      "layout": "none",
-                      "fill": "$accent"
+                      "fill": "$accent",
+                      "layout": "none"
                     },
                     {
                       "type": "frame",
@@ -204003,8 +207771,8 @@
                       "name": "mark",
                       "width": 10,
                       "height": 10,
-                      "layout": "none",
-                      "fill": "$accent"
+                      "fill": "$accent",
+                      "layout": "none"
                     },
                     {
                       "type": "frame",
@@ -207306,8 +211074,8 @@
                       "name": "mark",
                       "width": 10,
                       "height": 10,
-                      "layout": "none",
-                      "fill": "$accent"
+                      "fill": "$accent",
+                      "layout": "none"
                     },
                     {
                       "type": "frame",
@@ -210209,8 +213977,8 @@
                       "name": "mark",
                       "width": 10,
                       "height": 10,
-                      "layout": "none",
-                      "fill": "$accent"
+                      "fill": "$accent",
+                      "layout": "none"
                     },
                     {
                       "type": "frame",
@@ -212143,8 +215911,8 @@
                               "name": "mark",
                               "width": 10,
                               "height": 10,
-                              "layout": "none",
-                              "fill": "$accent"
+                              "fill": "$accent",
+                              "layout": "none"
                             },
                             {
                               "type": "text",
@@ -213147,8 +216915,8 @@
                       "name": "mark",
                       "width": 10,
                       "height": 10,
-                      "layout": "none",
-                      "fill": "$accent"
+                      "fill": "$accent",
+                      "layout": "none"
                     },
                     {
                       "type": "frame",
@@ -219539,8 +223307,8 @@
                       "name": "mark",
                       "width": 10,
                       "height": 10,
-                      "layout": "none",
-                      "fill": "$accent"
+                      "fill": "$accent",
+                      "layout": "none"
                     },
                     {
                       "type": "frame",
@@ -221276,8 +225044,8 @@
                       "name": "mark",
                       "width": 10,
                       "height": 10,
-                      "layout": "none",
-                      "fill": "$accent"
+                      "fill": "$accent",
+                      "layout": "none"
                     },
                     {
                       "type": "frame",

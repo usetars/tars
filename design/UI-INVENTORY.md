@@ -389,6 +389,11 @@ For 2.1.3, two states of an agent, for every CLI (26 frames, each with its light
   · Agents (the cards, and the No answer filter), · agent window, no answer, · agent window, messages held,
   · Projects, a project (its agents' rows), · new interface, a project (the sidebar's chats, the project's chats, its team),
   · tray panel, · orchestrator rail (a No answer group after Running), · no answer, its states, · messages held, its states.
+- Where, in the classic Chat (`chat-redesign-a.pen`): Chat · A · Team rows · states (an agent's row, folded and open, with
+  since when; the team's count, `1 no answer`, after the ones running, which leave it out as "agents at work" does; the
+  room's line in the list counts it the same way) and Chat · A · Thread rows · states (a message held by an open question,
+  and its line in Needs you). A row says why its messages are held in the words above, its chip how many.
+- A command is named by its program alone, `Running npm since 13:50`: the rest of it may hold a key.
 
 For the load window (C3 of the trace work, 27/11; new interface only, the engine is the Backend's; drawn first in PR 672, built
 by #896, frames brought into this document on 14/12). **Not in 2.1.0**: there is no Load window page (JeanBrasse's
