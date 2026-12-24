@@ -19,6 +19,10 @@ vi.mock('react', async (importOriginal) => ({
  * 2. a tick that takes an agent into asleep is patched in place, so the copy keeps the reason of an earlier refusal
  *    that main has cleared since, and the card shows it again;
  * 3. the reread happens on every event or tick that says asleep, an agent:list round trip each time for nothing.
+ *
+ * And a folder that goes, comes back or is found somewhere else moves nothing but the paths and what is noted of them:
+ * 4. the list is read again and set aside as unchanged, so the agent's button keeps offering a start, and not the stop
+ *    that finding the folder again asks for.
  */
 
 type Tick = (items: AgentTickItem[]) => void;
@@ -48,6 +52,7 @@ describe('an asleep agent is read again, so its reason is main\'s', () => {
   let tick: Tick | undefined;
   let status: ((e: StatusEvent) => void) | undefined;
   let list: ReturnType<typeof vi.fn>;
+  let folders: (() => void) | undefined;
   let hook: Mount<ReturnType<typeof useElectronAgents>>;
 
   beforeEach(async () => {
@@ -61,6 +66,7 @@ describe('an asleep agent is read again, so its reason is main\'s', () => {
           onStatus: (cb: (e: StatusEvent) => void) => { status = cb; return () => { status = undefined; }; },
           onTick: (cb: Tick) => { tick = cb; return () => { tick = undefined; }; },
         },
+        projects: { onMoved: noop, onMissingChanged: (cb: () => void) => { folders = cb; return () => { folders = undefined; }; } },
       },
     };
     hook = mount(() => useElectronAgents());
@@ -101,5 +107,20 @@ describe('an asleep agent is read again, so its reason is main\'s', () => {
     tick!([tickItem(hook.result.agents[0])]);
     await settle();
     expect(list.mock.calls.length).toBe(calls);
+  });
+
+  it('a folder that goes, or is found somewhere else, is known though nothing else of its agent changed (4)', async () => {
+    const steps: Array<Partial<AgentStatus>> = [
+      { pathMissing: true },
+      { pathMissing: true, projectMissingSince: '2026-10-29T10:05:00.000Z' },
+      { projectPath: '/tmp/moved' },
+      { projectPath: '/tmp/moved', worktreePath: '/tmp/moved/.worktrees/fix' },
+    ];
+    for (const step of steps) {
+      listed = [agent({ asleepSince: '2026-10-29T10:00:00.000Z', ...step })];
+      folders!();
+      await settle();
+      expect(hook.result.agents[0], JSON.stringify(step)).toBe(listed[0]);
+    }
   });
 });
