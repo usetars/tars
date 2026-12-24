@@ -15,8 +15,10 @@ import { DEV_URL, PORT_OFFSET, apiPort } from './ports.mjs';
  * 1. the worker's first session goes without the mod, and its question never reaches Tars nor its orchestrator;
  * 2. a script that never answers `--version` keeps its agent from starting, is left running, or gets the mod;
  * 3. a script is run more than once for its version;
- * 4. (the real claude) the mod does not load behind a script, or the answer does not come back to the model.
- * Red before the change: 1 and 4.
+ * 4. (the real claude) the mod does not load behind a script, or the answer does not come back to the model;
+ * 5. a start from the window, while the script of a worker its orchestrator has just started is being asked, opens a
+ *    second terminal, ends the first one, or types a launch line into the claude that comes up.
+ * Red before the change: 1 and 4; 5 while the start was not one at a time.
  *
  * First, stand-ins in a sandbox: they ask Tars only when they were handed the mod, as claude does. Then, opt-in
  * (E2E_LIVE=1, a native claude in E2E_CLAUDE or on the PATH), the real Claude Code against a model on the loopback
@@ -68,7 +70,7 @@ function workerStandIn(home: string): string {
     "if (process.argv.includes('--version')) { console.log('2.1.312 (Claude Code)'); process.exit(0); }",
     "const agent = process.env.CLAUDE_AGENT_ID;",
     "const mod = process.env.CLAUDE_CODE_ENABLE_FUNCTION_HOOKS === '1' && fs.existsSync(String(process.env.CLAUDE_CODE_PLUGIN_DIRS) + '/hooks');",
-    `fs.appendFileSync(${JSON.stringify(path.join(home, 'started.jsonl'))}, JSON.stringify({ agent, mod }) + '\\n');`,
+    `fs.appendFileSync(${JSON.stringify(path.join(home, 'started.jsonl'))}, JSON.stringify({ agent, mod, task: process.argv.some(a => a.includes('Check the harbor lights')) }) + '\\n');`,
     "const session_id = crypto.randomUUID();",
     "const post = (route, body) => fetch(process.env.CLAUDE_MGR_API_URL + route, {",
     "  method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.CLAUDE_MGR_API_TOKEN },",
@@ -137,6 +139,53 @@ test('a worker started by a script asks its orchestrator, and one whose script n
     const pids = lines(`${stuck}.asked`).map(Number);
     const alive = pids.filter(pid => { try { process.kill(pid, 0); return true; } catch { return false; } });
     expect({ scripted: lines(`${scripted}.asked`).length, stuck: pids.length, alive }).toEqual({ scripted: 1, stuck: 1, alive: [] });
+  } finally {
+    await app.close();
+    await removeHome(home);
+  }
+});
+
+test('a worker its orchestrator starts, started from the window too while its script is asked, runs once, on its task', async () => {
+  test.skip(process.platform === 'win32', 'Windows starts no shell script as a CLI');
+  test.setTimeout(240_000);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-claude-script-'));
+  seedSandbox(home);
+  const project = path.join(home, 'projects', 'tars');
+  // Two seconds to say its version, under the three Tars waits: the window's start lands in them.
+  const slow = script(path.join(home, 'slow', 'claude'), workerStandIn(home), 'sleep 2');
+  const agent = (id: string, name: string, cliPath: string, more = {}) => ({
+    id, name, character: 'robot', provider: 'claude', status: 'idle', role: 'worker', projectPath: project, skills: [], cliPath,
+    createdAt: '2026-12-24T08:00:00.000Z', lastActivity: '2026-12-24T08:00:00.000Z', ...more,
+  });
+  fs.writeFileSync(path.join(home, '.tars', 'agents.json'), JSON.stringify([
+    agent('lead', 'Lead', leadStandIn(home, [{ id: 'slow', prompt: 'Check the harbor lights' }]), { role: 'orchestrator', permissionMode: 'bypass' }),
+    agent('slow', 'Harbor Engineer', slow),
+  ], null, 2));
+  const settings = path.join(home, '.tars', 'app-settings.json');
+  const seeded = fs.existsSync(settings) ? JSON.parse(fs.readFileSync(settings, 'utf8')) : {};
+  fs.writeFileSync(settings, JSON.stringify({ ...seeded, autoStartAgentsOnLaunch: false }));
+
+  const app = await launchSandboxed(electron, home, {
+    env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31750), DOROTHY_E2E: '1' },
+  });
+  try {
+    const page = await app.firstWindow();
+    await page.goto(`${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!(window as unknown as Api).electronAPI, null, { timeout: 120_000 });
+    const startFromWindow = (id: string) => page.evaluate(id => (window as unknown as Api).electronAPI.agent.start({ id, prompt: '' }), id);
+    await startFromWindow('lead');
+    await expect.poll(() => lines(`${slow}.asked`).length, { timeout: 60_000, intervals: [100] }).toBe(1);
+    const fromTheWindow = await startFromWindow('slow') as { success: boolean; cliRunning?: boolean };
+
+    const started = () => rows(path.join(home, 'started.jsonl')) as Array<{ agent: string; mod: boolean; task: boolean }>;
+    await expect.poll(() => rows(path.join(home, 'answers.jsonl')), { timeout: 60_000 }).toEqual([{ agent: 'slow', decision: 'allow' }]);
+    const leadSeen = rows(path.join(home, 'lead-seen.jsonl'));
+    recordValues({ fromTheWindow, started: started(), asked: lines(`${slow}.asked`).length, leadSeen });
+    await stepShot(page, 'started-once');
+    expect(fromTheWindow).toMatchObject({ success: false, cliRunning: true });
+    expect(started()).toEqual([{ agent: 'slow', mod: true, task: true }]);
+    expect(lines(`${slow}.asked`)).toHaveLength(1);
+    expect(leadSeen).toContainEqual({ started: 'slow', status: 200 });
   } finally {
     await app.close();
     await removeHome(home);

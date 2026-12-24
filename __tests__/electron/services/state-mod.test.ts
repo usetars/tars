@@ -44,12 +44,18 @@
  * 14. A failure is not kept, and each launch waits its 3 s again; or an answer is kept once the file has changed.
  * 15. Two launchers that are links to one program (volta's) take each other's answer.
  * 16. The launcher is run otherwise than the launch runs it: through a shell, on another PATH, in another folder; or
- *     with what names an agent to Tars (its id, its token), so that a launcher which starts claude whatever it is
- *     asked posts as that agent.
+ *     with what names an agent to Tars (its id, its name, its tokens, under whatever name a CLI is handed them), so
+ *     that a launcher which starts claude whatever it is asked posts as that agent.
  * 17. A folder that is gone counts as a launcher that failed.
  * 18. A claude whose place says its version is run all the same.
  * 19. Windows: a .cmd is started as a file, which Node refuses, and nothing is read; or a script no launch can start
  *     there is run.
+ * And after the second reading (2026-12-24):
+ * 20. One launcher answers by its folder (asdf's `.tool-versions`, volta's `package.json`): the answer it gave in one
+ *     is taken for another, so an agent gets the mod with a claude too old for it, or every agent goes without it
+ *     because the launcher failed where the first one works.
+ * 21. An npm package of another name that starts claude is read as claude, its own version taken for claude's, and
+ *     never asked. On Windows too.
  * The launches themselves are in core/state-mod-launch.test.ts.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -150,13 +156,13 @@ describe('the claude a launch runs (6)', () => {
 
   it.skipIf(cannotPlantPosixInstall())('reads the version of the claude on the launch\'s PATH', () => {
     const bin = nativeInstall('2.1.300');
-    expect(launchedClaudeVersion({ settingsPath: undefined, envPath: `/nowhere${path.delimiter}${bin}` })).toBe('2.1.300');
+    expect(launchedClaudeVersion({ settingsPath: undefined, envPath: `/nowhere${path.delimiter}${bin}`, cwd: dir })).toBe('2.1.300');
   });
 
   it.skipIf(cannotPlantPosixInstall())('reads the one Settings names before the one on PATH', () => {
     const old = nativeInstall('2.1.200');
     const named = path.join(nativeInstall('2.1.301'), 'claude');
-    expect(launchedClaudeVersion({ settingsPath: named, envPath: old })).toBe('2.1.301');
+    expect(launchedClaudeVersion({ settingsPath: named, envPath: old, cwd: dir })).toBe('2.1.301');
   });
 
   /** The same install since 2.1.347 on a Mac: versions/<v> is a relative link to the app's binary in versions/bundles. */
@@ -173,26 +179,26 @@ describe('the claude a launch runs (6)', () => {
 
   it.skipIf(cannotPlantPosixInstall())('7. reads the version of a claude whose versions/<x.y.z> is a link into bundles', () => {
     const { bin, named, binary } = bundledInstall('2.1.347');
-    expect(launchedClaudeVersion({ settingsPath: undefined, envPath: bin })).toBe('2.1.347');
-    expect(launchedClaudeVersion({ settingsPath: path.join(bin, 'claude'), envPath: '' })).toBe('2.1.347');
-    expect(launchedClaudeVersion({ settingsPath: named, envPath: '' })).toBe('2.1.347');
-    expect(launchedClaudeVersion({ settingsPath: binary, envPath: '' })).toBe('2.1.347');
-    expect(launchedClaudeVersion({ settingsPath: undefined, envPath: bundledInstall('2.1.200').bin })).toBe('2.1.200');
+    expect(launchedClaudeVersion({ settingsPath: undefined, envPath: bin, cwd: dir })).toBe('2.1.347');
+    expect(launchedClaudeVersion({ settingsPath: path.join(bin, 'claude'), envPath: '', cwd: dir })).toBe('2.1.347');
+    expect(launchedClaudeVersion({ settingsPath: named, envPath: '', cwd: dir })).toBe('2.1.347');
+    expect(launchedClaudeVersion({ settingsPath: binary, envPath: '', cwd: dir })).toBe('2.1.347');
+    expect(launchedClaudeVersion({ settingsPath: undefined, envPath: bundledInstall('2.1.200').bin, cwd: dir })).toBe('2.1.200');
   });
 
   it('7. does not take another claude.app for the installer\'s', () => {
     const other = path.join(dir, 'Applications', '2.1.347@x', 'claude.app', 'Contents', 'MacOS');
     fs.mkdirSync(other, { recursive: true });
     fs.writeFileSync(path.join(other, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
-    expect(launchedClaudeVersion({ settingsPath: path.join(other, 'claude'), envPath: '' })).toBeNull();
+    expect(launchedClaudeVersion({ settingsPath: path.join(other, 'claude'), envPath: '', cwd: dir })).toBeNull();
   });
 
   it('is null when no claude is found, or when it is not an install whose version can be read', () => {
-    expect(launchedClaudeVersion({ settingsPath: undefined, envPath: '/nowhere' })).toBeNull();
+    expect(launchedClaudeVersion({ settingsPath: undefined, envPath: '/nowhere', cwd: dir })).toBeNull();
     const plain = path.join(dir, 'plain');
     fs.mkdirSync(plain);
     fs.writeFileSync(path.join(plain, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
-    expect(launchedClaudeVersion({ settingsPath: undefined, envPath: plain })).toBeNull();
+    expect(launchedClaudeVersion({ settingsPath: undefined, envPath: plain, cwd: dir })).toBeNull();
   });
 });
 
@@ -206,8 +212,8 @@ describe.skipIf(cannotPlantPosixInstall())('a claude whose place says no version
   }
   const says = (version: string) => `echo '${version} (Claude Code)'`;
   const runs = (file: string) => (fs.existsSync(`${file}.asked`) ? fs.readFileSync(`${file}.asked`, 'utf8').trim().split('\n') : []);
-  const ask = (file: string) => askClaudeVersion({ cliPath: file, settingsPath: undefined, envPath: process.env.PATH ?? '', cwd: dir });
-  const read = (file: string) => launchedClaudeVersion({ cliPath: file, settingsPath: undefined, envPath: process.env.PATH ?? '' });
+  const ask = (file: string, cwd = dir) => askClaudeVersion({ cliPath: file, settingsPath: undefined, envPath: process.env.PATH ?? '', cwd });
+  const read = (file: string, cwd = dir) => launchedClaudeVersion({ cliPath: file, settingsPath: undefined, envPath: process.env.PATH ?? '', cwd });
   const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
   it('8. a script: unknown until it is asked, then its version, and the mod', async () => {
@@ -222,10 +228,10 @@ describe.skipIf(cannotPlantPosixInstall())('a claude whose place says no version
   it('8. the one Settings names, and the one on the PATH', async () => {
     const named = launcher('named', says('2.1.313'));
     await askClaudeVersion({ settingsPath: named, envPath: '/nowhere', cwd: dir });
-    expect(launchedClaudeVersion({ settingsPath: named, envPath: '/nowhere' })).toBe('2.1.313');
+    expect(launchedClaudeVersion({ settingsPath: named, envPath: '/nowhere', cwd: dir })).toBe('2.1.313');
     const envPath = path.dirname(launcher('on-path', says('2.1.314')));
     await askClaudeVersion({ settingsPath: undefined, envPath: `/nowhere${path.delimiter}${envPath}${path.delimiter}/bin`, cwd: dir });
-    expect(launchedClaudeVersion({ settingsPath: undefined, envPath })).toBe('2.1.314');
+    expect(launchedClaudeVersion({ settingsPath: undefined, envPath, cwd: dir })).toBe('2.1.314');
   });
 
   it('8. a version said after another line', async () => {
@@ -281,7 +287,7 @@ describe.skipIf(cannotPlantPosixInstall())('a claude whose place says no version
     const settings = launcher('settings', says('2.1.320'));
     const which = { cliPath: own, settingsPath: settings, envPath: '/nowhere' };
     await askClaudeVersion({ ...which, cwd: dir });
-    expect(launchedClaudeVersion(which)).toBe('2.1.288');
+    expect(launchedClaudeVersion({ ...which, cwd: dir })).toBe('2.1.288');
     expect(runs(settings)).toEqual([]);
   });
 
@@ -289,7 +295,7 @@ describe.skipIf(cannotPlantPosixInstall())('a claude whose place says no version
     const settings = launcher('settings', says('2.1.320'));
     const which = { cliPath: path.join(dir, 'gone', 'claude'), settingsPath: settings, envPath: path.dirname(settings) };
     await askClaudeVersion({ ...which, cwd: dir });
-    expect(launchedClaudeVersion(which)).toBeNull();
+    expect(launchedClaudeVersion({ ...which, cwd: dir })).toBeNull();
     expect(runs(settings)).toEqual([]);
   });
 
@@ -327,7 +333,12 @@ describe.skipIf(cannotPlantPosixInstall())('a claude whose place says no version
   });
 
   it('16. it is run as a file, on the launch\'s PATH, in the agent\'s folder, with nothing that names an agent to Tars', async () => {
-    const named = { CLAUDE_AGENT_ID: 'someone', CLAUDE_MGR_API_TOKEN: 'a-token', CLAUDE_MGR_API_TOKEN_FILE: '/a/file', CLAUDE_PID: '1', CLAUDECODE: '1' };
+    const named = {
+      CLAUDE_AGENT_ID: 'someone', CLAUDE_AGENT_NAME: 'Someone', CLAUDE_PROJECT_PATH: '/a/project', CLAUDE_SKILLS: 'one,two',
+      CLAUDE_MGR_API_TOKEN: 'a-token', CLAUDE_MGR_API_TOKEN_FILE: '/a/file', CLAUDE_PID: '1', CLAUDECODE: '1',
+      // An agent on a model server: its terminal's token, and the same one where its CLI reads it.
+      TARS_ENDPOINT_TOKEN: 'a-model-token', ANTHROPIC_AUTH_TOKEN: 'a-model-token', OPENCODE_CONFIG_CONTENT: '{"apiKey":"a-model-token"}',
+    };
     const before = Object.fromEntries(Object.keys(named).map(k => [k, process.env[k]]));
     Object.assign(process.env, named);
     try {
@@ -337,10 +348,11 @@ describe.skipIf(cannotPlantPosixInstall())('a claude whose place says no version
       fs.mkdirSync(project);
       const envPath = `/tars-of-the-launch${path.delimiter}/usr/bin${path.delimiter}/bin`;
       await askClaudeVersion({ cliPath: file, settingsPath: undefined, envPath, cwd: project });
-      expect(read(file)).toBe('2.1.312');
+      expect(read(file, project)).toBe('2.1.312');
       const env = fs.readFileSync(`${file}.env`, 'utf8').split('\n');
       expect(env).toContain(`PATH=${envPath}`);
       expect(env.filter(line => Object.keys(named).some(k => line.startsWith(`${k}=`)))).toEqual([]);
+      expect(env.filter(line => line.includes('a-model-token'))).toEqual([]);
       expect(fs.readFileSync(`${file}.cwd`, 'utf8').trim()).toBe(fs.realpathSync(project));
       expect(fs.readdirSync(project)).toEqual([]);
     } finally {
@@ -350,8 +362,11 @@ describe.skipIf(cannotPlantPosixInstall())('a claude whose place says no version
 
   it('17. a folder that is gone is no failure of the launcher', async () => {
     const file = launcher('homeless', says('2.1.312'));
-    await askClaudeVersion({ cliPath: file, settingsPath: undefined, envPath: process.env.PATH ?? '', cwd: path.join(dir, 'gone') });
-    expect(read(file)).toBe('2.1.312');
+    const gone = path.join(dir, 'gone');
+    await ask(file, gone);
+    // The launch runs in the home then, and reads what was said there.
+    expect(read(file, gone)).toBe('2.1.312');
+    expect(read(file, os.homedir())).toBe('2.1.312');
   });
 
   it('18. a claude in its installer\'s place is never run', async () => {
@@ -365,6 +380,49 @@ describe.skipIf(cannotPlantPosixInstall())('a claude whose place says no version
     // $0 is the path it was started under, the link's.
     expect([runs(path.join(dir, 'claude')), runs(binary)]).toEqual([[], []]);
   });
+
+  it.each([['the first', 0], ['the other', 1]])('20. a launcher that answers by its folder is asked in each, %s one first', async (_which, first) => {
+    const folders = ['fresh', 'pinned', 'unset'].map((name) => {
+      fs.mkdirSync(path.join(dir, name));
+      return path.join(dir, name);
+    });
+    const file = launcher('by-folder', `case "$PWD" in */fresh) ${says('2.1.312')};; */pinned) ${says('2.1.200')};; *) exit 126;; esac`);
+    for (const folder of first ? [...folders].reverse() : folders) await ask(file, folder);
+    expect(folders.map(folder => read(file, folder))).toEqual(['2.1.312', '2.1.200', null]);
+    for (const folder of folders) await ask(file, folder);
+    expect(runs(file)).toHaveLength(3);
+  });
+
+  /** `npm install -g <pkg>`: the package and its manifest, and the link npm makes to its program. */
+  function npmGlobal(pkg: string, version: string, body: string): string {
+    const root = path.join(dir, 'npm', 'lib', 'node_modules', ...pkg.split('/'));
+    fs.mkdirSync(path.join(dir, 'npm', 'bin'), { recursive: true });
+    fs.mkdirSync(root, { recursive: true });
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: pkg, version }));
+    fs.writeFileSync(path.join(root, 'cli.sh'), `#!/bin/sh\necho "$*" >> "$0.asked"\n${body}\n`, { mode: 0o755 });
+    const link = path.join(dir, 'npm', 'bin', 'claude');
+    fs.symlinkSync(path.join(root, 'cli.sh'), link);
+    return link;
+  }
+
+  it.each([
+    ['an older claude', '2.1.200', says('2.1.200')],
+    ['a newer claude', '2.1.312', says('2.1.312')],
+    ['nothing', null, 'exit 1'],
+  ])('21. an npm package of another name is asked, and it starts %s', async (_what, version, body) => {
+    const file = npmGlobal('claude-with-notes', '3.0.0', body);
+    expect(read(file)).toBeNull();
+    await ask(file);
+    expect(read(file)).toBe(version);
+    expect(runs(file)).toEqual(['--version']);
+  });
+
+  it('21. claude\'s own npm package says its version, and is not run', async () => {
+    const file = npmGlobal('@anthropic-ai/claude-code', '2.1.305', says('9.9.9'));
+    await ask(file);
+    expect(read(file)).toBe('2.1.305');
+    expect(runs(file)).toEqual([]);
+  });
 });
 
 // Windows alone looks a command up through PATHEXT and reads a .cmd: resolveCliBinary's own cases run everywhere.
@@ -375,8 +433,23 @@ describe.skipIf(process.platform !== 'win32')('a claude whose place says no vers
     fs.writeFileSync(file, CMD_SHIM_NODE('mine.js'));
     const which = { cliPath: file, settingsPath: undefined, envPath: process.env.PATH ?? '' };
     await askClaudeVersion({ ...which, cwd: dir });
-    expect(launchedClaudeVersion(which)).toBe('2.1.312');
+    expect(launchedClaudeVersion({ ...which, cwd: dir })).toBe('2.1.312');
     expect(fs.readFileSync(path.join(dir, 'mine.js.asked'), 'utf8').trim()).toBe('--version');
+  });
+
+  it.each([
+    ['claude-with-notes', '3.0.0', '2.1.200', '2.1.200'],
+    ['@anthropic-ai/claude-code', '2.1.305', '9.9.9', '2.1.305'],
+  ])('21. %s, an npm package at %s whose program answers %s, is read as %s', async (pkg, version, answers, read) => {
+    const root = path.join(dir, 'node_modules', ...pkg.split('/'));
+    fs.mkdirSync(root, { recursive: true });
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: pkg, version }));
+    fs.writeFileSync(path.join(root, 'cli.js'), `console.log('${answers} (Claude Code)');`);
+    const file = path.join(dir, 'claude.cmd');
+    fs.writeFileSync(file, CMD_SHIM_NODE(path.win32.join('node_modules', ...pkg.split('/'), 'cli.js')));
+    const which = { cliPath: file, settingsPath: undefined, envPath: process.env.PATH ?? '', cwd: dir };
+    await askClaudeVersion(which);
+    expect(launchedClaudeVersion(which)).toBe(read);
   });
 
   it('a batch file no launch can start is not run', async () => {
@@ -384,7 +457,7 @@ describe.skipIf(process.platform !== 'win32')('a claude whose place says no vers
     fs.writeFileSync(file, `@echo off\r\necho run>"${path.join(dir, 'ran')}"\r\necho 2.1.312 (Claude Code)\r\n`);
     const which = { cliPath: file, settingsPath: undefined, envPath: process.env.PATH ?? '' };
     await askClaudeVersion({ ...which, cwd: dir });
-    expect(launchedClaudeVersion(which)).toBeNull();
+    expect(launchedClaudeVersion({ ...which, cwd: dir })).toBeNull();
     expect(fs.existsSync(path.join(dir, 'ran'))).toBe(false);
   });
 });

@@ -15,8 +15,10 @@ import * as path from 'node:path';
  * L3. A script that gives no version stops the launch, instead of leaving it without the mod.
  * L4. An agent stopped or deleted while its script is asked is started all the same.
  * L5. An agent on another CLI has its program run for a version nobody reads.
- * L6. One of the places that open an agent's terminal does not ask first.
+ * L6. One of the places that open an agent's terminal does not ask first, the second of a file included.
  * L7. Windows, whose environment spells it `Path`: a claude found on the PATH alone is not read, and gets no mod.
+ * L8. (after the second reading) The version is read for another folder than the launch's: an agent in a folder that
+ *     pins an older claude gets the mod, or one beside it goes without.
  */
 
 const spawnCalls: Array<{ env: Record<string, string> }> = [];
@@ -61,9 +63,9 @@ function script(name: string, body: string): string {
   fs.writeFileSync(file, `#!/bin/sh\necho "$*" >> "$0.asked"\n${body}\n`, { mode: 0o755 });
   return file;
 }
-function agentOn(cliPath: string | undefined, provider = 'claude'): AgentStatus {
+function agentOn(cliPath: string | undefined, provider = 'claude', projectPath = dir): AgentStatus {
   const agent = {
-    id: `on-${path.basename(cliPath ?? 'the-path')}`, name: 'Worker', status: 'idle', provider, cliPath, projectPath: dir,
+    id: `on-${path.basename(cliPath ?? 'the-path')}-${path.basename(projectPath)}`, name: 'Worker', status: 'idle', provider, cliPath, projectPath,
     skills: [], output: [], lastActivity: new Date().toISOString(),
   } as unknown as AgentStatus;
   agents.set(agent.id, agent);
@@ -102,6 +104,15 @@ describe.skipIf(cannotPlantPosixInstall())('an agent\'s terminal, its claude sta
     expect(spawnCalls).toHaveLength(1);
     expect(fs.existsSync(`${file}.asked`)).toBe(false);
   });
+
+  it('L8. a script that starts the claude of the folder it runs in: each agent by its own', async () => {
+    const file = script('by-folder', `case "$PWD" in */pinned) echo '2.1.200 (Claude Code)';; *) echo '2.1.312 (Claude Code)';; esac`);
+    for (const name of ['pinned', 'fresh']) {
+      fs.mkdirSync(path.join(dir, name));
+      await start(agentOn(file, 'claude', path.join(dir, name)));
+    }
+    expect(spawnCalls.map(call => call.env.CLAUDE_CODE_ENABLE_FUNCTION_HOOKS)).toEqual([undefined, '1']);
+  });
 });
 
 describe.skipIf(process.platform !== 'win32')('an agent\'s terminal on Windows', { timeout: 30_000 }, () => {
@@ -125,7 +136,14 @@ describe('every place that opens an agent\'s terminal', () => {
     ['electron/handlers/ipc-handlers.ts', 2],
   ])('L6. %s asks before it opens one', (file, asks) => {
     const source = fs.readFileSync(file, 'utf8');
-    expect(source.match(/await claudeVersionBeforeLaunch\(/g) ?? []).toHaveLength(asks);
-    expect(source.indexOf('await claudeVersionBeforeLaunch(')).toBeLessThan(source.indexOf('= spawnAgentPty({'));
+    const places = (what: RegExp) => [...source.matchAll(what)].map(found => found.index);
+    const asked = places(/await claudeVersionBeforeLaunch\(/g);
+    const opened = places(/= spawnAgentPty\(\{/g);
+    expect(asked).toHaveLength(asks);
+    // Each before the terminal it is for, and after the one before that: agent-manager.ts asks once for its two.
+    asked.forEach((at, i) => {
+      expect(at).toBeLessThan(opened[i]);
+      if (i > 0) expect(at).toBeGreaterThan(opened[i - 1]);
+    });
   });
 });
