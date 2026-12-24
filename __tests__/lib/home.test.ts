@@ -25,7 +25,7 @@ import type { AgentStatus, ChatView } from '../../src/types/electron';
  * 14. a row offers Restart on an agent that did not fail, or on one no terminal is left for, where it fails again;
  * 15. an agent whose CLI says it is signed out says it twice, "Is not signed in: Signed out: run /login";
  * 16. Tars's own words for it are not the ones of every other page, "not signed in";
- * 17. a sentence of Tars's for what blocks an agent says "terminal", which the window shows nowhere, not what to open.
+ * 17. a sentence of Tars's for what blocks an agent says "in its terminal", not what to open.
  */
 
 const NOW = Date.parse('2026-12-22T10:00:00.000Z');
