@@ -268,11 +268,12 @@ const HELD_PEER_MESSAGE = /^(?:❯\s*)?Deliver\s+this\s+message\s+to\b|\bto\s+al
  * the model), and Qwen Code writes "(esc to cancel, 4s)" in one; a person's keys typed then go into the field, where the
  * draft model must follow them. Read in Claude's terminal alone: Qwen Code's own question ends on "4. No, suggest
  * changes (esc)" and its spinner on "(esc can cancel, 4s)", neither Claude's footer (measured 2026-12-20). `footer` is
- * those rows joined: in a narrow terminal claude cuts a footer between words.
+ * those rows joined: in a narrow terminal claude cuts a footer between words. "enter to confirm ·" before Esc is a
+ * dialog's whatever Esc does there ("esc to decline", 2.1.354, 2026-12-24): the Enter that ends a message answers it.
  */
 function claudeDialogFooter(footer: string): boolean {
   return /\bEsc\s+to\s+cancel\b/.test(footer) || /·\s*esc\s+to\s+(?:cancel|close|go\s+back)\b|\besc\s+to\s+cancel\s*·/.test(footer)
-    || ACCOUNT_QUESTION_FOOTER.test(footer);
+    || /\benter\s+to\s+confirm\s*·\s*esc\s+to\s+[a-z]/i.test(footer);
 }
 
 /**
