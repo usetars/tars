@@ -95,7 +95,12 @@ export function formerPathsOf(projectPath: string, file: string, fleet: readonly
 /** For what was recorded under a project's path, a task or a turn: the project where it is now, a folder in it too, or the path as it is. */
 export function projectNowOf(projects: readonly string[], file: string, platform: NodeJS.Platform = process.platform): (recorded: string) => string {
   const now = new Map<string, string>();
-  for (const project of new Set(projects)) for (const was of formerPathsOf(project, file, projects, platform)) now.set(was, project);
+  for (const project of new Set(projects)) {
+    for (const was of formerPathsOf(project, file, projects, platform)) {
+      // A new project may have been made there since.
+      if (!projects.some(p => samePath(p, was, platform))) now.set(was, project);
+    }
+  }
   const p = platform === 'win32' ? path.win32 : path.posix;
   // The longest first: a project that was inside another is not read as a folder of it.
   const deepest = [...now].sort(([a], [b]) => b.length - a.length);
