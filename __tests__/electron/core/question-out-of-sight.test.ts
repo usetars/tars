@@ -23,7 +23,13 @@ import * as zlib from 'node:zlib';
  * 9. the person, or the sender, is told to answer a question that is no longer to be seen, or is told nothing.
  * 10. its terminal takes another size and the CLI draws its screen again, in several goes, the conversation first: what
  *     shows meanwhile, a message under the field's own mark, reads as the field.
- * Red on the version before: 1, 4, 6, 8, 9 and 10.
+ * 11. codex asks something else than an approval (a form of an MCP server, a question of its own with choices or with a
+ *     field, a form it cannot display, a request with nothing to fill, a link to open, a check of who approves) and
+ *     that is not seen: a message goes in as the answer;
+ *     The same for a list codex opens by itself (a plan to start, hooks to trust, another model), whatever its words;
+ * 12. such a question is offered to the lead or in the window, for Tars to answer;
+ * 13. the words of one in an agent's own answer, or a numbered line the person types in codex's field, hold what waits.
+ * Red on the version before: 1, 4, 6, 8, 9, 10 and 11.
  */
 
 type FakePty = {
@@ -54,7 +60,7 @@ vi.mock('../../../electron/utils/broadcast', () => ({ broadcastToAllWindows: vi.
 vi.mock('../../../electron/utils/agents-tick', () => ({ scheduleTick: vi.fn() }));
 vi.mock('../../../electron/services/agent-events', () => ({ emitAgentStatus: vi.fn() }));
 
-import { REDRAW_MS, attachTerminalMirror, dialogOnScreen, questionOutOfSight, resizeTerminalMirror } from '../../../electron/core/terminal-mirror';
+import { REDRAW_MS, attachTerminalMirror, codexDialogWhole, dialogOnScreen, questionOutOfSight, resizeTerminalMirror } from '../../../electron/core/terminal-mirror';
 import { spawnAgentPty } from '../../../electron/core/agent-pty';
 import { agents, wireDialogProbe } from '../../../electron/core/agent-manager';
 import { dialogShown, noteCliLaunched, questionAsked } from '../../../electron/core/agent-launch';
@@ -317,6 +323,90 @@ describe('a question in a terminal already too short for it', () => {
   it("4. those words above codex's field are only words", () => {
     on(CODEX);
     show(['• It offered:', YES, '', '› ', '', '  ? for shortcuts']);
+    expect(dialogOnScreen(terminal)).toBe(false);
+  });
+});
+
+describe('what codex asks that is no approval', () => {
+  // Laid out from codex 0.178's own code: the count first, what is asked, the choices or the field, the keys last.
+  const FORMS: Array<[string, string[], boolean, string | undefined]> = [
+    ["a server's form, a text", ['  Field 1/1 (1 required unanswered)', '  Server: probe', '', '  Where to?', '', '  City', '', '  › Type your answer', '', '  enter to submit | ⌃d to decline | esc to cancel'], true, 'Field 1/1 Server: probe Where to?'],
+    ["a server's form, a choice", ['  Field 1/2', '  Server: probe', '', '  Which size?', '    1. Small', '  › 2. Large', '  enter to submit answer | ←/→ to navigate fields | esc to cancel'], false, 'Field 1/2 Server: probe Which size?'],
+    ["a server's request, nothing to fill", ['  Field 1/1', '  Send the report?', '  › 1. Allow   Allow this request and continue', '    2. Deny    Decline this request and continue', '    3. Cancel  Cancel this request', '  enter to submit | esc to cancel'], false, 'Field 1/1 Send the report?'],
+    ['a question with choices', ['  Question 1/3 (3 unanswered)', '  Which way?', '', '  › 1. Left   The short one', '    2. Right  The long one', '', '  tab to add notes | enter to submit answer | ←/→ to navigate questions', '  esc to interrupt'], false, 'Question 1/3 Which way?'],
+    ['a question with a field', ['  Question 3/3', '  What name?', '', '  › Type your answer (optional)', '', '  enter to submit all | ⌃p / ⌃n change question | esc to interrupt'], true, 'Question 3/3 What name?'],
+    ['a form it cannot display', ['  Codex cannot display this form from probe.', '', '  › 1. Accept without optional fields (y)', '    2. Decline and continue (n)', '    3. Cancel this request (esc)', '', '  Press enter to confirm or esc to cancel'], false, undefined],
+    ['a link a server asks to open', ['  Action required', '  Server: probe', '', '  Review the details to continue.', '', '  Link:', '  https://probe.example/42', '', '  › 1. Open link', '    2. Back', '', '  tab / ↑ ↓ move · enter select · esc close'], false, undefined],
+    ['that link opened', ['  Finish in Browser', '', '  › 1. I finished', '    2. Back', '', '  tab / ↑ ↓ move · enter select · esc close'], false, undefined],
+    ['a check of who approves', ['  Release the build', '', '  › 1. Verify and approve (y)', '    2. Cancel this request (esc)', '', '  Press enter to confirm or esc to cancel'], false, undefined],
+    ['a plan to start', ['  Implement this plan?', '', '› 1. Yes, implement this plan  Switch to Default and start coding', '  2. No, stay in Plan mode      Continue planning with the model', '', '  Press enter to confirm or esc to go back'], false, undefined],
+    ['another model it offers by itself', ['  Approaching rate limits', '', '› 1. Switch to gpt-6-mini', '  2. Keep current model', '', '  Press enter to confirm or esc to go back'], false, undefined],
+    ['hooks to trust', ['  Hooks need review', '', '  1. Review hooks', '› 2. Trust all and continue', "  3. Continue without trusting (hooks won't run)"], false, undefined],
+    ['the way to sign in', ['  Sign in with ChatGPT to use Codex as part of your paid plan', '', '> 1. Sign in with ChatGPT', '  2. Sign in with Device Code', '  3. Use an OpenAI API key', '', '  Press enter to continue'], false, undefined],
+    ['a form it cannot display, a field of it required', ['  Codex cannot display this form from probe.', '', '  › 1. Decline and continue (n)', '    2. Cancel this request (esc)', '', '  Press enter to confirm or esc to cancel'], false, undefined],
+  ];
+
+  it.each(FORMS)('11, 12. holds what waits until the field is back, and is left to the person: %s', async (_what, rows, cursor, title) => {
+    on(CODEX);
+    show(['› Please call it', '', ...rows], cursor);
+    expect(send()).toBe('held');
+    expect(questionAsked(terminal)).toBe(title);
+    expect(codexDialogWhole(terminal)).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(written()).toEqual([]);
+    show(CODEX_FIELD);
+    await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS + 5 * FIELD_PROBE_MS);
+    expect(written()).toEqual([paste('a message'), '\r']);
+  });
+
+  it.each([
+    'Yes, grant these permissions for this turn', 'Yes, grant these permissions for this session',
+    'Allow   Allow this request and continue', 'Deny    Decline this request and continue',
+    'Accept without optional fields (y)', 'Decline and continue (n)', 'Verify and approve (y)', 'Open link', 'Open sign-in URL',
+    'Install on ChatGPT', 'I finished', 'I already signed in', 'I already Installed it', 'Yes, implement this plan', 'Trust all and continue', 'Trust and continue',
+  ])('11. in a terminal too short for more than the answer marked, its cursor still read as shown: %s', (answer) => {
+    on(CODEX);
+    resize(120, 3);
+    show(['  [… 7 lines]', `› 1. ${answer}`]);
+    expect(send()).toBe('held');
+  });
+
+  it.each<[string, string[]]>([
+    ['its count alone', ['• The form reads:', '  Field 1/1', '  Which city?']],
+    ['its count and its keys', ['• The form reads:', ...FORMS[0][1]]],
+    ['a question, whole', ['• It asked:', ...FORMS[3][1]]],
+    ['a request, nothing to fill', ['• It asked:', ...FORMS[2][1]]],
+    ['a link to open', ['• It asked:', ...FORMS[6][1]]],
+  ])("13. in an agent's answer, codex's field under it, holds nothing: %s", async (_what, rows) => {
+    on(CODEX);
+    show([...rows, '', '› Ask Codex to do anything', '', '  gpt-6 · 98% context left']);
+    expect(dialogOnScreen(terminal)).toBe(false);
+    send();
+    await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS + 5 * FIELD_PROBE_MS);
+    expect(written()).toEqual([paste('a message'), '\r']);
+  });
+
+  it("13. a message of the person's that begins with a number, in the conversation above codex's field, is no choice", () => {
+    on(CODEX);
+    const said = ['› 1. fix the build', '  2. run it again', '', '• Done.', ''];
+    show([...said, '› Ask Codex to do anything', '', '  gpt-6 · 98% context left']);
+    expect(dialogOnScreen(terminal)).toBe(false);
+    // Drawn again, the conversation first, its cursor hidden meanwhile: over once the field is back.
+    show(said, false);
+    dialogOnScreen(terminal);
+    show([...said, '› Ask Codex to do anything', '', '  gpt-6 · 98% context left']);
+    expect(dialogOnScreen(terminal)).toBe(false);
+  });
+
+  it("13. a numbered line typed in codex's field is no choice", () => {
+    on(CODEX);
+    show(['• Done.', '', '› 1. fix the build', '  2. run it again', '', '  gpt-6 · 98% context left']);
+    expect(dialogOnScreen(terminal)).toBe(false);
+  });
+
+  it('13. its count at the end of a screen without its keys is no question', () => {
+    on(CODEX);
+    show(['• The form reads:', '  Field 1/1', '  Which city?']);
     expect(dialogOnScreen(terminal)).toBe(false);
   });
 });

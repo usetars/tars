@@ -330,6 +330,8 @@ function questionSeen(pty: IPty | undefined): Question | undefined {
   if (agy !== undefined) return { cli: 'agy', title: agy };
   if (runs(pty, 'claude') && (claudeDialogFooter(joined(rows)) || rows.some(row => HELD_PEER_MESSAGE.test(row)))) return { cli: 'claude' };
   if (runs(pty, 'agy') && rows.some(row => AGY_PICKER_FOOTER.test(row))) return { cli: 'agy' };
+  const form = codexFormShown(pty);
+  if (form !== undefined) return { cli: 'codex', title: form };
   // What codex keeps of a question its terminal is too short for: the answer it marks, its title cut or gone.
   if (codexAnswerMarked(pty)) return { cli: 'codex', title: mirrors.get(pty!)?.asked?.title };
   return undefined;
@@ -579,6 +581,15 @@ const CODEX_DIALOG_TITLES = [
 ];
 /** And one of its answers under the title: a sentence in the conversation is not a dialog. */
 const CODEX_DIALOG_ANSWER = /\b(?:Yes, proceed|Yes, just this once|Yes, and don't ask again|No, and tell Codex what to do differently|No, continue without|Run the tool and continue|Cancel this tool call)\b/;
+/**
+ * The answers of its other questions that allow, open or start something: they tell one by the answer it marks where the
+ * cursor does not (codexAnswerMarked; codex says only once that it hides it), and never make one the lead's.
+ */
+const CODEX_ANSWER_NEVER_TYPED = new RegExp(`\\b(?:${[
+  'Run the tool and remember', '(?:Allow|Decline|Cancel) this request', 'Yes, grant', 'Accept without optional fields', 'Decline and continue',
+  'Open link', 'Open sign-in URL', 'Install on ChatGPT', 'I finished', 'I already signed in', 'I already installed it',
+  'Verify and approve', 'Yes, implement this plan', 'Trust all and continue', 'Trust and continue',
+].join('|')})\\b`, 'i');
 /** One of its options, numbered, the selected one marked: never what the dialog asks about. */
 const CODEX_DIALOG_OPTION = /^(?:[›>]\s*)?\d+\.\s/;
 
@@ -610,10 +621,34 @@ function codexAnswerMarked(pty: IPty | undefined): boolean {
   const mirror = pty && mirrors.get(pty);
   if (!mirror || !runs(pty, 'codex')) return false;
   const rows = screenLines(mirror.term).map(line => line.trim());
-  const at = lastRow(rows, row => /^[›»]/.test(row));
+  // Its sign-in menu alone marks with ">", which also begins a quote: with a number after it, no other row.
+  const at = lastRow(rows, row => /^(?:[›»]|>\s+\d+\.\s)/.test(row));
   if (at < 0 || !CODEX_DIALOG_OPTION.test(rows[at])) return false;
+  // A list of codex 0.178 that marks a numbered choice hides the cursor, which codex shows in its own field: whatever the
+  // list says, an Enter picks from it (a plan to start, hooks to trust, another model, a link to open).
+  if (mirror.core.coreService.isCursorHidden) return true;
   const answer = rows.slice(at).join(' ');
-  return CODEX_DIALOG_ANSWER.test(answer) || /\bRun the tool and remember\b/.test(answer);
+  return CODEX_DIALOG_ANSWER.test(answer) || CODEX_ANSWER_NEVER_TYPED.test(answer);
+}
+
+/**
+ * codex's own question ("Question 1/3") or a form of an MCP server ("Field 1/2"), by its count and what it asks, or
+ * undefined: the count, and under it the keys of that form as the last rows of the screen (codex 0.178's own code).
+ * Quoted in the conversation, codex's own field is under them. Only ever a reason to type nothing: no approval, it is
+ * the person's to answer, and codexDialogRead never gives it to the lead or to the window.
+ */
+function codexFormShown(pty: IPty | undefined): string | undefined {
+  const mirror = pty && mirrors.get(pty);
+  if (!mirror || !runs(pty, 'codex')) return undefined;
+  const rows = screenLines(mirror.term).map(line => line.trim()).filter(Boolean);
+  const count = /^(?:Field|Question) \d+\/\d+\b/;
+  const at = lastRow(rows, row => count.test(row));
+  const keys = lastRow(rows, row => /\bto submit\b|\besc to cancel\b/.test(row));
+  if (at < 0 || keys <= at || keys < rows.length - 3 || rows.slice(keys + 1).some(row => /^[›»]/.test(row))) return undefined;
+  // What it asks: what is above its choices or its field, two rows at most ("Server: probe", then the server's words).
+  const asked = rows.slice(at + 1, keys);
+  const answers = asked.findIndex(row => /^[›»]/.test(row) || CODEX_DIALOG_OPTION.test(row));
+  return [count.exec(rows[at])![0], ...asked.slice(0, answers < 0 ? 2 : Math.min(answers, 2))].join(' ');
 }
 
 function codexDialogRead(pty: IPty | undefined): { line: string; block: string } | undefined {
