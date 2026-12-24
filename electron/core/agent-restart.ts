@@ -40,11 +40,12 @@ import type { AgentStatus } from '../types';
  * Otherwise at once. An agent with no CLI running has nothing to restart: its
  * next launch reads the new values like any launch does.
  *
- * Only the CLIs on the claude binary. Their turns are known to end (the Stop
- * and StopFailure hooks) and their field is the one the draft model was
- * measured on. Codex, Gemini, Grok, OpenCode, Pi and Amp report neither, so
- * restarting one could cut a turn or a draft nobody can see: they take the new
- * values at their next launch. The thirteen providers that point the claude
+ * Only the CLIs hasClaudeHooks names (core/end-of-turn.ts): the claude binary
+ * and Qwen Code, the ones this restart was written for and measured on. The
+ * others are not restarted for a change of settings, and take the new values
+ * at their next launch. Not because their turns are unknown: most of them tell
+ * Tars when a turn ends (hasEndOfTurn). What is not measured for them is the
+ * draft in their field, and going on with the same conversation after it. The thirteen providers that point the claude
  * binary at another vendor are among those restarted, and pick their
  * conversation up the same way (resumeFlags, in providers/cli-provider.ts):
  * until they did, a changed setting silently started them on a new one.
@@ -322,8 +323,8 @@ function decide(agentId: string): RestartOutcome {
   }
   if (!hasClaudeHooks(agent)) {
     drop(agentId);
-    say(agent, undefined, `${settings} changed: its CLI does not say when a turn ends, so the new values wait for its next launch`);
-    return { action: 'next-launch', why: 'its CLI does not report the end of a turn' };
+    say(agent, undefined, `${settings} changed: Tars does not restart this CLI for it, so the new values wait for its next launch`);
+    return { action: 'next-launch', why: 'Tars does not restart this CLI for a change of settings' };
   }
 
   const wait = (reason: RestartWait, line: string, retryInMs?: number): RestartOutcome => {

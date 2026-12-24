@@ -1045,7 +1045,7 @@ export interface AgentStatus {
   claudeAccountPin?: ClaudeAccountId;
   /** The last time Tars moved it to another account on its own, and why. Absent: never. */
   claudeAccountMove?: ClaudeAccountMove;
-  provider?: AgentProvider;   // 'claude' (default) or 'local' (Tasmania)
+  provider?: AgentProvider;   // Always written (3.0.0); 'local' is Tasmania
   model?: string;              // Model name (e.g. 'sonnet', 'opus', 'haiku')
   /** Set by agent:list: the model the agent's last session answered on, read
    *  from its transcript. It differs from `model` after a `/model` typed into

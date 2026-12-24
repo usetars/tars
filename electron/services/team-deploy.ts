@@ -2,7 +2,7 @@ import * as path from 'path';
 import type { AgentCharacter, AgentEffort, AgentPermissionMode, AgentProvider, AgentRole } from '../types';
 import type { TeamTemplateMember } from '../types/team-template';
 import { isValidBranchName, resolveWorktreePath } from '../utils/worktree-path';
-import { notOfferedRefusal, unknownProviderRefusal } from '../providers/not-offered';
+import { notOfferedRefusal, unnamedCliRefusal } from '../providers/not-offered';
 
 /**
  * A team deployed in one call, every member made or none (the window's teams:deploy, 2.0.7). From QA's fresh-install
@@ -178,9 +178,10 @@ export async function deployTeam(params: TeamDeployParams, deps: TeamDeployDeps)
     });
     if (!toMake.length) return { success: true, agentIds: [], skipped, notStarted: [], setup: [] };
 
-    // A saved team may still hold a member on a provider that takes no new agent (providers/not-offered.ts).
+    // A saved team may still hold a member on a provider that takes no new agent, on one Tars does not know, or on none
+    // (providers/not-offered.ts): the team is refused before anything is made for it.
     const notOffered = toMake.flatMap(m => {
-      const reason = notOfferedRefusal(m.provider) ?? unknownProviderRefusal(m.provider);
+      const reason = notOfferedRefusal(m.provider) ?? unnamedCliRefusal(m.provider);
       return reason ? [{ member: m.name, reason }] : [];
     });
     if (notOffered.length) return refuse('invalid', `Nothing was made: ${notOffered.map(n => `${n.member}: ${n.reason}`).join('; ')}`, notOffered);

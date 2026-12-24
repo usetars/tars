@@ -1,4 +1,5 @@
 import { getAllProviders, isValidProvider } from './index';
+import { quoted } from '../utils/reveal';
 
 /**
  * Providers that take no new agent, each with the reason an agent or a window that asks for one reads. They stay in the
@@ -31,10 +32,20 @@ export function notOfferedRefusal(provider: string | null | undefined, current?:
  */
 export function unknownProviderRefusal(provider: string | null | undefined): string | null {
   if (!provider || isValidProvider(provider)) return null;
-  return `this Tars does not know the provider "${provider}". Update Tars, or give the agent another one`;
+  return `this Tars does not know the provider ${quoted(provider)}. Update Tars, or give the agent another one`;
 }
 
 /** The providers a new agent may have, by id. */
 export function offeredProviderIds(): string[] {
   return getAllProviders().map(p => p.id).filter(id => !Object.hasOwn(NOT_OFFERED, id));
+}
+
+/**
+ * Why nothing may be made or kept on this CLI, an agent, a template or a team's member, or null (3.0.0: no CLI is the
+ * main one): none named, which was read as Claude Code, or one Tars does not know. With no final stop: the caller ends
+ * the sentence.
+ */
+export function unnamedCliRefusal(provider: unknown): string | null {
+  if (typeof provider !== 'string' || !provider) return 'no CLI is named for it. Choose the one it runs on';
+  return unknownProviderRefusal(provider);
 }

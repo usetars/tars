@@ -239,7 +239,7 @@ test('an agent is created, started from a window, over the API and from a bot, r
 
     // ── Created: its terminal is a shell waiting, not a CLI ─────────
     const create = (name: string) => call(page, (api, arg) => api.agent.create(arg as Record<string, unknown>), {
-      projectPath: project, skills: [], name, cliPath: cli, permissionMode: 'normal',
+      projectPath: project, skills: [], provider: 'claude', name, cliPath: cli, permissionMode: 'normal',
     });
     const worker = await create('Launch Worker');
     const apiStarted = await create('Api Started');
@@ -285,7 +285,7 @@ test('an agent is created, started from a window, over the API and from a bot, r
     // orchestrator do. Its CLI, started from the window, is handed its terminal's token, which the
     // stand-in writes down as it starts.
     const lead = await call(page, (api, arg) => api.agent.create(arg as Record<string, unknown>), {
-      projectPath: project, skills: [], name: 'Launch Lead', cliPath: cli, permissionMode: 'normal', role: 'orchestrator',
+      projectPath: project, skills: [], provider: 'claude', name: 'Launch Lead', cliPath: cli, permissionMode: 'normal', role: 'orchestrator',
     });
     const leadStarted = await call(page, (api, arg) => api.agent.start(arg as { id: string; prompt: string }), { id: lead.id, prompt: 'lead' });
     expect(leadStarted, JSON.stringify(leadStarted)).toMatchObject({ success: true });

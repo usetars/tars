@@ -734,7 +734,7 @@ const AGENT_TOOLS: Tool[] = [
         .describe("If true (default), agent runs with --dangerously-skip-permissions flag for autonomous operation"),
       secondaryProjectPath: z.string().optional().describe("Secondary project path to add as context (--add-dir)"),
       allowCrossProject: z.boolean().optional().describe(CROSS_PROJECT),
-      provider: z.string().optional().describe(`${PROVIDERS} Omit for your own CLI.`),
+      provider: z.string().optional().describe(`${PROVIDERS} Omit for your own CLI; when it takes no new agent, the last one the user chose, else one found on this computer, and the answer says which and why.`),
       model: z.string().optional().describe("The model, as the provider names it (e.g. 'opus' for claude, 'gpt-6-luna' for codex). Omit for the provider's default."),
       effort: z.enum(["low", "medium", "high", "xhigh", "max"]).optional().describe("Reasoning effort. Omit for the CLI's own."),
       permissionMode: z
@@ -762,8 +762,8 @@ const AGENT_TOOLS: Tool[] = [
         effort,
         permissionMode,
         cliPath,
-      })) as { agent: { id: string; name: string; provider?: string } };
-      return text(`Created agent "${data.agent.name}" with ID: ${data.agent.id}${data.agent.provider ? ` (${data.agent.provider})` : ""}`);
+      })) as { agent: { id: string; name: string; provider?: string }; cli?: { provider: string; why: string } };
+      return text(`Created agent "${data.agent.name}" with ID: ${data.agent.id}${data.agent.provider ? ` (${data.agent.provider})` : ""}${data.cli ? `. Its CLI is ${data.cli.provider}: ${data.cli.why}` : ""}`);
     },
   }),
 

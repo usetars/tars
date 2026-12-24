@@ -404,7 +404,7 @@ export interface AgentStatus {
   kanbanTaskId?: string;  // For kanban task completion tracking
   statusLine?: string;       // ANSI-stripped last meaningful output line
   lastCleanOutput?: string;  // Clean text output captured from transcript by hooks
-  provider?: AgentProvider;   // 'claude' (default) or 'local' (Tasmania)
+  provider?: AgentProvider;   // Always written (3.0.0); 'local' is Tasmania
   model?: string;              // Model name (e.g. 'sonnet', 'opus', 'haiku'), persisted across restarts
   localModel?: string;        // Tasmania model name when provider is 'local'
   savedPrompt?: string;       // Saved task/prompt for re-launching the agent
@@ -415,6 +415,8 @@ export interface AgentStatus {
   firstTask?: { text: string; setAt: string };
   obsidianVaultPaths?: string[]; // Obsidian vault paths to mount via --add-dir (read-only)
   createdAt?: string;         // ISO timestamp when the agent was created
+  cliByAgent?: true;          // Its CLI was given over the local API (create_agent, update_agent), not by the user (3.0.0)
+  cliChosenAt?: string;       // When the user last moved it to another CLI, in the window (3.0.0)
   cliPath?: string;              // Custom CLI binary path override
   /** The inference endpoint this agent's harness runs on (with `model`, one of the endpoint's): Tars points the
    *  harness at its endpoint proxy. Only claude, codex, pi, qwen-code, opencode and kilo. services/inference-endpoints.ts. */

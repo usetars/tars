@@ -905,6 +905,7 @@ export function loadAgents() {
   }
 
   let file = raw ? parseAgentsFile(raw.toString('utf-8')) : null;
+  const own = file;
   const damaged = raw && !file ? keepCopy(raw) : undefined;
   // Gone, damaged or empty: the backup's agents, when it holds some.
   if (!file || file.agents.length === 0) {
@@ -1015,12 +1016,6 @@ export function loadAgents() {
         agent.permissionMode = agent.skipPermissions ? 'auto' : 'normal';
       }
 
-      // Saved with no CLI, it ran on Claude Code: written, so that no reader has to guess (BAC-1174).
-      if (!agent.provider) {
-        agent.provider = 'claude';
-        markAgentsDirty();
-      }
-
       // Backfill createdAt for legacy agents using lastActivity
       if (!agent.createdAt) {
         agent.createdAt = agent.lastActivity || new Date().toISOString();
@@ -1038,9 +1033,48 @@ export function loadAgents() {
 
   console.log(`Loaded ${agents.size} agents from disk`);
   agentsLoaded = true;
-  if (file.version < KEY_FRAGMENTS_GONE_SINCE) cleanKeyFragments();
+  const cleaned = file.version < KEY_FRAGMENTS_GONE_SINCE;
+  if (cleaned) cleanKeyFragments();
   // The output a file from before BAC-929 held, in its own files before the next save leaves it out.
   flushAgentOutputs();
+  // Not for the backup's agents, whose file is not this one: the next launch does it, from the file saved since.
+  if (raw && file === own) {
+    const asItWas = cleaned ? cleanedFile() : raw;
+    if (asItWas) writeMissingClis(asItWas);
+  }
+}
+
+/**
+ * agents.json as cleanKeyFragments just saved it: what a copy may keep, where the bytes read at the start of the load may
+ * hold the end of a key. Undefined when that save did not go through: the next launch cleans, and copies, again.
+ */
+function cleanedFile(): Buffer | undefined {
+  try {
+    const bytes = fs.readFileSync(AGENTS_FILE);
+    return (parseAgentsFile(bytes.toString('utf-8'))?.version ?? 0) >= KEY_FRAGMENTS_GONE_SINCE ? bytes : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Once, at the first load of a file where an agent has no CLI written (3.0.0: no CLI is the main one): it ran Claude
+ * Code, which a missing one was read as everywhere, and now its record says so. The file as it was is kept beside it
+ * first (agents.json.before-cli-<time>, utils/set-aside.ts); with no copy, nothing changes until the next launch. A
+ * save that fails leaves the old file whole, and the next one writes them.
+ */
+function writeMissingClis(raw: Buffer): void {
+  const without = [...agents.values()].filter(agent => !agent.provider);
+  if (!without.length) return;
+  try {
+    setAsideCopy(AGENTS_FILE, raw, 'before-cli');
+  } catch (err) {
+    console.error('[agents] no copy of agents.json could be made, so the CLI of the agents saved without one is not written yet:', err);
+    return;
+  }
+  for (const agent of without) agent.provider = 'claude';
+  console.log(`[agents] Claude Code written as the CLI of ${without.length} agent(s) saved without one`);
+  saveAgents();
 }
 
 /**

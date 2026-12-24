@@ -37,6 +37,7 @@ import { notOfferedRefusal, offeredProviderIds, unknownProviderRefusal } from '.
 // refused is only what could not start, on the platform Tars runs on (2.0.2).
 import { cliPathProblem } from '../../platform/cli-path';
 import { knownCliPath } from '../known-cli-path';
+import { pickCli } from '../pick-cli';
 import { skillsProblem } from '../../utils/skill-name';
 import { handedFolderProblem } from '../../utils/handed-folder';
 import { buildFullPath } from '../../utils/path-builder';
@@ -2408,7 +2409,7 @@ const WAIT_TEXT: Record<RestartWait, string> = {
  * (`when-free`, and `waitingFor` says what), or at its next start; `session`
  * is `kept` or `new`. A new CLI, or one Tars cannot restart without cutting a
  * turn, applies at the next start; that start continues the last
- * conversation only on the claude binary, and only on an agent's first start
+ * conversation only on the claude binary and Qwen Code, and only on an agent's first start
  * since Tars opened (utils/resume-session.ts), never after a move to another
  * binary.
  */
@@ -2426,7 +2427,7 @@ function whenItApplies(
 ): { applies: 'now' | 'when-free' | 'next-start'; session: 'kept' | 'new'; waitingFor?: RestartWait; text: string } {
   const cli = getProvider(agent.provider);
   const nextStart = (lead: string) => {
-    const resumes = !how.newBinary && cli.binaryName === 'claude' && nextStartResumes(agent);
+    const resumes = !how.newBinary && hasClaudeHooks(agent) && nextStartResumes(agent);
     return {
       applies: 'next-start' as const,
       session: resumes ? 'kept' as const : 'new' as const,
@@ -2458,11 +2459,12 @@ function whenItApplies(
     return { applies: 'now', session: 'kept', text: 'Changed. Nothing it reads when it starts was changed: its session goes on as it is.' };
   }
   if (!how.cliWasUp) return nextStart('No CLI runs in its terminal: its next start reads the new settings');
-  if (cli.binaryName !== 'claude') {
+  // The CLIs core/agent-restart.ts restarts for a change of settings, Qwen Code among them.
+  if (!hasClaudeHooks(agent)) {
     return {
       applies: 'next-start',
       session: 'new',
-      text: `${cli.displayName} reads these when it starts and does not tell Tars when its turns end, so they apply at its next start, `
+      text: `${cli.displayName} reads these when it starts, and Tars does not restart it for a change of settings, so they apply at its next start, `
         + 'on a new conversation: what it is doing now goes on untouched. Stopping it with stop_agent once its work is done applies them sooner.',
     };
   }
@@ -2807,10 +2809,6 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       cliPath?: string;
     };
 
-    // With none asked for, the CLI of the agent that makes it, when a new agent may have it; always written (BAC-1174).
-    const own = driver.kind === 'agent' ? driver.agent.provider : undefined;
-    const provider: string = asked ?? (own && own !== 'local' && offeredProviderIds().includes(own) ? own : 'claude');
-
     if (!projectPath) {
       sendJson({ error: 'projectPath is required' }, 400);
       return;
@@ -2822,6 +2820,16 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
     // the audit of lot 4; the code was brought to the document, since
     // creating in the wrong project is the mistake this guard exists for.
     if (!mayActIn(req, driver, projectPath, `a new agent would belong to project ${projectPath}`, sendJson)) return;
+    // With none asked for, never Claude Code in silence: picked, written and said, with why (services/pick-cli.ts).
+    const keyMissing = (id: AgentStatus['provider']) => (getProvider(id).binaryName !== 'claude' ? null
+      : missingKeyRefusal(id, getProvider(id).getPtyEnvVars('', projectPath, [], ctx.getAppSettings(), { orchestratorMode: false })));
+    const picked = asked !== undefined && asked !== null ? { provider: asked, why: 'it was named' }
+      : await pickCli({ asker: driver.kind === 'agent' ? driver.agent : undefined, fleet: agents.values(), settings: ctx.getAppSettings(), keyMissing });
+    if ('refusal' in picked) {
+      sendJson({ error: `Not created: ${picked.refusal}.`, code: 'no_cli' }, 400);
+      return;
+    }
+    const provider: string = picked.provider;
     // The folder it is handed besides its project: never ~/.tars-private (the Audit's L1 on #480), as update_agent.
     if (secondaryProjectPath !== undefined && secondaryProjectPath !== null && secondaryProjectPath !== '') {
       const handed = typeof secondaryProjectPath === 'string'
@@ -2832,7 +2840,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         return;
       }
     }
-    if (!isValidProvider(provider)) {
+    if (typeof provider !== 'string' || !isValidProvider(provider)) {
       sendJson({ error: `Unknown provider "${provider}". Providers: ${offeredProviderIds().join(', ')}.` }, 400);
       return;
     }
@@ -2937,6 +2945,9 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       model,
       effort,
       cliPath: knownPath,
+      createdAt: new Date().toISOString(),
+      // Its CLI is not one the user chose (services/pick-cli.ts).
+      cliByAgent: true,
     };
     // The role asked for, never the name; an orchestrator takes the role from
     // its project's current one, whoever creates it (core/agent-role.ts).
@@ -2947,7 +2958,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
     orchestratorMoved();
     for (const other of demoted) restartForSettings(other.id, ['orchestrator']);
     announceAgent(agent);
-    sendJson({ agent });
+    sendJson({ agent, cli: { provider, why: picked.why } });
   });
 
   // POST /api/agents/:id/update: an agent's settings, changed by its
@@ -2982,7 +2993,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       }
       const cliWasUp = cliAtWork(agent);
       const binaryBefore = getProvider(agent.provider).binaryName;
-      const result = await updateAgent({ id: agent.id, ...asked.update }, { endsNoCli: true, settings: ctx.getAppSettings() });
+      const result = await updateAgent({ id: agent.id, ...asked.update }, { endsNoCli: true, byAgent: true, settings: ctx.getAppSettings() });
       if (!result.success) {
         sendJson({ error: result.error, ...(result.code ? { code: result.code } : {}) }, result.code === 'cli_running' || result.code === 'worktree_busy' ? 409 : 400);
         return;

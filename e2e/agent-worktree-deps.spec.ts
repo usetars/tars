@@ -94,7 +94,7 @@ test('an agent created on a worktree gets its project\'s dependencies, cloned', 
 
     const began = Date.now();
     const created = await page.evaluate(project => (window as unknown as Api).electronAPI.agent.create({
-      projectPath: project, skills: [], name: 'Deps agent', worktree: { enabled: true, branchName: 'feat/deps' },
+      projectPath: project, skills: [], provider: 'claude', name: 'Deps agent', worktree: { enabled: true, branchName: 'feat/deps' },
     }), project);
     const tookMs = Date.now() - began;
     const wt = path.join(project, '.worktrees', 'feat', 'deps');

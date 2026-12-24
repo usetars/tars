@@ -159,13 +159,35 @@ export function processTreeOf(pid: number, procs: Proc[]): number[] {
   return tree;
 }
 
-/** The command of a live process under the CLI that is neither an MCP server nor caffeinate, if any. */
-export function toolAtWork(cliPid: number, procs: Proc[], mcpServers: readonly McpServerSpec[] = []): string | undefined {
+/** grok's background service, node running its script, or the `sh` that starts and guards it with that line. */
+const GROK_SERVICE = /^(?:\S*\/)?(?:node|sh)\s.*\/xai-grok-agent-host\.cjs(?:\s|$)/;
+
+/**
+ * A part of grok itself, under its terminal's grok (measured on 2.0.21, one service per window): a launcher `sh`, the
+ * service under it, and beside it a guard, a `sh` and a `cat`, that ends them all with grok. Its MCP servers and each of
+ * its tools run under the service. Any other line is no part of it.
+ */
+function partOfGrok(proc: Proc, procs: Proc[]): boolean {
+  if (GROK_SERVICE.test(proc.command)) return true;
+  // The guard's own, under its `sh`: a `cat` under the service's node is a tool.
+  return proc.command === 'cat' && procs.some(p => p.pid === proc.ppid && /^(?:\S*\/)?sh\s/.test(p.command) && GROK_SERVICE.test(p.command));
+}
+
+/**
+ * The command of a live process under the CLI that is neither an MCP server nor caffeinate, if any. `grok`: grok's own
+ * service is looked through, and what runs under it is read; the sleep rule asks for it (agent-sleep.ts), and the stall
+ * watch goes on taking the service for work.
+ */
+export function toolAtWork(cliPid: number, procs: Proc[], mcpServers: readonly McpServerSpec[] = [], opts: { grok?: boolean } = {}): string | undefined {
   const queue = childrenOf(cliPid, procs);
   for (let i = 0; i < queue.length && i < 512; i++) {
     const proc = queue[i];
     if (isZombie(proc)) continue;
     if (isCaffeinate(proc.command) || isConfiguredMcpServer(proc.command, mcpServers)) continue;
+    if (opts.grok && partOfGrok(proc, procs)) {
+      queue.push(...childrenOf(proc.pid, procs));
+      continue;
+    }
     return proc.command;
   }
   return undefined;

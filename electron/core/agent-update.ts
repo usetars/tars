@@ -12,7 +12,7 @@ import { launchSettings, changedLaunchSettings, restartForSettings, type Restart
 import { assignRole, requestedRole } from './agent-role';
 import { planModeRefusal } from '../providers/plan-mode';
 import { endpointAutoRefusal } from '../providers/endpoint-auto';
-import { notOfferedRefusal, unknownProviderRefusal } from '../providers/not-offered';
+import { notOfferedRefusal, unnamedCliRefusal } from '../providers/not-offered';
 import { agyModelRefusal } from '../providers/agy-models';
 import { skillsProblem } from '../utils/skill-name';
 import { getProvider } from '../providers';
@@ -82,6 +82,8 @@ export interface AgentUpdate {
 export interface AgentUpdateOptions {
   /** Refuse a change that needs a new terminal while a CLI runs or starts in the agent's, rather than end it. */
   endsNoCli?: boolean;
+  /** Asked over the local API: a CLI it changes is not the user's choice (services/pick-cli.ts). */
+  byAgent?: true;
   /** The settings an endpoint is checked against: the app's own, as the caller holds them (else read from disk). */
   settings?: AppSettings;
 }
@@ -138,7 +140,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
   }
   // A provider that takes no new agent takes no agent of another one either; one already on it keeps it.
   const notOffered = notOfferedRefusal(params.provider, agent.provider)
-    ?? (params.provider === agent.provider ? null : unknownProviderRefusal(params.provider));
+    ?? (params.provider === undefined || params.provider === agent.provider ? null : unnamedCliRefusal(params.provider));
   if (notOffered) return { success: false, error: `Not saved: ${notOffered}.` };
   // Moved to another CLI with no model named: the one it ran on goes with it only where the new CLI runs it too.
   if (params.provider !== undefined && params.provider !== agent.provider && params.model === undefined) {
@@ -333,6 +335,10 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
       agent.ptyCwd = undefined;
       agent.status = 'idle';
       agent.currentTask = undefined;
+    }
+    if (params.provider !== agent.provider) {
+      agent.cliByAgent = opts.byAgent;
+      agent.cliChosenAt = opts.byAgent ? undefined : new Date().toISOString();
     }
     agent.provider = params.provider;
   }

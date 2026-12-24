@@ -24,7 +24,8 @@ vi.mock('uuid', () => ({
 const h = vi.hoisted(() => ({
   tmpDir: process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:os').tmpdir(), `dorothy-team-test-${process.pid}`),
 }));
-vi.mock('../../../electron/constants', () => ({
+vi.mock('../../../electron/constants', async (importOriginal) => ({
+  ...await importOriginal<Record<string, unknown>>(),
   DATA_DIR: h.tmpDir,
 }));
 
@@ -110,7 +111,7 @@ describe('team-template-handlers', () => {
       const result = await invoke('teamTemplate:create', {
         name: '  My Team  ',
         members: [
-          { name: 'Dev', worktreeBranch: ' feat/x ' },
+          { name: 'Dev', provider: 'opencode', worktreeBranch: ' feat/x ' },
           { name: '   ' },            // dropped: blank name
           null,                        // dropped: not an object
           { name: 'Reviewer', provider: 'codex', permissionMode: 'normal', skills: ['review'] },
@@ -121,7 +122,7 @@ describe('team-template-handlers', () => {
       expect(result.team.name).toBe('My Team');
       expect(result.team.members).toHaveLength(2);
       expect(result.team.members[0]).toMatchObject({
-        name: 'Dev', character: 'robot', provider: 'claude', permissionMode: 'auto', worktreeBranch: 'feat/x',
+        name: 'Dev', character: 'robot', provider: 'opencode', permissionMode: 'auto', worktreeBranch: 'feat/x',
       });
       expect(result.team.members[1]).toMatchObject({ name: 'Reviewer', provider: 'codex', permissionMode: 'normal' });
 
@@ -136,9 +137,9 @@ describe('team-template-handlers', () => {
       const result = await invoke('teamTemplate:create', {
         name: 'Roles',
         members: [
-          { name: 'Lead', role: 'orchestrator' },
-          { name: 'Planner', orchestratorMode: true },
-          { name: 'Orchestrator docs' },
+          { name: 'Lead', provider: 'codex', role: 'orchestrator' },
+          { name: 'Planner', provider: 'claude', orchestratorMode: true },
+          { name: 'Orchestrator docs', provider: 'pi' },
         ],
       }) as { success: boolean; team: { members: Array<Record<string, unknown>> } };
 
@@ -155,6 +156,17 @@ describe('team-template-handlers', () => {
         .toMatchObject({ success: false, error: 'Invalid role: boss' });
     });
 
+    // 3.0.0, no CLI is the main one. How it fails, written before the code: a member that names no CLI is saved on Claude
+    // Code; one on a CLI Tars does not know is saved, and its agent runs another; the refusal does not say which member.
+    it.each([
+      ['none', {}, 'Dev: no CLI is named for it. Choose the one it runs on'],
+      ['one Tars does not know', { provider: 'evilcorp' }, 'Dev: this Tars does not know the provider "evilcorp". Update Tars, or give the agent another one'],
+    ])('refuses a member whose CLI is %s, and saves nothing', async (_what, cli, error) => {
+      const members = [{ name: 'Lead', provider: 'codex' }, { name: ' Dev ', ...cli }];
+      expect(await invoke('teamTemplate:create', { name: 'Bad', members })).toEqual({ success: false, error });
+      expect(await invoke('teamTemplate:list')).toMatchObject({ teams: [{ builtin: true }] });
+    });
+
     it('rejects a team without a name or without members', async () => {
       expect(await invoke('teamTemplate:create', { name: '', members: [{ name: 'x' }] }))
         .toMatchObject({ success: false });
@@ -167,7 +179,7 @@ describe('team-template-handlers', () => {
 
   describe('teamTemplate:delete', () => {
     it('deletes a user team but never the builtin', async () => {
-      const created = await invoke('teamTemplate:create', { name: 'Doomed', members: [{ name: 'x' }] }) as { team: { id: string } };
+      const created = await invoke('teamTemplate:create', { name: 'Doomed', members: [{ name: 'x', provider: 'claude' }] }) as { team: { id: string } };
 
       expect(await invoke('teamTemplate:delete', created.team.id)).toMatchObject({ success: true });
       const list = await invoke('teamTemplate:list') as { teams: unknown[] };

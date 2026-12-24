@@ -571,15 +571,21 @@ async function agyTurnStart(input) {
   return '';
 }
 
-// antigravity/on-stop.sh: the turn's end (its answer is read from agy's transcript by Tars)
+// antigravity/on-stop.sh: the turn's end (its answer is read from agy's transcript by Tars), and the error agy names
 async function agyOnStop(input) {
   const agentId = agyAgent();
   if (!agentId) return '';
   const { hookLog } = logPaths();
   const sessionId = jqRaw(input, ['conversationId']);
   appendLog(hookLog, `[${stamp()}] AGY STOP hook. AGENT_ID=${agentId} SESSION_ID=${sessionId}`);
+  const error = typeof input?.error === 'string' ? input.error : '';
+  const cut = /cancel/i.test(String(input?.terminationReason ?? '')) || /^\s*(context )?cancell?ed\W*$/i.test(error);
+  const failed = /\S/.test(error) && !cut;
   await postJson(`${apiUrl()}/api/hooks/status`, token(),
-    JSON.stringify({ agent_id: agentId, hook: 'Stop', session_id: sessionId, status: 'idle' }));
+    JSON.stringify({
+      agent_id: agentId, hook: 'Stop', session_id: sessionId, status: failed ? 'error' : 'idle',
+      ...(failed ? { error_kind: 'agy_turn_failed', error_message: Array.from(error).slice(0, 2000).join('') } : {}),
+    }));
   return '';
 }
 

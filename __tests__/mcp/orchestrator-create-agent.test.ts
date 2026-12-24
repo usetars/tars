@@ -21,6 +21,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *    nothing to ask for but Claude, and says so ("my tool only makes Claude
  *    agents", measured by JeanBrasse on 2026-10-14).
  * 8. An effort or a permission mode outside its values reaches the API.
+ * 9. (3.0.0) The agent is made on a CLI Tars picked, and the answer does not say which, or not why.
  */
 
 vi.mock('../../mcp-orchestrator/src/utils/api.js', () => ({
@@ -80,6 +81,12 @@ beforeEach(() => {
 });
 
 describe('create_agent', () => {
+  it('9. says which CLI the agent is on, and why', async () => {
+    mockApiRequest = vi.fn(async () => ({ agent: { id: 'new', name: 'fresh', provider: 'codex' }, cli: { provider: 'codex', why: 'none was named, and it is the CLI of the agent that asked' } }));
+    const answer = JSON.stringify(await (await loadCreateAgent())({ name: 'fresh' }));
+    expect(answer).toContain('Its CLI is codex: none was named, and it is the CLI of the agent that asked');
+  });
+
   it('passes allowCrossProject on when it is asked to', async () => {
     const create = await loadCreateAgent();
 
@@ -119,6 +126,8 @@ describe('create_agent: any provider and any CLI (2.0.2)', () => {
     expect(description).not.toMatch(/\bgemini\b/);
     // Nor on the old Custom (OpenAI-compatible) (2.1.0, 18/12): its name is now the model servers'.
     expect(description).not.toMatch(/\bcustom-openai\b/);
+    // 9. (3.0.0, no CLI is the main one) The model reads that a provider left out is Claude Code's, whatever it runs on.
+    expect(description).toMatch(/Omit for your own CLI; .*the answer says which and why\.$/);
   });
 
   it('8. refuses an effort or a permission mode outside its values before the API', async () => {

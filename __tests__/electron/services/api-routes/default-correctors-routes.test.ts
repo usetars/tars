@@ -169,7 +169,7 @@ describe('names given over the API', () => {
   });
 
   it("A4: Tars's own pass creating a \"QA\" makes no corrector", async () => {
-    const made = await createAs({ internal: true }, { name: 'QA', projectPath: beta });
+    const made = await createAs({ internal: true }, { name: 'QA', projectPath: beta, provider: 'claude' });
     expect(made.status, JSON.stringify(made.answer)).toBe(200);
     expect(correctors()).toEqual([[], []]);
   });

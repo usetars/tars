@@ -6,7 +6,7 @@
 // - a `session` row (`ses_` and base62, its `directory`) written at the session's first prompt;
 // - each message a `message` row whose `data` holds `role` and `time.created`; an assistant's also `time.completed`,
 //   `finish` (`stop` at the turn's end), `tokens` and `modelID`; its text in `part` rows of type `text`.
-// One session per stand-in process, in the folder it runs in. CommonJS, so that the specs' inline stand-ins (run by
+// One session per stand-in process, in the folder it runs in: its own, or the one it is told to go on in. CommonJS, so that the specs' inline stand-ins (run by
 // node from a file of their own) can require it by its path, and e2e/fake-clis.mjs import it.
 // Node's own modules through process.getBuiltinModule, as e2e/cli-homes.mjs takes them.
 const fs = process.getBuiltinModule('node:fs');
@@ -63,6 +63,13 @@ function ensureSession(cwd = process.cwd()) {
   return sessionId;
 }
 
+/** `--session <id>`: this process goes on in a session of the database. False, and nothing changed, without it. */
+function useSession(id) {
+  if (!open().prepare('SELECT id FROM session WHERE id = ?').get(id)) return false;
+  sessionId = id;
+  return true;
+}
+
 const DEFAULT_TOKENS = { input: 12, output: 7, reasoning: 0, cache: { read: 0, write: 0 } };
 
 function message(data, text, at) {
@@ -102,4 +109,4 @@ function putPart(id, messageId, timeCreated, timeUpdated, data) {
     .run(id, messageId, sessionId, timeCreated, timeUpdated, JSON.stringify(data));
 }
 
-module.exports = { dbPath, ensureSession, beginTurn, assistantMessage, endTurn, putPart };
+module.exports = { dbPath, ensureSession, useSession, beginTurn, assistantMessage, endTurn, putPart };

@@ -162,7 +162,7 @@ function running(id: string, fields: Partial<AgentStatus> = {}): { agent: AgentS
 const update = (params: Record<string, unknown>) =>
   handlers.get('agent:update')!({}, params) as Promise<{ success: boolean; error?: string; agent?: AgentStatus }>;
 const create = (config: Record<string, unknown>) =>
-  handlers.get('agent:create')!({}, { projectPath: project, skills: [], ...config }) as Promise<AgentStatus>;
+  handlers.get('agent:create')!({}, { projectPath: project, skills: [], provider: 'claude', ...config }) as Promise<AgentStatus>;
 const start = (id: string) => handlers.get('agent:start')!({}, { id, prompt: '', options: { resume: true } });
 
 /** A launch, with the clock run past the half second a fresh terminal waits. */

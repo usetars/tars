@@ -84,5 +84,6 @@ export function getAllProviders(): CLIProvider[] {
  * Check if a provider ID is valid.
  */
 export function isValidProvider(id: string): id is AgentProvider {
-  return id === 'local' || id in providers;
+  // Its own ids alone: `in` would take a name every object has (`constructor`) for a provider.
+  return id === 'local' || Object.hasOwn(providers, id);
 }

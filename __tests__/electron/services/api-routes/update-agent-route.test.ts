@@ -711,13 +711,26 @@ describe('when it applies: a running turn is never cut', () => {
   it('16c. codex up: at its next start, on a new conversation, its terminal alive', async () => {
     const terminal = liveCli('pty-w1', 'codex');
     Object.assign(agents.get('w1')!, { ptyId: 'pty-w1', status: 'running' });
-    vi.mocked(restartForSettings).mockReturnValueOnce({ action: 'next-launch', why: 'its CLI does not report the end of a turn' });
+    vi.mocked(restartForSettings).mockReturnValueOnce({ action: 'next-launch', why: 'Tars does not restart this CLI for a change of settings' });
     const { answer, status } = await update('w1', { model: 'gpt-new', effort: 'high' });
     expect(status).toBe(200);
     expect(answer).toMatchObject({ applies: 'next-start', session: 'new' });
+    expect(agents.get('w1')!.cliByAgent, 'its CLI is as it was').toBeUndefined();
     expect(String(answer.text)).toMatch(/next start/);
+    // Codex's turns are read from its session log (hasEndOfTurn): the reason said is never that Tars cannot see them end.
+    expect(String(answer.text)).not.toMatch(/turns? ends?/);
     expect(terminal.kill).not.toHaveBeenCalled();
     expect(agents.get('w1')).toMatchObject({ model: 'gpt-new', effort: 'high', ptyId: 'pty-w1' });
+  });
+
+  it('16i. Qwen Code up: restarted as Claude Code is, and the answer says so, not that it waits for its next start', async () => {
+    liveCli('pty-w1', 'qwen');
+    Object.assign(agents.get('w1')!, { provider: 'qwen-code', ptyId: 'pty-w1', status: 'running', resumableSessionId: '11111111-2222-3333-4444-555555555555' });
+    vi.mocked(restartForSettings).mockReturnValueOnce({ action: 'waiting', for: 'turn' });
+    const { answer, status } = await update('w1', { effort: 'low' });
+    expect(status).toBe(200);
+    expect(answer).toMatchObject({ applies: 'when-free', waitingFor: 'turn' });
+    expect(String(answer.text)).not.toMatch(/next start/);
   });
 
   it('16d. no CLI up: at its next start, which continues the conversation only on the first start since Tars opened', async () => {
@@ -750,6 +763,12 @@ describe('when it applies: a running turn is never cut', () => {
     // The shell it waited in had the old CLI's environment: ended, as the window ends it.
     expect(shell.kill).toHaveBeenCalled();
     expect(consumeResumeSessionId(agents.get('w1')!)).toBeNull();
+    // Not the user's choice of a CLI (services/pick-cli.ts), until they make it in the window.
+    expect(agents.get('w1')).toMatchObject({ cliByAgent: true });
+    expect(agents.get('w1')!.cliChosenAt).toBeUndefined();
+    await updateAgent({ id: 'w1', provider: 'codex' });
+    expect(agents.get('w1')!.cliByAgent).toBeUndefined();
+    expect(agents.get('w1')!.cliChosenAt).toEqual(expect.any(String));
   });
 
   it('16f. a name or skills only: nothing restarted, its running session keeps the old ones until its next start', async () => {

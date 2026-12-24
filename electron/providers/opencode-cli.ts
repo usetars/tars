@@ -117,3 +117,46 @@ export function opencodeSessionOf(uuid: string, folders: string[], dbPath = open
     db?.close();
   }
 }
+
+/** What a database says of a session: at rest with nothing under it at work, something at work, or no answer. */
+export type SessionRest = 'quiet' | 'working' | 'unknown';
+
+/** Past this many sessions under one, the answer is that there is none, not a long read on the main thread. */
+const SESSIONS_READ = 500;
+
+/**
+ * Whether opencode's session `sessionId` can be left and taken up again with nothing lost (services/agent-sleep.ts):
+ * the database has it, its last message is an ended one, and so is the last one of every session under it (its
+ * subagents', `parent_id`), which no process shows. A message ended is an assistant's with an `error`, or completed on
+ * another `finish` than `tool-calls`, a step whose turn goes on. Kilo is a fork of opencode, with a database of its own:
+ * read the same way, and one laid out otherwise answers `unknown`, as one that cannot be read. Opened read only.
+ */
+export function sessionRestOf(sessionId: string, dbPath: string): SessionRest {
+  if (!fs.existsSync(dbPath)) return 'unknown';
+  let db: Database.Database | undefined;
+  try {
+    db = new Database(dbPath, { readonly: true, fileMustExist: true, timeout: OPENCODE_LOCK_WAIT_MS });
+    if (!db.prepare('SELECT id FROM session WHERE id = ?').get(sessionId)) return 'unknown';
+    const under = db.prepare('SELECT id FROM session WHERE parent_id = ?');
+    const last = db.prepare('SELECT data FROM message WHERE session_id = ? ORDER BY time_created DESC, id DESC LIMIT 1');
+    const ids = [sessionId];
+    for (let i = 0; i < ids.length; i++) {
+      if (ids.length > SESSIONS_READ) return 'unknown';
+      if (!endedOn((last.get(ids[i]) as { data: string } | undefined)?.data)) return 'working';
+      ids.push(...(under.all(ids[i]) as Array<{ id: string }>).map((row) => row.id));
+    }
+    return 'quiet';
+  } catch {
+    return 'unknown';
+  } finally {
+    db?.close();
+  }
+}
+
+/** Whether a session whose last message is this one has nothing going on. A session with no message has yet to begin. */
+function endedOn(data: string | undefined): boolean {
+  if (!data) return false;
+  const message = JSON.parse(data) as { role?: string; error?: unknown; finish?: string; time?: { completed?: number } };
+  if (message.role !== 'assistant') return false;
+  return !!message.error || (!!message.time?.completed && message.finish !== 'tool-calls');
+}

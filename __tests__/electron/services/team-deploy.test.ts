@@ -466,6 +466,14 @@ describe('the project\'s setup list, applied at deploy (FRO-869)', () => {
     expect(await deploy({ members, startOnDeploy: false })).toMatchObject({ success: true, skipped: [{ member: 'QA' }] });
   });
 
+  // 3.0.0, no CLI is the main one; written before the code. A team saved by another Tars, or by hand.
+  it('25. a member that names no CLI refuses the team before anything is written or made', async () => {
+    const reason = 'no CLI is named for it. Choose the one it runs on';
+    const members = [...TEAM, member('QA', { provider: undefined as never })];
+    expect(await deploy({ members, setup: { ci: true } })).toMatchObject({ success: false, code: 'invalid', error: `Nothing was made: QA: ${reason}`, failed: [{ member: 'QA', reason }] });
+    expect(log).toEqual([]);
+  });
+
   it('21. no list, no step', async () => {
     const r = await deploy({ startOnDeploy: false });
     expect(r).toMatchObject({ success: true, setup: [] });
