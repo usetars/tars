@@ -731,9 +731,9 @@ export function answerVersions(home) {
     const file = beside ? path.join(path.dirname(named), beside) : named;
     if (!fs.existsSync(file) || !fs.realpathSync(file).startsWith(fs.realpathSync(home) + path.sep)) continue;
     const text = fs.readFileSync(file, 'utf8');
-    const firstLine = text.slice(0, text.indexOf('\n') + 1);
-    if (!/^#!.*node/.test(firstLine) || text.includes('--version')) continue;
-    // On the script's own second line: an error in it keeps its line number.
+    const firstLine = /^#!.*node.*\n/.exec(text)?.[0] ?? '';
+    if ((!firstLine && !beside) || text.includes('--version')) continue;
+    // On a line the script already has: an error in it keeps its line number.
     fs.writeFileSync(file, `${firstLine}if (process.argv.length === 3 && process.argv[2] === '--version') { console.log('2.1.288 (Claude Code)'); process.exit(0); } ${text.slice(firstLine.length)}`);
   }
 }

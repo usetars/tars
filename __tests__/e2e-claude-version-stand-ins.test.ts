@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { answerVersions, writeNodeCli } from '../e2e/fixture.mjs';
+import { answerVersions, launchSandboxed, writeNodeCli } from '../e2e/fixture.mjs';
 
 /**
  * Tars asks an agent's script `--version` before its first launch when the place it is in says no version (BAC-919),
@@ -17,6 +17,8 @@ import { answerVersions, writeNodeCli } from '../e2e/fixture.mjs';
  * 4. One that has an answer of its own, another CLI's stand-in, a shell script (a live spec's, which starts the real
  *    claude), a program, or a file outside the sandbox is changed.
  * 5. A second launch on the same home adds the answer again.
+ * 6. npm's shim on Windows names a script with no `#!` line, which is left without an answer.
+ * 7. launchSandboxed starts the app before its stand-ins answer, or never has them answer.
  */
 
 let home: string;
@@ -62,6 +64,24 @@ describe('the stand-ins of claude a sandbox starts', () => {
       .concat({ id: 'gone', provider: 'claude', cliPath: path.join(home, 'gone') }));
     answerVersions(home);
     for (const [file, text] of Object.entries(files)) expect(fs.readFileSync(file, 'utf8'), file).toBe(text);
+  });
+
+  it('6. the script behind npm\'s shim answers, with no first line of its own', () => {
+    const shim = path.join(home, 'claude.cmd');
+    fs.writeFileSync(script('behind'), SESSION);
+    fs.writeFileSync(shim, `endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\behind.cjs" %*\r\n`);
+    seed([{ id: 'a', provider: 'claude', cliPath: shim }]);
+    answerVersions(home);
+    expect(run(script('behind'), '--version')).toBe('2.1.288 (Claude Code)\n');
+    expect(run(script('behind'), '--resume', 'x')).toBe('a session, --resume x\n');
+  });
+
+  it('7. they answer by the time the app is started', async () => {
+    seed([{ id: 'a', provider: 'claude', cliPath: writeNodeCli(script('own'), SESSION) }]);
+    let said = '';
+    const recorder = { launch: async () => { said = run(script('own'), '--version'); throw new Error('recorded'); } };
+    await expect(launchSandboxed(recorder as never, home)).rejects.toThrow('recorded');
+    expect(said).toBe('2.1.288 (Claude Code)\n');
   });
 
   it('a home with no agents yet, or a file that is no JSON, is left to the spec', () => {
