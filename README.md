@@ -349,7 +349,7 @@ conversation with the project's orchestrator on one topic.
   its detail beside the list: its changes and commits, the files it reads, its
   skills and permissions, what was approved for it, and an orchestrator's team.
 - **More.** Projects and Agents open their page; Review, Logs, Vault, Extensions, Usage,
-  Traces, Resources, Brain and What's New open as cards above the app. Settings is
+  Traces, Resources, Brain and Changelog open as cards above the app. Settings is
   a page, from its own icon. Tars, all projects is the Chat: Hermes and a room per
   project.
 - **The theme.** Settings, Preferences, Appearance: Dark or Light.

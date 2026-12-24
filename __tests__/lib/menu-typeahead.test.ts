@@ -10,13 +10,13 @@ import { typeaheadIndex } from '../../src/lib/menu-typeahead';
  * 5. from no row at all (the menu opened with the mouse), the first match is skipped.
  */
 
-const ROWS = ['Agents', 'Review', 'Resources', 'Usage', 'Settings', "What's New"];
+const ROWS = ['Agents', 'Review', 'Resources', 'Usage', 'Settings', 'Changelog'];
 const at = (word: string) => ROWS.indexOf(word);
 
 describe('typeaheadIndex', () => {
   it.each([
     ['u', 'Agents', 'Usage', 1],
-    ['W', 'Agents', "What's New", 1],
+    ['C', 'Agents', 'Changelog', 1],
     ['r', 'Agents', 'Review', 2],
     ['rr', 'Review', 'Resources', 2],
     ['rrr', 'Resources', 'Review', 2],

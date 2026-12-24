@@ -19,7 +19,9 @@ import type { AgentStatus, ChatView } from '../../src/types/electron';
  * 10. a file reads without its project or its folder, a folder with a trailing slash doubles it, or a Windows root gives
  *     a path that opens nothing;
  * 11. the arrows stop at an end, or start from nowhere when the chosen result went away;
- * 12. folding the sidebar is not found, says it folds when it unfolds, or joins the actions shown before anything is typed.
+ * 12. folding the sidebar is not found, says it folds when it unfolds, or joins the actions shown before anything is typed;
+ * 13. a page whose name changed is not found by its old one, typed with any apostrophe or with none; it is shown under it;
+ *     or it comes before a page that has the word typed in its name.
  */
 
 const NOW = Date.parse('2026-12-22T10:00:00.000Z');
@@ -41,6 +43,8 @@ const PAGES: PaletteInput['pages'] = [
   { id: 'home', label: 'Home', open: { href: '/home' }, first: true },
   { id: 'dashboard', label: 'Workspace', open: { href: '/' }, keys: '⌘1', first: true },
   { id: 'usage', label: 'Usage', open: { card: 'usage' }, keys: '⌘0' },
+  { id: 'whats-new', label: 'Changelog', also: "What's New", open: { card: 'whats-new' } },
+  { id: 'newsletter', label: 'Team newsletter', open: { href: '/newsletter' } },
 ];
 const find = (query: string, o: { chats?: ChatView[]; agents?: AgentStatus[]; tab?: PaletteInput['tab']; folded?: boolean } = {}) => {
   const agents = o.agents ?? [orion];
@@ -89,6 +93,19 @@ describe('paletteGroups, something typed', () => {
     expect(find('new agent').groups).toMatchObject([{ head: 'Actions', found: [{ title: 'New agent', open: { act: 'new-agent' } }] }]);
     const qa = agent({ id: 'qa', name: 'Usage tester' });
     expect(said(find('usage', { agents: [orion, qa], tab: 'chats' }).groups)).toEqual(['Agents: Usage tester']);
+  });
+});
+
+describe('a page whose name changed', () => {
+  it('is found by its old name, however it is typed, and shown under its own (13)', () => {
+    for (const typed of ["what's new", 'What\u2019s New', 'whats new', "new what's", 'changelog']) {
+      expect(find(typed).groups, typed).toMatchObject([{ head: 'Pages', found: [{ id: 'page:whats-new', title: 'Changelog', open: { card: 'whats-new' } }] }]);
+      expect(find(typed).count, typed).toBe(1);
+    }
+  });
+
+  it('comes after a page that has the word in its name (13)', () => {
+    expect(find('new').groups.find(g => g.head === 'Pages')?.found.map(f => f.title)).toEqual(['Team newsletter', 'Changelog']);
   });
 });
 

@@ -53,7 +53,7 @@ export function UpdateRow() {
   const percent = flow?.percent ?? 0;
   // electron-updater's event names no release page (update-checker.ts): its tag's page, v<version>, is the same one.
   const releaseUrl = flow?.releasePage || `${RELEASE_TAG_URL}${latest}`;
-  const whatsNew = <Button onClick={() => window.electronAPI?.updates?.openExternal(releaseUrl)}>{"What's new"}</Button>;
+  const changelog = <Button onClick={() => window.electronAPI?.updates?.openExternal(releaseUrl)}>Changelog</Button>;
 
   // The state, said in the row beside its button (series 2 of the owner's answers: nothing under a label).
   let line: { text: string; tone: string; title?: string } | null = null;
@@ -68,7 +68,7 @@ export function UpdateRow() {
     case 'available':
       control = (
         <div className="flex items-center gap-2">
-          {whatsNew}
+          {changelog}
           <Button variant="primary" onClick={startUpdate}>{flow?.downloadPage ? 'Open the download page' : `Update to ${latest}`}</Button>
         </div>
       );
@@ -87,7 +87,7 @@ export function UpdateRow() {
       // The release's page has the installer: the way out when Tars cannot replace itself.
       control = (
         <div className="flex items-center gap-2">
-          {whatsNew}
+          {changelog}
           <Button onClick={restartIntoUpdate}><RotateCcw className="w-3.5 h-3.5" />Retry</Button>
         </div>
       );

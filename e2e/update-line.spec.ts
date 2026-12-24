@@ -17,7 +17,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 5. Settings and the sidebar say two different things of one update;
  * 6. a restart that never happens stays on "Restarting" for good, or has no Retry;
  * 7. a button leaves the sidebar in the narrowest window (1200 wide): the words are cut, never a button;
- * 8. a release with no in-app download starts one instead of opening its page.
+ * 8. a release with no in-app download starts one instead of opening its page;
+ * 9. Settings names the release's page otherwise than Changelog, or its button opens another page.
  * Red on the build before (feat/v3-sidebar): the click opens the window "Update Available".
  * The artefact: values.json (the line's words at each step, the page opened) and a screenshot per step.
  * Reproduce: npx playwright test e2e/update-line.spec.ts --retries=0
@@ -149,7 +150,16 @@ test('an update is one line of the sidebar: it starts, stops with its reason, re
     await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 30_000 });
     await offer('9.9.9');
     const row = page.getByRole('main').locator('div', { has: page.getByText(/^Tars \d/) }).last();
-    await page.getByRole('main').getByRole('button', { name: 'Update to 9.9.9', exact: true }).click({ timeout: 60_000 });
+    // 9. Beside the update, the page of that release.
+    const settings = page.getByRole('main');
+    await expect(settings.getByRole('button', { name: 'Update to 9.9.9', exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(settings.getByRole('button', { name: 'Changelog', exact: true })).toBeVisible();
+    await expect(settings.getByText(/what.?s new/i)).toHaveCount(0);
+    await stepShot(page, '05-settings-changelog');
+    await settings.getByRole('button', { name: 'Changelog', exact: true }).click();
+    const takeOpened = () => app.evaluate(() => { const g = globalThis as Main; return g.opened!.splice(0); });
+    await expect.poll(async () => { said.releasePage = [...((said.releasePage as string[]) ?? []), ...await takeOpened()]; return said.releasePage; }).toEqual(['https://github.com/usetars/tars/releases/tag/v9.9.9']);
+    await settings.getByRole('button', { name: 'Update to 9.9.9', exact: true }).click();
     await expect(line).toContainText('Downloading 9.9.9');
     await send('app:update-progress', { percent: 77, bytesPerSecond: 1, transferred: 77, total: 100 });
     await expect(line).toContainText('77 %');

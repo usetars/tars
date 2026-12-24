@@ -15,7 +15,7 @@ export default function WhatsNewPage() {
   return (
     <div className="flex-1 overflow-y-auto w-full">
       <PageHeader
-        title="What's New"
+        title="Changelog"
         subtitle="Release history and recent improvements to Tars"
       />
 

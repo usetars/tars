@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
 
-/** Whether What's New has a release the person has not opened yet: the dot on More and on its What's New row. */
+/** Whether Changelog has a release the person has not opened yet: the dot on More and on its row there. */
 export function useWhatsNewBadge() {
   const [hasNew, setHasNew] = useState(false);
 

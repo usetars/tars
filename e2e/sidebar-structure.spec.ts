@@ -19,7 +19,8 @@ import { PAGES } from './surfaces.mjs';
  * 7. what is drawn but does not exist yet shows as a dead entry (NOT_YET);
  * 8. Delete deletes without asking, or Escape on the question deletes;
  * 9. a very long name, project or branch pushes a row's button, its state or a dialog's buttons out of their box, in the
- *    narrowest window (1200 wide): the words are cut, never a button.
+ *    narrowest window (1200 wide): the words are cut, never a button;
+ * 10. the page of releases, Changelog, has another name in its card or at its own address than in More.
  * Red on the build before (cea384f070): no Workspace, no agent row, Projects not in More.
  * The artefact: values.json (every page and how it opened, the rows, More) and a screenshot per step.
  * Reproduce: npx playwright test e2e/sidebar-structure.spec.ts --retries=0
@@ -28,7 +29,7 @@ import { PAGES } from './surfaces.mjs';
 const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
 
 /** More as 4.08 draws it, and Traces, which has a page. What waits for its function keeps its place here. */
-const DRAWN = ['Projects', 'Inbox', 'Agents', 'Review', 'Logs', 'Vault', 'Extensions', 'Usage', 'Traces', 'Resources', 'Brain', 'Lessons', "What's New", 'Customize the sidebar'];
+const DRAWN = ['Projects', 'Inbox', 'Agents', 'Review', 'Logs', 'Vault', 'Extensions', 'Usage', 'Traces', 'Resources', 'Brain', 'Lessons', 'Changelog', 'Customize the sidebar'];
 const NOT_YET = ['Inbox', 'Lessons', 'Customize the sidebar'];
 /** The pages of More that are pages of their own, reached at their address; the others open as a card. */
 const OWN_PAGES = ['Projects', 'Agents'];
@@ -41,7 +42,7 @@ const WAYS: Record<string, Way> = {
   '/chat': { row: 'Tars, all projects' }, '/chats': { row: 'Orion' }, '/project': { project: 'atlas-demo' },
   '/projects': { more: 'Projects' }, '/agents': { more: 'Agents' }, '/review': { more: 'Review' }, '/logs': { more: 'Logs' },
   '/vault': { more: 'Vault' }, '/skills': { more: 'Extensions' }, '/usage': { more: 'Usage' }, '/traces': { more: 'Traces' },
-  '/resources': { more: 'Resources' }, '/memory': { more: 'Brain' }, '/whats-new': { more: "What's New" },
+  '/resources': { more: 'Resources' }, '/memory': { more: 'Brain' }, '/whats-new': { more: 'Changelog' },
 };
 /** Not pages of the window: the menu bar's own popover, and the pieces' page, which no shipped app has. */
 const ELSEWHERE = ['/tray-panel', '/gallery'];
@@ -132,6 +133,21 @@ test('the sidebar: every page is reached, agents and chats by project, a click o
     await page.keyboard.press('Escape');
     expect(await foot.getByRole('link').evaluateAll(links => links.map(l => l.getAttribute('aria-label')))).toEqual(FOOT);
     await expect(foot.getByRole('link', { name: 'Kanban', exact: true })).toHaveAttribute('aria-current', 'page');
+
+    // 10. One name for the page of releases: the card's alone in the card, the page's at its address.
+    await foot.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: /^(Changelog|What's New)$/ }).click();
+    const releases = page.locator('[data-page-card]');
+    await expect(releases.getByText('Release history and recent improvements to Tars')).toBeVisible({ timeout: 30_000 });
+    seen.releasesCard = await releases.locator('h1, h2').allInnerTexts();
+    expect.soft(seen.releasesCard).toEqual(['Changelog']);
+    await stepShot(page, '02-changelog');
+    await go('/whats-new');
+    const title = page.getByRole('main').getByRole('heading', { level: 1 });
+    await expect(title).toBeVisible({ timeout: 30_000 });
+    seen.releasesPage = await title.innerText();
+    expect.soft(seen.releasesPage).toBe('Changelog');
+    await go('/kanban');
 
     // 5. The name of a page's icon, on hover then on keyboard focus.
     const tip = page.getByRole('tooltip');
