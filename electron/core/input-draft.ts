@@ -340,6 +340,9 @@ export function feedDraftSubmitting(d: Draft, data: string): { draft: Draft; sub
 
 /** A line a CLI runs rather than sends to its model: a slash command (a path has a second slash), or a shell one. */
 const COMMAND = /^(?:\/[\w:-]*(?:\s|$)|!)/;
+export function isCommandLine(text: string): boolean {
+  return COMMAND.test(text);
+}
 /** Ends in a file or a skill being named (a price, "$5", is neither): the CLIs list what fits under it, and an Enter there picks one. */
 const PICKING = /(?:^|\s)(?:@|\$(?!\d))\S*$/;
 /** Keys that take text back and that the draft does not follow: Ctrl+U, Ctrl+K, Ctrl+W, Alt+Backspace. */

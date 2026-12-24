@@ -191,12 +191,12 @@ export function useElectronAgents() {
     return answer;
   }, []);
 
-  // Send input to an agent
-  const sendInput = useCallback(async (id: string, input: string) => {
+  // Send an agent a line made for a gesture: never keys, it waits for a question on its screen to be answered
+  const sendLine = useCallback(async (id: string, line: string) => {
     if (!isElectron()) {
       throw new Error('Electron API not available');
     }
-    await window.electronAPI!.agent.sendInput({ id, input });
+    await window.electronAPI!.agent.sendLine({ id, line });
   }, []);
 
   // Subscribe to agent events
@@ -347,7 +347,7 @@ export function useElectronAgents() {
     stopAgent,
     wakeAgent,
     removeAgent,
-    sendInput,
+    sendLine,
     refresh: fetchAgents,
   };
 }

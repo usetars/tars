@@ -1968,7 +1968,12 @@ export interface ElectronAPI {
      * before (answerPermission). False when no such question is held (answered, ended, or another one asked since).
      */
     keepPermission: (id: string, fingerprint: string) => Promise<{ success: boolean; error?: string }>;
-    /** Into the agent's terminal. Asleep, a key wakes it (`woke: true`); a lone Esc or Ctrl+C, a mouse or focus report does nothing. */
+    /**
+     * A line Tars makes for a gesture (a folder added, a skill dropped), into the agent's terminal: a message, which
+     * waits for a question on its screen to be answered (`held`), never keys. What a person types goes by sendInput.
+     */
+    sendLine: (params: { id: string; line: string }) => Promise<{ success: boolean; held?: boolean; woke?: boolean; error?: string }>;
+    /** The keys a person types, and those only. Into the agent's terminal, a question open or not. Asleep, a key wakes it (`woke: true`); a lone Esc or Ctrl+C, a mouse or focus report does nothing. */
     sendInput: (params: { id: string; input: string }) => Promise<{ success: boolean; woke?: boolean; error?: string }>;
     /** An asleep agent's CLI started on its own conversation, nothing typed; refused for one that is not asleep. */
     wake: (id: string) => Promise<{ success: boolean; error?: string }>;

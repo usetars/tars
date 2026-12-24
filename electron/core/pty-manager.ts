@@ -12,7 +12,7 @@ import { killTree } from '../platform/kill-tree';
 import { v4 as uuidv4 } from 'uuid';
 import * as os from 'os';
 import { app, BrowserWindow } from 'electron';
-import { Draft, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, feedDraftSubmitting, isKeystroke, messageEnter, typesText } from './input-draft';
+import { Draft, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, feedDraftSubmitting, isCommandLine, isKeystroke, messageEnter, typesText } from './input-draft';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { envelopeValue } from '../utils/envelope-value';
 import { twoZones } from '../utils/two-zones';
@@ -697,6 +697,11 @@ export interface WriteOrigin {
   task?: string;
   /** A note (2.0.6): it hands no work over, so the task ledger records no hand-off from its sender. */
   note?: boolean;
+  /**
+   * A line Tars made for a person's gesture in the window (writeWindowLine): the turn it opens is theirs, so no work is
+   * handed over by Tars, and a command among them goes in bare.
+   */
+  gesture?: boolean;
   /**
    * Called once, if the message has to wait for a person: somebody is typing
    * in the field, or left something there Tars cannot put back. Not when it
@@ -1387,7 +1392,9 @@ function takeField(ptyProcess: pty.IPty, state: TerminalInput, item: Waiting): v
   } catch {
     inTurn = true;
   }
-  const opensTurn = !inTurn;
+  // A command a gesture made runs in the CLI: no turn, and nothing of what the CLI is owed reaches its model by it.
+  const command = !!item.origin?.gesture && isCommandLine(item.data);
+  const opensTurn = !inTurn && !command;
 
   // What the CLI may have put back after a cut turn: Tars's own message, no longer.
   if (refilled !== undefined) write(ptyProcess, state, '\x7f'.repeat(refilled + REFILL_SLACK));
@@ -1395,8 +1402,8 @@ function takeField(ptyProcess: pty.IPty, state: TerminalInput, item: Waiting): v
   // own lines and the channels' stay as their contracts recorded them.
   const taskRef = item.origin?.sender ? item.origin.taskRef : undefined;
   // Spent by the message that goes in, never by one withdrawn or dropped first.
-  const owed = owedToFirstMessage.get(ptyProcess);
-  owedToFirstMessage.delete(ptyProcess);
+  const owed = command ? undefined : owedToFirstMessage.get(ptyProcess);
+  if (!command) owedToFirstMessage.delete(ptyProcess);
   const chars = writeBody(ptyProcess, state, item.data, item.origin?.sender, taskRef, item.origin?.mark, owed);
   if (opensTurn) state.sinceTurnOpened = { chars, keys: '', alone: true };
   else if (state.sinceTurnOpened) state.sinceTurnOpened.alone = false;
@@ -1411,7 +1418,7 @@ function takeField(ptyProcess: pty.IPty, state: TerminalInput, item: Waiting): v
     // Work handed over, for the task the turn it starts opens (task-ledger.ts). A note hands none over: never its
     // sender's task. The turn it opens at rest is Tars's delivery, with no asker, not one the user typed (the Audit's
     // L1 on #561); typed into a turn under way, it leaves nothing for the next turn to take.
-    const handOff = !item.origin ? undefined : !item.origin.note ? handOffFrom(item.origin.sender) : opensTurn ? { source: 'tars' as const } : undefined;
+    const handOff = !item.origin || item.origin.gesture ? undefined : !item.origin.note ? handOffFrom(item.origin.sender) : opensTurn ? { source: 'tars' as const } : undefined;
     if (item.origin && handOff) noteHandOff(item.origin.agentId, { ...handOff, text: item.origin.task ?? item.data, ref: taskRef });
   }
   enterWhenNoDialog(ptyProcess, state);
@@ -1746,7 +1753,9 @@ export function writeProgrammaticInput(
   // break out of, and is exactly the one where a lone carriage return works.
   data = asTypedText(data);
   // Who this is from, for a traced agent's session (services/traces-runtime.ts): the turn it opens is theirs.
-  noteTypedForTraces(origin, data);
+  // A gesture's line is the person's, as one they typed in the pane; a command opens none (feedHumanKeys).
+  if (!origin?.gesture) noteTypedForTraces(origin, data);
+  else if (!isCommandLine(data)) noteTypedForTraces({ agentId: origin.agentId, sender: { kind: 'user', via: 'pane' } }, data);
   if (!bracketPaste) {
     // Plain shell command for a raw bash/zsh prompt: send directly, or through
     // a file when it holds a tab or a newline (shellLine). Nothing
@@ -1785,6 +1794,15 @@ export function writeProgrammaticInput(
   // The pump runs synchronously as far as the write, so the item has left the
   // queue exactly when it went into the terminal, or was given up.
   return state.queue.includes(item) || item.dropped ? 'held' : 'written';
+}
+
+/**
+ * A line Tars makes for a gesture in the window (a folder added to an agent, a skill dropped on it). Text of Tars's
+ * making, so it waits as every message of Tars's does: for the end of a question on the CLI's screen, and for the field.
+ * Only the keys a person types go through writeHumanInput, which writes into an open question on purpose.
+ */
+export function writeWindowLine(ptyProcess: pty.IPty, agentId: string, line: string): WriteOutcome {
+  return writeProgrammaticInput(ptyProcess, line, true, { agentId, from: 'you', gesture: true });
 }
 
 /**

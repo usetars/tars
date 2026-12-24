@@ -53,7 +53,7 @@ import { notOfferedRefusal } from '../providers/not-offered';
 import { planModeRefusal } from '../providers/plan-mode';
 import { endpointAutoRefusal } from '../providers/endpoint-auto';
 import { withoutRetiredSettings } from '../services/telegram-retired';
-import { messagesWaiting, oweToFirstMessage, writeHumanInput, writeWindowRaw } from '../core/pty-manager';
+import { messagesWaiting, oweToFirstMessage, writeHumanInput, writeWindowLine, writeWindowRaw } from '../core/pty-manager';
 import { killPty } from '../core/pty-kill';
 import { agentStatusOnExit, refuseWhileQuitting } from '../core/quit-state';
 import { killStalePty, notePtyKeys, ensureProjectTrusted, appendAgentOutput, armTaskStartWatch, launchIntoTerminal, cliStartRefusal, agentsRefusal } from '../core/agent-manager';
@@ -75,7 +75,7 @@ import type { TaskQuery } from '../services/task-cost';
 import { oneReadingAtATime } from '../core/one-reading-at-a-time';
 import { consumeResumeSessionId, launchResumes, resolveResumeSessionId, resumeAsksAccount, spendResume } from '../utils/resume-session';
 import { NEW_CONVERSATION_LINE, NEW_CONVERSATION_NOTE } from '../utils/claude-session-owner';
-import { registerAgentLauncher, launchAgent, launchBegins, launchAbandoned, sessionStarting, type AgentLauncher } from '../core/agent-launch';
+import { registerAgentLauncher, launchAgent, launchBegins, launchAbandoned, sessionStarted, sessionStarting, SENDER_WAIT_MS, type AgentLauncher } from '../core/agent-launch';
 import { noTerminalAnswer } from '../core/no-terminal';
 import { orchestratorMoved } from '../core/chat-identity';
 import { launchSettings, restartForSettings, noteLaunch, restartAgent, pendingRestarts } from '../core/agent-restart';
@@ -87,7 +87,7 @@ import * as https from 'https';
 import { getTasmaniaStatus, tasmaniaFetch } from '../services/tasmania-client';
 import { enforcesOrchestratorMode } from '../providers/cli-provider';
 import { withSessionTruth } from '../services/agent-truth';
-import { spawnAgentPty, cliRunningIn, agentShell, agentPtyEnv } from '../core/agent-pty';
+import { spawnAgentPty, cliRunningIn, cliStoppedIn, agentShell, agentPtyEnv } from '../core/agent-pty';
 import { resolveShell, shellArgs, childEnv, toLaunch, withPath, resolveCliBinary, cliEnv } from '../platform';
 import { spawnSkillInstallerOnWindows, startPluginInstallOnWindows } from '../core/installer-pty';
 import { updateSharedJsonSync } from '../utils/shared-file';
@@ -1326,6 +1326,26 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       return answer.success ? { success: true, woke: true } : answer;
     }
     return { success: false, error: 'PTY not found' };
+  });
+
+  /**
+   * A line Tars makes for a gesture in the window (a folder added, a skill dropped), into an agent's terminal: a message,
+   * never keys, so it waits for a question on the screen to be answered (writeWindowLine). `held`: it waits, and the
+   * panel says so. Asleep, the gesture wakes the agent, as a key does, and the line is not kept.
+   */
+  ipcMain.handle('agent:line', async (_event, { id, line }: { id: string; line: string }) => {
+    const agent = agents.get(id);
+    if (!agent || typeof line !== 'string' || !line.trim()) return { success: false, error: 'Nothing to send' };
+    if (agent.status === 'asleep') {
+      const answer = await wakeAgent(agent, 'you', 'key');
+      return answer.success ? { success: true, woke: true } : answer;
+    }
+    if (!(await sessionStarted(agent, SENDER_WAIT_MS))) return { success: false, error: 'Its CLI is still starting' };
+    const ptyProcess = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
+    if (!ptyProcess || cliStoppedIn(ptyProcess)) return { success: false, error: 'No CLI runs in its terminal' };
+    const outcome = writeWindowLine(ptyProcess, agent.id, line);
+    if (outcome === 'refused') return { success: false, error: 'Its terminal takes no message now' };
+    return { success: true, ...(outcome === 'held' ? { held: true } : {}) };
   });
 
   /**

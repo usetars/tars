@@ -18,7 +18,8 @@ import { oneLine } from '../utils/waiting-on';
  *   "don't ask again", "for this session", "always"); deny is "No, and tell Codex what to do differently", found by its words (the owner's order of 17/12
  *   evening; codex 0.178's command dialog offers no other refusal, measured): codex's turn ends, and the lead sends what
  *   to do instead as a message, which goes in once the turn has ended. Its number, never Esc. A dialog without that
- *   choice (a tool's form, whose only refusal is "Cancel") gets nothing on a refusal: it stays the person's;
+ *   choice (a tool's form, which gives no proof of what it allows and whose only refusal is "Cancel") gets nothing: it
+ *   stays the person's;
  * - the screen read again right before: the same dialog, row for row, or nothing is typed, and the new dialog on screen
  *   is held afresh, its lead asked again;
  * - the choice's number, one key, and nothing else: codex 0.178 takes a choice by its number alone, selected and
@@ -36,7 +37,7 @@ import { oneLine } from '../utils/waiting-on';
  * dialog is held withheld: refused, never allowed, and answered in its terminal. Only a command has such a proof.
  */
 
-const ALLOW = /^(?:Yes, proceed|Yes, just this once|Allow)\b/;
+const ALLOW = /^(?:Yes, proceed|Yes, just this once)\b/;
 const MORE_THAN_ONCE = /don't ask again|for this session|always|remember/i;
 /** The one refusal Tars types: codex ends its turn, the lead's message tells it what to do instead. */
 const DENY = /^No, and tell Codex what to do differently\b/;
@@ -67,10 +68,8 @@ function choicesOf(block: string): Array<{ key: string; words: string; row: numb
 /** The choice of the dialog that does exactly `decision`, by its number, or undefined when it offers none. */
 export function optionFor(block: string, decision: 'allow' | 'deny'): { key: string; text: string } | undefined {
   for (const { key, words } of choicesOf(block)) {
-    // A tool form's choice holds its name, then its description after a run of spaces.
-    const text = words.split(/\s{2,}/)[0];
-    if (decision === 'allow' && ALLOW.test(words) && !MORE_THAN_ONCE.test(words)) return { key, text };
-    if (decision === 'deny' && DENY.test(words)) return { key, text };
+    if (decision === 'allow' && ALLOW.test(words) && !MORE_THAN_ONCE.test(words)) return { key, text: words };
+    if (decision === 'deny' && DENY.test(words)) return { key, text: words };
   }
   return undefined;
 }

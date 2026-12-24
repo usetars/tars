@@ -175,12 +175,10 @@ export default function AgentTerminalDialog({
 
   const handleSetSecondaryProject = useCallback(async (path: string | null) => {
     if (!agent) return;
-    if (path && window.electronAPI?.agent?.sendInput) {
-      try {
-        await window.electronAPI.agent.sendInput({ id: agent.id, input: `/add-dir ${path}\r` });
-      } catch (err) {
-        console.error('Failed to send /add-dir command:', err);
-      }
+    // Not waited for: a starting CLI gets it once it is up, and the folder is saved meanwhile.
+    if (path) {
+      window.electronAPI?.agent?.sendLine?.({ id: agent.id, line: `/add-dir ${path}` })
+        .catch(err => console.error('Failed to send /add-dir command:', err));
     }
     if (window.electronAPI?.agent?.setSecondaryProject) {
       try {

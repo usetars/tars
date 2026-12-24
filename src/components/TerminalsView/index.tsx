@@ -53,7 +53,7 @@ export default function TerminalsView() {
     stopAgent,
     wakeAgent,
     removeAgent,
-    sendInput,
+    sendLine,
     createAgent,
   } = useElectronAgents();
   const { projects, openFolderDialog } = useElectronFS();
@@ -348,8 +348,8 @@ export default function TerminalsView() {
   // sensor/dropData memoization documented in useTerminalDnd.ts and
   // TerminalPanel.tsx.
   const handleSkillDrop = useCallback(async (skillName: string, agentId: string) => {
-    await sendInput(agentId, `use this skill: ${skillName}\n`);
-  }, [sendInput]);
+    await sendLine(agentId, `use this skill: ${skillName}`);
+  }, [sendLine]);
   const dnd = useTerminalDnd({ onSkillDrop: handleSkillDrop });
 
   // ProjectTabBar is memoized and reads a stable `projectPaths` array (see
