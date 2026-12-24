@@ -13,7 +13,9 @@ import { projectFilesKey } from '../../../electron/utils/project-files';
  *
  * 1. The conversations of Claude Code or Qwen Code, and the memory beside them, stay under the old name: every agent
  *    starts on an empty conversation, and nothing says so. Those of a worktree, or of a folder inside the project, too.
- * 2. A folder already has the new name: it is merged with, or written over.
+ * 2. A folder already has the new name: something in it is written over, or lost; or the move is refused, though each
+ *    conversation has a name of its own and the two can be put together (Claude Code). Two files of one name are refused,
+ *    named, with what to do; so is a program whose conversations nobody has seen put together (Qwen Code).
  * 3. The folder of a project whose name only starts the same is renamed with it; or one that two projects share.
  * 4. The trust and the MCP servers the project has in Claude Code's own file are lost, or what the user set for the new
  *    folder is written over.
@@ -33,6 +35,9 @@ import { projectFilesKey } from '../../../electron/utils/project-files';
  * 19. What is kept for the project is in two folders, under a link's name and the real one: one of the two is lost, or
  *     the refusal names a project that is not there.
  * 20. The project is a link whose folder moved: what a program wrote under the folder's own path stays there.
+ * 21. A project moved up into its parent, where one inside it takes the name it had: the two are put together.
+ * 22. A file appears under the new name between the plan and its step: it is written over.
+ * 23. The reason is a code, or a word of the code's: nobody knows what to do.
  * 18. Something is said to be back as it was, when another program changed it meanwhile and it was left.
  */
 
@@ -202,6 +207,71 @@ describe('everything under its path', () => {
   });
 });
 
+describe('a folder the programs already know', () => {
+  it('2. each conversation goes in one by one, those there and what they hold untouched', () => {
+    write(claude(to, 's9.jsonl'), 'begun there');
+    write(claude(to, 'memory', 'new.md'), 'learnt there');
+    write(claude(from, 's1', 'subagents', 'a.jsonl'), 'its helper');
+    // Claude Code's own list of a folder's sessions, which it makes again.
+    write(claude(from, 'sessions-index.json'), 'the old list');
+    write(claude(to, 'sessions-index.json'), 'the new list');
+    write(at('.tars', 'project-files', projectFilesKey(to)!, 'reports', 'other.md'), 'made there');
+    const before = Object.values(all()).filter(Boolean);
+    expect(move()).toMatchObject({ ok: true });
+    const held = (name: string, ...p: string[]) => fs.readFileSync(claude(to, name, ...p), 'utf8');
+    expect([held('s9.jsonl'), held('s1.jsonl'), held('memory', 'new.md'), held('memory', 'MEMORY.md'), held('s1', 'subagents', 'a.jsonl'), held('sessions-index.json')])
+      .toEqual(['begun there', 'not read s1', 'learnt there', 'never on Fridays', 'its helper', 'the new list']);
+    expect(fs.readFileSync(claude(from, 'sessions-index.json'), 'utf8')).toBe('the old list');
+    expect(fs.readdirSync(at('.tars', 'project-files', projectFilesKey(to)!, 'reports')).sort()).toEqual(['other.md', 'r.md']);
+    const now = Object.values(all());
+    expect(before.filter(c => !now.includes(c)), 'five files were rewritten, none lost').toHaveLength(5);
+  });
+
+  it('6, 7. a step fails, or Tars stops, in the middle of it: every file is where it was', () => {
+    write(claude(to, 's9.jsonl'), 'begun there');
+    write(claude(to, 'memory', 'new.md'), 'learnt there');
+    const before = all();
+    atEachStep((beforeStep, n) => {
+      const done = move({ beforeStep });
+      if (done.ok) return false;
+      expect(apart(all()), `step ${n}`).toEqual(before);
+      return true;
+    });
+    expect(moveProject({ from: to, to: from }, deps({ folders: () => [], projects: () => [to, `${from}-hermes`] })), 'and back again').toMatchObject({ ok: true });
+    expect(fs.readFileSync(claude(from, 's9.jsonl'), 'utf8')).toBe('begun there');
+  });
+
+  it('19. two names of the project, a link\'s and its own: both are put in the new one', () => {
+    const own = at('disk', 'atlas');
+    const realpath = (p: string) => { if (p === from) return own; if (p === to || p === home) return p; throw new Error('ENOENT'); };
+    write(claude(own, 's8.jsonl'), 'by its own path');
+    expect(move({ realpath })).toMatchObject({ ok: true });
+    expect([fs.readFileSync(claude(to, 's8.jsonl'), 'utf8'), fs.readFileSync(claude(to, 's1.jsonl'), 'utf8')]).toEqual(['by its own path', 'not read s1']);
+  });
+
+  it('21. moved up into its parent, one inside it takes the name it had, whichever comes first', () => {
+    const inner = path.join(from, 'atlas');
+    write(claude(inner, 's7.jsonl'), 'of the one inside');
+    const up = path.dirname(from);
+    for (const folders of [[inner], [inner, from]]) {
+      const steps = planMove({ from, to: up }, deps({ folders: () => folders, projects: () => [from] })).steps.filter(s => s.kind === 'folder');
+      expect(steps.filter(s => s.from.includes(`${path.sep}.claude${path.sep}`)).map(s => [s.from, s.to])).toEqual(expect.arrayContaining([[claude(from), claude(up)], [claude(inner), claude(from)]]));
+    }
+    expect(moveProject({ from, to: up }, deps({ folders: () => [inner], projects: () => [from] }))).toMatchObject({ ok: true });
+    expect(fs.readdirSync(claude(from))).toEqual(['s7.jsonl']);
+    expect(fs.existsSync(claude(up, 's1.jsonl'))).toBe(true);
+  });
+
+  it('22. what appears there meanwhile is not written over', () => {
+    write(claude(to, 's9.jsonl'), 'begun there');
+    const made = claude(to, 's1.jsonl');
+    const done = move({ beforeStep: n => { if (n === 0) fs.writeFileSync(made, 'made meanwhile'); } });
+    expect(done).toMatchObject({ ok: false });
+    expect(fs.readFileSync(made, 'utf8')).toBe('made meanwhile');
+    expect(fs.readFileSync(claude(from, 's1.jsonl'), 'utf8')).toBe('not read s1');
+  });
+});
+
 describe('what stops it, before anything changes', () => {
   const refused = (why: RegExp, over: Partial<MoveDeps> = {}) => {
     const before = all();
@@ -210,27 +280,31 @@ describe('what stops it, before anything changes', () => {
     expect(adopted).toBe(0);
   };
 
-  it('2. conversations are already kept under the new name', () => {
-    fs.mkdirSync(claude(to), { recursive: true });
-    refused(/^Claude Code already keeps conversations for .*Atlas API\. Nothing was changed\.$/);
+  it('2. two files of one name: the one there already is named, with what to do', () => {
+    write(claude(to, 'memory', 'MEMORY.md'), 'only on Mondays');
+    refused(/^Claude Code has memory.MEMORY\.md for both folders\. Rename .*Atlas-API.memory.MEMORY\.md, then try again\.$/);
   });
-  it('2. for a worktree of it, or in Qwen Code', () => {
+  it('2. a file where the other has a folder', () => {
+    write(claude(to, 'memory'), 'a file');
+    refused(/^Claude Code has memory for both folders\./);
+  });
+  it('2. Qwen Code, whose conversations nobody has seen put together', () => {
     fs.mkdirSync(qwen(to), { recursive: true });
-    refused(/^Qwen Code already keeps/);
-    fs.rmdirSync(qwen(to));
-    fs.mkdirSync(claude(`${to}/.worktrees/fix_one`));
-    refused(/^Claude Code already keeps conversations for .*fix_one/);
+    refused(/^Qwen Code already keeps conversations for .*Atlas API, and Tars cannot put the two together\. Rename the project's folder, then choose it again\.$/);
   });
-  it('2. a folder of reports is already there', () => {
-    fs.mkdirSync(at('.tars', 'project-files', projectFilesKey(to)!));
-    refused(/^Tars already keeps reports/);
+  it('2. a report of one name, or its observations', () => {
+    write(at('.tars', 'project-files', projectFilesKey(to)!, 'reports', 'r.md'), 'another');
+    refused(/^Tars has reports.r\.md for both folders\. Rename /);
+    fs.rmSync(at('.tars', 'project-files', projectFilesKey(to)!), { recursive: true });
+    write(at('.tars', 'observations', `${to.replace(/[^a-zA-Z0-9]/g, '-')}.jsonl`), '{}');
+    refused(/^Tars has observations for both folders\. Rename /);
   });
-  it('19. two folders under two names of it: both are named, and neither is lost', () => {
+  it('19. Qwen Code\'s, under two names of it: neither is lost', () => {
     // As a link would: the folder's own path is another.
     const own = at('disk', 'atlas');
     const realpath = (p: string) => { if (p === from) return own; if (p === to || p === home) return p; throw new Error('ENOENT'); };
-    fs.mkdirSync(claude(own), { recursive: true });
-    refused(/^what is kept for it is in two folders, .*atlas and .*atlas\. Nothing was changed\.$/, { realpath });
+    fs.mkdirSync(qwen(own), { recursive: true });
+    refused(/^Qwen Code keeps its conversations under two names, and Tars cannot put the two together\.$/, { realpath });
   });
   it('3. another project shares the name its conversations are kept under', () => {
     refused(/shares/, { projects: () => [from, at('projects.atlas')] });
@@ -279,6 +353,13 @@ describe('all of it or nothing', () => {
       expect(adopted).toBe(1);
       return true;
     });
+  });
+
+  it('23. the reason is said in words, never by a code', () => {
+    for (const [code, words] of [['EACCES', 'permission denied'], ['EPERM', 'permission denied'], ['ENOSPC', 'the disk is full'], ['EROFS', 'the disk is read only'], ['EBUSY', 'another program is using one of its files'], ['EIO', 'the disk answered with an error']]) {
+      const done = move({ beforeStep: () => { throw Object.assign(new Error(`${code}: rename '/a' -> '/b'`), { code }); } });
+      expect(done).toEqual({ ok: false, code: 'failed', error: `${words}. Everything is back as it was.` });
+    }
   });
 
   it('18. what another program changed meanwhile is left, and named', () => {
