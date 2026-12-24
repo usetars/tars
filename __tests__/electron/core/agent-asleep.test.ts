@@ -34,6 +34,8 @@ import * as path from 'path';
  *    left a tombstone because the agent no longer reads `asleep`: its hooks are
  *    refused and Tars never sees it. Or the stop's who and why are taken for a
  *    wake. Or a session it slept in once, woken since, lifts a later tombstone.
+ * 18. (3.0.0, before its code) Closed before its CLI registered a session, as an agy started again with no prompt is: the
+ *    session its wake resumes is the one the start before ended, still a tombstone, and every post of it is refused.
  */
 
 const { tmp, AGENTS_FILE } = vi.hoisted(() => {
@@ -150,6 +152,18 @@ describe('asleep', () => {
     expect(a.lastKilledSessionId).toBeUndefined();
     expect(a.status, 'a start, not a wake: clearStop says it is over').toBe('stopped');
     expect(a.waking).toBeUndefined();
+  });
+
+  it('18. with no session registered yet, the wake lifts the tombstone of the one it resumes', () => {
+    const a = agent({ provider: 'antigravity', currentSessionId: undefined, lastKilledSessionId: SID });
+    fallAsleep(a, undefined, Date.now());
+    expect(a.lastKilledSessionId).toBe(SID);
+    wakeFromSleep(a);
+    expect(a.lastKilledSessionId).toBeUndefined();
+    const b = agent({ id: 'w3', currentSessionId: undefined, lastKilledSessionId: 'another-session' });
+    fallAsleep(b, undefined, Date.now());
+    wakeFromSleep(b);
+    expect(b.lastKilledSessionId, 'one it does not resume stands').toBe('another-session');
   });
 
   it('17. a session it slept in, woken since, lifts no later tombstone', () => {

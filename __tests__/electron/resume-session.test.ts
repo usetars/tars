@@ -390,14 +390,14 @@ describe("a grok agent's session", () => {
  * A Qwen Code agent whose project's folder was moved (3.0.0). Qwen Code opens a session only from the folder its first
  * line names (packages/core/src/services/sessionService.ts, sessionBelongsToCurrentProject), whatever folder its file is
  * in. How it fails: the id is handed to `--resume`, which refuses it, and the agent does not start; a session begun in the
- * new folder, or one of a project nobody moved, is not resumed either.
+ * new folder, or one of a project nobody moved, is not resumed either; nor one whose first line is long.
  */
 describe("a Qwen Code session of a project that moved", () => {
   const WAS = '/Users/you/old/tars';
-  const session = (folder: string, cwd: string) => {
+  const session = (folder: string, cwd: string, message = 'hi') => {
     const dir = path.join(home, '.qwen', 'projects', (process.platform === 'win32' ? folder.toLowerCase() : folder).replace(/[^a-zA-Z0-9]/g, '-'), 'chats');
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `${SESSION}.jsonl`), `${JSON.stringify({ sessionId: SESSION, type: 'user', cwd })}\n${JSON.stringify({ sessionId: SESSION, type: 'assistant', cwd: PROJECT })}\n`);
+    fs.writeFileSync(path.join(dir, `${SESSION}.jsonl`), `${JSON.stringify({ sessionId: SESSION, type: 'user', cwd, message })}\n${JSON.stringify({ sessionId: SESSION, type: 'assistant', cwd: PROJECT })}\n`);
   };
   const resumed = (over: Record<string, string> = {}) => resolveResumeSessionId({ provider: 'qwen-code', resumableSessionId: SESSION, projectPath: PROJECT, ...over }, home);
   const moved = () => {
@@ -423,5 +423,14 @@ describe("a Qwen Code session of a project that moved", () => {
     fs.rmSync(PROJECT_REGISTRY_FILE);
     session(PROJECT, '/Users/you/elsewhere');
     expect(resumed()).toBe(SESSION);
+  });
+
+  it('is told by its folder alone, however long its first message', () => {
+    const long = `"cwd":"${WAS}" ${'x'.repeat(100_000)}`;
+    moved();
+    session(PROJECT, PROJECT, long);
+    expect(resumed()).toBe(SESSION);
+    session(PROJECT, WAS, long);
+    expect(resumed()).toBeNull();
   });
 });

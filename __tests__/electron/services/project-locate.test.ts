@@ -28,6 +28,8 @@
  * 21. The move fails once they are closed: each is opened in a folder that is not there, and fails; or nothing says that
  *     they are closed.
  * 24. One that could not be closed is said to work and to be asleep, both at once.
+ * 25. Those closed for a move that failed stay asleep once a later one goes through, or once the folder is back where it
+ *     was; or one the user has stopped or opened since is opened with them.
  * 22. One cannot be opened again: the project that moved is said not to have.
  * 23. The new folder was only added to Tars, no agent in it: it is refused, with nothing the user can do.
  * 16. git is told first, then the move is refused: what it changed stays.
@@ -289,6 +291,22 @@ describe('what stops it, before anything moves', () => {
     const failing = { move: () => ({ ok: false as const, code: 'failed' as const, error: 'the disk is full. Everything is back as it was.' }) };
     expect(await locate(failing)).toEqual({ success: false, code: 'failed', error: 'the disk is full. Everything is back as it was. Ana and 2 more are asleep until the folder is found.' });
     expect(done).toEqual(['close a', 'close b', 'close c']);
+  });
+  it('25. those a first try closed are opened by the one that goes through', async () => {
+    fleet = ['a', 'b', 'c'].map((id, i) => ({ id, name: ['Ana', 'Ben', 'Cleo'][i], projectPath: from, status: 'open' }));
+    let fails = true;
+    const one = locator({ move: () => { done.push('move'); return fails ? { ok: false, code: 'failed', error: 'no.' } : { ok: true, conversations: 1 }; } });
+    expect(await one.locate({ path: from, to })).toMatchObject({ code: 'failed' });
+    fleet[1].status = 'idle';
+    [fails, done] = [false, []];
+    expect(await one.locate({ path: from, to })).toMatchObject({ success: true });
+    expect(done, 'Ben was stopped since').toEqual(['move', 'open a', 'open c']);
+  });
+  it('25. or by the folder being back', async () => {
+    fleet[0].status = 'open';
+    const one = locator({ close: async () => { fleet[0].status = 'asleep'; fs.mkdirSync(from, { recursive: true }); } });
+    expect(await one.locate({ path: from, to })).toEqual({ success: false, code: 'there', error: `${from} is still there.` });
+    expect(done).toEqual(['open a']);
   });
   it('24. one that could not be closed is not said to be asleep', async () => {
     fleet = ['a', 'b'].map((id, i) => ({ id, name: ['Ana', 'Ben'][i], projectPath: from, status: 'open' }));

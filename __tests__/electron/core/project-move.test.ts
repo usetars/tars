@@ -38,6 +38,8 @@ import { projectFilesKey } from '../../../electron/utils/project-files';
  * 21. A project moved up into its parent, where one inside it takes the name it had: the two are put together.
  * 22. A file appears under the new name between the plan and its step: it is written over.
  * 23. The reason is a code, or a word of the code's: nobody knows what to do.
+ * 24. A step whose new name an earlier one frees has not run when the move stops: the two names are both there, it is
+ *     taken for one that cannot be taken back, and no project can be moved any more.
  * 18. Something is said to be back as it was, when another program changed it meanwhile and it was left.
  */
 
@@ -397,6 +399,32 @@ describe('all of it or nothing', () => {
     // The one that finished is not taken back.
     expect(recoverMoves(deps())).toEqual({ putBack: [], stuck: [] });
     expect(fs.existsSync(claude(to, 's1.jsonl'))).toBe(true);
+  });
+
+  it('24. nor is one stuck whose new name an earlier step was to free: failed, or stopped, at each step', () => {
+    const inner = path.join(from, 'atlas');
+    write(claude(inner, 's7.jsonl'), 'of the one inside');
+    const request = { from, to: path.dirname(from) };
+    const over = { folders: () => [inner], projects: () => [from] };
+    const before = all();
+    const count = planMove(request, deps(over)).steps.length;
+    for (let n = 0; n < count; n += 1) {
+      const beforeStep = (step: number) => { if (step === n) throw new Error('no'); };
+      expect(moveProject(request, deps({ ...over, beforeStep })), `failed at step ${n}`).toMatchObject({ ok: false, code: 'failed' });
+      expect(apart(all()), `failed at step ${n}`).toEqual(before);
+      const steps = movingSteps(planMove(request, deps(over)), deps(over));
+      for (let done = 0; done <= n; done += 1) steps.next();
+      expect(recoverMoves(deps()), `stopped at step ${n}`).toEqual({ putBack: [request], stuck: [] });
+      expect(apart(all()), `stopped at step ${n}`).toEqual(before);
+    }
+  });
+
+  it('24. a name somebody made again is still not taken for a step that has not run', () => {
+    expect(stopAfter(1)).toBe(true);
+    write(claude(from, 'new.jsonl'), 'made again');
+    expect(recoverMoves(deps()).stuck).toEqual([{ from, to }]);
+    expect(fs.readFileSync(claude(from, 'new.jsonl'), 'utf8')).toBe('made again');
+    expect(fs.readFileSync(claude(to, 's1.jsonl'), 'utf8')).toBe('not read s1');
   });
 
   it('13. what is kept meanwhile is the account\'s alone', () => {

@@ -80,6 +80,8 @@ import type { McpServerSpec, Proc } from '../../../electron/services/stall-watch
  *     (services/project-locate.ts): one that works, asks, waits on what it started, is owed something or holds a draft
  *     is closed too, and that is lost; or one at rest is said to work, for its role, its age, or a CLI Tars cannot
  *     resume, and the user must stop it by hand.
+ * 29. (3.0.0, before its code) For the same: the processes cannot be read, or its CLI has ended and something else runs
+ *     in its terminal, and it is closed as if nothing ran.
  */
 
 const NOW = Date.parse('2026-10-05T12:00:00.000Z');
@@ -167,7 +169,7 @@ describe('the rule', () => {
     for (const over of [{ starting: true }, { owed: true }, { owes: true }, { pending: true }, { fieldInUse: true }]) expect(stillWorks(facts(over)), JSON.stringify(over)).toBe(true);
     expect(stillWorks(facts({ procs: procs({ pid: 4200, ppid: CLI, stat: 'S', age: 60, command: '/bin/zsh -c npm test' }) }))).toBe(true);
     expect(stillWorks(facts())).toBe(false);
-    for (const over of [{ orchestrator: true }, { resumable: false }, { cliRunning: false }, { bornOutside: [7001] }, { procs: undefined }]) expect(stillWorks(facts(over)), JSON.stringify(over)).toBe(false);
+    for (const over of [{ orchestrator: true }, { resumable: false }, { cliRunning: false }, { bornOutside: [7001] }, { terminalPid: undefined }]) expect(stillWorks(facts(over)), JSON.stringify(over)).toBe(false);
     for (const at of [{ statusSince: ago(1) }, { status: 'completed' }, { status: 'waiting', waitingReason: 'idle' }, { status: 'error' }] as const) expect(stillWorks(facts({}, at)), JSON.stringify(at)).toBe(false);
   });
 
@@ -348,6 +350,17 @@ describe("an Antigravity CLI agent (2.0.7)", () => {
     } finally {
       for (const id of [killed, '22222222-3333-4444-8555-666666666666']) fs.rmSync(path.join(os.homedir(), '.gemini', 'antigravity-cli', 'brain', id), { recursive: true, force: true });
     }
+  });
+});
+
+describe('what cannot be told is work (29)', () => {
+  it('processes that cannot be read, or another program where its CLI was; a shell alone is not', () => {
+    expect(stillWorks(facts({ procs: undefined }))).toBe(true);
+    const shell: Proc = { pid: CLI, ppid: 1, stat: 'S', age: 3000, command: '-zsh' };
+    const under = (stat: string): Proc => ({ pid: 4200, ppid: CLI, stat, age: 60, command: 'npm run dev' });
+    expect(stillWorks(facts({ cliRunning: false, procs: [shell, under('S')] }))).toBe(true);
+    expect(stillWorks(facts({ cliRunning: false, procs: [shell, under('Z')] }))).toBe(false);
+    expect(stillWorks(facts({ cliRunning: false, procs: [shell] }))).toBe(false);
   });
 });
 

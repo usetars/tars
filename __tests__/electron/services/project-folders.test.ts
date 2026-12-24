@@ -11,12 +11,13 @@
  * 6. A look that began before the project was moved says that its new folder, or the one it left, is missing.
  * 7. Looks pile up on a disk that is slow to answer.
  * 8. One project written with a last slash is there twice.
+ * 9. A project the user removed is back by the chats kept with it: missing, or in the way of another that moved.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { createProjectFolders, isGone, type FolderAgent, type MissingProject, type ProjectFoldersDeps } from '../../../electron/services/project-folders';
+import { createProjectFolders, isGone, projectsOfChats, type FolderAgent, type MissingProject, type ProjectFoldersDeps } from '../../../electron/services/project-folders';
 
 const T = Date.parse('2026-12-06T17:02:00.000Z');
 let home: string;
@@ -61,6 +62,11 @@ describe('the projects whose folder is gone', () => {
     fs.renameSync(at('moved'), at('here'));
     await watch.look();
     expect(told).toEqual([[{ path: at('here'), added: true }], []]);
+  });
+
+  it('9. a project of chats is one until it is removed', () => {
+    const talks = [at('talked'), at('gone'), '', at('talked')].map(projectPath => ({ projectPath }));
+    expect(projectsOfChats(talks, [`${at('gone')}${path.sep}`])).toEqual([at('talked')]);
   });
 
   it('3. only what the disk says is not there', async () => {
