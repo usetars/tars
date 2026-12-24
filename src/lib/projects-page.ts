@@ -46,7 +46,7 @@ export interface ProjectLine {
   missingSince: number;
   /** Its agents, the orchestrator first, those that only run a chat left out. */
   team: AgentStatus[];
-  /** Those of the projects inside its folder, or of a worktree there, by project, while it is missing: they hold it back too (8.51). */
+  /** Those of the projects inside its folder, or of a worktree there, by project, while it is missing: those still open hold it back too (8.51). */
   inside: Array<{ path: string; name: string; team: AgentStatus[] }>;
   /** The CLIs its agents run on, those that run its chats included, by their ids in clis.ts. */
   programs: string[];

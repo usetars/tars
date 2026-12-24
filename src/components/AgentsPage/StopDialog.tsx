@@ -44,7 +44,7 @@ async function unfinished(agent: AgentStatus): Promise<AgentStatus['fieldText'] 
 
 /**
  * What a page's Stop, Start and Wake buttons run, once asked where a stop would lose text, or may; and the window that asks.
- * Nothing is asked of an agent that works, or that asks something: its row says so.
+ * Nothing is asked of an agent Tars knows to be working, or that asks something.
  */
 export function useStopAsk(run: (agent: AgentStatus) => void): { run: (agent: AgentStatus) => void; asking: boolean; dialog: ReactNode } {
   const [asked, setAsked] = useState<AgentStatus | null>(null);
