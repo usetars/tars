@@ -1300,6 +1300,7 @@ function fieldProvenEmpty(ptyProcess: pty.IPty, state: TerminalInput): boolean {
   if (emptiedAt === undefined || emptiedAt < state.lastKeyAt || !state.lastKeyClosesPanel) return false;
   console.log(`[pty] a command typed into ${agentId}'s terminal has finished: its field is empty`);
   setDraft(state, emptyDraft(), 'command');
+  noteFieldText(ptyProcess, state.draft);
   state.textTyped = false;
   return true;
 }
