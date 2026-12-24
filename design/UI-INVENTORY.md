@@ -4,8 +4,8 @@ Every surface the app can render today. A frame must exist for each line here;
 `npm run e2e:guard` checks the routed ones are covered by the visual suite too.
 
 The frames live in two Pencil documents, and the second is a fork of the first
-rather than a companion to it. `design/tars-redesign.pen` holds 365 root frames, 83 of them drawn and not built yet: the 72 listed at the end, and the 11 of the Usage activity grid in their own section. Every frame but the app icon, the launch pictures, the library sheet and the two of 2.1.0 (the window's own page and the macOS menu, below: direction B's dark values written as plain colours, and macOS's own menu colours) uses the tokens, so each has its light version.
-`design/chat-design.pen` holds 72 of those, the other two hundred and eighty-seven being newer than the
+rather than a companion to it. `design/tars-redesign.pen` holds 481 root frames, 105 of them drawn and not built yet: the 94 listed at the end, and the 11 of the Usage activity grid in their own section. Every frame but the app icon, the launch pictures, the library sheet and the two of 2.1.0 (the window's own page and the macOS menu, below: direction B's dark values written as plain colours, and macOS's own menu colours) uses the tokens, so each has its light version.
+`design/chat-design.pen` holds 72 of those, the others being newer than the
 fork; the two panel history frames this document dropped with the history view;
 and the eleven frames of the Chat
 room listed on the `/chat` line below: 85 in all. 71 share their ids
@@ -369,6 +369,20 @@ For 2.0.6 (the terminals, the agent that cannot start and the MEMORY.md notice a
 - What the window shows of a note, the waiting digest, both zones and the owner's words: nothing new, said in Messages
   (2.0.6) · a note, the waiting digest, both zones · what the window shows (and its light copy). PR 561 gives the window
   no mark of a note, which never goes through a Chat room.
+
+For 2.1.3, two states of an agent, for every CLI (22 frames, each with its light copy):
+- No answer (BAC-1069): the agent's program runs and its model has answered nothing for ten minutes, outside a command it
+  runs. The word is `no answer`, in the waiting colour, on every surface that says an agent's state; beside it, since when
+  and for how long, and one action, start a new conversation, off and `starting…` while it starts. A command that runs for
+  long keeps `running`, names the command and since when, and offers nothing.
+- Messages held (BAC-1186): a text left in an agent's field holds the messages behind it. How many and since when, then why
+  in its terminal's notice: `text left in the field`, `someone is typing`, `the field may hold text`; who sent them, where
+  the notice is wide enough. The state's word stays the agent's own. Nothing clears the text, sends it or moves it. This
+  line replaces the sentence of Message waiting · notice.
+- Where: Agent states (2.1.3) · Dashboard (the panels, and the status bar's counts), · Dashboard · narrowest window,
+  · Agents (the cards, and the No answer filter), · agent window, no answer, · agent window, messages held,
+  · Projects, a project (its agents' rows), · new interface, a project (the sidebar's chats, the project's chats, its team),
+  · tray panel, · orchestrator rail (a No answer group after Running), · no answer, its states, · messages held, its states.
 
 For the load window (C3 of the trace work, 27/11; new interface only, the engine is the Backend's; drawn first in PR 672, built
 by #896, frames brought into this document on 14/12). **Not in 2.1.0**: there is no Load window page (JeanBrasse's
