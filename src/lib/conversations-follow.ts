@@ -6,8 +6,8 @@ import { cliName } from './clis';
  */
 
 /**
- * Those CLIs, by their ids in clis.ts. One is added with the run that showed it (e2e/locate-the-folder.spec.ts), and none
- * by reading how it keeps them.
+ * Those CLIs, by their ids in clis.ts. One is added with the run that showed it
+ * (e2e/locate-the-folder-real-clis.live.spec.ts), and none by reading how it keeps them.
  */
 export const RESUMED_FROM_A_NEW_FOLDER: readonly string[] = [];
 
