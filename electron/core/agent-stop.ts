@@ -4,10 +4,12 @@ import { dropPermissionAsks } from '../services/permission-asks';
 import { emitAgentStatus } from '../services/agent-events';
 import { oneLine } from '../utils/waiting-on';
 import { ptyProcesses, endTerminalTree } from './pty-manager';
+import { terminalIsTheCli } from './agent-pty';
 import { noteTarsEnding } from '../services/traces-runtime';
 import { endWorkerRequests } from './task-requests';
 import { describeBorn, endBornProcesses, stopLabelledContainers } from './born-processes';
 import { oneTaskQueue } from './one-task';
+import { resetHooksHeard } from './end-of-turn';
 
 /**
  * Stopping an agent: it is ended, and it says who stopped it, when and why
@@ -54,9 +56,26 @@ export function stopReasonOf(raw: unknown): string | undefined {
 /**
  * What a stop did to the agent's queue (2.0.5, lot 2): kept, paused, and said so in its answer, or dropped when asked
  * (`dropQueue`), each requester told it never ran. A stop used to empty it, and each item had to be sent again by
- * hand (Kotsna's item 16, 27/10).
+ * hand (another project's report, 27/10).
  */
 export interface StopQueueOutcome { kept: number; dropped: number }
+
+/** How many stops and removals each agent was asked for, one of an agent stopped already included. */
+const endsAsked = new Map<string, number>();
+
+export function noteEndAsked(agentId: string): void {
+  endsAsked.set(agentId, (endsAsked.get(agentId) ?? 0) + 1);
+}
+
+/**
+ * Taken before a start waits for one of Tars's ports, asked once it is over: why the start goes no further when the
+ * agent was stopped or deleted meanwhile (the Audit's M4 on #995). A stop asked before the start does not count.
+ */
+export function watchEnds(agent: AgentStatus): () => string | undefined {
+  const before = endsAsked.get(agent.id);
+  return () => (endsAsked.get(agent.id) === before ? undefined
+    : `${agent.name || agent.id} was stopped or deleted while it waited to start: nothing was started.`);
+}
 
 export async function stopAgent(
   agent: AgentStatus,
@@ -64,6 +83,7 @@ export async function stopAgent(
   notify: { save(): void; announce(agent: AgentStatus): void },
   opts: { dropQueue?: boolean; outcome?: StopQueueOutcome } = {},
 ): Promise<boolean> {
+  noteEndAsked(agent.id);
   // Stopped already: the first stop's who and why stand, and false says so.
   // A second caller used to replace them (the Frontend, on #281).
   if (agent.status === 'stopped') return false;
@@ -81,6 +101,10 @@ export async function stopAgent(
   agent.stopReason = stopReasonOf(request.reason);
   agent.currentTask = undefined;
   agent.waitingReason = undefined;
+  agent.error = undefined;
+  agent.stalledSince = undefined;
+  resetHooksHeard(agent);
+  agent.sleepHeld = undefined;
   // The killed session is a tombstone: its hooks outlive the kill, and a
   // SessionEnd posting `completed` under it would bring the agent back.
   if (agent.currentSessionId) agent.lastKilledSessionId = agent.currentSessionId;
@@ -107,7 +131,7 @@ export async function stopAgent(
   if (terminal) {
     // Its traced session told first: the cut of a request in flight is Tars's, the open turn interrupted (B3).
     noteTarsEnding(agent.id, 'stop');
-    await endTerminalTree(terminal);
+    await endTerminalTree(terminal, undefined, terminalIsTheCli(terminal) === true);
   }
   const ended = await endBornOf(agent, { terminal: () => (agent.ptyId ? ptyProcesses.get(agent.ptyId)?.pid : undefined) });
   // On the record and in what whoever asked is told (stopOf), unless a start came first (the Audit's L2 on #523).
@@ -162,6 +186,8 @@ export function noteRestartAfterStop(agent: AgentStatus, by: string): void {
  */
 export function clearStop(agent: AgentStatus): void {
   if (agent.status === 'stopped') agent.status = 'idle';
+  agent.error = undefined;
+  agent.stalledSince = undefined;
   agent.stoppedBy = undefined;
   agent.stoppedAt = undefined;
   agent.stopReason = undefined;

@@ -40,6 +40,8 @@ import * as path from 'node:path';
  *  P7. A line still being written is read half; a byte is read twice.
  *  P10. (the DB brief fix-answer-per-task-2810.md, before the code) A turn's answer is its last message alone: a
  *      closing line after the report replaces it. It is the turn's report, its longest message, and what followed.
+ *  P11. (BAC-1072, before the code) Narration in a message that called a tool (`toolCall` block) is longer than
+ *      the final `stop` message, and wins because the watcher kept every text it saw in the turn.
  *  P8. A new session in the folder (pi's /new) is not followed: the newest
  *      file written since the launch is the agent's session.
  *  P9. The agent's folder is shared with another agent's, or lies outside
@@ -63,6 +65,10 @@ const user = (text: string) => line({ type: 'message', id: 'u1', parentId: null,
 const assistant = (stopReason: string, text = '', more: Record<string, unknown> = {}) => line({
   type: 'message', id: 'a1', parentId: 'u1', timestamp: '',
   message: { role: 'assistant', content: text ? [{ type: 'thinking', thinking: 'hm' }, { type: 'text', text }] : [{ type: 'toolCall', id: 't', name: 'bash', arguments: {} }], stopReason, ...more, timestamp: now },
+});
+const toolCallingAssistant = (text: string) => line({
+  type: 'message', id: 'a1', parentId: 'u1', timestamp: '',
+  message: { role: 'assistant', content: [{ type: 'text', text }, { type: 'toolCall', id: 't', name: 'bash', arguments: {} }], stopReason: 'toolUse', timestamp: now },
 });
 const write = (agentId: string, text: string, f = file(agentId)) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.appendFileSync(f, text); };
 const kinds = () => posts.map((p) => `${p.path.replace('/api/hooks/', '')}:${String(p.body.event ?? p.body.status ?? p.body.hook ?? '')}${p.body.source ? `/${String(p.body.source)}` : ''}`);
@@ -133,6 +139,19 @@ describe('a pi agent\'s session, followed', () => {
     await watch.tick();
     await watch.tick();
     expect(posts.filter((p) => p.path === '/api/hooks/output').map((p) => p.body.output)).toEqual([`${report}\n\nDone.`]);
+  });
+
+  it('P11. (BAC-1072) narration in a toolUse message does not beat the final stop message', async () => {
+    watch.noteLaunch('a');
+    await watch.tick();
+    now += 1000;
+    const narration = 'Let me read every file before answering. '.repeat(10);
+    write('a', header() + user('ship it'));
+    await watch.tick();
+    write('a', toolCallingAssistant(narration) + assistant('stop', 'Fine.'));
+    await watch.tick();
+    await watch.tick();
+    expect(posts.filter((p) => p.path === '/api/hooks/output').map((p) => p.body.output)).toEqual(['Fine.']);
   });
 
   it('P3. pending and deferred end nothing; length ends the turn', async () => {

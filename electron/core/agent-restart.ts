@@ -1,4 +1,4 @@
-import { hasClaudeHooks } from './end-of-turn';
+import { hasClaudeHooks, resetHooksHeard } from './end-of-turn';
 import { agents, saveAgents } from './agent-manager';
 import { ptyProcesses, fieldInUse, onFieldChange, type FieldInUse } from './pty-manager';
 import { cliRunningIn } from './agent-pty';
@@ -10,8 +10,9 @@ import { pendingBackgroundWork } from '../services/agent-truth';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { scheduleTick } from '../utils/agents-tick';
 import { hasOrchestratorPowers } from './agent-role';
+import { watchEnds } from './agent-stop';
 import { clearSessionStart, noteSessionStart } from './session-start';
-import { noteTarsEnding } from '../services/traces-runtime';
+import { noteTarsEnding, waitForEndpointProxy } from '../services/traces-runtime';
 import type { AgentStatus } from '../types';
 
 /**
@@ -332,7 +333,7 @@ function decide(agentId: string): RestartOutcome {
 
   if (agent.status === 'running') return wait('turn', 'when its turn ends');
   if (dialogOpen(agent)) {
-    return wait('permission', 'once its permission question is answered and the turn ends');
+    return wait('permission', 'once its question is answered and the turn ends');
   }
   if (holdsFor(agentId)) return wait('note', 'once what is owed to it has been typed in');
   const inUse = fieldInUse(ptyProcess);
@@ -395,8 +396,18 @@ async function settle(agentId: string): Promise<void> {
 async function restartNow(agent: AgentStatus, cause: 'settings' | 'asked'): Promise<{ success: boolean; error?: string }> {
   restarting.add(agent.id);
   restartedAt.set(agent.id, Date.now());
+  agent.stalledSince = undefined;
+  resetHooksHeard(agent);
+  agent.error = undefined;
   try {
     const conversation = agent.resumableSessionId ?? null;
+    // On a model server, not before the endpoint proxy listens: refused here, the agent keeps the CLI it has.
+    const endedMeanwhile = watchEnds(agent);
+    const notReady = agent.endpointId ? await waitForEndpointProxy(agent.id) : null;
+    const ended = endedMeanwhile();
+    if (ended) return { success: false, error: ended };
+    if (notReady && (agent.status === 'running' || agent.status === 'waiting')) return { success: false, error: notReady.message };
+    if (notReady) throw notReady;
     if (agent.ptyId) {
       const old = ptyProcesses.get(agent.ptyId);
       ptyProcesses.delete(agent.ptyId);
@@ -410,6 +421,7 @@ async function restartNow(agent: AgentStatus, cause: 'settings' | 'asked'): Prom
     }
     if (agent.currentSessionId) agent.lastKilledSessionId = agent.currentSessionId;
     agent.currentSessionId = undefined;
+    resetHooksHeard(agent);
     agent.ptyId = undefined;
     agent.ptyCwd = undefined;
 

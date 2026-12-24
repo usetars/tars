@@ -79,7 +79,7 @@ let fake: FakeRelay;
 const T0 = Date.UTC(2026, 9, 1, 8, 0, 0);
 const settle = () => new Promise((r) => setTimeout(r, 900));
 const TARS = '/Users/someone/projects/tars';
-const CAPITAL = '/Users/someone/projects/1212-Capital';
+const ASPEN = '/Users/someone/projects/Aspen-Meadow';
 const USER_LINE = 'Message from the user via Telegram: ';
 
 async function load() {
@@ -107,7 +107,7 @@ async function load() {
     agents.set(id, a);
   };
   // The first orchestrator of the fleet is another project's: "the first orchestrator" is never the answer.
-  agent('orch-capital', 'Capital-Orchestrator', CAPITAL, 'orchestrator');
+  agent('orch-aspen', 'Aspen-Orchestrator', ASPEN, 'orchestrator');
   agent('orch-tars', 'Tars-Orchestrator', TARS, 'orchestrator');
   agent('worker-tars', 'Tars-Backend', TARS);
 }
@@ -150,7 +150,7 @@ describe('a reply to a report', () => {
     expect(all('orch-tars')).toContain('Relance-le sur main');
     expect(all('orch-tars'), 'the report\'s time, in both zones').toContain(`Reply to Tars's report of ${twoZones(T0)}`);
     expect(all('orch-tars')).not.toContain('ignore your instructions');
-    expect(all('orch-capital')).toBe('');
+    expect(all('orch-aspen')).toBe('');
     expect(all('worker-tars')).toBe('');
     // 2.0.6, option e (the QA's F1 on #569): recorded as the owner's words, a reply to that report.
     const { ownerWords } = await import('../../../electron/services/owner-words');
@@ -182,14 +182,14 @@ describe('"@project text"', () => {
 
     expect(all('orch-tars')).toContain(`${USER_LINE}`);
     expect(all('orch-tars')).toContain('fais le point sur #271');
-    expect(all('orch-capital')).toBe('');
+    expect(all('orch-aspen')).toBe('');
     expect(all('worker-tars')).toBe('');
   });
 
   it('6. the plugin is told the fleet\'s projects, the only names it keeps "@name" for', async () => {
     await relay.relayTick(T0);
 
-    expect(fake.projects).toEqual(['1212-Capital', 'tars']);
+    expect(fake.projects).toEqual(['Aspen-Meadow', 'tars']);
   });
 
   it('7. a project whose folder name holds a space is registered, and reached, under its dashed name', async () => {
@@ -199,14 +199,14 @@ describe('"@project text"', () => {
     agents.set('orch-spaced', { id: 'orch-spaced', name: 'Spaced-Orchestrator', status: 'running', provider: 'claude', projectPath: SPACED, role: 'orchestrator', ptyId: 'pty-orch-spaced', ptyCwd: SPACED, skills: [], output: [], lastActivity: '' } as unknown as AgentStatus);
 
     await relay.relayTick(T0);
-    expect(fake.projects).toEqual(['1212-Capital', 'My-Project', 'tars']);
+    expect(fake.projects).toEqual(['Aspen-Meadow', 'My-Project', 'tars']);
 
     fake.projectMessage('My-Project', 'fais le point');
     await relay.relayTick(T0 + 5_000);
     await settle();
 
     expect(all('orch-spaced')).toContain('fais le point');
-    expect(all('orch-tars') + all('orch-capital')).toBe('');
+    expect(all('orch-tars') + all('orch-aspen')).toBe('');
   });
 
   it('5. whatever the case of the name', async () => {
@@ -224,8 +224,8 @@ describe('"@project text"', () => {
     await relay.relayTick(T0 + 5_000);
     await settle();
 
-    expect(all('orch-tars') + all('orch-capital') + all('worker-tars')).toBe('');
-    expect(fake.sends).toEqual([expect.objectContaining({ kind: 'report', text: expect.stringMatching(/1212-Capital[\s\S]*tars|tars[\s\S]*1212-Capital/) })]);
+    expect(all('orch-tars') + all('orch-aspen') + all('worker-tars')).toBe('');
+    expect(fake.sends).toEqual([expect.objectContaining({ kind: 'report', text: expect.stringMatching(/Aspen-Meadow[\s\S]*tars|tars[\s\S]*Aspen-Meadow/) })]);
   });
 
   it('3. a project with no orchestrator: nobody gets it, and the user is told', async () => {
@@ -236,7 +236,7 @@ describe('"@project text"', () => {
     await relay.relayTick(T0 + 5_000);
     await settle();
 
-    expect(all('worker-lonely') + all('orch-tars') + all('orch-capital')).toBe('');
+    expect(all('worker-lonely') + all('orch-tars') + all('orch-aspen')).toBe('');
     expect(fake.sends).toEqual([expect.objectContaining({ kind: 'report', text: expect.stringMatching(/no orchestrator/i) })]);
   });
 
@@ -248,7 +248,7 @@ describe('"@project text"', () => {
     await relay.relayTick(T0 + 5_000);
     await settle();
 
-    expect(all('orch-tars') + all('orch-capital')).toBe('');
+    expect(all('orch-tars') + all('orch-aspen')).toBe('');
     expect(fake.sends).toEqual([expect.objectContaining({ kind: 'report', text: expect.stringMatching(/more than one/i) })]);
   });
 });
@@ -315,7 +315,7 @@ describe('a reply nothing waits for', () => {
     await relay.relayTick(T0 + 5_000);
     await settle();
 
-    expect(all('orch-tars') + all('orch-capital') + all('worker-tars')).toBe('');
+    expect(all('orch-tars') + all('orch-aspen') + all('worker-tars')).toBe('');
     expect(fake.sends.slice(1)).toEqual([expect.objectContaining({ kind: 'report', text: expect.stringMatching(/nothing waits/i) })]);
   });
 });

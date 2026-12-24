@@ -88,6 +88,16 @@ describe('delegate_task after an ACP run that started (sessions that died while 
     expect(result.content[0].text).toContain('(the agent produced no text)');
   });
 
+  it('says the final answer of a finished task is missing, not that its agent wrote nothing (BAC-1072)', async () => {
+    const delegateTask = await loadDelegateTask();
+    mockApiRequest.mockImplementation(async (endpoint: string) => {
+      if (endpoint.includes('/run-task')) return { ok: true, started: true, taskId: 't-0000aaaa', outcome: 'completed', stopReason: 'end_turn' };
+      throw new Error(`unexpected ${endpoint}`);
+    });
+    const result = await delegateTask({ id: 'a1', prompt: 'build', timeoutSeconds: 30 }) as Result;
+    expect(result.content[0].text).toContain('Its final answer is missing');
+  });
+
   it('does not send the brief again when its own wait runs out while the run works', async () => {
     const delegateTask = await loadDelegateTask();
     mockApiRequest.mockImplementation(async (endpoint: string) => {
@@ -119,7 +129,7 @@ describe('delegate_task keeps its caller listening while it waits', () => {
   // for 30s; aborting"), and a progress notification resets that clock: the
   // same 150 s call completed when it sent one every 5 s. delegate_task sent
   // none, so every delegation longer than 30 minutes was abandoned by the
-  // orchestrator while the agent went on working (Parallel, 2026-09-23: four
+  // orchestrator while the agent went on working (birch-hollow, 2026-09-23: four
   // "sent no response or progress for 18xx s; aborting").
   //
   // How this fails, written before the code:

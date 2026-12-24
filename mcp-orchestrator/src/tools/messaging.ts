@@ -65,7 +65,8 @@ export function registerMessagingTools(server: McpServer): void {
           + `If they have not answered by ${asked.expiresAt}, Tars will tell you. `
           + `Do not wait for it in a loop: carry on with other work, or end your turn.`;
         return text(asked.queued
-          ? `Your question (${asked.id}) has not reached the user yet: ${asked.reason ?? "Hermes did not take it."} It goes as soon as Hermes takes it. ${then}`
+          ? `Tars could not confirm that your question (${asked.id}) reached the user: ${asked.reason ?? "Hermes did not take it."} `
+            + `Tars keeps trying until ${asked.expiresAt}, and tells you if it goes. Carry on without their answer, or ask them another way.`
           : `Asked the user on Telegram, through their Hermes (question ${asked.id}). ${then}`);
       },
     }),

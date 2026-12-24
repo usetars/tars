@@ -4,6 +4,7 @@ import { PiProvider } from '../../../electron/providers/pi-provider';
 import { CodexProvider } from '../../../electron/providers/codex-provider';
 import { GeminiProvider } from '../../../electron/providers/gemini-provider';
 import { GrokProvider } from '../../../electron/providers/grok-provider';
+import { KiloProvider } from '../../../electron/providers/kilo-provider';
 
 /**
  * A delegated task reaches a CLI as params.prompt, and the agent's identity
@@ -16,6 +17,7 @@ const PROMPT = 'Fix the scroll lock in TerminalGrid';
 describe('delegated prompt reaches the CLI', () => {
   it.each([
     ['opencode', new OpenCodeProvider()],
+    ['kilo', new KiloProvider()],
     ['pi', new PiProvider()],
     ['codex', new CodexProvider()],
     ['gemini', new GeminiProvider()],
@@ -32,6 +34,7 @@ describe('delegated prompt reaches the CLI', () => {
 describe('agent identity reaches the orchestrator MCP', () => {
   it.each([
     ['opencode', new OpenCodeProvider()],
+    ['kilo', new KiloProvider()],
     ['pi', new PiProvider()],
     ['codex', new CodexProvider()],
     ['gemini', new GeminiProvider()],
@@ -46,6 +49,7 @@ describe('agent identity reaches the orchestrator MCP', () => {
 describe('quoting survives an apostrophe in the task', () => {
   it.each([
     ['opencode', new OpenCodeProvider()],
+    ['kilo', new KiloProvider()],
     ['pi', new PiProvider()],
   ])('%s escapes it', (_name, provider) => {
     const command = provider.buildInteractiveCommand({

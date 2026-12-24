@@ -1,7 +1,8 @@
 import { safeGit } from '../utils/safe-git';
 import { diffLines, isBinary, linesOf } from './line-diff';
 import { readBlob, snapshotWorkspace, type WorkspaceSnapshot } from './workspace-snapshot';
-import type { TraceStore, StoredVersion } from './trace-store';
+import type { StoredVersion } from './trace-store';
+import type { TraceDb } from './trace-db';
 
 /**
  * What each traced turn changed in the agent's repository, and how much of it lasted (trace feature B1).
@@ -134,7 +135,7 @@ export function survival(histories: PathHistory[], turns: number, final?: Map<st
 }
 
 export interface RecorderDeps {
-  store: TraceStore;
+  store: TraceDb;
   snapshot?: (dir: string) => Promise<WorkspaceSnapshot>;
   readBlob?: (dir: string, id: string) => Promise<Buffer | null>;
   /** Tests: held before a boundary's counts, to show a slow one keeps its place. */
@@ -248,7 +249,7 @@ export class WorkspaceRecorder {
   private async count(traceId: string, l: Live, index: number, at: number, snap: WorkspaceSnapshot, dir: string | undefined, kind: 'turn' | 'end'): Promise<void> {
     const store = this.deps.store;
     const failed = !snap.files;
-    store.addWorkspacePoint(traceId, { index, at, kind, head: snap.head, tree: snap.tree, ms: snap.ms, failed });
+    await store.addWorkspacePoint(traceId, { index, at, kind, head: snap.head, tree: snap.tree, ms: snap.ms, failed });
     const prev = l.last;
     if (prev) {
       // The turn that began at the previous boundary ends here.
@@ -262,8 +263,8 @@ export class WorkspaceRecorder {
         for (const p of changed) {
           const before = await this.version(prev.snap, prev.dir, prev.snap.files!.get(p));
           const after = await this.version(snap, dir, snap.files!.get(p));
-          if (!l.touched.has(p)) store.addWorkspaceVersion(traceId, index - 1, p, before);
-          store.addWorkspaceVersion(traceId, index, p, after);
+          if (!l.touched.has(p)) await store.addWorkspaceVersion(traceId, index - 1, p, before);
+          await store.addWorkspaceVersion(traceId, index, p, after);
           l.touched.add(p);
           histories.push({ path: p, versions: [versionOf(before), versionOf(after)] });
         }
@@ -277,34 +278,34 @@ export class WorkspaceRecorder {
           const to = fresh.find(p => snap.files!.get(p) === id && !renames.some(r => r.to === p));
           if (!to) continue;
           renames.push({ index: 1, from, to });
-          store.addWorkspaceRename(traceId, index, from, to);
+          await store.addWorkspaceRename(traceId, index, from, to);
         }
         stats = turnStats(histories, 0, renames);
       }
-      store.setTurnWorkspace(traceId, prev.at, {
+      await store.setTurnWorkspace(traceId, prev.at, {
         startHead: prev.snap.head, startTree: prev.snap.tree, endHead: snap.head, endTree: snap.tree,
         files: stats.files, linesAdded: stats.added, linesRemoved: stats.removed,
       });
     }
     if (kind === 'turn') {
-      store.setTurnWorkspace(traceId, at, { startHead: snap.head, startTree: snap.tree });
+      await store.setTurnWorkspace(traceId, at, { startHead: snap.head, startTree: snap.tree });
       l.last = { at, snap, dir: dir ?? '', failed };
       return;
     }
     // The session's end: every turn's survival, to its last version.
     l.last = undefined;
-    this.writeSurvival(traceId, undefined, 'session_end');
+    await this.writeSurvival(traceId, undefined, 'session_end');
   }
 
   /** Survival over the stored versions, to the last boundary or to `final`; null for a turn across a failed one. */
-  private writeSurvival(traceId: string, final: Map<string, Version> | undefined, basis: 'session_end' | 'merged' | 'deleted'): boolean {
+  private async writeSurvival(traceId: string, final: Map<string, Version> | undefined, basis: 'session_end' | 'merged' | 'deleted', histories?: PathHistory[]): Promise<boolean> {
     const store = this.deps.store;
-    const points = store.workspacePoints(traceId);
+    const points = await store.workspacePoints(traceId);
     const turnStarts = points.filter(p => p.kind === 'turn');
     const turns = turnStarts.length;
     if (!turns) return false;
-    const histories = store.workspaceHistories(traceId).map(h => ({ path: h.path, versions: h.versions.map(versionOf) }));
-    const results = survival(histories, turns, final, store.workspaceRenames(traceId));
+    const read = histories ?? (await store.workspaceHistories(traceId)).map(h => ({ path: h.path, versions: h.versions.map(versionOf) }));
+    const results = survival(read, turns, final, await store.workspaceRenames(traceId));
     const lastFailed = points.map(p => p.failed);
     const rows = turnStarts.map((t, k) => {
       // A failed boundary at or after this turn's end: its lines cannot be followed.
@@ -322,12 +323,12 @@ export class WorkspaceRecorder {
    */
   async finalize(traceId: string, dir: string): Promise<FinalizeResult> {
     const store = this.deps.store;
-    const s = store.session(traceId);
+    const s = await store.session(traceId);
     if (!s) return 'unknown';
     const branch = s.outcome?.branch;
     const head = s.outcome?.head;
     if (!branch || !head || branch === 'HEAD') return 'no-branch';
-    if (store.workspaceTurns(traceId).some(t => t.survivalBasis === 'merged' || t.survivalBasis === 'deleted')) return 'done';
+    if ((await store.workspaceTurns(traceId)).some(t => t.survivalBasis === 'merged' || t.survivalBasis === 'deleted')) return 'done';
     const git = (args: string[]) => this.git(dir, args, { timeout: 10_000 });
     const ok = (args: string[]) => git(args).then(() => true, (e: { code?: unknown; killed?: boolean }) => (e.code === 1 && !e.killed ? false : Promise.reject(e)));
     // The pull request's own end, when the PR watch wrote it into the outcome (`outcome.pr`): a squash or a rebase
@@ -343,7 +344,7 @@ export class WorkspaceRecorder {
       const exists = await ok(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`]);
       const merged = pr?.state === 'merged' || await ok(['merge-base', '--is-ancestor', head, ref]);
       if (exists && !merged) return 'open';
-      const histories = store.workspaceHistories(traceId);
+      const histories = await store.workspaceHistories(traceId);
       const paths = histories.map(h => h.path);
       const final = new Map<string, Version>(paths.map(p => [p, null]));
       const found = new Set<string>();
@@ -370,7 +371,8 @@ export class WorkspaceRecorder {
         for (const m of missing) if (ids.has(m.last.id)) final.set(m.path, versionOf(m.last));
       }
       const basis = merged ? 'merged' : 'deleted';
-      this.writeSurvival(traceId, final, basis);
+      const decoded = histories.map(h => ({ path: h.path, versions: h.versions.map(versionOf) }));
+      await this.writeSurvival(traceId, final, basis, decoded);
       return basis;
     } catch {
       return 'unknown';
@@ -384,9 +386,10 @@ export class WorkspaceRecorder {
    */
   async finalizeDue(dirOf: (s: { traceId: string; agentId: string; projectPath: string }) => string | undefined, limit = 10, now = this.now()): Promise<Array<{ traceId: string; result: FinalizeResult }>> {
     const out: Array<{ traceId: string; result: FinalizeResult }> = [];
-    for (const s of this.deps.store.workspaceToFinalize(limit, now)) {
+    for (const s of await this.deps.store.workspaceToFinalize(limit, now)) {
+      if (!await this.deps.store.beginFinalCheck(s.traceId, now)) continue;
       const result = await this.finalize(s.traceId, dirOf(s) ?? s.projectPath);
-      this.deps.store.noteFinalCheck(s.traceId, result, now);
+      await this.deps.store.noteFinalCheck(s.traceId, result, now);
       out.push({ traceId: s.traceId, result });
     }
     return out;

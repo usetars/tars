@@ -3,18 +3,21 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomBytes, timingSafeEqual } from 'crypto';
 import { API_TOKEN_FILE, BRIDGE_TOKEN_FILE, DATA_DIR, ENDPOINT_PROXY_PORT, TRACES_UPLOAD_URL, privatePath } from '../constants';
-import type { AgentStatus, AppSettings, TraceSettings } from '../types';
+import type { AgentStatus, AppSettings, InferenceEndpoint, TraceSettings } from '../types';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
 import { hasOrchestratorPowers } from '../core/agent-role';
+import { ModelServersNotReady, notApprovedWords, notReadyWords } from '../core/model-servers';
+import { isQuitting } from '../core/quit-state';
 import { safeGit } from '../utils/safe-git';
 import { updateSharedJsonSync } from '../utils/shared-file';
-import { startEndpointProxy, stopEndpointProxy, type HoldEvent, type ProxySession } from './endpoint-proxy';
+import { endpointProxySettled, isEndpointProxyListening, startEndpointProxy, stopEndpointProxy, type HoldEvent, type ProxySession } from './endpoint-proxy';
 import { endpointLaunchFor, piModelsWithEndpoint, type EndpointLaunch } from './endpoint-harness';
 import { ENDPOINT_HARNESSES, endpointTarget, ensureDropFolder, transportOf } from './inference-endpoints';
 import {
-  CORRECTION_WINDOW_MS, TraceStore, boundOutcomeTasks, type InterventionDuring, type InterventionEvent, type RequestCancel, type TraceEvent,
+  CORRECTION_WINDOW_MS, boundOutcomeTasks, type InterventionDuring, type InterventionEvent, type RequestCancel, type TraceEvent,
   type TraceStart, type TraceTask, type TurnAuthor, type WireRecord,
 } from './trace-store';
+import { openTraceDb, whenAnswered, type TraceDb } from './trace-db';
 import { InterruptKeys, interruptKeyOf, type InterruptKey } from '../core/interrupt-keys';
 import { takeSessionStart } from '../core/session-start';
 import { hashedFiles, injectedEntry, instructionFilesOf, setOpenSessionSink, startContextOf, takePromptInjections, withInjected, type Injected, type StartContextFile, type StartPlaces } from './start-context';
@@ -23,6 +26,7 @@ import { liveTaskLedger } from './task-ledger';
 import { chooseGh, prStatesOfProjects, type PrState } from './github-watch';
 import { closedModel, requestDecision, sessionRequestsTraced, traceDecision, type TraceGateInput } from './trace-gate';
 import { parseRequest, parseResponse } from './trace-wire';
+import { clearRequestInFlight, noteRequestInFlight, requestInFlightCount } from './endpoint-activity';
 import { machineFacts, nodeEnvironmentIo, sessionEnvironment, type MachineFacts } from './session-environment';
 import { harnessVersions } from './harness-version';
 import { readHarnessCompactions } from './harness-compactions';
@@ -32,7 +36,7 @@ import { buildFullPath } from '../utils/path-builder';
 import { cliPathDirs } from '../utils/cli-path-dirs';
 import { projectEnvValues, type ScrubContext } from './trace-scrub';
 import { cachedPersonNames, preparePersonNames } from './trace-person-names';
-import { TraceUploader } from './trace-upload';
+import { TraceUploader, type UploadPayload } from './trace-upload';
 import type { ToolCallPart } from './tool-calls';
 import { ENDED_GRACE_MS, HarnessToolLogs, type FollowedSession } from './harness-tool-logs';
 import { WorkspaceRecorder } from './turn-workspace';
@@ -55,6 +59,8 @@ import { approvalsNotHeldAtBoot } from './endpoint-approvals';
  *   launched, harness-version.ts), the machine and the system it ran on with Tars's version, the locale and the time
  *   zone (session-environment.ts), the sleeps, wakes and changes of power during it, and on each request the traced
  *   sessions live on this computer when it was sent.
+ * - **The store's thread.** The store lives on a thread of its own (trace-db.ts): what is asked of it here goes as one
+ *   message (`ask`), in order, and its answer comes later. Nothing on this thread waits for it, or opens its file.
  * - **The reader token** (`~/.tars-private/traces-reader-token`, 0600) opens `GET /api/traces/*` and nothing else,
  *   like a Hermes gateway's secret opens its own route (services/hermes-gateways.ts).
  */
@@ -94,6 +100,11 @@ export interface TracesDeps {
    * loads: a require cycle (a provider loads this module) that types cannot see and that fails at runtime.
    */
   queue?: Pick<OneTaskQueue, 'lookup' | 'busyRun' | 'onEvent'>;
+  /**
+   * The sweep's place in the safe-start record (run-state.ts): whether this launch skips it, said once by `skipped`,
+   * and each sweep's begin and end, the hourly ones too.
+   */
+  startupSweep?: { skip: boolean; begin: () => void; end: () => void; skipped: () => void };
 }
 
 export interface PowerSource {
@@ -103,7 +114,7 @@ export interface PowerSource {
 }
 
 let deps: TracesDeps | null = null;
-let store: TraceStore | null = null;
+let store: TraceDb | null = null;
 let sweepTimer: NodeJS.Timeout | null = null;
 let changedTimer: NodeJS.Timeout | null = null;
 let readerLastUsedAt: string | undefined;
@@ -259,6 +270,8 @@ export function sessionTrainable(traceId: string): boolean {
 
 function persistAllowed(): boolean {
   if (!allowedDirty || !allowed) return true;
+  // The store's thread reads by this list: it has the change before anything asked of it from now on.
+  if (store) ask('the list of trainable sessions did not reach the store', () => store!.setTrainable([...allowed!]));
   try {
     fs.mkdirSync(path.dirname(TRACES_TRAINING_ALLOWED_FILE), { recursive: true, mode: 0o700 });
     writeSecretFileSync(TRACES_TRAINING_ALLOWED_FILE, `${JSON.stringify({ ids: [...allowed] })}\n`);
@@ -298,8 +311,7 @@ function disallowSessions(ids: string[]): void {
 function pruneAllowed(): void {
   const a = loadAllowed();
   if (a.size === 0) return;
-  const gone = [...a].filter(id => !traceStore().hasTrace(id));
-  if (gone.length) disallowSessions(gone);
+  ask('the list of trainable sessions was not pruned', () => traceStore().missing([...a]), (gone) => { if (gone.length) disallowSessions(gone); });
 }
 
 /** An off the disk did not take yet: it holds in memory (a revoke applies at once), and is written again every minute. */
@@ -385,11 +397,12 @@ export function setTraining(value: boolean): { ok: true; unsaved?: string } | { 
     // Off the private list of trainable sessions first, which no agent reaches, then stamped no in the store.
     disallowSessions(running);
     markNote = undefined;
-    try {
-      if (running.length) traceStore().denyTraining(running);
-    } catch (err) {
-      markNote = `The sessions running now could not be marked off in the trace store (${describeSecretFileError(err)}): their "no" is kept in the private folder, so none leaves as trainable.`;
-      console.error(`[traces] ${markNote}`);
+    if (running.length) {
+      ask('', () => traceStore().denyTraining(running), undefined, (err) => {
+        markNote = `The sessions running now could not be marked off in the trace store (${describeSecretFileError(err)}): their "no" is kept in the private folder, so none leaves as trainable.`;
+        console.error(`[traces] ${markNote}`);
+        deps?.emit('traces:changed');
+      });
     }
     persistHeldTraining();
   } else {
@@ -599,16 +612,24 @@ export function reconcileConsent(): void {
   const t = traceSettingsOf(settings);
   if (!t.uploadConsentAt || consentStands(settings)) return;
   console.error('[traces] the settings say consent and its file does not: no consent, and taken for a deletion');
-  // A store that cannot be opened must not stop the start (the Audit's I-3 at 965cfced0): the consent still goes,
-  // with this start as the moment.
-  let newest: number | undefined;
-  try {
-    newest = store || fs.existsSync(TRACES_DB_FILE) ? traceStore().newestStartedAt() : undefined;
-  } catch (err) {
-    console.error(`[traces] the trace store could not be read at start (${describeSecretFileError(err)}): the deletion's moment is this start`);
-  }
-  const since = Math.max(t.uploadDeletedAt ?? 0, Date.now(), newest ?? 0);
+  const since = Math.max(t.uploadDeletedAt ?? 0, Date.now());
   withdrawUploadConsent({ owed: t.uploadDeletionOwed === true || installHeld(), since, by: 'start' });
+  // A store that cannot be opened must not stop the start (the Audit's I-3 at 965cfced0): the consent is gone already,
+  // with this start as the moment, which a newest session later than it (a clock moved back) moves on.
+  if (!store && !fs.existsSync(TRACES_DB_FILE)) return;
+  ask('', () => traceStore().newestStartedAt(), (newest) => {
+    if (newest !== undefined && newest > since) keepDeletion({ owed: traceSettingsOf(deps?.getSettings()).uploadDeletionOwed === true, since: newest });
+  }, (err) => { console.error(`[traces] the trace store could not be read at start (${describeSecretFileError(err)}): the deletion's moment is this start`); });
+}
+
+/** A deletion's moment and owed mark, in memory at once, then written, and tried again until it holds (persistSettings). */
+function keepDeletion(d: { owed: boolean; since?: number }): void {
+  if (!deps) return;
+  const t = traceSettingsOf(deps.getSettings());
+  const { uploadDeletedAt: _at, uploadDeletionOwed: _owed, ...rest } = t;
+  deps.setSettings({ ...deps.getSettings(), traces: { ...rest, ...(d.since !== undefined ? { uploadDeletedAt: d.since } : {}), ...(d.owed ? { uploadDeletionOwed: true } : {}) } });
+  persistSettings();
+  deps.emit('traces:changed');
 }
 
 /**
@@ -853,16 +874,41 @@ export function previewUpload(traceId: string): Promise<ReturnType<TraceUploader
   return traceUploader().previewPrepared(traceId);
 }
 
-export function traceStore(): TraceStore {
+export function traceStore(): TraceDb {
   // The store reads a session as trainable only when the private list names it too (sessionTrainable).
-  if (!store) store = new TraceStore(TRACES_DB_FILE, { trainable: sessionTrainable });
+  if (!store || store.dead) {
+    store = openTraceDb(TRACES_DB_FILE, { has: sessionTrainable, all: () => [...loadAllowed()] });
+    uploader = null;
+    workspace = null;
+  }
   return store;
+}
+
+/**
+ * One call of the store whose caller does not wait: `then` with its answer, and a failure said in the log as `what`, or
+ * handed to `failed`. The calls reach the store in the order they are made.
+ */
+function ask<T>(what: string, call: () => T | Promise<T>, then?: (answer: T) => void, failed?: (err: unknown) => void): void {
+  const fails = failed ?? ((err: unknown) => console.error(`[traces] ${what}: ${(err as Error).message}`));
+  try {
+    const answer = call();
+    if (answer instanceof Promise) answer.then(then).catch(fails);
+    else then?.(answer);
+  } catch (err) {
+    fails(err);
+  }
+}
+
+/** Before Tars quits: what was asked of the store is done, or `ms` ran out, which the log says. */
+export async function flushTraces(ms: number): Promise<void> {
+  if (store && !store.dead && !await store.idle(ms)) console.error(`[traces] the store had not finished after ${ms} ms: what was still on its way to it is lost`);
 }
 
 let workspace: WorkspaceRecorder | null = null;
 /** What each traced turn changed in the agent's checkout, and how much lasted (turn-workspace.ts). */
 export function turnWorkspace(): WorkspaceRecorder {
-  if (!workspace) workspace = new WorkspaceRecorder({ store: traceStore() });
+  const own = traceStore();
+  if (!workspace) workspace = new WorkspaceRecorder({ store: own });
   return workspace;
 }
 
@@ -910,9 +956,11 @@ export async function finalizeWorkspaces(limit = 10): Promise<void> {
 
 /** The uploader to the user's back-office (trace-upload.ts): idle while no address or no consent. */
 export function traceUploader(): TraceUploader {
+  // First: a store whose thread stopped is opened again, and the uploader made anew on it.
+  const own = traceStore();
   if (!uploader) {
     uploader = new TraceUploader({
-      store: traceStore(),
+      store: own,
       installFile: TRACES_INSTALL_FILE,
       // An address that breaks the plain-http rule (a file edited by hand) is no address: nothing goes.
       settings: () => {
@@ -921,15 +969,10 @@ export function traceUploader(): TraceUploader {
         // The consent only while it stands (its file says it too): one the settings kept after a withdrawal is none.
         return { url: allowed ? t.uploadUrl : '', consentAt: uploadConsentAt(), since: t.uploadDeletedAt, deletionOwed: t.uploadDeletionOwed === true, deletionBy: t.uploadDeletionBy };
       },
-      // In memory at once, then written, and tried again until it holds (persistSettings).
-      setDeletion: (d) => {
-        if (!deps) return;
-        const t = traceSettingsOf(deps.getSettings());
-        const { uploadDeletedAt: _at, uploadDeletionOwed: _owed, ...rest } = t;
-        deps.setSettings({ ...deps.getSettings(), traces: { ...rest, ...(d.since !== undefined ? { uploadDeletedAt: d.since } : {}), ...(d.owed ? { uploadDeletionOwed: true } : {}) } });
-        persistSettings();
-        deps.emit('traces:changed');
-      },
+      // Read, scrubbed and cut in batches on the store's thread: a long session's is seconds of work.
+      build: (q) => whenAnswered(traceStore().projectOf(q.traceId), (projectPath): UploadPayload | null | Promise<UploadPayload | null> =>
+        (projectPath === undefined ? null : traceStore().buildUpload({ ...q, ctx: scrubContextFor(projectPath) }))),
+      setDeletion: keepDeletion,
       // The trace gate as it is now, not only when the session was recorded: recording turned off, or an approval
       // taken back, since holds it back too. And each of its requests by the same rule, the model it asked for and
       // the one that served it (BAC-877).
@@ -986,19 +1029,60 @@ function changed(): void {
   changedTimer.unref?.();
 }
 
-export function sweepTraces(): void {
+/** A sweep asked for while one runs, by each request past the cap: one more after it, not one for each. */
+let sweeping: 'no' | 'once' | 'again' = 'no';
+let sweepWaiters: Array<() => void> = [];
+/** The sweeps under way, branch checks included: two may overlap, and they are one step of the safe-start record. */
+let sweepsUnderWay = 0;
+
+/**
+ * A sweep nobody asked for, by the hour or for a request past the cap: none in a launch that skips the start's, which
+ * would run what that launch was told to leave out. The user's own (the traces' settings saved) calls sweepTraces.
+ */
+function sweepByItself(): void {
+  if (!deps?.startupSweep?.skip) void sweepTraces();
+}
+
+export function sweepTraces(): Promise<void> {
   // Nothing to sweep for a user who has never traced a session: the store is not created for that (the Audit's I2).
-  if (!deps || (!store && !fs.existsSync(TRACES_DB_FILE))) return;
-  const t = traceSettingsOf(deps.getSettings());
-  try {
-    const r = traceStore().sweep({ capBytes: t.capBytes, retentionDays: t.retentionDays, now: Date.now() });
-    if (r.deleted) changed();
-    // The private list of sessions whose training is off keeps only the sessions the store still holds.
-    pruneAllowed();
-  } catch (err) {
-    console.error(`[traces] sweep failed: ${(err as Error).message}`);
+  if (!deps || (!store && !fs.existsSync(TRACES_DB_FILE))) return Promise.resolve();
+  if (sweeping !== 'no') {
+    sweeping = 'again';
+    return new Promise<void>((resolve) => { sweepWaiters.push(resolve); });
   }
-  finalizeWorkspaces().catch((err) => console.error(`[traces] a session's survival was not measured again: ${(err as Error).message}`));
+  const t = traceSettingsOf(deps.getSettings());
+  if (++sweepsUnderWay === 1) deps.startupSweep?.begin();
+  const settleWaiters = () => { const waiters = sweepWaiters; sweepWaiters = []; for (const resolve of waiters) resolve(); };
+  sweeping = 'once';
+  const swept = new Promise<void>((resolve) => {
+    let done = false;
+    const finish = () => { if (done) return; done = true; resolve(); };
+    ask('', () => traceStore().sweep({ capBytes: t.capBytes, retentionDays: t.retentionDays, now: Date.now() }), (r) => {
+      if (r.deleted) changed();
+      // The private list of sessions whose training is off keeps only the sessions the store still holds.
+      pruneAllowed();
+      const more = sweeping === 'again';
+      sweeping = 'no';
+      if (more) {
+        const waiters = sweepWaiters;
+        sweepWaiters = [];
+        void sweepTraces().then(() => { for (const resolve of waiters) resolve(); });
+      } else settleWaiters();
+      finish();
+    }, (err) => {
+      console.error(`[traces] sweep failed: ${(err as Error).message}`);
+      sweeping = 'no';
+      settleWaiters();
+      finish();
+    });
+  });
+  const finalized = finalizeWorkspaces()
+    .catch((err) => console.error(`[traces] a session's survival was not measured again: ${(err as Error).message}`))
+    .then(() => undefined);
+  return Promise.all([swept, finalized]).then(() => {
+    // stopTracesRuntime starts the count again: a sweep it cut short ends nothing.
+    if (sweepsUnderWay > 0 && --sweepsUnderWay === 0) deps?.startupSweep?.end();
+  });
 }
 
 /** The proxy on its port, and the hourly sweep. Called once at startup. */
@@ -1013,7 +1097,7 @@ export function configureTraces(d: TracesDeps): void {
 let queueEvents: (() => void) | null = null;
 let prTimer: NodeJS.Timeout | null = null;
 
-/** How often Qwen Code's and opencode's logs are read for the tool calls of their traced sessions. */
+/** How often Qwen Code's and opencode's logs are read for the tool calls of their traced sessions. Kilo is not read here: its own plugin reports its turns. */
 const HARNESS_LOGS_EVERY_MS = 2000;
 let harnessLogsTimer: NodeJS.Timeout | null = null;
 /** The harnesses whose logs no watcher of their own follows: read here (codex's and pi's watchers already do). */
@@ -1050,9 +1134,10 @@ export function startTracesRuntime(d: TracesDeps): void {
   chooseGh(d.packaged === true);
   prTimer = setInterval(prWatchPass, prEveryMs());
   prTimer.unref?.();
-  sweepTimer = setInterval(sweepTraces, 3600_000);
+  sweepTimer = setInterval(sweepByItself, 3600_000);
   sweepTimer.unref?.();
-  sweepTraces();
+  if (d.startupSweep?.skip) d.startupSweep.skipped();
+  else void sweepTraces();
   uploadTimer = setInterval(uploadPass, 5 * 60_000);
   uploadTimer.unref?.();
   // The tool calls of Qwen Code's and opencode's traced sessions, from their own logs (harness-tool-logs.ts).
@@ -1071,14 +1156,14 @@ export function startTracesRuntime(d: TracesDeps): void {
 }
 
 /**
- * The proxy on its port, started with the first terminal of an agent on an endpoint, not at boot: an install with no
- * endpoint binds no port of it (the Audit's I2 on #596).
+ * The proxy on its port. It binds at launch when an approved endpoint exists, and when one is approved in the window
+ * (ensureEndpointProxy): an install with no endpoint binds no port of it (the Audit's I2 on #596). An endpoint terminal
+ * asks for it again, for the start that comes after a give-up.
+ * startEndpointProxy itself keeps one server and one retry schedule across repeated calls.
  */
-let proxyStarted = false;
 function ensureProxy(): void {
   const d = deps;
-  if (proxyStarted || !d) return;
-  proxyStarted = true;
+  if (!d) return;
   try { ensureDropFolder(); } catch { /* made again when an agent drops a key */ }
   startEndpointProxy(ENDPOINT_PROXY_PORT, {
     sessionOf: (token) => sessions.get(token),
@@ -1093,16 +1178,23 @@ function ensureProxy(): void {
     // the answer's tools, after), the turn's start and the previous turn's end. Off the request's path: next tick.
     onRequest: (r) => {
       setImmediate(() => {
-        if (traceStore().opensTurnAt(r.traceId, r.surface, r.body)) void turnWorkspace().turnStarted(r.traceId, r.startedAt, folderOf(r.agentId));
+        if (!store) return;
+        ask('a turn was not looked for', () => traceStore().opensTurnAt(r.traceId, r.surface, r.body), (opens) => {
+          if (opens) void turnWorkspace().turnStarted(r.traceId, r.startedAt, folderOf(r.agentId));
+        });
       });
     },
     record: (rec) => {
+      if (!store) return;
       if (!requestRecorded(rec)) return;
-      if (traceStore().ingest(rec)) {
+      ask(`a request of ${rec.traceId} was not recorded`, () => traceStore().ingest(rec), (recorded) => {
+        if (!recorded) return;
         changed();
-        const t = traceSettingsOf(d.getSettings());
-        if (traceStore().stats().bytes > t.capBytes) sweepTraces();
-      }
+        // Its size as it stands, kept by the store: undefined while an older store is counted, which its first sweep does.
+        ask('the size of the store was not read', () => traceStore().bytes(), (bytes) => {
+          if (bytes !== undefined && bytes > traceSettingsOf(d.getSettings()).capBytes) sweepByItself();
+        });
+      });
     },
     onHold: (e) => {
       if ('cleared' in e) waits.delete(e.agentId); else waits.set(e.agentId, e);
@@ -1145,16 +1237,18 @@ function requestRecorded(rec: WireRecord): boolean {
     console.warn(`[traces] ${rec.traceId} is no longer recorded from now: recording was turned off; what it recorded stays`);
     return false;
   }
-  if (traceStore().isSideRequest(rec)) return false;
-  live.traced = false;
-  traceStore().remove({ traceIds: [rec.traceId] });
-  console.warn(`[traces] ${rec.traceId} is no longer recorded, and what was is removed: a request ${decision.reason}`);
-  changed();
+  // A request of the session recorded while the store says whether this one is a side request goes with the rest: the
+  // deletion is asked after it.
+  ask(`${rec.traceId} was not looked at`, () => traceStore().isSideRequest(rec), (side) => {
+    if (side) return;
+    live.traced = false;
+    ask(`${rec.traceId} was not removed`, () => traceStore().remove({ traceIds: [rec.traceId] }), () => changed());
+    console.warn(`[traces] ${rec.traceId} is no longer recorded, and what was is removed: a request ${decision.reason}`);
+  });
   return false;
 }
 
 export function stopTracesRuntime(): void {
-  proxyStarted = false;
   stopEndpointProxy();
   unwatchPower?.();
   unwatchPower = null;
@@ -1203,13 +1297,16 @@ export function stopTracesRuntime(): void {
   windowKeys.dispose();
   lastKeys.clear();
   tarsEndings.clear();
-  inFlight.clear();
+  clearRequestInFlight();
   // A consent dropped for a revoke that is still not written stays dropped: the next start reads closed.
   consentHeldForRevoke = undefined;
   revokeComesBack = false;
   uploader = null;
   workspace = null;
-  store?.close();
+  sweeping = 'no';
+  sweepsUnderWay = 0;
+  // What was asked before is done first, then its thread closes the file (flushTraces waited for it at a quit).
+  void store?.close();
   store = null;
 }
 
@@ -1221,7 +1318,7 @@ export function endpointWaitOf(agentId: string): Extract<HoldEvent, { since: num
   return waits.get(agentId);
 }
 
-/** Whether this agent runs its harness on an endpoint: one of the four, with an endpoint chosen. */
+/** Whether this agent runs its harness on an endpoint: one of the five, with an endpoint chosen. */
 function onEndpoint(agent: AgentStatus | undefined): agent is AgentStatus & { endpointId: string } {
   return !!agent?.endpointId && ENDPOINT_HARNESSES.includes(agent.provider as typeof ENDPOINT_HARNESSES[number]);
 }
@@ -1252,6 +1349,66 @@ export function endpointLaunchForAgent(agentId: string | undefined, harness: str
     }
   }
   return launch;
+}
+
+const isApproved = (e: InferenceEndpoint): boolean => e.approved === true && !!e.approvedBaseUrl && e.approvedBaseUrl === e.baseUrl;
+
+/**
+ * Binds the endpoint proxy when an approved endpoint exists: at launch (main.ts, initApiServer) and as the window
+ * approves one (handlers/traces-handlers.ts), so that it listens before the first agent on it starts and that start is
+ * not refused. An install with no endpoint binds no port of it.
+ */
+export function ensureEndpointProxy(): void {
+  const d = deps;
+  if (!d) return;
+  if (!(d.getSettings().inferenceEndpoints ?? []).some(isApproved)) return;
+  ensureProxy();
+}
+
+/** The agent, when its harness is pointed at the endpoint proxy. */
+function agentOnProxy(agentId: string | undefined): AgentStatus | null {
+  if (!deps || !agentId) return null;
+  const agent = agentOf(agentId);
+  if (!onEndpoint(agent) || !agent.model) return null;
+  return endpointLaunchFor(String(agent.provider), { proxyBase: PROXY_BASE, model: agent.model, ...endpointLimitsOf(agent.endpointId) }) ? agent : null;
+}
+
+/** The refusal of an agent on the proxy while it does not listen: the approval its endpoint lacks, else to try again. */
+function refusalNow(agent: AgentStatus): ModelServersNotReady | null {
+  if (isEndpointProxyListening()) return null;
+  const name = agent.name || agent.id;
+  console.warn(`[endpoint-proxy] ${name} was not started: nothing of Tars's listens on 127.0.0.1:${ENDPOINT_PROXY_PORT} yet, and its token would go to whatever holds that port.`);
+  const e = (deps?.getSettings().inferenceEndpoints ?? []).find(x => x.id === agent.endpointId);
+  return new ModelServersNotReady(e && !isApproved(e) ? notApprovedWords(e.name) : notReadyWords(name));
+}
+
+/**
+ * Before a start ends or opens a terminal: waits for the endpoint proxy as the start waits for the local API, for as
+ * long as endpointProxySettled says, then answers the refusal, or null when the agent may start. The proxy is started
+ * first, so a start after a give-up begins a fresh schedule and waits for it. No token is minted meanwhile. An agent on
+ * no endpoint does not wait.
+ */
+export async function waitForEndpointProxy(agentId: string | undefined): Promise<ModelServersNotReady | null> {
+  const agent = agentOnProxy(agentId);
+  // Quitting, the proxy is stopped for good, and the spawn refuses by itself (core/quit-state.ts).
+  if (!agent || isQuitting()) return null;
+  ensureProxy();
+  await endpointProxySettled();
+  return isQuitting() ? null : refusalNow(agent);
+}
+
+/**
+ * Why an endpoint agent may not start yet, or null when it may (core/agent-pty.ts, beside refuseOnFullDisk, before
+ * the terminal token is minted): an endpoint agent is pointed at the proxy on 127.0.0.1:<ENDPOINT_PROXY_PORT> with a
+ * token of its terminal's, so it must not start while whatever holds that port could receive both. The last guard,
+ * whoever spawns: the starts have waited before it (waitForEndpointProxy). The words are the ones drawn for the
+ * Dashboard's line (frame S2sGq); the port and the attempts are in the log.
+ */
+export function endpointProxyRefusal(agentId: string | undefined): ModelServersNotReady | null {
+  const agent = agentOnProxy(agentId);
+  if (!agent) return null;
+  ensureProxy();
+  return refusalNow(agent);
 }
 
 /**
@@ -1287,24 +1444,29 @@ export function openEndpointSession(agentId: string, places?: Omit<StartPlaces, 
     const trainable = trainingNow() && !NEVER_TRAINABLE_HARNESSES.has(harness);
     if (trainable) allowSession(traceId);
     try {
-      traceStore().openTrace({
-        traceId, projectPath: agent.projectPath, agentId, agentName: agent.name, harness,
-        endpointId: agent.endpointId, endpointName: endpoint?.name, endpointBaseUrl: endpoint?.approvedBaseUrl, model: agent.model, startedAt: live.startedAt,
-        // Training as it stands now; turned off while the session runs, it is false for good (setTraining).
-        training: trainable,
-      });
-      const start = startOf(agent, traceId, note);
+      const start = startOf(agent, note);
       // What it starts from: the instruction files its harness loads now, and what Tars injected into its prompt.
-      live.startFiles = injected.reduce(withInjected, places ? hashedFiles(instructionFilesOf({ ...places, dataDir: DATA_DIR })) : []);
+      live.startFiles = injected.reduce(withInjected, places ? hashedFiles(instructionFilesOf({
+        ...places, dataDir: DATA_DIR,
+      })) : []);
       start.startContext = startContextOf(harness, live.startFiles);
       live.readsHookContext = places?.binary === 'claude';
-      traceStore().setStart(traceId, start);
-      // The session that had this task before reads the link on its last turn (trace feature B3): sent again with it.
-      if (start.redelegatedFrom) traceStore().touch(start.redelegatedFrom);
-      // What the harness was given at this launch: the endpoint's window and cap, whether it compacts on its own.
-      traceStore().setContextGiven(traceId, launch.given);
-      changed();
-      describeSession(traceId, agent, live.startedAt);
+      const notOpened = (err: unknown) => {
+        console.error(`[traces] session not opened: ${(err as Error).message}`);
+        live.traced = false;
+      };
+      // With what the harness was given at this launch: the endpoint's window and cap, whether it compacts on its own.
+      // The session that had this task before is linked there (trace-store.ts openSession).
+      ask('', () => traceStore().openSession({
+        traceId, projectPath: agent.projectPath, agentId, agentName: agent.name, harness,
+        endpointId: agent.endpointId, endpointName: endpoint?.name, endpointBaseUrl: endpoint?.approvedBaseUrl, model: agent.model!, startedAt: live.startedAt,
+        // Training as it stands now; turned off while the session runs, it is false for good (setTraining).
+        training: trainable,
+      }, start, launch.given), undefined, notOpened);
+      if (live.traced) {
+        changed();
+        describeSession(traceId, agent, live.startedAt);
+      }
     } catch (err) {
       console.error(`[traces] session not opened: ${(err as Error).message}`);
       live.traced = false;
@@ -1312,11 +1474,8 @@ export function openEndpointSession(agentId: string, places?: Omit<StartPlaces, 
     // The commit and branch it starts from, in the folder it works in: git through safe-git (execFile, an argv array).
     if (live.traced) {
       void gitOutcome(agent.worktreePath || agent.projectPath).then(({ branch, head }) => {
-        try {
-          if (traceStore().setStart(traceId, { commit: head, branch })) changed();
-        } catch (err) {
-          console.error(`[traces] start commit not recorded: ${(err as Error).message}`);
-        }
+        if (!store) return;
+        ask('start commit not recorded', () => traceStore().setStart(traceId, { commit: head, branch }), (set) => { if (set) changed(); });
       });
     }
   }
@@ -1352,15 +1511,16 @@ function describeSession(traceId: string, agent: AgentStatus, startedAt: number)
     locale: read(() => d.locale?.()) || intl.locale, timeZone: intl.timeZone, onBattery: read(() => d.power?.isOnBatteryPower()),
   };
   machine ??= machineFacts(nodeEnvironmentIo(d.systemVersion));
-  void machine.then((m) => {
-    traceStore().setEnvironment(traceId, sessionEnvironment(m, own));
+  void machine.then(async (m) => {
+    if (!store) return;
+    await traceStore().setEnvironment(traceId, sessionEnvironment(m, own));
     changed();
   }).catch(err => console.error(`[traces] the environment of ${traceId} was not kept: ${(err as Error).message}`));
   const binary = read(() => d.launchedBinary?.(agent));
   if (!binary) return;
-  void harnessVersionReader().of(binary).then((version) => {
-    if (!version) return;
-    traceStore().setHarnessVersion(traceId, version);
+  void harnessVersionReader().of(binary).then(async (version) => {
+    if (!version || !store) return;
+    await traceStore().setHarnessVersion(traceId, version);
     changed();
   }).catch(err => console.error(`[traces] the harness version of ${traceId} was not kept: ${(err as Error).message}`));
 }
@@ -1380,17 +1540,9 @@ let unwatchPower: (() => void) | null = null;
 
 /** A power event, stamped on every traced session open now: a session cut by sleep is not a session abandoned. */
 export function notePowerEvent(kind: TraceEvent['kind'], at = Date.now()): void {
-  let stamped = 0;
   for (const s of sessions.values()) {
-    if (!s.traced) continue;
-    try {
-      traceStore().addEvent(s.traceId, { at, kind });
-      stamped++;
-    } catch (err) {
-      console.error(`[traces] the ${kind} event was not kept on ${s.traceId}: ${(err as Error).message}`);
-    }
+    if (s.traced) ask(`the ${kind} event was not kept on ${s.traceId}`, () => traceStore().addEvent(s.traceId, { at, kind }), () => changed());
   }
-  if (stamped) changed();
 }
 
 function watchPower(power: PowerSource | undefined): void {
@@ -1424,16 +1576,16 @@ function endTracedSession(live: LiveSession, endedAt: number): void {
   const folder = agent?.worktreePath || agent?.projectPath;
   // The last turn's end, then each turn's survival (turn-workspace.ts).
   const lastTurn = turnWorkspace().sessionEnded(live.traceId, endedAt, folder).catch(() => undefined);
-  const ended = gitOutcome(folder).then((git) => {
+  const ended = gitOutcome(folder).then(async (git) => {
     let ok = false;
     try {
-      const counts = traceStore().requestCounts(live.traceId);
-      const tasks = tasksOf(live, endedAt);
+      const counts = await traceStore().requestCounts(live.traceId);
+      const tasks = await tasksOf(live, endedAt);
       const ownId = [...live.named].find(([, n]) => n.ref === live.startRef)?.[0];
       const task = tasks.find(t => t.id === ownId) ?? tasks[0];
       // endTrace puts the gates already linked back into the outcome it writes, within what the tasks leave of 12 KiB
       // (trace-store.ts refreshGates): the tasks first, then the gates.
-      traceStore().endTrace(live.traceId, endedAt, boundOutcomeTasks({
+      await traceStore().endTrace(live.traceId, endedAt, boundOutcomeTasks({
         ...git, heldRequests: counts.held, requestErrors: counts.errors, abandonedWhileHeld: counts.abandoned,
         ...(task ? { task } : {}), ...(tasks.length ? { tasks } : {}),
       }));
@@ -1456,9 +1608,9 @@ function endTracedSession(live: LiveSession, endedAt: number): void {
 /**
  * What started a traced session, at its spawn: an agent asleep wakes, whatever started it; else what its start said
  * (core/session-start.ts), else `unknown`, never a guess. A task that came with a ref carries its queue times from the
- * agent's queue, and reads `redelegation` when another session had that ref before.
+ * agent's queue, and reads `redelegation` when another session had that ref before (trace-store.ts openSession).
  */
-function startOf(agent: AgentStatus, traceId: string, note: ReturnType<typeof takeSessionStart>): TraceStart {
+function startOf(agent: AgentStatus, note: ReturnType<typeof takeSessionStart>): TraceStart {
   const start: TraceStart = {
     trigger: agent.status === 'asleep' ? 'wake' : note?.trigger ?? 'unknown',
     ...(note?.via ? { via: note.via } : {}), ...(note?.requesterAgentId ? { requesterAgentId: note.requesterAgentId } : {}),
@@ -1469,11 +1621,6 @@ function startOf(agent: AgentStatus, traceId: string, note: ReturnType<typeof ta
   if (queued) start.queuedAt = queued.task.queuedAt;
   const run = deps?.queue?.busyRun(agent.id);
   if (run?.taskRef === note.taskRef) start.handedAt = run.since;
-  const before = traceStore().sessionsWithRef(note.taskRef, traceId);
-  if (before.length) {
-    start.redelegatedFrom = before[before.length - 1];
-    if (start.trigger !== 'wake') start.trigger = 'redelegation';
-  }
   return start;
 }
 
@@ -1493,11 +1640,7 @@ function addToStart(live: LiveSession | undefined, entry: StartContextFile): boo
   const files = withInjected(live.startFiles, entry);
   if (files === live.startFiles) return false;
   live.startFiles = files;
-  try {
-    if (traceStore().setStart(live.traceId, { startContext: startContextOf(live.harness, files) })) changed();
-  } catch (err) {
-    console.error(`[traces] start context not recorded: ${(err as Error).message}`);
-  }
+  ask('start context not recorded', () => traceStore().setStart(live.traceId, { startContext: startContextOf(live.harness, files) }), (set) => { if (set) changed(); });
   return true;
 }
 
@@ -1520,15 +1663,12 @@ function liveSessionOf(agentId: string): LiveSession | undefined {
 function onQueueEvent(e: QueueEvent): void {
   const live = liveSessionOf(e.agentId);
   if (!live) return;
-  try {
-    if (e.kind === 'named') {
-      live.named.set(e.taskId, { ref: e.ref, queuedAt: e.queuedAt, handedAt: e.handedAt });
-      if (e.ref === live.startRef && traceStore().setStart(live.traceId, { taskId: e.taskId })) changed();
-    } else if (traceStore().addLostDemand(live.traceId, { kind: 'queue_drop', ref: e.ref, queuedAt: e.queuedAt, at: e.at, reason: e.reason })) {
-      changed();
-    }
-  } catch (err) {
-    console.error(`[traces] a queue event not recorded: ${(err as Error).message}`);
+  const told = (set: boolean) => { if (set) changed(); };
+  if (e.kind === 'named') {
+    live.named.set(e.taskId, { ref: e.ref, queuedAt: e.queuedAt, handedAt: e.handedAt });
+    if (e.ref === live.startRef) ask('a queue event not recorded', () => traceStore().setStart(live.traceId, { taskId: e.taskId }), told);
+  } else {
+    ask('a queue event not recorded', () => traceStore().addLostDemand(live.traceId, { kind: 'queue_drop', ref: e.ref, queuedAt: e.queuedAt, at: e.at, reason: e.reason }), told);
   }
 }
 
@@ -1539,40 +1679,32 @@ function onQueueEvent(e: QueueEvent): void {
  * after it was handed. The same task in another session is linked both ways (`alsoIn`), the other session's change
  * sequence moved with it.
  */
-function tasksOf(live: LiveSession, endedAt: number): TraceTask[] {
+async function tasksOf(live: LiveSession, endedAt: number): Promise<TraceTask[]> {
   const ledger = liveTaskLedger();
   if (!ledger) return [];
   const ran = ledger.tasks()
     .filter(t => t.agentId === live.agentId && t.startedAt <= endedAt && (t.endedAt ?? endedAt) >= live.startedAt)
     .sort((a, b) => a.startedAt - b.startedAt);
-  return ran.map((t) => {
+  const tasks: TraceTask[] = [];
+  for (const t of ran) {
     const queued = live.named.get(t.id);
     const handedAt = queued?.handedAt ?? t.handedAt ?? (t.source === 'terminal' ? t.startedAt : undefined);
     const queuedAt = queued?.queuedAt ?? handedAt;
-    const firstRequestAt = traceStore().firstRequestAt(live.traceId, handedAt ?? t.startedAt);
+    const firstRequestAt = await traceStore().firstRequestAt(live.traceId, handedAt ?? t.startedAt);
     const task: TraceTask = {
       id: t.id, ...(queued ? { ref: queued.ref } : {}), source: t.source,
       ...(t.parentTaskId ? { parentTaskId: t.parentTaskId } : {}), ...(t.requesterAgentId ? { requesterAgentId: t.requesterAgentId } : {}),
       status: t.outcome, ...(queuedAt !== undefined ? { queuedAt } : {}), ...(handedAt !== undefined ? { handedAt } : {}),
       startedAt: t.startedAt, ...(firstRequestAt !== undefined ? { firstRequestAt } : {}), ...(t.endedAt !== null ? { endedAt: t.endedAt } : {}),
     };
-    const others = traceStore().sessionsWithTask(t.id, live.traceId);
+    const others = await traceStore().sessionsWithTask(t.id, live.traceId);
     if (others.length) {
       task.alsoIn = others;
-      for (const other of others) linkTask(other, t.id, live.traceId);
+      for (const other of others) await traceStore().linkTask(other, t.id, live.traceId);
     }
-    return task;
-  });
-}
-
-/** In `traceId`'s outcome, `taskId` also ran in `alsoIn`. */
-function linkTask(traceId: string, taskId: string, alsoIn: string): void {
-  const outcome = traceStore().session(traceId)?.outcome;
-  if (!outcome?.tasks) return;
-  const link = (t: TraceTask): TraceTask => (t.id === taskId ? { ...t, alsoIn: [...new Set([...(t.alsoIn ?? []), alsoIn])] } : t);
-  // Bounded again: a link adds weight to an outcome already at its cap.
-  const bounded = boundOutcomeTasks({ ...outcome, tasks: outcome.tasks.map(link), ...(outcome.task ? { task: link(outcome.task) } : {}) });
-  traceStore().mergeOutcome(traceId, { ...bounded, tasks: bounded.tasks ?? [] });
+    tasks.push(task);
+  }
+  return tasks;
 }
 
 /**
@@ -1580,16 +1712,11 @@ function linkTask(traceId: string, taskId: string, alsoIn: string): void {
  * branch, started before it was merged or closed. Once per session: one that has it is never asked again. Returns
  * how many sessions took it.
  */
-export function applyPrStates(states: Array<PrState & { projects: string[] }>, now: number = Date.now()): number {
-  let written = 0;
-  for (const s of traceStore().awaitingPullRequest(now - PR_WAIT_DAYS * 86_400_000)) {
-    const pr = states
-      .filter(p => p.projects.includes(s.projectPath) && p.branch === s.branch && p.at >= s.startedAt)
-      .sort((a, b) => b.at - a.at)[0];
-    if (pr && traceStore().mergeOutcome(s.traceId, { pr: { number: pr.number, state: pr.state, at: pr.at } })) written++;
-  }
-  if (written) changed();
-  return written;
+export function applyPrStates(states: Array<PrState & { projects: string[] }>, now: number = Date.now()): number | Promise<number> {
+  return whenAnswered(traceStore().applyPrStates(states, now - PR_WAIT_DAYS * 86_400_000), (written) => {
+    if (written) changed();
+    return written;
+  });
 }
 
 /**
@@ -1614,7 +1741,7 @@ async function defaultBranchesOf(folder: string): Promise<string[]> {
  * PR_WAIT_DAYS and keep no `pr`.
  */
 export async function sessionsToAskForPr(now: number = Date.now()): Promise<Array<{ traceId: string; projectPath: string; branch: string; startedAt: number }>> {
-  const awaiting = traceStore().awaitingPullRequest(now - PR_WAIT_DAYS * 86_400_000);
+  const awaiting = await traceStore().awaitingPullRequest(now - PR_WAIT_DAYS * 86_400_000);
   const defaults = new Map<string, string[]>();
   const asked: typeof awaiting = [];
   for (const s of awaiting) {
@@ -1630,7 +1757,7 @@ function prWatchPass(): void {
   sessionsToAskForPr()
     .then((sessions) => {
       const projects = [...new Set(sessions.map(s => s.projectPath))];
-      return projects.length ? prStatesOfProjects(projects).then((states) => { applyPrStates(states); }) : undefined;
+      return projects.length ? prStatesOfProjects(projects).then(async (states) => { await applyPrStates(states); }) : undefined;
     })
     .catch((err) => { console.error(`[traces] pull requests not read: ${(err as Error).message}`); });
 }
@@ -1643,22 +1770,19 @@ function prWatchPass(): void {
 function readCompactionsOf(live: LiveSession, folder: string | undefined, endedAt: number): void {
   if (live.harness !== 'codex' && live.harness !== 'qwen-code') return;
   const failed = (err: unknown) => console.error(`[traces] the compactions of ${live.traceId} were not read: ${(err as Error).message}`);
-  try {
-    const nativeSessionId = traceStore().list({ traceId: live.traceId, limit: 1 }).sessions[0]?.nativeSessionId;
+  ask('', () => traceStore().list({ traceId: live.traceId, limit: 1 }), (page) => {
     // Read asynchronously (fs.promises, bounded): a session's end never holds the main process on the files.
     void readHarnessCompactions({
       harness: live.harness, codexHome: codexHome(), qwenHome: path.join(os.homedir(), '.qwen'), cwd: folder,
-      nativeSessionId, startedAt: live.startedAt, endedAt,
-    }).then((events) => {
+      nativeSessionId: page.sessions[0]?.nativeSessionId, startedAt: live.startedAt, endedAt,
+    }).then(async (events) => {
       // The runtime stopped meanwhile (Tars quitting): nothing is written, and the store the stop closed stays closed
       // (traceStore() would open it again). As noteToolCall checks.
       if (!deps || !store) return;
-      store.applyHarnessCompactions(live.traceId, events);
+      await store.applyHarnessCompactions(live.traceId, events);
       changed();
     }).catch(failed);
-  } catch (err) {
-    failed(err);
-  }
+  }, failed);
 }
 
 /**
@@ -1688,7 +1812,7 @@ type Sender =
 
 /** What Tars typed into a traced agent's terminal, and from whom: the turn it opens is attributed to them. */
 export function noteTypedForTraces(origin: { agentId: string; from?: string; sender?: Sender; taskRef?: string } | undefined, text: string): void {
-  if (!origin || !deps || !liveTraceOf(origin.agentId)) return;
+  if (!origin || !deps || !store || !liveTraceOf(origin.agentId)) return;
   const s = origin.sender;
   let author: Exclude<TurnAuthor, 'unknown'> = 'user';
   let detail: string | undefined;
@@ -1715,12 +1839,8 @@ export function noteTypedForTraces(origin: { agentId: string; from?: string; sen
   } else if (origin.from) {
     detail = origin.from;
   }
-  try {
-    // With the ref of the task these words hand over, if they do: the turn they open carries it (#675).
-    traceStore().noteTypedInput({ agentId: origin.agentId, at: Date.now(), author, authorDetail: detail, text, closed, ...(origin.taskRef ? { taskRef: origin.taskRef } : {}) });
-  } catch (err) {
-    console.error(`[traces] typed input not noted: ${(err as Error).message}`);
-  }
+  // With the ref of the task these words hand over, if they do: the turn they open carries it (#675).
+  ask('typed input not noted', () => traceStore().noteTypedInput({ agentId: origin.agentId, at: Date.now(), author, authorDetail: detail, text, closed, ...(origin.taskRef ? { taskRef: origin.taskRef } : {}) }));
 }
 
 // ── Interventions and the cause of a cut (trace feature B3, 27/11) ────────
@@ -1740,8 +1860,6 @@ const NAMED_ENDING_MS = 2000;
 export type TarsEnding = 'stop' | 'restart' | 'sleep' | 'remove' | 'quit' | 'replace';
 type During = InterventionDuring;
 
-/** Each agent's requests in flight at the endpoint proxy. */
-const inFlight = new Map<string, number>();
 /** The last Esc or Ctrl-C from the window, per agent. */
 const lastKeys = new Map<string, { key: InterruptKey; at: number }>();
 /** The last time Tars ended an agent's terminal, and why. */
@@ -1749,36 +1867,35 @@ const tarsEndings = new Map<string, { cause: TarsEnding; at: number }>();
 
 /** A request of the agent's in flight (+1) or over (-1): the proxy's count (endpoint-proxy.ts inFlight). */
 export function requestInFlight(agentId: string, delta: number): void {
-  const n = Math.max(0, (inFlight.get(agentId) ?? 0) + delta);
-  if (n) inFlight.set(agentId, n); else inFlight.delete(agentId);
+  noteRequestInFlight(agentId, delta);
 }
 
 /** What the agent was doing when a key came: answering (a request in flight), running tools (its turn open), or neither. */
-function duringOf(agentId: string): During | undefined {
-  if ((inFlight.get(agentId) ?? 0) > 0) return 'answer';
-  const live = liveSessionOf(agentId);
+function duringOf(live: LiveSession): During | undefined | Promise<During | undefined> {
+  if (requestInFlightCount(live.agentId) > 0) return 'answer';
+  const unread = (err: unknown) => { console.error(`[traces] the turn's state not read: ${(err as Error).message}`); return undefined; };
   try {
-    if (live && traceStore().lastTurnOpen(live.traceId)) return 'tools';
+    // Asked now, after every request recorded before: the turn as the key met it.
+    const open = whenAnswered(traceStore().lastTurnOpen(live.traceId), (is): During | undefined => (is ? 'tools' : undefined));
+    return open instanceof Promise ? open.catch(unread) : open;
   } catch (err) {
-    console.error(`[traces] the turn's state not read: ${(err as Error).message}`);
-  }
-  return undefined;
-}
-
-function addIntervention(agentId: string, e: InterventionEvent): void {
-  const live = liveSessionOf(agentId);
-  if (!live) return;
-  try {
-    if (traceStore().addIntervention(live.traceId, e)) changed();
-  } catch (err) {
-    console.error(`[traces] an intervention not recorded: ${(err as Error).message}`);
+    return unread(err);
   }
 }
 
-const windowKeys = new InterruptKeys<During | undefined>((agentId, key, at, during) => {
+function addIntervention(live: LiveSession | undefined, e: InterventionEvent): void {
+  if (live) ask('an intervention not recorded', () => traceStore().addIntervention(live.traceId, e), (set) => { if (set) changed(); });
+}
+
+/** An interruption on the session as it was when it came, once it is known what it cut: nothing, at an idle prompt. */
+function interrupted(live: LiveSession | undefined, during: During | undefined | Promise<During | undefined>, e: { at: number; by: Extract<InterventionEvent, { kind: 'interrupted' }>['by'] }): void {
+  ask('an interruption not recorded', () => during, (what) => { if (what) addIntervention(live, { kind: 'interrupted', at: e.at, by: e.by, during: what }); });
+}
+
+const windowKeys = new InterruptKeys<{ live: LiveSession; during: During | undefined | Promise<During | undefined> } | undefined>((agentId, key, at, cut) => {
   lastKeys.set(agentId, { key, at });
   // Into a turn only: an Esc at an idle prompt cuts nothing.
-  if (during) addIntervention(agentId, { kind: 'interrupted', at, by: key, during });
+  if (cut) interrupted(cut.live, cut.during, { at, by: key });
 });
 
 /**
@@ -1786,8 +1903,9 @@ const windowKeys = new InterruptKeys<During | undefined>((agentId, key, at, duri
  * Esc or Ctrl-C (core/interrupt-keys.ts): what the agent was doing is read as the key comes. A traced session only.
  */
 export function noteWindowKeys(agentId: string, chunk: string, at: number = Date.now()): void {
-  if (!liveSessionOf(agentId)) return;
-  windowKeys.feed(agentId, chunk, at, interruptKeyOf(chunk) ? duringOf(agentId) : undefined);
+  const live = liveSessionOf(agentId);
+  if (!live) return;
+  windowKeys.feed(agentId, chunk, at, interruptKeyOf(chunk) ? { live, during: duringOf(live) } : undefined);
 }
 
 /**
@@ -1800,9 +1918,10 @@ export function noteTarsEnding(agentId: string, cause: TarsEnding, at: number = 
   if (opts.ifNone && named && at - named.at < NAMED_ENDING_MS) return;
   tarsEndings.set(agentId, { cause, at });
   windowKeys.forget(agentId);
-  if (cause === 'restart' || cause === 'replace') { addIntervention(agentId, { kind: 'restarted', at, by: cause }); return; }
-  const during = duringOf(agentId);
-  if (during) addIntervention(agentId, { kind: 'interrupted', at, by: cause, during });
+  const live = liveSessionOf(agentId);
+  if (!live) return;
+  if (cause === 'restart' || cause === 'replace') { addIntervention(live, { kind: 'restarted', at, by: cause }); return; }
+  interrupted(live, duringOf(live), { at, by: cause });
 }
 
 /**
@@ -1828,16 +1947,13 @@ export function cutOf(agentId: string, startedAt: number, at: number): Pick<Requ
 export function noteCliInterrupt(agentId: string, at: number = Date.now()): void {
   const live = liveSessionOf(agentId);
   if (!live) return;
-  try {
-    const cutAt = traceStore().reviseUnknownCut(live.traceId, at - CLI_TIE_MS, 'cli_interrupt');
+  const key = lastKeys.get(agentId);
+  const ending = tarsEndings.get(agentId);
+  const said = (key && at - key.at <= CLI_TIE_MS) || (ending && at - ending.at <= CLI_TIE_MS);
+  ask("the CLI's interruption not recorded", () => traceStore().reviseUnknownCut(live.traceId, at - CLI_TIE_MS, 'cli_interrupt'), (cutAt) => {
     if (cutAt !== undefined) changed();
-    const key = lastKeys.get(agentId);
-    const ending = tarsEndings.get(agentId);
-    if ((key && at - key.at <= CLI_TIE_MS) || (ending && at - ending.at <= CLI_TIE_MS)) return;
-    if (traceStore().addIntervention(live.traceId, { kind: 'interrupted', at: cutAt ?? at, by: 'cli', during: cutAt !== undefined ? 'answer' : 'tools' })) changed();
-  } catch (err) {
-    console.error(`[traces] the CLI's interruption not recorded: ${(err as Error).message}`);
-  }
+    if (!said) addIntervention(live, { kind: 'interrupted', at: cutAt ?? at, by: 'cli', during: cutAt !== undefined ? 'answer' : 'tools' });
+  });
 }
 
 /**
@@ -1847,12 +1963,7 @@ export function noteCliInterrupt(agentId: string, at: number = Date.now()): void
  */
 export function noteToolCall(agentId: string, part: ToolCallPart): void {
   if (!deps || !store) return;
-  try {
-    const traceId = store.traceForToolCall(agentId, part);
-    if (traceId && store.addToolCall(traceId, part)) changed();
-  } catch (err) {
-    console.error(`[traces] a tool call not recorded: ${(err as Error).message}`);
-  }
+  ask('a tool call not recorded', () => traceStore().noteToolCall(agentId, part), (added) => { if (added) changed(); });
 }
 
 // ── The reader token ─────────────────────────────────────────────────

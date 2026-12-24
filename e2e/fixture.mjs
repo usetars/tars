@@ -682,6 +682,21 @@ function writeSandboxGitIdentity(home) {
 }
 
 /**
+ * Every traced session of the running app, as the lines of its export file: written by the store's own thread
+ * (electron/services/trace-db.ts), as the window's Export does. `dist`: the compiled electron folder.
+ */
+export async function exportedLines(app, dist) {
+  return app.evaluate(async (_electron, { dist }) => {
+    const req = process.mainModule.require;
+    const file = req('path').join(req('os').tmpdir(), `tars-e2e-export-${process.pid}-${Date.now()}.jsonl`);
+    await req(`${dist}/services/traces-runtime.js`).traceStore().exportTo(file, {});
+    const lines = req('fs').readFileSync(file, 'utf8').split('\n').filter(Boolean);
+    req('fs').rmSync(file);
+    return lines;
+  }, { dist });
+}
+
+/**
  * The one reset of the settings the window no longer shows (electron/services/traces-runtime.ts resetHiddenSettings,
  * 18/12) marked done, as on an install that already ran it, unless the spec says `hiddenSettingsReset: true`: else a
  * sandbox's first start would put back the trace address, the pairs and the closed models a spec seeds. Written only
@@ -695,7 +710,7 @@ function markHiddenSettingsReset(home) {
   fs.writeFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), by: 'e2e fixture' })}\n`, { mode: 0o600 });
 }
 
-export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, hiddenSettingsReset = false, ...options } = {}) {
+export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, hiddenSettingsReset = false, onLaunch, ...options } = {}) {
   writeSandboxGitIdentity(sandboxHome);
   if (!hiddenSettingsReset) markHiddenSettingsReset(sandboxHome);
   if (ownerApprovedSeed) recordSeededApprovals(sandboxHome);
@@ -705,6 +720,8 @@ export async function launchSandboxed(electron, sandboxHome, { env = {}, profile
     args: [...(options.executablePath ? [] : [appDir]), `--user-data-dir=${path.join(sandboxHome, profile)}`, ...KEYCHAIN_ARGS, ...RENDERING_ARGS],
     env: withSandboxPath({ ...inheritable(process.env), ...sandboxXdg(sandboxHome), PATH: sandboxPath(sandboxHome), DOROTHY_TAILSCALE_BIN: writeFakeTailscale(sandboxHome), ...env, ...windowsHome(sandboxHome), HOME: sandboxHome, CFFIXED_USER_HOME: sandboxHome }, env),
   });
+  // A spec that listens to the app from its first moment: its start does not wait for the questions below.
+  onLaunch?.(app);
   // What the app inherited, checked the way its folders are below: a run
   // started by an agent inside Tars carries that agent's CLAUDE_MGR_API_URL
   // (the live Tars, 31415) and its token, and handed them to the app until
@@ -761,6 +778,26 @@ export async function launchSandboxed(electron, sandboxHome, { env = {}, profile
     );
   }
   return app;
+}
+
+/**
+ * Waits until the main process has registered the ipcMain.handle handler for
+ * `channel`. launchSandboxed can return while whenReady is still awaiting its
+ * imports, before createWindow and registerIpcHandlers run: a spec that wraps
+ * a handler right after launch may read undefined and break the registration.
+ * Polls the main process until the handler exists, for this spec only.
+ */
+export async function waitForIpcHandler(app, channel, timeoutMs = 30_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const registered = await app.evaluate(({ ipcMain }, name) => {
+      const handlers = ipcMain._invokeHandlers;
+      return Boolean(handlers && handlers.has(name));
+    }, channel);
+    if (registered) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error(`ipcMain never registered ${channel}`);
 }
 
 /**

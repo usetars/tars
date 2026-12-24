@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import type { AgentPermissionMode } from '../types';
 import { updateSharedJsonSync } from '../utils/shared-file';
 import { nodeHookCommand, usesNodeHooks } from '../utils/hook-command';
-import { priceFor } from './model-catalog';
+import { listedPrice, priceFor } from './model-catalog';
 import type { Pricing, UsageLine } from './transcript-usage';
 
 /**
@@ -150,8 +150,8 @@ export function saveAgyHooks(hooksDir: string, platform: NodeJS.Platform = proce
  * with its text; null for anything else (a system error, a tool step, a line
  * that is not JSON). `at` is to the second: agy writes `created_at` so.
  */
-export function agyStep(line: string): { kind: 'prompt'; at: number } | { kind: 'reply'; at: number; text: string } | null {
-  if (!line.includes('USER_INPUT') && !line.includes('PLANNER_RESPONSE')) return null;
+export function agyStep(line: string): { kind: 'prompt' | 'tool'; at: number } | { kind: 'reply'; at: number; text: string } | null {
+  if (!line.includes('USER_INPUT') && !line.includes('MODEL')) return null;
   let step: { source?: unknown; type?: unknown; created_at?: unknown; content?: unknown };
   try {
     step = JSON.parse(line);
@@ -161,6 +161,7 @@ export function agyStep(line: string): { kind: 'prompt'; at: number } | { kind: 
   const at = Date.parse(String(step.created_at ?? ''));
   if (!Number.isFinite(at)) return null;
   if (step.type === 'USER_INPUT') return { kind: 'prompt', at };
+  if (step.source === 'MODEL' && typeof step.type === 'string' && step.type !== 'PLANNER_RESPONSE') return { kind: 'tool', at };
   if (step.source !== 'MODEL' || step.type !== 'PLANNER_RESPONSE' || typeof step.content !== 'string' || !step.content.trim()) return null;
   return { kind: 'reply', at, text: step.content };
 }
@@ -204,12 +205,20 @@ export function agyUsageLine(line: string, conversationId: string): UsageLine | 
 const AGY_EFFORT_SUFFIX = /-(?:low|medium|high|xhigh|max)$/i;
 
 /**
- * A reply's price, from the model catalogue's Google entry (models.dev), its effort taken off the slug; null when
- * the catalogue does not know the model. Never Claude's fallback rate (transcript-usage.ts pricingFor), which would
- * price a Gemini model as Sonnet: an unknown price is said to be unknown.
+ * What Google's entry of the catalogue calls a model agy names otherwise, each pair measured, never deduced from the
+ * name: agy 1.5.27's `gemini-3.1-pro-high` asked Google for `gemini-3.1-pro-preview`.
+ */
+const GOOGLE_NAMES = new Map([['gemini-3.1-pro', 'gemini-3.1-pro-preview']]);
+
+/**
+ * A reply's price, its effort taken off the slug: Google's in the model catalogue (models.dev), under the model's own
+ * name, then under the one measured for it, then the exact name at another provider. Null when none lists it: an
+ * unknown price is said to be unknown, never another model's.
  */
 export function agyPricing(model: string): Pricing | null {
-  const live = priceFor(model.replace(AGY_EFFORT_SUFFIX, ''), 'gemini');
+  const id = model.replace(AGY_EFFORT_SUFFIX, '');
+  const googleName = GOOGLE_NAMES.get(id.toLowerCase());
+  const live = listedPrice(id, 'gemini') ?? (googleName ? listedPrice(googleName, 'gemini') : null) ?? priceFor(id, 'gemini');
   if (!live || typeof live.input !== 'number' || typeof live.output !== 'number') return null;
   // A cached read at the input's rate when the catalogue gives none: agy reports no cache writes.
   const cacheRead = live.cache_read ?? live.input;

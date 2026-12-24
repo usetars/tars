@@ -1,6 +1,8 @@
 import * as fs from 'fs';
+import * as path from 'path';
 import { randomUUID } from 'crypto';
-import { privatePath } from '../constants';
+import { DATA_DIR, privatePath } from '../constants';
+import { retentionLog } from './agent-tmp';
 import { writeSecretFileSync } from '../utils/secret-file';
 import { hermesRequest } from './hermes-client';
 import { usableHermesConnection } from './hermes-config';
@@ -19,7 +21,8 @@ import { projectWord as projectWordOf } from './orchestrator-routing';
  *   message on that list, whatever ref the plugin hands back. The plugin cannot write that list; a dashboard token
  *   in the wrong hands can make the plugin send, never make Tars take the reply.
  * - Hermes down: the send waits in ~/.tars-private, its caller is told it has not gone, and it goes when Hermes
- *   answers, until its time is up. Nothing falls back to anything else.
+ *   answers, until its time is up. Nothing falls back to anything else. What sent a question is told what became of it
+ *   (onRelayWaited), and ~/.tars/logs/relay.log says why a send waited: its ref, the try and the reason, nothing else.
  * - While the relay is on, every POLL_MS: the plugin's status, the projects, what waits, then the replies, each
  *   handed once to the handler of what it answers (a question, a report, a Sentry request) or to the "@project"
  *   handler, and acked. A reply to a message Tars did not send reaches nobody, and the user is told.
@@ -135,6 +138,9 @@ let ticking = false;
 let channelOn = false;
 const status: RelayStatus = { enabled: false, state: 'off', waiting: 0 };
 const replyHandlers = new Map<string, (reply: RelayReply, now: number) => void | Promise<void>>();
+const waitedHandlers = new Map<string, (refId: string, refused: string | undefined) => void>();
+/** The tries of each send that waits, and why the last one failed: what relay.log says. */
+const tries = new Map<string, { n: number; why: string }>();
 let projectHandler: ((message: RelayProjectMessage, now: number) => void | Promise<void>) | null = null;
 let projectsOf: () => string[] = () => [];
 let registrationRefused = '';
@@ -186,6 +192,11 @@ export function onRelayReply(type: string, handler: (reply: RelayReply, now: num
   replyHandlers.set(type, handler);
 }
 
+/** What a send that waited became, for a ref `<type>:...`: gone, or refused by the plugin, and why. */
+export function onRelayWaited(type: string, handler: (refId: string, refused: string | undefined) => void): void {
+  waitedHandlers.set(type, handler);
+}
+
 export function onRelayProjectMessage(handler: (message: RelayProjectMessage, now: number) => void | Promise<void>): void {
   projectHandler = handler;
 }
@@ -218,8 +229,28 @@ function stateOf(answer: Answer | null, err?: unknown): RelayState {
   return 'ready';
 }
 
+interface Attempt { messageId?: string; state: RelayState; refused?: string; http?: number }
+
+export const RELAY_WAITS = ' The message waits, and goes when Hermes takes it.';
+const whyNot = (attempt: Attempt) => (attempt.state === 'ready' ? 'Hermes did not take it.' : STATE_WORDS[attempt.state]);
+
+/** One line in relay.log when a send fails for another reason than the last time, and when one that failed goes. */
+function logTry(ref: string, attempt: Attempt): void {
+  const last = tries.get(ref);
+  const n = (last?.n ?? 0) + 1;
+  const file = path.join(DATA_DIR, 'logs', 'relay.log');
+  if (attempt.messageId || attempt.refused) {
+    tries.delete(ref);
+    if (last) retentionLog(`[relay] ${ref} ${attempt.messageId ? 'sent' : 'refused'}, try ${n}`, file);
+    return;
+  }
+  const why = `${whyNot(attempt)}${attempt.http ? ` (HTTP ${attempt.http})` : ''}`;
+  if (why !== last?.why) retentionLog(`[relay] ${ref} not sent, try ${n}: ${why}`, file);
+  tries.set(ref, { n, why });
+}
+
 /** One attempt at the plugin's /send; what came back, and the message id when it went. */
-async function trySend(message: RelayMessage, now: number): Promise<{ messageId?: string; state: RelayState; refused?: string }> {
+async function trySend(message: RelayMessage, now: number): Promise<Attempt> {
   let answer: Answer | null = null;
   try {
     answer = await call('POST', 'send', { text: message.text, kind: message.kind, ref: message.ref, project: projectWord(message.projectPath) });
@@ -232,7 +263,7 @@ async function trySend(message: RelayMessage, now: number): Promise<{ messageId?
   }
   const messageId = (answer.body as { message_id?: unknown } | null)?.message_id;
   if (answer.status >= 300 || (typeof messageId !== 'string' && typeof messageId !== 'number')) {
-    return { state: answer.status === 429 ? 'ready' : stateOf(answer) };
+    return { state: answer.status === 429 ? 'ready' : stateOf(answer), http: answer.status };
   }
   const sent = read<SentEntry[]>(FILES.sent(), []).filter(entry => entry.at > now - SENT_KEPT_MS);
   sent.push({
@@ -254,6 +285,7 @@ export async function relaySend(message: RelayMessage, now: number = Date.now())
     return { state: 'refused', reason: `Longer than Telegram takes (${TELEGRAM_MAX_UNITS} characters).` };
   }
   const attempt = await trySend(message, now);
+  logTry(message.ref, attempt);
   if (attempt.refused) return { state: 'refused', reason: attempt.refused };
   if (attempt.messageId) {
     setStatus({ state: 'ready', lastSentAt: new Date(now).toISOString(), lastError: undefined });
@@ -263,7 +295,7 @@ export async function relaySend(message: RelayMessage, now: number = Date.now())
   waiting.push({ id: randomUUID(), message, queuedAt: now, expiresAt: message.expiresAt ?? now + WAIT_BY_DEFAULT_MS });
   write(FILES.waiting(), waiting);
   setStatus({ state: attempt.state, lastError: STATE_WORDS[attempt.state] });
-  return { state: 'queued', reason: `${STATE_WORDS[attempt.state]} The message waits, and goes when Hermes takes it.` };
+  return { state: 'queued', reason: `${whyNot(attempt)}${RELAY_WAITS}` };
 }
 
 /** A word from Tars to the user, about something they wrote. A reply to it reaches nobody. */
@@ -313,18 +345,21 @@ async function registerProjects(listed: unknown): Promise<void> {
 }
 
 async function flushWaiting(now: number): Promise<void> {
-  let waiting = read<Waiting[]>(FILES.waiting(), []);
+  const waiting = read<Waiting[]>(FILES.waiting(), []);
   const due = waiting.filter(w => w.expiresAt > now);
   if (due.length !== waiting.length) {
-    waiting = due;
-    write(FILES.waiting(), waiting);
+    write(FILES.waiting(), due);
+    for (const w of waiting) if (!due.includes(w)) tries.delete(w.message.ref);
   }
-  for (const entry of [...waiting]) {
+  for (const entry of due) {
     const attempt = await trySend(entry.message, now);
+    logTry(entry.message.ref, attempt);
     if (!attempt.messageId && !attempt.refused) break;
-    waiting = waiting.filter(w => w.id !== entry.id);
-    write(FILES.waiting(), waiting);
+    // Read again: a message put to wait while this one was on its way is on the list too (BAC-1093).
+    write(FILES.waiting(), read<Waiting[]>(FILES.waiting(), []).filter(w => w.id !== entry.id));
     if (attempt.messageId) setStatus({ lastSentAt: new Date(now).toISOString() });
+    const split = entry.message.ref.indexOf(':');
+    waitedHandlers.get(entry.message.ref.slice(0, split))?.(entry.message.ref.slice(split + 1), attempt.refused);
   }
 }
 

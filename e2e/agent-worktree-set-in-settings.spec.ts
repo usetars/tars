@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { launchSandboxed, recordValues, removeHome, stepShot } from './fixture.mjs';
+import { launchSandboxed, recordValues, removeHome, stepShot, waitForIpcHandler } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
@@ -95,6 +95,7 @@ test('a save in Edit agent keeps the worktree update_agent set, offers none, and
   });
   const pageErrors: string[] = [];
   const seen: Record<string, unknown> = { cloneHead };
+  await waitForIpcHandler(app, 'agent:update');
   // What the dialog sends on save, as the main process receives it, and what agent:update answers.
   await app.evaluate(({ ipcMain }) => {
     const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers;

@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { refuseWhatCannotRun } from './preflight.mjs';
 
 /**
  * Makes the directory this run's surfaces write their tolerated page errors
@@ -13,6 +14,7 @@ import { execFileSync } from 'node:child_process';
  * environment, which they inherit because Playwright starts them after this.
  */
 export default async function globalSetup(config) {
+  await refuseWhatCannotRun();
   const restoreTemp = canonicalTemp();
   // The server the config started (ports.mjs is not importable from here: the
   // config loads it first, and this file then gets it without its exports).

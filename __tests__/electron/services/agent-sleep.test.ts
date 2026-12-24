@@ -6,7 +6,7 @@ import { checkSleep, factsOf, restPendingOf, sleepRefusal, sleepTiming, waitsOnI
 import { agents } from '../../../electron/core/agent-manager';
 import { enqueueRequest } from '../../../electron/core/task-requests';
 import type { AgentStatus } from '../../../electron/types';
-import type { Proc } from '../../../electron/services/stall-watch';
+import type { McpServerSpec, Proc } from '../../../electron/services/stall-watch';
 
 /**
  * Which agent is put to sleep: JeanBrasse's choices 5 and 6 of 2026-10-05, "an agent
@@ -72,12 +72,20 @@ import type { Proc } from '../../../electron/services/stall-watch';
  *     new conversation that agy registers only at its first prompt, so its id to resume is still the one the restart
  *     killed. Left 30 minutes, put to sleep, then woken by the next message, it resumes that id, and Tars refuses
  *     every post of it: its turns go unheard, and a task delegated to it never ends.
+ * 27. (BAC-920, before its code) A move between rest states restarts the sleep clock: sleepRefusal reads statusSince,
+ *     which Claude's idle prompt (waiting on idle) moves about 60 s after each turn, so an agent at rest never
+ *     sleeps. restSince keeps the clock across idle, completed and waiting(idle); only leaving rest clears it.
+ *     waiting(permission) is not rest. A record without restSince counts from statusSince.
  */
 
 const NOW = Date.parse('2026-10-05T12:00:00.000Z');
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
 const CLI = 4100;
+const MCP_SERVERS: McpServerSpec[] = [
+  { command: 'node', args: ['/Applications/Tars.app/mcp-orchestrator/dist/bundle.js'] },
+  { command: 'node', args: ['/Applications/Tars.app/Contents/Resources/mcp-orchestrator/dist/bundle.js'] },
+];
 const procs = (...extra: Proc[]): Proc[] => [
   { pid: CLI, ppid: 1, stat: 'S', age: 3000, command: '/usr/local/bin/claude --resume x' },
   { pid: 4101, ppid: CLI, stat: 'S', age: 3000, command: 'node /Applications/Tars.app/mcp-orchestrator/dist/bundle.js' },
@@ -99,6 +107,7 @@ function facts(over: Partial<SleepFacts> = {}, agent: Partial<SleepFacts['agent'
     fieldInUse: false,
     procs: procs(),
     terminalPid: CLI,
+    mcpServers: MCP_SERVERS,
     ...over,
   };
 }
@@ -123,6 +132,19 @@ describe('the rule', () => {
     expect(sleepRefusal(facts({}, { workHandedAt: ago(5) }))).toBe('recent');
     expect(sleepRefusal(facts({}, { statusSince: undefined }))).toBe('recent');
     expect(sleepRefusal(facts({}, { statusSince: 'not a time' }))).toBe('recent');
+  });
+
+  it('27. counts the rest from restSince, not from a status that moved inside rest, and falls back to statusSince', () => {
+    // At rest since 31 minutes ago, though its status moved a minute ago (idle_prompt, completed, idle).
+    expect(sleepRefusal(facts({}, { restSince: ago(31), statusSince: ago(1) }))).toBeNull();
+    // Rest began a minute ago, though the status has been idle for 40 minutes.
+    expect(sleepRefusal(facts({}, { restSince: ago(1), statusSince: ago(40) }))).toBe('recent');
+    // A record without restSince counts from statusSince, as it always did.
+    expect(sleepRefusal(facts({}, { restSince: undefined, statusSince: ago(40) }))).toBeNull();
+    expect(sleepRefusal(facts({}, { restSince: undefined, statusSince: ago(1) }))).toBe('recent');
+    // waiting(idle) is rest; waiting(permission) is not, however old its rest clock.
+    expect(sleepRefusal(facts({}, { status: 'waiting', waitingReason: 'idle', restSince: ago(40), statusSince: ago(1) }))).toBeNull();
+    expect(sleepRefusal(facts({}, { status: 'waiting', waitingReason: 'permission', restSince: ago(40), statusSince: ago(40) }))).toBe('not-at-rest');
   });
 
   it('18. anyAge: every rule but the 30 minutes', () => {

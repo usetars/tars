@@ -11,11 +11,11 @@ import {
   withdrawUploadConsent, holdRevoke, setTraining, trainingNote, uploadConsentAt,
 } from '../services/traces-runtime';
 import type { TraceFilter } from '../services/trace-store';
-import { traceExportLines } from '../services/trace-export';
 import { CLOSED_MODELS_WARNING, traceDecision } from '../services/trace-gate';
 import {
   dropConsentFile, followDeletion, recordConsent, settingsNotWritten, traceUploader, uploadPersistence,
 } from '../services/traces-runtime';
+import { whenAnswered } from '../services/trace-db';
 import { cleanBaseUrl } from '../services/inference-endpoints';
 import { withKeptKeys } from '../services/settings-secrets';
 import { approvalHeld, forgetApproval, recordApproval } from '../services/endpoint-approvals';
@@ -31,6 +31,8 @@ export interface TracesHandlerDeps {
   setAppSettings(settings: AppSettings): void;
   /** The settings written, or a throw saying why (main.ts writeAppSettingsFile). */
   writeAppSettings(settings: AppSettings): void;
+  /** Binds the endpoint proxy once an endpoint is approved (traces-runtime.ts ensureEndpointProxy); none in a unit test. */
+  bindEndpointProxy?(): void;
 }
 
 /** How each harness measured on an endpoint. */
@@ -39,6 +41,7 @@ export const HARNESS_SUPPORT: Array<{ harness: string; toolCalls: ToolCallSuppor
   { harness: 'qwen-code', toolCalls: 'works', api: 'chat', measuredOn: '0.25.2' },
   { harness: 'pi', toolCalls: 'works', api: 'chat', measuredOn: '1.5.2' },
   { harness: 'opencode', toolCalls: 'works', api: 'chat', measuredOn: '1.19.6' },
+  { harness: 'kilo', toolCalls: 'unmeasured', api: 'chat', measuredOn: '7.9.0', note: 'A fork of opencode: the same provider, in KILO_CONFIG_CONTENT.' },
 ];
 
 export const harnessSupportMap = (): Record<string, ToolCallSupport> =>
@@ -105,6 +108,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     // memory (the owner's ruling of 01/12: his approval turns its traces on, and the share switch decides what leaves).
     const unsaved = apply(r.settings);
     if (unsaved) return { ok: false, error: unsaved };
+    deps.bindEndpointProxy?.();
     // An agent's change the save left pending still needs the owner's approval.
     tell('endpoints:changed', { id: r.endpoint.id, needsApproval: !r.endpoint.approved });
     return { ok: true, endpoint: view(r.endpoint.id) };
@@ -120,6 +124,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     if (!held.ok) return held;
     const unsaved = apply(r.settings);
     if (unsaved) return { ok: false, error: unsaved };
+    deps.bindEndpointProxy?.();
     tell('endpoints:changed', { id: r.endpoint.id, needsApproval: false });
     return { ok: true, endpoint: view(r.endpoint.id) };
   });
@@ -315,7 +320,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
   // With `unsaved` while a change that already holds in memory (a withdrawal) waits for a write that holds: every
   // answer that carries the upload state takes it from here (the Audit's I-2 on #599).
   // Training's own note rides with it: a "no" Tars could not write, or its list of trainable sessions not saved.
-  const uploadState = () => ({ ...traceUploader().state(), ...uploadPersistence(), ...trainingNote() });
+  const uploadState = () => whenAnswered(traceUploader().state(), state => ({ ...state, ...uploadPersistence(), ...trainingNote() }));
   ipcMain.handle('traces:uploadState', () => uploadState());
   // The user gives up a deletion an old back-office never confirmed: its install is forgotten, and what was recorded
   // before the deletion is still never sent.
@@ -324,7 +329,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     const r = traceUploader().abandonDeletion();
     if (!r.ok) return r;
     tell('traces:changed');
-    return { ok: true, state: uploadState() };
+    return whenAnswered(uploadState(), state => ({ ok: true, state }));
   });
   ipcMain.handle('traces:deleteEverywhere', async () => {
     const r = await traceUploader().deleteEverywhere();
@@ -362,7 +367,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
   // training's no reaches it. Off when it is off already changes nothing.
   ipcMain.handle('traces:stopSharing', () => {
     if (traceSettingsOf(deps.getAppSettings()).uploadConsentAt || uploadConsentAt()) withdrawUploadConsent();
-    return { ok: true, state: uploadState() };
+    return whenAnswered(uploadState(), state => ({ ok: true, state }));
   });
 
   // Whether a session of this harness and model on this endpoint is recorded, and why not: the window asks rather
@@ -378,17 +383,14 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
   });
 
   ipcMain.handle('traces:stats', () => {
-    const s = traceStore().stats();
     const t = traceSettingsOf(deps.getAppSettings());
-    return { bytes: s.bytes, capBytes: t.capBytes, retentionDays: t.retentionDays, sessions: s.sessions, requests: s.requests, oldest: s.oldest, bodiesDropped: s.bodiesDropped, byProject: s.byProject };
+    return whenAnswered(traceStore().stats(), s => ({ bytes: s.bytes, capBytes: t.capBytes, retentionDays: t.retentionDays, sessions: s.sessions, requests: s.requests, oldest: s.oldest, bodiesDropped: s.bodiesDropped, byProject: s.byProject }));
   });
 
   ipcMain.handle('traces:list', (_e, filter: unknown) => traceStore().list(cleanFilter(filter)));
   ipcMain.handle('traces:session', (_e, traceId: unknown) => traceStore().session(String(traceId)));
   ipcMain.handle('traces:requestMessages', (_e, requestId: unknown) => {
-    const r = traceStore().requestMessages(String(requestId));
-    if (!r) return null;
-    return { system: r.system, tools: r.tools, input: r.input, output: r.output };
+    return whenAnswered(traceStore().requestMessages(String(requestId)), r => (r ? { system: r.system, tools: r.tools, input: r.input, output: r.output } : null));
   });
 
   ipcMain.handle('traces:exportTo', async (_e, filter: unknown) => {
@@ -396,16 +398,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     const chosen = await (win ? dialog.showSaveDialog(win, { defaultPath: `tars-traces-${new Date().toISOString().slice(0, 10)}.jsonl` }) : dialog.showSaveDialog({ defaultPath: 'tars-traces.jsonl' }));
     if (chosen.canceled || !chosen.filePath) return { ok: false, error: 'Cancelled.', cancelled: true };
     try {
-      const out = fs.openSync(chosen.filePath, 'w', 0o600);
-      let sessions = 0;
-      try {
-        for (const line of traceExportLines(traceStore(), cleanFilter(filter))) {
-          if (line.startsWith('{"table":"traces"')) sessions++;
-          fs.writeSync(out, `${line}\n`);
-        }
-      } finally {
-        fs.closeSync(out);
-      }
+      const { sessions } = await traceStore().exportTo(chosen.filePath, cleanFilter(filter));
       return { ok: true, path: chosen.filePath, sessions };
     } catch (err) {
       return { ok: false, error: (err as Error).message };
@@ -417,8 +410,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     const r = Array.isArray(s.traceIds)
       ? traceStore().remove({ traceIds: s.traceIds.filter((x): x is string => typeof x === 'string') })
       : traceStore().remove({ filter: cleanFilter(s.filter) });
-    tell('traces:changed');
-    return r;
+    return whenAnswered(r, (gone) => { tell('traces:changed'); return gone; });
   });
 
   ipcMain.handle('traces:readerToken', () => readerTokenStatus());

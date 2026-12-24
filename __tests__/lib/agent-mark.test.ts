@@ -22,8 +22,8 @@ import { agentMarkBits, agentMarkCells } from '../../src/lib/agent-mark';
  */
 
 const TARS = ['Tars-Orchestrator', 'Tars-Frontend', 'Tars-Backend', 'Tars-QA', 'Tars - Audit Engineer', 'Tars - Database Engineer'];
-/** The legend of the frame, in its order. */
-const FLEET = ['Sak-Orchestrator', 'Sak-Database', 'Sak-Scrapers', 'Sak-QA', '1212-Frontend', '1212-Backend', 'Parallel-QA', 'Drone-Orchestrator', 'Avionics & Autonomy'];
+/** The legend of the frame, in its order: names whose marks are the ones it draws. */
+const FLEET = ['Fig-QA', 'Tansy-Audit', 'Sequoia-Docs', 'Pine-Frontend', 'Lilac-Database', 'Briar-Frontend', 'Juniper-Backend', 'Lotus-Audit', 'Clover-Database'];
 const MANY = [...TARS, ...FLEET, '', 'a', 'Agent 🦊', '𝒜gent', 'エージェント', ...Array.from({ length: 4000 }, (_, i) => `agent-${i}`)];
 
 type PenNode = { type?: string; name?: string; content?: string; children?: PenNode[] };

@@ -14,8 +14,8 @@ import { claudeStepState, setupItems, setupChoice, githubLine, teamLine, firstTa
  *     which cannot work.
  * W3. (FRO-869) The setup is not one list under the folder in main's order (repository, github, ci, claudeMd), or the
  *     list offers a line the folder does not need: a repository already there with its first commit, a remote already
- *     there, a CLAUDE.md already written, a CI for a stack Tars cannot test.
- * W4. (FRO-869) A line is not ticked by default, or a line that writes a file (the CI workflow, CLAUDE.md) has no
+ *     there, an AGENTS.md or a CLAUDE.md already written, a CI for a stack Tars cannot test.
+ * W4. (FRO-869) A line is not ticked by default, or a line that writes a file (the CI workflow, AGENTS.md) has no
  *     "see it" with what it would write.
  * W5. (FRO-870, the owner's answer of 11/12) "Create a private GitHub repository and push" is not offered, or not
  *     ticked, when gh is signed in and the folder has no remote; or it is offered while gh is signed out, missing, or
@@ -34,7 +34,7 @@ import { claudeStepState, setupItems, setupChoice, githubLine, teamLine, firstTa
 const PREVIEW_CI = { content: 'name: CI\non: [pull_request]\njobs:\n  test:\n    runs-on: ubuntu-latest\n', checks: ['npm ci', 'npm run test'] };
 const PREVIEW_MD = '# harbor\n\nThe team: Orchestrator, Frontend.\n';
 
-/** A plain folder, gh signed in as octocat, a Node stack, no CLAUDE.md: every line applies. */
+/** A plain folder, gh signed in as octocat, a Node stack, no AGENTS.md: every line applies. */
 function plain(over: Partial<SetupFacts> = {}): SetupFacts {
   return {
     git: { repository: false, hasCommit: false },
@@ -72,9 +72,14 @@ describe('W3, W4, W5. the setup list under the folder', () => {
     expect(items.every(i => i.checked)).toBe(true);
     expect(items.find(i => i.step === 'repository')!.label).toMatch(/repository/i);
     expect(items.find(i => i.step === 'ci')!.label).toMatch(/CI workflow/i);
-    expect(items.find(i => i.step === 'claudeMd')!.label).toMatch(/CLAUDE\.md/);
+    expect(items.find(i => i.step === 'claudeMd')!.label).toBe('A short AGENTS.md: the checks, each agent\'s area, and how a change is delivered.');
   });
-  it('W4. the lines that write a file show it: the CI workflow and CLAUDE.md, as main would write them', () => {
+  it('W3. an older Claude Code that does not read the project\'s AGENTS.md is offered the one line that leads it there', () => {
+    const line = setupItems(plain({ claudeMd: { exists: false, preview: '@AGENTS.md\n', file: 'CLAUDE.md', leads: 'AGENTS.md' } })).find(i => i.step === 'claudeMd')!;
+    expect(line.label).toBe('A one-line CLAUDE.md: your version of Claude Code reads AGENTS.md through it.');
+    expect(line.seeIt).toBe('@AGENTS.md\n');
+  });
+  it('W4. the lines that write a file show it: the CI workflow and AGENTS.md, as main would write them', () => {
     const items = setupItems(plain());
     expect(items.find(i => i.step === 'ci')!.seeIt).toBe(PREVIEW_CI.content);
     expect(items.find(i => i.step === 'claudeMd')!.seeIt).toBe(PREVIEW_MD);

@@ -1,9 +1,9 @@
 import { hasClaudeHooks } from '../core/end-of-turn';
 import type { AgentStatus } from '../types';
-import { agents, saveAgents } from '../core/agent-manager';
+import { agents, markAgentsDirty, saveAgents } from '../core/agent-manager';
 import { ptyProcesses, endTerminalTree, fieldInUse } from '../core/pty-manager';
 import { noteTarsEnding } from './traces-runtime';
-import { cliRunningIn } from '../core/agent-pty';
+import { cliRunningIn, terminalIsTheCli } from '../core/agent-pty';
 import { cliLaunchedAt, sessionStarting } from '../core/agent-launch';
 import { fallAsleep, waitsOnItself } from '../core/agent-asleep';
 export { restPendingOf, waitsOnItself } from '../core/agent-asleep';
@@ -19,7 +19,7 @@ import { pendingBackgroundWork } from './agent-truth';
 import { owedKanban } from './api-routes/kanban-routes';
 import { waitingDeliveries } from './bus-store';
 import { openQuestionOf } from './user-questions';
-import { cliProcess, readProcesses, signOfLife, toolAtWork, type Proc } from './stall-watch';
+import { cliProcess, mcpServersFor, readProcesses, signOfLife, toolAtWork, type McpServerSpec, type Proc } from './stall-watch';
 import { isOwedByRequests } from '../core/task-requests';
 import { readBornProcesses, type BornProcess } from '../core/born-processes';
 
@@ -63,7 +63,7 @@ export type SleepRefusal =
   | 'not-resumable' | 'owed' | 'owes' | 'pending' | 'field' | 'no-process-table' | 'busy' | 'detached';
 
 export interface SleepFacts {
-  agent: Pick<AgentStatus, 'status' | 'waitingReason' | 'statusSince' | 'lastTurnStartedAt' | 'workHandedAt'>;
+  agent: Pick<AgentStatus, 'status' | 'waitingReason' | 'statusSince' | 'restSince' | 'lastTurnStartedAt' | 'workHandedAt'>;
   orchestrator: boolean;
   now: number;
   /** A CLI runs in its terminal (cliRunningIn). */
@@ -84,6 +84,8 @@ export interface SleepFacts {
   terminalPid: number | undefined;
   /** Which CLI runs in the terminal, by its binary's name (getProvider(...).binaryName): claude unless said (cliProcess). */
   binary?: string;
+  /** The MCP servers the CLI is configured to start (mcpServersFor): known from its config, not its command line. */
+  mcpServers?: readonly McpServerSpec[];
   /** What it started that runs outside its terminal's tree (bornOutsideOf); undefined where it cannot be read (Windows). */
   bornOutside?: number[];
 }
@@ -102,10 +104,10 @@ export function sleepRefusal(f: SleepFacts, opts: { anyAge?: boolean } = {}): Sl
   if (!atRest(f.agent)) return 'not-at-rest';
   if (!f.cliRunning) return 'no-cli';
   if (f.starting) return 'starting';
-  // The status, the last turn and the last work handed over, all 30 minutes
-  // old. A status with no time is not known to be old.
+  // The rest, the last turn and the last work handed over, all 30 minutes
+  // old. A rest with no time is not known to be old.
   if (!opts.anyAge) {
-    const since = Date.parse(f.agent.statusSince ?? '');
+    const since = Date.parse(f.agent.restSince ?? f.agent.statusSince ?? '');
     if (!Number.isFinite(since)) return 'recent';
     const latest = Math.max(since, ...[f.agent.lastTurnStartedAt, f.agent.workHandedAt].map((t) => Date.parse(t ?? '')).filter(Number.isFinite));
     if (f.now - latest < SLEEP_AFTER_MS) return 'recent';
@@ -119,7 +121,7 @@ export function sleepRefusal(f: SleepFacts, opts: { anyAge?: boolean } = {}): Sl
   if (!f.procs || f.terminalPid === undefined) return 'no-process-table';
   const cli = cliProcess(f.terminalPid, f.procs, f.binary);
   if (!cli) return 'no-process-table';
-  if (toolAtWork(cli.pid, f.procs) || signOfLife(cli.pid, f.procs)) return 'busy';
+  if (toolAtWork(cli.pid, f.procs, f.mcpServers) || signOfLife(cli.pid, f.procs)) return 'busy';
   return null;
 }
 
@@ -181,6 +183,7 @@ export function factsOf(agent: AgentStatus, procs: Proc[] | undefined, now: numb
     procs,
     terminalPid: terminal?.pid,
     binary,
+    mcpServers: mcpServersFor(binary, agent),
     bornOutside: bornOutsideOf(agent.id, terminal?.pid, procs, born),
   };
 }
@@ -191,6 +194,7 @@ async function putToSleep(agent: AgentStatus, now: number, why = 'no turn for 30
   const terminal = ptyProcesses.get(ptyId)!;
   const screen = terminalSnapshot(terminal);
   ptyProcesses.delete(ptyId);
+  if (agent.sleepHeld) markAgentsDirty();
   agent.sleepHeld = undefined;
   fallAsleep(agent, screen, now);
   saveAgents();
@@ -199,7 +203,7 @@ async function putToSleep(agent: AgentStatus, now: number, why = 'no turn for 30
   scheduleTick();
   console.log(`[sleep] ${agent.name || agent.id}: asleep, ${why}; its CLI ends, its conversation is kept`);
   noteTarsEnding(agent.id, 'sleep');
-  await endTerminalTree(terminal);
+  await endTerminalTree(terminal, undefined, terminalIsTheCli(terminal) === true);
 }
 
 /**
@@ -225,10 +229,21 @@ export async function checkSleep(
   now: number = Date.now(),
   read: { procs?: () => Promise<Proc[] | undefined>; born?: () => Promise<BornProcess[] | undefined> } = {},
 ): Promise<SleepOutcome[]> {
+  // Its terminal gone, by a stop or by itself, an agent is held by nothing (the Audit's B1 on #996).
+  const forget = (agent: AgentStatus) => {
+    if (!agent.sleepHeld) return;
+    agent.sleepHeld = undefined;
+    markAgentsDirty();
+  };
+  for (const agent of agents.values()) if (!agent.ptyId) forget(agent);
   const watched = [...agents.values()].filter((a) => a.ptyId);
   const outcomes: SleepOutcome[] = [];
   const held = (agent: AgentStatus, why: SleepRefusal) => {
-    agent.sleepHeld = { why, at: new Date(now).toISOString() };
+    if (!agent.ptyId) forget(agent);
+    else {
+      if (agent.sleepHeld?.why !== why) markAgentsDirty();
+      agent.sleepHeld = { why, at: new Date(now).toISOString() };
+    }
     outcomes.push({ agentId: agent.id, slept: false, why });
   };
   const candidates: AgentStatus[] = [];

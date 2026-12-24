@@ -843654,7 +843654,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 400,
-                          "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                          "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -843669,7 +843669,7 @@
                             {
                               "type": "frame",
                               "id": "YHrNJ",
-                              "name": "b write CLAUDE.md",
+                              "name": "b write AGENTS.md",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -843684,7 +843684,7 @@
                                   "type": "text",
                                   "id": "ElrSK",
                                   "fill": "$text-primary",
-                                  "content": "write CLAUDE.md",
+                                  "content": "write AGENTS.md",
                                   "lineHeight": 1.45,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 11,
@@ -843774,7 +843774,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "CLAUDE.md is never written over one the project has. see it opens what would be written, as it is, before you say yes.",
+                  "content": "AGENTS.md is offered only when the project has neither an AGENTS.md nor a CLAUDE.md, and is never written over one. see it opens what would be written, as it is, before you say yes.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -843888,7 +843888,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 560,
-                          "content": "Wrote CLAUDE.md.",
+                          "content": "Wrote AGENTS.md.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -843965,7 +843965,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 560,
-                          "content": "Has its CLAUDE.md.",
+                          "content": "Has its AGENTS.md.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -843996,6 +843996,54 @@
                           "textGrowth": "fixed-width",
                           "width": 560,
                           "content": "Its remote is not on GitHub (git@git.example.com:you/harbor.git): Tars offers GitHub Actions only.",
+                          "lineHeight": 1.45,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dTAnM",
+                  "name": "nothing to offer, a CLAUDE.md alone",
+                  "width": "fill_container",
+                  "fill": "$surface",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "wwsNn",
+                      "name": "line",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "voEQO",
+                          "name": "square",
+                          "fill": "$status-running",
+                          "width": 6,
+                          "height": 6
+                        },
+                        {
+                          "type": "text",
+                          "id": "LV8PE",
+                          "name": "present",
+                          "fill": "$text-primary",
+                          "textGrowth": "fixed-width",
+                          "width": 560,
+                          "content": "Has its CLAUDE.md.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -844042,7 +844090,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 560,
-                          "content": "The project has a CLAUDE.md already: ~/projects/harbor/CLAUDE.md. Tars writes nothing over it.",
+                          "content": "The project has an AGENTS.md already: ~/projects/harbor/AGENTS.md. Tars writes nothing over it.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -844078,7 +844126,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "What the project already has reads done. An offer that does not apply says main's reason, as main words it, in a quiet line. A refusal says main's error, in the error tone, and nothing is written.",
+                  "content": "What the project already has reads done. An offer that does not apply says main's reason, as main words it, in a quiet line. A refusal says main's error, in the error tone, and nothing is written. The instructions file keeps its own name: AGENTS.md, or CLAUDE.md when that is all the project has.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -844516,7 +844564,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 400,
-                          "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                          "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -844531,7 +844579,7 @@
                             {
                               "type": "frame",
                               "id": "F3MCHM",
-                              "name": "b write CLAUDE.md",
+                              "name": "b write AGENTS.md",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -844546,7 +844594,7 @@
                                   "type": "text",
                                   "id": "CVgRj",
                                   "fill": "$text-primary",
-                                  "content": "write CLAUDE.md",
+                                  "content": "write AGENTS.md",
                                   "lineHeight": 1.45,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 11,
@@ -844918,7 +844966,7 @@
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
                           "width": 440,
-                          "content": "Tars does not know this folder yet: add it to Tars, and it is offered its CI and CLAUDE.md.",
+                          "content": "Tars does not know this folder yet: add it to Tars, and it is offered its CI and AGENTS.md.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -847909,7 +847957,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 400,
-                          "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                          "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -847924,7 +847972,7 @@
                             {
                               "type": "frame",
                               "id": "j9C3y9",
-                              "name": "b write CLAUDE.md",
+                              "name": "b write AGENTS.md",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -847939,7 +847987,7 @@
                                   "type": "text",
                                   "id": "e2UGG",
                                   "fill": "$text-primary",
-                                  "content": "write CLAUDE.md",
+                                  "content": "write AGENTS.md",
                                   "lineHeight": 1.45,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 11,
@@ -848029,7 +848077,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "CLAUDE.md is never written over one the project has. see it opens what would be written, as it is, before you say yes.",
+                  "content": "AGENTS.md is offered only when the project has neither an AGENTS.md nor a CLAUDE.md, and is never written over one. see it opens what would be written, as it is, before you say yes.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -848143,7 +848191,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 560,
-                          "content": "Wrote CLAUDE.md.",
+                          "content": "Wrote AGENTS.md.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -848220,7 +848268,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 560,
-                          "content": "Has its CLAUDE.md.",
+                          "content": "Has its AGENTS.md.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -848251,6 +848299,54 @@
                           "textGrowth": "fixed-width",
                           "width": 560,
                           "content": "Its remote is not on GitHub (git@git.example.com:you/harbor.git): Tars offers GitHub Actions only.",
+                          "lineHeight": 1.45,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "MUU5e",
+                  "name": "nothing to offer, a CLAUDE.md alone",
+                  "width": "fill_container",
+                  "fill": "$surface",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "f5NHO",
+                      "name": "line",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "hZfUW",
+                          "name": "square",
+                          "fill": "$status-running",
+                          "width": 6,
+                          "height": 6
+                        },
+                        {
+                          "type": "text",
+                          "id": "QnCVm",
+                          "name": "present",
+                          "fill": "$text-primary",
+                          "textGrowth": "fixed-width",
+                          "width": 560,
+                          "content": "Has its CLAUDE.md.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -848297,7 +848393,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 560,
-                          "content": "The project has a CLAUDE.md already: ~/projects/harbor/CLAUDE.md. Tars writes nothing over it.",
+                          "content": "The project has an AGENTS.md already: ~/projects/harbor/AGENTS.md. Tars writes nothing over it.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -848333,7 +848429,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "What the project already has reads done. An offer that does not apply says main's reason, as main words it, in a quiet line. A refusal says main's error, in the error tone, and nothing is written.",
+                  "content": "What the project already has reads done. An offer that does not apply says main's reason, as main words it, in a quiet line. A refusal says main's error, in the error tone, and nothing is written. The instructions file keeps its own name: AGENTS.md, or CLAUDE.md when that is all the project has.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -848771,7 +848867,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 400,
-                          "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                          "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -848786,7 +848882,7 @@
                             {
                               "type": "frame",
                               "id": "OdNJE",
-                              "name": "b write CLAUDE.md",
+                              "name": "b write AGENTS.md",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -848801,7 +848897,7 @@
                                   "type": "text",
                                   "id": "WO2ol",
                                   "fill": "$text-primary",
-                                  "content": "write CLAUDE.md",
+                                  "content": "write AGENTS.md",
                                   "lineHeight": 1.45,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 11,
@@ -849173,7 +849269,7 @@
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
                           "width": 440,
-                          "content": "Tars does not know this folder yet: add it to Tars, and it is offered its CI and CLAUDE.md.",
+                          "content": "Tars does not know this folder yet: add it to Tars, and it is offered its CI and AGENTS.md.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -914832,7 +914928,7 @@
                                           "fill": "$text-secondary",
                                           "textGrowth": "fixed-width",
                                           "width": 440,
-                                          "content": "On. The full sessions of the agents and projects you opt in go to the traces server at https://traces.example.com: every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                          "content": "The full sessions of the agents and projects you opt in go to the traces server at https://traces.example.com: every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                           "fontFamily": "$font-ui",
                                           "fontSize": 11.5,
                                           "fontWeight": "normal"
@@ -916060,7 +916156,7 @@
                                           "fill": "$text-secondary",
                                           "textGrowth": "fixed-width",
                                           "width": 440,
-                                          "content": "On. The full sessions of the agents and projects you opt in go to the traces server at https://traces.example.com: every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                          "content": "The full sessions of the agents and projects you opt in go to the traces server at https://traces.example.com: every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                           "fontFamily": "$font-ui",
                                           "fontSize": 11.5,
                                           "fontWeight": "normal"
@@ -960580,7 +960676,7 @@
                                               "fill": "$text-primary",
                                               "textGrowth": "fixed-width",
                                               "width": 372,
-                                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                                               "fontFamily": "$font-ui",
                                               "fontSize": 12,
                                               "fontWeight": "normal"
@@ -961398,7 +961494,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -961496,7 +961592,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "The repository, the private GitHub repository, the CI workflow and CLAUDE.md are one list under the folder, every line Tars can apply ticked. Nothing is written until Deploy: then main applies the ticked lines in this order, before any agent is made.",
+                  "content": "The repository, the private GitHub repository, the CI workflow and AGENTS.md are one list under the folder, every line Tars can apply ticked. Nothing is written until Deploy: then main applies the ticked lines in this order, before any agent is made.",
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
                   "fontWeight": "normal"
@@ -961535,7 +961631,7 @@
                   "type": "text",
                   "id": "w4TSw",
                   "fill": "$text-muted",
-                  "content": "a repository with its GitHub remote, CLAUDE.md unticked by you",
+                  "content": "a repository with its GitHub remote, AGENTS.md unticked by you",
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
                   "fontWeight": "normal"
@@ -961675,7 +961771,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -961773,7 +961869,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "What the folder already has is not offered: a repository with its first commit, a remote, a CLAUDE.md. The GitHub line says where the code is.",
+                  "content": "What the folder already has is not offered: a repository with its first commit, a remote, an AGENTS.md or a CLAUDE.md. The GitHub line says where the code is.",
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
                   "fontWeight": "normal"
@@ -962077,7 +962173,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -962531,7 +962627,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -962681,7 +962777,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "The same for CLAUDE.md. Nothing is written until Deploy.",
+                  "content": "The same for AGENTS.md. Nothing is written until Deploy.",
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
                   "fontWeight": "normal"
@@ -962907,7 +963003,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -963465,7 +963561,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -964102,7 +964198,7 @@
                                       "fill": "$text-primary",
                                       "textGrowth": "fixed-width",
                                       "width": 420,
-                                      "content": "Wrote CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                                      "content": "Wrote AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12,
                                       "fontWeight": "normal"
@@ -964431,7 +964527,7 @@
                                       "fill": "$text-primary",
                                       "textGrowth": "fixed-width",
                                       "width": 420,
-                                      "content": "Wrote CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                                      "content": "Wrote AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12,
                                       "fontWeight": "normal"
@@ -965785,7 +965881,7 @@
                                               "fill": "$text-primary",
                                               "textGrowth": "fixed-width",
                                               "width": 372,
-                                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                                               "fontFamily": "$font-ui",
                                               "fontSize": 12,
                                               "fontWeight": "normal"
@@ -966603,7 +966699,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -966701,7 +966797,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "The repository, the private GitHub repository, the CI workflow and CLAUDE.md are one list under the folder, every line Tars can apply ticked. Nothing is written until Deploy: then main applies the ticked lines in this order, before any agent is made.",
+                  "content": "The repository, the private GitHub repository, the CI workflow and AGENTS.md are one list under the folder, every line Tars can apply ticked. Nothing is written until Deploy: then main applies the ticked lines in this order, before any agent is made.",
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
                   "fontWeight": "normal"
@@ -966740,7 +966836,7 @@
                   "type": "text",
                   "id": "HE3ub",
                   "fill": "$text-muted",
-                  "content": "a repository with its GitHub remote, CLAUDE.md unticked by you",
+                  "content": "a repository with its GitHub remote, AGENTS.md unticked by you",
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
                   "fontWeight": "normal"
@@ -966880,7 +966976,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -966978,7 +967074,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "What the folder already has is not offered: a repository with its first commit, a remote, a CLAUDE.md. The GitHub line says where the code is.",
+                  "content": "What the folder already has is not offered: a repository with its first commit, a remote, an AGENTS.md or a CLAUDE.md. The GitHub line says where the code is.",
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
                   "fontWeight": "normal"
@@ -967282,7 +967378,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -967736,7 +967832,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -967886,7 +967982,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "The same for CLAUDE.md. Nothing is written until Deploy.",
+                  "content": "The same for AGENTS.md. Nothing is written until Deploy.",
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
                   "fontWeight": "normal"
@@ -968112,7 +968208,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -968670,7 +968766,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -969307,7 +969403,7 @@
                                       "fill": "$text-primary",
                                       "textGrowth": "fixed-width",
                                       "width": 420,
-                                      "content": "Wrote CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                                      "content": "Wrote AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12,
                                       "fontWeight": "normal"
@@ -969636,7 +969732,7 @@
                                       "fill": "$text-primary",
                                       "textGrowth": "fixed-width",
                                       "width": 420,
-                                      "content": "Wrote CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                                      "content": "Wrote AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12,
                                       "fontWeight": "normal"
@@ -1102174,7 +1102270,7 @@
                       "fill": "$text-secondary",
                       "textGrowth": "fixed-width",
                       "width": 440,
-                      "content": "On. The full sessions of the agents and projects you opt in go to the traces server at https://traces.example.com: every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                      "content": "The full sessions of the agents and projects you opt in go to the traces server at https://traces.example.com: every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                       "fontFamily": "$font-ui",
                       "fontSize": 11.5,
                       "fontWeight": "normal"
@@ -1102332,7 +1102428,7 @@
                       "fill": "$text-secondary",
                       "textGrowth": "fixed-width",
                       "width": 440,
-                      "content": "On. The full sessions of the agents and projects you opt in go to the traces server at https://traces.example.com: every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                      "content": "The full sessions of the agents and projects you opt in go to the traces server at https://traces.example.com: every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                       "fontFamily": "$font-ui",
                       "fontSize": 11.5,
                       "fontWeight": "normal"
@@ -1123043,6 +1123139,1616 @@
                           ]
                         }
                       ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "tcovm",
+      "x": 36720,
+      "y": 0,
+      "name": "Brain · Agents · a project's instructions file · states",
+      "theme": {
+        "mode": "dark"
+      },
+      "width": 760,
+      "fill": "$bg",
+      "layout": "vertical",
+      "gap": 28,
+      "padding": [
+        40,
+        48,
+        48,
+        48
+      ],
+      "children": [
+        {
+          "type": "frame",
+          "id": "u279m",
+          "name": "head",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "woykw",
+              "name": "title",
+              "fill": "$text-primary",
+              "content": "Brain · Agents · a project's instructions file",
+              "lineHeight": 1.1,
+              "fontFamily": "$font-display",
+              "fontSize": 28,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "AF6ez",
+              "name": "intro",
+              "fill": "$text-secondary",
+              "textGrowth": "fixed-width",
+              "width": 664,
+              "content": "The node carries the name of the file the project has, AGENTS.md or CLAUDE.md, and its folder on the second line. A click opens the file.",
+              "lineHeight": 1.5,
+              "fontFamily": "$font-ui",
+              "fontSize": 13,
+              "fontWeight": "normal"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dE38q",
+          "name": "state THE PROJECT HAS AN AGENTS.md",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 10,
+          "children": [
+            {
+              "type": "text",
+              "id": "B0XXpI",
+              "name": "caption",
+              "fill": "$text-secondary",
+              "content": "THE PROJECT HAS AN AGENTS.md",
+              "lineHeight": 1.2,
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal",
+              "letterSpacing": 0.8
+            },
+            {
+              "type": "frame",
+              "id": "oXGOW",
+              "name": "node AGENTS.md",
+              "width": 176,
+              "height": 46,
+              "fill": "$surface",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": 2,
+              "padding": [
+                0,
+                10
+              ],
+              "justifyContent": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "kX8Ln",
+                  "name": "t",
+                  "gap": 6,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "j60efx",
+                      "name": "square",
+                      "fill": "$status-idle",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "text",
+                      "id": "G3xWE",
+                      "name": "file",
+                      "fill": "$text-primary",
+                      "content": "AGENTS.md",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "WBXHB",
+                  "name": "s",
+                  "padding": [
+                    0,
+                    0,
+                    0,
+                    12
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "EUQgp",
+                      "name": "where",
+                      "fill": "$text-muted",
+                      "content": "instructions · harbor",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 10,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "OEfLV",
+          "name": "state THE PROJECT HAS ONLY A CLAUDE.md",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 10,
+          "children": [
+            {
+              "type": "text",
+              "id": "qKzIW",
+              "name": "caption",
+              "fill": "$text-secondary",
+              "content": "THE PROJECT HAS ONLY A CLAUDE.md",
+              "lineHeight": 1.2,
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal",
+              "letterSpacing": 0.8
+            },
+            {
+              "type": "frame",
+              "id": "hmUfF",
+              "name": "node CLAUDE.md",
+              "width": 176,
+              "height": 46,
+              "fill": "$surface",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": 2,
+              "padding": [
+                0,
+                10
+              ],
+              "justifyContent": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "M2zmAw",
+                  "name": "t",
+                  "gap": 6,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "ogIDw",
+                      "name": "square",
+                      "fill": "$status-idle",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "text",
+                      "id": "Q0klU",
+                      "name": "file",
+                      "fill": "$text-primary",
+                      "content": "CLAUDE.md",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "x02hQV",
+                  "name": "s",
+                  "padding": [
+                    0,
+                    0,
+                    0,
+                    12
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "TJu4m",
+                      "name": "where",
+                      "fill": "$text-muted",
+                      "content": "instructions · orchard",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 10,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "MXhcv",
+      "x": 37580,
+      "y": 0,
+      "name": "Brain · Agents · a project's instructions file · states · light",
+      "theme": {
+        "mode": "light"
+      },
+      "width": 760,
+      "fill": "$bg",
+      "layout": "vertical",
+      "gap": 28,
+      "padding": [
+        40,
+        48,
+        48,
+        48
+      ],
+      "children": [
+        {
+          "type": "frame",
+          "id": "lVrxi",
+          "name": "head",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "iNmA7",
+              "name": "title",
+              "fill": "$text-primary",
+              "content": "Brain · Agents · a project's instructions file",
+              "lineHeight": 1.1,
+              "fontFamily": "$font-display",
+              "fontSize": 28,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "UyqDJ",
+              "name": "intro",
+              "fill": "$text-secondary",
+              "textGrowth": "fixed-width",
+              "width": 664,
+              "content": "The node carries the name of the file the project has, AGENTS.md or CLAUDE.md, and its folder on the second line. A click opens the file.",
+              "lineHeight": 1.5,
+              "fontFamily": "$font-ui",
+              "fontSize": 13,
+              "fontWeight": "normal"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "j73DU",
+          "name": "state THE PROJECT HAS AN AGENTS.md",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 10,
+          "children": [
+            {
+              "type": "text",
+              "id": "h0R372",
+              "name": "caption",
+              "fill": "$text-secondary",
+              "content": "THE PROJECT HAS AN AGENTS.md",
+              "lineHeight": 1.2,
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal",
+              "letterSpacing": 0.8
+            },
+            {
+              "type": "frame",
+              "id": "K4To7x",
+              "name": "node AGENTS.md",
+              "width": 176,
+              "height": 46,
+              "fill": "$surface",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": 2,
+              "padding": [
+                0,
+                10
+              ],
+              "justifyContent": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "y1Ydr",
+                  "name": "t",
+                  "gap": 6,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "yC5kq",
+                      "name": "square",
+                      "fill": "$status-idle",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "text",
+                      "id": "uLKAT",
+                      "name": "file",
+                      "fill": "$text-primary",
+                      "content": "AGENTS.md",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "GLpQh",
+                  "name": "s",
+                  "padding": [
+                    0,
+                    0,
+                    0,
+                    12
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "mFQwL",
+                      "name": "where",
+                      "fill": "$text-muted",
+                      "content": "instructions · harbor",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 10,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "AnR54",
+          "name": "state THE PROJECT HAS ONLY A CLAUDE.md",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 10,
+          "children": [
+            {
+              "type": "text",
+              "id": "SnS8V",
+              "name": "caption",
+              "fill": "$text-secondary",
+              "content": "THE PROJECT HAS ONLY A CLAUDE.md",
+              "lineHeight": 1.2,
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal",
+              "letterSpacing": 0.8
+            },
+            {
+              "type": "frame",
+              "id": "hR1jl",
+              "name": "node CLAUDE.md",
+              "width": 176,
+              "height": 46,
+              "fill": "$surface",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": 2,
+              "padding": [
+                0,
+                10
+              ],
+              "justifyContent": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "HuIB4",
+                  "name": "t",
+                  "gap": 6,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "y4KSR",
+                      "name": "square",
+                      "fill": "$status-idle",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "text",
+                      "id": "e5x849",
+                      "name": "file",
+                      "fill": "$text-primary",
+                      "content": "CLAUDE.md",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "fcCYU",
+                  "name": "s",
+                  "padding": [
+                    0,
+                    0,
+                    0,
+                    12
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "BppSq",
+                      "name": "where",
+                      "fill": "$text-muted",
+                      "content": "instructions · orchard",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 10,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "S2sGq",
+      "x": 3080,
+      "y": 97200,
+      "name": "Model servers · notice",
+      "theme": {
+        "mode": "dark"
+      },
+      "width": 1440,
+      "fill": "$bg",
+      "layout": "vertical",
+      "gap": 18,
+      "padding": 24,
+      "children": [
+        {
+          "type": "text",
+          "id": "x3fFJO",
+          "name": "title",
+          "fill": "$text-primary",
+          "content": "Model servers · notice",
+          "lineHeight": 1.4,
+          "fontFamily": "$font-display",
+          "fontSize": 20,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "eiPh7",
+          "name": "case Tars keeps trying",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "N1SGV7",
+              "name": "cap",
+              "fill": "$text-muted",
+              "content": "Tars keeps trying",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "QmpS7",
+              "name": "main 1180",
+              "width": 1180,
+              "fill": "$bg",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "L2xDDr",
+                  "name": "notice",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": 26,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    4,
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "bMmfi",
+                      "name": "d",
+                      "fill": "$status-waiting",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pTw0l",
+                      "name": "line",
+                      "clip": true,
+                      "width": "fill_container",
+                      "gap": 5,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "M8W67",
+                          "name": "who",
+                          "fill": "$text-primary",
+                          "content": "Model servers:",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "mRLJ2",
+                          "name": "rest",
+                          "fill": "$text-secondary",
+                          "content": "Agents that use them cannot start yet. Tars keeps trying on its own.",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "wHXeD",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "padding": [
+                    22,
+                    26,
+                    14,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rUqDc",
+                      "name": "Title",
+                      "fill": "$text-primary",
+                      "content": "Dashboard",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-display",
+                      "fontSize": 24,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "TElEK",
+                      "name": "Subtitle",
+                      "fill": "$text-secondary",
+                      "content": "Every agent's terminal, live.",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "g8O3T",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "height": 120,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    26,
+                    22,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "x0yK9",
+                      "name": "page",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "$surface",
+                      "stroke": "$border",
+                      "strokeWidth": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "DyLv0",
+          "name": "case an agent started meanwhile",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "yJTdD",
+              "name": "cap",
+              "fill": "$text-muted",
+              "content": "an agent started meanwhile",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "LeOnG",
+              "name": "main 1180",
+              "width": 1180,
+              "fill": "$bg",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "JmgXW",
+                  "name": "notice",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": 26,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    4,
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "ag9sC",
+                      "name": "d",
+                      "fill": "$status-waiting",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "frame",
+                      "id": "HWaqb",
+                      "name": "line",
+                      "clip": true,
+                      "width": "fill_container",
+                      "gap": 5,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "xHI1x",
+                          "name": "who",
+                          "fill": "$text-primary",
+                          "content": "Model servers:",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "F59rv",
+                          "name": "rest",
+                          "fill": "$text-secondary",
+                          "content": "Agents that use them cannot start yet. Tars keeps trying on its own.",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "X1Esi",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "padding": [
+                    22,
+                    26,
+                    14,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "RrXZU",
+                      "name": "Title",
+                      "fill": "$text-primary",
+                      "content": "Dashboard",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-display",
+                      "fontSize": 24,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "QhXmR",
+                      "name": "Subtitle",
+                      "fill": "$text-secondary",
+                      "content": "Every agent's terminal, live.",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "I0CuaF",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "height": 120,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    26,
+                    22,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "b5M9cv",
+                      "name": "start refused",
+                      "width": "fill_container",
+                      "fill": "$surface",
+                      "stroke": "$status-error-40",
+                      "strokeWidth": 1,
+                      "gap": 12,
+                      "padding": [
+                        8,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "YIDQz",
+                          "name": "d",
+                          "fill": "$status-error",
+                          "width": 6,
+                          "height": 6
+                        },
+                        {
+                          "type": "text",
+                          "id": "um4N4",
+                          "name": "words",
+                          "fill": "$text-primary",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Builder was not started: your model servers are not ready yet. Try again in a minute.",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "VYdlf",
+                          "name": "dismiss",
+                          "fill": "$text-muted",
+                          "content": "dismiss",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "o1CGV",
+                      "name": "page",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "$surface",
+                      "stroke": "$border",
+                      "strokeWidth": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "deY3u",
+          "name": "case Tars stopped trying",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "HWCbR",
+              "name": "cap",
+              "fill": "$text-muted",
+              "content": "Tars stopped trying",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "LRHbT",
+              "name": "main 1180",
+              "width": 1180,
+              "fill": "$bg",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "FehII",
+                  "name": "notice",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": 26,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    4,
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "R3XIIL",
+                      "name": "d",
+                      "fill": "$status-error",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "frame",
+                      "id": "B9HS2",
+                      "name": "line",
+                      "clip": true,
+                      "width": "fill_container",
+                      "gap": 5,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "G3Xsaf",
+                          "name": "who",
+                          "fill": "$text-primary",
+                          "content": "Model servers:",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "kVTGJ",
+                          "name": "rest",
+                          "fill": "$text-secondary",
+                          "content": "Agents that use them cannot start. Start one again to retry, or restart your computer.",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "EsriO",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "padding": [
+                    22,
+                    26,
+                    14,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "F1KJH",
+                      "name": "Title",
+                      "fill": "$text-primary",
+                      "content": "Dashboard",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-display",
+                      "fontSize": 24,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "b2Lrq",
+                      "name": "Subtitle",
+                      "fill": "$text-secondary",
+                      "content": "Every agent's terminal, live.",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "d5Vst",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "height": 120,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    26,
+                    22,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "woEUN",
+                      "name": "page",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "$surface",
+                      "stroke": "$border",
+                      "strokeWidth": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "vPtLP",
+      "x": 4620,
+      "y": 97200,
+      "name": "Model servers · notice · light",
+      "theme": {
+        "mode": "light"
+      },
+      "width": 1440,
+      "fill": "$bg",
+      "layout": "vertical",
+      "gap": 18,
+      "padding": 24,
+      "children": [
+        {
+          "type": "text",
+          "id": "gEmK7",
+          "name": "title",
+          "fill": "$text-primary",
+          "content": "Model servers · notice",
+          "lineHeight": 1.4,
+          "fontFamily": "$font-display",
+          "fontSize": 20,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "QqM5F",
+          "name": "case Tars keeps trying",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "H2owm",
+              "name": "cap",
+              "fill": "$text-muted",
+              "content": "Tars keeps trying",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "rsPBP",
+              "name": "main 1180",
+              "width": 1180,
+              "fill": "$bg",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "HmVfd",
+                  "name": "notice",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": 26,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    4,
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "B9tSma",
+                      "name": "d",
+                      "fill": "$status-waiting",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "frame",
+                      "id": "w6u12",
+                      "name": "line",
+                      "clip": true,
+                      "width": "fill_container",
+                      "gap": 5,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "XR1cx",
+                          "name": "who",
+                          "fill": "$text-primary",
+                          "content": "Model servers:",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "AxAGG",
+                          "name": "rest",
+                          "fill": "$text-secondary",
+                          "content": "Agents that use them cannot start yet. Tars keeps trying on its own.",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "YLYDR",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "padding": [
+                    22,
+                    26,
+                    14,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "i1vYOt",
+                      "name": "Title",
+                      "fill": "$text-primary",
+                      "content": "Dashboard",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-display",
+                      "fontSize": 24,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "c0JHr",
+                      "name": "Subtitle",
+                      "fill": "$text-secondary",
+                      "content": "Every agent's terminal, live.",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "ks0pK",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "height": 120,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    26,
+                    22,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "IziYA",
+                      "name": "page",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "$surface",
+                      "stroke": "$border",
+                      "strokeWidth": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "d8ZoDN",
+          "name": "case an agent started meanwhile",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "kCNQg",
+              "name": "cap",
+              "fill": "$text-muted",
+              "content": "an agent started meanwhile",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "wjjyh",
+              "name": "main 1180",
+              "width": 1180,
+              "fill": "$bg",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "TvaJY",
+                  "name": "notice",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": 26,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    4,
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "hLcwJ",
+                      "name": "d",
+                      "fill": "$status-waiting",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fxoJO",
+                      "name": "line",
+                      "clip": true,
+                      "width": "fill_container",
+                      "gap": 5,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qzjdL",
+                          "name": "who",
+                          "fill": "$text-primary",
+                          "content": "Model servers:",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "N3Qu5m",
+                          "name": "rest",
+                          "fill": "$text-secondary",
+                          "content": "Agents that use them cannot start yet. Tars keeps trying on its own.",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "Q5tIVd",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "padding": [
+                    22,
+                    26,
+                    14,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "zSaUP",
+                      "name": "Title",
+                      "fill": "$text-primary",
+                      "content": "Dashboard",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-display",
+                      "fontSize": 24,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "qxDpw",
+                      "name": "Subtitle",
+                      "fill": "$text-secondary",
+                      "content": "Every agent's terminal, live.",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "wXCXF",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "height": 120,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    26,
+                    22,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "MIjQW",
+                      "name": "start refused",
+                      "width": "fill_container",
+                      "fill": "$surface",
+                      "stroke": "$status-error-40",
+                      "strokeWidth": 1,
+                      "gap": 12,
+                      "padding": [
+                        8,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "t3iwQ",
+                          "name": "d",
+                          "fill": "$status-error",
+                          "width": 6,
+                          "height": 6
+                        },
+                        {
+                          "type": "text",
+                          "id": "c7Lc2",
+                          "name": "words",
+                          "fill": "$text-primary",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Builder was not started: your model servers are not ready yet. Try again in a minute.",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "w1Uwqq",
+                          "name": "dismiss",
+                          "fill": "$text-muted",
+                          "content": "dismiss",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "d7xL2j",
+                      "name": "page",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "$surface",
+                      "stroke": "$border",
+                      "strokeWidth": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "aV48B",
+          "name": "case Tars stopped trying",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "mNMos",
+              "name": "cap",
+              "fill": "$text-muted",
+              "content": "Tars stopped trying",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "IJsB8",
+              "name": "main 1180",
+              "width": 1180,
+              "fill": "$bg",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "QjQ3c",
+                  "name": "notice",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": 26,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    4,
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "wjE8c",
+                      "name": "d",
+                      "fill": "$status-error",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "frame",
+                      "id": "GgkcO",
+                      "name": "line",
+                      "clip": true,
+                      "width": "fill_container",
+                      "gap": 5,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "I7EFky",
+                          "name": "who",
+                          "fill": "$text-primary",
+                          "content": "Model servers:",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "f4uaA7",
+                          "name": "rest",
+                          "fill": "$text-secondary",
+                          "content": "Agents that use them cannot start. Start one again to retry, or restart your computer.",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "GIW9m",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "padding": [
+                    22,
+                    26,
+                    14,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "MBLNE",
+                      "name": "Title",
+                      "fill": "$text-primary",
+                      "content": "Dashboard",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-display",
+                      "fontSize": 24,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "UXrr4",
+                      "name": "Subtitle",
+                      "fill": "$text-secondary",
+                      "content": "Every agent's terminal, live.",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "B5tUoT",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "height": 120,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    26,
+                    22,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "B2ZQbL",
+                      "name": "page",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "$surface",
+                      "stroke": "$border",
+                      "strokeWidth": 1
                     }
                   ]
                 }

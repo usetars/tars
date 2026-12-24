@@ -759,6 +759,33 @@ describe('two requests at one worker, each told to its own asker (PR A, core/tas
     expect(w.taskQueue).toEqual([]);
   });
 
+  describe("a request interrupted by the worker's project's orchestrator (BAC-913 part 1)", () => {
+    // How this fails, written before the code (2026-12-19):
+    // 1. The chat's request in hand is not told at all, or is told only "cut":
+    //    it does not learn who interrupted it and why, and its next final
+    //    answer would be read as the answer to the task it no longer leads.
+    // 2. A request queued behind the one in hand is dropped with it, or the
+    //    link is left pointing at the chat.
+    it("is told interrupted by the orchestrator and why, and the queue is kept", async () => {
+      const tasks = await import('../../../electron/core/task-requests');
+      const chatTerminal = attachTerminal('pty-chat');
+      putAgent({ id: 'chat', name: 'Docs', status: 'idle', ptyId: 'pty-chat' });
+      putAgent({ id: 'w', name: 'Worker', status: 'running', ptyId: 'pty-w' });
+      const w = agentManager.agents.get('w')!;
+      const held = tasks.enqueueRequest(w, 'chat');
+      tasks.requestDelivered(w, held);
+      const queued = tasks.enqueueRequest(w, 'other');
+
+      tasks.endWorkerRequests(w, 'steered', { withLinked: true, keep: new Set([queued]), by: 'Lead', reason: 'stuck in one turn' });
+
+      const note = received(chatTerminal);
+      expect(note).toContain('was interrupted by "Lead" : stuck in one turn');
+      expect(note).not.toContain('was stopped while working on what you asked of it');
+      expect(w.requestedBy).toBeUndefined();
+      expect(w.taskQueue!.map(r => r.ref)).toEqual([queued]);
+    });
+  });
+
   // PR D, written with its code and shown to bite by a mutant (Rule 3, said plainly).
   it("a request cancelled by the project's orchestrator is told to its asker, who and why, the reason quoted as data", () => {
     const chatTerminal = attachTerminal('pty-chat');
@@ -917,7 +944,7 @@ describe('what a restart of Tars kept in a queue (2.0.5, lot 2)', () => {
 });
 
 describe('an end of turn told once (the DB brief fix-twin-deliveries-2810.md)', () => {
-  // How this fails, written before its fix: measured 18 times in 4 days on Parallel's orchestrator, a worker's
+  // How this fails, written before its fix: measured 18 times in 4 days on birch-hollow's orchestrator, a worker's
   // "has ended its turn with background work still running" is typed a second time when the worker passes from
   // `idle` to the idle prompt's `waiting` (Claude Code says so 60 s after the rest): the same rest, told twice,
   // because the link is kept for the background work's own end.

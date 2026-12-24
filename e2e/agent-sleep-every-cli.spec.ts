@@ -83,7 +83,7 @@ test('a Qwen Code and a pi agent at rest are put to sleep and woken on their own
       const { agents } = req(`${dist}/core/agent-manager.js`);
       const fortyMinutesAgo = new Date(Date.now() - 40 * 60_000).toISOString();
       for (const a of agents.values()) {
-        a.statusSince = fortyMinutesAgo;
+        a.statusSince = a.restSince = fortyMinutesAgo;
         a.lastTurnStartedAt = undefined;
         a.workHandedAt = undefined;
       }

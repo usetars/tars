@@ -10,7 +10,8 @@ import { setFirstTask } from '../core/first-task';
 import { safeGit } from '../utils/safe-git';
 import { deployTeam, type ClaudeSignIn, type MemberAgentConfig, type PlannedMember, type SetupOutcome, type SetupStepName, type TeamDeployParams } from '../services/team-deploy';
 import { createGithubRepository, gitInit, projectReadiness } from '../services/project-git';
-import { claudeMdTeam, setupOffer, writeCi, writeClaudeMd } from '../services/project-setup';
+import { claudeMdSaid, claudeMdTeam, instructionsFileFor, setupOffer, writeCi, writeClaudeMd } from '../services/project-setup';
+import { installedClaudeVersion } from '../services/state-mod';
 import { ghRun, registerGithubHandlers } from './github-handlers';
 import { DEFAULT_ACCOUNT_ID, readAccountsSettings } from '../services/claude-accounts/registry';
 import { setAuth } from '../services/claude-accounts/state';
@@ -72,7 +73,7 @@ const agentFolders = () => [...agents.values()].flatMap(a => [a.worktreePath, a.
 
 /**
  * One step of the project's setup, on the yes the deploy is (FRO-869). `done` says the step's end holds now: made by
- * it, or there already (a repository with its first commit, a remote, a workflow, a CLAUDE.md), the text saying which.
+ * it, or there already (a repository with its first commit, a remote, a workflow, an AGENTS.md), the text saying which.
  * Every step is one Tars already offered on its own (project-git.ts, project-setup.ts): the same guards, the same
  * writes, never over what the project has.
  */
@@ -102,9 +103,7 @@ async function setupStep(step: SetupStepName, projectPath: string, planned: Plan
     return { step, done: true, branch: written.branch, text: `Committed the CI workflow on ${written.branch}, not pushed.` };
   }
   // claudeMd: the project's agents and the team as it will be named, as the offer "See it" showed (claudeMdTeam).
-  const written = await writeClaudeMd(project, claudeMdTeam(project, agents.values(), planned));
-  if ('code' in written) return { step, done: written.code === 'exists', text: written.code === 'exists' ? 'It has its CLAUDE.md already: nothing was written over it.' : sentence(written.error) };
-  return { step, done: true, text: 'Wrote CLAUDE.md: the checks, each agent\'s area, and how a change is delivered.' };
+  return { step, ...claudeMdSaid(project, await writeClaudeMd(project, claudeMdTeam(project, agents.values(), planned), instructionsFileFor(installedClaudeVersion()))) };
 }
 
 export function registerFirstRunHandlers(deps: FirstRunDeps): void {

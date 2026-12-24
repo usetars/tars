@@ -31,6 +31,8 @@ function shown(e: InboxEntry) {
     ...(e.note ? { note: true } : {}),
     ...(e.cut ? { cut: true } : {}),
     ...(e.launch ? { launch: true } : {}),
+    ...(e.endedAt ? { endedAt: e.endedAt } : {}),
+    ...(e.endedReason ? { endedReason: e.endedReason } : {}),
     readBefore: e.reads.length > 1,
   };
 }

@@ -13,8 +13,8 @@ import { inCredentialPlace, landsUnderSafeRoot, realTarget } from './real-target
  * these three took paths.
  *
  * Writes: the instruction files the Brain edits, by name, and nothing else:
- * ~/.claude/CLAUDE.md, ~/.tars/CLAUDE.md, and a project's CLAUDE.md or
- * .claude/CLAUDE.md. fs:write-text-file wrote any text under ~/.dorothy,
+ * the CLAUDE.md and the AGENTS.md (BAC-1071) of ~/.claude, and of a project
+ * or its .claude, a project's AGENTS.override.md, and ~/.tars/CLAUDE.md. fs:write-text-file wrote any text under ~/.dorothy,
  * ~/.claude, ~/.codex, ~/.gemini, ~/.grok and every project: statusline.sh
  * (which Claude Code runs), bin/tars-mcp-node (which every Tars MCP server
  * runs on), a CLI's hooks or config, a project's git hooks. One call from a
@@ -91,6 +91,9 @@ export function mayBeProject(p: unknown): boolean {
   return !!real && !inCredentialPlace(resolved, real);
 }
 
+/** The two names an instructions file has: every CLI but Claude Code's, and Claude Code's own. */
+const INSTRUCTION_NAMES = ['CLAUDE.md', 'AGENTS.md'];
+
 export function windowMayRead(target: string, projects: string[]): boolean {
   const resolved = path.resolve(target);
   if (isSecretFile(resolved)) return false;
@@ -106,10 +109,13 @@ export function windowMayRead(target: string, projects: string[]): boolean {
 
 /** The instruction files the Brain edits, and only those. */
 export function instructionFiles(projects: string[]): string[] {
+  const roots = projectRoots(projects);
   return [
-    path.join(home(), '.claude', 'CLAUDE.md'),
     path.join(DATA_DIR, 'CLAUDE.md'),
-    ...projectRoots(projects).flatMap((p) => [path.join(p, 'CLAUDE.md'), path.join(p, '.claude', 'CLAUDE.md')]),
+    ...[path.join(home(), '.claude'), ...roots.flatMap((p) => [p, path.join(p, '.claude')])]
+      .flatMap((dir) => INSTRUCTION_NAMES.map((n) => path.join(dir, n))),
+    // What Codex and Pi read before a project's AGENTS.md, at its root.
+    ...roots.map((p) => path.join(p, 'AGENTS.override.md')),
   ];
 }
 
@@ -120,6 +126,32 @@ export function windowMayWrite(target: string, projects: string[]): boolean {
   // Followed as the write follows it: what it really writes is a markdown file.
   const real = realTarget(resolved);
   return !!real && real.toLowerCase().endsWith('.md');
+}
+
+/**
+ * The file that holds a CLAUDE.md's text: the AGENTS.md beside it when all it says is `@AGENTS.md`, the line by which
+ * Claude Code reads that file, else itself. A link is followed by the read and the write themselves.
+ */
+export function instructionTarget(file: string): string {
+  if (path.basename(file) !== 'CLAUDE.md') return file;
+  try {
+    const at = fs.lstatSync(file).isSymbolicLink() ? fs.realpathSync(file) : file;
+    const stat = fs.statSync(at);
+    if (!stat.isFile() || stat.size > 100 || !/^@(\.\/)?AGENTS\.md$/.test(fs.readFileSync(at, 'utf8').trim())) return file;
+    const leads = path.join(path.dirname(at), 'AGENTS.md');
+    return fs.existsSync(leads) ? leads : file;
+  } catch {
+    return file;
+  }
+}
+
+/**
+ * The file the Brain shows and saves for one it may touch: the text behind the line, when the window may both read and
+ * write it, else the file asked for. The same answer for both, or a save would write one file's text over the other.
+ */
+export function editedFile(file: string, projects: string[]): string {
+  const leads = instructionTarget(file);
+  return windowMayRead(leads, projects) && windowMayWrite(leads, projects) ? leads : file;
 }
 
 export function localFileServes(target: string): boolean {

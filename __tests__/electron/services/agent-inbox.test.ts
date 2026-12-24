@@ -31,6 +31,9 @@ import { createAgentInbox, INBOX_PER_AGENT_MAX, INBOX_KEEP_MS, INBOX_TEXT_MAX } 
  *      the terminal it was typed into, and come back to every read from that terminal.
  * S11. A message not typed yet (waiting, held by a dialog or the field) or dropped is hidden by one read, until it is
  *      typed, or for good. Whatever its reads, it must come back at every read.
+ * S12. (BAC-909) A message ended with a reason keeps neither the reason nor the time it ended, or loses them on reload.
+ * S13. (BAC-909, after the Audit of #998) A message pasted whose Enter could not be written stays `typed`, as if the
+ *      agent had it; or it reads dropped until the next start, then typed again. S1 stands: only this moves a typed one.
  */
 
 let dir: string;
@@ -193,5 +196,44 @@ describe('S8. a message\'s size', () => {
     expect(e.text.length).toBeLessThanOrEqual(INBOX_TEXT_MAX + 200);
     expect(e.cut).toBe(true);
     expect(e.text.endsWith('a')).toBe(false);
+  });
+});
+
+describe('S13. a message pasted and never sent', () => {
+  it('reads dropped with its reason, across a crash and a quit; one that is not typed is not moved by it', () => {
+    const inbox = make();
+    const id = inbox.add('w', { sender: fromLead, header: header(), text: 'pasted' });
+    const gone = inbox.add('w', { sender: fromLead, header: header(), text: 'taken back' });
+    inbox.ended(gone, 'withdrawn');
+    inbox.typed(id, 'sess-1');
+    inbox.neverSent(id, 'not delivered: no Enter', clock);
+    inbox.neverSent(gone, 'not delivered: no Enter', clock);
+    const dropped = { state: 'dropped', endedReason: 'not delivered: no Enter', endedAt: new Date(clock).toISOString() };
+    expect(inbox.list('w')[0]).toMatchObject(dropped);
+    expect(inbox.list('w')[1].state).toBe('withdrawn');
+    // The journal alone, as a crash leaves it; then the file it was folded into.
+    expect(make().list('w')[0]).toMatchObject(dropped);
+    expect(make().list('w')[0]).toMatchObject(dropped);
+  });
+});
+
+describe('S12. a message ended with a reason', () => {
+  it('keeps when and why it ended, across a reload', () => {
+    const inbox = make();
+    const id = inbox.add('w', { sender: fromLead, header: header(), text: 'lost' });
+    const at = clock + 5000;
+    const reason = "not delivered: Worker's terminal ended at 12:00 UTC; send it again if it is still needed";
+    inbox.ended(id, 'dropped', reason, at);
+    expect(inbox.list('w')[0]).toMatchObject({
+      state: 'dropped',
+      endedAt: new Date(at).toISOString(),
+      endedReason: reason,
+    });
+    inbox.flush();
+    expect(make().list('w')[0]).toMatchObject({
+      state: 'dropped',
+      endedAt: new Date(at).toISOString(),
+      endedReason: reason,
+    });
   });
 });

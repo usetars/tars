@@ -5,6 +5,7 @@ import * as fs from 'fs';
 import type { AgentStatus } from '../types';
 import { agents, saveAgents } from './agent-manager';
 import { ptyProcesses, endTerminalTree } from './pty-manager';
+import { terminalIsTheCli } from './agent-pty';
 import { noteTarsEnding } from '../services/traces-runtime';
 import { endWorkerRequests } from './task-requests';
 import { forgetRestart } from './agent-restart';
@@ -12,7 +13,7 @@ import { stopAcpRuns } from '../services/acp/delegate';
 import { dropPermissionAsks } from '../services/permission-asks';
 import { ignoredNotCaches, saveUncommittedWork, submodulesWithWork } from '../services/save-worktree-work';
 import { gitRefusal } from './chat-slots';
-import { endBornOf } from './agent-stop';
+import { endBornOf, noteEndAsked } from './agent-stop';
 import { folderUsers, userInside } from './worktree-users';
 import { markRemoving } from './worktree-removing';
 
@@ -56,6 +57,7 @@ export interface RemovedAgent {
 export async function removeAgent(id: string): Promise<RemovedAgent> {
   const agent = agents.get(id);
   agents.delete(id);
+  noteEndAsked(id);
   if (agent) await stopAcpRuns(agent.id, 'the agent was deleted');
   dropPermissionAsks(id);
   if (agent?.ptyId) {
@@ -68,7 +70,7 @@ export async function removeAgent(id: string): Promise<RemovedAgent> {
     if (ptyProcess) {
       // Its traced session told first: the cut of a request in flight is Tars's (trace feature B3).
       noteTarsEnding(id, 'remove');
-      await endTerminalTree(ptyProcess);
+      await endTerminalTree(ptyProcess, undefined, terminalIsTheCli(ptyProcess) === true);
     }
   }
   // What it started outside its terminal, as a stop ends it: once it has left the fleet, nothing would ever

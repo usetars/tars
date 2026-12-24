@@ -1,15 +1,15 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 import * as http from 'node:http';
-import * as net from 'node:net';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { heldPort } from '../../setup/held-port';
 
 /**
  * send_message to "requester" reaches the agent that sent the task, across projects too (2.0.7).
  *
- * Kotsna's orchestrator reported it on 2026-12-08: the orchestrator of another project
- * (Tars-Orchestrator) handed Kotsna-Orchestrator a task, with allowCrossProject; its
+ * An orchestrator reported it on 2026-12-08: the orchestrator of another project
+ * (Tars-Orchestrator) handed it a task, with allowCrossProject; its
  * answer, sent to "requester", went into its own terminal. The task had recorded its
  * sender (`requestedBy`, core/task-requests.ts), and core/reply-target.ts then followed
  * that link only inside the caller's project: an asker of another project was dropped,
@@ -20,7 +20,7 @@ import * as path from 'node:path';
  *
  * How it fails, written before the fix (2026-12-09):
  * 1. A task handed across projects, answered to "requester" over /dispatch, reaches
- *    the answering orchestrator itself (Kotsna's report), not the agent that sent it.
+ *    the answering orchestrator itself (what was reported), not the agent that sent it.
  * 2. The same over /message.
  * 3. The answer to the agent that sent the task is refused by the cross-project guard
  *    (403) because the answer passes no allowCrossProject: the sender opened the
@@ -35,17 +35,6 @@ import * as path from 'node:path';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-requester-'));
 let port = 0;
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port: picked } = probe.address() as net.AddressInfo;
-      probe.close(() => resolve(picked));
-    });
-  });
-}
 
 vi.mock('../../../electron/constants', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../electron/constants')>();
@@ -128,7 +117,7 @@ function call(pathname: string, token: string, body: Record<string, unknown>): P
 
 // The first import compiles the API server's module graph: as in api-who-may-drive-an-agent.test.ts, 120 s.
 beforeAll(async () => {
-  port = await freePort();
+  port = await heldPort();
   api = await import('../../../electron/services/api-server');
   ({ agents } = await import('../../../electron/core/agent-manager'));
   ({ ptyProcesses } = await import('../../../electron/core/pty-manager'));

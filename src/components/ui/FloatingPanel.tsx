@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -17,6 +17,70 @@ const sameStyle = (a: CSSProperties, b: CSSProperties) => {
 };
 
 /**
+ * Whether the last click was the mouse's. A button pressed from the keyboard, or by a screen reader, clicks too, with a
+ * `detail` of 0. Nothing on the page tells them apart once the menu is open: in a Dashboard panel both kinds have just
+ * given the focus to the terminal. Read in the capture phase, so before the click opens anything.
+ */
+let clickedByMouse = false;
+if (typeof window !== 'undefined') window.addEventListener('click', (e) => { clickedByMouse = e.detail > 0; }, true);
+
+/**
+ * The keyboard of a menu (`takeFocus`). Drawn at the end of the body, it is no longer next to its button for Tab: opened
+ * from the keyboard, the focus goes to its first button. Opened with the mouse, the focus stays where the click left it:
+ * a Dashboard panel's terminal, where the next letters go on reaching the agent and no space presses a button of the
+ * menu, or else the button, from which Tab and the arrows go in. The focus goes back to the button that opened it when
+ * it closes, unless something else has it. That button is `opener`, or the anchor, or the first one in the anchor. Up,
+ * Down, Home and End move in it, Tab past either end closes it and goes on from its button, and Escape closes it alone,
+ * never the dialog or the fullscreen around it. A key typed elsewhere (a terminal) is left be.
+ */
+function useMenuKeys(on: boolean, box: RefObject<HTMLElement | null>, from: RefObject<HTMLElement | null>, leave: RefObject<() => void>) {
+  useEffect(() => {
+    const panel = box.current;
+    if (!on || !panel) return;
+    const opener = from.current?.matches('button') ? from.current : from.current?.querySelector('button');
+    if (!clickedByMouse) panel.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      const at = document.activeElement as HTMLElement | null;
+      if (at !== document.body && at !== opener && !panel.contains(at)) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        leave.current();
+        return;
+      }
+      const stops = Array.from(panel.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)'));
+      const i = at ? stops.indexOf(at) : -1;
+      if (e.key === 'Tab') {
+        if (at === opener && !e.shiftKey && stops.length > 0) {
+          e.preventDefault();
+          stops[0].focus();
+          return;
+        }
+        if (i < 0 || i !== (e.shiftKey ? 0 : stops.length - 1)) return;
+        // Forward, the browser goes on from the button to what follows it.
+        opener?.focus();
+        if (e.shiftKey) e.preventDefault();
+        leave.current();
+        return;
+      }
+      if (at?.tagName === 'INPUT') return;
+      const last = stops.length - 1;
+      const moves: Record<string, number | undefined> = { ArrowDown: i < last ? i + 1 : 0, ArrowUp: i > 0 ? i - 1 : last, Home: 0, End: last };
+      const to = moves[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      stops[to]?.focus();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      const at = document.activeElement;
+      if (at === document.body || panel.contains(at)) opener?.focus({ preventScroll: true });
+    };
+  }, [on, box, from, leave]);
+}
+
+/**
  * The panel of a picker, drawn over the page rather than inside it.
  *
  * Portalled at a fixed position: into the dialog that holds its control, when one does (a modal dialog's list stays
@@ -31,7 +95,8 @@ const sameStyle = (a: CSSProperties, b: CSSProperties) => {
  * control when a box that holds the control scrolls, and calls `onLeave` once the control has left that box's view.
  *
  * Keyboard and pointer events still reach the component that renders it (React carries them through the portal), so
- * a picker keeps its key handling on its own box; its outside-click test must also look inside `panelRef`.
+ * a picker keeps its key handling on its own box; its outside-click test must also look inside `panelRef`. A menu of
+ * buttons, with no key handling of its own, asks for `takeFocus`.
  */
 export function FloatingPanel({
   anchor,
@@ -42,6 +107,8 @@ export function FloatingPanel({
   fitAnchor = true,
   minWidth = 0,
   cap,
+  takeFocus = false,
+  opener,
   onLeave,
   className = '',
   role,
@@ -56,10 +123,14 @@ export function FloatingPanel({
   gap?: number;
   /** At least as wide as its control (a form's picker); false for a menu that keeps its own width. */
   fitAnchor?: boolean;
-  /** The panel's width at least, when its frame draws it wider than its control. */
+  /** The panel's width at least, when its frame draws it wider than its control. Never a min-w class: this is inline and wins. */
   minWidth?: number;
   /** The panel's height at most, when the room on its side is larger. */
   cap?: number;
+  /** Opened from the keyboard, the focus goes in the panel, and back when it closes (useMenuKeys); false for a list whose trigger keeps it. */
+  takeFocus?: boolean;
+  /** With takeFocus, the button that opens it, when it is not the anchor nor in it. */
+  opener?: RefObject<HTMLElement | null>;
   onLeave: () => void;
   className?: string;
   role?: string;
@@ -77,6 +148,7 @@ export function FloatingPanel({
   // The listeners call the current one: callers pass a new one every render.
   const leave = useRef(onLeave);
   useLayoutEffect(() => { leave.current = onLeave; });
+  useMenuKeys(takeFocus && place !== null, box, opener ?? anchor, leave);
 
   const attach = useCallback((el: HTMLDivElement | null) => {
     box.current = el;
@@ -119,6 +191,8 @@ export function FloatingPanel({
   }, [anchor, drop, align, gap, fitAnchor, minWidth, cap]);
 
   // Placed before the first paint: the panel is drawn hidden at the corner, measured, then shown where it goes.
+  // Hidden by opacity, never visibility: the global transition on controls would animate inherited visibility,
+  // leaving its buttons hidden for 150 ms while the panel itself already reads visible.
   useLayoutEffect(() => { measure(); }, [measure, host]);
 
   useLayoutEffect(() => {
@@ -154,7 +228,7 @@ export function FloatingPanel({
       aria-label={ariaLabel}
       data-side={place?.side}
       className={`fixed z-[90] ${className}`}
-      style={place ? place.style : { top: 0, left: 0, visibility: 'hidden' }}
+      style={place ? place.style : { top: 0, left: 0, opacity: 0, pointerEvents: 'none' }}
     >
       {children}
     </div>,

@@ -131,7 +131,7 @@ for (const newInterface of [false, true]) {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-usage-sort-'));
     seed(home, newInterface);
     const app = await launchSandboxed(electron, home, {
-      env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(newInterface ? 31418 : 31417), DOROTHY_E2E: '1' },
+      env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(newInterface ? 31418 : 31614), DOROTHY_E2E: '1' },
     });
     const errors: string[] = [];
     const seen: Record<string, unknown> = { newInterface };

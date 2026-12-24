@@ -209,7 +209,7 @@ test('every start of an agent\'s CLI runs at that agent\'s own effort: window, r
       const { agents } = req(`${dist}/core/agent-manager.js`);
       const fortyMinutesAgo = new Date(Date.now() - 40 * 60_000).toISOString();
       const low = agents.get('low');
-      low.statusSince = fortyMinutesAgo;
+      low.statusSince = low.restSince = fortyMinutesAgo;
       low.lastTurnStartedAt = undefined;
       low.workHandedAt = undefined;
       return req(`${dist}/services/agent-sleep.js`).checkSleep() as Promise<Array<{ agentId: string; slept: boolean; why?: string }>>;

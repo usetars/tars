@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { spawn } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import {
   parseVmStat, parseSwapUsage, parseMemoryPressure, parseMeminfo, swapGrowthPerMin, treeMemory,
   readMachine, readAgentTrees, parseProcVmstat, swapOutMbPer10s, parsePageSize,
@@ -39,6 +42,12 @@ import { cleanSample, onlyKnown, type HealthSample } from '../../../electron/ser
  * 10. (The Audit's I3 on #573, parity.) Swapouts compared in pages: 1,000 pages is 16 MB on Apple silicon (16 KB
  *     pages) and 4 MB on Linux (4 KB), 4 times stricter there. They are bytes, from each system's own page size
  *     (vm_stat's header; Linux's `getconf PAGESIZE`, 4 KB when it cannot be read).
+ * And for a Tars started from a terminal set to another language (BAC-1061, 22/12):
+ * 11. sysctl writes its decimals as the locale does: `used = 3763,31M` under fr_FR.UTF-8 (measured on 21/12 and
+ *     22/12), read as null, so the SWAP card says "not read" and the swap's growth is unknown. Or the comma is read
+ *     and the figure is not the same as with a point (376331, 3763).
+ * 12. The commands are run in the user's locale, so one that writes its decimals another way still (Arabic's
+ *     U+066B) is not read: they are run in the C locale.
  */
 
 const VM_STAT = `Mach Virtual Memory Statistics: (page size of 16384 bytes)
@@ -66,6 +75,7 @@ Swapins:                                   132282583.
 Swapouts:                                  167755450.
 `;
 const SWAP = 'total = 14336.00M  used = 13281.00M  free = 1055.00M  (encrypted)\n';
+const SWAP_FR = 'total = 4096,00M  used = 3763,31M  free = 332,69M  (encrypted)\n';
 const PRESSURE = 'The system has 25769803776 (1572864 pages with a page size of 16384).\nSystem-wide memory free percentage: 42%\n';
 const MEMINFO = `MemTotal:       16303608 kB
 MemFree:          812344 kB
@@ -84,6 +94,13 @@ describe('what the system says, read', () => {
     expect(vm.compressedMb).toBeCloseTo((648280 * 16384) / 1048576, 1);
     expect(parseSwapUsage(SWAP)).toBe(13281);
     expect(parseMemoryPressure(PRESSURE)).toBe(42);
+  });
+
+  it('11. the swap used, written with a comma or a point: the same figure', () => {
+    expect(parseSwapUsage(SWAP_FR)).toBe(3763.3);
+    expect(parseSwapUsage(SWAP_FR.replaceAll(',', '.'))).toBe(3763.3);
+    expect(parseSwapUsage('total = 4096,00M  used = M  free = 332,69M')).toBeNull();
+    expect(parseSwapUsage('total = 0,00M  used = 0,00M  free = 0,00M')).toBe(0);
   });
 
   it('8. the pages swapped out: vm_stat\'s Swapouts, /proc/vmstat\'s pswpout, nothing made up', () => {
@@ -186,6 +203,28 @@ describe('the file, read back and sent', () => {
 const posix = describe.skipIf(process.platform === 'win32');
 
 posix('on this machine', () => {
+  it('12. reads the swap in the C locale, whatever the one Tars was started in', async () => {
+    // A sysctl that writes its decimals as its locale does, first on the PATH.
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-sysctl-'));
+    fs.writeFileSync(path.join(bin, 'sysctl'), [
+      '#!/bin/sh',
+      'if [ "$LC_ALL" = C ]; then echo "total = 4096.00M  used = 3763.31M  free = 332.69M  (encrypted)"',
+      'else echo "total = 4096\u066B00M  used = 3763\u066B31M  free = 332\u066B69M  (encrypted)"; fi',
+      '',
+    ].join('\n'), { mode: 0o755 });
+    const saved = { PATH: process.env.PATH, LC_ALL: process.env.LC_ALL };
+    process.env.PATH = `${bin}:${saved.PATH}`;
+    process.env.LC_ALL = 'ar_EG.UTF-8';
+    try {
+      expect((await readMachine({ platform: 'darwin' })).swapUsedMb).toBe(3763.3);
+    } finally {
+      process.env.PATH = saved.PATH;
+      if (saved.LC_ALL === undefined) delete process.env.LC_ALL;
+      else process.env.LC_ALL = saved.LC_ALL;
+      fs.rmSync(bin, { recursive: true, force: true });
+    }
+  });
+
   it('7. every number the system gives here, and what the read cost', async () => {
     const m = await readMachine({});
     expect(m.memFreeMb).toBeGreaterThan(0);

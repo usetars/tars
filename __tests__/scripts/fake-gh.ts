@@ -16,6 +16,9 @@ import { createHash } from 'node:crypto';
  * publishes because it says so by name, never because of a state it copied
  * from another test. An upload over an asset already there is refused as gh
  * refuses it without --clobber, before anything is sent.
+ *
+ * It also answers `repo set-default --view` and `repo set-default <slug>`, so
+ * a checkout's default repository can be driven without the network.
  */
 
 /** `state` is `uploaded` unless given: GitHub lists an asset whose upload has not finished as `open`. */
@@ -51,6 +54,10 @@ export type FakeGhState = {
   serveAfterUpload?: { target?: string; digests?: Record<string, string>; manifest?: string; latest?: string };
   /** Every tag is an annotated tag object, which `git/tags/<sha>` resolves to its commit. */
   annotatedTags?: boolean;
+  /** The default repository `repo set-default --view` reports; absent: none is set. */
+  defaultRepo?: string | null;
+  /** `repo set-default` never answers in a test's time (a minute): when asked for the default (`view`), or to set it. */
+  hang?: 'view' | 'set';
 };
 
 const SCRIPT = `
@@ -66,6 +73,20 @@ const fail = (text, code) => { process.stderr.write(text + '\\n'); process.exit(
 const outage = () => fail('error connecting to api.github.com\\ncheck your internet connection or https://githubstatus.com', 1);
 const option = name => { const i = args.indexOf(name); return i === -1 ? undefined : args[i + 1]; };
 const [cmd, sub] = args;
+if (cmd === 'repo' && sub === 'set-default') {
+  if (state.offline) outage();
+  if (state.hang === (args.includes('--view') ? 'view' : 'set')) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000);
+  if (args.includes('--view')) {
+    if (state.defaultRepo) { process.stdout.write(state.defaultRepo + '\\n'); process.exit(0); }
+    process.stderr.write('no default repository set\\n');
+    process.exit(0);
+  }
+  const slug = args[2];
+  if (!slug || slug.startsWith('-')) fail('fake gh: set-default needs a repository', 2);
+  state.defaultRepo = slug;
+  fs.writeFileSync(process.env.FAKE_GH_STATE, JSON.stringify(state));
+  process.exit(0);
+}
 if (cmd === 'release' && sub === 'view') {
   const tag = args[2];
   if (state.offline) outage();

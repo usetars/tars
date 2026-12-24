@@ -7,18 +7,21 @@ import { RouteApp, RouteContext, RouteRequest } from './types';
 import { AgentStatus } from '../../types';
 import { broadcastToAllWindows } from '../../utils/broadcast';
 import { scheduleTick } from '../../utils/agents-tick';
-import { oneLine, waitingOnFrom } from '../../utils/waiting-on';
+import { oneLine, waitingOnFor, waitingOnFrom } from '../../utils/waiting-on';
+import { isRest, isWaitingOnAnswer } from '../../core/waiting';
 import { emitAgentStatus, agentStatusEmitter } from '../agent-events';
 import { onTurnEnded, onUsageLimit } from '../claude-accounts/switching';
 import { restPendingOf } from '../../core/agent-asleep';
 import { modRunsSession, noteModBeat, noteModSession } from '../state-mod';
-import { dropPermissionAsks, holdPermissionAsk, logPermission, permissionHoldMs, questionFingerprint, subjectOf } from '../permission-asks';
+import { dropAsksAtTurnEnd, dropPermissionAsks, forgetLateAsk, holdPermissionAsk, logPermission, permissionHoldMs, questionFingerprint, subjectOf, takeLateAsk } from '../permission-asks';
 import { levelOf } from '../../core/permission-ceiling';
 import { chromeActsWithoutAsking, isClaudeInChromeTool } from '../chrome-without-asking';
 import { hasOrchestratorPowers } from '../../core/agent-role';
 import { slotTurnEnded } from '../heavy-slot-runtime';
 import { isTerminalsOwnCli, ownCliAtOnce } from '../../core/terminal-cli';
+import { isForeignToLaunch } from '../../core/launch-session';
 import { terminalIsTheCli } from '../../core/agent-pty';
+import { dialogOnScreen } from '../../core/terminal-mirror';
 import { QWEN_PROVIDER_ID } from '../qwen-code';
 
 /** Whether the agent's last turn ended, as its hooks said: a permission dialog is the middle of one. */
@@ -119,8 +122,8 @@ function usableSessionId(sessionId?: string): string | undefined {
 
 /**
  * The shape of every id a CLI Tars hooks into gives its session: a UUID, as
- * Claude Code and Gemini CLI both mint them, sent by the hooks exactly as the
- * CLI wrote it.
+ * Claude Code and Gemini CLI both mint them, or a `ses_` id as Kilo's plugin
+ * sends it, exactly as the CLI wrote it.
  *
  * Anything else is refused, not trimmed or cleaned. The registered id becomes
  * a file name (`transcriptPath` joins it into ~/.claude/projects/<project>/)
@@ -129,7 +132,7 @@ function usableSessionId(sessionId?: string): string | undefined {
  * directory. An id on disk from before the check reads as no owner at all, so
  * the next real session adopts the agent.
  */
-const SESSION_ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SESSION_ID_SHAPE = /^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|ses_[0-9A-Za-z]{26})$/;
 
 /** The id of a session that was killed. Checked on its own before
  *  registration, where the full staleness test cannot run: a SessionStart
@@ -183,11 +186,13 @@ function fromAnotherCli(agent: AgentStatus, req: RouteRequest): boolean | Promis
  * notification went on saying so after the card had been fixed to say the
  * opposite.
  *
- * So both ask this, and only a new turn, which sets `running`, reopens them.
- * The same rule written in two places is how one of them was forgotten.
+ * So both ask this, and only a new turn, which sets `running`, or a question
+ * the CLI itself is asking now, reopens them. The same rule written in two
+ * places is how one of them was forgotten.
  */
-function isStoppedOnAFailure(agent: AgentStatus): boolean {
-  return agent.status === 'error';
+function isStoppedOnAFailure(agent: AgentStatus, waitingReason?: string): boolean {
+  if (agent.status !== 'error') return false;
+  return waitingReason === undefined || waitingReason === 'idle';
 }
 
 /**
@@ -220,6 +225,7 @@ const IDLE_PROMPT_DELAY_MS = 60_000;
  * the turn was over. So the rule is the minute, not the status.
  */
 function isStaleIdlePrompt(agent: AgentStatus, now = Date.now()): boolean {
+  if (isWaitingOnAnswer(agent)) return true;
   if (agent.status !== 'running') return false;
   return [agent.workHandedAt, agent.lastTurnStartedAt]
     .map(at => (at ? now - Date.parse(at) : NaN))
@@ -305,7 +311,7 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
   app.post('/api/hooks/status', async (req, sendJson) => {
     const {
       agent_id, session_id, status, source, event, waiting_reason, current_task, error_kind, error_message, opened_at,
-      tool_name, tool_input, pending, cli_pid,
+      tool_name, tool_input, waiting_on, pending, cli_pid,
     } = req.body as {
       agent_id: string;
       session_id: string;
@@ -326,6 +332,8 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       /** PermissionRequest only: the tool the dialog asks about, and its input. */
       tool_name?: string;
       tool_input?: unknown;
+      /** A question from the CLI itself: what it asks, as kind and one line of text. */
+      waiting_on?: unknown;
       /** SessionStart only: the pid of the CLI whose session this is (Claude Code's CLAUDE_PID). */
       cli_pid?: unknown;
     };
@@ -345,7 +353,7 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     // saying so names the actual cause: every hook Tars ships sends a real id,
     // so one that cannot is telling us jq is missing on that machine.
     if (!usableSessionId(session_id)) {
-      sendJson({ error: 'session_id is required and must be the UUID the CLI gave its session' }, 400);
+      sendJson({ error: 'session_id is required and must be the UUID or ses_ id the CLI gave its session' }, 400);
       return;
     }
 
@@ -386,6 +394,9 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
         appendAgentOutput(agent, `\r\n[Tars] Refused a session (${session_id}): its CLI (pid ${String(cli_pid)}) is not this terminal's (pid ${terminalPid}). A Claude Code run from inside this agent does not take its session.\r\n`);
         sendJson({ success: false, stale: true, foreign: true, agent: { id: agent.id, status: agent.status } });
       };
+      // A CLI whose hooks cannot name it (grok): Tars chose the session it started, and that one alone registers
+      // (core/launch-session.ts). Another is a grok run from inside this agent's terminal.
+      if ((agent.provider ?? 'claude') === 'grok' && isForeignToLaunch(agent.id, session_id)) { refuse(); return; }
       const atOnce = ownCliAtOnce(terminalPid, cli_pid, process.platform, execLaunch);
       if (atOnce === false) { refuse(); return; }
       if (atOnce === undefined) {
@@ -408,6 +419,7 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     function registerSession(): void {
       if (!agent) return;
       agent.currentSessionId = session_id;
+      if (agent.provider === 'grok') agent.hooksHeard = true;
       // What the task-start watch reads, instead of an emptied ownership field.
       agent.sessionRegisteredAt = new Date().toISOString();
       agent.sessionPtyId = agent.ptyId;
@@ -416,6 +428,8 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       agent.resumableSessionId = session_id;
       // A new session holds no timer of the last one.
       agent.restPending = undefined;
+      agent.stalledSince = undefined;
+      agent.error = undefined;
       agent.lastActivity = new Date().toISOString();
       // Registered is not started: this only puts the task this session was
       // spawned with on the clock.
@@ -430,6 +444,8 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       if (source === 'startup' || source === 'resume') {
         const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
         if (terminal) noteSessionStarted(terminal);
+        // Its rest begins with it, a CLI typed by hand in the terminal included (launchIntoTerminal does it for Tars's).
+        if (isRest(agent.status, agent.waitingReason)) agent.restSince = new Date().toISOString();
       }
       saveAgents();
       // Not a status change, and so no `status:` event (a /wait answers
@@ -475,9 +491,23 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       return;
     }
     if (!usableSessionId(agent.currentSessionId) && !isTombstonedSession(agent, session_id)) {
+      // Not a session Tars did not start, for a CLI whose session it chose (core/launch-session.ts).
+      if ((agent.provider ?? 'claude') === 'grok' && isForeignToLaunch(agent.id, session_id)) {
+        console.log(`[hooks] Ignored a status post for ${agent.id} from session ${session_id}: not the session Tars started`);
+        sendJson({ success: false, stale: true, agent: { id: agent.id, status: agent.status } });
+        return;
+      }
       agent.currentSessionId = session_id;
       agent.resumableSessionId = session_id;
     }
+
+    // A hook post is the CLI speaking again: the stall is over, and the error
+    // the stall watch set goes with it (a real StopFailure sets its own below).
+    const wasStalled = !!agent.stalledSince;
+
+    // The first hook received from a Grok session proves its hooks are heard,
+    // including the end hook that follows a stall; the normal path closes it.
+    if (agent.provider === 'grok') agent.hooksHeard = true;
 
     // The one post that proves a task reached the CLI. It cannot be read off
     // `status: 'running'`: PostToolUse sends that too, and a dispatch has
@@ -507,18 +537,38 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     }
 
     const oldStatus = agent.status;
+    const oldWaitingReason = agent.waitingReason;
+    const oldWaitingOn = agent.waitingOn;
+    const oldDialogSince = agent.dialogSince;
 
-    // The turn ended: a permission question it left with Tars goes back to its
-    // engine, which has moved on, and a later answer allows nothing.
+    // The late word of the question the turn's end just took from Tars (BAC-1092): nothing would ever end that wait.
+    // That question alone, once, with no dialog on the screen. Any other post is a dialog somebody has to answer, at
+    // rest too: background work asks with no new prompt. The agent may read `running` here with no turn begun, when
+    // Tars has just pasted a message (/message, /dispatch).
+    if (status === 'running') forgetLateAsk(agent.id);
+    if (status === 'waiting' && waiting_reason === 'permission'
+      && !dialogOnScreen(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined)
+      && takeLateAsk(agent.id, session_id, tool_name, tool_input)) {
+      console.log(`[hooks] Ignored a late permission wait for ${agent.id}: its turn ended with that question (${agent.status})`);
+      sendJson({ success: true, ignored: 'late-permission', agent: { id: agent.id, status: agent.status } });
+      return;
+    }
+
+    // A question from the CLI itself: a confirmation, a choice, a sign-in
+    // prompt, or a permission. The idle prompt is a rest and waits on nobody.
+    const waitOnAnswer = status === 'waiting' && !!waiting_reason && waiting_reason !== 'idle';
+
+    // The turn ended: a question it left with Tars goes back to its engine,
+    // which has moved on, and a later answer allows nothing.
     if (status === 'idle' || status === 'completed' || status === 'error') {
-      dropPermissionAsks(agent.id);
+      dropAsksAtTurnEnd(agent.id, session_id);
       // And a heavy-run lease it took with heavy_slot_take, held by its CLI, goes back with the turn (the Audit's M2
       // on #537): a `tars-slot run` lease is its own process's and stays.
       slotTurnEnded(agent.id);
     }
     // Claude Code showed its dialog after all (a request of the mod's that
     // failed): the terminal asks now, and the window's answer would reach nothing.
-    if (status === 'waiting' && waiting_reason === 'permission') dropPermissionAsks(agent.id);
+    if (waitOnAnswer) dropPermissionAsks(agent.id);
 
     // Only the idle prompt: a permission prompt is the wait that matters, and
     // it comes in the middle of a turn by definition.
@@ -533,33 +583,59 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
 
     // What the CLI holds is counted again at the end of each turn.
     if (status === 'running') agent.restPending = undefined;
-    if (status === 'running' && agent.status !== 'running') {
-      agent.status = 'running';
+    if (status === 'running') {
+      if (agent.status !== 'running') {
+        agent.status = 'running';
+        if (current_task) agent.currentTask = current_task;
+      }
       agent.waitingReason = undefined;
-      if (current_task) agent.currentTask = current_task;
-    } else if (status === 'waiting' && agent.status !== 'waiting' && !isStoppedOnAFailure(agent) && !staleIdlePrompt) {
+      agent.waitingOn = undefined;
+      agent.dialogSince = undefined;
+      agent.error = undefined;
+      agent.stalledSince = undefined;
+    } else if (status === 'waiting' && !staleIdlePrompt && (!isStoppedOnAFailure(agent, waiting_reason) || wasStalled)) {
       // An agent whose turn failed stays in error until a new turn starts.
       // Claude Code sends idle_prompt about sixty seconds after StopFailure,
       // as a `waiting` post, and without this guard it replaced the error:
       // an agent left alone, the very case the error exists for, stopped
-      // showing why it had stopped. Only `running` clears it.
-      agent.status = 'waiting';
+      // showing why it had stopped. Only `running`, or a question the CLI
+      // itself is asking now, clears it.
+      const nextOn = waitingOnFor(waiting_reason, tool_name, tool_input, waiting_on);
+      const nextDialogSince = waitOnAnswer ? dialogOpenedAt(opened_at) : undefined;
+      const sameWait = agent.status === 'waiting'
+        && agent.waitingReason === waiting_reason
+        && agent.waitingOn?.kind === nextOn?.kind
+        && agent.waitingOn?.text === nextOn?.text;
+      if (agent.status !== 'waiting') {
+        agent.status = 'waiting';
+        agent.error = undefined;
+      }
       agent.waitingReason = waiting_reason;
+      agent.error = undefined;
+      agent.stalledSince = undefined;
       // When the dialog opened: a refusal of it is read from the transcript,
       // after this moment (dialogOpen), since Claude Code sends no hook for one.
-      agent.dialogSince = waiting_reason === 'permission' ? dialogOpenedAt(opened_at) : undefined;
+      if (!sameWait) agent.dialogSince = nextDialogSince;
       // What the dialog asks, for the page to say (AgentStatus.waitingOn). The
       // idle prompt waits on nobody in particular and has no text.
-      agent.waitingOn = waiting_reason === 'permission' ? waitingOnFrom(tool_name, tool_input) : undefined;
+      agent.waitingOn = nextOn;
     } else if (status === 'idle') {
       agent.status = 'idle';
       agent.waitingReason = undefined;
+      agent.waitingOn = undefined;
+      agent.dialogSince = undefined;
+      agent.error = undefined;
+      agent.stalledSince = undefined;
       // Its timers and background tasks, as the Stop hook counted them: what
       // keeps it from being put to sleep (services/agent-sleep.ts).
       if (pending !== undefined) agent.restPending = restPendingOf(pending);
     } else if (status === 'completed') {
       agent.status = 'completed';
       agent.waitingReason = undefined;
+      agent.waitingOn = undefined;
+      agent.dialogSince = undefined;
+      agent.error = undefined;
+      agent.stalledSince = undefined;
     } else if (status === 'error') {
       // The turn ended on an error the CLI reported itself, through StopFailure.
       // Without this the agent stayed `running` for good: the process lives on
@@ -572,29 +648,39 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       // slowly never sends this, and one whose turn failed always does.
       agent.status = 'error';
       agent.waitingReason = undefined;
+      agent.waitingOn = undefined;
+      agent.dialogSince = undefined;
       agent.error = describeTurnFailure(error_message, error_kind);
+      agent.stalledSince = undefined;
       // The turn happened and failed. A delivery still pending would be typed in
       // again fifteen seconds later, into a CLI that cannot run it, and its own
       // verdict would then replace the reason the CLI gave.
       agent.pendingDelivery = undefined;
     }
 
+    const waitChanged = oldWaitingReason !== agent.waitingReason
+      || oldWaitingOn?.kind !== agent.waitingOn?.kind
+      || oldWaitingOn?.text !== agent.waitingOn?.text
+      || oldDialogSince !== agent.dialogSince;
+
     agent.lastActivity = new Date().toISOString();
 
-    if (oldStatus !== agent.status) {
-      console.log(`[hooks] Status changed: ${agent.id} ${oldStatus} → ${agent.status}`);
-      // A usage limit Tars moves the agent away from (another Claude account,
-      // services/claude-accounts/switching.ts) is not an error to report; the
-      // end of a turn may be the moment to move it before its limit.
-      const moving = status === 'error' && error_kind === 'rate_limit' && onUsageLimit(agent, error_message);
-      if (status === 'idle') onTurnEnded(agent);
-      if (!moving) ctx.handleStatusChangeNotificationCallback(agent, agent.status);
+    if (oldStatus !== agent.status || waitChanged) {
+      if (oldStatus !== agent.status) {
+        console.log(`[hooks] Status changed: ${agent.id} ${oldStatus} → ${agent.status}`);
+        // A usage limit Tars moves the agent away from (another Claude account,
+        // services/claude-accounts/switching.ts) is not an error to report; the
+        // end of a turn may be the moment to move it before its limit.
+        const moving = status === 'error' && error_kind === 'rate_limit' && onUsageLimit(agent, error_message);
+        if (status === 'idle') onTurnEnded(agent);
+        if (!moving) ctx.handleStatusChangeNotificationCallback(agent, agent.status);
+      }
       emitAgentStatus(agent.id);
 
       broadcastToAllWindows('agent:status', {
         agentId: agent.id,
         status: agent.status,
-        waitingReason: waiting_reason,
+        waitingReason: agent.waitingReason,
       });
       scheduleTick();
     }
@@ -633,6 +719,10 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     }
 
     const oldStatus = agent.status;
+    if (agent.stalledSince) {
+      agent.stalledSince = undefined;
+      if (agent.status === 'error') agent.error = undefined;
+    }
     agent.status = 'completed';
     agent.waitingReason = undefined;
     agent.lastActivity = new Date().toISOString();
