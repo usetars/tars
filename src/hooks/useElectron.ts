@@ -265,6 +265,8 @@ export function useElectronAgents() {
 
     // A project's folder found somewhere else: its agents name it, which no tick says.
     const unsubMoved = window.electronAPI!.projects?.onMoved?.(() => { void fetchAgents(); });
+    // Nor that an agent's folder is gone, or back.
+    const unsubMissing = window.electronAPI!.projects?.onMissingChanged?.(() => { void fetchAgents(); });
 
     // Also subscribe to agents:tick for reliable live status updates
     // (proven to reach all windows: tray panel uses this successfully)
@@ -341,6 +343,7 @@ export function useElectronAgents() {
       unsubAccount?.();
       unsubMove?.();
       unsubMoved?.();
+      unsubMissing?.();
     };
   }, [fetchAgents]);
 
@@ -464,7 +467,11 @@ export function useElectronFS() {
 
   useEffect(() => {
     fetchProjects();
-    return window.electronAPI?.projects?.onMoved?.(() => { void fetchProjects(); });
+    const stops = [
+      window.electronAPI?.projects?.onMoved?.(() => { void fetchProjects(); }),
+      window.electronAPI?.projects?.onMissingChanged?.(() => { void fetchProjects(); }),
+    ];
+    return () => { for (const off of stops) off?.(); };
   }, [fetchProjects]);
 
   return {

@@ -42,15 +42,16 @@ export interface AgentActions {
   remove: (agent: AgentStatus) => void;
 }
 
-/** Stop, Start or Wake, one width whatever the word. */
+/** Stop, Start or Wake, one width whatever the word. Without its folder it can still be stopped. */
 export function RunButton({ agent, actions, size = 'md', className = '' }: { agent: AgentStatus; actions: Pick<AgentActions, 'run' | 'running'>; size?: 'sm' | 'md'; className?: string }) {
-  const { word, Icon } = RUNS[runOf(agent)];
+  const what = runOf(agent);
+  const { word, Icon } = RUNS[what];
   return (
     <Button
       size={size}
       className={className}
       disabled={!!agent.waking || actions.running.has(agent.id)}
-      disabledReason={agent.pathMissing && `Its folder is gone: ${agent.projectPath}`}
+      disabledReason={what !== 'stop' && !!agent.pathMissing && `Its folder is gone: ${agent.projectPath}`}
       onClick={() => actions.run(agent)}
     >
       <Icon aria-hidden className={ICON} />{word}
@@ -82,12 +83,13 @@ function AccountMenu({ agent, onDone }: { agent: AgentStatus; onDone: () => void
 }
 
 function RowMenu({ agent, actions, anchor, onClose }: { agent: AgentStatus; actions: AgentActions; anchor: RefObject<HTMLDivElement | null>; onClose: () => void }) {
-  const { word, Icon } = RUNS[runOf(agent)];
+  const what = runOf(agent);
+  const { word, Icon } = RUNS[what];
   const then = (action: (agent: AgentStatus) => void) => () => { onClose(); action(agent); };
   return (
     <Menu anchor={anchor} align="right" width={280} label={`Actions for ${agent.name || agent.id}`} onClose={onClose}>
       <MenuItem icon={<MessageSquare aria-hidden className={ICON} />} onClick={then(actions.openChat)}>Open its chat</MenuItem>
-      <MenuItem icon={<Icon aria-hidden className={ICON} />} disabled={!!agent.waking || agent.pathMissing || actions.running.has(agent.id)} onClick={then(actions.run)}>{word}</MenuItem>
+      <MenuItem icon={<Icon aria-hidden className={ICON} />} disabled={!!agent.waking || (what !== 'stop' && agent.pathMissing) || actions.running.has(agent.id)} onClick={then(actions.run)}>{word}</MenuItem>
       <MenuItem icon={<Pencil aria-hidden className={ICON} />} onClick={then(actions.edit)}>Edit</MenuItem>
       <MenuItem icon={<GitCompare aria-hidden className={ICON} />} trailing={agent.branchName && <span className="min-w-0 max-w-[120px] truncate font-mono text-[11.5px] text-text-muted">{agent.branchName}</span>} onClick={then(actions.review)}>Open in Review</MenuItem>
       <MenuItem icon={<LayoutTemplate aria-hidden className={ICON} />} onClick={then(actions.saveAsTemplate)}>Save as a template</MenuItem>

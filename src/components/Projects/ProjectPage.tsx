@@ -16,7 +16,7 @@ import { tildePath } from '@/lib/display-path';
 import { ipcReason } from '@/lib/ipc-error';
 import { agentHref } from '@/lib/open-agent';
 import { countsOf, stateOf } from '@/lib/project-counts';
-import { activeTile, agentsNote, chatsNote, foundWhen, sessionsTile, teamSays } from '@/lib/projects-page';
+import { activeTile, agentsNote, chatsNote, folderGone, foundWhen, sessionsTile, teamSays } from '@/lib/projects-page';
 import { agentLine, type SidebarRow } from '@/lib/sidebar-rows';
 import { flat } from '@/lib/stop-line';
 import type { AgentStatus } from '@/types/electron';
@@ -77,7 +77,7 @@ function Member({ agent, actions, now }: { agent: AgentStatus; actions: Pick<Age
   const state = stateOf(agent);
   const says = teamSays(agent, now);
   const line = agentLine(agent);
-  const ink = state === 'error' || agent.pathMissing ? 'text-status-error' : state === 'asks' ? 'text-status-waiting' : 'text-text-secondary';
+  const ink = folderGone(agent) || (state === 'error' && !agent.projectMissingSince) ? 'text-status-error' : state === 'asks' ? 'text-status-waiting' : 'text-text-secondary';
   return (
     <li data-team-member={agent.id} className="h-[60px] flex items-center gap-3 border-b border-border">
       <Link href={agentHref(agent.id)} className="group flex-1 min-w-0 h-full flex items-center gap-3 focus-visible:-outline-offset-2">
@@ -196,7 +196,7 @@ export function ProjectPage() {
           <div role="alert" className="flex flex-col items-start gap-3">
             <p className="text-[17px] text-foreground">Your agents could not be read.</p>
             <p className="font-mono text-[12px] text-text-muted [overflow-wrap:anywhere]">{unread}</p>
-            <Button onClick={() => void retry()}>Read again</Button>
+            <Button onClick={() => void retry()}>Retry</Button>
           </div>
         ) : (
           <>

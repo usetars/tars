@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useChats } from '@/hooks/useChats';
 import { useElectronAgents, useElectronFS } from '@/hooks/useElectron';
 import { useLastSessions } from '@/hooks/useLastSessions';
+import { useMissingProjects } from '@/hooks/useMissingProjects';
 import { useProjectPrefs } from '@/hooks/useProjectPrefs';
 import { pathOf } from '@/lib/project-counts';
 import { projectLines, type ProjectLine, type ProjectsInput } from '@/lib/projects-page';
@@ -39,7 +40,11 @@ export function useProjects() {
   const { seen, read } = useLastSessions([...projects.map(project => project.path), ...agents.map(agent => agent.projectPath)].filter(Boolean).map(pathOf));
   // The first reading may have found folders another CLI than Claude Code worked in.
   useEffect(() => { if (read) void readFolders(); }, [read, readFolders]);
-  const input = useMemo((): ProjectsInput => ({ known: projects, seen, agents, chats: chats ?? [], prefs, now }), [projects, seen, agents, chats, prefs, now]);
+
+  const gone = useMissingProjects();
+  // Main lists the folders that are there: one that is missing stays in the list.
+  const known = useMemo(() => [...projects, ...(gone ?? []).map(({ path, added }) => ({ path, custom: added }))], [projects, gone]);
+  const input = useMemo((): ProjectsInput => ({ known, seen, agents, chats: chats ?? [], prefs, now, missing: gone?.map(one => one.path) }), [known, seen, agents, chats, prefs, now, gone]);
   const lines = useMemo(() => projectLines(input), [input]);
   /** One project's line, a folder Tars does not list, or no longer, included: its page can still be opened. */
   const lineOf = useCallback((path: string): ProjectLine => {

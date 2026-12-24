@@ -10,6 +10,7 @@ import { Menu, MenuItem, MenuRule, useDisabledReason, useNameTip, type DisabledR
 import { useWhatsNewBadge } from '@/hooks/useWhatsNewBadge';
 import { useAppPathname } from '@/hooks/useAppPathname';
 import { useElectronAgents, useElectronFS } from '@/hooks/useElectron';
+import { useMissingProjects } from '@/hooks/useMissingProjects';
 import { onSettings, shellPlaceFor, type ShellPlace } from '@/lib/new-shell';
 import { rendererPlatform } from '@/lib/terminal-keys';
 import { useStore } from '@/store';
@@ -154,7 +155,9 @@ export default function NewSidebar({ onOpenPage, folded, onUnfold, onSearch, dra
   const router = useRouter();
   const { agents } = useElectronAgents();
   const { projects, openFolderDialog, refresh } = useElectronFS();
-  const added = useMemo(() => projects.filter(project => project.custom).map(project => project.path), [projects]);
+  const missing = useMissingProjects();
+  // One whose folder is missing stays, for its page to find it again.
+  const added = useMemo(() => [...new Set([...projects.filter(project => project.custom), ...(missing ?? []).filter(one => one.added)].map(project => project.path))], [projects, missing]);
   // A chat is with a project's orchestrator: with none in any project, New chat has nothing to make.
   const canMakeChat = agents.some(agent => agent.role === 'orchestrator' && !!agent.projectPath);
   const [platform, setPlatform] = useState('');

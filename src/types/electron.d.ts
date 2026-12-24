@@ -2314,12 +2314,17 @@ export interface ElectronAPI {
     remove: (params: { path: string; agents: 'remove' | 'stop' }) => Promise<ProjectRemoved | ProjectNotRemoved>;
     /**
      * The project at `path`, whose folder is gone, is the folder at `to`: its agents, chats, conversations, memory and
-     * settings follow, all of it or nothing. Refused while one of its agents runs, or where something is kept already.
+     * settings follow, all of it or nothing. Its agents at rest are closed, then opened again; refused while one works,
+     * or where the new folder has something of the same name. `there`: the folder is where it was after all.
      */
     locate: (params: { path: string; to: string }) => Promise<
       | { success: true; path: string }
-      | { success: false; code: 'invalid' | 'refused' | 'busy' | 'failed' | 'stuck'; error: string }
+      | { success: false; code: 'invalid' | 'there' | 'refused' | 'busy' | 'failed' | 'stuck'; error: string }
     >;
+    /** Tars's projects whose folder is not on the disk, asked of the disk; `added`: the user added it. */
+    missing: () => Promise<Array<{ path: string; added: boolean }>>;
+    /** After one goes or is back, or an agent's own folder does: the whole list. */
+    onMissingChanged: (callback: (missing: Array<{ path: string; added: boolean }>) => void) => () => void;
     /** After a project's folder was found somewhere else: its agents, its chats and the settings name the new one. */
     onMoved: (callback: (moved: { from: string; to: string }) => void) => () => void;
     /** The paths removed and not added again since. */

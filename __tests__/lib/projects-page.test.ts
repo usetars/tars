@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
-  activeTile, activeWords, agentsNote, chatsNote, chatsToSettle, folderGone, followed, missingWords, notMovedWords, projectLines, projectsLine, notReadWords, removalLines, sessionClis, sessionsShown, sessionsTile, sessionTitle, teamSays, willFollow, workWord,
+  activeTile, activeWords, agentsNote, chatsNote, chatsToSettle, folderGone, missingWords, notMovedWords, projectLines, projectsLine, notReadWords, removalLines, sessionClis, sessionsShown, sessionsTile, sessionTitle, teamSays, workWord,
   type ProjectLine, type ProjectsInput,
 } from '../../src/lib/projects-page';
+import { followed, willFollow } from '../../src/lib/conversations-follow';
 import { cliWord } from '../../src/lib/sidebar-rows';
 import type { AgentStatus, ChatView, ProjectSession } from '../../src/types/electron';
 
@@ -281,7 +282,7 @@ describe('a project whose folder is gone (13)', () => {
 
   it('names a provider that runs on claude as claude, those that run its chats included (17)', () => {
     const programs = (...agents: Array<Partial<AgentStatus>>) => lineOf(...agents).programs;
-    expect(programs({ provider: 'deepseek' }, { provider: 'claude' }, { provider: 'codex', kind: 'chat' })).toEqual(['claude', 'codex']);
+    expect(programs({ provider: 'deepseek' }, { provider: 'ollama' }, { provider: 'claude' }, { provider: 'codex', kind: 'chat' })).toEqual(['claude', 'codex']);
   });
 
   it('a removal does not say that a folder that is gone stays (17)', () => {

@@ -16,6 +16,7 @@ import { loadAppSettings } from '../services/app-settings';
 import { reloadBus, settleBus } from '../services/bus-store';
 import { allChats, removeRunnerOf } from '../services/chat-runners';
 import { lessonsKey, lessonsStore, resetLessonsStore } from '../services/lessons-runtime';
+import { createProjectFolders, LOOK_EVERY_MS } from '../services/project-folders';
 import { createProjectLocate } from '../services/project-locate';
 import { createProjectRemoval } from '../services/project-remove';
 import { folderIssueOf } from '../services/recent-conversations';
@@ -30,8 +31,9 @@ import { ownClaudeRoots } from './conversations-handlers';
 
 /**
  * The window's channels for taking a project off Tars: projects:remove, projects:removed, and the event
- * 'projects:removed-changed' (services/project-remove.ts, services/removed-projects.ts); and for one whose folder was
- * moved: projects:locate (services/project-locate.ts), the owner's click alone. IPC only: no route of the local API and
+ * 'projects:removed-changed' (services/project-remove.ts, services/removed-projects.ts); for those whose folder is gone:
+ * projects:missing and 'projects:missing-changed' (services/project-folders.ts); and for one whose folder was moved:
+ * projects:locate (services/project-locate.ts), the owner's click alone. IPC only: no route of the local API and
  * no MCP tool reaches them (conversations-ipc-only.test.ts).
  */
 
@@ -69,6 +71,17 @@ export function registerProjectsHandlers(deps: ProjectsHandlerDeps): RemovedProj
   });
   agentStatusEmitter.on('fleet-change', () => removed.refresh());
 
+  const chatProjects = () => (liveChatStore()?.list().chats ?? []).map(c => c.projectPath).filter(Boolean);
+  const folders = createProjectFolders({
+    added: deps.readProjects,
+    agents: () => [...agents.values()],
+    chats: chatProjects,
+    agentsChanged: () => { deps.saveAgents(); scheduleTick(); },
+    changed: list => broadcastToAllWindows('projects:missing-changed', list),
+  });
+  const lookAgain = () => folders.look().catch(err => console.warn('[projects] the folders could not be looked at:', err));
+  setInterval(() => void lookAgain(), LOOK_EVERY_MS).unref();
+
   const announce = (agent: AgentStatus) => {
     broadcastToAllWindows('agent:status', { type: 'status', agentId: agent.id, status: agent.status, timestamp: agent.lastActivity });
     scheduleTick();
@@ -100,6 +113,7 @@ export function registerProjectsHandlers(deps: ProjectsHandlerDeps): RemovedProj
       if (agent) await stopAgent(agent, { by: 'you', reason: 'its project was removed from Tars' }, { save: deps.saveAgents, announce });
     },
     removed,
+    missing: () => folders.known().map(p => p.path),
     forgetSettings: folder => {
       const settings = deps.getAppSettings();
       const hidden = settings.hiddenProjects ?? [];
@@ -130,7 +144,7 @@ export function registerProjectsHandlers(deps: ProjectsHandlerDeps): RemovedProj
     },
   };
   const location = createProjectLocate({
-    projects: () => deps.readProjects(),
+    projects: () => [...new Set([...deps.readProjects(), ...chatProjects()])],
     agents: () => [...agents.values()],
     sessionFolders: () => (liveChatStore()?.list().chats ?? []).flatMap(c => Object.values(c.sessionFolders ?? {}).flat()),
     open: ({ id }) => {
@@ -161,10 +175,12 @@ export function registerProjectsHandlers(deps: ProjectsHandlerDeps): RemovedProj
   host().handle('projects:locate', async (event, params: unknown) => {
     if (!host().fromOwner(event)) return { success: false, code: 'refused', error: 'only you can say where a project is.' };
     const answer = await location.locate(params);
+    if (answer.success) void lookAgain();
     // Every window reads the fleet, the projects and the settings again: they name another folder.
     if (answer.success) broadcastToAllWindows('projects:moved', { from: path.resolve((params as { path: string }).path), to: answer.path });
     return answer;
   });
+  host().handle('projects:missing', () => folders.list());
   host().handle('projects:remove', (_event, params: unknown) => removal.remove(params));
   host().handle('projects:removed', async () => removed.list());
   return removed;

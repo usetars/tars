@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { FolderCheck, FolderSearch, FolderX, X } from 'lucide-react';
 import { Button, DialogShell, useNameTip } from '@/components/ui';
 import { refreshChats } from '@/hooks/useChats';
+import { readMissing } from '@/hooks/useMissingProjects';
+import { followed, willFollow } from '@/lib/conversations-follow';
 import { tildePath } from '@/lib/display-path';
 import { ipcReason } from '@/lib/ipc-error';
 import { pathOf } from '@/lib/project-counts';
@@ -16,7 +18,7 @@ export function useLocate(line: ProjectLine | null, onMoved: (to: string) => voi
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<{ path: string; why: string } | null>(null);
-  const [moved, setMoved] = useState<{ name: string; to: string } | null>(null);
+  const [moved, setMoved] = useState<{ name: string; to: string; says: string } | null>(null);
 
   const pick = async () => {
     setRefused(null);
@@ -31,19 +33,22 @@ export function useLocate(line: ProjectLine | null, onMoved: (to: string) => voi
     if (!line || !picked) return;
     setBusy(true);
     let why: string | null = null;
+    let there = false;
     let to = picked;
     try {
       const answer = await window.electronAPI?.projects?.locate({ path: line.path, to: picked });
       if (answer?.success) to = answer.path;
-      else why = answer?.error ?? 'the app did not answer';
+      else { why = answer?.error ?? 'the app did not answer'; there = answer?.code === 'there'; }
     } catch (error) {
       why = ipcReason(error, 'the call failed');
     }
     setBusy(false);
     setPicked(null);
+    // There after all: once the disk is asked again, the page no longer says it is missing.
+    if (there && !(await readMissing()).some(one => pathOf(one.path) === line.path)) return;
     if (why) { setRefused({ path: line.path, why: notMovedWords(why) }); return; }
     projectMoved(line.path, to);
-    setMoved({ name: line.name, to });
+    setMoved({ name: line.name, to, says: followed({ agents: line.team.length, programs: line.programs }) });
     onMoved(to);
     void refreshChats();
   };
@@ -83,17 +88,17 @@ export function LocateDialog({ line, locate }: { line: ProjectLine; locate: Loca
     <DialogShell
       width={640}
       title={`Use this folder for ${line.name}?`}
-      headerRight={<CloseButton onClose={locate.cancel} />}
+      headerRight={<CloseButton onClose={locate.cancel} disabled={locate.busy} />}
       onClose={locate.cancel}
       footerRight={(
         <>
           <Button size="lg" disabled={locate.busy} onClick={locate.cancel}>Cancel</Button>
-          <Button size="lg" variant="primary" busy={locate.busy} onClick={() => void locate.use()}><FolderCheck aria-hidden className="w-4 h-4" />Use this folder</Button>
+          <Button size="lg" variant="primary" busy={locate.busy} busyLabel="Moving" onClick={() => void locate.use()}><FolderCheck aria-hidden className="w-4 h-4" />Use this folder</Button>
         </>
       )}
     >
       <ul className="flex flex-col gap-2.5">
-        {[tildePath(locate.picked), 'Its agents, conversations, memory, tasks and MCP servers will follow.', 'Nothing is deleted.'].map((text, i) => (
+        {[tildePath(locate.picked), ...willFollow({ agents: line.team.length, programs: line.programs }), 'Nothing is deleted.'].map((text, i) => (
           <li key={text} className="flex items-baseline gap-2.5 leading-[1.45]">
             <span aria-hidden className="w-[7px] h-[7px] shrink-0 -translate-y-px bg-text-muted" />
             <span className={`min-w-0 [overflow-wrap:anywhere] ${i === 0 ? 'font-mono text-[13.5px] text-foreground' : 'text-[14.5px] text-text-secondary'}`}>{text}</span>
@@ -111,7 +116,7 @@ export function FolderMoved({ locate }: { locate: Locate }) {
   return (
     <div data-project-moved role="status" className="py-3 flex items-center gap-3 border-y border-border">
       <FolderCheck aria-hidden className="w-[18px] h-[18px] shrink-0 text-text-secondary" />
-      <p className="flex-1 min-w-0 text-[15px] text-foreground [overflow-wrap:anywhere]">{locate.moved.name} is now in {tildePath(locate.moved.to)}. Its agents, conversations and memory followed.</p>
+      <p className="flex-1 min-w-0 text-[15px] text-foreground [overflow-wrap:anywhere]">{locate.moved.name} is now in {tildePath(locate.moved.to)}. {locate.moved.says}</p>
       <button type="button" {...control} className="w-10 h-10 shrink-0 flex items-center justify-center border border-border-accent text-text-secondary hover:text-foreground hover:bg-secondary transition-colors"><X aria-hidden className="w-4 h-4" /></button>
       {tip}
     </div>

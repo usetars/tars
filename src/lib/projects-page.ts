@@ -1,8 +1,9 @@
 import type { AgentStatus, ChatView, ProjectSession, SessionList } from '@/types/electron';
 import { projectNameOf } from '@/hooks/useChats';
+import { cliForProvider } from './clis';
 import { tildePath } from './display-path';
 import { agentSays } from './home';
-import { countsOf, pathOf, type ProjectCounts, type RowState } from './project-counts';
+import { countsOf, pathOf, stateOf, type ProjectCounts, type RowState } from './project-counts';
 import { cliWord, sidebarList, type SidebarRow } from './sidebar-rows';
 import { flat } from './stop-line';
 
@@ -28,6 +29,8 @@ export interface ProjectsInput {
   chats: readonly ChatView[];
   prefs: ProjectPrefs;
   now: number;
+  /** Those whose folder is not on the disk, as main found them; absent until it has said, and its agents' word is taken. */
+  missing?: readonly string[];
 }
 
 export interface ProjectLine {
@@ -37,12 +40,14 @@ export interface ProjectLine {
   added: boolean;
   hidden: boolean;
   isDefault: boolean;
-  /** Its folder is gone from the disk, as one of its agents says. */
+  /** Its folder is gone from the disk. */
   missing: boolean;
-  /** When it was first found gone; Infinity while nobody can say. */
+  /** When it was first found gone, as its agents keep it; Infinity while nobody can say. */
   missingSince: number;
   /** Its agents, the orchestrator first, those that only run a chat left out. */
   team: AgentStatus[];
+  /** The CLIs its agents run on, those that run its chats included, by their ids in clis.ts. */
+  programs: string[];
   /** What the sidebar lists of it, its pinned chats included. */
   chats: SidebarRow[];
   snoozed: number;
@@ -53,11 +58,14 @@ export interface ProjectLine {
   activeAt: number | null;
 }
 
+/** The CLI a provider runs on, by its id: one reached with a key runs on claude. */
+const programOf = (provider: AgentStatus['provider']): string => cliForProvider(provider ?? 'claude')?.id ?? 'claude';
 const timeOf = (at: string | Date | undefined) => (at ? new Date(at).getTime() || 0 : 0);
 
-export function projectLines({ known, seen, agents, chats, prefs, now }: ProjectsInput): ProjectLine[] {
+export function projectLines({ known, seen, agents, chats, prefs, now, missing }: ProjectsInput): ProjectLine[] {
   const hidden = new Set(prefs.hidden.map(pathOf));
   const removed = new Set(prefs.removed.map(pathOf));
+  const gone = missing && new Set(missing.map(pathOf));
   const added = new Set(known.filter(project => project.custom).map(project => pathOf(project.path)));
   const paths = new Set([
     ...known.map(project => project.path), ...seen.map(project => project.path),
@@ -76,9 +84,10 @@ export function projectLines({ known, seen, agents, chats, prefs, now }: Project
       hidden: hidden.has(path),
       isDefault: !!prefs.defaultPath && pathOf(prefs.defaultPath) === path,
       // An agent whose worktree alone is gone leaves its project where it is.
-      missing: here.some(agent => agent.pathMissing && (!agent.worktreePath || !!agent.projectMissingSince)),
+      missing: gone ? gone.has(path) : here.some(agent => agent.pathMissing && (!agent.worktreePath || !!agent.projectMissingSince)),
       missingSince: Math.min(...here.map(agent => timeOf(agent.projectMissingSince) || Infinity)),
       team: here.filter(agent => agent.kind !== 'chat').sort((a, b) => Number(b.role === 'orchestrator') - Number(a.role === 'orchestrator')),
+      programs: [...new Set(here.map(agent => programOf(agent.provider)))],
       chats: list.projects[0]?.rows ?? [],
       snoozed: list.snoozed.length,
       settled: list.settled.length,
@@ -170,8 +179,16 @@ export function activeTile(ms: number | null, now: Date): { large: string; small
   return daysBefore(at, now, 0) ? { large: clock(at), small: 'today' } : { large: day(at, now), small: clock(at) };
 }
 
-/** What a member's row says: Home's line, but for one asleep, whose state is said beside it: only since when. */
+/** Whether its row says that its folder is gone: not when its whole project's is, which the page says once, above. */
+export const folderGone = (agent: AgentStatus): boolean => !!agent.pathMissing && !agent.projectMissingSince;
+
+/**
+ * What a member's row says: Home's line, but for one asleep, whose state is said beside it, and for one at rest in a
+ * project whose folder is missing (8.14): only since when.
+ */
 export function teamSays(agent: AgentStatus, now: Date): string {
+  const lost = dateOf(Date.parse(agent.projectMissingSince ?? ''));
+  if (agent.pathMissing && lost) return ['working', 'asks'].includes(stateOf(agent)) ? agentSays({ ...agent, pathMissing: false }, now) : `${day(lost, now)} ${clock(lost)}`;
   const at = dateOf(Date.parse(agent.asleepSince ?? ''));
   if (agent.pathMissing || agent.waking || agent.status !== 'asleep' || flat(agent.error) || !at) return agentSays(agent, now);
   return `since ${daysBefore(at, now, 0) ? '' : `${day(at, now)} `}${clock(at)}`;
@@ -181,12 +198,12 @@ export function teamSays(agent: AgentStatus, now: Date): string {
 export const chatsToSettle = (chats: readonly ChatView[], projectPath: string): number =>
   chats.filter(chat => pathOf(chat.projectPath) === pathOf(projectPath) && !chat.settledAt).length;
 
-/** What a removal does, one line each (8.11): its agents, its chats, then its folder. */
-export function removalLines({ path, agents, chats }: { path: string; agents: number; chats: number }): string[] {
+/** What a removal does, one line each (8.11): its agents, its chats, then its folder, `missing` when it is not there. */
+export function removalLines({ path, agents, chats, missing = false }: { path: string; agents: number; chats: number; missing?: boolean }): string[] {
   return [
     ...(agents > 0 ? [agents === 1 ? 'Its agent stops and is removed.' : `Its ${agents} agents stop and are removed.`] : []),
     ...(chats > 0 ? [`Its ${chats === 1 ? 'chat moves' : `${chats} chats move`} to Settled, read only.`] : []),
-    `${tildePath(path)} stays on disk, untouched.`,
+    `${tildePath(path)} ${missing ? 'is missing' : 'stays on disk, untouched'}.`,
   ];
 }
 

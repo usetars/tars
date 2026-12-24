@@ -411,6 +411,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   projects: {
     remove: (params: { path: string; agents: 'remove' | 'stop' }) => ipcRenderer.invoke('projects:remove', params),
     locate: (params: { path: string; to: string }) => ipcRenderer.invoke('projects:locate', params),
+    missing: () => ipcRenderer.invoke('projects:missing'),
+    onMissingChanged: (callback: (missing: Array<{ path: string; added: boolean }>) => void) => {
+      const listener = (_: unknown, missing: Array<{ path: string; added: boolean }>) => callback(missing);
+      ipcRenderer.on('projects:missing-changed', listener);
+      return () => ipcRenderer.removeListener('projects:missing-changed', listener);
+    },
     onMoved: (callback: (moved: { from: string; to: string }) => void) => {
       const listener = (_: unknown, moved: { from: string; to: string }) => callback(moved);
       ipcRenderer.on('projects:moved', listener);

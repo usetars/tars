@@ -706,13 +706,7 @@ export function readAgentPaths(): void {
     for (const key of ['projectPath', 'secondaryProjectPath', 'worktreePath', 'cliPath', 'obsidianVaultPaths'] as const) {
       if (kept[key] !== undefined) Object.assign(agent, { [key]: kept[key] });
     }
-    const wasGone = agent.pathMissing;
-    // What a start said when it found no folder is no longer so.
-    const gone = noteFolder(agent);
-    if (wasGone && !gone && agent.status === 'error' && agent.currentTask?.startsWith('Folder not found')) {
-      agent.status = 'idle';
-      agent.currentTask = '';
-    }
+    noteFolder(agent);
   }
   markAgentsDirty();
 }
