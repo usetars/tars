@@ -226,6 +226,11 @@ export function isKeystroke(data: string): boolean {
   return tokenize(data).some(t => t.k !== 'ignore' && t.k !== 'click');
 }
 
+/** Can this chunk answer a question the CLI shows? A key, or a click, which codex 0.178 takes; not a report or a reply. */
+export function canAnswer(data: string): boolean {
+  return tokenize(data).some(t => t.k !== 'ignore');
+}
+
 function lineStart(text: string, cursor: number): number {
   return text.lastIndexOf('\n', cursor - 1) + 1;
 }

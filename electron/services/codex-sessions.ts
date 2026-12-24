@@ -227,9 +227,10 @@ export interface CodexSessionWatchDeps {
 /**
  * What codex has logged of the turn an agent is at: its calls answered, those with no output yet, and which turn it last
  * stopped or ended. What an answer typed into its dialog did is read here (screen-questions.ts), never off the screen.
- * `asks`: the command of the one call open, the only one that can be asking; undefined when that is not sure.
+ * `asks`: the command of the one call open, the only one that can be asking; undefined when that is not sure. `readAt`:
+ * when the log was last read to its end, all it holds taken in: codex writes it a little after what it notes happens.
  */
-export interface CodexLogged { session: string; turn: string; outputs: number; open: number; asks?: string; stopped?: string; ended?: string }
+export interface CodexLogged { session: string; turn: string; outputs: number; open: number; readAt: number; asks?: string; stopped?: string; ended?: string }
 
 interface Launch {
   agentId: string;
@@ -256,6 +257,7 @@ interface Bound {
   spawned?: boolean;
   stopped?: string;
   ended?: string;
+  readAt?: number;
   /** Bound as resumed: no session_meta comes, so its registration is posted at its first lines. */
   resumed?: boolean;
 }
@@ -412,7 +414,7 @@ export class CodexSessionWatch {
     if (!b?.turn) return undefined;
     const { id, outputs, open } = b.turn;
     const asks = open.size === 1 && !b.spawned ? [...open.values()][0] : undefined;
-    return { session: b.sessionId, turn: id, outputs, open: open.size, asks, stopped: b.stopped, ended: b.ended };
+    return { session: b.sessionId, turn: id, outputs, open: open.size, readAt: b.readAt ?? 0, asks, stopped: b.stopped, ended: b.ended };
   }
 
   /** The rollouts to look at: changed since the oldest launch waited on, in the day folders that can hold them. */
@@ -560,9 +562,14 @@ export class CodexSessionWatch {
   }
 
   private async follow(file: string, b: Bound): Promise<void> {
+    const at = this.deps.now();
     let chunk: Buffer;
     try { chunk = readFrom(file, b.offset); } catch { return; }
-    if (!chunk.length) return;
+    if (chunk.length) await this.takeIn(b, chunk);
+    if (!b.pending.length) b.readAt = at;
+  }
+
+  private async takeIn(b: Bound, chunk: Buffer): Promise<void> {
     b.offset += chunk.length;
     if (b.resumed && !b.registered) {
       b.registered = true;

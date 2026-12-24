@@ -34,7 +34,9 @@ import { oneLine } from '../utils/waiting-on';
  * or raw write from the window goes in between, and the read waits for a second without one, so that the dialog read is
  * the one the keys reach (the Audit's M3 on #926).
  * A yes needs a proof that the question was seen whole, from its title to its last choice (unseen, below). With none, the
- * dialog is held withheld: refused, never allowed, and answered in its terminal. Only a command has such a proof.
+ * dialog is held withheld: refused, never allowed, and answered in its terminal. Only a command has such a proof, and
+ * the proof is of the question on the screen now, never of one answered before it that looks the same (unproven).
+ * A question Tars typed a key into takes no other from Tars: still there, it is held for its terminal alone.
  */
 
 const ALLOW = /^(?:Yes, proceed|Yes, just this once)\b/;
@@ -110,8 +112,21 @@ function unseen(block: string, log: CodexLogged | undefined): string | undefined
     : 'Tars has no proof that it is whole on the screen: answer it in its terminal';
 }
 
+/**
+ * Why a yes may not be typed into the question of `block`, first seen at `since`, or undefined. codex shows a question
+ * only once the one before is answered, and writes its log a little later: a key typed at the terminal since then may
+ * have answered this one, and a log not read since then may name the one before.
+ */
+function unproven(block: string, log: CodexLogged | undefined, since: number, keyedAt: number): string | undefined {
+  if (keyedAt >= since) return 'a key or a click in its terminal may have answered it: answer it in its terminal';
+  if (log && log.readAt <= since) return "codex's log was not read since it showed: answer it in its terminal";
+  return unseen(block, log);
+}
+
 /** The dialog without its mark: which choice is marked aside, the same dialog. */
 const unmarked = (block: string) => block.split('\n').map((row) => row.replace(/^(\s*)[›>](\s?)/, '$1 $2')).join('\n');
+/** What a question says, its mark and its layout aside: codex draws it again when its terminal is resized. */
+const wordsOf = (block: string) => unmarked(block).replace(/\s+/g, '');
 /** How long an answer takes at most, from its read of the screen to what Tars says of it. */
 const ANSWER_MS = 10_000;
 /** How many waits codex gets to take the key and redraw: 2 to 4 s measured on 0.178 (17/12), 8 s at 500 ms each. */
@@ -187,10 +202,13 @@ export async function confirmTyped(
     if (before?.turn && now?.session === before.session) {
       const stopped = now.stopped === before.turn;
       const ended = now.ended === before.turn;
-      const answered = before.open > 0 && now.turn === before.turn && now.outputs > before.outputs && now.open === 0;
-      if (decision === 'deny' ? stopped : !stopped && (ended || answered)) return said({ delivered: 'typed' });
+      const same = now.turn === before.turn;
+      const output = same && now.outputs > before.outputs;
+      if (decision === 'deny' ? stopped : !stopped && before.open > 0 && output && now.open === 0) return said({ delivered: 'typed' });
       if (stopped) return said({ delivered: 'not-delivered', why: 'codex stopped its turn instead' });
-      if (ended) return said({ delivered: 'not-delivered', why: 'codex went on with its turn instead' });
+      // A no stops the turn: with an output instead, once codex had the time to stop it, the command may have run.
+      if (decision === 'deny' && output && (ended || !more())) return said({ delivered: 'not-delivered', why: 'codex went on with its turn instead, and a call of it gave its output: the command may have run' });
+      if (ended && !output && (same || decision === 'deny')) return said({ delivered: 'not-delivered', why: 'codex went on with its turn instead' });
     }
     if (!more()) break;
     await wait();
@@ -213,6 +231,8 @@ export interface ScreenQuestionsDeps {
   drop: (agentId: string) => void;
   /** What codex logged of the agent's turn (codex-sessions.ts loggedOf): what proves a question whole, and confirms an answer typed. */
   logged?: (agentId: string) => CodexLogged | undefined;
+  /** When the window last typed into a terminal (core/pty-manager.ts windowKeyAt): what may have answered its question. */
+  keyedAt?: (pty: IPty) => number;
   /** The terminal's input held while an answer is typed (core/pty-manager.ts holdForAnswer). */
   holdInput?: (pty: IPty) => InputHold | undefined;
   /** The person's keys dropped because Tars typed an answer meanwhile (N1): the person is told how many. */
@@ -221,10 +241,13 @@ export interface ScreenQuestionsDeps {
 
 /** The looks taken at a dialog, one a second, before it is held: codex's log, read every second too, then says what asks. */
 const LOOKS = 3;
-const looked = new Map<string, { block: string; looks: number }>();
+/** `since`: the first look at that question (wordsOf). */
+const looked = new Map<string, { block: string; looks: number; since: number }>();
 /** The dialog held for each agent, and the dialogs no key could refuse, per agent. */
 const held = new Map<string, string>();
 const stuck = new Map<string, Set<string>>();
+/** The question Tars last typed a key into, per agent (wordsOf), until none is on the screen. */
+const spent = new Map<string, string>();
 /** The agents an answer is being typed into: their screen moves under the keys, and is no new question. */
 const delivering = new Set<string>();
 
@@ -239,6 +262,7 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
       if (held.has(agent.id)) {
         held.delete(agent.id);
         stuck.delete(agent.id);
+        spent.delete(agent.id);
         deps.drop(agent.id);
       }
       continue;
@@ -250,12 +274,15 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
     const log = deps.logged?.(agent.id);
     const look = looked.get(agent.id);
     const looks = look?.block === block ? look.looks + 1 : 1;
-    looked.set(agent.id, { block, looks });
+    const since = look && wordsOf(look.block) === wordsOf(block) ? look.since : Date.now();
+    looked.set(agent.id, { block, looks, since });
     if (log && looks < LOOKS) continue;
     held.set(agent.id, block);
     const title = codexDialogOnScreen(pty) ?? 'codex asks';
     console.log(`[screen-questions] ${agent.id}: codex's dialog held for its orchestrator or the person: ${oneLine(title)}`);
-    const why = unseen(block, log);
+    const taken = spent.get(agent.id) === wordsOf(block);
+    const proof = () => unproven(block, deps.logged?.(agent.id), since, deps.keyedAt?.(deps.ptyOf(agent.id)!) ?? 0);
+    const why = taken ? 'an answer was already typed into it: answer it in its terminal' : proof();
     deps.hold(agent, {
       tool: 'codex',
       toolUseId: `screen-${createHash('sha256').update(block).digest('hex').slice(0, 16)}`,
@@ -264,7 +291,7 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
       ...(why ? { withheld: true as const, withheldWhy: `dialog: ${why}`, notAllowedBecause: why } : {}),
     }, {
       cli: 'codex', answerVia: 'typed', screen: block,
-      offers: (decision) => !!optionFor(block, decision),
+      offers: (decision) => !taken && !!optionFor(block, decision),
       deliver: async (decision) => {
         const until = Date.now() + ANSWER_MS;
         const before = deps.logged?.(agent.id);
@@ -272,7 +299,7 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
         let typed: TypedDelivery;
         try {
           typed = await typeAnswer(deps.ptyOf(agent.id), block, decision, undefined, deps.holdInput,
-            decision === 'allow' ? () => unseen(block, deps.logged?.(agent.id)) : undefined);
+            decision === 'allow' ? proof : undefined);
         } finally {
           delivering.delete(agent.id);
         }
@@ -282,11 +309,12 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
           set.add(block);
           stuck.set(agent.id, set);
         }
-        if (deps.logged && (typed.delivered === 'typed' || typed.unconfirmed)) {
-          typed = await confirmTyped(typed, decision, before, () => deps.logged!(agent.id), () => Date.now() < until);
+        if (typed.delivered === 'typed' || typed.unconfirmed) {
+          spent.set(agent.id, wordsOf(block));
+          if (deps.logged) typed = await confirmTyped(typed, decision, before, () => deps.logged!(agent.id), () => Date.now() < until);
         }
-        // Not known to be answered: if that same dialog still stands, the next pass holds it afresh.
-        if ((typed.delivered === 'not-delivered' || typed.unconfirmed) && held.get(agent.id) === block) held.set(agent.id, '');
+        // If that same dialog still stands, or one that looks the same, the next pass holds it afresh.
+        if (held.get(agent.id) === block) held.set(agent.id, '');
         return typed;
       },
     });
@@ -307,5 +335,6 @@ export function resetScreenQuestions(): void {
   looked.clear();
   held.clear();
   stuck.clear();
+  spent.clear();
   delivering.clear();
 }

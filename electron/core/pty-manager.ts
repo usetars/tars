@@ -12,7 +12,7 @@ import { killTree } from '../platform/kill-tree';
 import { v4 as uuidv4 } from 'uuid';
 import * as os from 'os';
 import { app, BrowserWindow } from 'electron';
-import { Draft, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, feedDraftSubmitting, isCommandLine, isKeystroke, messageEnter, typesText } from './input-draft';
+import { Draft, canAnswer, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, feedDraftSubmitting, isCommandLine, isKeystroke, messageEnter, typesText } from './input-draft';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { envelopeValue } from '../utils/envelope-value';
 import { twoZones } from '../utils/two-zones';
@@ -788,6 +788,8 @@ interface TerminalInput {
   answering?: Array<{ data: string; raw: boolean }> | null;
   /** When the window last wrote into this terminal, a held write left out, or 0. */
   lastWindowAt?: number;
+  /** The same, reports and replies of the terminal's own left out (windowKeyAt). */
+  windowKeyAt?: number;
   /** Messages waiting for the field, oldest first. */
   queue: Waiting[];
   /** The message taken from the queue, from its first write to its Enter: lost with the terminal, as those behind it. */
@@ -910,6 +912,11 @@ export function holdForAnswer(ptyProcess: pty.IPty): { release: (typed: boolean)
   };
 }
 
+/** When the window last wrote a key or a click into this terminal, or 0: what may have answered a question there. */
+export function windowKeyAt(ptyProcess: pty.IPty): number {
+  return inputOf(ptyProcess).windowKeyAt ?? 0;
+}
+
 /** A raw write from the window into a terminal by its id (pty:write): held, as a key is, while an answer is typed. */
 export function writeWindowRaw(ptyProcess: pty.IPty, data: string): void {
   const state = inputOf(ptyProcess);
@@ -918,6 +925,7 @@ export function writeWindowRaw(ptyProcess: pty.IPty, data: string): void {
     return;
   }
   state.lastWindowAt = Date.now();
+  if (canAnswer(data)) state.windowKeyAt = Date.now();
   ptyProcess.write(data);
 }
 
@@ -1021,6 +1029,7 @@ export function writeHumanInput(ptyProcess: pty.IPty, data: string): void {
     return;
   }
   state.lastWindowAt = Date.now();
+  if (canAnswer(data)) state.windowKeyAt = Date.now();
   // Counted before anything else, held keys included: a line the user types and
   // sends while Tars writes is replayed into the turn, which qwen queues and an
   // Esc moves back into the field (esc-cut-refilled-field.test.ts, F8).

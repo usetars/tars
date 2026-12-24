@@ -76,6 +76,7 @@ import {
   writeProgrammaticInput,
   onDialogKeys,
   holdForAnswer,
+  windowKeyAt,
 } from './core/pty-manager';
 import { askDialogOnly, createOwnerAnswers, transcriptFileOf } from './services/owner-answers';
 import { ownerWords } from './services/owner-words';
@@ -1183,6 +1184,7 @@ app.whenReady().then(async () => {
     },
     drop: (agentId) => dropPermissionAsks(agentId),
     logged: (agentId) => codexSessionWatch.loggedOf(agentId),
+    keyedAt: (pty) => windowKeyAt(pty),
     // Nothing from the window goes into its terminal while the answer is typed (the Audit's M3 on #926).
     holdInput: (pty) => holdForAnswer(pty),
     // The person's keys Tars dropped because it typed the answer meanwhile (the Audit's N1 on #926): said, never lost silently.

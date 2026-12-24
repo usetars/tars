@@ -1331,11 +1331,13 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   /**
    * A line Tars makes for a gesture in the window (a folder added, a skill dropped), into an agent's terminal: a message,
    * never keys, so it waits for a question on the screen to be answered (writeWindowLine). `held`: it waits, and the
-   * panel says so. Asleep, the gesture wakes the agent, as a key does, and the line is not kept.
+   * panel says so. Asleep, the gesture wakes the agent, as a key does, and the line is not kept. One line, no control
+   * character in it, 5,000 characters at most: a gesture makes no other.
    */
   ipcMain.handle('agent:line', async (_event, { id, line }: { id: string; line: string }) => {
     const agent = agents.get(id);
     if (!agent || typeof line !== 'string' || !line.trim()) return { success: false, error: 'Nothing to send' };
+    if (/\p{Cc}/u.test(line) || line.length > 5_000) return { success: false, error: 'It is not one line, or it is over 5,000 characters' };
     if (agent.status === 'asleep') {
       const answer = await wakeAgent(agent, 'you', 'key');
       return answer.success ? { success: true, woke: true } : answer;

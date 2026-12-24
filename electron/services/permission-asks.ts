@@ -537,7 +537,7 @@ export function leadDecides(
 /** What a lead is told of an answer not known to have been taken by its worker's CLI: why, and what to do now. */
 export function leadToldOf(workerId: string, went: TypedDelivery): string {
   // A call longer than the 10 s, most often: an answer given again would be one too many.
-  if (went.unconfirmed) return `Your answer's key was typed, and the worker's CLI has not noted yet what it did with it (${went.why}). Do not answer a second time: if the question still stands, Tars asks it again and tells you`;
+  if (went.unconfirmed) return `Your answer's key was typed, and the worker's CLI has not noted yet what it did with it (${went.why}). Do not answer a second time: Tars types nothing more into that question, and if it still stands, it is answered in its terminal`;
   const next = held.has(workerId)
     ? 'The question is asked again: read it with worker_questions, and answer the one it shows'
     : 'Tars holds no question of this worker now: if it asks again, you are told';

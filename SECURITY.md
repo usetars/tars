@@ -505,7 +505,8 @@ only the window answered, and "no API route takes an answer" was this section's 
   from the window, so that the dialog read is the one the key reaches (the Audit's M3 on #926); a dialog is allowed
   from Tars only with a proof that it was seen whole, from its title to its last choice: the command codex logged for the
   one call that can be asking, found whole between the two, read when the question is held and again right before the
-  key. Whatever has no such proof is held withheld, refused and never allowed, and answered in its terminal: a question
+  key, in a log read since that question showed, with no key or click from the window in its terminal since. A question that took a
+  key from Tars takes no other. Whatever has no such proof is held withheld, refused and never allowed, and answered in its terminal: a question
   on edits (it names the files, not what changes in them), a tool's form, permissions, network access. Tars types only
   one of the question's own choices, and nothing when it is in doubt; it writes the answer as taken only once codex's
   session log says so for that turn, and else as not confirmed. Once Tars typed a key, the keys the window held are
