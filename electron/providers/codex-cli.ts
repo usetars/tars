@@ -395,19 +395,21 @@ export function codexAccepts(binaryPath: string, cliDirs: string[] = []): (flag:
 }
 
 /**
- * The flags a Tars permission mode becomes for codex. Never `--full-auto` (0.163 refuses it, exit 2), nor an
- * approval policy that waits for a person, whom nobody is in an agent's terminal:
+ * The flags a Tars permission mode becomes for codex. Never `--full-auto` (0.163 refuses it, exit 2), nor, in auto and
+ * bypass, an approval policy that waits for a person, whom nobody is in an agent's terminal:
  * - auto: codex's automatic review of each approval (`--approve-for-me`, 0.163) where the installed codex has it,
  *   else no approval asked inside the workspace sandbox (`-a never -s workspace-write`, the stable flags);
  * - bypass: codex's own bypass;
- * - normal: nothing, so codex asks as the user set it to (plan is refused for codex before it gets here).
+ * - normal: codex reads alone and asks for the rest (`-a on-request -s read-only`). In `workspace-write`, its default
+ *   in a git folder, it edits the project without a question. Plan is refused for codex before it gets here, and what
+ *   is not a mode asks too.
  */
 export function codexPermissionArgs(mode: string | undefined, accepts: (flag: string) => boolean): string[] {
   if (mode === 'bypass') return ['--dangerously-bypass-approvals-and-sandbox'];
   if (mode === 'auto') {
     return accepts('--approve-for-me') ? ['--approve-for-me'] : ['--ask-for-approval', 'never', '--sandbox', 'workspace-write'];
   }
-  return [];
+  return ['--ask-for-approval', 'on-request', '--sandbox', 'read-only'];
 }
 
 /** A model of the account, as codex lists it. */
