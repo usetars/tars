@@ -189,7 +189,7 @@ describe('the detail', () => {
 describe("a server of one's own with no program to use it", () => {
   it('names the programs it needs (11)', () => {
     const keys = (f: Parameters<typeof keysFacts>[0]) => stateWord(programState(keysFacts(f)));
-    const needs = 'needs Qwen Code, OpenCode or Kilo';
+    const needs = 'needs Kilo, OpenCode or Qwen Code';
     expect(keys({ named: [], server: false, claude: false, needs })).toBe(needs);
     expect(keys({ named: ['OpenRouter'], server: false, claude: false, needs })).toBe(needs);
     expect(keys({ named: ['OpenRouter'], server: false, claude: true, needs })).toBe('ready · OpenRouter');

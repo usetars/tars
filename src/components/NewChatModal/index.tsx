@@ -11,12 +11,14 @@ import { useElectronAgents } from '@/hooks/useElectron';
 import { useElectronTeamTemplates } from '@/hooks/useElectronTeamTemplates';
 import { StartingReader } from '@/components/StartingReader';
 import { modeOnServer, onStartingRun, onStartingTeam, type Starting } from '@/lib/starting-cli';
+import { newAgentDraft } from '@/lib/new-agent-draft';
 import { useSkillInstall } from './hooks/useSkillInstall';
 import { Button, DialogShell, SegmentedControl, StatusSquare } from '@/components/ui';
 import type { SegmentedOption, StatusTone } from '@/components/ui';
 import { AgentPanel } from './AgentPanel';
 import { TeamPanel } from './TeamPanel';
 import SkillInstallTerminal from './SkillInstallTerminal';
+import { StartingLack } from './StartingLack';
 import { blankMember } from './team-defaults';
 import { canSubmitAgent, canSubmitTeam, deployButtonLabel, deployedMemberName } from './logic';
 import type { CreationMode } from './types';
@@ -99,7 +101,8 @@ export default function NewChatModal({
   const [cliPath, setCliPath] = useState('');
   // What a new agent opens on here (lib/starting-cli.ts), decided once per opening; null until it is looked for.
   const [starting, setStarting] = useState<Starting | null>(null);
-  const readStarting = useCallback((next: Starting) => setStarting(prev => prev && !prev.pending ? prev : next), []);
+  // While something is missing it is read on: a sign-in ends it.
+  const readStarting = useCallback((next: Starting) => setStarting(prev => prev && !prev.pending && !prev.lack ? prev : next), []);
   const startingRun = starting?.run ?? null;
   // What it runs is picked here before the answer comes: the pick stands.
   const pick = useCallback(() => setStarting(prev => prev?.pending ? { pending: false, run: null } : prev), []);
@@ -269,9 +272,10 @@ export default function NewChatModal({
       setCliPath(editAgent.cliPath || '');
       setEndpointChoice({ endpointId: editAgent.endpointId ?? null, traces: editAgent.traces === true });
     } else {
-      setProjectPath(initialProjectPath || '');
+      const draft = newAgentDraft.read(!!initialOrchestrator);
+      setProjectPath(initialProjectPath || draft?.projectPath || '');
       setSelectedSkills([]);
-      setPrompt('');
+      setPrompt(draft?.prompt ?? '');
       setPermissionMode('auto');
       setEffort('medium');
       setProvider('claude');
@@ -281,13 +285,23 @@ export default function NewChatModal({
 
       if (initialOrchestrator) {
         setCharacter('wizard');
-        setAgentName('Orchestrator');
+        setAgentName(draft?.name ?? 'Orchestrator');
         setPermissionMode('bypass');
         setIsOrchestrator(true);
       } else {
         setCharacter('robot');
-        setAgentName('');
+        setAgentName(draft?.name ?? '');
         setIsOrchestrator(false);
+      }
+      if (draft) setTeamBrief(draft.brief);
+      if (draft?.team) {
+        const { id, members, selected } = draft.team;
+        setSelectedTeamId(id);
+        setEditedMembers(members);
+        setSelectedMemberIdx(new Set(selected));
+        setTeamPermissionOverride(members[0]?.permissionMode ?? 'auto');
+        // It moves to what can run by now, as a roster shown before the answer does.
+        rosterOnRun.current = false;
       }
     }
     setAgentOptionsOpen(false);
@@ -415,6 +429,7 @@ export default function NewChatModal({
         return;
       }
 
+      newAgentDraft.drop();
       setProjectPath('');
       setSelectedSkills([]);
       setPrompt('');
@@ -504,6 +519,7 @@ export default function NewChatModal({
     // A step of the first run's setup list that did not hold, in main's words; it never stops the deploy itself.
     const missed = setupLines(answer.setup).filter(l => l.tone === 'error').map(l => l.text);
     if (answer.success) {
+      newAgentDraft.drop();
       if (answer.agentIds.length > 0) onTeamDeployed?.(answer.agentIds);
       // Said before it closes: what it skipped or did not start.
       if (outcome.lines.length === 0 && missed.length === 0) { onClose(); return; }
@@ -548,7 +564,17 @@ export default function NewChatModal({
     else await commitAgent();
   }, [pendingReplace, commitTeam, commitAgent]);
 
-  // Nothing here can run an agent, but for a CLI named by its path: what to install, in place of a refusal.
+  // Closed by the user, it leaves nothing for the next one.
+  const close = isEditMode ? onClose : () => { newAgentDraft.drop(); onClose(); };
+  const leaveForPrograms = () => {
+    newAgentDraft.keep({
+      orchestrator: !!initialOrchestrator, name: agentName, prompt, projectPath, brief: teamBrief,
+      team: selectedTeamId ? { id: selectedTeamId, members: editedMembers, selected: [...selectedMemberIdx] } : null,
+    });
+    onClose();
+  };
+
+  // Nothing here can run an agent, but for a CLI named by its path: what is missing, in place of a refusal.
   const lack = !isEditMode && !(mode === 'agent' && cliPath) ? starting?.lack ?? null : null;
   const canStartAgent = canSubmitAgent({ projectPath, useWorktree: false, branchName: '' }) && !endpointBlocked && !lack && (isEditMode || !starting?.pending);
   const canDeployTeam = canSubmitTeam({ projectPath, selectedCount: selectedMembers.length }) && !deploying && !deployed && !lack && !starting?.pending;
@@ -563,7 +589,7 @@ export default function NewChatModal({
       <DialogShell
         // Both dialogs close on Escape through the window. While the question
         // is open, Escape answers it and leaves this one as it was.
-        onClose={pendingReplace ? () => setPendingReplace(null) : onClose}
+        onClose={pendingReplace ? () => setPendingReplace(null) : close}
         width={width}
         title={isEditMode ? 'Edit agent' : mode === 'team' ? 'New team' : 'New agent'}
         subtitle={isEditMode
@@ -585,7 +611,7 @@ export default function NewChatModal({
               </p>
             )
             : lack
-              ? <span role="status" className="text-xs text-text-secondary">{lack}</span>
+              ? <StartingLack lack={lack} onLeave={leaveForPrograms} />
             : mode === 'team'
               ? undefined
               // A create main refused, a worktree git could not make say: the dialog stays open with what was chosen.
@@ -601,7 +627,7 @@ export default function NewChatModal({
         }
         footerRight={
           <>
-            <Button variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button variant="ghost" onClick={close}>Cancel</Button>
             {mode === 'team' && !isEditMode ? (
               <Button variant="primary" onClick={handleDeployTeam} disabled={!canDeployTeam} busy={deploying} busyLabel="Deploying">
                 {deployButtonLabel(selectedMembers.length)}

@@ -62,7 +62,7 @@ const PROVIDERS: ReadonlyArray<{ id: string; key?: string; on?: Switch; alone?: 
 ];
 
 /** The programs named to who has a server of models and nothing to use it: they speak to any such server. */
-const FOR_A_SERVER = ['qwen-code', 'opencode', 'kilo'] as const;
+const FOR_A_SERVER = ['kilo', 'opencode', 'qwen-code'] as const;
 
 /** The `ollama` command, which main's list of programs has not: whether it is here, and its version. */
 function useOllamaCommand(): { installed: boolean | null; version: string | null } {
@@ -177,11 +177,11 @@ export function useSetupPrograms() {
   const onServer = [...new Set<AgentProvider>([...ENDPOINT_HARNESSES, 'claude'])].filter(id => !harnesses.some(h => h.harness === id && h.toolCalls === 'failed'));
   const server = servers.length > 0 && onServer.some(has);
   const looked = onServer.every(id => { const is = versions[id]; return !!is && !is.loading; });
-  const forServer = servers.length > 0 && !server && looked ? FOR_A_SERVER.filter(id => onServer.includes(id)).map(id => getProviderDef(id)?.label ?? id) : [];
+  const needs = servers.length > 0 && !server && looked ? FOR_A_SERVER.filter(id => onServer.includes(id)).map(id => getProviderDef(id)?.label ?? id) : [];
 
   const factsOf = (id: ProgramId): ProgramFacts => {
     if (id === 'ollama') return ollamaFacts({ ...ollamaCommand, running: ollama && ollama.reachable, claude, models: ollama?.models?.length });
-    if (id === 'keys') return keysFacts({ named, server, claude, needs: forServer.length ? `needs ${oneOf(forServer)}` : undefined });
+    if (id === 'keys') return keysFacts({ named, server, claude, needs: needs.length ? `needs ${oneOf(needs)}` : undefined });
     // One Tars does not start is not in its detection: main alone looks for it. No word from main at all is no answer.
     if (!PROGRAMS.find(p => p.id === id)?.starts) return programFacts(signIns ? signIns[id] : { id, state: 'unknown', version: null, noAnswer: true });
     return cliFacts(id);
@@ -206,7 +206,7 @@ export function useSetupPrograms() {
   // The keys and the servers say "none" until they are read.
   const keysRead = settings !== null && endpoints !== null && claude !== null;
   const found = startingOn(keysRead ? states : { ...states, keys: { kind: 'checking' } }, runs, agents, !timeUp);
-  const starting = { ...found, lack: nothingToRun(states, found, forServer) };
+  const starting = { ...found, lack: nothingToRun(states, found, needs.length ? { name: servers[0].name, needs } : null) };
 
   const programKey = (id: ProgramId): ProgramKey | undefined => {
     const state = keyOf(id);

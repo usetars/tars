@@ -19,7 +19,7 @@ export interface StartingRun {
 /** What can be started on Ollama, a provider's key or a server of one's own, the first one first. Any other program is its own. */
 export type Runs = Partial<Record<ProgramId, readonly StartingRun[]>>;
 
-/** `pending`: a program that could change the answer is still looked for. `lack`: what to install, when nothing can run. */
+/** `pending`: a program that could change the answer is still looked for. `lack`: what is missing, when nothing can run. */
 export interface Starting { pending: boolean; run: StartingRun | null; lack?: string | null }
 
 type Made = Pick<AgentStatus, 'provider' | 'createdAt' | 'kind' | 'endpointId'>;
@@ -67,18 +67,22 @@ export function startingOn(states: Readonly<Record<ProgramId, ProgramState>>, ru
   return { pending: false, run: null };
 }
 
-/** "Qwen Code, OpenCode or Kilo". */
+/** "Kilo, OpenCode or Qwen Code". */
 export const oneOf = (names: readonly string[]) => names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0] ?? '';
 
 /**
- * What to install, said where an agent would be made, when nothing here can run one; null otherwise. A Claude Code that is
- * there and signed out is not that: the dialog offers to sign it in. `forServer`: the programs one of the user's servers
- * waits for, none when there is no such server.
+ * What is missing, said where an agent would be made, when nothing here can run one (frames 18.51 and 18.53); null
+ * otherwise, and as long as one program is not known: nothing is said to be missing that may be there. The same for every
+ * program Tars starts. `forServer`: a server of the user's and the programs it waits for, null when there is none.
  */
-export function nothingToRun(states: Readonly<Record<ProgramId, ProgramState>>, { pending, run }: Starting, forServer: readonly string[]): string | null {
-  if (pending || run || states.claude.kind !== 'to-install') return null;
-  if (!forServer.length) return 'No agent program is installed: Settings, Agents lists them';
-  return `Your model server needs ${oneOf(forServer)}: install ${forServer.length > 1 ? 'one' : 'it'} first`;
+export function nothingToRun(
+  states: Readonly<Record<ProgramId, ProgramState>>, { pending, run }: Starting, forServer: { name: string; needs: readonly string[] } | null,
+): string | null {
+  if (pending || run) return null;
+  const kinds = STARTS.filter(id => !HOSTED.includes(id)).map(id => states[id].kind);
+  if (kinds.some(kind => kind !== 'to-install' && kind !== 'to-connect')) return null;
+  if (forServer) return `${forServer.name} needs ${oneOf(forServer.needs)}`;
+  return kinds.includes('to-connect') ? 'No agent program is signed in' : 'No agent program is installed';
 }
 
 /** Claude Code's auto mode has no answer from a server of models (BAC-964): it asks there, never more rights than it had. */

@@ -29,8 +29,13 @@ import type { TeamTemplate } from '../../src/types/electron';
  * 14. On a server of models, Claude Code goes first because it is Claude Code; or the program of the user's last agent,
  *     which can use that server, is passed over for another; or one only installed goes before one that is ready.
  * 15. Nothing here can run an agent, and nothing says so: the dialog opens on Claude Code, whose start is refused. Or it
- *     does not say which program the user's server needs, or names one that failed there. Or it says so of a Claude Code
- *     that is there and only signed out, which the dialog offers to sign in, or before the programs are known.
+ *     does not say which program the user's server needs, or names one that failed there.
+ * 16. A program is there, signed out, and it says that none is installed; or it says nothing, for one program (Claude
+ *     Code) that is treated apart from the others.
+ * 17. A program is there whose sign-in Tars cannot read (Qwen Code, OpenCode, Kilo, Grok, Amp), and it says that something
+ *     is missing; or it says so before every program is known.
+ * 18. What Tars starts no agent on (Hermes, Cursor), or what is no program (Ollama with no model, a key not set), is
+ *     counted as one that is there and signed out.
  */
 
 const states = (some: Partial<Record<ProgramId, ProgramKind>>) =>
@@ -124,16 +129,42 @@ describe('a server of models', () => {
     expect(startingOn(all, { keys: [{ provider: 'deepseek' }, ...keys] }, [])).toEqual(run({ provider: 'deepseek' }));
   });
 
-  it('15. says which program to install when none here can run an agent', () => {
-    const NONE = run(null);
-    expect(nothingToRun(states({}), NONE, ['Qwen Code', 'OpenCode', 'Kilo'])).toBe('Your model server needs Qwen Code, OpenCode or Kilo: install one first');
-    expect(nothingToRun(states({}), NONE, ['Kilo'])).toBe('Your model server needs Kilo: install it first');
-    expect(nothingToRun(states({}), NONE, [])).toBe('No agent program is installed: Settings, Agents lists them');
-    expect(nothingToRun(states({ claude: 'to-connect' }), NONE, [])).toBe(null);
-    expect(nothingToRun(states({ claude: 'refused' }), NONE, [])).toBe(null);
-    expect(nothingToRun(states({ claude: 'checking' }), NONE, [])).toBe(null);
-    expect(nothingToRun(states({}), PENDING, [])).toBe(null);
-    expect(nothingToRun(states({ codex: 'installed' }), run({ provider: 'codex' }), [])).toBe(null);
+  it('15. names the program it needs when none here can use it', () => {
+    expect(nothingToRun(states({}), run(null), { name: 'Home vLLM', needs: ['Kilo', 'OpenCode', 'Qwen Code'] })).toBe('Home vLLM needs Kilo, OpenCode or Qwen Code');
+    expect(nothingToRun(states({}), run(null), { name: 'Home vLLM', needs: ['Kilo'] })).toBe('Home vLLM needs Kilo');
+  });
+});
+
+// Each of the nine programs alone on the computer, as the dialog asks it: what it starts on, then what is missing.
+describe('what is missing, where nothing can run', () => {
+  const PROGRAM_IDS = PROGRAMS.filter(p => p.starts && p.id !== 'ollama' && p.id !== 'keys').map(p => p.id);
+  const said = (some: Partial<Record<ProgramId, ProgramKind>>, wait = true) => nothingToRun(states(some), startingOn(states(some), {}, [], wait), null);
+
+  it('15. is a program, when there is none', () => {
+    expect(said({})).toBe('No agent program is installed');
+    expect(nothingToRun(states({}), PENDING, null)).toBe(null);
+  });
+
+  it('16. is a sign-in, when one or more are there and none is signed in, whichever they are', () => {
+    for (const id of PROGRAM_IDS) expect(said({ [id]: 'to-connect' }), id).toBe('No agent program is signed in');
+    expect(said({ claude: 'to-connect', codex: 'to-connect', pi: 'to-connect' })).toBe('No agent program is signed in');
+  });
+
+  it('17. is nothing, when one is there and Tars cannot tell whether it is signed in', () => {
+    for (const id of ['qwen-code', 'opencode', 'kilo', 'grok', 'amp'] as const) {
+      expect(startingOn(states({ [id]: 'installed', codex: 'to-connect' }), {}, []), id).toEqual(run({ provider: id }));
+      expect(said({ [id]: 'installed' }), id).toBe(null);
+      expect(said({ [id]: 'installed', codex: 'to-connect' }), id).toBe(null);
+    }
+    // The time is up, and one is still looked for or did not answer: nobody knows, so nothing is said to be missing.
+    for (const kind of ['checking', 'refused', 'progress'] as const) {
+      expect(said({ amp: kind }, false), kind).toBe(null);
+      expect(said({ amp: kind, codex: 'to-connect' }, false), kind).toBe(null);
+    }
+  });
+
+  it('18. counts only the programs Tars starts an agent on', () => {
+    expect(said({ hermes: 'to-connect', cursor: 'installed', ollama: 'to-connect', keys: 'to-connect' })).toBe('No agent program is installed');
   });
 });
 

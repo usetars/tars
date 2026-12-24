@@ -11,6 +11,8 @@
 // 8. The end is not kept: Tars opens on the assistant again.
 // 9. Change, from the list Settings opens, walks through every step again instead of coming back to the list.
 // 10. A Tars that already has agents, and never saw the assistant, is sent to Welcome when Settings opens it.
+// 11. "Your agents" in New agent opens the list of what Tars has, not the programs; or it steps over what a first start
+//     has not passed yet; or an address nobody writes opens a page that is not there.
 import { describe, expect, it } from 'vitest';
 import {
   advance, change, fleetLine, goBack, kicker, resumeAt, shownSteps, startOver, stepRows, type SetupProgress,
@@ -95,6 +97,14 @@ describe('where the user stopped', () => {
     expect(resumeAt(null, TODAY, true)).toEqual(at('ready', ['welcome', 'agents', 'project', 'ready'], true));
     // In the middle of it, the agents just made do not end it.
     expect(resumeAt(JSON.stringify(at('project', ['welcome', 'agents'])), TODAY, true).finished).toBe(false);
+  });
+  it('is the step asked for, once the assistant was gone through (11)', () => {
+    const list = at('ready', TODAY.map(s => s.id), true);
+    expect(resumeAt(JSON.stringify(list), TODAY, true, 'agents')).toEqual({ ...list, at: 'agents' });
+    expect(resumeAt(null, TODAY, true, 'agents')).toEqual({ ...list, at: 'agents' });
+    expect(resumeAt(JSON.stringify(at('welcome')), TODAY, false, 'agents').at).toBe('welcome');
+    expect(resumeAt(JSON.stringify(list), TODAY, true, 'dictation').at).toBe('ready');
+    expect(resumeAt(JSON.stringify(list), TODAY, true, 'elsewhere').at).toBe('ready');
   });
 });
 
