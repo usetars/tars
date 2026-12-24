@@ -80,7 +80,8 @@ async function addFolder(page: Page, folder: string): Promise<Locator> {
   await page.locator('[data-agent-card="w"]').getByRole('button', { name: 'open', exact: true }).click({ timeout: 60_000 });
   const agentWindow = page.getByRole('dialog');
   await expect(agentWindow.locator('.xterm-screen').first()).toBeVisible({ timeout: 60_000 });
-  await agentWindow.getByRole('radio', { name: 'Memory', exact: true }).click();
+  // The rail beside the terminal, not the choice of the same name in the window's header.
+  await agentWindow.getByRole('radiogroup', { name: 'Agent rail' }).getByRole('radio', { name: 'Memory', exact: true }).click();
   const field = agentWindow.getByPlaceholder('/path/to/project...');
   await field.fill(folder);
   await field.locator('xpath=..').getByRole('button', { name: 'Add', exact: true }).click();

@@ -451,6 +451,7 @@ describe("Tars types only one of the question's own choices", () => {
     const edits = [...HEAD, '  Would you like to make the following edits?', '', '  Reason: write outside the project', '', '  notes.txt (+1 -1)', '', CHOICES[0],
       "  2. Yes, and don't ask again for these files (a)", CHOICES[2], ...FOOTER];
     expect(mayAllow(edits, 'ls')).toBe(false);
+    resetScreenQuestions();
     const hold = vi.fn();
     looks({ agents: () => [agent()], ptyOf: () => terminal(edits), hold, drop: vi.fn(), logged: () => T1 });
     expect(hold.mock.lastCall![1]).toMatchObject({ withheld: true, withheldWhy: expect.stringMatching(/edits.*answer it in its terminal/) });
@@ -569,9 +570,10 @@ describe('a yes is for the question on the screen now', () => {
 
 describe('what codex kept of the answer, read in its log', () => {
   /** What Tars says of a typed answer once the log reads `after`, from the third look on. */
-  const told = (decision: 'allow' | 'deny', after: CodexLogged | undefined, before: CodexLogged | undefined = T1) => {
+  const told = (decision: 'allow' | 'deny', after: CodexLogged | undefined, before: CodexLogged | null = T1) => {
     let looks = 0;
-    return confirmTyped({ delivered: 'typed' }, decision, before, () => (++looks < 3 ? before : after), () => looks < 20, sleep);
+    const first = before ?? undefined;
+    return confirmTyped({ delivered: 'typed' }, decision, first, () => (++looks < 3 ? first : after), () => looks < 20, sleep);
   };
   const UNCONFIRMED = { delivered: 'typed', unconfirmed: true, why: expect.stringContaining('not confirmed') };
 
@@ -616,7 +618,7 @@ describe('what codex kept of the answer, read in its log', () => {
   it('18. no log, before or after, or another session\'s: not confirmed', async () => {
     for (const decision of ['allow', 'deny'] as const) {
       const over = { stopped: 't1', ended: 't1', outputs: 9, open: 0 };
-      expect(await told(decision, { ...T1, ...over }, undefined)).toEqual(UNCONFIRMED);
+      expect(await told(decision, { ...T1, ...over }, null)).toEqual(UNCONFIRMED);
       expect(await told(decision, undefined)).toEqual(UNCONFIRMED);
       expect(await told(decision, { ...T1, ...over, session: 's2' })).toEqual(UNCONFIRMED);
       expect(await told(decision, { ...T1, stopped: '', ended: '' }, { ...T1, turn: '' })).toEqual(UNCONFIRMED);

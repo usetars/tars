@@ -58,7 +58,7 @@ import { attachTerminalMirror, dialogOnScreen } from '../../../electron/core/ter
 import { answerPermission, dropPermissionAsks, holdPermissionAsk } from '../../../electron/services/permission-asks';
 import { launchAbandoned, launchBegins, resetLaunches } from '../../../electron/core/agent-launch';
 import {
-  FIELD_PROBE_MS, PROGRAMMATIC_SUBMIT_DELAY_MS, TYPING_PAUSE_MS, oweToFirstMessage, ptyProcesses, resetTerminalInput, setCliProbe, setDialogProbe,
+  FIELD_PROBE_MS, PROGRAMMATIC_SUBMIT_DELAY_MS, TYPING_PAUSE_MS, oweToFirstMessage, ptyProcesses, rememberTerminalOwner, resetTerminalInput, setCliProbe, setDialogProbe,
 } from '../../../electron/core/pty-manager';
 import { setLiveTaskLedger, type HandOff, type TaskLedger } from '../../../electron/services/task-ledger';
 import type { AgentStatus, AppSettings } from '../../../electron/types';
@@ -101,6 +101,8 @@ beforeEach(() => {
   wireDialogProbe();
   setLiveTaskLedger({ handedOff: (_id: string, handOff: HandOff) => { handedOff.push(handOff); } } as unknown as TaskLedger);
   ptyProcesses.set('pty-worker', terminal as never);
+  // As spawnAgentPty does for every agent's terminal: a question is looked for on the terminal's own agent.
+  rememberTerminalOwner(terminal as never, 'worker');
   agents.set('worker', {
     id: 'worker', name: 'Worker', status: 'idle', provider: 'claude',
     projectPath: tmpHome, skills: [], output: [], ptyId: 'pty-worker', lastActivity: new Date().toISOString(),
@@ -239,6 +241,7 @@ describe('the question of each CLI', () => {
     attachTerminalMirror(pty as never, { cols: 120, rows: 30, watchRepaint: false, label: 'worker', cli });
     terminal = pty;
     ptyProcesses.set('pty-worker', pty as never);
+    rememberTerminalOwner(pty as never, 'worker');
     (agent() as { provider?: string }).provider = provider;
     return (rows) => { for (const listener of listeners) listener('\x1b[2J\x1b[H' + rows.join('\r\n')); };
   }
@@ -273,6 +276,12 @@ describe('the question of each CLI', () => {
     expect(written).toEqual([]);
     answered();
     await goesIn();
+    // Kilo is typed into at rest only (typedOnlyAtRest): once answered, its line waits for the turn's end too.
+    if (cli === 'kilo') {
+      expect(written).toEqual([]);
+      agent().status = 'idle';
+      await goesIn();
+    }
     expect(written).toEqual([paste(text), '\r']);
     dropPermissionAsks('worker');
   });
