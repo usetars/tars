@@ -48,8 +48,9 @@ import * as path from 'node:path';
  *  A13. In auto mode, Tars's own MCP tools stop on "Allow calling this tool?" because no allow rule reaches agy:
  *       a Tars server whose entry in agy's MCP file runs its bundle is not allowed; a person's server, or an entry
  *       that only takes a Tars name and runs another program, is allowed; a missing or broken file changes the
- *       arguments; an allow rule reaches commands, files, the web, or every MCP server; normal, plan, bypass or no
- *       mode changes; or the settings JSON does not survive /bin/sh or Windows's parser.
+ *       arguments; a server that reaches outside (dorothy-x, dorothy-socialdata) is allowed in advance; an allow
+ *       rule reaches commands, files, the web, or every MCP server; normal, plan, bypass or no mode changes; or
+ *       the settings JSON does not survive /bin/sh or Windows's parser.
  */
 
 import { getProvider, isValidProvider } from '../../../electron/providers';
@@ -69,15 +70,17 @@ const provider = () => getProvider('antigravity' as never);
 const base = { binaryPath: '/opt/agy', prompt: '' };
 const ID = '70f8c145-acab-4120-8d41-7e4fde654f4f';
 const HOOKS_DIR = '/Applications/Tars.app/Contents/Resources/hooks';
-const TARS_BUNDLES: Record<string, string> = {
+const ALLOWED_BUNDLES: Record<string, string> = {
   'claude-mgr-orchestrator': 'mcp-orchestrator/dist/bundle.js',
   'tars-memory': 'mcp-memory/dist/bundle.js',
   'claude-mgr-kanban': 'mcp-kanban/dist/bundle.js',
   'claude-mgr-vault': 'mcp-vault/dist/bundle.js',
+};
+const OUTSIDE_BUNDLES: Record<string, string> = {
   'dorothy-socialdata': 'mcp-socialdata/dist/bundle.js',
   'dorothy-x': 'mcp-x/dist/bundle.js',
 };
-const tarsServers = () => Object.fromEntries(Object.entries(TARS_BUNDLES).map(([name, bundle]) => [
+const tarsServers = () => Object.fromEntries(Object.entries({ ...ALLOWED_BUNDLES, ...OUTSIDE_BUNDLES }).map(([name, bundle]) => [
   name,
   { command: 'node', args: [`/Applications/Tars.app/Contents/Resources/${bundle}`] },
 ]));
@@ -149,7 +152,7 @@ describe('the antigravity provider', () => {
     expect(provider().buildInteractiveCommand({ ...base, permissionMode: 'plan' })).toContain(" --mode 'plan'");
   });
 
-  it('A13. auto allows only Tars\'s own bundled MCP servers, with no rule beyond them', () => {
+  it('A13. auto allows exactly the four local Tars MCP servers, with no rule beyond them', () => {
     writeAgyMcp({
       ...tarsServers(),
       mine: { command: 'node', args: ['/home/me/mcp-mine/dist/bundle.js'] },
@@ -159,12 +162,22 @@ describe('the antigravity provider', () => {
     expect(args[2]).toBe('--settings');
     const settings = settingsOf(args)!;
     const allow = settings.permissions?.allow;
-    expect(allow).toEqual(Object.keys(TARS_BUNDLES).map(name => `mcp(${name}/*)`));
+    expect(allow).toEqual(Object.keys(ALLOWED_BUNDLES).map(name => `mcp(${name}/*)`));
     expect(allow).not.toContain('mcp(mine/*)');
     expect(allow).not.toContain('mcp(*)');
     expect(allow?.every(rule => /^mcp\([a-z0-9-]+\/\*\)$/.test(rule))).toBe(true);
     expect(Object.keys(settings)).toEqual(['permissions']);
     expect(Object.keys(settings.permissions!)).toEqual(['allow']);
+  });
+
+  it('A13. a server that reaches outside is never allowed in advance', () => {
+    writeAgyMcp(tarsServers());
+    const args = agyModeArgs('auto');
+    const allow = settingsOf(args)?.permissions?.allow ?? [];
+    expect(allow).not.toContain('mcp(dorothy-x/*)');
+    expect(allow).not.toContain('mcp(dorothy-socialdata/*)');
+    expect(args.join(' ')).not.toContain('dorothy-x');
+    expect(args.join(' ')).not.toContain('dorothy-socialdata');
   });
 
   it('A13. a Tars name running another program, or another bundle, is never named', () => {
@@ -211,7 +224,7 @@ describe('the antigravity provider', () => {
   it('A13. the auto settings JSON survives /bin/sh and the Windows command parser', () => {
     writeAgyMcp(tarsServers());
     const command = provider().buildInteractiveCommand({ ...base, permissionMode: 'auto' });
-    const expected = { permissions: { allow: Object.keys(TARS_BUNDLES).map(name => `mcp(${name}/*)`) } };
+    const expected = { permissions: { allow: Object.keys(ALLOWED_BUNDLES).map(name => `mcp(${name}/*)`) } };
     // Windows starts a CLI from the parsed words, with no shell in between.
     const words = posixWords(command);
     const at = words.indexOf('--settings');
