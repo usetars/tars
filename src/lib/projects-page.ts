@@ -153,10 +153,13 @@ export function activeWords(ms: number | null, now: Date): string {
   return daysBefore(at, now, 1) ? 'yesterday' : day(at, now);
 }
 
-/** `since 6 Dec 18:02`, after a folder that is missing; nothing for a moment nobody knows. */
+/** `10:47` for today, `6 Dec 18:02` for another day. */
+const moment = (at: Date, now: Date) => `${daysBefore(at, now, 0) ? '' : `${day(at, now)} `}${clock(at)}`;
+
+/** `since 10:47`, `since 6 Dec 18:02`, after a folder that is missing; nothing for a moment nobody knows. */
 export function missingWords(ms: number, now: Date): string {
   const at = dateOf(ms);
-  return at ? `since ${day(at, now)} ${clock(at)}` : '';
+  return at ? `since ${moment(at, now)}` : '';
 }
 
 /** Why a project's folder was not found again, in the app's words, its home as `~`. */
@@ -188,10 +191,10 @@ export const folderGone = (agent: AgentStatus): boolean => !!agent.pathMissing &
  */
 export function teamSays(agent: AgentStatus, now: Date): string {
   const lost = dateOf(Date.parse(agent.projectMissingSince ?? ''));
-  if (agent.pathMissing && lost) return ['working', 'asks'].includes(stateOf(agent)) ? agentSays({ ...agent, pathMissing: false }, now) : `${day(lost, now)} ${clock(lost)}`;
+  if (agent.pathMissing && lost) return ['working', 'asks'].includes(stateOf(agent)) ? agentSays({ ...agent, pathMissing: false }, now) : moment(lost, now);
   const at = dateOf(Date.parse(agent.asleepSince ?? ''));
   if (agent.pathMissing || agent.waking || agent.status !== 'asleep' || flat(agent.error) || !at) return agentSays(agent, now);
-  return `since ${daysBefore(at, now, 0) ? '' : `${day(at, now)} `}${clock(at)}`;
+  return `since ${moment(at, now)}`;
 }
 
 /** How many chats a removal moves to Settled. */
