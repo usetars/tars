@@ -189,6 +189,7 @@ describe('what stops it, before anything moves', () => {
     const linked = path.join(home, 'link', 'atlas');
     listed = [from, linked];
     await refused(/^Tars has it twice, as .*projects\/atlas and .*link\/atlas\. Remove one of the two first\.$/);
+    await refused(/^Tars has it twice/, {}, { path: linked, to });
   });
   it('4. an agent of it is running, by its name', async () => {
     fleet[0].status = 'running';

@@ -141,6 +141,7 @@ describe('each place Tars keeps it in', () => {
     expect(() => place('chats.json').move({ version: 1, numbers: both, chats: [] }, l, ctx)).toThrow(/two names/);
     const record = (p: string) => ({ path: p, formerPaths: [] });
     expect(() => place('project-registry.json').move({ version: 1, projects: Object.keys(both).map(record) }, l, { ...ctx, projects: ['/tmp/atlas'] })).toThrow(/two names/);
+    expect(() => place('project-registry.json').move({ version: 1, projects: [record('/private/tmp/atlas')] }, l, { ...ctx, projects: ['/tmp/atlas'] }), 'one of them recorded').toThrow(/two names/);
   });
 
   it('8. a gateway allowed both reaches it once', () => {

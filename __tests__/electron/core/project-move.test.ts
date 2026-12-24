@@ -3,7 +3,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { moveProject, movingSteps, planMove, recoverMoves, type MoveDeps, type Moved } from '../../../electron/core/project-move/move';
+import { moveProject, movingSteps, planMove, realOf, recoverMoves, type MoveDeps, type Moved } from '../../../electron/core/project-move/move';
 import { encodeClaudeProjectDir } from '../../../electron/platform/claude-project-dir';
 import { projectFilesKey } from '../../../electron/utils/project-files';
 
@@ -182,6 +182,16 @@ describe('everything under its path', () => {
     fs.symlinkSync(from, link);
     expect(moveProject({ from: link, to }, deps({ projects: () => [link, `${from}-hermes`] }))).toMatchObject({ ok: true });
     expect(fs.readFileSync(claude(to, 's1.jsonl'), 'utf8')).toBe('not read s1');
+  });
+
+  it('20. a link is read from where it is, through the links that lead to it', () => {
+    if (process.platform === 'win32') return;
+    fs.mkdirSync(at('deep', 'dir'), { recursive: true });
+    fs.symlinkSync(at('deep', 'dir'), at('short'));
+    fs.symlinkSync(path.join('..', 'gone'), at('deep', 'dir', 'atlas'));
+    expect(realOf(at('short', 'atlas'))).toBe(at('deep', 'gone'));
+    fs.symlinkSync(at('round'), at('round'));
+    expect(realOf(at('round', 'x')), 'a link to itself ends').toBe(at('round', 'x'));
   });
 
   it('14. a project no program worked in moves too', () => {
