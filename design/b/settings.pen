@@ -455001,17 +455001,6 @@
                           "fontFamily": "Geist",
                           "fontSize": 12.5,
                           "fontWeight": "500"
-                        },
-                        {
-                          "type": "text",
-                          "id": "asT02585",
-                          "name": "t",
-                          "fill": "$b-text",
-                          "content": "ask_9Kq2v7Lr0xT4nB8cW1mZ6pY3",
-                          "lineHeight": 1.35,
-                          "fontFamily": "Geist Mono",
-                          "fontSize": 13,
-                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -457898,17 +457887,6 @@
                           "fontFamily": "Geist",
                           "fontSize": 12.5,
                           "fontWeight": "500"
-                        },
-                        {
-                          "type": "text",
-                          "id": "asT02851",
-                          "name": "t",
-                          "fill": "$b-text",
-                          "content": "ask_9Kq2v7Lr0xT4nB8cW1mZ6pY3",
-                          "lineHeight": 1.35,
-                          "fontFamily": "Geist Mono",
-                          "fontSize": 13,
-                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -460795,17 +460773,6 @@
                           "fontFamily": "Geist",
                           "fontSize": 12.5,
                           "fontWeight": "500"
-                        },
-                        {
-                          "type": "text",
-                          "id": "asT03117",
-                          "name": "t",
-                          "fill": "$b-text",
-                          "content": "ask_9Kq2v7Lr0xT4nB8cW1mZ6pY3",
-                          "lineHeight": 1.35,
-                          "fontFamily": "Geist Mono",
-                          "fontSize": 13,
-                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -525731,24 +525698,13 @@
                           "fontFamily": "Geist",
                           "fontSize": 12.5,
                           "fontWeight": "500"
-                        },
-                        {
-                          "type": "text",
-                          "id": "asT08914",
-                          "name": "t",
-                          "fill": "$b-text",
-                          "content": "ask_9Kq2v7Lr0xT4nB8cW1mZ6pY3",
-                          "lineHeight": 1.35,
-                          "fontFamily": "Geist Mono",
-                          "fontSize": 13,
-                          "fontWeight": "normal"
                         }
                       ]
                     },
                     {
                       "type": "frame",
                       "id": "asT08915",
-                      "name": "button Copy",
+                      "name": "button Copied",
                       "height": 32,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
@@ -525763,10 +525719,10 @@
                         {
                           "type": "icon",
                           "id": "asT08916",
-                          "name": "copy",
+                          "name": "check",
                           "width": 14,
                           "height": 14,
-                          "icon": "copy",
+                          "icon": "check",
                           "library": "lucide",
                           "fill": "$b-text"
                         },
@@ -525775,7 +525731,7 @@
                           "id": "asT08917",
                           "name": "t",
                           "fill": "$b-text",
-                          "content": "Copy",
+                          "content": "Copied",
                           "lineHeight": 1.35,
                           "fontFamily": "Geist",
                           "fontSize": 13,
@@ -528645,24 +528601,13 @@
                           "fontFamily": "Geist",
                           "fontSize": 12.5,
                           "fontWeight": "500"
-                        },
-                        {
-                          "type": "text",
-                          "id": "asT09182",
-                          "name": "t",
-                          "fill": "$b-text",
-                          "content": "ask_9Kq2v7Lr0xT4nB8cW1mZ6pY3",
-                          "lineHeight": 1.35,
-                          "fontFamily": "Geist Mono",
-                          "fontSize": 13,
-                          "fontWeight": "normal"
                         }
                       ]
                     },
                     {
                       "type": "frame",
                       "id": "asT09183",
-                      "name": "button Copy",
+                      "name": "button Copied",
                       "height": 32,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
@@ -528677,10 +528622,10 @@
                         {
                           "type": "icon",
                           "id": "asT09184",
-                          "name": "copy",
+                          "name": "check",
                           "width": 14,
                           "height": 14,
-                          "icon": "copy",
+                          "icon": "check",
                           "library": "lucide",
                           "fill": "$b-text"
                         },
@@ -528689,7 +528634,7 @@
                           "id": "asT09185",
                           "name": "t",
                           "fill": "$b-text",
-                          "content": "Copy",
+                          "content": "Copied",
                           "lineHeight": 1.35,
                           "fontFamily": "Geist",
                           "fontSize": 13,
@@ -531559,24 +531504,13 @@
                           "fontFamily": "Geist",
                           "fontSize": 12.5,
                           "fontWeight": "500"
-                        },
-                        {
-                          "type": "text",
-                          "id": "asT09450",
-                          "name": "t",
-                          "fill": "$b-text",
-                          "content": "ask_9Kq2v7Lr0xT4nB8cW1mZ6pY3",
-                          "lineHeight": 1.35,
-                          "fontFamily": "Geist Mono",
-                          "fontSize": 13,
-                          "fontWeight": "normal"
                         }
                       ]
                     },
                     {
                       "type": "frame",
                       "id": "asT09451",
-                      "name": "button Copy",
+                      "name": "button Copied",
                       "height": 32,
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
@@ -531591,10 +531525,10 @@
                         {
                           "type": "icon",
                           "id": "asT09452",
-                          "name": "copy",
+                          "name": "check",
                           "width": 14,
                           "height": 14,
-                          "icon": "copy",
+                          "icon": "check",
                           "library": "lucide",
                           "fill": "$b-text"
                         },
@@ -531603,7 +531537,7 @@
                           "id": "asT09453",
                           "name": "t",
                           "fill": "$b-text",
-                          "content": "Copy",
+                          "content": "Copied",
                           "lineHeight": 1.35,
                           "fontFamily": "Geist",
                           "fontSize": 13,

@@ -43,7 +43,7 @@ program. While one signs in, 1.23 gives the code the page must show, as 15.225 d
 accepted are said on the line of 1.25, in the words of 15.228 and of 15.230. `design/b/settings.pen` holds its Settings, a whole page with seven tabs and a
 search at their right: 64 states numbered 15.159 to 15.246, 376 root frames; 15.165 to 15.176 are gone, their numbers stay empty: the assistants one
 allows are a group of Integrations, Hermes a row like any other (15.164 none, 15.233 two). Allowing one asks its name, the projects it
-reaches and says that its messages count as yours (15.234; 15.235 a name taken), then gives its address and its key (15.236). Each has the
+reaches and says that its messages count as yours (15.234; 15.235 a name taken), then gives its address and its key, which is only copied, never written on the screen (15.236, and copied in 15.245). Each has the
 same page (15.237; 15.238 not connected yet, no project; 15.240 not saved) and the same three windows: its projects (15.239), its key
 (15.241), its removal (15.242). One that no longer answers says so with the hour of its last answer (15.243 the list, 15.244
 its page), and without remote access the address for another computer is `not set up`, with the way there (15.245, 15.246). 15.220 is gone too, its number stays empty: the account signed in is 15.221, 15.223 and 15.224.
