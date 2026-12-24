@@ -22,7 +22,7 @@ export type Runs = Partial<Record<ProgramId, readonly StartingRun[]>>;
 /** `pending`: a program that could change the answer is still looked for. `lack`: what to install, when nothing can run. */
 export interface Starting { pending: boolean; run: StartingRun | null; lack?: string | null }
 
-type Made = Pick<AgentStatus, 'provider' | 'createdAt' | 'kind' | 'endpointId'>;
+type Made = Pick<AgentStatus, 'provider' | 'createdAt' | 'kind' | 'endpointId' | 'obsidianVaultPaths' | 'cliByAgent' | 'cliChosenAt'>;
 
 const HOSTED: readonly ProgramId[] = ['ollama', 'keys'];
 const STARTS = PROGRAMS.filter(p => p.starts).map(p => p.id);
@@ -33,8 +33,16 @@ function programOf({ provider = 'claude', endpointId }: Made): ProgramId | undef
 }
 
 /**
- * The program of the user's last agent if it can run, else of the one before it, and so on; else the first ready one,
- * else the first installed one, in the assistant's order. A server of models follows the same rule for the program that
+ * When the user chose this agent's program, or '' when they did not: they moved it there in the window, or made it there,
+ * which always writes `obsidianVaultPaths` (the local API never did, and marks its own since 3.0.0). Main says the same
+ * for an agent made with no CLI named (electron/services/pick-cli.ts).
+ */
+const chosenAt = (a: Made): string =>
+  a.kind === 'chat' || a.cliByAgent ? '' : a.cliChosenAt ?? (Array.isArray(a.obsidianVaultPaths) ? a.createdAt : undefined) ?? '';
+
+/**
+ * The program the user last chose for an agent if it can run, else the one chosen before it, and so on; else the first ready
+ * one, else the first installed one, in the assistant's order. A server of models follows the same rule for the program that
  * uses it. `wait` false: what is not known by now cannot run.
  */
 export function startingOn(states: Readonly<Record<ProgramId, ProgramState>>, runs: Runs, agents: readonly Made[] | null, wait = true): Starting {
@@ -43,7 +51,7 @@ export function startingOn(states: Readonly<Record<ProgramId, ProgramState>>, ru
   const runsOf = (id: ProgramId): readonly StartingRun[] => HOSTED.includes(id) ? runs[id] ?? [] : [{ provider: id as AgentProvider }];
   const looked = (id: ProgramId) => wait && states[id].kind === 'checking';
 
-  const made = (agents ?? []).filter(a => a.kind !== 'chat').sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+  const made = (agents ?? []).filter(chosenAt).sort((a, b) => chosenAt(b).localeCompare(chosenAt(a)));
   for (const agent of made) {
     const id = programOf(agent);
     if (!id) continue;
