@@ -2,10 +2,11 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { encodeClaudeProjectDir } from '../../platform/claude-project-dir';
-import { pathKey } from '../../platform/path-compare';
+import { pathKey, samePath } from '../../platform/path-compare';
 import { projectFilesKey } from '../../utils/project-files';
 import { writeSecretFileSync } from '../../utils/secret-file';
 import { updateSharedJsonSync } from '../../utils/shared-file';
+import { formerPathsOf } from '../project-former-paths';
 import { FILES, moverOf, MoveRefused, type Mover } from './places';
 
 /**
@@ -35,8 +36,8 @@ export interface MoveDeps {
   qwenRoot(): string;
   /** The folders inside the project a CLI may have worked in, by their path before: its worktrees. */
   folders(): string[];
-  /** The other projects' folders. */
-  others(): string[];
+  /** Every project's folder: this one's, those inside it, which follow with it, and the others. */
+  projects(): string[];
   lessonsKey(): Buffer | undefined;
   /** What the stores in memory have not written yet, written. */
   flush(): void;
@@ -98,13 +99,24 @@ export function realOf(p: string, realpath: (p: string) => string = fs.realpathS
   try { return realpath(p); } catch { const up = path.dirname(p); return up === p ? p : path.join(realOf(up, realpath), path.basename(p)); }
 }
 
+/** One folder under two names: on a disk that takes `Atlas` and `atlas` as one. */
+function sameEntry(a: string, b: string): boolean {
+  try {
+    const [x, y] = [fs.lstatSync(a, { bigint: true }), fs.lstatSync(b, { bigint: true })];
+    return x.ino !== BigInt(0) && x.ino === y.ino && x.dev === y.dev;
+  } catch { return false; }
+}
+
 const nothing = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length) || (isObj(v) && !Object.keys(v).length);
-/** What a project's entry holds, with what it lacks from the one it had: what is set there stays. */
-const filled = (there: unknown, had: Record<string, unknown>): Record<string, unknown> =>
-  (isObj(there) ? { ...had, ...Object.fromEntries(Object.entries(there).filter(([k, v]) => !(nothing(v) && !nothing(had[k])))) } : had);
+/** What a project's entry holds, with what it lacks from the one it had, its MCP servers by name: what is set there stays. */
+const filled = (there: unknown, had: Record<string, unknown>): Record<string, unknown> => {
+  if (!isObj(there)) return had;
+  const all = { ...had, ...Object.fromEntries(Object.entries(there).filter(([k, v]) => !(nothing(v) && !nothing(had[k])))) };
+  return isObj(there.mcpServers) && isObj(had.mcpServers) ? { ...all, mcpServers: { ...had.mcpServers, ...there.mcpServers } } : all;
+};
 
 /** A key as Claude Code writes it: on Windows, with `/` where it had some. */
-const keyAt = (key: string, m: Mover) => { const next = m.at(key); return next !== key && key.includes('/') && !key.includes('\\') ? next.replace(/\\/g, '/') : next; };
+const keyAt = (key: string, m: Mover) => { const next = m.at(key); return m.platform === 'win32' && next !== key && key.includes('/') && !key.includes('\\') ? next.replace(/\\/g, '/') : next; };
 
 /** Everything the move will do, nothing of it done. Throws MoveRefused. */
 export function planMove({ from, to }: MoveRequest, deps: MoveDeps): MovePlan {
@@ -122,19 +134,25 @@ export function planMove({ from, to }: MoveRequest, deps: MoveDeps): MovePlan {
   // Each folder of the project a CLI may have worked in, under every name it may have been filed by.
   const isIts = (p: string) => m.at(p) !== p;
   const its = [...new Set([from, real(from), ...deps.folders(), ...deps.folders().map(real), ...Object.keys(known)])].filter(isIts);
-  const others = [...new Set([...deps.others(), ...Object.keys(known)])].filter(p => !isIts(p));
+  const others = [...new Set([...deps.projects(), ...Object.keys(known)])].filter(p => !isIts(p));
+  // The project, and those inside it.
+  const projects = [...new Map([from, ...deps.projects().filter(isIts)].map(p => [pathKey(p, platform), p])).values()];
+  // Back where it was once: what is left there is its own, and older.
+  const back = formerPathsOf(from, path.join(deps.privateDir, 'project-registry.json'), deps.projects(), platform).some(p => samePath(p, to, platform));
 
+  // By their keys: on Windows, two spellings of a folder's name are one folder.
   const renamed = new Map<string, string>();
   const rename = (dir: string, nameOf: (p: string) => string, folders: string[], taken: (p: string) => string) => {
     for (const folder of folders) {
       const [was, will] = [nameOf(folder), nameOf(m.at(folder))];
       const source = path.join(dir, was);
       const target = path.join(dir, will);
-      if (was === will || renamed.get(source) === target || !present(source)) continue;
+      const [sourceKey, targetKey] = [pathKey(source, platform), pathKey(target, platform)];
+      if (was === will || renamed.get(sourceKey) === targetKey || !present(source)) continue;
       const shared = others.find(o => nameOf(o) === was);
       if (shared) throw new MoveRefused(`${shared} shares the folder its conversations are kept in. Nothing was changed.`);
-      if (present(target) || [...renamed.values()].includes(target)) throw new MoveRefused(`${taken(m.at(folder))}. Nothing was changed.`);
-      renamed.set(source, target);
+      if ((present(target) && !sameEntry(source, target)) || [...renamed.values()].includes(targetKey)) throw new MoveRefused(`${taken(m.at(folder))}. Nothing was changed.`);
+      renamed.set(sourceKey, targetKey);
       steps.push({ kind: 'folder', from: source, to: target });
     }
   };
@@ -142,20 +160,25 @@ export function planMove({ from, to }: MoveRequest, deps: MoveDeps): MovePlan {
   const qwenName = (p: string) => (platform === 'win32' ? p.toLowerCase() : p).replace(/[^a-zA-Z0-9]/g, '-');
   rename(deps.qwenRoot(), qwenName, its, p => `Qwen Code already keeps conversations for ${p}`);
   const conversations = steps.length;
-  rename(path.join(deps.dataDir, 'project-files'), p => projectFilesKey(p, platform) ?? '', [from], p => `Tars already keeps reports for ${p}`);
-  rename(path.join(deps.dataDir, 'observations'), p => `${p.replace(/[^a-zA-Z0-9]/g, '-')}.jsonl`, [...new Set([from, real(from)])], p => `Tars already keeps observations for ${p}`);
+  rename(path.join(deps.dataDir, 'project-files'), p => projectFilesKey(p, platform) ?? '', projects, p => `Tars already keeps reports for ${p}`);
+  rename(path.join(deps.dataDir, 'observations'), p => `${p.replace(/[^a-zA-Z0-9]/g, '-')}.jsonl`, [...new Set([...projects, ...projects.map(real)])], p => `Tars already keeps observations for ${p}`);
 
-  const entries = Object.entries(known).flatMap(([key, had]): Entry[] => {
+  // One entry for each folder, whatever spellings it is named by there.
+  const entries = new Map<string, Entry>();
+  for (const [key, had] of Object.entries(known)) {
     const next = keyAt(key, m);
-    if (next === key || !isObj(had)) return [];
-    const there = Object.keys(known).find(k => pathKey(k, platform) === pathKey(next, platform));
-    const wrote = filled(there === undefined ? undefined : known[there], had);
-    return [{ key: there ?? next, ...(there === undefined ? {} : { before: known[there] }), wrote }];
-  });
-  if (entries.length) steps.push({ kind: 'entries', file: deps.claudeJson, entries });
+    if (next === key || !isObj(had)) continue;
+    const place = pathKey(next, platform);
+    const one = entries.get(place);
+    if (one) { one.wrote = filled(one.wrote, had); continue; }
+    const there = Object.keys(known).find(k => pathKey(k, platform) === place);
+    const held = there === undefined ? undefined : known[there];
+    entries.set(place, { key: there ?? next, ...(there === undefined ? {} : { before: held }), wrote: back && isObj(held) ? { ...held, ...had } : filled(held, had) });
+  }
+  if (entries.size) steps.push({ kind: 'entries', file: deps.claudeJson, entries: [...entries.values()] });
 
   const texts: MovePlan['texts'] = new Map();
-  const ctx = { lessonsKey: deps.lessonsKey, now, moveId: id };
+  const ctx = { lessonsKey: deps.lessonsKey, now, moveId: id, projects };
   for (const place of FILES) {
     const dir = place.in === 'data' ? deps.dataDir : deps.privateDir;
     const files = place.each ? namesIn(path.join(dir, place.each)).map(n => path.join(dir, place.each as string, n, place.name)) : [path.join(dir, place.name)];
@@ -223,59 +246,81 @@ function writeEntries(file: string, change: (projects: Record<string, unknown>) 
   if (outcome !== 'written' && outcome !== 'unchanged') throw new Error(`${path.basename(file)} is ${outcome}`);
 }
 
-function takeBack(step: Step, dir: string): void {
+/** Takes one step back. What somebody else changed since is left as it is, and named. */
+function takeBack(step: Step, dir: string): string | undefined {
   if (step.kind === 'folder') {
-    if (present(step.from)) {
+    if (present(step.from) && !sameEntry(step.from, step.to)) {
       // Not renamed yet; or renamed, and somebody has made the old name again: neither is touched.
       if (present(step.to)) throw new Error(`both ${step.from} and ${step.to} are there`);
-      return;
+      return undefined;
     }
     fs.renameSync(step.to, step.from);
-    return;
+    return undefined;
   }
   if (step.kind === 'entries') {
-    if (!present(step.file)) return;
+    if (!present(step.file)) return undefined;
+    let left = false;
     writeEntries(step.file, projects => {
       for (const { key, before, wrote } of step.entries) {
         // Changed since: a program works there, and it is its own.
-        if (JSON.stringify(projects[key]) !== JSON.stringify(wrote)) continue;
+        if (JSON.stringify(projects[key]) !== JSON.stringify(wrote)) {
+          left ||= JSON.stringify(projects[key]) !== JSON.stringify(before);
+          continue;
+        }
         if (before === undefined) delete projects[key];
         else projects[key] = before;
       }
     });
-    return;
+    return left ? path.basename(step.file) : undefined;
   }
   const now = textOf(step.file);
-  if (now === undefined || sha(now) !== step.after) return;
-  if (step.backup) writeSecretFileSync(step.file, fs.readFileSync(path.join(dir, step.backup), 'utf8'));
+  const before = step.backup ? fs.readFileSync(path.join(dir, step.backup), 'utf8') : undefined;
+  if (now === before) return undefined;
+  if (now === undefined || sha(now) !== step.after) return path.basename(step.file);
+  if (before !== undefined) writeSecretFileSync(step.file, before);
   else fs.rmSync(step.file, { force: true });
+  return undefined;
 }
 
-/** Takes back what was done, last first. What could not be stays in the journal, for the next start. */
-function putBack(dir: string, journal: Journal): boolean {
+/** Takes back what was done, last first. What could not be stays in the journal, for the next start; `changed`: left as somebody else made it. */
+function putBack(dir: string, journal: Journal): { whole: boolean; changed: string[] } {
   const left: Step[] = [];
+  const changed: string[] = [];
   for (const step of [...journal.steps].reverse()) {
-    try { takeBack(step, dir); } catch (err) {
+    try {
+      const name = takeBack(step, dir);
+      if (name) changed.push(name);
+    } catch (err) {
       console.error(`[project-move] ${step.kind === 'folder' ? step.to : step.file} could not be put back: ${reasonOf(err)}`);
       left.unshift(step);
     }
   }
   if (left.length) keepJournal(dir, { ...journal, steps: left });
   else forget(dir);
-  return !left.length;
+  if (changed.length) console.warn(`[project-move] left as another program made it: ${changed.join(', ')}`);
+  return { whole: !left.length, changed };
+}
+
+/** Why the move would be refused, in a sentence, or null. Everything is read, and nothing that is moved is changed. */
+export function whyNotMoved(request: MoveRequest, deps: MoveDeps): string | null {
+  const plan = planned(request, deps);
+  return typeof plan === 'string' ? plan : null;
+}
+
+function planned(request: MoveRequest, deps: MoveDeps): MovePlan | string {
+  try {
+    if (namesIn(movesDir(deps)).some(n => MOVE_ID.test(n))) return 'an earlier move is not finished. Restart Tars, which puts it back.';
+    deps.flush();
+    return planMove(request, deps);
+  } catch (err) {
+    return err instanceof MoveRefused ? err.message : `${reasonOf(err)}. Nothing was changed.`;
+  }
 }
 
 /** Moves everything kept under `from` to `to`, or changes nothing. The caller has made sure none of its agents runs. */
 export function moveProject(request: MoveRequest, deps: MoveDeps): Moved {
-  let plan: MovePlan;
-  try {
-    if (namesIn(movesDir(deps)).some(n => MOVE_ID.test(n))) throw new MoveRefused('an earlier move is not finished. Restart Tars, which puts it back.');
-    deps.flush();
-    plan = planMove(request, deps);
-  } catch (err) {
-    if (err instanceof MoveRefused) return { ok: false, code: 'refused', error: err.message };
-    return { ok: false, code: 'refused', error: `${reasonOf(err)}. Nothing was changed.` };
-  }
+  const plan = planned(request, deps);
+  if (typeof plan === 'string') return { ok: false, code: 'refused', error: plan };
   const dir = path.join(movesDir(deps), plan.id);
   let begun = 0;
   try {
@@ -287,14 +332,14 @@ export function moveProject(request: MoveRequest, deps: MoveDeps): Moved {
   } catch (err) {
     console.error(`[project-move] ${request.from} to ${request.to} stopped: ${reasonOf(err)}`);
     const journal = journalIn(dir);
-    let whole = true;
-    if (journal) whole = putBack(dir, journal);
+    let { whole, changed } = { whole: true, changed: [] as string[] };
+    if (journal) ({ whole, changed } = putBack(dir, journal));
     else forget(dir);
     if (journal) {
       try { deps.adopt(); } catch (again) { console.error(`[project-move] not read again: ${reasonOf(again)}`); whole = false; }
     }
     return whole
-      ? { ok: false, code: 'failed', error: `a step failed (${reasonOf(err)}). Everything is back as it was.` }
+      ? { ok: false, code: 'failed', error: `a step failed (${reasonOf(err)}). Everything is back as it was${changed.length ? `, but ${changed.join(' and ')}, which another program changed meanwhile` : ''}.` }
       : { ok: false, code: 'stuck', error: `a step failed (${reasonOf(err)}), and some of it could not be put back. Restart Tars, which tries again.` };
   }
   try { forget(dir); } catch (err) { console.warn(`[project-move] ${dir} stays: ${reasonOf(err)}`); }
@@ -321,7 +366,7 @@ export function recoverMoves(deps: Pick<MoveDeps, 'privateDir'>): { putBack: Mov
       if (!journal && present(path.join(dir, JOURNAL))) {
         console.error(`[project-move] ${path.join(dir, JOURNAL)} could not be read: left as it is`);
       } else if (!journal || journal.done) forget(dir);
-      else (putBack(dir, journal) ? out.putBack : out.stuck).push({ from: journal.from, to: journal.to });
+      else (putBack(dir, journal).whole ? out.putBack : out.stuck).push({ from: journal.from, to: journal.to });
     } catch (err) { console.error(`[project-move] ${dir}: ${reasonOf(err)}`); }
   }
   return out;

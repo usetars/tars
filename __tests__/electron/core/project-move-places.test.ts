@@ -29,7 +29,7 @@ const FROM = '/Users/you/projects/atlas';
 const TO = '/Volumes/Work disk/code/Atlas API';
 const m = moverOf({ from: FROM, to: TO, platform: 'darwin' });
 const KEY = Buffer.alloc(32, 7);
-const ctx: FileContext = { lessonsKey: () => KEY, now: Date.parse('2026-12-24T10:00:00.000Z'), moveId: 'mv-1' };
+const ctx: FileContext = { lessonsKey: () => KEY, now: Date.parse('2026-12-24T10:00:00.000Z'), moveId: 'mv-1', projects: [FROM] };
 
 const place = (name: string) => {
   const found = FILES.find(f => f.name === name);

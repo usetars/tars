@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { isUnder, samePath } from '../../platform/path-compare';
+import { isUnder, pathKey, samePath } from '../../platform/path-compare';
 import { lessonTrusted, signLesson, type Lesson } from '../../services/lessons';
 
 /**
@@ -42,6 +42,8 @@ export interface FileContext {
   lessonsKey(): Buffer | undefined;
   now: number;
   moveId: string;
+  /** The project's folder, and those of the projects inside it, as they were. */
+  projects: readonly string[];
 }
 
 export interface FilePlace {
@@ -81,8 +83,9 @@ const keyed = (v: unknown, m: Mover, what: string, keyOf = (k: string, at: Mover
 };
 /** Two lists of one project each, in one file, would become one. */
 const notBoth = (list: unknown, field: string, m: Mover, what: string) => {
-  const has = (p: string) => Array.isArray(list) && list.some(x => isObj(x) && typeof x[field] === 'string' && samePath(x[field] as string, p, m.platform));
-  if (has(m.from) && has(m.to)) throw taken(what, m);
+  const at = new Set((Array.isArray(list) ? list : []).flatMap(x => (isObj(x) && typeof x[field] === 'string' ? [x[field] as string] : [])));
+  const others = new Set([...at].filter(p => m.at(p) === p).map(p => pathKey(p, m.platform)));
+  if ([...at].some(p => m.at(p) !== p && others.has(pathKey(m.at(p), m.platform)))) throw taken(what, m);
 };
 
 /** What an agent's record holds a path in. Its `remote.folder` is on another computer. */
@@ -105,14 +108,15 @@ const inRoom = (v: unknown, m: Mover) => each(v, x => change(x, { roomId: id => 
 /** The project's lessons, each signed again: the project is in what is signed. One that was not valid stays refused. */
 function lessonsMoved(held: unknown, m: Mover, ctx: FileContext): unknown {
   if (!isObj(held) || (held.version !== undefined && held.version !== 1)) throw new MoveRefused('its lessons were written by a newer version of Tars.');
-  notBoth(held.lessons, 'projectPath', m, 'lessons');
+  const signedWith = ctx.lessonsKey();
+  // One that is not valid is nobody's: it may stay where it is.
+  notBoth(signedWith && Array.isArray(held.lessons) ? held.lessons.filter(l => lessonTrusted(l as Lesson, signedWith)) : held.lessons, 'projectPath', m, 'lessons');
   const ofProject = (x: unknown) => change(x, { projectPath: v => str(v, m) });
   const lesson = (l: unknown): unknown => {
     const next = ofProject(l) as Lesson;
     if (!isObj(l) || next.projectPath === l.projectPath) return l;
-    const key = ctx.lessonsKey();
-    if (!key) throw new MoveRefused('Tars cannot sign its lessons again now. Try again in a moment.');
-    return lessonTrusted(l as unknown as Lesson, key) ? { ...next, tripwire: signLesson(next, key) } : l;
+    if (!signedWith) throw new MoveRefused('its lessons cannot be signed again: Tars could not open the key that signs them. Restart Tars, then try again.');
+    return lessonTrusted(l as unknown as Lesson, signedWith) ? { ...next, tripwire: signLesson(next, signedWith) } : l;
   };
   return change(held, { lessons: v => each(v, lesson), refusals: v => each(v, ofProject), summaries: v => each(v, ofProject) });
 }
@@ -123,16 +127,17 @@ function registryMoved(held: unknown, m: Mover, ctx: FileContext): unknown {
   if (file.version !== undefined && file.version !== 1) throw new MoveRefused('its record was written by a newer version of Tars.');
   const records = (Array.isArray(file.projects) ? file.projects : []) as unknown[];
   notBoth(records, 'path', m, 'a record');
-  const former = { path: m.from, until: new Date(ctx.now).toISOString(), moveId: ctx.moveId };
-  const isIts = (r: unknown): r is Obj => isObj(r) && typeof r.path === 'string' && samePath(r.path, m.from, m.platform);
-  const moved = (r: Obj): Obj => ({
-    ...r, path: m.to,
+  const pathOf = (r: unknown) => (isObj(r) && typeof r.path === 'string' ? r.path : '');
+  const moved = (r: Obj, was: string): Obj => ({
+    ...r, path: m.at(was),
     formerPaths: [
-      ...(Array.isArray(r.formerPaths) ? r.formerPaths : []).filter(f => !(isObj(f) && typeof f.path === 'string' && [m.from, m.to].some(p => samePath(f.path as string, p, m.platform)))),
-      former,
+      ...(Array.isArray(r.formerPaths) ? r.formerPaths : []).filter(f => !(isObj(f) && typeof f.path === 'string' && [was, m.at(was)].some(p => samePath(f.path as string, p, m.platform)))),
+      { path: was, until: new Date(ctx.now).toISOString(), moveId: ctx.moveId },
     ],
   });
-  return { ...file, projects: records.some(isIts) ? records.map(r => (isIts(r) ? moved(r) : r)) : [...records, moved({})] };
+  const isIts = (r: unknown) => m.at(pathOf(r)) !== pathOf(r);
+  const unrecorded = ctx.projects.filter(p => !records.some(r => samePath(pathOf(r), p, m.platform)));
+  return { ...file, projects: [...records.map(r => (isIts(r) ? moved(r as Obj, pathOf(r)) : r)), ...unrecorded.map(p => moved({}, p))] };
 }
 
 export const FILES: readonly FilePlace[] = [

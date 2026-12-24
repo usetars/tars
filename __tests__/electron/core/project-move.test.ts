@@ -257,7 +257,7 @@ describe('all of it or nothing', () => {
     const file = at('.tars', 'projects.json');
     let steps = 0;
     const done = move({ beforeStep: () => {
-      if (!fs.readFileSync(file, 'utf8').includes(to)) return;
+      if (read(file)[0] !== to) return;
       steps += 1;
       fs.writeFileSync(file, '["/changed"]');
       throw new Error('no');
