@@ -1187454,7 +1187454,9 @@
                                   "type": "frame",
                                   "id": "aoXua",
                                   "name": "b",
-                                  "fill": "$accent",
+                                  "fill": "$surface",
+                                  "stroke": "$border",
+                                  "strokeWidth": 1,
                                   "padding": [
                                     4,
                                     10
@@ -1187464,7 +1187466,7 @@
                                       "type": "text",
                                       "id": "jUveH",
                                       "name": "l",
-                                      "fill": "$on-accent",
+                                      "fill": "$text-secondary",
                                       "content": "install",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-mono",
@@ -1187671,7 +1187673,9 @@
                                   "type": "frame",
                                   "id": "xoNY7",
                                   "name": "b",
-                                  "fill": "$accent",
+                                  "fill": "$surface",
+                                  "stroke": "$border",
+                                  "strokeWidth": 1,
                                   "padding": [
                                     4,
                                     10
@@ -1187681,7 +1187685,7 @@
                                       "type": "text",
                                       "id": "n6AzMM",
                                       "name": "l",
-                                      "fill": "$on-accent",
+                                      "fill": "$text-secondary",
                                       "content": "install",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-mono",
@@ -1187779,7 +1187783,9 @@
                                   "type": "frame",
                                   "id": "uNQ2V",
                                   "name": "b",
-                                  "fill": "$accent",
+                                  "fill": "$surface",
+                                  "stroke": "$border",
+                                  "strokeWidth": 1,
                                   "padding": [
                                     4,
                                     10
@@ -1187789,7 +1187795,7 @@
                                       "type": "text",
                                       "id": "U6JEf",
                                       "name": "l",
-                                      "fill": "$on-accent",
+                                      "fill": "$text-secondary",
                                       "content": "install",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-mono",
@@ -1191485,7 +1191491,9 @@
                                   "type": "frame",
                                   "id": "qxaQR",
                                   "name": "b",
-                                  "fill": "$accent",
+                                  "fill": "$surface",
+                                  "stroke": "$border",
+                                  "strokeWidth": 1,
                                   "padding": [
                                     4,
                                     10
@@ -1191495,7 +1191503,7 @@
                                       "type": "text",
                                       "id": "pyRQk",
                                       "name": "l",
-                                      "fill": "$on-accent",
+                                      "fill": "$text-secondary",
                                       "content": "install",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-mono",
@@ -1191702,7 +1191710,9 @@
                                   "type": "frame",
                                   "id": "ILBIY",
                                   "name": "b",
-                                  "fill": "$accent",
+                                  "fill": "$surface",
+                                  "stroke": "$border",
+                                  "strokeWidth": 1,
                                   "padding": [
                                     4,
                                     10
@@ -1191712,7 +1191722,7 @@
                                       "type": "text",
                                       "id": "BKkyo",
                                       "name": "l",
-                                      "fill": "$on-accent",
+                                      "fill": "$text-secondary",
                                       "content": "install",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-mono",
@@ -1191810,7 +1191820,9 @@
                                   "type": "frame",
                                   "id": "VGBGw",
                                   "name": "b",
-                                  "fill": "$accent",
+                                  "fill": "$surface",
+                                  "stroke": "$border",
+                                  "strokeWidth": 1,
                                   "padding": [
                                     4,
                                     10
@@ -1191820,7 +1191832,7 @@
                                       "type": "text",
                                       "id": "a5FKJ",
                                       "name": "l",
-                                      "fill": "$on-accent",
+                                      "fill": "$text-secondary",
                                       "content": "install",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-mono",
