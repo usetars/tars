@@ -108,4 +108,3 @@ describe('a folder that is there after all (4)', () => {
     expect((await ask([{ path: '/p/atlas', added: true }])).refused).toBe('Not moved: /p/atlas is still there.');
   });
 });
-
