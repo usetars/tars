@@ -50,6 +50,8 @@ export interface ProjectLine {
   programs: string[];
   /** What the sidebar lists of it, its pinned chats included. */
   chats: SidebarRow[];
+  /** Its chats put away whose agent holds back a folder to be found again (8.48): they have a row until it is stopped. */
+  holding: SidebarRow[];
   snoozed: number;
   settled: number;
   /** What every agent of it does, those that run its chats included. */
@@ -60,6 +62,14 @@ export interface ProjectLine {
 
 /** The CLI a provider runs on, by its id: one reached with a key runs on claude. */
 const programOf = (provider: AgentStatus['provider']): string => cliForProvider(provider ?? 'claude')?.id ?? 'claude';
+
+/**
+ * Whether the agent that runs a chat holds back its project's folder, gone and to be found again: a terminal of it is
+ * open (services/project-locate.ts). One of the team has its own row.
+ */
+export const chatHoldsBack = (agent: AgentStatus | undefined): boolean =>
+  agent?.kind === 'chat' && !!agent.projectMissingSince && !!(agent.cliRunning || agent.ptyId) && !agent.waking && agent.status !== 'asleep';
+
 const timeOf = (at: string | Date | undefined) => (at ? new Date(at).getTime() || 0 : 0);
 
 export function projectLines({ known, seen, agents, chats, prefs, now, missing }: ProjectsInput): ProjectLine[] {
@@ -89,6 +99,7 @@ export function projectLines({ known, seen, agents, chats, prefs, now, missing }
       team: here.filter(agent => agent.kind !== 'chat').sort((a, b) => Number(b.role === 'orchestrator') - Number(a.role === 'orchestrator')),
       programs: [...new Set(here.map(agent => programOf(agent.provider)))],
       chats: list.projects[0]?.rows ?? [],
+      holding: [...list.snoozed, ...list.settled].filter(row => chatHoldsBack(here.find(agent => agent.id === row.chat.runner?.id))),
       snoozed: list.snoozed.length,
       settled: list.settled.length,
       counts: countsOf(here, path),

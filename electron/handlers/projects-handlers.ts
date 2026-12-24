@@ -14,7 +14,7 @@ import { agentStatusEmitter, emitAgentStatus } from '../services/agent-events';
 import { agentsStillWorking, sleepNow } from '../services/agent-sleep';
 import { loadAppSettings } from '../services/app-settings';
 import { reloadBus, settleBus } from '../services/bus-store';
-import { allChats, removeRunnerOf } from '../services/chat-runners';
+import { allChats, chatRunBy, removeRunnerOf } from '../services/chat-runners';
 import { lessonsKey, lessonsStore, resetLessonsStore } from '../services/lessons-runtime';
 import { createProjectFolders, LOOK_EVERY_MS, projectsOfChats } from '../services/project-folders';
 import { createProjectLocate } from '../services/project-locate';
@@ -145,7 +145,7 @@ export function registerProjectsHandlers(deps: ProjectsHandlerDeps): RemovedProj
   };
   const location = createProjectLocate({
     projects: () => [...new Set([...deps.readProjects(), ...chatProjects()])],
-    agents: () => [...agents.values()],
+    agents: () => [...agents.values()].map(a => ({ ...a, chat: a.kind === 'chat' ? chatRunBy(a)?.title : undefined })),
     sessionFolders: () => (liveChatStore()?.list().chats ?? []).flatMap(c => Object.values(c.sessionFolders ?? {}).flat()),
     open: ({ id }) => {
       const agent = agents.get(id);

@@ -11,7 +11,15 @@ import { isUnder, samePath } from '../platform/path-compare';
  * but the links git keeps between a repository and its worktrees. project-locate.test.ts says each way this goes wrong.
  */
 
-export interface LocateAgent { id: string; name?: string; projectPath: string; worktreePath?: string; status: string }
+export interface LocateAgent {
+  id: string;
+  name?: string;
+  /** The title of the chat it runs: what the page names it by. */
+  chat?: string;
+  projectPath: string;
+  worktreePath?: string;
+  status: string;
+}
 
 export interface ProjectLocateDeps {
   /** The folders the user added. */
@@ -63,7 +71,7 @@ const namesIn = (dir: string) => { try { return fs.readdirSync(dir); } catch { r
 
 /** `Ana is`, `Ana and Ben are`, `Ana and 2 more are`. */
 const who = (agents: LocateAgent[]) => {
-  const names = agents.map(a => a.name || a.id);
+  const names = agents.map(a => a.chat || a.name || a.id);
   return names.length === 1 ? `${names[0]} is` : `${names[0]} and ${names.length === 2 ? names[1] : `${names.length - 1} more`} are`;
 };
 const stillWorking = (agents: LocateAgent[]) => `${who(agents)} still working. Stop ${agents.length === 1 ? 'it' : 'them'} first.`;

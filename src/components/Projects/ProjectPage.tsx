@@ -16,11 +16,11 @@ import { tildePath } from '@/lib/display-path';
 import { ipcReason } from '@/lib/ipc-error';
 import { agentHref } from '@/lib/open-agent';
 import { countsOf, stateOf } from '@/lib/project-counts';
-import { activeTile, agentsNote, chatsNote, folderGone, foundWhen, sessionsTile, teamSays } from '@/lib/projects-page';
+import { activeTile, agentsNote, chatsNote, folderGone, sessionsTile, teamSays } from '@/lib/projects-page';
 import { agentLine, type SidebarRow } from '@/lib/sidebar-rows';
-import { flat } from '@/lib/stop-line';
 import type { AgentStatus } from '@/types/electron';
 import { FolderMoved, LocateDialog, MissingFolder, useLocate } from './LocateFolder';
+import { ProjectChat } from './ProjectChat';
 import { ProjectMenu, projectHref, RemoveDialog } from './ProjectMenu';
 import { ProjectSessions } from './ProjectSessions';
 import { ProjectsPage } from './ProjectsPage';
@@ -92,21 +92,6 @@ function Member({ agent, actions, now }: { agent: AgentStatus; actions: Pick<Age
         <StateMark state={state} />
       </Link>
       <RunButton agent={agent} actions={actions} size="sm" className="w-[108px] shrink-0" />
-    </li>
-  );
-}
-
-function ChatRow({ row, agent, now }: { row: SidebarRow; agent: AgentStatus | undefined; now: Date }) {
-  const said = flat(agent?.checkpoint?.line) || flat(agent?.currentTask);
-  const at = row.kind === 'chat' ? row.chat.lastActivityAt : agent?.restSince ?? agent?.statusSince;
-  return (
-    <li>
-      <Link data-project-chat href={row.kind === 'chat' ? `/chats?chat=${encodeURIComponent(row.chat.id)}` : agentHref(row.agentId)} className="group h-12 flex items-center gap-3 border-b border-border focus-visible:-outline-offset-2">
-        <AgentMark name={row.title} orchestrator={agent?.role === 'orchestrator'} />
-        <span title={row.title} className="max-w-[60%] shrink-0 truncate text-[14.5px] font-semibold text-foreground group-hover:underline">{row.title}</span>{' '}
-        <span data-volatile title={said} className="flex-1 min-w-0 truncate text-[13.5px] text-text-secondary">{said}</span>{' '}
-        <span data-volatile className="shrink-0 font-mono text-[11.5px] text-text-muted">{foundWhen(Date.parse(at ?? ''), now)}</span>
-      </Link>
     </li>
   );
 }
@@ -227,9 +212,9 @@ export function ProjectPage() {
                     <Link href="/" className="h-8 pl-3 flex items-center gap-2 text-[13px] font-medium text-text-secondary hover:text-foreground transition-colors"><LayoutGrid aria-hidden className="w-3.5 h-3.5" />Workspace</Link>
                   )}
                 </Head>
-                {line.chats.length === 0
+                {line.chats.length + line.holding.length === 0
                   ? line.team.length === 0 && <Ghosts rows={[['Lyra', 'Weekly plan', 'chat · Opus 5.5'], ['Writer', 'Reading list', 'chat · Sonnet 5'], ['Reviewer', 'Meeting notes', 'chat · Opus 5.5']]} />
-                  : <ul>{line.chats.map(row => <ChatRow key={row.id} row={row} agent={agentOf(row)} now={now} />)}</ul>}
+                  : <ul>{[...line.chats, ...line.holding].map(row => <ProjectChat key={row.id} row={row} agent={agentOf(row)} actions={actions} now={now} />)}</ul>}
               </section>
             </div>
 
