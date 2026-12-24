@@ -156,3 +156,12 @@ export async function wakeAgent(agent: AgentStatus, by: string, via: AgentWakeVi
     return { success: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
+
+/**
+ * An agent Tars closed itself, opened again on the conversation it had, asleep still or not: a start that failed
+ * meanwhile, its folder missing, may have taken the one resume of this run.
+ */
+export function openOnItsConversation(agent: AgentStatus): Promise<WakeAnswer> {
+  resumeOnNextStart(agent.id);
+  return agent.status === 'asleep' ? wakeAgent(agent, 'Tars', 'wake') : launchAgent(agent.id, '');
+}
