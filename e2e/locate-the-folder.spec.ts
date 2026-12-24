@@ -295,6 +295,7 @@ test('a folder moved while Tars is open is noticed, with agents or none, and its
     for (const who of ['ana', 'ben', 'cal']) await rests(who);
     const before = { ana: await get('ana'), ben: await get('ben') };
     await says('ben', 'HOLD harvest');
+    const typed = Date.now();
     await expect.poll(async () => (await get('ben')).status, { timeout: 60_000 }).toBe('running');
     fs.renameSync(was, now);
     await expect(missing).toContainText('atlas-demo is missing since', { timeout: 30_000 });
@@ -317,6 +318,8 @@ test('a folder moved while Tars is open is noticed, with agents or none, and its
     await stepShot(page, '13-still-working');
     fs.writeFileSync(path.join(home, 'hold-release-harvest'), '');
     await rests('ben');
+    // Keys count as someone typing for 5 seconds: Ben would be named with Cal.
+    await expect.poll(() => Date.now() - typed, { timeout: 15_000 }).toBeGreaterThan(6_000);
 
     // 11. At rest with a draft in its field: named too, and stopped from the same page, by its row.
     await page.evaluate(() => window.electronAPI!.agent.sendInput({ id: 'cal', input: 'half a thought' }));
