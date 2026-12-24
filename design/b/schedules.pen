@@ -1764,7 +1764,7 @@
                             {
                               "type": "frame",
                               "id": "sc002f",
-                              "name": "profile",
+                              "name": "agent",
                               "height": 22,
                               "stroke": "$b-line",
                               "strokeWidth": 1,
@@ -1781,7 +1781,7 @@
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
-                                  "icon": "circle-user",
+                                  "icon": "bot",
                                   "library": "lucide",
                                   "fill": "$b-text-2"
                                 },
@@ -1790,7 +1790,7 @@
                                   "id": "sc002h",
                                   "name": "t",
                                   "fill": "$b-text-2",
-                                  "content": "ops",
+                                  "content": "QA · kilo",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist Mono",
                                   "fontSize": 11.5,
@@ -2031,7 +2031,7 @@
                             {
                               "type": "frame",
                               "id": "sc0033",
-                              "name": "profile",
+                              "name": "agent",
                               "height": 22,
                               "stroke": "$b-line",
                               "strokeWidth": 1,
@@ -2048,7 +2048,7 @@
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
-                                  "icon": "circle-user",
+                                  "icon": "bot",
                                   "library": "lucide",
                                   "fill": "$b-text-2"
                                 },
@@ -2057,7 +2057,7 @@
                                   "id": "sc0035",
                                   "name": "t",
                                   "fill": "$b-text-2",
-                                  "content": "writer",
+                                  "content": "Backend · codex",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist Mono",
                                   "fontSize": 11.5,
@@ -2136,7 +2136,7 @@
                           "id": "sc003C",
                           "name": "t",
                           "fill": "$b-text-2",
-                          "content": "Triage new tasks on the Docs board and give each to a profile",
+                          "content": "Triage new tasks on the Docs board and give each to an agent",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
@@ -2206,7 +2206,7 @@
                             {
                               "type": "frame",
                               "id": "sc003R",
-                              "name": "profile",
+                              "name": "agent",
                               "height": 22,
                               "stroke": "$b-line",
                               "strokeWidth": 1,
@@ -2223,7 +2223,7 @@
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
-                                  "icon": "circle-user",
+                                  "icon": "bot",
                                   "library": "lucide",
                                   "fill": "$b-text-2"
                                 },
@@ -2232,7 +2232,7 @@
                                   "id": "sc003T",
                                   "name": "t",
                                   "fill": "$b-text-2",
-                                  "content": "writer",
+                                  "content": "Docs Writer · opencode",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist Mono",
                                   "fontSize": 11.5,
@@ -2399,7 +2399,7 @@
                 {
                   "type": "frame",
                   "id": "sc003k",
-                  "name": "job Backup of the gateway",
+                  "name": "job Nightly database backup",
                   "reusable": true,
                   "width": "fill_container",
                   "height": 96,
@@ -2441,7 +2441,7 @@
                               "id": "sc003o",
                               "name": "t",
                               "fill": "$b-text",
-                              "content": "Backup of the gateway",
+                              "content": "Nightly database backup",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 15.5,
@@ -2450,7 +2450,7 @@
                             {
                               "type": "frame",
                               "id": "sc003p",
-                              "name": "profile",
+                              "name": "agent",
                               "height": 22,
                               "stroke": "$b-line",
                               "strokeWidth": 1,
@@ -2467,7 +2467,7 @@
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
-                                  "icon": "circle-user",
+                                  "icon": "bot",
                                   "library": "lucide",
                                   "fill": "$b-text-2"
                                 },
@@ -2476,7 +2476,7 @@
                                   "id": "sc003r",
                                   "name": "t",
                                   "fill": "$b-text-2",
-                                  "content": "ops",
+                                  "content": "Orion · claude",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist Mono",
                                   "fontSize": 11.5,
@@ -2555,7 +2555,7 @@
                           "id": "sc003y",
                           "name": "t",
                           "fill": "$b-text-2",
-                          "content": "Back up ~/.hermes to the NAS and prune copies older than 30 days",
+                          "content": "Back up the atlas-api database and prune the copies older than 30 days",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 13.5,
@@ -3823,7 +3823,7 @@
                 {
                   "type": "frame",
                   "id": "sc02Ag",
-                  "name": "job Backup of the gateway",
+                  "name": "job Nightly database backup",
                   "width": "fill_container",
                   "height": 96,
                   "stroke": "$b-line",
@@ -4149,7 +4149,7 @@
                   "id": "sc02oA",
                   "type": "ref",
                   "ref": "sc003k",
-                  "name": "job Backup of the gateway"
+                  "name": "job Nightly database backup"
                 }
               ]
             }
@@ -4320,7 +4320,7 @@
                 {
                   "type": "frame",
                   "id": "sc03Qs",
-                  "name": "job Backup of the gateway",
+                  "name": "job Nightly database backup",
                   "width": "fill_container",
                   "height": 96,
                   "stroke": "$b-line",
@@ -4456,7 +4456,7 @@
           "layoutPosition": "absolute",
           "x": 876,
           "y": 491,
-          "name": "job Backup of the gateway (menu)",
+          "name": "job Nightly database backup (menu)",
           "reusable": true,
           "width": 260,
           "fill": "$b-surface",
@@ -4746,7 +4746,7 @@
           "id": "sc03eq",
           "type": "ref",
           "ref": "sc03RG",
-          "name": "job Backup of the gateway (menu)",
+          "name": "job Nightly database backup (menu)",
           "x": 1276,
           "y": 491
         }
@@ -4794,7 +4794,7 @@
           "id": "sc03sQ",
           "type": "ref",
           "ref": "sc03RG",
-          "name": "job Backup of the gateway (menu)",
+          "name": "job Nightly database backup (menu)",
           "x": 2236,
           "y": 491
         }
@@ -5613,7 +5613,7 @@
                 {
                   "type": "frame",
                   "id": "sc04au",
-                  "name": "field Profile",
+                  "name": "field Agent",
                   "width": 240,
                   "layout": "vertical",
                   "gap": 8,
@@ -5623,7 +5623,7 @@
                       "id": "sc04av",
                       "name": "t",
                       "fill": "$b-text-2",
-                      "content": "Profile",
+                      "content": "Agent",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
@@ -5651,7 +5651,7 @@
                           "id": "sc04ax",
                           "name": "t",
                           "fill": "$b-text-2",
-                          "content": "writer",
+                          "content": "Backend",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 15,
@@ -5872,7 +5872,7 @@
                       "fill": "$b-text",
                       "textGrowth": "fixed-width",
                       "width": "fill_container",
-                      "content": "Triage new tasks on the Docs board and give each to a profile",
+                      "content": "Triage new tasks on the Docs board and give each to an agent",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 15,
@@ -6347,7 +6347,7 @@
                       "fill": "$b-text",
                       "textGrowth": "fixed-width",
                       "width": "fill_container",
-                      "content": "Triage new tasks on the Docs board and give each to a profile",
+                      "content": "Triage new tasks on the Docs board and give each to an agent",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 15,
@@ -6791,7 +6791,7 @@
                 {
                   "type": "frame",
                   "id": "sc060O",
-                  "name": "field Profile",
+                  "name": "field Agent",
                   "width": 240,
                   "layout": "vertical",
                   "gap": 8,
@@ -6801,7 +6801,7 @@
                       "id": "sc060P",
                       "name": "t",
                       "fill": "$b-text-2",
-                      "content": "Profile",
+                      "content": "Agent",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
@@ -6829,7 +6829,7 @@
                           "id": "sc060R",
                           "name": "t",
                           "fill": "$b-text",
-                          "content": "writer",
+                          "content": "QA",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 15,
@@ -7546,7 +7546,7 @@
           "layoutPosition": "absolute",
           "x": 422,
           "y": 280,
-          "name": "dialog Delete Backup of the gateway?",
+          "name": "dialog Delete Nightly database backup?",
           "reusable": true,
           "width": 620,
           "fill": "$b-surface",
@@ -7575,7 +7575,7 @@
                       "id": "sc06jE",
                       "name": "t",
                       "fill": "$b-text",
-                      "content": "Delete Backup of the gateway?",
+                      "content": "Delete Nightly database backup?",
                       "lineHeight": 1.1,
                       "fontFamily": "Geist",
                       "fontSize": 32,
@@ -7767,7 +7767,7 @@
           "id": "sc06wX",
           "type": "ref",
           "ref": "sc06jB",
-          "name": "dialog Delete Backup of the gateway?",
+          "name": "dialog Delete Nightly database backup?",
           "x": 622,
           "y": 380
         }
@@ -7826,7 +7826,7 @@
           "id": "sc079t",
           "type": "ref",
           "ref": "sc06jB",
-          "name": "dialog Delete Backup of the gateway?",
+          "name": "dialog Delete Nightly database backup?",
           "x": 1102,
           "y": 600
         }
@@ -7959,7 +7959,7 @@
                   "id": "sc07Mq",
                   "type": "ref",
                   "ref": "sc003k",
-                  "name": "job Backup of the gateway"
+                  "name": "job Nightly database backup"
                 }
               ]
             }
@@ -8021,7 +8021,7 @@
                       "id": "sc07NI",
                       "name": "t",
                       "fill": "$b-text-3",
-                      "content": "every 30 minutes · writer · 12 runs",
+                      "content": "every 30 minutes · Backend · 12 runs",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist Mono",
                       "fontSize": 12,
@@ -8258,7 +8258,7 @@
                       "fill": "$b-text-2",
                       "textGrowth": "fixed-width",
                       "width": 436,
-                      "content": "Triaged 3 tasks: #51 to writer, #52 to ops, #53 left in triage (no profile fits).",
+                      "content": "Triaged 3 tasks: #51 to Docs Writer, #52 to QA, #53 left in triage (no agent fits).",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
@@ -8349,7 +8349,7 @@
                       "fill": "$b-text-2",
                       "textGrowth": "fixed-width",
                       "width": 436,
-                      "content": "Triaged 1 task: #50 to writer.",
+                      "content": "Triaged 1 task: #50 to Docs Writer.",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
@@ -8622,7 +8622,7 @@
                       "fill": "$b-text-2",
                       "textGrowth": "fixed-width",
                       "width": 436,
-                      "content": "The gateway was asleep.",
+                      "content": "The computer was asleep.",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
@@ -8820,7 +8820,7 @@
                       "fill": "$b-text-2",
                       "textGrowth": "fixed-width",
                       "width": 536,
-                      "content": "Triaged 3 tasks: #51 to writer, #52 to ops, #53 left in triage (no profile fits).",
+                      "content": "Triaged 3 tasks: #51 to Docs Writer, #52 to QA, #53 left in triage (no agent fits).",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
@@ -8912,7 +8912,7 @@
                       "fill": "$b-text-2",
                       "textGrowth": "fixed-width",
                       "width": 536,
-                      "content": "Triaged 1 task: #50 to writer.",
+                      "content": "Triaged 1 task: #50 to Docs Writer.",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
@@ -9188,7 +9188,7 @@
                       "fill": "$b-text-2",
                       "textGrowth": "fixed-width",
                       "width": 536,
-                      "content": "The gateway was asleep.",
+                      "content": "The computer was asleep.",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
@@ -9600,7 +9600,7 @@
                             {
                               "type": "frame",
                               "id": "sc084r",
-                              "name": "profile",
+                              "name": "agent",
                               "height": 22,
                               "stroke": "$b-line",
                               "strokeWidth": 1,
@@ -9617,7 +9617,7 @@
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
-                                  "icon": "circle-user",
+                                  "icon": "bot",
                                   "library": "lucide",
                                   "fill": "$b-text-2"
                                 },
@@ -9626,7 +9626,7 @@
                                   "id": "sc084t",
                                   "name": "t",
                                   "fill": "$b-text-2",
-                                  "content": "ops",
+                                  "content": "QA · kilo",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist Mono",
                                   "fontSize": 11.5,
@@ -9715,7 +9715,7 @@
                             {
                               "type": "frame",
                               "id": "sc0859",
-                              "name": "profile",
+                              "name": "agent",
                               "height": 22,
                               "stroke": "$b-line",
                               "strokeWidth": 1,
@@ -9888,7 +9888,7 @@
                             {
                               "type": "frame",
                               "id": "sc085R",
-                              "name": "profile",
+                              "name": "agent",
                               "height": 22,
                               "stroke": "$b-line",
                               "strokeWidth": 1,
@@ -10301,7 +10301,7 @@
                   "id": "sc08oG",
                   "type": "ref",
                   "ref": "sc003k",
-                  "name": "job Backup of the gateway"
+                  "name": "job Nightly database backup"
                 }
               ]
             }
@@ -10861,7 +10861,7 @@
                   "id": "sc09a3",
                   "type": "ref",
                   "ref": "sc003k",
-                  "name": "job Backup of the gateway"
+                  "name": "job Nightly database backup"
                 },
                 {
                   "type": "frame",
@@ -10907,7 +10907,7 @@
                               "id": "sc09TS",
                               "name": "t",
                               "fill": "$b-text",
-                              "content": "Nightly dependency audit for every repository of customer-onbo…",
+                              "content": "Nightly dependency audit for every repository of custo…",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 15.5,
@@ -10916,7 +10916,7 @@
                             {
                               "type": "frame",
                               "id": "sc09TT",
-                              "name": "profile",
+                              "name": "agent",
                               "height": 22,
                               "stroke": "$b-line",
                               "strokeWidth": 1,
@@ -10933,7 +10933,7 @@
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
-                                  "icon": "circle-user",
+                                  "icon": "bot",
                                   "library": "lucide",
                                   "fill": "$b-text-2"
                                 },
@@ -10942,7 +10942,7 @@
                                   "id": "sc09TV",
                                   "name": "t",
                                   "fill": "$b-text-2",
-                                  "content": "ops",
+                                  "content": "QA · kilo",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist Mono",
                                   "fontSize": 11.5,
@@ -11092,7 +11092,7 @@
                             {
                               "type": "frame",
                               "id": "sc09Tr",
-                              "name": "profile",
+                              "name": "agent",
                               "height": 22,
                               "stroke": "$b-line",
                               "strokeWidth": 1,
@@ -11109,7 +11109,7 @@
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
-                                  "icon": "circle-user",
+                                  "icon": "bot",
                                   "library": "lucide",
                                   "fill": "$b-text-2"
                                 },
@@ -11118,7 +11118,7 @@
                                   "id": "sc09Tt",
                                   "name": "t",
                                   "fill": "$b-text-2",
-                                  "content": "ops",
+                                  "content": "QA · kilo",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist Mono",
                                   "fontSize": 11.5,
@@ -11267,7 +11267,7 @@
                             {
                               "type": "frame",
                               "id": "sc09UF",
-                              "name": "profile",
+                              "name": "agent",
                               "height": 22,
                               "stroke": "$b-line",
                               "strokeWidth": 1,
@@ -11284,7 +11284,7 @@
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
-                                  "icon": "circle-user",
+                                  "icon": "bot",
                                   "library": "lucide",
                                   "fill": "$b-text-2"
                                 },
@@ -11293,7 +11293,7 @@
                                   "id": "sc09UH",
                                   "name": "t",
                                   "fill": "$b-text-2",
-                                  "content": "writer",
+                                  "content": "Docs Writer · opencode",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist Mono",
                                   "fontSize": 11.5,
@@ -11442,7 +11442,7 @@
                             {
                               "type": "frame",
                               "id": "sc09Ud",
-                              "name": "profile",
+                              "name": "agent",
                               "height": 22,
                               "stroke": "$b-line",
                               "strokeWidth": 1,
@@ -11459,7 +11459,7 @@
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
-                                  "icon": "circle-user",
+                                  "icon": "bot",
                                   "library": "lucide",
                                   "fill": "$b-text-2"
                                 },
@@ -11468,7 +11468,7 @@
                                   "id": "sc09Uf",
                                   "name": "t",
                                   "fill": "$b-text-2",
-                                  "content": "billing",
+                                  "content": "Backend · codex",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist Mono",
                                   "fontSize": 11.5,
@@ -11618,7 +11618,7 @@
                             {
                               "type": "frame",
                               "id": "sc09V1",
-                              "name": "profile",
+                              "name": "agent",
                               "height": 22,
                               "stroke": "$b-line",
                               "strokeWidth": 1,
@@ -11635,7 +11635,7 @@
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
-                                  "icon": "circle-user",
+                                  "icon": "bot",
                                   "library": "lucide",
                                   "fill": "$b-text-2"
                                 },
@@ -11644,7 +11644,7 @@
                                   "id": "sc09V3",
                                   "name": "t",
                                   "fill": "$b-text-2",
-                                  "content": "writer",
+                                  "content": "Docs Writer · opencode",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist Mono",
                                   "fontSize": 11.5,
@@ -11793,7 +11793,7 @@
                             {
                               "type": "frame",
                               "id": "sc09VP",
-                              "name": "profile",
+                              "name": "agent",
                               "height": 22,
                               "stroke": "$b-line",
                               "strokeWidth": 1,
@@ -11810,7 +11810,7 @@
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
-                                  "icon": "circle-user",
+                                  "icon": "bot",
                                   "library": "lucide",
                                   "fill": "$b-text-2"
                                 },
@@ -11819,7 +11819,7 @@
                                   "id": "sc09VR",
                                   "name": "t",
                                   "fill": "$b-text-2",
-                                  "content": "writer",
+                                  "content": "Docs Writer · opencode",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist Mono",
                                   "fontSize": 11.5,
@@ -11946,7 +11946,7 @@
                             {
                               "type": "frame",
                               "id": "sc09Vn",
-                              "name": "profile",
+                              "name": "agent",
                               "height": 22,
                               "stroke": "$b-line",
                               "strokeWidth": 1,
@@ -11963,7 +11963,7 @@
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
-                                  "icon": "circle-user",
+                                  "icon": "bot",
                                   "library": "lucide",
                                   "fill": "$b-text-2"
                                 },
@@ -11972,7 +11972,7 @@
                                   "id": "sc09Vp",
                                   "name": "t",
                                   "fill": "$b-text-2",
-                                  "content": "ops",
+                                  "content": "QA · kilo",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist Mono",
                                   "fontSize": 11.5,
@@ -12121,7 +12121,7 @@
                             {
                               "type": "frame",
                               "id": "sc09WB",
-                              "name": "profile",
+                              "name": "agent",
                               "height": 22,
                               "stroke": "$b-line",
                               "strokeWidth": 1,
@@ -12138,7 +12138,7 @@
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
-                                  "icon": "circle-user",
+                                  "icon": "bot",
                                   "library": "lucide",
                                   "fill": "$b-text-2"
                                 },
@@ -12147,7 +12147,7 @@
                                   "id": "sc09WD",
                                   "name": "t",
                                   "fill": "$b-text-2",
-                                  "content": "writer",
+                                  "content": "Docs Writer · opencode",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist Mono",
                                   "fontSize": 11.5,
@@ -12331,7 +12331,7 @@
                   "id": "sc09wN",
                   "type": "ref",
                   "ref": "sc003k",
-                  "name": "job Backup of the gateway"
+                  "name": "job Nightly database backup"
                 },
                 {
                   "type": "frame",
@@ -12387,7 +12387,7 @@
                             {
                               "type": "frame",
                               "id": "sc09pn",
-                              "name": "profile",
+                              "name": "agent",
                               "height": 22,
                               "stroke": "$b-line",
                               "strokeWidth": 1,
@@ -12404,7 +12404,7 @@
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
-                                  "icon": "circle-user",
+                                  "icon": "bot",
                                   "library": "lucide",
                                   "fill": "$b-text-2"
                                 },
@@ -12413,7 +12413,7 @@
                                   "id": "sc09pp",
                                   "name": "t",
                                   "fill": "$b-text-2",
-                                  "content": "ops",
+                                  "content": "QA · kilo",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist Mono",
                                   "fontSize": 11.5,
@@ -12581,7 +12581,7 @@
                   "id": "sc0AIh",
                   "type": "ref",
                   "ref": "sc003k",
-                  "name": "job Backup of the gateway"
+                  "name": "job Nightly database backup"
                 },
                 {
                   "type": "frame",
@@ -12816,7 +12816,7 @@
                             {
                               "type": "frame",
                               "id": "sc0C4n",
-                              "name": "profile",
+                              "name": "agent",
                               "height": 22,
                               "stroke": "$b-line",
                               "strokeWidth": 1,
@@ -12833,7 +12833,7 @@
                                   "name": "circle-user",
                                   "width": 13,
                                   "height": 13,
-                                  "icon": "circle-user",
+                                  "icon": "bot",
                                   "library": "lucide",
                                   "fill": "$b-text-2"
                                 },
@@ -12842,7 +12842,7 @@
                                   "id": "sc0C4p",
                                   "name": "t",
                                   "fill": "$b-text-2",
-                                  "content": "billing",
+                                  "content": "Backend · codex",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist Mono",
                                   "fontSize": 11.5,
@@ -12889,7 +12889,7 @@
                   "id": "sc0C5U",
                   "type": "ref",
                   "ref": "sc003k",
-                  "name": "job Backup of the gateway"
+                  "name": "job Nightly database backup"
                 }
               ]
             }
@@ -12997,7 +12997,7 @@
                 {
                   "type": "frame",
                   "id": "sc0C66",
-                  "name": "field Profile",
+                  "name": "field Agent",
                   "width": 240,
                   "layout": "vertical",
                   "gap": 8,
@@ -13007,7 +13007,7 @@
                       "id": "sc0C67",
                       "name": "t",
                       "fill": "$b-text-2",
-                      "content": "Profile",
+                      "content": "Agent",
                       "lineHeight": 1.45,
                       "fontFamily": "Geist",
                       "fontSize": 13.5,
@@ -13035,7 +13035,7 @@
                           "id": "sc0C69",
                           "name": "t",
                           "fill": "$b-text-2",
-                          "content": "billing",
+                          "content": "Backend",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 15,
