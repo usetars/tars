@@ -4,7 +4,7 @@ import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Download, DownloadAsk } from '../../../../electron/host/engine-host';
 import { createModelsStore, KEEP_FREE_BYTES, type DictationModelState, type ModelsStore, type ModelsStoreDeps } from '../../../../electron/services/dictation/models-store';
 import type { CatalogEntry } from '../../../../electron/services/dictation/catalog';
@@ -56,7 +56,8 @@ import { canSymlink, SYMLINK_SKIP_REASON } from '../../../setup/symlink-privileg
  * D29. Remove says it is done while a file could not be removed.
  * D30. A repair that fails reads as a failed download, or loses the good files.
  * D31. A download taken up again is said to be at 0 while what came is read again.
- * D32. A repair cancelled before it found anything wrong marks a good model as damaged, or forgets what was known.
+ * D32. A repair cancelled before it found anything wrong marks a good model as damaged, or forgets what was known; one
+ *      cancelled after it found a changed file, while it reads the others, leaves the model as installed.
  * D33. A Cancel that lands just before the wait of another try is not heard, and waits with it.
  * D34. A partial file that cannot be removed ends a download that another try would have finished.
  */
@@ -576,6 +577,27 @@ describe('Cancel, Remove and Repair', () => {
     s.repair('one');
     await s.cancel('one');
     expect(stateOf(s)).toEqual(known);
+  });
+
+  it('D32. a repair cancelled once it found a changed file leaves the model damaged', async () => {
+    const s = store();
+    await fetched(s);
+    const changed = Buffer.from(BODY['a.bin']);
+    changed[0] ^= 1;
+    fs.writeFileSync(at('one', 'a.bin'), changed);
+    // Cancelled as it starts on the next file.
+    let cancelled: Promise<{ ok: boolean }> | undefined;
+    const lstat = fs.promises.lstat.bind(fs.promises);
+    const spy = vi.spyOn(fs.promises, 'lstat').mockImplementation(((file: string) => {
+      if (file === at('one', 'b.bin')) cancelled ??= s.cancel('one');
+      return lstat(file);
+    }) as never);
+    try {
+      s.repair('one');
+      await s.settled();
+      expect(await cancelled).toEqual({ ok: true });
+    } finally { spy.mockRestore(); }
+    expect(stateOf(s)).toEqual({ kind: 'damaged', why: 'The repair of Model One was interrupted. Repair it again.' });
   });
 
   it('D30. a repair that fails is a damaged model still, with its good files', async () => {

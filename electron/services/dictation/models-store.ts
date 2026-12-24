@@ -466,10 +466,12 @@ export function createModelsStore(deps: ModelsStoreDeps): ModelsStore {
     for (const file of e.files) {
       const at = path.join(inPlace(e), file.name);
       if (kindOf(at) !== 'none' && (await sumOfFile(at, file.size, run.abort.signal))?.matches(file)) good += file.size;
-      else need.push(file);
+      else {
+        need.push(file);
+        run.wrong = true;
+      }
     }
     if (need.length === 0) return;
-    run.wrong = true;
     // A repair has been checking until now; a download said where it was.
     if (own && run.repairing) progress(run, good, true);
     makeFolder(partial(e));
