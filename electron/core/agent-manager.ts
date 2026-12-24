@@ -1613,7 +1613,7 @@ async function initAgentPtyLocked(
   if (!(await apiListening())) throw notListening();
   // Nor before the endpoint proxy listens, for an agent on one: waited for here, refused by spawnAgentPty.
   await waitForEndpointProxy(agent.id);
-  // Nor before a claude Tars cannot tell the version of was asked it (services/state-mod.ts): 3 s at most, once.
+  // Nor before a claude Tars cannot tell the version of was asked it (services/state-mod.ts): 3 s at most.
   await claudeVersionBeforeLaunch(getProvider(agent.provider).binaryName, agent.cliPath, agent.worktreePath || agent.projectPath);
   const ended = endedMeanwhile();
   if (ended) throw new Error(ended);

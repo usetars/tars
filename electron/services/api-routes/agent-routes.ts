@@ -273,7 +273,7 @@ async function spawnAgentSessionAlone(
     // Nor before the endpoint proxy listens, for an agent on one (services/traces-runtime.ts): refused here, before the
     // terminal it has is ended below. A turn under way keeps its status; the caller hears why.
     const notReady = await waitForEndpointProxy(agent.id);
-    // Nor before a claude Tars cannot tell the version of was asked it (services/state-mod.ts): 3 s at most, once.
+    // Nor before a claude Tars cannot tell the version of was asked it (services/state-mod.ts): 3 s at most.
     if (!notReady) await claudeVersionBeforeLaunch(getProvider(agent.provider).binaryName, agent.cliPath, agent.worktreePath || agent.projectPath);
     const ended = endedMeanwhile();
     if (ended) {

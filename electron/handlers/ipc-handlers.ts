@@ -424,7 +424,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     if (config.endpointId) preRegisterAgent({ id, name: config.name, projectPath: config.projectPath, provider: config.provider, model: config.model, endpointId: config.endpointId, traces: config.traces === true });
     // Nor before the endpoint proxy listens, for an agent on one: waited for here, refused by spawnAgentPty.
     await waitForEndpointProxy(id);
-    // Nor before a claude Tars cannot tell the version of was asked it (services/state-mod.ts): 3 s at most, once.
+    // Nor before a claude Tars cannot tell the version of was asked it (services/state-mod.ts): 3 s at most.
     await claudeVersionBeforeLaunch(agentProvider.binaryName, config.cliPath, cwd);
     const providerEnvVars = agentProvider.getPtyEnvVars(id, config.projectPath, allSkills, currentSettings, { model: config.model, effort: config.effort, orchestratorMode: hasOrchestratorPowers({ role }), secondaryProjectPath: config.secondaryProjectPath && fs.existsSync(config.secondaryProjectPath) ? config.secondaryProjectPath : undefined });
 
@@ -672,7 +672,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       // guarantees they're in the process environment from the start.
       // Not before this Tars listens on its port: the CLI's MCP calls carry its token unproven (core/api-listening.ts).
       if (!(await apiListening())) throw notListening();
-      // Nor before a claude Tars cannot tell the version of was asked it (services/state-mod.ts): 3 s at most, once.
+      // Nor before a claude Tars cannot tell the version of was asked it (services/state-mod.ts): 3 s at most.
       await claudeVersionBeforeLaunch(getProvider('claude').binaryName, agent.cliPath, agent.worktreePath || agent.projectPath);
       const ended = endedMeanwhile();
       if (ended) throw new Error(ended);

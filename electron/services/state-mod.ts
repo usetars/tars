@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { app } from 'electron';
-import { probeVersion } from '../core/version-probe';
+import { END_GRACE_MS, probeVersion } from '../core/version-probe';
 import { getPath, withPath } from '../platform';
 import { classifyInstall, locate } from './cli-updater';
 import { buildFullPath } from '../utils/path-builder';
@@ -89,25 +89,31 @@ export function launchedClaudeVersion(which: WhichClaude): string | null {
   const launcher = locate(commandOf(which), which.envPath);
   if (!launcher) return null;
   try {
-    const placed = versionByPlace(launcher);
-    if (placed) return placed;
-    const known = asked.get(askedKey(launcher, which.cwd));
-    return known?.file === fileOf(launcher) ? known.version : null;
+    return versionByPlace(launcher) ?? answerOf(launcher, which.cwd);
   } catch {
     return null;
   }
 }
 
-/** How long a launch waits for its launcher's answer, once per file and folder. */
-const ASK_MS = 3_000;
+/** How long a launch waits for its launcher's answer, from the moment it was asked for. */
+const WAIT_MS = 3_000;
+
+/** How long a launcher has to answer: past the launch's wait, its answer is for the next one. */
+const ASK_MS = 8_000;
 
 /**
- * What each launcher answered to `--version`, for the file it was then: null when it gave no version, kept too. By the
- * launcher's own path: volta's are all links to one program, which answers by the name it is started under. And by the
- * folder it was asked in (askedKey), whose files may name the version it starts, or none. In memory only, so a claude
- * updated behind an unchanged script is read again at Tars's next start.
+ * What each launcher answered to `--version`, for the file it was then. By the launcher's own path: volta's are all links
+ * to one program, which answers by the name it is started under. And by the folder it was asked in (askedKey), whose
+ * files may name the version it starts, or none. In memory only, so a claude updated behind an unchanged script is read
+ * again at Tars's next start. One that gave no version is not here: the next launch asks it again.
  */
-const asked = new Map<string, { file: string; version: string | null; answered: Promise<void> }>();
+const asked = new Map<string, { file: string; version: string }>();
+
+/** What is being asked now, for launches together to share: over at the answer, or once the launch has waited enough. */
+const asking = new Map<string, Promise<void>>();
+
+/** The last question put to each launcher: the next one, for another folder, waits its turn. */
+const lastQuestion = new Map<string, Promise<void>>();
 
 const askedKey = (launcher: string, cwd: string) => `${launcher}\0${folderOf(cwd)}`;
 
@@ -116,6 +122,12 @@ function fileOf(launcher: string): string {
   const real = fs.realpathSync(launcher);
   const { mtimeMs, size } = fs.statSync(real);
   return `${real}\0${mtimeMs}\0${size}`;
+}
+
+/** What a launcher said in that folder, unless its file has changed since. */
+function answerOf(launcher: string, cwd: string): string | null {
+  const known = asked.get(askedKey(launcher, cwd));
+  return known?.file === fileOf(launcher) ? known.version : null;
 }
 
 /**
@@ -137,47 +149,59 @@ function withoutAgent(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 /** `2.1.312 (Claude Code)`, a line of its own: another program's version is never taken for claude's. */
 const CLAUDE_VERSION = /^(\d+\.\d+\.\d+\S*) \(Claude Code\)\s*$/m;
 
+/** What `promise`, which never rejects, gives; undefined once `ms` have passed. */
+function within<T>(ms: number, promise: Promise<T>): Promise<T | undefined> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(undefined), ms);
+    void promise.then((value) => { clearTimeout(timer); resolve(value); });
+  });
+}
+
 /**
- * `<command> --version`, null at 3 s at the latest: the launch does not wait for the end of one that hangs, which
- * probeVersion ends. In the agent's folder and with the environment Tars's terminals get, as the launch runs it, but
- * for what names an agent: a launcher that starts claude whatever it is asked must not post as one.
+ * `<command> --version`, null when it gives no version of claude. In the agent's folder and with the environment Tars's
+ * terminals get, as the launch runs it, but for what names an agent: a launcher that starts claude whatever it is asked
+ * must not post as one. Ended at ASK_MS, and by the quit (probeVersion).
  */
 async function versionSaidBy(command: string, envPath: string, cwd: string): Promise<string | null> {
   const env = withoutAgent(withPath(process.env, envPath, process.platform) as NodeJS.ProcessEnv);
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), ASK_MS); });
   const said = probeVersion(command, env, ASK_MS, folderOf(cwd))
     .then(({ stdout }) => CLAUDE_VERSION.exec(stdout)?.[1] ?? null, () => null);
-  const version = await Promise.race([said, late]);
-  clearTimeout(timer);
+  // One that left its output open to a program of its own never reads as over: given up once its end had its time.
+  const version = await within(ASK_MS + 2 * END_GRACE_MS, said) ?? null;
   if (!version) console.warn(`[state-mod] ${command} --version gave no Claude Code version: its agents start without the state mod`);
   return version;
 }
 
 /**
  * Before a launch: asks its claude's launcher `--version` when the place it is in says none (a script of the user's,
- * pnpm, bun, volta, asdf, npm without -g, another npm package: BAC-919), for launchedClaudeVersion to read. Once per
- * file and folder, launches together sharing one answer.
+ * pnpm, bun, volta, asdf, npm without -g, another npm package: BAC-919), for launchedClaudeVersion to read. Kept per file
+ * and folder; launches together share one question, and a launcher answers one at a time. The launch waits WAIT_MS at
+ * most, however many times it asks: a slower answer comes behind it, for the next launch.
  */
 export async function askClaudeVersion(which: WhichClaude): Promise<void> {
   const launcher = locate(commandOf(which), which.envPath);
-  if (!launcher || versionByPlace(launcher)) return;
+  if (!launcher || versionByPlace(launcher) || answerOf(launcher, which.cwd)) return;
   const file = fileOf(launcher);
   const key = askedKey(launcher, which.cwd);
-  let known = asked.get(key);
-  if (known?.file !== file) {
-    const asking = { file, version: null as string | null, answered: Promise.resolve() };
-    asking.answered = versionSaidBy(commandOf(which), which.envPath, which.cwd).then((version) => { asking.version = version; });
-    asked.set(key, asking);
-    known = asking;
+  const underWay = `${key}\0${file}`;
+  let waited = asking.get(underWay);
+  if (!waited) {
+    const question = (lastQuestion.get(launcher) ?? Promise.resolve()).then(async () => {
+      const version = await versionSaidBy(commandOf(which), which.envPath, which.cwd).catch(() => null);
+      if (version) asked.set(key, { file, version });
+      asking.delete(underWay);
+    });
+    lastQuestion.set(launcher, question);
+    waited = within(WAIT_MS, question);
+    asking.set(underWay, waited);
   }
-  await known.answered;
+  await waited;
 }
 
 /**
- * What every start of an agent's terminal waits for before spawnAgentPty, which does not wait: nothing for another CLI
- * or a claude whose place says its version, 3 s at most and once per launcher and folder otherwise. Never rejects: a
- * launch does not fail for want of the mod.
+ * What every start of an agent's terminal waits for before spawnAgentPty, which does not wait: nothing for another CLI,
+ * a claude whose place says its version or one whose launcher has said it for that folder, 3 s at most otherwise. Never
+ * rejects: a launch does not fail for want of the mod.
  */
 export async function claudeVersionBeforeLaunch(binaryName: string, cliPath: string | undefined, cwd: string): Promise<void> {
   if (binaryName !== 'claude') return;
@@ -313,4 +337,6 @@ export function modBeatFor(agentId: string): { sessionId: string; at: number; to
 export function resetStateMod(): void {
   sessions.clear();
   asked.clear();
+  asking.clear();
+  lastQuestion.clear();
 }
