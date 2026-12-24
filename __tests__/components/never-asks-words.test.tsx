@@ -20,12 +20,12 @@ vi.mock('react', async (importOriginal) => ({
 }));
 
 /**
- * The window says what manual does on the program chosen: Amp and Pi act without a question, whatever the mode. Frame:
+ * The window says what manual does on the program chosen: Amp, OpenCode and Pi act without a question, whatever the mode. Frame:
  * `nazMcT`, design/tars-redesign.pen.
  *
  * Every way it can fail, written before the code:
- * 1. a program of the registry has no answer to "does it ask first", or Amp or Pi is said to;
- * 2. manual on Amp or Pi still promises a question, in New agent, New team, an agent's window, its panel's header or an
+ * 1. a program of the registry has no answer to "does it ask first", or Amp, OpenCode or Pi is said to;
+ * 2. manual on one of the three still promises a question, in New agent, New team, an agent's window, its panel's header or an
  *    imported template;
  * 3. it is said in a tooltip alone, which nobody has to open;
  * 4. it is said of a program that asks, or in auto or bypass, or a screen of Claude Code changes;
@@ -65,11 +65,11 @@ const header = (provider: string, permissionMode: string) => show(() => Terminal
 const titles = (m: Mount<unknown>) => elements(m.result).map((e) => e.props.title).filter(Boolean);
 const review = (provider: string, permissionMode: 'normal' | 'auto' | 'bypass') => show(() => TemplateFactRows({ facts: templateFacts({ displayName: 'T', provider, permissionMode }) }));
 
-const SILENT = ['amp', 'pi'];
-const ASKING = ['claude', 'codex', 'deepseek', 'opencode', 'kilo', 'gemini', 'grok'];
+const SILENT = ['amp', 'opencode', 'pi'];
+const ASKING = ['claude', 'codex', 'deepseek', 'kilo', 'gemini', 'grok'];
 
 describe('which programs ask first', () => {
-  it('every provider answers, and Amp and Pi alone do not ask (1)', () => {
+  it('every provider answers, and Amp, OpenCode and Pi alone do not ask (1)', () => {
     const ids = new Set([...PROVIDER_REGISTRY.map((p) => p.id), ...getAllProviders().map((p) => p.id)]);
     expect([...ids].filter((id) => typeof asksFirst(id) !== 'boolean')).toEqual([]);
     expect([...ids].filter((id) => !asksFirst(id)).sort()).toEqual(SILENT);

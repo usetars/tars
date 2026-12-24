@@ -100,12 +100,18 @@ describe("codex's permission flags", () => {
     expect(codexPermissionArgs('auto', withOlder)).toEqual(['--ask-for-approval', 'never', '--sandbox', 'workspace-write']);
   });
 
-  it("bypass: codex's own bypass; normal (and plan, refused for codex upstream): it reads alone and asks for the rest", () => {
+  it("bypass: codex's own bypass; normal (and plan, refused for codex upstream): it reads alone and asks the person for the rest", () => {
     expect(codexPermissionArgs('bypass', with0163)).toEqual(['--dangerously-bypass-approvals-and-sandbox']);
     for (const accepts of [with0163, withOlder]) {
       for (const mode of ['normal', undefined, 'plan', 'everything']) {
-        expect(codexPermissionArgs(mode, accepts), String(mode)).toEqual(['--ask-for-approval', 'on-request', '--sandbox', 'read-only']);
+        expect(codexPermissionArgs(mode, accepts), String(mode)).toEqual(['--ask-for-approval', 'on-request', '--sandbox', 'read-only', '-c', 'approvals_reviewer=user']);
       }
+    }
+  });
+
+  it('auto and bypass leave the reviewer the user set as it is', () => {
+    for (const accepts of [with0163, withOlder]) {
+      for (const mode of ['auto', 'bypass']) expect(codexPermissionArgs(mode, accepts).join(' '), mode).not.toContain('approvals_reviewer');
     }
   });
 });
