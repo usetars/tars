@@ -77,7 +77,12 @@ export function useElectronAgents() {
             // Asleep since when, and who is waking it: the line in place of
             // its task, branch or path says both.
             prevAgent.asleepSince !== agent.asleepSince ||
-            wakingKey(prevAgent.waking) !== wakingKey(agent.waking)
+            wakingKey(prevAgent.waking) !== wakingKey(agent.waking) ||
+            // Its folder gone, back, or found somewhere else: neither its button nor its project follows anything else.
+            !!prevAgent.pathMissing !== !!agent.pathMissing ||
+            prevAgent.projectMissingSince !== agent.projectMissingSince ||
+            prevAgent.projectPath !== agent.projectPath ||
+            prevAgent.worktreePath !== agent.worktreePath
           );
         });
         return hasChanged ? list : prev;
