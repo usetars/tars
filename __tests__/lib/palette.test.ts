@@ -44,7 +44,7 @@ const PAGES: PaletteInput['pages'] = [
   { id: 'dashboard', label: 'Workspace', open: { href: '/' }, keys: '⌘1', first: true },
   { id: 'usage', label: 'Usage', open: { card: 'usage' }, keys: '⌘0' },
   { id: 'whats-new', label: 'Changelog', also: "What's New", open: { card: 'whats-new' } },
-  { id: 'newsletter', label: 'Newsletter', open: { href: '/newsletter' } },
+  { id: 'newsletter', label: 'Team newsletter', open: { href: '/newsletter' } },
 ];
 const find = (query: string, o: { chats?: ChatView[]; agents?: AgentStatus[]; tab?: PaletteInput['tab']; folded?: boolean } = {}) => {
   const agents = o.agents ?? [orion];
@@ -105,7 +105,7 @@ describe('a page whose name changed', () => {
   });
 
   it('comes after a page that has the word in its name (13)', () => {
-    expect(find('new').groups.find(g => g.head === 'Pages')?.found.map(f => f.title)).toEqual(['Newsletter', 'Changelog']);
+    expect(find('new').groups.find(g => g.head === 'Pages')?.found.map(f => f.title)).toEqual(['Team newsletter', 'Changelog']);
   });
 });
 

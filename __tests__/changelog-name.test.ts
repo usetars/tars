@@ -8,15 +8,16 @@ import ts from 'typescript';
  * change:
  * 1. a text a person reads still says What's New: the row of More, the page's title, a button of Settings, a text main
  *    sends, whatever its case and its apostrophe, written as an entity too;
- * 2. the name is changed in what is already published: an entry of the changelog stays as it went out;
+ * 2. an entry of the changelog that says the page was renamed is taken for a text left behind, or that file moves and is
+ *    read with the others;
  * 3. a file moves, or the reading finds no text at all, and the test passes on nothing;
  * 4. the words the search accepts are taken for a text shown, or a text shown hides behind them.
  */
 
 const ROOT = path.resolve(__dirname, '..');
 const OLD = /what(?:['\u2019]|&(?:apos|rsquo|#39|#x27|#8217);)?s new\b/i;
-/** The entries already out, which no change rewrites. */
-const PUBLISHED = 'src/data/changelog.ts';
+/** What each release said, in its own words: it may name the page by its old name. */
+const ENTRIES = 'src/data/changelog.ts';
 /** What the search finds a page by and never shows: the `also` of a page (src/components/NewShell/more-pages.tsx). */
 const isSearchedOnly = (node: ts.Node) =>
   ts.isPropertyAssignment(node.parent) && node.parent.name.getText() === 'also' && node.parent.initializer === node;
@@ -46,7 +47,7 @@ function sources(dir: string): string[] {
 const read = (rel: string) => texts(rel, fs.readFileSync(path.join(ROOT, rel), 'utf8'));
 
 describe('the page of releases is called Changelog', () => {
-  const all = ['src', 'electron'].flatMap(sources).filter(rel => rel !== PUBLISHED).flatMap(read);
+  const all = ['src', 'electron'].flatMap(sources).filter(rel => rel !== ENTRIES).flatMap(read);
 
   it('no text of the app says its old name (1, 4)', () => {
     expect(all.filter(t => !t.searched && OLD.test(t.text)).map(t => `${t.where} ${t.text.trim()}`)).toEqual([]);
@@ -59,8 +60,9 @@ describe('the page of releases is called Changelog', () => {
     }
   });
 
-  it('the entries already out keep their words (2)', () => {
-    expect(read(PUBLISHED).some(t => OLD.test(t.text))).toBe(true);
+  it('the entries of the changelog are where they are left out from (2)', () => {
+    expect(read(ENTRIES).length).toBeGreaterThan(100);
+    expect(all.some(t => t.where.startsWith(ENTRIES))).toBe(false);
   });
 
   it('reads every way a text is written, and only the texts (1, 4)', () => {
