@@ -180,6 +180,11 @@ export function registerProjectsHandlers(deps: ProjectsHandlerDeps): RemovedProj
     if (answer.success) broadcastToAllWindows('projects:moved', { from: path.resolve((params as { path: string }).path), to: answer.path });
     return answer;
   });
+  // Asked by Stop before it cuts an agent at rest: the process table as it is now, by the rule of the move above.
+  host().handle('agent:held-back', async (_event, id: unknown) => {
+    const agent = typeof id === 'string' ? agents.get(id) : undefined;
+    return agent ? (await agentsHeldBack([agent]))[0]?.why ?? null : null;
+  });
   host().handle('projects:missing', () => folders.list());
   host().handle('projects:remove', (_event, params: unknown) => removal.remove(params));
   host().handle('projects:removed', async () => removed.list());

@@ -77,15 +77,14 @@ const who = (agents: LocateAgent[]) => {
 };
 type Held = LocateAgent & { why: HeldBack };
 /** What is said of one and of several held back, the surest first, and no more than Tars can read. */
-const SAID: ReadonlyArray<[why: HeldBack, one: string, several: string]> = [
-  ['works', 'is still working', 'are still working'],
-  ['text', 'has text left in its field', 'have text left in their fields'],
-  ['unread', 'may still be working', 'may still be working'],
-  ['unsure', 'may have text left in its field', 'may have text left in their fields'],
+const SAID: ReadonlyArray<[whys: HeldBack[], one: string, several: string]> = [
+  [['works'], 'is still working', 'are still working'],
+  [['text'], 'has text left in its field', 'have text left in their fields'],
+  [['unread', 'unsure'], 'may not be finished', 'may not be finished'],
 ];
 const stopFirst = (held: Held[]) => {
-  const said = SAID.flatMap(([why, one, several]) => {
-    const these = held.filter(a => a.why === why);
+  const said = SAID.flatMap(([whys, one, several]) => {
+    const these = held.filter(a => whys.includes(a.why));
     return these.length ? [`${who(these)} ${these.length === 1 ? one : several}.`] : [];
   });
   return `${said.join(' ')} Stop ${held.length === 1 ? 'it' : 'them'} first.`;

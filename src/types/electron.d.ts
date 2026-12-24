@@ -2151,6 +2151,8 @@ export interface ElectronAPI {
     list: () => Promise<AgentStatus[]>;
     /** Ends the agent's terminal and everything its CLI started; the agent reads `stopped`, by "you". */
     stop: (id: string, reason?: string) => Promise<{ success: boolean }>;
+    /** What stopping it now would cut, or null: work, text in its field, or `unread` and `unsure`, what Tars cannot tell. */
+    heldBack?: (id: string) => Promise<'works' | 'unread' | 'text' | 'unsure' | null>;
     /** savedTo: the wip/ branch its uncommitted work was saved on. worktreeKept: why its worktree was not removed (the save failed, or it holds what no commit keeps). worktreeRemoving: where git is still deleting its worktree, past the 2 s Delete waits for it; a failure after that comes on onWorktreeKept. processes: what it started outside its terminal, ended and kept, as a stop says it. */
     remove: (id: string) => Promise<{ success: boolean; savedTo?: string; worktreeKept?: string; worktreeRemoving?: string; processes?: { ended: string[]; kept: string[]; containers: string[] } }>;
     /** A worktree Delete answered while git was still deleting it, which git then could not remove: the agent's id and name, and why, in one sentence ("git could not remove it (...), so its worktree was kept at <path>"). */

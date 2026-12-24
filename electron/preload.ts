@@ -135,6 +135,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('agent:list'),
     stop: (id: string, reason?: string) =>
       ipcRenderer.invoke('agent:stop', id, reason),
+    /** What stopping it now would cut, or null: work, text in its field, or `unread` and `unsure`, what Tars cannot tell. */
+    heldBack: (id: string): Promise<'works' | 'unread' | 'text' | 'unsure' | null> =>
+      ipcRenderer.invoke('agent:held-back', id),
     remove: (id: string) =>
       ipcRenderer.invoke('agent:remove', id),
     answerPermission: (id: string, decision: 'allow' | 'deny' | 'ask', reason?: string, fingerprint?: string) =>

@@ -1,14 +1,18 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Square } from 'lucide-react';
 import { CloseButton } from '@/components/Projects/ProjectMenu';
 import { Button, DialogShell } from '@/components/ui';
+import { stateOf } from '@/lib/project-counts';
 import type { AgentStatus } from '@/types/electron';
 import { runOf } from './AgentRow';
 
-/** Asked before an agent whose field holds text is stopped (8.50 of design/b/projects.pen): that text goes with it. */
+/**
+ * Asked before an agent whose field holds text is stopped (8.50 of design/b/projects.pen), since that text goes with it, or
+ * one Tars cannot tell about (8.53).
+ */
 export function StopDialog({ agent, onClose, onStop }: { agent: AgentStatus; onClose: () => void; onStop: () => void }) {
   return (
     <DialogShell
@@ -31,11 +35,29 @@ export function StopDialog({ agent, onClose, onStop }: { agent: AgentStatus; onC
   );
 }
 
-/** What a page's Stop, Start and Wake buttons run, once asked where a stop would lose text; and the window that asks. */
+/** What Tars is not sure about, for one at rest: asked of main, which reads what runs in its terminal. No answer is no certainty. */
+async function unfinished(agent: AgentStatus): Promise<AgentStatus['fieldText'] | null> {
+  const why = await Promise.resolve(window.electronAPI?.agent?.heldBack?.(agent.id)).catch(() => undefined);
+  if (why === null || why === 'works') return null;
+  return why === 'text' ? 'text' : 'unsure';
+}
+
+/**
+ * What a page's Stop, Start and Wake buttons run, once asked where a stop would lose text, or may; and the window that asks.
+ * Nothing is asked of an agent that works, or that asks something: its row says so.
+ */
 export function useStopAsk(run: (agent: AgentStatus) => void): { run: (agent: AgentStatus) => void; asking: boolean; dialog: ReactNode } {
   const [asked, setAsked] = useState<AgentStatus | null>(null);
-  const ask = useCallback((agent: AgentStatus) => {
-    if (agent.fieldText && runOf(agent) === 'stop') setAsked(agent);
+  const looking = useRef(new Set<string>());
+  const ask = useCallback(async (agent: AgentStatus) => {
+    if (runOf(agent) !== 'stop') { run(agent); return; }
+    if (agent.fieldText) { setAsked(agent); return; }
+    if (['working', 'asks'].includes(stateOf(agent))) { run(agent); return; }
+    if (looking.current.has(agent.id)) return;
+    looking.current.add(agent.id);
+    const fieldText = await unfinished(agent);
+    looking.current.delete(agent.id);
+    if (fieldText) setAsked({ ...agent, fieldText });
     else run(agent);
   }, [run]);
   return {

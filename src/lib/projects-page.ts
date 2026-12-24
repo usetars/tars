@@ -46,6 +46,8 @@ export interface ProjectLine {
   missingSince: number;
   /** Its agents, the orchestrator first, those that only run a chat left out. */
   team: AgentStatus[];
+  /** Those of the projects inside its folder, or of a worktree there, by project, while it is missing: they hold it back too (8.51). */
+  inside: Array<{ path: string; name: string; team: AgentStatus[] }>;
   /** The CLIs its agents run on, those that run its chats included, by their ids in clis.ts. */
   programs: string[];
   /** What the sidebar lists of it, its pinned chats included. */
@@ -69,6 +71,22 @@ const programOf = (provider: AgentStatus['provider']): string => cliForProvider(
  */
 export const chatHoldsBack = (agent: AgentStatus | undefined): boolean =>
   agent?.kind === 'chat' && !!agent.projectMissingSince && !!(agent.cliRunning || agent.ptyId) && !agent.waking && agent.status !== 'asleep';
+
+const isWithin = (path: string | undefined, folder: string) => !!path && path.length > folder.length && path.startsWith(folder) && /[\\/]/.test(path[folder.length]);
+const leadFirst = (agents: AgentStatus[]) => agents.sort((a, b) => Number(b.role === 'orchestrator') - Number(a.role === 'orchestrator'));
+
+/** One that only runs a chat is there as `chatHoldsBack` says, under its chat's title, which the refusal names it by. */
+function teamsInside(folder: string, agents: readonly AgentStatus[], chats: readonly ChatView[]): ProjectLine['inside'] {
+  const teams = new Map<string, AgentStatus[]>();
+  for (const agent of agents) {
+    const path = pathOf(agent.projectPath || '');
+    if (!path || path === folder || !(isWithin(path, folder) || isWithin(agent.worktreePath, folder))) continue;
+    if (agent.kind === 'chat' && !chatHoldsBack(agent)) continue;
+    const name = agent.kind === 'chat' ? chats.find(chat => chat.runnerId === agent.id)?.title : undefined;
+    teams.set(path, [...teams.get(path) ?? [], name ? { ...agent, name } : agent]);
+  }
+  return [...teams].map(([path, team]) => ({ path, name: projectNameOf(path), team: leadFirst(team) })).sort((a, b) => a.name.localeCompare(b.name));
+}
 
 const timeOf = (at: string | Date | undefined) => (at ? new Date(at).getTime() || 0 : 0);
 
@@ -96,7 +114,8 @@ export function projectLines({ known, seen, agents, chats, prefs, now, missing }
       // An agent whose worktree alone is gone leaves its project where it is.
       missing: gone ? gone.has(path) : here.some(agent => agent.pathMissing && (!agent.worktreePath || !!agent.projectMissingSince)),
       missingSince: Math.min(...here.map(agent => timeOf(agent.projectMissingSince) || Infinity)),
-      team: here.filter(agent => agent.kind !== 'chat').sort((a, b) => Number(b.role === 'orchestrator') - Number(a.role === 'orchestrator')),
+      team: leadFirst(here.filter(agent => agent.kind !== 'chat')),
+      inside: [],
       programs: [...new Set(here.map(agent => programOf(agent.provider)))],
       chats: list.projects[0]?.rows ?? [],
       holding: [...list.snoozed, ...list.settled].filter(row => chatHoldsBack(here.find(agent => agent.id === row.chat.runner?.id))),
@@ -105,6 +124,7 @@ export function projectLines({ known, seen, agents, chats, prefs, now, missing }
       counts: countsOf(here, path),
       activeAt: Math.max(0, ...told, ...here.map(agent => timeOf(agent.lastActivity))) || null,
     };
+    if (line.missing) line.inside = teamsInside(path, agents, chats);
     // Placed by its turns: `lastActivity` moves at each repaint of a terminal, and the rows would change places.
     return { line, turn: Math.max(0, ...told, ...here.map(agent => timeOf(agent.restSince ?? agent.statusSince ?? agent.lastActivity))) };
   })
@@ -198,12 +218,11 @@ export function activeTile(ms: number | null, now: Date): { large: string; small
 export const folderGone = (agent: AgentStatus): boolean => !!agent.pathMissing && !agent.projectMissingSince;
 
 /**
- * What the row of an agent at rest says of the text left in its field, which holds back a folder to be found again (8.49),
- * as sure as Tars is of it; null for any other.
+ * What the row of an agent at rest says of the text left in its field, which holds back a folder to be found again (8.49);
+ * null for any other, and where Tars cannot tell: its row then stays as it is at rest (8.52).
  */
 export function fieldSays(agent: AgentStatus): string | null {
-  if (!agent.projectMissingSince || !agent.fieldText || stateOf(agent) !== 'rest') return null;
-  return agent.fieldText === 'text' ? 'Text left in its field' : 'Text may be left in its field';
+  return agent.projectMissingSince && agent.fieldText === 'text' && stateOf(agent) === 'rest' ? 'Text left in its field' : null;
 }
 
 /**

@@ -63,10 +63,10 @@ function Tile({ name, large, small }: { name: string; large: string; small: stri
   );
 }
 
-function Head({ name, count, children }: { name: string; count: number; children?: ReactNode }) {
+function Head({ name, count, title, children }: { name: string; count: number; title?: string; children?: ReactNode }) {
   return (
     <div className="h-8 flex items-center gap-2">
-      <h2 className="text-[15px] font-semibold text-foreground">{name}</h2>
+      <h2 title={title} className="min-w-0 truncate text-[15px] font-semibold text-foreground">{name}</h2>
       <span className="font-mono text-[12px] text-text-muted">{count}</span>
       <span className="flex-1" />
       {children}
@@ -209,6 +209,13 @@ export function ProjectPage() {
                 {line.team.length === 0
                   ? <Ghosts rows={[['Lyra', 'Lyra', 'claude · Opus 5.5'], ['Writer', 'Writer', 'opencode · Default'], ['Reviewer', 'Reviewer', 'codex · gpt-5.3']]} />
                   : <ul>{line.team.map(agent => <Member key={agent.id} agent={agent} actions={actions} now={now} />)}</ul>}
+                {/* 8.51: what holds the folder back from inside it. */}
+                {line.inside.map(one => (
+                  <section key={one.path} aria-label={one.name} className="pt-[22px] flex flex-col gap-1.5">
+                    <Head name={one.name} count={one.team.length} title={one.path} />
+                    <ul>{one.team.map(agent => <Member key={agent.id} agent={agent} actions={actions} now={now} />)}</ul>
+                  </section>
+                ))}
               </section>
               <section aria-label="Chats" className="flex-1 min-w-0 flex flex-col gap-1">
                 <Head name="Chats" count={line.chats.length}>

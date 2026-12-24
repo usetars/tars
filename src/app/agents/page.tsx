@@ -227,7 +227,7 @@ export default function AgentsPage() {
     if (!result.success) alert(`Could not save template: ${result.error ?? 'unknown error'}`);
   }, [createTemplate]);
 
-  const { run: runOnceAsked, dialog: stopDialog } = useStopAsk(run);
+  const { run: runOnceAsked, asking: stopAsked, dialog: stopDialog } = useStopAsk(run);
 
   const actions: AgentActions = useMemo(() => ({
     run: runOnceAsked,
@@ -262,7 +262,8 @@ export default function AgentsPage() {
             <>
               <Button onClick={() => setTemplatesOpen(true)}><LayoutTemplate aria-hidden className="w-3.5 h-3.5" />Templates</Button>
               <Button onClick={() => setCreating('team')}><Users aria-hidden className="w-3.5 h-3.5" />New team</Button>
-              <Button variant="primary" onClick={() => setCreating('agent')}><Plus aria-hidden className="w-3.5 h-3.5" />New agent</Button>
+              {/* Behind Stop's question nothing is orange (8.50). */}
+              <Button variant={stopAsked ? 'secondary' : 'primary'} onClick={() => setCreating('agent')}><Plus aria-hidden className="w-3.5 h-3.5" />New agent</Button>
             </>
           )}
         </header>
