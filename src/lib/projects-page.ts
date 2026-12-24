@@ -118,16 +118,17 @@ export function workWord(counts: ProjectCounts): { word: string; state: RowState
   return { word: 'at rest', state: null };
 }
 
-/** Under the number of a project's agents. */
+/** Under the number of a project's agents: who works, asks or fails, and beside them those stopped (8.41). */
 export function agentsNote(counts: ProjectCounts): string {
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
   if (total === 0) return 'none yet';
   if (counts.stopped === total) return `${total} stopped`;
-  return [
+  const busy = [
     counts.working > 0 && `${counts.working} at work`,
     counts.asks > 0 && count(counts.asks, 'asks you', 'ask you'),
     counts.error > 0 && count(counts.error, 'error'),
-  ].filter(Boolean).join(' · ') || 'at rest';
+  ].filter(Boolean);
+  return busy.length ? [...busy, ...(counts.stopped > 0 ? [`${counts.stopped} stopped`] : [])].join(' · ') : 'at rest';
 }
 
 /** Under the number of its chats. */
