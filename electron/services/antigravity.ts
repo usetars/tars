@@ -5,6 +5,7 @@ import type { AgentPermissionMode } from '../types';
 import { updateSharedJsonSync } from '../utils/shared-file';
 import { nodeHookCommand, usesNodeHooks } from '../utils/hook-command';
 import { mcpNodeCommand } from '../utils/mcp-node';
+import { servedPathMatches } from '../providers/cli-provider';
 import { listedPrice, priceFor } from './model-catalog';
 import { AGY_AUTO_ALLOW_MCP, TARS_BUNDLE_DIRS } from './mcp-roles';
 import type { Pricing, UsageLine } from './transcript-usage';
@@ -107,17 +108,15 @@ export function agyModeArgs(mode: AgentPermissionMode | undefined): string[] {
 
 type McpEntry = { command?: unknown; args?: unknown };
 
-const AGY_NODE_PROGRAM = /(^|[\\/])(node|node\.exe|tars-mcp-node)$/i;
-
 /** Whether agy's entry for one of Tars's servers really runs that server's Tars bundle on Node. */
 function agyRunsTarsBundle(name: string, entry: McpEntry | undefined, nodeCommand: string): boolean {
   const dir = TARS_BUNDLE_DIRS[name];
   if (!dir || !entry || typeof entry !== 'object') return false;
   if (typeof entry.command !== 'string' || !Array.isArray(entry.args) || entry.args.length !== 1) return false;
-  if (entry.command !== nodeCommand && !AGY_NODE_PROGRAM.test(entry.command)) return false;
-  const bundle = entry.args[0];
-  if (typeof bundle !== 'string') return false;
-  return bundle.split(/[\\/]/).slice(-3).join('/') === `${dir}/dist/bundle.js`;
+  if (entry.command !== nodeCommand && entry.command !== 'node') return false;
+  if (!process.resourcesPath) return false;
+  const expected = path.join(process.resourcesPath, dir, 'dist', 'bundle.js');
+  return servedPathMatches(entry.args[0], expected);
 }
 
 /** The servers in agy's MCP config, read only; a file missing or not JSON has none. */

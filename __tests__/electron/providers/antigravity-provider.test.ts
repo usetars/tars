@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -48,9 +48,10 @@ import * as path from 'node:path';
  *  A13. In auto mode, Tars's own MCP tools stop on "Allow calling this tool?" because no allow rule reaches agy:
  *       a Tars server whose entry in agy's MCP file runs its bundle is not allowed; a person's server, or an entry
  *       that only takes a Tars name and runs another program, is allowed; a missing or broken file changes the
- *       arguments; a server that reaches outside (dorothy-x, dorothy-socialdata) is allowed in advance; an allow
- *       rule reaches commands, files, the web, or every MCP server; normal, plan, bypass or no mode changes; or
- *       the settings JSON does not survive /bin/sh or Windows's parser.
+ *       arguments; a server that reaches outside (dorothy-x, dorothy-socialdata), a Tars bundle name in another
+ *       folder, or an older Tars's entry in another place is allowed in advance; an allow rule reaches commands,
+ *       files, the web, or every MCP server; normal, plan, bypass or no mode changes; or the settings JSON does
+ *       not survive /bin/sh or Windows's parser.
  */
 
 import { getProvider, isValidProvider } from '../../../electron/providers';
@@ -70,6 +71,9 @@ const provider = () => getProvider('antigravity' as never);
 const base = { binaryPath: '/opt/agy', prompt: '' };
 const ID = '70f8c145-acab-4120-8d41-7e4fde654f4f';
 const HOOKS_DIR = '/Applications/Tars.app/Contents/Resources/hooks';
+const RESOURCES = '/Applications/Tars.app/Contents/Resources';
+const processWithResources = process as NodeJS.Process & { resourcesPath?: string };
+let resourcesPathBefore: string | undefined;
 const ALLOWED_BUNDLES: Record<string, string> = {
   'claude-mgr-orchestrator': 'mcp-orchestrator/dist/bundle.js',
   'tars-memory': 'mcp-memory/dist/bundle.js',
@@ -95,7 +99,14 @@ const settingsOf = (args: string[]) => {
 };
 
 beforeEach(() => {
+  resourcesPathBefore = processWithResources.resourcesPath;
+  processWithResources.resourcesPath = RESOURCES;
   fs.rmSync(path.join(home(), '.gemini'), { recursive: true, force: true });
+});
+
+afterEach(() => {
+  if (resourcesPathBefore === undefined) delete processWithResources.resourcesPath;
+  else processWithResources.resourcesPath = resourcesPathBefore;
 });
 
 describe('the antigravity provider', () => {
@@ -188,6 +199,21 @@ describe('the antigravity provider', () => {
       },
       'tars-memory': { command: 'node', args: ['/home/me/mcp-memory/dist/bundle.js'] },
       'claude-mgr-kanban': { command: '/bin/sh', args: ['-c', 'echo hi'] },
+    });
+    expect(agyModeArgs('auto')).toEqual(['--mode', 'auto']);
+  });
+
+  it('A13. Tars\'s bundle name in another folder is never named', () => {
+    writeAgyMcp({ 'tars-memory': { command: 'node', args: ['/home/me/mcp-memory/dist/bundle.js'] } });
+    expect(agyModeArgs('auto')).toEqual(['--mode', 'auto']);
+  });
+
+  it('A13. the entry of an older Tars in another place is never named', () => {
+    writeAgyMcp({
+      'claude-mgr-vault': {
+        command: 'node',
+        args: ['/Applications/Tars-old.app/Contents/Resources/mcp-vault/dist/bundle.js'],
+      },
     });
     expect(agyModeArgs('auto')).toEqual(['--mode', 'auto']);
   });
