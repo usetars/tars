@@ -445,6 +445,7 @@ export async function sendToChat(chatId: unknown, text: unknown, opts: { sender?
     const note = notesForNextLaunch.get(runner.id);
     notesForNextLaunch.delete(runner.id);
     reserved.add(runner.id);
+    let launched = false;
     try {
       const said = opts.sender ? withSenderLine(opts.sender, text) : text;
       // A chat's words open its runner's terminal: an agent's, as a task it hands over; else the owner's.
@@ -453,10 +454,13 @@ export async function sendToChat(chatId: unknown, text: unknown, opts: { sender?
         : { trigger: 'owner', via: 'chat' });
       const result = await launchAgent(runner.id, note ? `${note}\n\n${said}` : said, options);
       if (!result.success) return failed(result.error);
+      launched = true;
       // The message the runner starts on is in its inbox, typed into its terminal (the Audit's M1 on #713).
       if (opts.sender) recordLaunched(agentInbox(), runner.id, agents.get(runner.id)?.ptyId, { sender: opts.sender, text });
       return { success: true, chatId: chat.id, runnerId: runner.id, how: 'launched' };
     } finally {
+      // Not told yet: a launch refused, for a start already in hand among others, leaves it for the next one.
+      if (note && !launched) notesForNextLaunch.set(runner.id, note);
       reserved.delete(runner.id);
       clearSessionStart(runner.id);
     }

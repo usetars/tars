@@ -38,6 +38,7 @@ type Api = { electronAPI: { agent: { start(p: { id: string; prompt: string }): P
 const HOOKS = path.resolve('hooks');
 
 const STAND_IN = String.raw`
+if (process.argv[2] === '--version') { console.log('2.1.288 (Claude Code)'); process.exit(0); }
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { spawnSync } = require('child_process');
 // What Claude Code does: its own pid, for its hooks and everything it starts.

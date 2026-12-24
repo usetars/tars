@@ -40,6 +40,7 @@ import { getTasmaniaStatus } from '../services/tasmania-client';
 import { trustAgainInAccount } from '../services/claude-accounts/launch';
 import { emitAgentStatus } from '../services/agent-events';
 import { waitForEndpointProxy } from '../services/traces-runtime';
+import { claudeVersionBeforeLaunch } from '../services/state-mod';
 import { agentStatusOnExit } from './quit-state';
 import { clearStop, watchEnds } from './agent-stop';
 import { wakeFromSleep } from './agent-asleep';
@@ -1612,6 +1613,8 @@ async function initAgentPtyLocked(
   if (!(await apiListening())) throw notListening();
   // Nor before the endpoint proxy listens, for an agent on one: waited for here, refused by spawnAgentPty.
   await waitForEndpointProxy(agent.id);
+  // Nor before a claude Tars cannot tell the version of was asked it (services/state-mod.ts): 3 s at most.
+  await claudeVersionBeforeLaunch(getProvider(agent.provider).binaryName, agent.cliPath, agent.worktreePath || agent.projectPath);
   const ended = endedMeanwhile();
   if (ended) throw new Error(ended);
   // Re-check under the lock: the caller's check happened before it queued here,
@@ -1649,6 +1652,7 @@ function spawnCli(agent: AgentStatus, launch: DirectLaunch): { ptyProcess: pty.I
     rows: 30,
     cwd: launch.cwd,
     env: launch.env,
+    cliPath: agent.cliPath,
   });
   return { ptyProcess, cwd: launch.cwd };
 }
@@ -1726,6 +1730,7 @@ async function spawnShell(agent: AgentStatus): Promise<{ ptyProcess: pty.IPty; c
       CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1',
       ...tasmaniaEnv,
     },
+    cliPath: agent.cliPath,
   });
   // The keys this shell's environment carries, for a start that reuses it.
   notePtyKeys(ptyProcess, agent, savedSettings as unknown as AppSettings);

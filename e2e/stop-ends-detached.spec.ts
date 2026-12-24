@@ -43,6 +43,7 @@ for (const newInterface of [false, true]) {
     const pidsFile = path.join(home, 'detached.pids');
     // In Node, not bash: a bash stand-in is named like the shell, and the app would never see a CLI running.
     const cli = writeNodeCli(path.join(home, 'stand-in-cli.cjs'), [
+      "if (process.argv[2] === '--version') { console.log('2.1.288 (Claude Code)'); process.exit(0); }",
       "const { execFileSync } = require('child_process');",
       // The launcher starts the child detached, prints its pid and exits: the child is reparented at once.
       "const launcher = (deaf) => `const c = require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify((deaf ? \"process.on('SIGTERM', () => {});\" : '') + 'setInterval(() => {}, 1 << 30)')}], { detached: true, stdio: 'ignore' }); c.unref(); process.stdout.write(String(c.pid));`;",

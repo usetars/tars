@@ -67,6 +67,7 @@ function standIn(home: string, name: string, slotArgs: string[], holdMs?: number
   const command = [process.execPath, hold, name, path.join(home, `started-${name}`), ...(holdMs ? [String(holdMs)] : [])];
   fs.writeFileSync(cli, [
     `#!${process.execPath}`,
+    "if (process.argv[2] === '--version') { console.log('2.1.288 (Claude Code)'); process.exit(0); }",
     "const { spawn } = require('child_process');",
     `const slot = spawn('tars-slot', ${JSON.stringify(['run', ...slotArgs, '--', ...command])}, { stdio: ['ignore', 'ignore', 'pipe'] });`,
     `slot.stderr.on('data', d => require('fs').appendFileSync(${JSON.stringify(path.join(home, `slot-${name}.log`))}, d));`,
@@ -98,6 +99,7 @@ function turnHolder(home: string, label: string): string {
   const cli = path.join(home, 'cli-turn.cjs');
   fs.writeFileSync(cli, [
     `#!${process.execPath}`,
+    "if (process.argv[2] === '--version') { console.log('2.1.288 (Claude Code)'); process.exit(0); }",
     "const fs = require('fs'); const crypto = require('crypto');",
     "const session = crypto.randomUUID();",
     `const dir = ${JSON.stringify(home)};`,

@@ -25,6 +25,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 const HOOKS = path.resolve('hooks');
 
 const STAND_IN = String.raw`
+if (process.argv[2] === '--version') { console.log('2.1.288 (Claude Code)'); process.exit(0); }
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const args = process.argv.slice(2);

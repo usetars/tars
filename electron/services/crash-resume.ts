@@ -112,7 +112,7 @@ export interface ResumeDeps {
   fleet?: () => Iterable<ResumeAgent>;
   cliRunning: (agent: ResumeAgent) => boolean;
   /** Starts the agent's CLI on its own conversation, with the note as its first prompt. */
-  launch: (agentId: string, note: string) => Promise<{ success: boolean; error?: string }>;
+  launch: (agentId: string, note: string) => Promise<{ success: boolean; cliRunning?: boolean; error?: string }>;
   /** Types the note into a session already up (the Dashboard started it first). */
   typeNote: (agentId: string, note: string) => Promise<boolean>;
   /** Resolves once the launch's session is up, or false past the bound. */
@@ -162,28 +162,35 @@ export async function resumeInterrupted(previous: PreviousRun, deps: ResumeDeps)
       delegations: handedTo.map((a) => ({ name: a.name || a.id, resumed: workingIds.has(a.id) })),
     });
 
-    if (deps.cliRunning(agent)) {
-      const up = await deps.sessionUp(agent.id, SESSION_UP_MS);
+    // The work it was handed is the work it resumes: bound to the terminal it
+    // runs in now, its end reaches whoever handed it over (agent-watch).
+    const bindToItsTerminal = () => {
+      if (agent.requestedBy && agent.ptyId) agent.requestedBy = { ...agent.requestedBy, ptyId: agent.ptyId };
+    };
+    const typeInItsSession = async (met: string) => {
+      // A start it met that did not come up leaves a shell, which takes no note.
+      const up = await deps.sessionUp(agent.id, SESSION_UP_MS) && deps.cliRunning(agent);
       const typed = up && await deps.typeNote(agent.id, note);
+      if (typed) bindToItsTerminal();
       outcomes[index] = typed ? { agentId: agent.id, how: 'typed' } : { agentId: agent.id, how: 'failed', why: 'its session did not take the note' };
-      log(`[resume] ${agent.id}: already running again, ${typed ? 'the note typed in its session' : 'the note could not be typed'}`);
-      return;
-    }
+      log(`[resume] ${agent.id}: ${met}, ${typed ? 'the note typed in its session' : 'the note could not be typed'}`);
+    };
+    if (deps.cliRunning(agent)) return typeInItsSession('already running again');
 
-    let result: { success: boolean; error?: string };
+    let result: { success: boolean; cliRunning?: boolean; error?: string };
     try {
       result = await deps.launch(agent.id, note);
     } catch (err) {
       result = { success: false, error: (err as Error).message };
     }
+    // Refused for a start already in hand, the window's (oneStartAtATime, core/agent-launch.ts): its session takes the note.
+    if (!result.success && result.cliRunning) return typeInItsSession('already being started');
     if (!result.success) {
       log(`[resume] ${agent.id}: could not be resumed: ${result.error ?? 'the launch failed'}`);
       outcomes[index] = { agentId: agent.id, how: 'failed', why: result.error ?? 'the launch failed' };
       return;
     }
-    // The work it was handed is the work it resumes: bound to the terminal it
-    // runs in now, its end reaches whoever handed it over (agent-watch).
-    if (agent.requestedBy && agent.ptyId) agent.requestedBy = { ...agent.requestedBy, ptyId: agent.ptyId };
+    bindToItsTerminal();
     log(`[resume] ${agent.id}: resumed with the note`);
     outcomes[index] = { agentId: agent.id, how: 'launched' };
     await deps.sessionUp(agent.id, SESSION_UP_MS);

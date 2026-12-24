@@ -12,6 +12,8 @@ import * as path from 'node:path';
  * M1. (the Audit's M1 on #713, 2026-12-10, before the fix) The message the runner is launched on is never in its
  *     inbox: it is the launch's prompt, never typed through writeProgrammaticInput, where the inbox records. It must be
  *     recorded under its sender's line, typed into the terminal the runner starts in, as the session's prompt.
+ * N1. (BAC-919, the third reading) A runner left asleep at launch is told why at its next one. That launch is refused, a
+ *     start of the runner being in hand already: the note is lost with it, and the launch that goes through says nothing.
  */
 
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>());
@@ -27,26 +29,33 @@ vi.mock('electron', () => ({
 import { agents } from '../../../electron/core/agent-manager';
 import { registerAgentLauncher, type AgentLaunchOptions } from '../../../electron/core/agent-launch';
 import { registerChatHandlers } from '../../../electron/handlers/chat-handlers';
-import { sendToChat } from '../../../electron/services/chat-runners';
+import { leaveRunnersAsleep, sendToChat } from '../../../electron/services/chat-runners';
+import { chatLimitOf } from '../../../electron/services/chats';
 import { createAgentInbox, resetAgentInbox } from '../../../electron/services/agent-inbox';
 import { senderLine } from '../../../electron/core/pty-manager';
 import type { AgentStatus } from '../../../electron/types';
 
+/** A project with a chat whose runner is stopped. */
+async function chatWithRunner() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-launch-sender-'));
+  const project = path.join(dir, 'project');
+  fs.mkdirSync(project);
+  agents.clear();
+  const put = (id: string, fields: Partial<AgentStatus>) => agents.set(id, {
+    id, name: id, status: 'idle', provider: 'claude', projectPath: project, skills: [], output: [],
+    lastActivity: '2026-10-29T08:00:00.000Z', ...fields,
+  } as AgentStatus);
+  put('lead', { role: 'orchestrator' });
+  const store = registerChatHandlers({ agents, file: path.join(dir, 'chats.json') });
+  const chat = (await handlers.get('chat:create')!({}, { projectPath: project, title: 'Release' })) as { id: string };
+  put('runner', { role: 'worker', kind: 'chat', chatId: chat.id, teamOrchestratorId: 'lead', status: 'stopped' });
+  expect(store.setRunner(chat.id, 'runner')).toMatchObject({ runnerId: 'runner' });
+  return { dir, chat, put };
+}
+
 describe("a chat's runner launched by a message", () => {
   it("F7. is launched with that message's sender; M1. which is in its inbox, typed into its new terminal", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-launch-sender-'));
-    const project = path.join(dir, 'project');
-    fs.mkdirSync(project);
-    agents.clear();
-    const put = (id: string, fields: Partial<AgentStatus>) => agents.set(id, {
-      id, name: id, status: 'idle', provider: 'claude', projectPath: project, skills: [], output: [],
-      lastActivity: '2026-10-29T08:00:00.000Z', ...fields,
-    } as AgentStatus);
-    put('lead', { role: 'orchestrator' });
-    const store = registerChatHandlers({ agents, file: path.join(dir, 'chats.json') });
-    const chat = (await handlers.get('chat:create')!({}, { projectPath: project, title: 'Release' })) as { id: string };
-    put('runner', { role: 'worker', kind: 'chat', chatId: chat.id, teamOrchestratorId: 'lead', status: 'stopped' });
-    expect(store.setRunner(chat.id, 'runner')).toMatchObject({ runnerId: 'runner' });
+    const { dir, chat } = await chatWithRunner();
     const launched: Array<{ id: string; options?: AgentLaunchOptions }> = [];
     // The launch opens the runner's terminal, as startAgentCli does.
     registerAgentLauncher(async (id, _prompt, options) => {
@@ -69,5 +78,27 @@ describe("a chat's runner launched by a message", () => {
     expect(inbox.list('runner')).toEqual([expect.objectContaining({
       sender: slack, header: senderLine(slack), text: 'LAUNCH-SENDER rebase onto main', state: 'typed', typedIntoTerminal: 'pty-runner', launch: true,
     })]);
+  });
+
+  it('N1. keeps what it is told at its next launch when that launch is refused, and is told once', async () => {
+    const { chat, put } = await chatWithRunner();
+    // As many runners more recently active as this machine runs at once: this one is left asleep.
+    const others = Array.from({ length: chatLimitOf(os.totalmem(), process.env).limit }, (_, i) => `other-${i}`);
+    for (const id of others) put(id, { kind: 'chat', lastActivity: '2026-10-29T09:00:00.000Z' });
+    expect([...leaveRunnersAsleep(['runner', ...others].map((agentId) => ({ agentId })))]).toEqual(['runner']);
+    for (const id of others) agents.delete(id);
+    const prompts: string[] = [];
+    registerAgentLauncher(async (_id, prompt) => {
+      prompts.push(prompt);
+      return prompts.length === 1 ? { success: false, cliRunning: true, error: 'runner is already being started.' } : { success: true };
+    });
+
+    expect(await sendToChat(chat.id, 'FIRST')).not.toHaveProperty('success', true);
+    expect(await sendToChat(chat.id, 'SECOND')).toMatchObject({ success: true });
+    expect(await sendToChat(chat.id, 'THIRD')).toMatchObject({ success: true });
+
+    const note = prompts[0].slice(0, -'FIRST'.length);
+    expect(note.trim()).not.toBe('');
+    expect(prompts).toEqual([`${note}FIRST`, `${note}SECOND`, 'THIRD']);
   });
 });

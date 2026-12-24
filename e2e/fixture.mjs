@@ -710,10 +710,40 @@ function markHiddenSettingsReset(home) {
   fs.writeFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), by: 'e2e fixture' })}\n`, { mode: 0o600 });
 }
 
-export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, hiddenSettingsReset = false, onLaunch, ...options } = {}) {
+/** The providers that run a CLI of their own; every other one runs the claude binary (electron/providers/index.ts). */
+const OTHER_CLIS = ['codex', 'gemini', 'grok', 'opencode', 'kilo', 'pi', 'amp', 'qwen-code', 'antigravity'];
+
+/**
+ * Has each stand-in of claude the sandbox is seeded with, an agent's or Settings', answer `--version`, which Tars asks
+ * a script before its first launch (BAC-919). One that does not know the question would be started once more as a
+ * session, and hold its agent's launch 3 s. The version is the last one that gets no state mod: agents run as before.
+ * Node scripts inside the sandbox only, and none that has an answer of its own: a live spec's shell script starts the
+ * real claude, which answers for itself. A spec about a claude that says no version refuses it: launchSandboxed's
+ * `claudeSaysVersion: false`.
+ */
+export function answerVersions(home) {
+  const read = (name) => { try { return JSON.parse(fs.readFileSync(path.join(home, '.tars', name), 'utf8')); } catch { return undefined; } };
+  const agents = read('agents.json');
+  const claudes = (Array.isArray(agents) ? agents : []).filter(a => a && !OTHER_CLIS.includes(a.provider)).map(a => a.cliPath);
+  for (const named of new Set([...claudes, read('app-settings.json')?.cliPaths?.claude])) {
+    if (typeof named !== 'string' || !path.isAbsolute(named) || !fs.existsSync(named)) continue;
+    // On Windows, npm's shim (writeNodeCli): the script beside it.
+    const beside = /\.cmd$/i.test(named) ? /"%dp0%\\([^"]+)" %\*/.exec(fs.readFileSync(named, 'utf8'))?.[1] : undefined;
+    const file = beside ? path.join(path.dirname(named), beside) : named;
+    if (!fs.existsSync(file) || !fs.realpathSync(file).startsWith(fs.realpathSync(home) + path.sep)) continue;
+    const text = fs.readFileSync(file, 'utf8');
+    const firstLine = /^#!.*node.*\n/.exec(text)?.[0] ?? '';
+    if ((!firstLine && !beside) || text.includes('--version')) continue;
+    // On a line the script already has: an error in it keeps its line number.
+    fs.writeFileSync(file, `${firstLine}if (process.argv.length === 3 && process.argv[2] === '--version') { console.log('2.1.288 (Claude Code)'); process.exit(0); } ${text.slice(firstLine.length)}`);
+  }
+}
+
+export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, hiddenSettingsReset = false, claudeSaysVersion = true, onLaunch, ...options } = {}) {
   writeSandboxGitIdentity(sandboxHome);
   if (!hiddenSettingsReset) markHiddenSettingsReset(sandboxHome);
   if (ownerApprovedSeed) recordSeededApprovals(sandboxHome);
+  if (claudeSaysVersion) answerVersions(sandboxHome);
   const app = await electron.launch({
     ...options,
     // A packed app (executablePath, e2e/sandbox-build.packed.spec.ts) runs its own code: no '.' to name it.

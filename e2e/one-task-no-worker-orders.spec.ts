@@ -65,6 +65,7 @@ const HOOKS = path.resolve('hooks');
  * (TASK-HOLD: HOLD_S, the turn a restart of Tars cuts, with a task queued behind it), every step logged with its pid.
  */
 const TURN_STAND_IN = (log: string) => String.raw`
+if (process.argv[2] === '--version') { console.log('2.1.288 (Claude Code)'); process.exit(0); }
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const sid = crypto.randomUUID();
