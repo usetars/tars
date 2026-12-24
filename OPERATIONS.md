@@ -1927,7 +1927,10 @@ added on the Projects page, or an agent's), never the home folder nor a root (`a
     project with no instructions file of its own: `AGENTS.md`, `CLAUDE.md`, either in `.claude/`,
     `AGENTS.override.md` or `CLAUDE.local.md`, a link that leads nowhere included. Beside one of them, a second file would hide the first or be hidden by it. With a
     Claude Code older than 2.1.281, which reads no AGENTS.md in some sessions, or in any before 2.1.277, a `CLAUDE.md` is
-    offered instead (`instructionsFileFor`): whole, or one line, `@AGENTS.md`, when the project has an AGENTS.md alone.
+    offered instead (`instructionsFileFor`) when the project has no instructions file. When it has an AGENTS.md alone,
+    Tars writes no `CLAUDE.md` that imports it (an agent in a worktree or a subfolder would stop on Claude Code's
+    external-import question), and says plainly that this Claude Code reads none of the AGENTS.md and that updating
+    Claude Code is enough.
 - `writeCi(projectPath)`: the workflow committed on `chore/ci` in a worktree of its own (`newWorktree`), the user's
   checkout untouched; never pushed: the project's agents deliver it through the gate loop. Refused when the project has
   a workflow or a `chore/ci` branch already. The worktrees agents work in (their own, their terminals' folders) are

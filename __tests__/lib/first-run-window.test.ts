@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { claudeStepState, setupItems, setupChoice, githubLine, teamLine, firstTaskPreview, type SetupFacts } from '../../src/lib/first-run';
+import { claudeStepState, setupItems, setupChoice, setupNotices, githubLine, teamLine, firstTaskPreview, type SetupFacts } from '../../src/lib/first-run';
 
 /**
  * The first run's window in 2.1.0 (FRO-868 to FRO-872; frames `First run (2.1.0)` and `First run (2.1.0) · states`),
@@ -74,10 +74,11 @@ describe('W3, W4, W5. the setup list under the folder', () => {
     expect(items.find(i => i.step === 'ci')!.label).toMatch(/CI workflow/i);
     expect(items.find(i => i.step === 'claudeMd')!.label).toBe('A short AGENTS.md: the checks, each agent\'s area, and how a change is delivered.');
   });
-  it('W3. an older Claude Code that does not read the project\'s AGENTS.md is offered the one line that leads it there', () => {
-    const line = setupItems(plain({ claudeMd: { exists: false, preview: '@AGENTS.md\n', file: 'CLAUDE.md', leads: 'AGENTS.md' } })).find(i => i.step === 'claudeMd')!;
-    expect(line.label).toBe('A one-line CLAUDE.md: your version of Claude Code reads AGENTS.md through it.');
-    expect(line.seeIt).toBe('@AGENTS.md\n');
+  it('W3. an older Claude Code that reads no AGENTS.md is told so, and offered no CLAUDE.md', () => {
+    const note = 'Your Claude Code is older than 2.1.281 and reads no AGENTS.md: update Claude Code, and it reads it.';
+    const facts = plain({ claudeMd: { exists: true, note } });
+    expect(setupItems(facts).some(i => i.step === 'claudeMd')).toBe(false);
+    expect(setupNotices(facts)).toEqual([note]);
   });
   it('W4. the lines that write a file show it: the CI workflow and AGENTS.md, as main would write them', () => {
     const items = setupItems(plain());

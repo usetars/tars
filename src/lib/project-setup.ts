@@ -50,14 +50,12 @@ export function ciDoneLine(a: CiAnswer, projectPath: string): SetupLine & { note
   };
 }
 
-/** What is said of the one line that has an older Claude Code read the AGENTS.md the project has. */
-export const leadsLine = (file: string, leads: string) => `A one-line ${file}: your version of Claude Code reads ${leads} through it.`;
-
 /** The instructions file main offers or found, by its own name: AGENTS.md, or CLAUDE.md (BAC-1071). */
 export function claudeMdLine(c: Offer['claudeMd'], projectPath: string): OfferLine {
   const file = inProject(c.path, projectPath);
-  return c.state === 'offer'
-    ? { tone: 'waiting', text: c.leads ? leadsLine(file, c.leads) : `A short ${file}: the checks, each agent's area, and how a change is delivered.`, offer: true }
+  if (c.state === 'offer') return { tone: 'waiting', text: `A short ${file}: the checks, each agent's area, and how a change is delivered.`, offer: true };
+  return c.note
+    ? { tone: 'waiting', text: `Has its ${file}. ${c.note}`, offer: false }
     : { tone: 'running', text: `Has its ${file}.`, offer: false };
 }
 

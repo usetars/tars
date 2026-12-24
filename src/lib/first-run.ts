@@ -1,6 +1,6 @@
 import type { ElectronAPI } from '@/types/electron';
 import type { StatusTone } from '@/components/ui';
-import { ciBranch, leadsLine } from '@/lib/project-setup';
+import { ciBranch } from '@/lib/project-setup';
 
 /**
  * What the first run and New team say from main's answers (2.0.7, PR 584's channels; frame `First run (2.0.7) ·
@@ -117,8 +117,8 @@ export interface SetupFacts {
   gh: Gh | null;
   /** The workflow main would write, or why it offers none (or why the folder needs none). */
   ci: { preview: { content: string; checks: string[] } } | { why: string };
-  /** `file`, the name of the one main offers: AGENTS.md unless it says another; `leads`, the project's own it leads to. */
-  claudeMd: { exists: boolean; preview?: string; file?: string; leads?: string };
+  /** `file`, the name of the one main offers: AGENTS.md unless it says another; `note`, why an AGENTS.md is not read. */
+  claudeMd: { exists: boolean; preview?: string; file?: string; note?: string };
   /** The folder's last part: the GitHub repository is named after it. */
   folder?: string;
 }
@@ -152,9 +152,14 @@ export function setupItems(f: SetupFacts): SetupLine[] {
   }
   if (!f.claudeMd.exists) {
     const file = f.claudeMd.file ?? 'AGENTS.md';
-    lines.push({ step: 'claudeMd', label: f.claudeMd.leads ? leadsLine(file, f.claudeMd.leads) : `A short ${file}: the checks, each agent's area, and how a change is delivered.`, checked: true, seeIt: f.claudeMd.preview });
+    lines.push({ step: 'claudeMd', label: `A short ${file}: the checks, each agent's area, and how a change is delivered.`, checked: true, seeIt: f.claudeMd.preview });
   }
   return lines;
+}
+
+/** What the folder says of a file the installed Claude Code reads none of (2.1.2). */
+export function setupNotices(f: SetupFacts): string[] {
+  return f.claudeMd.note ? [f.claudeMd.note] : [];
 }
 
 /** What the deploy is asked: the ticked lines alone, each as true. */

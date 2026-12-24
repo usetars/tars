@@ -76,9 +76,10 @@ describe('the AGENTS.md offer', () => {
     expect(claudeMdDoneLine({ success: true, path: 'C:\\work\\dock\\AGENTS.md' }).text).toBe('Wrote AGENTS.md.');
   });
 
-  it('says what the one line it offers is for, when an older Claude Code does not read the AGENTS.md the project has', () => {
-    expect(claudeMdLine({ state: 'offer', path: `${P}/CLAUDE.md`, content: '@AGENTS.md\n', leads: 'AGENTS.md' }, P))
-      .toEqual({ tone: 'waiting', text: 'A one-line CLAUDE.md: your version of Claude Code reads AGENTS.md through it.', offer: true });
+  it('says plainly that an older Claude Code reads none of the AGENTS.md, and that updating it is enough', () => {
+    const note = 'Your Claude Code is older than 2.1.281 and reads no AGENTS.md: update Claude Code, and it reads it.';
+    expect(claudeMdLine({ state: 'present', path: `${P}/AGENTS.md`, note }, P))
+      .toEqual({ tone: 'waiting', text: `Has its AGENTS.md. ${note}`, offer: false });
   });
 
   it('written says so; refused says main\'s error (4)', () => {
