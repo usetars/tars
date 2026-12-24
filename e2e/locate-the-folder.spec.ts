@@ -341,6 +341,16 @@ test('a folder moved while Tars is open is noticed, with agents or none, and its
     await asks.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(asks).toHaveCount(0);
     expect((await get('cal')).cliRunning).toBe(true);
+    // 15. The Agents page asks too.
+    await go('/agents');
+    await page.locator('[data-agent-card="cal"]').getByRole('button', { name: 'Stop', exact: true }).click({ timeout: 60_000 });
+    await expect(asks).toContainText('The text left in its field will be lost.');
+    await stepShot(page, '13-stop-asks-on-agents');
+    await asks.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(asks).toHaveCount(0);
+    expect((await get('cal')).cliRunning).toBe(true);
+    await go(projectHref(was));
+    await expect(missing).toContainText('atlas-demo is missing since', { timeout: 60_000 });
     await cal.getByRole('button', { name: 'Stop', exact: true }).click();
     await asks.getByRole('button', { name: 'Stop', exact: true }).click();
     await expect.poll(async () => { const a = await get('cal'); return `${a.status} ${a.cliRunning}`; }, { timeout: 30_000 }).toBe('stopped false');

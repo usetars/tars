@@ -168,8 +168,10 @@ describe('the rule', () => {
 
   it('28. still works: what ending its CLI would cut, and nothing else', () => {
     for (const at of [{ status: 'running' }, { status: 'waiting', waitingReason: 'permission' }, { status: 'waiting' }] as const) expect(heldBackBy(facts({}, at)), JSON.stringify(at)).toBe('works');
-    for (const over of [{ starting: true }, { owed: true }, { owes: true }, { pending: true }, { fieldInUse: true }]) expect(heldBackBy(facts(over)), JSON.stringify(over)).toBe('works');
+    for (const over of [{ starting: true }, { owed: true }, { owes: true }, { pending: true }]) expect(heldBackBy(facts(over)), JSON.stringify(over)).toBe('works');
     expect(heldBackBy(facts({ procs: procs({ pid: 4200, ppid: CLI, stat: 'S', age: 60, command: '/bin/zsh -c npm test' }) }))).toBe('works');
+    // Somebody typed there a moment ago, or Tars does: held back, and not said to work.
+    expect(heldBackBy(facts({ fieldInUse: true }))).toBe('unread');
     expect(heldBackBy(facts())).toBeNull();
     for (const over of [{ orchestrator: true }, { resumable: false }, { cliRunning: false }, { bornOutside: [7001] }, { terminalPid: undefined }]) expect(heldBackBy(facts(over)), JSON.stringify(over)).toBeNull();
     for (const at of [{ statusSince: ago(1) }, { status: 'completed' }, { status: 'waiting', waitingReason: 'idle' }, { status: 'error' }] as const) expect(heldBackBy(facts({}, at)), JSON.stringify(at)).toBeNull();
