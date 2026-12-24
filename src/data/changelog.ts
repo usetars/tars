@@ -11,6 +11,7 @@ export const CHANGELOG: Release[] = [
     version: '2.1.2',
     date: '2026-12-21',
     updates: [
+      'An Antigravity agent in auto mode can now use Tars\'s own tools without stopping to ask, so its tasks no longer wait on a question nobody answers. Tools that reach outside Tars still ask.',
       'Kilo is a new program your agents can run, on the model you set in Kilo or on your own model server, once Kilo is installed on your computer. Tars sees when such an agent works, asks for a permission or has finished. It takes work from your other agents and answers them: that answer is cut after about 4,000 characters, and can still be a sentence written before its last action.',
       'Grok agents now work with the rest of your team. Tars sees when one works, has finished or has failed, starts it in the mode you chose, and picks its conversation up again after a restart. The agent that hands it work gets its answer back, where Tars could only say that the task had been delivered.',
       'A Grok agent whose hooks Tars cannot hear, because it is an older Grok or its hooks are turned off, now gets tasks and messages right away again, as before 2.1.2, instead of keeping them waiting. When a Grok agent\'s turn stays silent for 30 minutes, Tars stops waiting for its hooks and lets the queue go on.',
