@@ -635423,17 +635423,6 @@
                       "fontFamily": "$font-mono",
                       "fontSize": 10.5,
                       "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "oaYKQ",
-                      "name": "h",
-                      "fill": "$status-running",
-                      "content": "hermes ✓",
-                      "lineHeight": 1.4,
-                      "fontFamily": "$font-mono",
-                      "fontSize": 10.5,
-                      "fontWeight": "normal"
                     }
                   ]
                 }
@@ -648235,17 +648224,6 @@
                       "name": "t",
                       "fill": "$text-muted",
                       "content": "231k tok",
-                      "lineHeight": 1.4,
-                      "fontFamily": "$font-mono",
-                      "fontSize": 10.5,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "AoYN9",
-                      "name": "h",
-                      "fill": "$status-running",
-                      "content": "hermes ✓",
                       "lineHeight": 1.4,
                       "fontFamily": "$font-mono",
                       "fontSize": 10.5,
@@ -1128905,17 +1128883,6 @@
                           "fontFamily": "$font-mono",
                           "fontSize": 10.5,
                           "fontWeight": "normal"
-                        },
-                        {
-                          "type": "text",
-                          "id": "SDdlZ",
-                          "name": "h",
-                          "fill": "$status-running",
-                          "content": "hermes ✓",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-mono",
-                          "fontSize": 10.5,
-                          "fontWeight": "normal"
                         }
                       ]
                     }
@@ -1132193,17 +1132160,6 @@
                           "name": "t",
                           "fill": "$text-muted",
                           "content": "231k tok",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-mono",
-                          "fontSize": 10.5,
-                          "fontWeight": "normal"
-                        },
-                        {
-                          "type": "text",
-                          "id": "w8lmy9",
-                          "name": "h",
-                          "fill": "$status-running",
-                          "content": "hermes ✓",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
                           "fontSize": 10.5,

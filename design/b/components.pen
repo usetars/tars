@@ -3576,7 +3576,7 @@
                     {
                       "type": "frame",
                       "id": "Nk4B7",
-                      "name": "tooltip Connect Hermes first.",
+                      "name": "tooltip Connect Linear first.",
                       "fill": "$b-raised",
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
@@ -3592,7 +3592,7 @@
                           "id": "HKf9X",
                           "name": "t",
                           "fill": "$b-text",
-                          "content": "Connect Hermes first.",
+                          "content": "Connect Linear first.",
                           "fontFamily": "Geist",
                           "fontSize": 12.5,
                           "fontWeight": "normal"
@@ -3602,7 +3602,7 @@
                     {
                       "type": "frame",
                       "id": "hXhec",
-                      "name": "tab Hermes dim",
+                      "name": "tab Linear dim",
                       "opacity": 0.4,
                       "width": 112,
                       "height": 40,
@@ -3629,7 +3629,7 @@
                               "id": "MoTiH",
                               "name": "t",
                               "fill": "$b-text-2",
-                              "content": "Hermes",
+                              "content": "Linear",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 15,
@@ -17841,7 +17841,7 @@
                     {
                       "type": "frame",
                       "id": "TSKZw",
-                      "name": "tooltip Connect Hermes first.",
+                      "name": "tooltip Connect Linear first.",
                       "fill": "$b-raised",
                       "stroke": "$b-line-strong",
                       "strokeWidth": 1,
@@ -17857,7 +17857,7 @@
                           "id": "C2C4pz",
                           "name": "t",
                           "fill": "$b-text",
-                          "content": "Connect Hermes first.",
+                          "content": "Connect Linear first.",
                           "fontFamily": "Geist",
                           "fontSize": 12.5,
                           "fontWeight": "normal"
@@ -17867,7 +17867,7 @@
                     {
                       "type": "frame",
                       "id": "XWDDb",
-                      "name": "tab Hermes dim",
+                      "name": "tab Linear dim",
                       "opacity": 0.4,
                       "width": 112,
                       "height": 40,
@@ -17894,7 +17894,7 @@
                               "id": "Nhq02",
                               "name": "t",
                               "fill": "$b-text-2",
-                              "content": "Hermes",
+                              "content": "Linear",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 15,
