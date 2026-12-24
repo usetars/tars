@@ -270,10 +270,14 @@ const HELD_PEER_MESSAGE = /^(?:❯\s*)?Deliver\s+this\s+message\s+to\b|\bto\s+al
  * changes (esc)" and its spinner on "(esc can cancel, 4s)", neither Claude's footer (measured 2026-12-20). `footer` is
  * those rows joined: in a narrow terminal claude cuts a footer between words. "enter to confirm ·" before Esc is a
  * dialog's whatever Esc does there ("esc to decline", 2.1.354, 2026-12-24): the Enter that ends a message answers it.
+ * After a key it does not take, the same dialog, open still, ends on "Not answered yet · ↑/↓ to choose · esc to decline",
+ * and the question which folder to add on "(your text is dropped) · esc to exit" (2.1.354, the same day). Read as the
+ * last words of the screen: said in an answer, others follow them.
  */
 function claudeDialogFooter(footer: string): boolean {
   return /\bEsc\s+to\s+cancel\b/.test(footer) || /·\s*esc\s+to\s+(?:cancel|close|go\s+back)\b|\besc\s+to\s+cancel\s*·/.test(footer)
-    || /\benter\s+to\s+confirm\s*·\s*esc\s+to\s+[a-z]/i.test(footer);
+    || /\benter\s+to\s+confirm\s*·\s*esc\s+to\s+[a-z]/i.test(footer)
+    || /(?:\bnot\s+answered\s+yet\s*·.*·\s*esc\s+to\s+[a-z ]+|·\s*esc\s+to\s+(?:decline|exit))$/i.test(footer);
 }
 
 /**
