@@ -18,9 +18,13 @@ const ICON = 'w-3.5 h-3.5 shrink-0';
 
 export type AgentRun = 'stop' | 'wake' | 'start';
 
-/** What its button does: an agent that sleeps, or comes back, is woken; one whose CLI is up is stopped. */
+/**
+ * What its button does: an agent that sleeps, or comes back, is woken; one that works is stopped. So is one at rest whose
+ * terminal is open while its folder is missing: finding the folder again may wait for it (services/project-locate.ts).
+ */
 export function runOf(agent: AgentStatus): AgentRun {
   if (agent.waking || agent.status === 'asleep') return 'wake';
+  if ((agent.pathMissing || agent.projectMissingSince) && (agent.cliRunning || agent.ptyId)) return 'stop';
   return agent.status === 'running' || agent.status === 'waiting' ? 'stop' : 'start';
 }
 
