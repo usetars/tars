@@ -32,7 +32,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
 const MAIN = ['Home', 'Workspace', 'Kanban', 'Schedules', 'Settings'];
 // No Load window: 2.1.0 has no such page (the owner's decision of 01/12; e2e/load-window-no-way-in.spec.ts).
-const MORE = ['Projects', 'Agents', 'Review', 'Logs', 'Vault', 'Extensions', 'Usage', 'Traces', 'Resources', 'Brain', "What's New"];
+const MORE = ['Projects', 'Agents', 'Review', 'Logs', 'Vault', 'Extensions', 'Usage', 'Traces', 'Resources', 'Brain', 'Changelog'];
 
 test('the shell of the frames: the main menu, Tars first, no made-up chats, More and its pages as cards, Settings a page at General with its Window colors row', async () => {
   test.setTimeout(300_000);

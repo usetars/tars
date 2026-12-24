@@ -19,6 +19,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 6. a very long name or query widens the window past the narrowest (1200), or covers the project;
  * 7. nothing found says nothing, or New agent opens under a card.
  *    a file whose path holds a space gives the field an id no reader follows;
+ * 8. the page of releases, called Changelog, is not found by its old name, What's New, or is shown under it.
  * Red on the build before (feat/v3-home): the keys open nothing. The keys kept: red on f1e5b10301.
  * The artefact: values.json (what each search found, where each result went) and a screenshot per step.
  * Reproduce: npx playwright test e2e/search-window.spec.ts --retries=0
@@ -94,12 +95,15 @@ test('the search window: opened by its keys, it finds chats, agents, pages, acti
     await expect(search, 'a press outside closes it').toHaveCount(0);
 
     // 3, 4. An agent by its name, a chat, a page, one of More, each opened by Enter.
-    const enter = async (typed: string, name: string) => {
-      await open();
-      await field.fill(typed);
+    const enterChosen = async (name: string) => {
       await expect(marked).toContainText(name);
       await page.keyboard.press('Enter');
       await expect(search).toHaveCount(0);
+    };
+    const enter = async (typed: string, name: string) => {
+      await open();
+      await field.fill(typed);
+      await enterChosen(name);
     };
     await enter('frontend', 'Frontend');
     await expect.poll(() => at(page), { timeout: 30_000 }).toBe('/?agent=fe');
@@ -107,6 +111,20 @@ test('the search window: opened by its keys, it finds chats, agents, pages, acti
     await expect.poll(() => at(page), { timeout: 30_000 }).toMatch(/^\/chats\?chat=/);
     await enter('schedules', 'Schedules');
     await expect.poll(() => at(page), { timeout: 30_000 }).toBe('/crons');
+    // 8. By its name, and by the old one, with an apostrophe or without.
+    const releases = page.getByRole('dialog', { name: 'Changelog', exact: true });
+    const byName: Record<string, string[]> = {};
+    for (const typed of ['changelog', "what's new", 'What\u2019s New', 'whats new']) {
+      await open();
+      await field.fill(typed);
+      byName[typed] = await words();
+      await enterChosen('Changelog');
+      await expect(releases).toBeVisible({ timeout: 30_000 });
+      await page.keyboard.press('Escape');
+      await expect(releases).toHaveCount(0);
+    }
+    seen.changelog = byName;
+    expect(Object.values(byName).flat().filter(row => /what.?s new/i.test(row)), 'the old name is never shown').toEqual([]);
     await enter('resources', 'Resources');
     const card = page.getByRole('dialog', { name: 'Resources', exact: true });
     await expect(card).toBeVisible({ timeout: 30_000 });

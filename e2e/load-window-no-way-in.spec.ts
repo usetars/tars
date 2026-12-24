@@ -29,7 +29,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 /** The launch splash, over the page on every document load until its checks answer (4 s at most). */
 const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
-const MORE = ['Projects', 'Agents', 'Review', 'Logs', 'Vault', 'Extensions', 'Usage', 'Traces', 'Resources', 'Brain', "What's New"];
+const MORE = ['Projects', 'Agents', 'Review', 'Logs', 'Vault', 'Extensions', 'Usage', 'Traces', 'Resources', 'Brain', 'Changelog'];
 const EP = 'ep-0e2e10';
 
 type Row = Record<string, unknown>;
@@ -133,7 +133,7 @@ test('nothing in the window leads to the Load window, whether none is there, one
       states[name] = seen;
       keep({ states });
       expect.soft(seen.more, `${name}: the pages of More`).toEqual(MORE);
-      // Eleven rows of 32, the rule above What's New (9), a gap of 1 between each, the padding and the border.
+      // Eleven rows of 32, the rule above Changelog (9), a gap of 1 between each, the padding and the border.
       expect.soft(seen.moreHeight, `${name}: no empty place left in More`).toBeLessThan(MORE.length * 33 + 9 + 1 + 10 + 2);
       expect.soft(seen.sidebarRow, `${name}: no row above More`).toBe(0);
       expect.soft(seen.agentsCard, `${name}: no Load agents card on the project's page`).toBe(0);
