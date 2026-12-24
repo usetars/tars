@@ -136,6 +136,13 @@ import { EventEmitter } from 'node:events';
  *  Q4. The agent stops while the user's reply is put off: they are told it was
  *      passed on, and the question closes on an answer nobody read.
  *  Q5. A notice in the middle of a turn, with no answer to wait for, waits too.
+ *
+ * Added for a task read by its id just after its end, with no `wait` (task_status, get_agent_output), before the code:
+ *  W1. Its answer is still being read: it is said completed with no answer, which its asker takes for a missing one.
+ *  W2. The answer never comes: the read is held for ever, or the task is not said completed without one.
+ *  W3. A task still at work is held too, by a read that asked for no wait.
+ *  W4. A `wait` that runs out while the answer is being read is answered completed with no answer.
+ *  W5. The reading itself never ends: every read of the task is held with it, or the task goes back to running.
  */
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-run-task-terminal-'));
@@ -146,6 +153,19 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
 }));
 vi.mock('../../../../electron/utils/broadcast', () => ({ broadcastToAllWindows: vi.fn() }));
+
+/** Set by a test: a final answer is read only once this settles (W5). */
+let readingHeld: Promise<void> | undefined;
+vi.mock('../../../../electron/services/terminal-answer', async (original) => {
+  const real = await original<typeof import('../../../../electron/services/terminal-answer')>();
+  return {
+    ...real,
+    readFinalAnswerWhenReady: async (...args: Parameters<typeof real.readFinalAnswerWhenReady>) => {
+      await readingHeld;
+      return real.readFinalAnswerWhenReady(...args);
+    },
+  };
+});
 
 type Typed = { ptyId: string; data: string; taskRef?: string; sender?: { kind: string; id?: string } };
 const typed: Typed[] = [];
@@ -752,6 +772,77 @@ describe('a task\'s final answer after the last action (BAC-1072)', () => {
     const ended = (await call('GET', `/api/tasks/${data.taskId}?wait=10`, 'lead').answer).data.task as Record<string, unknown>;
     expect(ended).toMatchObject({ outcome: 'completed', result: 'What the Stop hook gave.' });
   });
+});
+
+describe('a task read by its id just after its end', () => {
+  /** A task whose turn just ended, its last words beside an action: the ledger has its end, its answer is still to come. */
+  async function justEnded(): Promise<{ dev: AgentStatus; ref: string; ledgerId: string }> {
+    orchestrator();
+    const dev = liveAgent('dev');
+    const { data } = await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'review the notes', answer: 'started' }).answer;
+    const ref = String(data.taskId);
+    await until(() => typed.length === 1);
+    turnBegins(dev, promptOf(typed[0]));
+    claudeSays(dev, [{ type: 'text', text: 'Let me read the notes before I answer.' }, { type: 'tool_use', id: 'tu1', name: 'Read', input: {} }], 'tool_use');
+    await new Promise((r) => setTimeout(r, 30));
+    const asked = Date.now();
+    const running = (await call('GET', `/api/tasks/${ref}`, 'lead').answer).data.task as Record<string, unknown>;
+    expect(running.outcome).toBe('running');
+    expect(Date.now() - asked, '(W3) a task at work is not held').toBeLessThan(400);
+    rests(dev);
+    const ledgerId = String(running.id);
+    expect(liveTaskLedger()!.task(ledgerId)).toMatchObject({ outcome: 'completed' });
+    return { dev, ref, ledgerId };
+  }
+  const read = async (id: string, wait = '') => (await call('GET', `/api/tasks/${id}${wait}`, 'lead').answer).data.task as Record<string, unknown>;
+  let later: ReturnType<typeof setTimeout> | undefined;
+  /** Its final line, written that long after its end (under the 2 s the reader takes a line within), and never once the case is over: the next one has the same transcript. */
+  const answersIn = (dev: AgentStatus, ms: number) => { later = setTimeout(() => claudeSays(dev, [{ type: 'text', text: 'The notes are fine.' }], 'end_turn'), ms); };
+  afterEach(() => clearTimeout(later));
+
+  it('(W1, W3) is given with its answer, by either of its ids', async () => {
+    const { dev, ref, ledgerId } = await justEnded();
+    answersIn(dev, 1_200);
+    const both = await Promise.all([read(ref), read(ledgerId)]);
+    for (const task of both) expect(task).toMatchObject({ outcome: 'completed', stopReason: 'end_turn', result: 'The notes are fine.' });
+  });
+
+  it('(W2) is said completed without an answer when none comes, within seconds', async () => {
+    const { ref } = await justEnded();
+    const asked = Date.now();
+    const task = await read(ref);
+    expect(task.outcome).toBe('completed');
+    expect(task.result).toBeUndefined();
+    expect(Date.now() - asked).toBeGreaterThan(FINAL_ANSWER_WAIT_MS - 500);
+    expect(Date.now() - asked).toBeLessThan(FINAL_ANSWER_WAIT_MS + 3_000);
+    const again = Date.now();
+    expect((await read(ref)).result).toBeUndefined();
+    expect(Date.now() - again, 'held a second time').toBeLessThan(400);
+  }, 30_000);
+
+  it('(W4) a wait that runs out while its answer is being read still gives it', async () => {
+    const { dev, ref } = await justEnded();
+    answersIn(dev, 1_500);
+    expect(await read(ref, '?wait=1')).toMatchObject({ outcome: 'completed', result: 'The notes are fine.' });
+  }, 30_000);
+
+  it('(W5) is not held with a reading that does not end, and has its answer once it does', async () => {
+    let release!: () => void;
+    readingHeld = new Promise((resolve) => { release = resolve; });
+    try {
+      const { dev, ref } = await justEnded();
+      claudeSays(dev, [{ type: 'text', text: 'The notes are fine.' }], 'end_turn');
+      const task = await Promise.race([read(ref), new Promise<null>((r) => setTimeout(() => r(null), 13_000))]);
+      expect(task, 'still held 13 s after its end').not.toBeNull();
+      expect(task!.outcome).toBe('completed');
+      expect(task!.result).toBeUndefined();
+      release();
+      await vi.waitFor(async () => expect(await read(ref)).toMatchObject({ outcome: 'completed', result: 'The notes are fine.' }), { timeout: 5_000 });
+    } finally {
+      release();
+      readingHeld = undefined;
+    }
+  }, 30_000);
 });
 
 describe('the next task while an answer is waited for (BAC-1072)', () => {
