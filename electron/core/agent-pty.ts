@@ -173,7 +173,7 @@ export function spawnAgentPty(opts: {
     ? openEndpointSession(agentId, {
       binary: opts.binaryName, cwd: opts.cwd, home: env.HOME || os.homedir(), env, args: opts.args,
       ...(opts.binaryName === 'claude'
-        ? { claudeVersion: launchedClaudeVersion({ cliPath: opts.cliPath, settingsPath: readAppSettingsFromDisk().cliPaths?.claude, envPath: getPath(env, process.platform) ?? '' }) }
+        ? { claudeVersion: launchedClaudeVersion({ cliPath: opts.cliPath, settingsPath: readAppSettingsFromDisk().cliPaths?.claude, envPath: getPath(env, process.platform) ?? '', cwd: opts.cwd }) }
         : {}),
     })
     : { env: {} as Record<string, string> };
@@ -235,7 +235,7 @@ export function spawnAgentPty(opts: {
       ...managedCliEnv(opts.binaryName, notes),
       // The state mod (services/state-mod.ts), for a claude new enough to load
       // it: its hooks report this terminal's state from inside the CLI.
-      ...stateModLaunchEnv(opts.binaryName, env, opts.cliPath),
+      ...stateModLaunchEnv(opts.binaryName, env, opts.cliPath, opts.cwd),
       // The owner's switch, Claude in Chrome acts without asking (services/chrome-without-asking.ts, held from
       // ~/.tars-private): Claude in Chrome back under bypass, out of the auto mode classifier the server's flag
       // hands it to. After the caller's env, which cannot take it back.

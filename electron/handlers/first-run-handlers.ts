@@ -103,7 +103,7 @@ async function setupStep(step: SetupStepName, projectPath: string, planned: Plan
     return { step, done: true, branch: written.branch, text: `Committed the CI workflow on ${written.branch}, not pushed.` };
   }
   // claudeMd: the project's agents and the team as it will be named, as the offer "See it" showed (claudeMdTeam).
-  return { step, ...claudeMdSaid(project, await writeClaudeMd(project, claudeMdTeam(project, agents.values(), planned), instructionsFileFor(installedClaudeVersion()))) };
+  return { step, ...claudeMdSaid(project, await writeClaudeMd(project, claudeMdTeam(project, agents.values(), planned), instructionsFileFor(installedClaudeVersion(project)))) };
 }
 
 export function registerFirstRunHandlers(deps: FirstRunDeps): void {

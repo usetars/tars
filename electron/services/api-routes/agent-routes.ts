@@ -28,7 +28,7 @@ import { diskRefusal, freeSpace } from '../../core/disk-space';
 import { noteWaker, wakeFromSleep } from '../../core/agent-asleep';
 import { VIA_OF_CHANNEL, clearSessionStart, noteSessionStart, type StartNote } from '../../core/session-start';
 import type { AgentWakeVia } from '../../types';
-import { sessionStarted, sessionStarting, SENDER_WAIT_MS, launchBegins, launchAbandoned, dialogShown, takeSlot } from '../../core/agent-launch';
+import { sessionStarted, sessionStarting, SENDER_WAIT_MS, launchBegins, launchAbandoned, dialogShown, oneStartAtATime, takeSlot } from '../../core/agent-launch';
 import { getProvider, isValidProvider } from '../../providers';
 import { planModeRefusal } from '../../providers/plan-mode';
 import { endpointAutoRefusal } from '../../providers/endpoint-auto';
@@ -214,6 +214,25 @@ async function spawnAgentSession(
   sendJson: SendJson
 ): Promise<boolean> {
   const endedMeanwhile = watchEnds(agent);
+  // Never beside a start of this agent from a window, which holds no lock of this API's (core/agent-launch.ts).
+  return oneStartAtATime(agent.id, endedMeanwhile, () => spawnAgentSessionAlone(agent, prompt, opts, ctx, sendJson, endedMeanwhile), () => {
+    sendJson({
+      error: `${agent.name || agent.id} is already being started: nothing was started or typed. Send it again in a moment.`,
+      starting: true,
+      agent: { id: agent.id, name: agent.name, status: agent.status },
+    }, 409);
+    return false;
+  });
+}
+
+async function spawnAgentSessionAlone(
+  agent: AgentStatus,
+  prompt: string,
+  opts: SpawnOpts,
+  ctx: RouteContext,
+  sendJson: SendJson,
+  endedMeanwhile: () => string | undefined,
+): Promise<boolean> {
   // Not before this Tars listens on its port: the CLI's MCP calls carry its token unproven (core/api-listening.ts).
   if (!(await apiListening())) throw notListening();
   // Never wider than the agent's own mode, whoever asked (modeRefusal): the one
@@ -244,32 +263,43 @@ async function spawnAgentSession(
     sendJson({ error: 'Tars is quitting: no new session is started.', quitting: true }, 503);
     return false;
   }
-  // Nor before the endpoint proxy listens, for an agent on one (services/traces-runtime.ts): refused here, before the
-  // terminal it has is ended below. A turn under way keeps its status; the caller hears why.
-  const notReady = await waitForEndpointProxy(agent.id);
-  // Nor before a claude Tars cannot tell the version of was asked it (services/state-mod.ts): 3 s at most, once.
-  if (!notReady) await claudeVersionBeforeLaunch(getProvider(agent.provider).binaryName, agent.cliPath, agent.worktreePath || agent.projectPath);
-  const ended = endedMeanwhile();
-  if (ended) {
-    sendJson({ error: ended }, 409);
-    return false;
-  }
-  if (notReady) {
-    if (agent.status !== 'running' && agent.status !== 'waiting') markNoTerminal(agent, notReady, saveAgents);
-    // Answered, not thrown: a task or a message that waited its turn has nobody left to catch it (the Audit's M3).
-    sendJson({ error: notReady.message, code: notReady.code }, 503);
-    return false;
-  }
-  // A chat's runner starts within the RAM's limit, whoever starts it (core/agent-launch.ts).
-  const slot = await takeSlot(agent.id);
-  if (!slot.ok) {
-    sendJson({ error: slot.error, chatLimit: true }, 409);
-    return false;
-  }
+  // Under way from here, not from the opening of its terminal below: the waits in between are part of the start, and it
+  // reads as starting for the window and for every sender. One already on its way keeps its own mark. A chat's runner is
+  // marked at that opening only: read as starting, it would pass for one that has its slot already (takeSlot, below).
+  const launch = agent.kind === 'chat' || sessionStarting(agent) ? null : launchBegins(agent.id, { withTask: !!prompt.trim() });
+  const cliAtFirst = cliRunningIn(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined);
+  let started = false;
   try {
-    return await spawnAgentSessionInSlot(agent, prompt, opts, ctx, sendJson);
+    // Nor before the endpoint proxy listens, for an agent on one (services/traces-runtime.ts): refused here, before the
+    // terminal it has is ended below. A turn under way keeps its status; the caller hears why.
+    const notReady = await waitForEndpointProxy(agent.id);
+    // Nor before a claude Tars cannot tell the version of was asked it (services/state-mod.ts): 3 s at most, once.
+    if (!notReady) await claudeVersionBeforeLaunch(getProvider(agent.provider).binaryName, agent.cliPath, agent.worktreePath || agent.projectPath);
+    const ended = endedMeanwhile();
+    if (ended) {
+      sendJson({ error: ended }, 409);
+      return false;
+    }
+    if (notReady) {
+      if (agent.status !== 'running' && agent.status !== 'waiting') markNoTerminal(agent, notReady, saveAgents);
+      // Answered, not thrown: a task or a message that waited its turn has nobody left to catch it (the Audit's M3).
+      sendJson({ error: notReady.message, code: notReady.code }, 503);
+      return false;
+    }
+    // A chat's runner starts within the RAM's limit, whoever starts it (core/agent-launch.ts).
+    const slot = await takeSlot(agent.id);
+    if (!slot.ok) {
+      sendJson({ error: slot.error, chatLimit: true }, 409);
+      return false;
+    }
+    try {
+      started = await spawnAgentSessionInSlot(agent, prompt, opts, ctx, sendJson, cliAtFirst);
+      return started;
+    } finally {
+      slot.release();
+    }
   } finally {
-    slot.release();
+    if (!started && launch) launchAbandoned(agent.id, launch);
   }
 }
 
@@ -297,7 +327,9 @@ async function spawnAgentSessionInSlot(
   prompt: string,
   opts: SpawnOpts,
   ctx: RouteContext,
-  sendJson: SendJson
+  sendJson: SendJson,
+  /** Whether a CLI ran in its terminal when this start was asked for, which ends it knowingly. */
+  cliAtFirst: boolean,
 ): Promise<boolean> {
   // Raw cwd for pty.spawn; toLaunch quotes it for the `cd` command. These
   // must be separate: passing the shell-escaped form to pty.spawn would
@@ -519,6 +551,15 @@ async function spawnAgentSessionInSlot(
   } catch (err) {
     if (!(err instanceof LaunchError)) throw err;
     sendJson({ error: err.message }, 400);
+    return false;
+  }
+
+  // A CLI that came up in its terminal while this start waited (a bot's, or one typed by hand) is not ended for it.
+  if (!cliAtFirst && cliRunningIn(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined)) {
+    sendJson({
+      error: `A CLI came up in the terminal of "${agent.name || agent.id}" while this start waited: starting would end its session. Send the task with /dispatch, which types it in.`,
+      cliRunning: true,
+    }, 409);
     return false;
   }
 

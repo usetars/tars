@@ -59,40 +59,57 @@ interface WhichClaude {
   cliPath?: string;
   settingsPath: string | undefined;
   envPath: string;
+  /** The folder it runs in: asdf's and volta's launchers start the version that folder names. */
+  cwd: string;
 }
 
 const commandOf = (which: WhichClaude) => which.cliPath || which.settingsPath || 'claude';
+
+/** The folder a launch runs in: the one it was given, or the home when that one is gone, as a terminal opens. */
+const folderOf = (cwd: string) => (fs.existsSync(cwd) ? path.resolve(cwd) : os.homedir());
+
+/**
+ * The version a launcher's place says, for claude itself only: its native installer's, or its own npm package's. Null
+ * for any other, which is asked: a package of another name that starts claude has a version of its own, not claude's.
+ */
+function versionByPlace(launcher: string): string | null {
+  const install = classifyInstall(launcher);
+  return install.kind === 'native' || (install.kind === 'npm' && install.pkg === '@anthropic-ai/claude-code') ? install.version : null;
+}
 
 /**
  * The version of the claude a launch runs, read the way the updater reads it
  * (cli-updater.ts): its launcher followed to the native installer's
  * versions/<x.y.z> (itself a link into versions/bundles since 2.1.347 on a
- * Mac) or an npm package's manifest. For any other launcher, what it answered
- * when it was asked (askClaudeVersion). Null when none is found or its version
- * is not known.
+ * Mac) or the manifest of claude's npm package. For any other launcher, what it
+ * answered when it was asked in that folder (askClaudeVersion). Null when none
+ * is found or its version is not known.
  */
 export function launchedClaudeVersion(which: WhichClaude): string | null {
   const launcher = locate(commandOf(which), which.envPath);
   if (!launcher) return null;
   try {
-    const install = classifyInstall(launcher);
-    if (install.kind !== 'other') return install.version;
-    const known = asked.get(launcher);
+    const placed = versionByPlace(launcher);
+    if (placed) return placed;
+    const known = asked.get(askedKey(launcher, which.cwd));
     return known?.file === fileOf(launcher) ? known.version : null;
   } catch {
     return null;
   }
 }
 
-/** How long a launch waits for its launcher's answer, once per file. */
+/** How long a launch waits for its launcher's answer, once per file and folder. */
 const ASK_MS = 3_000;
 
 /**
  * What each launcher answered to `--version`, for the file it was then: null when it gave no version, kept too. By the
- * launcher's own path: volta's are all links to one program, which answers by the name it is started under. In memory
- * only, so a claude updated behind an unchanged script is read again at Tars's next start.
+ * launcher's own path: volta's are all links to one program, which answers by the name it is started under. And by the
+ * folder it was asked in (askedKey), whose files may name the version it starts, or none. In memory only, so a claude
+ * updated behind an unchanged script is read again at Tars's next start.
  */
 const asked = new Map<string, { file: string; version: string | null; answered: Promise<void> }>();
+
+const askedKey = (launcher: string, cwd: string) => `${launcher}\0${folderOf(cwd)}`;
 
 /** The file a launcher starts, as it is now. */
 function fileOf(launcher: string): string {
@@ -101,8 +118,21 @@ function fileOf(launcher: string): string {
   return `${real}\0${mtimeMs}\0${size}`;
 }
 
-/** What tells a CLI which agent of Tars it is, or that a claude started it: none of it is a version's business. */
-const AGENT_VARIABLES = ['CLAUDE_AGENT_ID', 'CLAUDE_MGR_API_TOKEN', 'CLAUDE_MGR_API_TOKEN_FILE', 'CLAUDE_PID', 'CLAUDECODE'];
+/**
+ * What tells a CLI which agent of Tars it is, or that a claude started it: none of it is a version's business. In Tars's
+ * own environment only when an agent started it, as in development.
+ */
+const AGENT_VARIABLES = [
+  'CLAUDE_AGENT_ID', 'CLAUDE_AGENT_NAME', 'CLAUDE_PROJECT_PATH', 'CLAUDE_SKILLS', 'CLAUDE_MGR_API_TOKEN', 'CLAUDE_MGR_API_TOKEN_FILE',
+  'TARS_ENDPOINT_TOKEN', 'CLAUDE_PID', 'CLAUDECODE',
+];
+
+/** Those, and whatever else carries the terminal's token for a model server: ANTHROPIC_AUTH_TOKEN, a CLI's configuration. */
+function withoutAgent(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const token = env.TARS_ENDPOINT_TOKEN;
+  const kept = Object.entries(env).filter(([name, value]) => !AGENT_VARIABLES.includes(name) && !(token && value?.includes(token)));
+  return Object.fromEntries(kept) as NodeJS.ProcessEnv;
+}
 
 /** `2.1.312 (Claude Code)`, a line of its own: another program's version is never taken for claude's. */
 const CLAUDE_VERSION = /^(\d+\.\d+\.\d+\S*) \(Claude Code\)\s*$/m;
@@ -113,11 +143,10 @@ const CLAUDE_VERSION = /^(\d+\.\d+\.\d+\S*) \(Claude Code\)\s*$/m;
  * for what names an agent: a launcher that starts claude whatever it is asked must not post as one.
  */
 async function versionSaidBy(command: string, envPath: string, cwd: string): Promise<string | null> {
-  const env = withPath(process.env, envPath, process.platform) as NodeJS.ProcessEnv;
-  for (const name of AGENT_VARIABLES) delete env[name];
+  const env = withoutAgent(withPath(process.env, envPath, process.platform) as NodeJS.ProcessEnv);
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), ASK_MS); });
-  const said = probeVersion(command, env, ASK_MS, fs.existsSync(cwd) ? cwd : os.homedir())
+  const said = probeVersion(command, env, ASK_MS, folderOf(cwd))
     .then(({ stdout }) => CLAUDE_VERSION.exec(stdout)?.[1] ?? null, () => null);
   const version = await Promise.race([said, late]);
   clearTimeout(timer);
@@ -127,18 +156,19 @@ async function versionSaidBy(command: string, envPath: string, cwd: string): Pro
 
 /**
  * Before a launch: asks its claude's launcher `--version` when the place it is in says none (a script of the user's,
- * pnpm, bun, volta, asdf, npm without -g: BAC-919), for launchedClaudeVersion to read. Once per file, launches
- * together sharing one answer.
+ * pnpm, bun, volta, asdf, npm without -g, another npm package: BAC-919), for launchedClaudeVersion to read. Once per
+ * file and folder, launches together sharing one answer.
  */
-export async function askClaudeVersion(which: WhichClaude & { cwd: string }): Promise<void> {
+export async function askClaudeVersion(which: WhichClaude): Promise<void> {
   const launcher = locate(commandOf(which), which.envPath);
-  if (!launcher || classifyInstall(launcher).kind !== 'other') return;
+  if (!launcher || versionByPlace(launcher)) return;
   const file = fileOf(launcher);
-  let known = asked.get(launcher);
+  const key = askedKey(launcher, which.cwd);
+  let known = asked.get(key);
   if (known?.file !== file) {
     const asking = { file, version: null as string | null, answered: Promise.resolve() };
     asking.answered = versionSaidBy(commandOf(which), which.envPath, which.cwd).then((version) => { asking.version = version; });
-    asked.set(launcher, asking);
+    asked.set(key, asking);
     known = asking;
   }
   await known.answered;
@@ -146,8 +176,8 @@ export async function askClaudeVersion(which: WhichClaude & { cwd: string }): Pr
 
 /**
  * What every start of an agent's terminal waits for before spawnAgentPty, which does not wait: nothing for another CLI
- * or a claude whose place says its version, 3 s at most and once per launcher otherwise. Never rejects: a launch does
- * not fail for want of the mod.
+ * or a claude whose place says its version, 3 s at most and once per launcher and folder otherwise. Never rejects: a
+ * launch does not fail for want of the mod.
  */
 export async function claudeVersionBeforeLaunch(binaryName: string, cliPath: string | undefined, cwd: string): Promise<void> {
   if (binaryName !== 'claude') return;
@@ -157,10 +187,10 @@ export async function claudeVersionBeforeLaunch(binaryName: string, cliPath: str
   } catch { /* no version, no mod */ }
 }
 
-/** The claude Tars's agents run, as Settings and Tars's own PATH name it: null when it cannot be told. */
-export function installedClaudeVersion(): string | null {
+/** The claude a project's agents run, as Settings and Tars's own PATH name it: null when it cannot be told. */
+export function installedClaudeVersion(project: string): string | null {
   const { cliPaths } = readAppSettingsFromDisk();
-  return launchedClaudeVersion({ settingsPath: cliPaths?.claude, envPath: buildFullPath(cliPathDirs(cliPaths)) });
+  return launchedClaudeVersion({ settingsPath: cliPaths?.claude, envPath: buildFullPath(cliPathDirs(cliPaths)), cwd: project });
 }
 
 /** Where the mod ships: beside the bundled MCP servers in a packaged app (extraResources), the repository's root otherwise. */
@@ -245,10 +275,10 @@ export function stateModDir(): string {
  * at the measured version or newer, nothing otherwise. Never throws: a launch
  * does not fail for want of the mod, it keeps today's path.
  */
-export function stateModLaunchEnv(binaryName: string, env: Record<string, string | undefined>, cliPath: string | undefined): Record<string, string> {
+export function stateModLaunchEnv(binaryName: string, env: Record<string, string | undefined>, cliPath: string | undefined, cwd: string): Record<string, string> {
   if (binaryName !== 'claude') return {};
   try {
-    const version = launchedClaudeVersion({ cliPath, settingsPath: readAppSettingsFromDisk().cliPaths?.claude, envPath: getPath(env, process.platform) ?? '' });
+    const version = launchedClaudeVersion({ cliPath, settingsPath: readAppSettingsFromDisk().cliPaths?.claude, envPath: getPath(env, process.platform) ?? '', cwd });
     return stateModEnv({ binaryName, version, dir: stateModDir(), base: env });
   } catch {
     return {};

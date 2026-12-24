@@ -50,7 +50,7 @@ export function registerProjectSetupHandlers(): void {
     const project = projectOf(projectPath);
     if (!project) return { success: false, error: UNKNOWN };
     const planned = Array.isArray(members) ? plannedTeam(members as TeamTemplateMember[], project) : [];
-    return { success: true, ...(await setupOffer(project, claudeMdTeam(project, agents.values(), planned), instructionsFileFor(installedClaudeVersion()))) };
+    return { success: true, ...(await setupOffer(project, claudeMdTeam(project, agents.values(), planned), instructionsFileFor(installedClaudeVersion(project)))) };
   });
 
   ipcMain.handle('project:writeCi', async (_event, projectPath: unknown) => {
@@ -63,7 +63,7 @@ export function registerProjectSetupHandlers(): void {
   ipcMain.handle('project:writeClaudeMd', async (_event, projectPath: unknown) => {
     const project = projectOf(projectPath);
     if (!project) return { success: false, error: UNKNOWN };
-    const written = await writeClaudeMd(project, teamOf(project, agents.values()), instructionsFileFor(installedClaudeVersion()));
+    const written = await writeClaudeMd(project, teamOf(project, agents.values()), instructionsFileFor(installedClaudeVersion(project)));
     return 'code' in written ? { success: false, ...written } : { success: true, ...written };
   });
 

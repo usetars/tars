@@ -7,7 +7,7 @@ import { safeGit } from '../utils/safe-git';
 import { ipcMain, dialog, app } from 'electron';
 import { stopTask, taskBannerOf } from '../services/task-banner';
 import { typeLaunchTask } from '../core/typed-task';
-import { stopAgent } from '../core/agent-stop';
+import { stopAgent, watchEnds } from '../core/agent-stop';
 import { removeAgent } from '../core/agent-remove';
 import { restartRunnersOf } from '../services/chat-runners';
 import { diskSpace, listOrphanFolders, removeOrphanFolders } from '../services/orphan-folders';
@@ -75,7 +75,7 @@ import type { TaskQuery } from '../services/task-cost';
 import { oneReadingAtATime } from '../core/one-reading-at-a-time';
 import { consumeResumeSessionId, launchResumes, resolveResumeSessionId, resumeAsksAccount, spendResume } from '../utils/resume-session';
 import { NEW_CONVERSATION_LINE, NEW_CONVERSATION_NOTE } from '../utils/claude-session-owner';
-import { registerAgentLauncher, launchAgent, launchBegins, launchAbandoned, sessionStarting, type AgentLauncher } from '../core/agent-launch';
+import { registerAgentLauncher, launchAgent, launchBegins, launchAbandoned, oneStartAtATime, sessionStarting, type AgentLauncher } from '../core/agent-launch';
 import { noTerminalAnswer } from '../core/no-terminal';
 import { orchestratorMoved } from '../core/chat-identity';
 import { launchSettings, restartForSettings, noteLaunch, restartAgent, pendingRestarts } from '../core/agent-restart';
@@ -625,14 +625,16 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // those states typed `cd '...' && claude ...` into claude's own input, and
     // the local provider below would have killed the session outright. The
     // terminal says what runs in it; after /exit only the shell is left, and
-    // the start goes ahead.
-    if (agent.ptyId && cliRunningIn(ptyProcesses.get(agent.ptyId))) {
-      return {
+    // the start goes ahead. Asked again after each wait below, during which one may have come up.
+    const cliUp = () => (agent.ptyId && cliRunningIn(ptyProcesses.get(agent.ptyId))
+      ? {
         success: false,
         cliRunning: true,
         error: `${agent.name || id} is still running a CLI in its terminal. Nothing was typed into it: stop the agent first, or give it the task in its terminal.`,
-      };
-    }
+      }
+      : undefined);
+    const running = cliUp();
+    if (running) return running;
 
     // Initialize PTY if agent was restored from disk and doesn't have one
     let ptyJustCreated = false;
@@ -641,6 +643,8 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       const ptyId = await initAgentPty(agent);
       agent.ptyId = ptyId;
       ptyJustCreated = true;
+      const cameUp = cliUp();
+      if (cameUp) return cameUp;
     }
 
     // Provider: agent-level, fallback to options, default to 'claude' (read above, before any refusal).
@@ -648,7 +652,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
 
     // ── For local provider, recreate PTY with Tasmania env vars baked in ──
     if (provider === 'local') {
-
+      const endedMeanwhile = watchEnds(agent);
       const tasmaniaStatus = await getTasmaniaStatus();
       if (tasmaniaStatus.status !== 'running' || !tasmaniaStatus.endpoint) {
         throw new Error('Tasmania is not running or no model is loaded. Start a model in Tasmania settings first.');
@@ -669,6 +673,10 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       if (!(await apiListening())) throw notListening();
       // Nor before a claude Tars cannot tell the version of was asked it (services/state-mod.ts): 3 s at most, once.
       await claudeVersionBeforeLaunch(getProvider('claude').binaryName, agent.cliPath, agent.worktreePath || agent.projectPath);
+      const ended = endedMeanwhile();
+      if (ended) throw new Error(ended);
+      const cameUp = cliUp();
+      if (cameUp) return cameUp;
       refuseWhileQuitting('agent terminal');
       const oldPty = ptyProcesses.get(agent.ptyId!);
       if (oldPty) {
@@ -993,6 +1001,16 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
    * session over it and lose the conversation.
    */
   const startAgentCli: AgentLauncher = async (id, prompt, options) => {
+    const agent = agents.get(id);
+    if (!agent) throw new Error('Agent not found');
+    // Never beside a start of this agent already in hand, one through the API included (core/agent-launch.ts).
+    return oneStartAtATime(id, watchEnds(agent), () => startAgentCliAlone(id, prompt, options), () => ({
+      success: false,
+      cliRunning: true,
+      error: `${agent.name || id} is already being started. Nothing was typed into its terminal: give it the task there once its CLI is up.`,
+    }));
+  };
+  const startAgentCliAlone: AgentLauncher = async (id, prompt, options) => {
     // The agent's first task (core/first-task.ts): typed by a start that opens a new conversation, read from the one
     // this launch resolves (a wake gives no option and continues it all the same), and spent once it launched.
     const agent = agents.get(id);
