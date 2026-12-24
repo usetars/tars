@@ -34,8 +34,9 @@
  * 22. One cannot be opened again: the project that moved is said not to have.
  * 23. The new folder was only added to Tars, no agent in it: it is refused, with nothing the user can do.
  * 26. (8.48) one that runs a chat is named as the agents are, by its orchestrator and its chat, and not as the page names it.
- * 27. (8.49) one at rest with text left in its field is said to work; or what Tars cannot read is said for sure, text or
- *     work; or with several held back for different reasons, one reason is said of all.
+ * 27. (8.49) one at rest with text left in its field is said to work; or with several held back for different reasons, one
+ *     reason is said of all.
+ * 28. (8.52) what Tars cannot tell, work or text, is said for sure, or in two ways.
  * 16. git is told first, then the move is refused: what it changed stays.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -243,15 +244,19 @@ describe('what stops it, before anything moves', () => {
     fleet.push({ id: 'c', name: 'Cleo', projectPath: from, status: 'running' });
     await refused(/^Ana and 2 more are still working\. Stop them first\.$/);
   });
-  it('27. says why each is held back, and only what is known', async () => {
+  it('27, 28. says why each is held back, and only what is known', async () => {
     const one = async (why: HeldBack, says: RegExp) => { held.set('a', why); fleet[0].status = 'running'; await refused(says); };
     await one('text', /^Ana has text left in its field\. Stop it first\.$/);
-    await one('unsure', /^Ana may have text left in its field\. Stop it first\.$/);
-    await one('unread', /^Ana may still be working\. Stop it first\.$/);
+    await one('unsure', /^Ana may not be finished\. Stop it first\.$/);
+    await one('unread', /^Ana may not be finished\. Stop it first\.$/);
     fleet.push({ id: 'b', name: 'Ben', projectPath: from, status: 'running' });
     held.set('a', 'text').set('b', 'text');
     await refused(/^Ana and Ben have text left in their fields\. Stop them first\.$/);
+    held.set('a', 'unread').set('b', 'unsure');
+    await refused(/^Ana and Ben may not be finished\. Stop them first\.$/);
     held.delete('b');
+    await refused(/^Ben is still working\. Ana may not be finished\. Stop them first\.$/);
+    held.set('a', 'text');
     await refused(/^Ben is still working\. Ana has text left in its field\. Stop them first\.$/);
   });
   it('26. one that runs a chat is named by its chat', async () => {

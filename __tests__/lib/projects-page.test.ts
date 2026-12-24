@@ -43,8 +43,11 @@ import type { AgentStatus, ChatView, ProjectSession } from '../../src/types/elec
  *     others rest;
  * 22. (8.48) a chat put away whose agent holds back the project's folder has no row, and nothing on the page stops it; or it
  *     has one with nothing open, with the folder there, or for an agent already in the team; or it counts as an open chat;
- * 23. (8.49) the row of an agent at rest does not say that text is left in its field, which holds the folder back; or says it
- *     for sure where Tars cannot follow the field, with the folder there, or of one that works or asks.
+ * 23. (8.49, 8.52) the row of an agent at rest does not say that text is left in its field, which holds the folder back; or
+ *     says anything of it where Tars cannot follow the field, with the folder there, or of one that works or asks;
+ * 24. (8.51) an agent of a project inside a missing folder, or of a worktree in it, holds the folder back and is not on its
+ *     page; or it is there with the folder there, or for a neighbour whose name starts the same; or it counts in the team;
+ *     or one that only runs a chat is there with nothing open, or under a name the refusal does not use.
  */
 
 // In the window's own time, as the page reads it.
@@ -148,12 +151,46 @@ describe('the chats put away that hold back a missing folder (22)', () => {
   });
 });
 
+describe('the projects inside a missing folder (24)', () => {
+  const gone = { pathMissing: true, projectMissingSince: at(10, 10, 47) };
+  const SITE = `${ATLAS}/site`;
+  const inside = (agents: AgentStatus[], chats: ChatView[] = [], missing = [ATLAS, SITE]) => {
+    const atlas = lines({ missing, agents: [{ ...orion, ...gone }, ...agents], chats }).find(line => line.path === ATLAS)!;
+    return { inside: atlas.inside.map(one => [one.name, one.path, one.team.map(a => a.name)]), team: atlas.team.map(a => a.name) };
+  };
+  const writer = agent({ id: 'w', name: 'Site Writer', projectPath: `${SITE}/`, ...gone });
+
+  it('have their agents on its page, by project, the orchestrator first, and none in its team', () => {
+    const lead = agent({ id: 'l', name: 'Site Lead', role: 'orchestrator', projectPath: SITE, ...gone });
+    const docs = agent({ id: 'd', name: 'Docs', projectPath: `${ATLAS}/docs`, ...gone });
+    expect(inside([writer, lead, docs])).toEqual({ inside: [['docs', `${ATLAS}/docs`, ['Docs']], ['site', SITE, ['Site Lead', 'Site Writer']]], team: ['Orion'] });
+    expect(lines({ missing: ['C:\\code\\atlas'], agents: [agent({ projectPath: 'C:\\code\\atlas' }), agent({ id: 'w', projectPath: 'C:\\code\\atlas\\site' })] })
+      .find(line => line.path === 'C:\\code\\atlas')!.inside).toHaveLength(1);
+  });
+
+  it('have none with the folder there, nor for a neighbour whose name starts the same', () => {
+    expect(inside([agent({ id: 'w', projectPath: SITE })], [], []).inside).toEqual([]);
+    expect(inside([agent({ id: 'n', projectPath: `${ATLAS}-two` })]).inside).toEqual([]);
+  });
+
+  it('so has another project\'s agent whose worktree is in it', () => {
+    expect(inside([agent({ id: 'p', name: 'Pia', projectPath: PIER, worktreePath: `${ATLAS}/.worktrees/pia`, pathMissing: true })]).inside).toEqual([['pier-notes', PIER, ['Pia']]]);
+  });
+
+  it('name one that only runs a chat by its chat, for as long as its terminal is open', () => {
+    const runner = agent({ id: 'r', name: 'Site Lead · Plan', kind: 'chat', projectPath: SITE, ptyId: 'pty-1', ...gone });
+    const plan = chat({ id: 'plan', title: 'Plan', projectPath: SITE, runnerId: 'r', runner: { ...main.runner!, id: 'r' } });
+    expect(inside([runner], [plan]).inside).toEqual([['site', SITE, ['Plan']]]);
+    expect(inside([{ ...runner, ptyId: undefined }], [plan]).inside).toEqual([]);
+  });
+});
+
 describe('text left in a field (23)', () => {
   const missing = { ptyId: 'pty-1', pathMissing: true, projectMissingSince: at(10, 10, 47) };
 
-  it('is said on the row of an agent at rest whose folder is missing, as sure as Tars is', () => {
+  it('is said on the row of an agent at rest whose folder is missing, once Tars is sure', () => {
     expect(fieldSays(agent({ ...missing, fieldText: 'text' }))).toBe('Text left in its field');
-    expect(fieldSays(agent({ ...missing, fieldText: 'unsure' }))).toBe('Text may be left in its field');
+    expect(fieldSays(agent({ ...missing, fieldText: 'unsure' }))).toBeNull();
   });
 
   it('is not said with none, with the folder there, or of one that works or asks', () => {

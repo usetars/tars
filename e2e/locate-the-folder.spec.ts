@@ -32,6 +32,10 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *     chat open or snoozed.
  * 15. (8.49, 8.50) text left in the field of an agent at rest is called work, its row does not say it, or its Stop loses it
  *     with nothing asked; or Cancel stops it.
+ * 16. (8.50) New agent stays orange behind the question on the Agents page.
+ * 17. (8.51) an agent of a project inside the folder holds it back, and the page has neither its row nor its Stop.
+ * 18. (8.52, 8.53) one at rest whose program Tars cannot tell is said to work, or to hold text; or its row says so; or its
+ *     Stop asks nothing.
  * Red on the build before (feat/v3-sessions-every-cli): no "Locate the folder" on the page; 9 to 13, on 7aebd35f9.
  * The artefact: values.json (what the disk holds before, after and after a restart) and a screenshot per step.
  * Reproduce: npx playwright test e2e/locate-the-folder.spec.ts --retries=0
@@ -460,6 +464,108 @@ test('an agent that runs a chat and holds the folder back is named by its chat, 
 
     await use();
     await expect(page.locator('[data-project-moved]')).toBeVisible({ timeout: 60_000 });
+    seen.errors = errors;
+    expect(errors).toEqual([]);
+  } finally {
+    recordValues(seen);
+    await app.close().catch(() => { /* gone */ });
+    await removeHome(home);
+  }
+});
+
+test('an agent of a project inside the folder is stopped from the page, and one Tars cannot tell about only once asked', async () => {
+  test.skip(process.platform === 'win32', 'a folder a CLI works in cannot be renamed on Windows; the units cover the rest');
+  test.setTimeout(300_000);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-locate-inside-'));
+  const real = fs.realpathSync(home);
+  const [was, now] = [path.join(real, 'projects', 'atlas-demo'), path.join(real, 'code', 'Atlas Demo')];
+  const site = path.join(was, 'site');
+  const dir = path.join(home, '.tars');
+  for (const f of [site, path.dirname(now), dir]) fs.mkdirSync(f, { recursive: true });
+  const clis = writeFakeClis(home, ['claude']);
+  // The same stand-in under a name Tars does not know: what runs in that terminal cannot be told.
+  const robin = path.join(home, 'bin', 'robin');
+  fs.copyFileSync(clis.claude, robin);
+  fs.chmodSync(robin, 0o755);
+  const agent = (o: Record<string, unknown>) => ({ character: 'robot', provider: 'claude', status: 'idle', permissionMode: 'bypass', skills: [], createdAt: T0, lastActivity: T0, role: 'worker', ...o });
+  const write = (file: string, held: unknown) => fs.writeFileSync(path.join(dir, file), JSON.stringify(held, null, 2));
+  write('agents.json', [agent({ id: 'dan', name: 'Dan', projectPath: was, cliPath: robin }), agent({ id: 'writer', name: 'Site Writer', projectPath: site, cliPath: clis.claude })]);
+  write('projects.json', [was, site]);
+  write('hermes-connection.json', { mode: 'local', localPort: 9, authMode: 'token' });
+  write('app-settings.json', { autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' });
+  const log = path.join(home, 'fake-cli.jsonl');
+  const errors: string[] = [];
+  const seen: Record<string, unknown> = {};
+  const { app, page, go } = await launch(home, 32181, errors);
+  try {
+    const missing = page.locator('[data-project-missing]');
+    const dialog = page.getByRole('dialog', { name: 'Use this folder for atlas-demo?' });
+    const asks = page.getByRole('dialog', { name: 'Stop Dan?' });
+    const inside = page.getByRole('region', { name: 'site', exact: true });
+    const dan = page.locator('[data-team-member="dan"]');
+    const get = (who: string) => page.evaluate(i => window.electronAPI!.agent.get(i) as unknown as Promise<Held>, who);
+    const start = (who: string, prompt: string) => page.evaluate(p => window.electronAPI!.agent.start(p), { id: who, prompt });
+    const use = async () => {
+      await picks(app, now);
+      await missing.getByRole('button', { name: 'Locate the folder', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Use this folder', exact: true }).click();
+    };
+
+    await go(projectHref(was));
+    await start('dan', 'ECHO first');
+    await start('writer', 'HOLD pricing');
+    await expect.poll(async () => { const a = await get('dan'); return `${/^(idle|completed|waiting)$/.test(a.status)} ${a.cliRunning} ${!!a.currentSessionId}`; }, { timeout: 90_000 }).toBe('true true true');
+    await expect.poll(() => fs.existsSync(log) && fs.readFileSync(log, 'utf8').includes('"hold":"pricing"'), { timeout: 90_000 }).toBe(true);
+    await expect(dan).toBeVisible({ timeout: 60_000 });
+    await expect(inside, 'with the folder there, only its own team').toHaveCount(0);
+
+    // 17. Under the team, headed by its project's name, with its state and its Stop.
+    fs.renameSync(was, now);
+    await expect(missing).toContainText('atlas-demo is missing since', { timeout: 30_000 });
+    await expect(inside.locator('[data-team-member="writer"]')).toContainText('working', { timeout: 30_000 });
+    await use();
+    await expect(missing).toContainText('Not moved: Site Writer is still working. Dan may not be finished. Stop them first.', { timeout: 30_000 });
+    seen.inside = await words(inside);
+    expect(seen.inside).toMatch(/^site 1 Site Writer .*working Stop$/);
+    await stepShot(page, '31-inside-the-folder');
+    await inside.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect.poll(async () => { const a = await get('writer'); return `${a.status} ${a.cliRunning}`; }, { timeout: 30_000 }).toBe('stopped false');
+
+    // 18. One phrase, a row at rest as any other, and a Stop that asks.
+    await use();
+    await expect(missing).toContainText('Not moved: Dan may not be finished. Stop it first.', { timeout: 30_000 });
+    seen.dan = await words(dan);
+    expect(seen.dan).toMatch(/ (\d+ [A-Z][a-z]{2} )?\d\d:\d\d idle Stop$/);
+    await stepShot(page, '32-cannot-tell');
+    await dan.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect(asks).toContainText('Text left in its field may be lost.');
+    await stepShot(page, '33-cannot-tell-asks');
+    await asks.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(asks).toHaveCount(0);
+    expect((await get('dan')).cliRunning).toBe(true);
+
+    // 16. The Agents page asks too, with nothing orange behind.
+    await go('/agents');
+    const fresh = page.getByRole('button', { name: 'New agent', exact: true, includeHidden: true });
+    await expect(fresh).toHaveClass(/(^| )bg-primary( |$)/, { timeout: 60_000 });
+    await page.locator('[data-agent-card="dan"]').getByRole('button', { name: 'Stop', exact: true }).click({ timeout: 60_000 });
+    await expect(asks).toContainText('Text left in its field may be lost.');
+    await expect(fresh).not.toHaveClass(/(^| )bg-primary( |$)/);
+    await stepShot(page, '34-asks-on-agents');
+    await asks.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect.poll(async () => { const a = await get('dan'); return `${a.status} ${a.cliRunning}`; }, { timeout: 30_000 }).toBe('stopped false');
+    await expect(fresh).toHaveClass(/(^| )bg-primary( |$)/);
+
+    // Nobody holds it back any more: the project moves, and the one inside with it.
+    await go(projectHref(was));
+    await expect(missing).toContainText('atlas-demo is missing since', { timeout: 60_000 });
+    await use();
+    await expect(page.locator('[data-project-moved]')).toBeVisible({ timeout: 60_000 });
+    await expect(inside).toHaveCount(0);
+    const held = JSON.parse(fs.readFileSync(path.join(dir, 'agents.json'), 'utf8')) as { agents?: Array<Record<string, string>> };
+    seen.paths = Object.fromEntries((held.agents ?? held as unknown as Array<Record<string, string>>).map(a => [a.id, a.projectPath]));
+    expect(seen.paths).toEqual({ dan: now, writer: path.join(now, 'site') });
+    await stepShot(page, '35-moved-with-it');
     seen.errors = errors;
     expect(errors).toEqual([]);
   } finally {
