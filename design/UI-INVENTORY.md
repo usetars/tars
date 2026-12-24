@@ -37,8 +37,8 @@ the picture link previews show. It was forked from `tars-redesign.pen` on 2026-0
 only the landing kept, and the landing frame left the first two documents in the
 same change. Draw anything for the site in `landing.pen`.
 
-`design/b/first-launch.pen` holds the installation and the setup assistant of 3.0.0, in direction B: 73 states: 1.10 to 1.86, 1.90
-and 1.95, then A1 to A15 for the first project, 438 root frames. 1.79 to 1.82 are gone, their numbers stay empty: Hermes is set up as any other
+`design/b/first-launch.pen` holds the installation and the setup assistant of 3.0.0, in direction B: 76 states: 1.10 to 1.86, 1.90,
+1.95 and 1.97 to 1.99, then A1 to A15 for the first project, 456 root frames; 1.96 is kept for a question not answered yet. A program's page starts at `not installed`, with Install (1.97), and Kilo and Hermes have theirs (1.98, 1.99). An account's address is written only where Tars is given it: else the page says `signed in`. 1.79 to 1.82 are gone, their numbers stay empty: Hermes is set up as any other
 program. While one signs in, 1.23 gives the code the page must show, as 15.225 does. A code that expired and a sign-in not
 accepted are said on the line of 1.25, in the words of 15.228 and of 15.230. `design/b/settings.pen` holds its Settings, a whole page with seven tabs and a
 search at their right: 64 states numbered 15.159 to 15.246, 376 root frames; 15.165 to 15.176 are gone, their numbers stay empty: the assistants one
