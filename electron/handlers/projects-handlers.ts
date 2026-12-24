@@ -5,7 +5,7 @@ import { sessionStarting } from '../core/agent-launch';
 import { agentsLoadFailure, readAgentPaths, settleAgents } from '../core/agent-manager';
 import { removeAgent } from '../core/agent-remove';
 import { stopAgent } from '../core/agent-stop';
-import { moveProject, type MoveDeps } from '../core/project-move/move';
+import { moveProject, whyNotMoved, type MoveDeps } from '../core/project-move/move';
 import { ptyProcesses } from '../core/pty-manager';
 import { host } from '../host/host';
 import { codexHome } from '../providers/codex-cli';
@@ -110,7 +110,7 @@ export function registerProjectsHandlers(deps: ProjectsHandlerDeps): RemovedProj
   });
 
   // What Tars holds in memory of the files a move rewrites (core/project-move/places.ts): written before it, read after.
-  const moveDeps: Omit<MoveDeps, 'folders' | 'others'> = {
+  const moveDeps: Omit<MoveDeps, 'folders' | 'projects'> = {
     dataDir: DATA_DIR,
     privateDir: PRIVATE_DIR,
     claudeJson: path.join(os.homedir(), '.claude.json'),
@@ -142,7 +142,8 @@ export function registerProjectsHandlers(deps: ProjectsHandlerDeps): RemovedProj
       return chats && `its chats cannot be changed now: ${chats}`;
     },
     repair: async (folder, worktrees) => { await safeGit(folder, ['worktree', 'repair', ...worktrees]); },
-    move: (request, folders, others) => moveProject(request, { ...moveDeps, folders: () => folders, others: () => others }),
+    check: (request, folders, projects) => whyNotMoved(request, { ...moveDeps, folders: () => folders, projects: () => projects }),
+    move: (request, folders, projects) => moveProject(request, { ...moveDeps, folders: () => folders, projects: () => projects }),
   });
 
   host().handle('projects:locate', async (event, params: unknown) => {

@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import type { MoveRequest, Moved } from '../core/project-move/move';
+import { realOf, type MoveRequest, type Moved } from '../core/project-move/move';
 import { moverOf } from '../core/project-move/places';
 import { isUnder, samePath } from '../platform/path-compare';
 
@@ -27,7 +27,9 @@ export interface ProjectLocateDeps {
   problem(): string | null;
   /** `git worktree repair` in the project's folder, for the worktrees that moved with it. */
   repair(folder: string, worktrees: string[]): Promise<void>;
-  move(request: MoveRequest, folders: string[], others: string[]): Moved;
+  /** Why the move would be refused, or null: everything is looked at, nothing changed. */
+  check(request: MoveRequest, folders: string[], projects: string[]): string | null;
+  move(request: MoveRequest, folders: string[], projects: string[]): Moved;
 }
 
 export interface ProjectLocated { success: true; path: string }
@@ -40,6 +42,13 @@ export interface ProjectNotLocated {
 }
 
 const reasonOf = (err: unknown) => (err instanceof Error ? err.message : String(err)).trim().split('\n')[0].replace(/[.\s]+$/, '');
+/** Why git failed, in its words: its error comes after the worktrees it did find. */
+const gitReason = (err: unknown) => {
+  const lines = String((err as { stderr?: unknown })?.stderr ?? '').split('\n').map(l => l.trim()).filter(Boolean);
+  return reasonOf(lines.find(l => /^(fatal|error):/.test(l)) ?? lines[0] ?? err);
+};
+/** Both ways the project's folder may be named: as Tars has it, and as the system does when a link led to it. */
+const moverFor = (from: string, to: string) => moverOf({ from, to, realFrom: realOf(from), realTo: realOf(to) });
 const isFolder = (p: string) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 /** Gone for sure: what cannot be looked at (a disk that is not answering) counts as there. */
 const isGone = (p: string) => { try { fs.lstatSync(p); return false; } catch (err) { return ['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException).code ?? ''); } };
@@ -71,22 +80,22 @@ export function createProjectLocate(deps: ProjectLocateDeps): { locate(params: u
       if (isUnder(other, to)) return `${to} holds another project, ${other}.`;
       if (isUnder(to, other)) return `${to} is inside another project, ${other}.`;
     }
-    const m = moverOf({ from, to });
+    const m = moverFor(from, to);
     const its = (p: string | undefined) => !!p && m.at(p) !== p;
     const running = agents.filter(a => (its(a.projectPath) || its(a.worktreePath)) && deps.running(a));
     return running.length ? stillRunning(running.map(a => a.name || a.id)) : null;
   };
 
-  /** The worktrees git keeps for this repository that lay in the project's folder, where they are now. */
+  /** The worktrees git keeps for this repository that lay in the project's folder, where they are now: those still one. */
   const worktreesOf = (from: string, to: string): string[] => {
-    const m = moverOf({ from, to });
+    const m = moverFor(from, to);
     const kept = path.join(to, '.git', 'worktrees');
     return namesIn(kept).flatMap(name => {
       let link: string;
       try { link = fs.readFileSync(path.join(kept, name, 'gitdir'), 'utf8').trim(); } catch { return []; }
       const folder = path.dirname(path.resolve(path.join(kept, name), link));
       const now = m.at(folder);
-      return now !== folder && isFolder(now) ? [now] : [];
+      return now !== folder && fs.existsSync(path.join(now, '.git')) ? [now] : [];
     });
   };
 
@@ -95,26 +104,32 @@ export function createProjectLocate(deps: ProjectLocateDeps): { locate(params: u
     if (refused) return no('refused', refused);
 
     const worktrees = worktreesOf(from, to);
-    // A project that is itself a worktree has a file there: its repository is told where it went.
-    if (worktrees.length || fs.statSync(path.join(to, '.git'), { throwIfNoEntry: false })?.isFile()) {
+    const back = moverFor(to, from);
+    const m = moverFor(from, to);
+    /** The project's folders a CLI may have worked in, and every project: read again right before the move. */
+    const places = (): [folders: string[], projects: string[]] => {
+      const found = [path.join(to, '.worktrees'), path.join(to, '.claude', 'worktrees')].flatMap(dir => namesIn(dir).map(n => path.join(dir, n)));
+      const agents = deps.agents();
+      const folders = [...new Set([
+        ...[...worktrees, ...found].map(p => back.at(p)),
+        ...agents.map(a => a.worktreePath ?? ''), ...deps.sessionFolders(),
+      ])].filter(p => !!p && !samePath(p, from) && m.at(p) !== p);
+      return [folders, [...new Set([...deps.projects(), ...agents.map(a => a.projectPath)])].filter(p => !!p)];
+    };
+    const would = deps.check({ from, to }, ...places());
+    if (would) return no('refused', would);
+
+    // Its worktrees, wherever they are, look for it where it was. One that is itself a worktree has a file there: its
+    // repository is told where it went.
+    if (namesIn(path.join(to, '.git', 'worktrees')).length || fs.statSync(path.join(to, '.git'), { throwIfNoEntry: false })?.isFile()) {
       try { await deps.repair(to, worktrees); } catch (err) {
-        return no('refused', `git could not find its worktrees again: ${reasonOf(err)}. Nothing was changed.`);
+        return no('refused', `git could not find its worktrees again: ${gitReason(err)}.`);
       }
     }
     // An agent may have started meanwhile. From here to the end of the move, nothing else of Tars's runs.
     const since = refusal(from, to);
     if (since) return no('refused', since);
-
-    const back = moverOf({ from: to, to: from });
-    const found = [path.join(to, '.worktrees'), path.join(to, '.claude', 'worktrees')].flatMap(dir => namesIn(dir).map(n => path.join(dir, n)));
-    const m = moverOf({ from, to });
-    const agents = deps.agents();
-    const folders = [...new Set([
-      ...[...worktrees, ...found].map(p => back.at(p)),
-      ...agents.map(a => a.worktreePath ?? ''), ...deps.sessionFolders(),
-    ])].filter(p => !!p && !samePath(p, from) && m.at(p) !== p);
-    const others = [...new Set([...deps.projects(), ...agents.map(a => a.projectPath)])].filter(p => !!p && m.at(p) === p);
-    const moved = deps.move({ from, to }, folders, others);
+    const moved = deps.move({ from, to }, ...places());
     return moved.ok ? { success: true, path: to } : no(moved.code, moved.error);
   };
 
