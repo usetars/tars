@@ -8,6 +8,7 @@ import { projectMoved } from '../../src/lib/project-moved';
  * 1. One of them keeps the old path: the project loses its place, its grid, or shows an agent the user hid.
  * 2. A project whose name only starts the same is changed.
  * 3. What is kept for the new folder already is written over.
+ * 5. A project inside the one that moved is left behind.
  * 4. A value that is not what the window writes, or a storage that refuses, stops the page.
  */
 
@@ -37,6 +38,21 @@ describe('what the window keeps by project', () => {
     expect(JSON.parse(s.held['terminals-tab-manager'])).toEqual({ customTabs: [{ id: 't', name: FROM }], activeTab: { type: 'project', projectPath: TO } });
     expect(JSON.parse(s.held['tars-dashboard-board-layout'])).toEqual({ [TO]: 'grid' });
     expect([s.held['tars-home-project'], s.held['tars-theme']]).toEqual([TO, 'light']);
+  });
+
+  it('5. what is inside it follows too', () => {
+    const s = store({
+      'terminals-project-tab-order': JSON.stringify([`${FROM}/api`, FROM, '/p/atlas-hermes/api']),
+      'terminals-hidden-agents': JSON.stringify({ [`${FROM}/api`]: ['a1'] }), 'tars-home-project': `${FROM}/api`,
+      'terminals-tab-manager': JSON.stringify({ activeTab: { projectPath: `${FROM}/api` } }),
+    });
+    projectMoved(FROM, TO, s);
+    expect(JSON.parse(s.held['terminals-project-tab-order'])).toEqual([`${TO}/api`, TO, '/p/atlas-hermes/api']);
+    expect(JSON.parse(s.held['terminals-hidden-agents'])).toEqual({ [`${TO}/api`]: ['a1'] });
+    expect([JSON.parse(s.held['terminals-tab-manager']).activeTab.projectPath, s.held['tars-home-project']]).toEqual([`${TO}/api`, `${TO}/api`]);
+    const w = store({ 'tars-home-project': 'C:\\p\\atlas\\api' });
+    projectMoved('C:\\p\\atlas', 'D:\\new', w);
+    expect(w.held['tars-home-project']).toBe('D:\\new\\api');
   });
 
   it('3. leaves what the new folder has', () => {

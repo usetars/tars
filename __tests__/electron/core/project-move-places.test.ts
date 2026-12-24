@@ -22,6 +22,7 @@ import { lessonTrusted, signLesson, type Lesson } from '../../../electron/servic
  * 9. A lesson moves without its signature, and is refused from then on; or one that was refused is signed by the move.
  * 10. A field this Tars does not know is dropped on the way.
  * 11. A folder on another computer (a remote agent's) is changed.
+ * 13. The project was kept under two names, a link's and its own: the second takes the place of the first.
  * 12. Lessons that were never valid, left where the project was once, keep it from ever moving back there.
  */
 
@@ -126,6 +127,20 @@ describe('each place Tars keeps it in', () => {
     both('lesson-correctors.json', { version: 1, projects: { [FROM]: ['a'], [TO]: ['b'] } });
     both('bus.json', { memberOverrides: {}, threads: [], messages: [{ roomId: `project:${FROM}` }, { roomId: `project:${TO}` }] });
     both('load-grants.json', { version: 1, projects: [{ path: FROM }, { path: TO }] });
+  });
+
+  it('8. nor the messages of a project inside it with those left there', () => {
+    const room = (p: string) => ({ roomId: `project:${p}` });
+    expect(() => moved('bus.json', { memberOverrides: {}, threads: [], messages: [room(`${FROM}/api`), room(`${TO}/api`)] })).toThrow(MoveRefused);
+    expect(() => moved('bus.json', { memberOverrides: {}, threads: [], messages: [room(`${FROM}/api`), room(FROM), room(OTHER)] })).not.toThrow();
+  });
+
+  it('13. under two names, it is refused rather than one of them lost', () => {
+    const l = moverOf({ from: '/tmp/atlas', to: '/new', realFrom: '/private/tmp/atlas', realTo: '/new', platform: 'darwin' });
+    const both = { '/tmp/atlas': 2, '/private/tmp/atlas': 5 };
+    expect(() => place('chats.json').move({ version: 1, numbers: both, chats: [] }, l, ctx)).toThrow(/two names/);
+    const record = (p: string) => ({ path: p, formerPaths: [] });
+    expect(() => place('project-registry.json').move({ version: 1, projects: Object.keys(both).map(record) }, l, { ...ctx, projects: ['/tmp/atlas'] })).toThrow(/two names/);
   });
 
   it('8. a gateway allowed both reaches it once', () => {

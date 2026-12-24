@@ -30,6 +30,9 @@ import { projectFilesKey } from '../../../electron/utils/project-files';
  * 15. Claude Code's file names the project twice, in two spellings: the move is refused, or one of the two is lost.
  * 16. A project inside the one that moved keeps its reports, its observations or its record under the old path.
  * 17. A project moved back to where it was once is given the settings it had then, not those it has now.
+ * 19. What is kept for the project is in two folders, under a link's name and the real one: one of the two is lost, or
+ *     the refusal names a project that is not there.
+ * 20. The project is a link whose folder moved: what a program wrote under the folder's own path stays there.
  * 18. Something is said to be back as it was, when another program changed it meanwhile and it was left.
  */
 
@@ -99,15 +102,15 @@ describe('everything under its path', () => {
     expect(move()).toMatchObject({ ok: true, conversations: 4 });
     expect(fs.readFileSync(claude(to, 's1.jsonl'), 'utf8')).toBe('not read s1');
     expect(fs.readFileSync(claude(to, 'memory', 'MEMORY.md'), 'utf8')).toBe('never on Fridays');
-    expect(fs.existsSync(claude(`${to}/.worktrees/fix_one`, 's2.jsonl'))).toBe(true);
+    expect(fs.existsSync(claude(path.join(to, '.worktrees', 'fix_one'), 's2.jsonl'))).toBe(true);
     expect(fs.existsSync(claude(`${to}/packages/api`, 's3.jsonl'))).toBe(true);
     expect(fs.existsSync(qwen(to, 'chats', 's5.jsonl'))).toBe(true);
     expect(fs.existsSync(claude(from))).toBe(false);
     expect(fs.existsSync(claude(`${from}-hermes`, 's4.jsonl'))).toBe(true);
     expect(fs.existsSync(at('.tars', 'project-files', projectFilesKey(to)!, 'reports', 'r.md'))).toBe(true);
     expect(fs.existsSync(at('.tars', 'observations', `${to.replace(/[^a-zA-Z0-9]/g, '-')}.jsonl`))).toBe(true);
-    expect(read(at('.tars', 'agents.json')).agents).toEqual([{ id: 'a', projectPath: to, worktreePath: `${to}/.worktrees/fix_one` }, { id: 'b', projectPath: `${from}-hermes` }]);
-    expect(read(at('.tars', 'load-runs', 'r1', 'run.json')).worktrees).toEqual([{ project: to, path: `${to}/.worktrees/l` }]);
+    expect(read(at('.tars', 'agents.json')).agents).toEqual([{ id: 'a', projectPath: to, worktreePath: path.join(to, '.worktrees', 'fix_one') }, { id: 'b', projectPath: `${from}-hermes` }]);
+    expect(read(at('.tars', 'load-runs', 'r1', 'run.json')).worktrees).toEqual([{ project: to, path: path.join(to, '.worktrees', 'l') }]);
     expect(read(at('.tars-private', 'project-registry.json')).projects[0]).toMatchObject({ path: to, formerPaths: [{ path: from }] });
     // What was there is still there, whole: five files were rewritten, and one made.
     const now = Object.values(all());
@@ -119,7 +122,7 @@ describe('everything under its path', () => {
     const { projects, userID } = read(at('.claude.json'));
     expect(userID).toBe('u');
     expect(projects[to]).toEqual({ hasTrustDialogAccepted: true, mcpServers: { db: { command: 'x' } } });
-    expect(projects[`${to}/packages/api`]).toEqual({ hasTrustDialogAccepted: true });
+    expect(projects[path.join(to, 'packages', 'api')]).toEqual({ hasTrustDialogAccepted: true });
     expect(projects[from].mcpServers).toEqual({ db: { command: 'x' } });
     expect(projects[`${from}-hermes`]).toEqual({ mcpServers: { own: {} } });
   });
@@ -156,7 +159,7 @@ describe('everything under its path', () => {
     write(at('.tars', 'observations', `${inside.replace(/[^a-zA-Z0-9]/g, '-')}.jsonl`), '{"i":1}');
     write(at('.tars-private', 'project-registry.json'), { version: 1, projects: [{ path: inside, formerPaths: [{ path: '/older' }] }] });
     expect(move({ projects: () => [from, inside, `${from}-hermes`] })).toMatchObject({ ok: true });
-    const there = `${to}/packages/api`;
+    const there = path.join(to, 'packages', 'api');
     expect(fs.readFileSync(at('.tars', 'project-files', projectFilesKey(there)!, 'reports', 'i.md'), 'utf8')).toBe('its report');
     expect(fs.existsSync(at('.tars', 'observations', `${there.replace(/[^a-zA-Z0-9]/g, '-')}.jsonl`))).toBe(true);
     const records = read(at('.tars-private', 'project-registry.json')).projects as Array<{ path: string; formerPaths: Array<{ path: string }> }>;
@@ -171,6 +174,14 @@ describe('everything under its path', () => {
     expect(moveProject({ from: to, to: from }, deps({ folders: () => [], projects: () => [to, `${from}-hermes`] }))).toMatchObject({ ok: true });
     expect(read(at('.claude.json')).projects[from]).toEqual({ hasTrustDialogAccepted: true, mcpServers: { added: {} } });
     expect(fs.existsSync(claude(from, 's1.jsonl'))).toBe(true);
+  });
+
+  it('20. a link whose folder moved: what was written under the folder\'s own path follows', () => {
+    if (process.platform === 'win32') return;
+    const link = at('link');
+    fs.symlinkSync(from, link);
+    expect(moveProject({ from: link, to }, deps({ projects: () => [link, `${from}-hermes`] }))).toMatchObject({ ok: true });
+    expect(fs.readFileSync(claude(to, 's1.jsonl'), 'utf8')).toBe('not read s1');
   });
 
   it('14. a project no program worked in moves too', () => {
@@ -203,6 +214,13 @@ describe('what stops it, before anything changes', () => {
   it('2. a folder of reports is already there', () => {
     fs.mkdirSync(at('.tars', 'project-files', projectFilesKey(to)!));
     refused(/^Tars already keeps reports/);
+  });
+  it('19. two folders under two names of it: both are named, and neither is lost', () => {
+    // As a link would: the folder's own path is another.
+    const own = at('disk', 'atlas');
+    const realpath = (p: string) => { if (p === from) return own; if (p === to || p === home) return p; throw new Error('ENOENT'); };
+    fs.mkdirSync(claude(own), { recursive: true });
+    refused(/^what is kept for it is in two folders, .*atlas and .*atlas\. Nothing was changed\.$/, { realpath });
   });
   it('3. another project shares the name its conversations are kept under', () => {
     refused(/shares/, { projects: () => [from, at('projects.atlas')] });
@@ -308,7 +326,7 @@ describe('all of it or nothing', () => {
     expect(recoverMoves(deps()).stuck).toEqual([]);
     const { projects } = read(at('.claude.json'));
     expect(projects[to]).toMatchObject({ lastCost: 3 });
-    expect(projects[`${to}/packages/api`], 'what nobody touched goes').toBeUndefined();
+    expect(projects[path.join(to, 'packages', 'api')], 'what nobody touched goes').toBeUndefined();
     expect(read(at('.tars', 'projects.json'))[0]).toBe(from);
   });
 

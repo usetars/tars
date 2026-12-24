@@ -20,6 +20,9 @@
  * 13. A worktree outside the project's folder still looks for the repository where it was.
  * 14. A folder left where a worktree was, no longer one, makes git refuse every time.
  * 15. The reason git gives is hidden behind the command Tars ran.
+ * 17. git was told already, by a first try or by the user: the worktrees it names where they are now are forgotten.
+ * 18. The project is in Tars twice, under a link's name and its own: one of the two is lost.
+ * 19. The project is a link, whose folder moved: it is said to be there still.
  * 16. git is told first, then the move is refused: what it changed stays.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -111,11 +114,36 @@ describe('a project found again', () => {
     expect(await locate({}, { path: linked, to })).toMatchObject({ success: false, error: expect.stringMatching(/^Ben is still running/) });
   });
 
+  it('17. once git knows, its worktrees are still the project\'s', async () => {
+    const x = path.join(to, 'wt', 'x');
+    fs.mkdirSync(x, { recursive: true });
+    fs.writeFileSync(path.join(x, '.git'), 'gitdir: x\n');
+    fs.mkdirSync(path.join(to, '.git', 'worktrees', 'x'), { recursive: true });
+    fs.writeFileSync(path.join(to, '.git', 'worktrees', 'x', 'gitdir'), `${path.join(x, '.git')}\n`);
+    expect(await locate()).toMatchObject({ success: true });
+    expect(moves[0].folders).toEqual([path.join(from, 'wt', 'x')]);
+  });
+
+  it('19. a link that leads nowhere any more is a project that moved', async () => {
+    if (process.platform === 'win32') return;
+    fs.mkdirSync(path.dirname(from), { recursive: true });
+    fs.symlinkSync(path.join(home, 'gone'), from);
+    expect(await locate()).toMatchObject({ success: true });
+  });
+
   it('13, 14. tells git of a worktree elsewhere, and names it none that is no longer one', async () => {
     worktree('left');
     fs.rmSync(path.join(to, '.worktrees', 'left', '.git'));
     fs.mkdirSync(path.join(to, '.git', 'worktrees', 'far'), { recursive: true });
     fs.writeFileSync(path.join(to, '.git', 'worktrees', 'far', 'gitdir'), `${path.join(home, 'far', '.git')}\n`);
+    expect(await locate()).toMatchObject({ success: true });
+    expect(git).toEqual([[to]]);
+  });
+
+  it('14. nor one that is a repository of its own', async () => {
+    worktree('clone');
+    fs.rmSync(path.join(to, '.worktrees', 'clone', '.git'));
+    fs.mkdirSync(path.join(to, '.worktrees', 'clone', '.git'));
     expect(await locate()).toMatchObject({ success: true });
     expect(git).toEqual([[to]]);
   });
@@ -129,7 +157,7 @@ describe('what stops it, before anything moves', () => {
 
   it('1. its folder is still there', async () => {
     fs.mkdirSync(from, { recursive: true });
-    await refused(/projects\/atlas is still there\.$/);
+    await refused(/atlas is still there\.$/);
   });
   it('1. it is no project of Tars\'s', async () => {
     await refused(/not a project of Tars/, {}, { path: path.join(home, 'projects', 'other'), to });
@@ -153,6 +181,14 @@ describe('what stops it, before anything moves', () => {
     fleet.push({ id: 'b', name: 'Ben', projectPath: `${to}-2`, status: 'idle' });
     expect(await locate()).toMatchObject({ success: true });
     expect(moves[0].projects).toEqual([from, `${to}-2`]);
+  });
+  it('18. Tars has it twice, by a link and by its own path', async () => {
+    if (process.platform === 'win32') return;
+    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+    fs.symlinkSync(path.join(home, 'projects'), path.join(home, 'link'));
+    const linked = path.join(home, 'link', 'atlas');
+    listed = [from, linked];
+    await refused(/^Tars has it twice, as .*projects\/atlas and .*link\/atlas\. Remove one of the two first\.$/);
   });
   it('4. an agent of it is running, by its name', async () => {
     fleet[0].status = 'running';

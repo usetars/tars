@@ -160,24 +160,37 @@ describe('7. the registry is read only as a regular file, and not past the cap',
 describe('8. what was recorded before a move is still the project\'s', () => {
   it('reads a former path, and a folder in it, as the project where it is now', () => {
     write(moved('/Users/you/older', BEFORE));
-    const now = projectNowOf([NOW, DUNE], file);
+    const now = projectNowOf([NOW, DUNE], file, 'darwin');
     expect([now(BEFORE), now('/Users/you/older'), now(NOW), now(DUNE), now(`${BEFORE}-hermes`)]).toEqual([NOW, NOW, NOW, DUNE, `${BEFORE}-hermes`]);
-    expect(projectNowOf([NOW, BEFORE], file)(BEFORE), 'another project is there now').toBe(BEFORE);
+    expect(projectNowOf([NOW, BEFORE], file, 'darwin')(BEFORE), 'another project is there now').toBe(BEFORE);
     expect([now(`${BEFORE}/.worktrees/a b`), now('/Users/you/older/x')], 'a worktree of it').toEqual([`${NOW}/.worktrees/a b`, `${NOW}/x`]);
+  });
+
+  it('leaves what is recorded where the project is now, moved into a folder it had', () => {
+    const inside = `${BEFORE}/app`;
+    write({ version: 1, projects: [{ path: inside, formerPaths: [{ path: BEFORE }] }] });
+    const now = projectNowOf([inside], file, 'darwin');
+    expect([now(inside), now(`${inside}/.worktrees/x`), now(BEFORE), now(`${BEFORE}/.worktrees/x`)]).toEqual([inside, `${inside}/.worktrees/x`, inside, `${inside}/.worktrees/x`]);
+  });
+
+  it('finds a project that was inside another, and moved again by itself', () => {
+    write({ version: 1, projects: [{ path: '/b', formerPaths: [{ path: '/a' }] }, { path: '/c/api', formerPaths: [{ path: '/a/api' }, { path: '/b/api' }] }] });
+    const now = projectNowOf(['/b', '/c/api'], file, 'darwin');
+    expect([now('/a/api'), now('/a/api/.worktrees/x'), now('/b/api/.worktrees/x'), now('/a/web')]).toEqual(['/c/api', '/c/api/.worktrees/x', '/c/api/.worktrees/x', '/b/web']);
   });
 
   it('gives a task its project and its worktree where they are now, the record itself left', () => {
     write(moved(BEFORE));
     const task = { id: 't', projectPath: BEFORE, worktreePath: `${BEFORE}/.worktrees/a` };
-    expect(tasksWhereTheyAre([task, { ...task, id: 'u', projectPath: null, worktreePath: null }], [NOW], file))
+    expect(tasksWhereTheyAre([task, { ...task, id: 'u', projectPath: null, worktreePath: null }], [NOW], file, 'darwin'))
       .toEqual([{ id: 't', projectPath: NOW, worktreePath: `${NOW}/.worktrees/a` }, { id: 'u', projectPath: null, worktreePath: null }]);
     expect(task.projectPath).toBe(BEFORE);
   });
 
   it('gives the folders a project\'s folder was, its worktree\'s too', () => {
     write(moved(BEFORE));
-    expect(foldersBefore(`${NOW}/.worktrees/a`, NOW, file, [NOW])).toEqual([`${BEFORE}/.worktrees/a`]);
-    expect(foldersBefore(NOW, NOW, file, [NOW])).toEqual([BEFORE]);
-    expect(foldersBefore('/elsewhere/a', NOW, file, [NOW])).toEqual([]);
+    expect(foldersBefore(`${NOW}/.worktrees/a`, NOW, file, [NOW], 'darwin')).toEqual([`${BEFORE}/.worktrees/a`]);
+    expect(foldersBefore(NOW, NOW, file, [NOW], 'darwin')).toEqual([BEFORE]);
+    expect(foldersBefore('/elsewhere/a', NOW, file, [NOW], 'darwin')).toEqual([]);
   });
 });
