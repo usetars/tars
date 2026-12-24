@@ -65,6 +65,13 @@ import { gitInit } from '../../../electron/services/project-git';
  * A9. A Claude Code older than 2.1.281, and the project has an AGENTS.md alone: Tars says the project has its file, and
  *     that Claude reads none of it. It is offered a CLAUDE.md of one line that imports it, never a second set of rules;
  *     with a CLAUDE.md there too, the file named is the one that Claude reads.
+ * From the trial of 2.1.2 (2026-12-24, written before the fix):
+ * L1. A Claude Code older than 2.1.281, and the project has an AGENTS.md alone: the one-line CLAUDE.md Tars offers
+ *     and writes (`@AGENTS.md`) imports a file outside the folder of an agent working in a worktree or a subfolder
+ *     of the project, and Claude Code stops at its start on "Allow external CLAUDE.md file imports?". Nothing Tars
+ *     writes for a project may hold an import that leaves such an agent's folder.
+ * L2. With no one-line import, the person is told plainly that this Claude Code reads none of the AGENTS.md, and
+ *     that updating Claude Code is enough.
  *
  * P3. The team changed after "See it" keeps the old preview: a different team gives a different content (the window
  *     asks again after "Edit the team").
@@ -239,20 +246,41 @@ describe('the AGENTS.md offer', () => {
     expect(fs.readdirSync(dir).filter(f => /^(AGENTS|CLAUDE)\.md$/.test(f))).toEqual([]);
   });
 
-  it('A9. an older Claude Code is offered one line that leads it to the AGENTS.md the project has', async () => {
+  it('A9, L1. an older Claude Code and an AGENTS.md alone: no CLAUDE.md, so no import leaves an agent\'s folder', async () => {
     for (const has of ['AGENTS.md', '.claude/AGENTS.md']) {
       const dir = project({ 'package.json': pkg({ test: 'vitest run' }), [has]: '# mine\n' });
-      const at = path.join(dir, 'CLAUDE.md');
-      expect((await setupOffer(dir, team, 'CLAUDE.md')).claudeMd, has).toEqual({ state: 'offer', path: at, content: `@${has}\n`, leads: has });
+      const at = path.join(dir, ...has.split('/'));
+      const wt = path.join(dir, '.worktrees', 'feat', 'one');
+      git(dir, 'worktree', 'add', '-q', '-b', 'feat/one', wt, 'main');
+      const sub = path.join(dir, 'sub');
+      fs.mkdirSync(sub);
+      const agentFolders = [wt, sub];
+      const offer = (await setupOffer(dir, team, 'CLAUDE.md')).claudeMd;
+      expect(offer, has).toEqual({ state: 'present', path: at, note: `Your Claude Code is older than 2.1.281 and reads no ${has}: update Claude Code, and it reads it.` });
       const written = await writeClaudeMd(dir, team, 'CLAUDE.md');
-      expect(written, has).toEqual({ path: at, leads: has });
-      expect(fs.readFileSync(at, 'utf8'), has).toBe(`@${has}\n`);
-      expect(fs.readFileSync(path.join(dir, ...has.split('/')), 'utf8'), has).toBe('# mine\n');
-      expect(claudeMdSaid(dir, written).text, has).toBe(`Wrote a one-line CLAUDE.md: your version of Claude Code reads ${has} through it.`);
-      expect((await setupOffer(dir, team, 'CLAUDE.md')).claudeMd, has).toEqual({ state: 'present', path: at });
+      expect(written, has).toMatchObject({ code: 'exists', path: at, note: `Your Claude Code is older than 2.1.281 and reads no ${has}: update Claude Code, and it reads it.` });
+      expect(fs.existsSync(path.join(dir, 'CLAUDE.md')), has).toBe(false);
+      expect(fs.readFileSync(at, 'utf8'), has).toBe('# mine\n');
+      // A project with no instructions file still gets its full CLAUDE.md on an older Claude Code, and it imports nothing.
+      const bare = project({ 'package.json': pkg({ test: 'vitest run' }) });
+      expect(await writeClaudeMd(bare, team, 'CLAUDE.md')).toEqual({ path: path.join(bare, 'CLAUDE.md') });
+      for (const file of [path.join(dir, 'CLAUDE.md'), path.join(bare, 'CLAUDE.md')]) {
+        if (!fs.existsSync(file)) continue;
+        for (const target of [...fs.readFileSync(file, 'utf8').matchAll(/(?:^|\s)@(\S+)/g)].map(m => path.resolve(path.dirname(file), m[1]))) {
+          for (const folder of agentFolders) expect(target.startsWith(folder + path.sep), `${has}: ${target} leaves ${folder}`).toBe(false);
+        }
+      }
     }
     const both = project({ 'AGENTS.md': '# a\n', 'CLAUDE.md': '# c\n' });
     expect((await setupOffer(both, noTeam, 'CLAUDE.md')).claudeMd).toEqual({ state: 'present', path: path.join(both, 'CLAUDE.md') });
+  });
+
+  it('L2. says plainly that this Claude Code reads none of the AGENTS.md, and that updating it is enough', async () => {
+    const dir = project({ 'package.json': pkg({ test: 'vitest run' }), 'AGENTS.md': '# mine\n' });
+    const offer = (await setupOffer(dir, team, 'CLAUDE.md')).claudeMd;
+    expect(offer).toEqual({ state: 'present', path: path.join(dir, 'AGENTS.md'), note: 'Your Claude Code is older than 2.1.281 and reads no AGENTS.md: update Claude Code, and it reads it.' });
+    const written = await writeClaudeMd(dir, team, 'CLAUDE.md');
+    expect(claudeMdSaid(dir, written).text).toBe('It has its AGENTS.md already: nothing was written over it. Your Claude Code is older than 2.1.281 and reads no AGENTS.md: update Claude Code, and it reads it.');
   });
 
   it.skipIf(process.platform === 'win32')('A4. a CLAUDE.md that links to nothing is the project\'s: nothing is offered nor written', async () => {
