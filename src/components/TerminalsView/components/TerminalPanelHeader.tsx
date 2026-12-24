@@ -8,6 +8,7 @@ import { errorReason } from '@/app/agents/constants';
 import { stopLine } from '@/lib/stop-line';
 import { asleepLine, wakingLine } from '@/lib/asleep-line';
 import { providerWord } from '@/lib/providers';
+import { neverAsksLine } from '@/lib/plan-mode';
 import AgentStatusWord from '@/components/AgentStatusWord';
 import { AgentAccountControl } from '@/components/ClaudeAccounts/AgentAccountControl';
 
@@ -51,6 +52,7 @@ export default function TerminalPanelHeader({
   // button offered start and a click typed `cd '...' && claude ...` into the
   // running claude. Frame: `Agent error · reason`.
   const isLive = agent.cliRunning === true;
+  const neverAsks = neverAsksLine([agent.provider]);
   const reason = errorReason(agent);
   // Who stopped it, when and why. Frame: `Agent stopped · who and why`.
   const stop = stopLine(agent);
@@ -158,11 +160,15 @@ export default function TerminalPanelHeader({
               <ShieldOff className="w-3 h-3 text-danger" />
             </span>
           )}
-          {agent.permissionMode === 'normal' && (
+          {agent.permissionMode === 'normal' && (neverAsks ? (
+            <span title={neverAsks}>
+              <ShieldOff className="w-3 h-3 text-danger" />
+            </span>
+          ) : (
             <span title="Normal mode - asks for permissions">
               <Shield className="w-3 h-3 text-primary" />
             </span>
-          )}
+          ))}
 
           {/* Effort indicator */}
           {agent.effort === 'high' && (

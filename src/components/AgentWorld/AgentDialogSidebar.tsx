@@ -6,7 +6,7 @@ import { AgentDialogSecondaryProject } from './AgentDialogSecondaryProject';
 import { BrandSpinner, MetaChip, PanelCaption, SegmentedControl } from '@/components/ui';
 import { TERMINAL_SURFACE_CLASS } from '@/lib/terminal-theme';
 import type { AgentPermissionMode } from '@/types/agent';
-import { hasPlanMode, noPlanReason } from '@/lib/plan-mode';
+import { hasPlanMode, neverAsksLine, noPlanReason } from '@/lib/plan-mode';
 
 const GitPanel = dynamic(() => import('./GitPanel'), {
   loading: () => (
@@ -91,6 +91,7 @@ export const AgentDialogSidebar = memo(function AgentDialogSidebar({
 }: AgentDialogSidebarProps) {
   const [tab, setTab] = useState<SidebarTab>('git');
   const shellOpen = expandedPanels.has('terminal');
+  const neverAsks = neverAsksLine([agent.provider]);
 
   return (
     <div className="flex-1 min-h-0 flex flex-col">
@@ -193,7 +194,7 @@ export const AgentDialogSidebar = memo(function AgentDialogSidebar({
                 hasPlanMode(agent.provider)
                   ? { value: 'plan', label: 'Plan', disabled: isSavingSettings }
                   : { value: 'plan', label: 'Plan', disabled: true, title: noPlanReason(agent.provider) },
-                { value: 'normal', label: 'Manual', disabled: isSavingSettings },
+                { value: 'normal', label: 'Manual', disabled: isSavingSettings, ...(neverAsks ? { title: neverAsks } : {}) },
                 { value: 'auto', label: 'Auto', disabled: isSavingSettings },
                 { value: 'bypass', label: 'Bypass', disabled: isSavingSettings },
               ]}
@@ -201,7 +202,7 @@ export const AgentDialogSidebar = memo(function AgentDialogSidebar({
             <p className={`text-[11px] ${permissionError && !isSavingSettings ? 'text-danger' : 'text-muted-foreground'}`}>
               {isSavingSettings
                 ? 'Saving…'
-                : permissionError || 'Changes take effect on the next task.'}
+                : permissionError || (editPermissionMode === 'normal' && neverAsks) || 'Changes take effect on the next task.'}
             </p>
           </div>
 

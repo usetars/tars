@@ -300,6 +300,15 @@ function bothInstructionFiles(): object {
 }
 
 /**
+ * The mode of an agent for the claude binary, always named: with none on the line Claude Code takes its own default,
+ * which is auto since 2.1.283. Anything but auto and bypass asks, no mode included, and so does plan, which the
+ * providers behind an API key do not have (plan-mode.ts); Claude Code's own provider names its plan itself.
+ */
+export function permissionModeFlag(mode: AgentPermissionMode | undefined): string {
+  return ` --permission-mode ${mode === 'auto' ? 'auto' : mode === 'bypass' ? 'bypassPermissions' : 'default'}`;
+}
+
+/**
  * The flags of an agent's role on the claude binary: an orchestrator's restriction, or a worker's, each with Claude
  * Code's own computer use denied and both of a project's instruction files read.
  */
