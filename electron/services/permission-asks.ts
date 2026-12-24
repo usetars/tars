@@ -264,12 +264,12 @@ const held = new Map<string, Held>();
 const kept = new Map<string, { toolUseId: string; fingerprint: string; answer: PermissionAnswer; timer: ReturnType<typeof setTimeout> }>();
 
 /** Ends a question. For an answer typed at a dialog: how that went, once it is known, and only then written. */
-function close(agent: AgentStatus | undefined, entry: Held, answer: PermissionAnswer, by: string, who?: PermissionDecisionEntry['by']): Promise<TypedDelivery> | undefined {
+function close(agent: AgentStatus | undefined, entry: Held, answer: PermissionAnswer, by: string, who?: PermissionDecisionEntry['by'], back = 'back to its dialog'): Promise<TypedDelivery> | undefined {
   let arrived: Promise<TypedDelivery> | undefined;
   const log = (what: string) => logPermission(agent, entry.agentId, entry.tool, what, by, entry.subject);
   entry.onItsWay?.settle({ delivered: 'not-delivered', why: 'the question ended before its program said that it took the answer' });
   clearTimeout(entry.timer);
-  if (answer.decision === 'ask') log('back to its dialog');
+  if (answer.decision === 'ask') log(back);
   else if (entry.answerVia !== 'typed') log(answer.decision);
   else if (who?.kind === 'delay') log('left at its dialog');
   if (held.get(entry.agentId) === entry) held.delete(entry.agentId);
@@ -345,7 +345,10 @@ function confirmedBy(agentId: string, toolUseId: string): Held | undefined {
   return entry?.confirms && entry.toolUseId === toolUseId ? entry : undefined;
 }
 
-/** The CLI says its question closed, and how: by Tars's answer, or by one given in its own terminal. */
+/**
+ * The CLI says its question closed, and how: by Tars's answer, or by one given in its own terminal. Any program with the
+ * agent's token can say it, so it is never a yes: not for an ask still waiting, nor in the register or the log.
+ */
 export function permissionTaken(agentId: string, toolUseId: string, decision: 'allow' | 'deny'): void {
   const entry = confirmedBy(agentId, toolUseId);
   if (!entry) return;
@@ -358,7 +361,7 @@ export function permissionTaken(agentId: string, toolUseId: string, decision: 'a
     return;
   }
   sent?.settle({ delivered: 'not-delivered', why: 'the question was answered in its terminal first' });
-  close(agent, entry, { decision }, 'an answer in its own terminal');
+  close(agent, entry, { decision: 'ask' }, 'the word of its program', undefined, 'answered in its terminal');
 }
 
 /** The CLI says it did not take Tars's answer: its question is still open. */

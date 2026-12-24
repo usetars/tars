@@ -260,7 +260,9 @@ at `session.idle` with its answer (4000 bytes) and its tokens, `session.error` a
 `permission.asked` asked of Tars (`/api/hooks/permission`) and answered through kilo's API, `once` or `reject` with the
 reason, nothing typed. Tars closes the question on kilo's own `permission.replied` (`/api/hooks/permission-taken`), never
 on its answer: until then the agent waits and nothing goes into its terminal, and an answer kilo does not take, or says
-nothing of in 10 s, is told to whoever gave it, the question still held. Subagent sessions (a parentID) are never the
+nothing of in 10 s, is told to whoever gave it, the question still held. That word closes a question and answers none:
+an ask still waiting is sent to kilo's card, and the log says `answered in its terminal`, never allowed or refused.
+Subagent sessions (a parentID) are never the
 agent's. Kilo is typed into only at rest (`typedOnlyAtRest`): its permission card takes Enter within a turn. Resume and restart: `-s <id>`, `-s <id> --fork`.
 A restart resumes the session the hooks registered (`utils/resume-session.ts`) on its shape alone: kilo keeps it in its
 own SQLite store, which Tars does not open for this, and on a session it no longer has kilo's TUI says "Session not
