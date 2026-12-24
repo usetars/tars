@@ -126,7 +126,7 @@ function Ghosts({ rows }: { rows: ReadonlyArray<[mark: string, name: string, lin
   );
 }
 
-/** One project (8.07 to 8.18 of design/b/projects.pen): its team, its chats, and what the CLIs keep of the past. `?path=` names it. */
+/** One project (8.07 to 8.18, and 8.35 to 8.37, of design/b/projects.pen): its team, its chats, and what the CLIs keep of the past. `?path=` names it. */
 export function ProjectPage() {
   const router = useRouter();
   const params = useSearchParams();

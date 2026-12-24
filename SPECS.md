@@ -1271,6 +1271,22 @@ What Tars does not read is named on the page and in the search, where it is used
 
 What reading costs. Nothing is read when Tars starts. The first page that asks looks at the files' dates, finds where each session ran (from its folder's name, or the first 4 KB of its file), then reads the two ends of those of the projects asked for, the newest first, four at a time. An answer waits 250 ms at most, gives what is known and says `reading`; the window asks again every 2 s. A count reads a whole session once, then what it gained, and only for the rows in view. What is known is kept in `~/.tars-private/sessions-index.json`: a file whose inode, size and date have not changed, or a database whose size and date have not, is not read again, after a restart either. The folders the CLIs worked in are kept apart, in `~/.tars-private/session-folders.json`, which is all `fs:list-projects` reads of them: a folder worked in with any CLI is offered as a project once a page has found it, under the guards of the first run (`folderIssueOf`), and being listed gives the window no right to read it.
 
+**A project whose folder was moved** (3.0.0, `services/project-locate.ts`, `core/project-move/`; its page's banner `components/Projects/LocateFolder.tsx`; the window's alone, over `projects:locate({ path, to })`, on the owner's click). The user moves the folder; Tars never does. Its page then says the folder is missing, since when (`projectMissingSince`, noted on its agents as they are loaded or started), and offers to find it. The user picks the folder where it is and is told what will follow; only then:
+
+1. It is refused, with the reason on the page, when the old folder is still there, when the new one is no folder or none a project may be, when another project is there, around it or inside it, or while an agent of the project has a terminal or is starting.
+2. `git worktree repair` tells the repository where its worktrees are now. If git cannot, nothing else happens.
+3. Everything is planned before the first change: every file is read, every name looked at. A name already taken refuses the move: nothing is merged, nothing written over.
+4. The steps run in one go, with a journal and a copy of each file in `~/.tars-private/project-moves/<id>/`:
+   - the folders Claude Code (each account's own, with the project's memory) and Qwen Code name after the project are renamed, for the project and each folder of it one has worked in; no conversation is opened;
+   - the project's entry in `~/.claude.json`, its trust and its MCP servers, is copied under the new path and the old one left; Codex, Grok and Antigravity are given their trust again at the next start, as at every start;
+   - Tars's own files are rewritten, only in the fields that hold a path: `FILES` of `core/project-move/places.ts` is the list, and lessons are signed again. A file Tars keeps that is in neither `FILES` nor `KEPT_AS_IT_IS` fails `project-move-places.test.ts`;
+   - what the window keeps by project follows in the window (`src/lib/project-moved.ts`).
+5. A step that fails, and all of it is put back. If Tars stops in the middle, the next start puts it back before it reads anything (`recoverMoves`, first in `prepareEngine`). What another program wrote since is never written over.
+
+What names the old path and is not Tars's to rewrite is read through the project's former paths (`project-registry.json`, `core/project-former-paths.ts`): the Kanban tasks Hermes holds, the past sessions of Codex, pi, Grok, OpenCode and Kilo, the session an OpenCode agent resumes, and the cost of past tasks. Traces and the super chat's own conversation keep the path they were recorded with. On a remote host, a project with no `origin` is a new project after the move.
+
+Not measured: whether each CLI resumes a conversation from another folder than the one it began in. Tars finds the session again; the CLI decides.
+
 ### Chats: `services/chats.ts`, `handlers/chat-handlers.ts`
 
 A chat is one conversation with a project's orchestrator on one topic (ORCHESTRATOR-PER-CHAT.md v2.2; 2.0.0 builds it in steps). The records and their runners are in, and the window reads them in its chat list and its chat pages, the shell's own since 3.0.0 (a preview behind a switch from 2.0.0 to 2.0.7).
