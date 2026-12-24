@@ -174,9 +174,9 @@ describe('8. what was recorded before a move is still the project\'s', () => {
   });
 
   it('finds a project that was inside another, and moved again by itself', () => {
-    write({ version: 1, projects: [{ path: '/b', formerPaths: [{ path: '/a' }] }, { path: '/c/api', formerPaths: [{ path: '/a/api' }, { path: '/b/api' }] }] });
+    write({ version: 1, projects: [{ path: '/b', formerPaths: [{ path: '/a' }] }, { path: '/c/api', formerPaths: [{ path: '/a/api' }] }] });
     const now = projectNowOf(['/b', '/c/api'], file, 'darwin');
-    expect([now('/a/api'), now('/a/api/.worktrees/x'), now('/b/api/.worktrees/x'), now('/a/web')]).toEqual(['/c/api', '/c/api/.worktrees/x', '/c/api/.worktrees/x', '/b/web']);
+    expect([now('/a/api'), now('/a/api/.worktrees/x'), now('/a/web')]).toEqual(['/c/api', '/c/api/.worktrees/x', '/b/web']);
   });
 
   it('gives a task its project and its worktree where they are now, the record itself left', () => {

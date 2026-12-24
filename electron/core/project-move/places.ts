@@ -71,10 +71,15 @@ const change = (o: unknown, fields: Record<string, (v: unknown) => unknown>): un
 
 const taken = (what: string, m: Mover) => new MoveRefused(`Tars already keeps ${what} for ${m.to}. Nothing was changed.`);
 
+/** One project under two names, a link's and its own, would become one record: neither is dropped. */
+const underTwoNames = (what: string) => new MoveRefused(`Tars keeps ${what} for it under two names. Nothing was changed.`);
+
 /** A record whose keys are projects. One already there under the new path is another project's: never merged with. */
 const keyed = (v: unknown, m: Mover, what: string, keyOf = (k: string, at: Mover['at']) => at(k)): unknown => {
   if (!isObj(v)) return v;
   const there = Object.keys(v);
+  const at = there.map(k => keyOf(k, m.at)).filter((next, i) => next !== there[i]).map(next => pathKey(next, m.platform));
+  if (new Set(at).size < at.length) throw underTwoNames(what);
   return Object.fromEntries(Object.entries(v).map(([k, held]) => {
     const next = keyOf(k, m.at);
     if (next !== k && there.some(t => t !== k && (t === next || samePath(t, next, m.platform)))) throw taken(what, m);
@@ -136,6 +141,8 @@ function registryMoved(held: unknown, m: Mover, ctx: FileContext): unknown {
     ],
   });
   const isIts = (r: unknown) => m.at(pathOf(r)) !== pathOf(r);
+  const at = records.filter(isIts).map(r => pathKey(m.at(pathOf(r)), m.platform));
+  if (new Set(at).size < at.length) throw underTwoNames('a record');
   const unrecorded = ctx.projects.filter(p => !records.some(r => samePath(pathOf(r), p, m.platform)));
   return { ...file, projects: [...records.map(r => (isIts(r) ? moved(r as Obj, pathOf(r)) : r)), ...unrecorded.map(p => moved({}, p))] };
 }
@@ -175,8 +182,7 @@ export const FILES: readonly FilePlace[] = [
     move: (held, m) => {
       if (isObj(held)) {
         const rooms = [held.threads, held.messages].flatMap(v => (Array.isArray(v) ? v : [])).map(x => (isObj(x) ? x.roomId : undefined));
-        const has = (p: string) => rooms.some(r => typeof r === 'string' && r.startsWith(PROJECT_ROOM) && samePath(r.slice(PROJECT_ROOM.length), p, m.platform));
-        if (has(m.from) && has(m.to)) throw taken('messages', m);
+        notBoth(rooms.flatMap(r => (typeof r === 'string' && r.startsWith(PROJECT_ROOM) ? [{ path: r.slice(PROJECT_ROOM.length) }] : [])), 'path', m, 'messages');
       }
       return change(held, { memberOverrides: v => keyed(v, m, 'messages', roomAt), threads: v => inRoom(v, m), messages: v => inRoom(v, m) });
     },

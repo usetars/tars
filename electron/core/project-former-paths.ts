@@ -97,10 +97,14 @@ export function projectNowOf(projects: readonly string[], file: string, platform
   const now = new Map<string, string>();
   for (const project of new Set(projects)) for (const was of formerPathsOf(project, file, projects, platform)) now.set(was, project);
   const p = platform === 'win32' ? path.win32 : path.posix;
+  // The longest first: a project that was inside another is not read as a folder of it.
+  const deepest = [...now].sort(([a], [b]) => b.length - a.length);
   return recorded => {
     const exact = now.get(recorded);
     if (exact !== undefined) return exact;
-    for (const [was, project] of now) if (isUnder(recorded, was, platform)) return p.join(project, p.relative(was, recorded));
+    // Where a project is now, which may be inside a folder it had.
+    if (!deepest.length || projects.some(project => samePath(recorded, project, platform) || isUnder(recorded, project, platform))) return recorded;
+    for (const [was, project] of deepest) if (isUnder(recorded, was, platform)) return p.join(project, p.relative(was, recorded));
     return recorded;
   };
 }

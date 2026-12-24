@@ -49,9 +49,10 @@ const gitReason = (err: unknown) => {
 };
 /** Both ways the project's folder may be named: as Tars has it, and as the system does when a link led to it. */
 const moverFor = (from: string, to: string) => moverOf({ from, to, realFrom: realOf(from), realTo: realOf(to) });
+const isFile = (p: string) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
 const isFolder = (p: string) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
-/** Gone for sure: what cannot be looked at (a disk that is not answering) counts as there. */
-const isGone = (p: string) => { try { fs.lstatSync(p); return false; } catch (err) { return ['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException).code ?? ''); } };
+/** Gone for sure, or a link to what is: what cannot be looked at (a disk that is not answering) counts as there. */
+const isGone = (p: string) => { try { fs.statSync(p); return false; } catch (err) { return ['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException).code ?? ''); } };
 const namesIn = (dir: string) => { try { return fs.readdirSync(dir); } catch { return []; } };
 
 /** `Ana is still running. Stop it first.` */
@@ -75,27 +76,30 @@ export function createProjectLocate(deps: ProjectLocateDeps): { locate(params: u
     if (!isFolder(to)) return `${to} is not a folder.`;
     const why = deps.notAProject(to);
     if (why) return `${to} cannot be a project: ${why}.`;
-    for (const other of known.filter(p => !samePath(p, from) && !isUnder(p, from))) {
+    const m = moverFor(from, to);
+    for (const other of known.filter(p => m.at(p) === p)) {
       if (samePath(other, to)) return `${to} is already a project of Tars.`;
       if (isUnder(other, to)) return `${to} holds another project, ${other}.`;
       if (isUnder(to, other)) return `${to} is inside another project, ${other}.`;
     }
-    const m = moverFor(from, to);
+    const twin = known.find((p, i) => m.at(p) !== p && known.slice(0, i).some(q => !samePath(p, q) && samePath(realOf(p), realOf(q))));
+    if (twin) return `Tars has it twice, as ${known.find(q => samePath(realOf(q), realOf(twin)))} and ${twin}. Remove one of the two first.`;
     const its = (p: string | undefined) => !!p && m.at(p) !== p;
     const running = agents.filter(a => (its(a.projectPath) || its(a.worktreePath)) && deps.running(a));
     return running.length ? stillRunning(running.map(a => a.name || a.id)) : null;
   };
 
-  /** The worktrees git keeps for this repository that lay in the project's folder, where they are now: those still one. */
+  /** The worktrees git keeps for this repository in the project's folder, where they are now, told of it or not: those still one. */
   const worktreesOf = (from: string, to: string): string[] => {
     const m = moverFor(from, to);
+    const back = moverFor(to, from);
     const kept = path.join(to, '.git', 'worktrees');
     return namesIn(kept).flatMap(name => {
       let link: string;
       try { link = fs.readFileSync(path.join(kept, name, 'gitdir'), 'utf8').trim(); } catch { return []; }
       const folder = path.dirname(path.resolve(path.join(kept, name), link));
       const now = m.at(folder);
-      return now !== folder && fs.existsSync(path.join(now, '.git')) ? [now] : [];
+      return (now !== folder || back.at(folder) !== folder) && isFile(path.join(now, '.git')) ? [now] : [];
     });
   };
 
@@ -121,7 +125,7 @@ export function createProjectLocate(deps: ProjectLocateDeps): { locate(params: u
 
     // Its worktrees, wherever they are, look for it where it was. One that is itself a worktree has a file there: its
     // repository is told where it went.
-    if (namesIn(path.join(to, '.git', 'worktrees')).length || fs.statSync(path.join(to, '.git'), { throwIfNoEntry: false })?.isFile()) {
+    if (namesIn(path.join(to, '.git', 'worktrees')).length || isFile(path.join(to, '.git'))) {
       try { await deps.repair(to, worktrees); } catch (err) {
         return no('refused', `git could not find its worktrees again: ${gitReason(err)}.`);
       }

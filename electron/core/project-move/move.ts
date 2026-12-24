@@ -94,9 +94,14 @@ function parsed(file: string, text: string): unknown {
   try { return JSON.parse(text); } catch { throw new MoveRefused(`${path.basename(file)} could not be read: it is damaged. Nothing was changed.`); }
 }
 
-/** A path as the system names it: the real path of what is left of it, then the rest. */
-export function realOf(p: string, realpath: (p: string) => string = fs.realpathSync.native): string {
-  try { return realpath(p); } catch { const up = path.dirname(p); return up === p ? p : path.join(realOf(up, realpath), path.basename(p)); }
+/** A path as the system names it: the real path of what is left of it, then the rest. A link to a folder that is gone is followed. */
+export function realOf(p: string, realpath: (p: string) => string = fs.realpathSync.native, links = 8): string {
+  try { return realpath(p); } catch { /* gone, or part of it */ }
+  let link: string | undefined;
+  try { if (links) link = fs.readlinkSync(p); } catch { /* no link */ }
+  if (link !== undefined) return realOf(path.resolve(path.dirname(p), link), realpath, links - 1);
+  const up = path.dirname(p);
+  return up === p ? p : path.join(realOf(up, realpath, links), path.basename(p));
 }
 
 /** One folder under two names: on a disk that takes `Atlas` and `atlas` as one. */
@@ -136,12 +141,14 @@ export function planMove({ from, to }: MoveRequest, deps: MoveDeps): MovePlan {
   const its = [...new Set([from, real(from), ...deps.folders(), ...deps.folders().map(real), ...Object.keys(known)])].filter(isIts);
   const others = [...new Set([...deps.projects(), ...Object.keys(known)])].filter(p => !isIts(p));
   // The project, and those inside it.
-  const projects = [...new Map([from, ...deps.projects().filter(isIts)].map(p => [pathKey(p, platform), p])).values()];
+  const inside = deps.projects().filter(p => isIts(p) && !samePath(p, from, platform));
+  const projects = [from, ...inside.filter((p, i) => inside.findIndex(q => samePath(p, q, platform)) === i)];
   // Back where it was once: what is left there is its own, and older.
   const back = formerPathsOf(from, path.join(deps.privateDir, 'project-registry.json'), deps.projects(), platform).some(p => samePath(p, to, platform));
 
   // By their keys: on Windows, two spellings of a folder's name are one folder.
   const renamed = new Map<string, string>();
+  const filledBy = new Map<string, string>();
   const rename = (dir: string, nameOf: (p: string) => string, folders: string[], taken: (p: string) => string) => {
     for (const folder of folders) {
       const [was, will] = [nameOf(folder), nameOf(m.at(folder))];
@@ -151,8 +158,11 @@ export function planMove({ from, to }: MoveRequest, deps: MoveDeps): MovePlan {
       if (was === will || renamed.get(sourceKey) === targetKey || !present(source)) continue;
       const shared = others.find(o => nameOf(o) === was);
       if (shared) throw new MoveRefused(`${shared} shares the folder its conversations are kept in. Nothing was changed.`);
-      if ((present(target) && !sameEntry(source, target)) || [...renamed.values()].includes(targetKey)) throw new MoveRefused(`${taken(m.at(folder))}. Nothing was changed.`);
+      const other = filledBy.get(targetKey);
+      if (other) throw new MoveRefused(`what is kept for it is in two folders, ${other} and ${was}. Nothing was changed.`);
+      if (present(target) && !sameEntry(source, target)) throw new MoveRefused(`${taken(m.at(folder))}. Nothing was changed.`);
       renamed.set(sourceKey, targetKey);
+      filledBy.set(targetKey, was);
       steps.push({ kind: 'folder', from: source, to: target });
     }
   };

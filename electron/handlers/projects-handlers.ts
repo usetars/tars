@@ -141,7 +141,7 @@ export function registerProjectsHandlers(deps: ProjectsHandlerDeps): RemovedProj
       const chats = chatsProblem();
       return chats && `its chats cannot be changed now: ${chats}`;
     },
-    repair: async (folder, worktrees) => { await safeGit(folder, ['worktree', 'repair', ...worktrees]); },
+    repair: async (folder, worktrees) => { await safeGit(folder, ['worktree', 'repair', ...worktrees], { env: { LC_ALL: 'C' } }); },
     check: (request, folders, projects) => whyNotMoved(request, { ...moveDeps, folders: () => folders, projects: () => projects }),
     move: (request, folders, projects) => moveProject(request, { ...moveDeps, folders: () => folders, projects: () => projects }),
   });

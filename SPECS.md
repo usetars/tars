@@ -1273,15 +1273,16 @@ What reading costs. Nothing is read when Tars starts. The first page that asks l
 
 **A project whose folder was moved** (3.0.0, `services/project-locate.ts`, `core/project-move/`; its page's banner `components/Projects/LocateFolder.tsx`; the window's alone, over `projects:locate({ path, to })`, on the owner's click). The user moves the folder; Tars never does. Its page then says the folder is missing, since when (`projectMissingSince`, noted on its agents as they are loaded or started), and offers to find it. The user picks the folder where it is and is told what will follow; only then:
 
-1. It is refused, with the reason on the page, when a name it needs is taken or a file cannot be read (step 3, looked at first); when the old folder is still there, when the new one is no folder or none a project may be, when another project is there, around it or inside it, or while an agent of the project has a terminal or is starting.
-2. `git worktree repair` tells the repository and its worktrees, those outside the folder too, where the others are now. If git cannot, nothing else happens.
-3. Everything is planned, once before git and again right before the first change: every file is read, every name looked at. A name already taken refuses the move: nothing is merged, nothing written over.
-4. The steps run in one go, with a journal and a copy of each file in `~/.tars-private/project-moves/<id>/`:
+1. It is refused, with the reason on the page, when a name it needs is taken or a file cannot be read (step 4, looked at first); when the old folder is still there, when the new one is no folder or none a project may be, when another project is there, around it or inside it, or while an agent of the project has a terminal or is starting.
+2. A project Tars has twice, by a link and by its folder's own path, is refused until one of the two is removed.
+3. `git worktree repair` tells the repository and its worktrees, those outside the folder too, where the others are now. If git cannot, nothing else happens.
+4. Everything is planned, once before git and again right before the first change: every file is read, every name looked at. A name already taken refuses the move: nothing is merged, nothing written over.
+5. The steps run in one go, with a journal and a copy of each file in `~/.tars-private/project-moves/<id>/`:
    - the folders Claude Code (each account's own, with the project's memory) and Qwen Code name after the project are renamed, for the project and each folder of it one has worked in; no conversation is opened;
    - the project's entry in `~/.claude.json`, its trust and its MCP servers, is copied under the new path and the old one left; Codex, Grok and Antigravity are given their trust again at the next start, as at every start;
    - Tars's own files are rewritten, only in the fields that hold a path: `FILES` of `core/project-move/places.ts` is the list, and lessons are signed again. A file Tars keeps that is in neither `FILES` nor `KEPT_AS_IT_IS` fails `project-move-places.test.ts`;
    - what the window keeps by project follows in the window (`src/lib/project-moved.ts`).
-5. A step that fails, and all of it is put back; a file another program changed meanwhile is left, and named. If Tars stops in the middle, the next start puts it back before it reads anything (`recoverMoves`, first in `prepareEngine`). What another program wrote since is never written over.
+6. A step that fails, and all of it is put back; a file another program changed meanwhile is left, and named. If Tars stops in the middle, the next start puts it back before it reads anything (`recoverMoves`, first in `prepareEngine`). What another program wrote since is never written over.
 
 What names the old path and is not Tars's to rewrite is read through the project's former paths (`project-registry.json`, `core/project-former-paths.ts`): the Kanban tasks Hermes holds, the past sessions of Codex, pi, Grok, OpenCode and Kilo, the session an OpenCode agent resumes, and the cost of past tasks. Traces and the super chat's own conversation keep the path they were recorded with. On a remote host, a project with no `origin` is a new project after the move.
 
