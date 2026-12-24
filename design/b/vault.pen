@@ -17153,7 +17153,7 @@
                           "id": "va094a",
                           "name": "t",
                           "fill": "$b-text",
-                          "content": "Try again",
+                          "content": "Retry",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 13,
