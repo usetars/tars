@@ -43,7 +43,12 @@ async function read(): Promise<void> {
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   if (listeners.size === 1) {
-    stop = window.electronAPI?.projects?.onRemovedChanged(removed => change({ removed }));
+    const stops = [
+      window.electronAPI?.projects?.onRemovedChanged(removed => change({ removed })),
+      // The default project and the hidden ones name the folder a project is in now.
+      window.electronAPI?.projects?.onMoved?.(() => { void read(); }),
+    ];
+    stop = () => { for (const off of stops) off?.(); };
     void read();
   }
   return () => {

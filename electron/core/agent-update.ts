@@ -268,6 +268,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
   if (moving) {
     agent.projectPath = params.projectPath!;
     agent.pathMissing = false;
+    agent.projectMissingSince = undefined;
     // The old worktree belongs to the previous repository. Detach it so the
     // agent works directly in the new project (a new worktree can be set up
     // via the worktree param).

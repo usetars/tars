@@ -410,6 +410,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // A project taken off Tars, its folder left as it is (handlers/projects-handlers.ts)
   projects: {
     remove: (params: { path: string; agents: 'remove' | 'stop' }) => ipcRenderer.invoke('projects:remove', params),
+    locate: (params: { path: string; to: string }) => ipcRenderer.invoke('projects:locate', params),
+    onMoved: (callback: (moved: { from: string; to: string }) => void) => {
+      const listener = (_: unknown, moved: { from: string; to: string }) => callback(moved);
+      ipcRenderer.on('projects:moved', listener);
+      return () => ipcRenderer.removeListener('projects:moved', listener);
+    },
     removed: () => ipcRenderer.invoke('projects:removed'),
     onRemovedChanged: (callback: (removed: string[]) => void) => {
       const listener = (_: unknown, removed: string[]) => callback(removed);

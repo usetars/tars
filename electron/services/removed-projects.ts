@@ -18,6 +18,8 @@ export interface RemovedProjects {
   forget(folders: Iterable<string>): void;
   /** The fleet changed: a project with a new agent is back. */
   refresh(): void;
+  /** The file was changed under it (core/project-move): read again. */
+  reload(): void;
 }
 
 interface Entry { path: string; removedAt: string; agents: string[] }
@@ -72,5 +74,6 @@ export function createRemovedProjects(deps: {
     add: (folder, agentIds) => keep([...known().filter(e => !sameFolder(e.path, folder)), { path: folder, removedAt: new Date().toISOString(), agents: agentIds }]),
     forget: folders => { const back = [...folders]; drop(e => back.some(f => sameFolder(f, e.path))); },
     refresh,
+    reload: () => { entries = null; deps.changed(known().map(e => e.path)); },
   };
 }

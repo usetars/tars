@@ -1,6 +1,7 @@
 import * as os from 'os';
 import * as path from 'path';
-import { DATA_DIR, SESSION_FOLDERS_FILE, SESSIONS_INDEX_FILE } from '../constants';
+import { DATA_DIR, PROJECT_REGISTRY_FILE, SESSION_FOLDERS_FILE, SESSIONS_INDEX_FILE } from '../constants';
+import { formerPathsOf } from '../core/project-former-paths';
 import { host } from '../host/host';
 import { codexHome } from '../providers/codex-cli';
 import { grokHome } from '../providers/grok-home';
@@ -56,6 +57,7 @@ export function registerSessionsHandlers(deps: SessionsHandlerDeps): ProjectSess
     ampHere: async () => !!(await detectCLIPathsCached(deps.getAppSettings().cliPaths)).amp,
     projects: () => [...new Set([...deps.readProjects(), ...[...deps.agents.values()].map(a => a.projectPath)])].filter(p => !!p),
     removed: () => deps.removed(),
+    formerPaths: project => formerPathsOf(project, PROJECT_REGISTRY_FILE, [...deps.readProjects(), ...[...deps.agents.values()].map(a => a.projectPath)]),
     agents: () => [...deps.agents.values()].filter(a => !!a.projectPath).map(a => ({ id: a.id, name: a.name || a.id, projectPath: a.projectPath, provider: a.provider, ...(a.worktreePath ? { worktreePath: a.worktreePath } : {}) })),
     held: () => heldSessions(deps.agents.values()),
     secrets,

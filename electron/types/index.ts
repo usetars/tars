@@ -220,6 +220,8 @@ export interface AgentStatus {
   character?: AgentCharacter;
   name?: string;
   pathMissing?: boolean;
+  /** When its project's own folder was first found gone (core/agent-folder.ts); none while it is there. */
+  projectMissingSince?: string;
   /** @deprecated use permissionMode instead */
   skipPermissions?: boolean;
   permissionMode?: AgentPermissionMode;

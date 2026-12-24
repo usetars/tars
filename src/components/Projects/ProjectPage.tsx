@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { FolderX, GitBranch, LayoutGrid, Plus, RefreshCw, SquarePen, Users } from 'lucide-react';
+import { GitBranch, LayoutGrid, Plus, RefreshCw, SquarePen, Users } from 'lucide-react';
 import { runOf, RunButton, type AgentActions } from '@/components/AgentsPage/AgentRow';
 import { NewAgentDialog } from '@/components/NewAgentDialog';
 import { StateMark } from '@/components/NewShell/SidebarRow';
@@ -20,6 +20,7 @@ import { activeTile, agentsNote, chatsNote, foundWhen, sessionsTile, teamSays } 
 import { agentLine, type SidebarRow } from '@/lib/sidebar-rows';
 import { flat } from '@/lib/stop-line';
 import type { AgentStatus } from '@/types/electron';
+import { FolderMoved, LocateDialog, MissingFolder, useLocate } from './LocateFolder';
 import { ProjectMenu, projectHref, RemoveDialog } from './ProjectMenu';
 import { ProjectSessions } from './ProjectSessions';
 import { ProjectsPage } from './ProjectsPage';
@@ -138,6 +139,7 @@ export function ProjectPage() {
   const [problem, setProblem] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'team' | 'orchestrator' | 'remove' | null>(null);
   const actions = useRun(fleet, setProblem);
+  const locate = useLocate(line, to => { router.replace(projectHref(to), { scroll: false }); void retry(); });
   const again = useNameTip<HTMLButtonElement, { onClick: () => void }>({ onClick: () => { if (line) void readBranch(line.path); } }, 'Read the branch again');
 
   if (!line) return loading ? null : <ProjectsPage />;
@@ -206,12 +208,9 @@ export function ProjectPage() {
             </div>
 
             {line.missing && (
-              <div data-project-missing role="alert" className="py-3 flex items-center gap-3 border-y border-danger">
-                <FolderX aria-hidden className="w-[18px] h-[18px] shrink-0 text-danger" />
-                <p className="flex-1 min-w-0 text-[15px] font-semibold text-foreground [overflow-wrap:anywhere]">{tildePath(line.path)} is missing</p>
-                <Button onClick={() => setDialog('remove')}>Remove the project</Button>
-              </div>
+              <MissingFolder line={line} locate={locate} now={now} onRemove={() => setDialog('remove')} />
             )}
+            <FolderMoved locate={locate} />
 
             <div className="flex max-[1499px]:flex-col gap-10 max-[1499px]:gap-7">
               <section aria-label="Team" className="flex-1 min-w-0 flex flex-col gap-1.5">
@@ -248,6 +247,7 @@ export function ProjectPage() {
           </>
         )}
       </div>
+      <LocateDialog line={line} locate={locate} />
       {dialog === 'team' && <TeamDialog line={line} fleet={fleet} onClose={() => setDialog(null)} />}
       {dialog === 'orchestrator' && <NewAgentDialog projectPath={line.path} orchestrator onClose={() => { setDialog(null); void fleet.refresh(); }} />}
       {dialog === 'remove' && <RemoveDialog line={line} chats={chats} onClose={() => setDialog(null)} onRemoved={gone} />}

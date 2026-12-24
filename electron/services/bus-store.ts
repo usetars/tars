@@ -202,9 +202,25 @@ export function flushBus(): void {
   writeBusNow();
 }
 
-function writeBusNow(): void {
-  // Never write a journal that was never read.
+/** The journal written now, whole, for a project's folder that moved (core/project-move). Throws when it could not be. */
+export function settleBus(): void {
   if (!loaded) return;
+  writeQueued = false;
+  if (!writeBusNow()) throw new Error('its messages could not be saved');
+}
+
+/** The journal read again: its file was changed under it. */
+export function reloadBus(): void {
+  writeQueued = false;
+  loaded = false;
+  state = emptyFile();
+  loadBus();
+}
+
+/** Whether it is on the disk. */
+function writeBusNow(): boolean {
+  // Never write a journal that was never read.
+  if (!loaded) return false;
 
   // And that guard alone does not hold, which was worth finding out before the
   // QA wrote against it: loadBus sets `loaded` even when there is no file, so
@@ -213,13 +229,15 @@ function writeBusNow(): void {
   // it redirected; it may not write the one belonging to the account.
   if (inTestProcess() && BUS_FILE === realAccountJournal()) {
     console.warn('[bus] refusing to write the account journal from a test process: redirect BUS_FILE');
-    return;
+    return false;
   }
   try {
     state.savedAt = new Date().toISOString();
     writeAtomicSync(BUS_FILE, JSON.stringify(state, null, 2));
+    return true;
   } catch (err) {
     console.error('[bus] could not write the journal:', err);
+    return false;
   }
 }
 

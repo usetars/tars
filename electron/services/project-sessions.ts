@@ -66,6 +66,8 @@ export interface ProjectSessionsDeps {
   projects(): string[];
   /** Those the user removed: none of their sessions is given. */
   removed(): string[];
+  /** Where a project's folder was before it was moved: a session names the folder it ran in. */
+  formerPaths(project: string): string[];
   agents(): SessionAgent[];
   /** The sessions Tars's agents and chats hold. */
   held(): Array<{ agentId: string; sessionIds: string[] }>;
@@ -472,6 +474,12 @@ export function createProjectSessions(deps: ProjectSessionsDeps): ProjectSession
       projects.set(at, known);
       projects.set(spelled(p), known);
       await names(p, known, true);
+    }
+    for (const known of new Set(projects.values())) {
+      for (const was of deps.formerPaths(known)) {
+        for (const at of [spelled(was), await real(was)]) if (!projects.has(at) && !gone.has(at)) projects.set(at, known);
+        await names(was, known, true);
+      }
     }
     const agents = deps.agents();
     const byId = new Map(agents.map(a => [a.id, a]));

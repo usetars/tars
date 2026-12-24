@@ -1,6 +1,7 @@
 import * as path from 'path';
-import { DATA_DIR, privatePath } from '../constants';
+import { DATA_DIR, privatePath, PROJECT_REGISTRY_FILE } from '../constants';
 import { agents } from '../core/agent-manager';
+import { projectNowOf } from '../core/project-former-paths';
 import { hasOrchestratorPowers } from '../core/agent-role';
 import { agentStatusEmitter } from './agent-events';
 import { pendingBackgroundWork } from './agent-truth';
@@ -106,7 +107,9 @@ export async function usageWithTerminalTasks(sinceDays?: number): Promise<Return
 }
 
 export async function tasksReport(query: TaskQuery = {}, now = Date.now()): Promise<TaskReport & { agentNames: Record<string, string> }> {
-  const all: TaskRecord[] = liveTaskLedger()?.tasks() ?? [];
+  // A task keeps the path its project had: read as the project where its folder is now.
+  const projectNow = projectNowOf([...agents.values()].map(a => a.projectPath).filter(Boolean), PROJECT_REGISTRY_FILE);
+  const all: TaskRecord[] = (liveTaskLedger()?.tasks() ?? []).map(t => (t.projectPath ? { ...t, projectPath: projectNow(t.projectPath) } : t));
   const priced = withDescendants(selectTasks(all, query, now), all);
   const report = taskReport(priced, await readTaskCosts(priced), query, now);
   // Names as they are now; a deleted agent has none, and the page says so.

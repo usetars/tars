@@ -67,6 +67,13 @@ export function settleLiveChat(chatId: string, settled: boolean): Chat | ChatErr
   return settleLive?.(chatId, settled) ?? { error: 'chats_unavailable', reason: 'The chats are not loaded yet.' };
 }
 
+let reloadLive: (() => void) | null = null;
+
+/** The chats read again, and each told to every window: a project's folder moved, and theirs with it. */
+export function reloadLiveChats(): void {
+  reloadLive?.();
+}
+
 const argsOf = (raw: unknown): Record<string, unknown> => (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {});
 
 export function registerChatHandlers(deps: {
@@ -104,6 +111,10 @@ export function registerChatHandlers(deps: {
   const tellChat = (chatId: string): void => {
     const chat = store.get(chatId);
     if (chat) publishChatEvent({ type: 'meta', chatId, chat: view(chat) });
+  };
+  reloadLive = () => {
+    store.reload();
+    for (const chat of store.list().chats) tellChat(chat.id);
   };
   const nameOf = (agentId: string): string | undefined => agents.get(agentId)?.name;
   /** The session a runner registered, added to its chats (hooks-routes.ts records it as resumableSessionId). */

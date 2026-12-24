@@ -39,6 +39,8 @@ export interface ProjectLine {
   isDefault: boolean;
   /** Its folder is gone from the disk, as one of its agents says. */
   missing: boolean;
+  /** When it was first found gone; Infinity while nobody can say. */
+  missingSince: number;
   /** Its agents, the orchestrator first, those that only run a chat left out. */
   team: AgentStatus[];
   /** What the sidebar lists of it, its pinned chats included. */
@@ -73,7 +75,9 @@ export function projectLines({ known, seen, agents, chats, prefs, now }: Project
       added: added.has(path),
       hidden: hidden.has(path),
       isDefault: !!prefs.defaultPath && pathOf(prefs.defaultPath) === path,
-      missing: here.some(agent => agent.pathMissing),
+      // An agent whose worktree alone is gone leaves its project where it is.
+      missing: here.some(agent => agent.pathMissing && (!agent.worktreePath || !!agent.projectMissingSince)),
+      missingSince: Math.min(...here.map(agent => timeOf(agent.projectMissingSince) || Infinity)),
       team: here.filter(agent => agent.kind !== 'chat').sort((a, b) => Number(b.role === 'orchestrator') - Number(a.role === 'orchestrator')),
       chats: list.projects[0]?.rows ?? [],
       snoozed: list.snoozed.length,
@@ -139,6 +143,16 @@ export function activeWords(ms: number | null, now: Date): string {
   if (daysBefore(at, now, 0)) return `today ${clock(at)}`;
   return daysBefore(at, now, 1) ? 'yesterday' : day(at, now);
 }
+
+/** `since 6 Dec 18:02`, after a folder that is missing; nothing for a moment nobody knows. */
+export function missingWords(ms: number, now: Date): string {
+  const at = dateOf(ms);
+  return at ? `since ${day(at, now)} ${clock(at)}` : '';
+}
+
+/** Why a project's folder was not found again, in the app's words, its home as `~`. */
+export const notMovedWords = (why: string): string =>
+  `Not moved: ${why.trim().replace(/[.\s]+$/, '')}.`.replace(/(?<=\s)(?:\/(?:Users|home)\/[^/\s]+(?=\/)|[A-Za-z]:\\Users\\[^\\]+(?=\\))/g, '~');
 
 /** The same at the right of a message found: `09:21`, `yesterday`, `Mon`, `1 Dec`. */
 export function foundWhen(ms: number | null, now: Date): string {

@@ -6,7 +6,8 @@ import { codexHome, codexRolloutOf } from '../providers/codex-cli';
 import { piSessionDir, piSessionFileOf } from '../providers/pi-session-file';
 import { opencodeDbPath, opencodeSessionOf } from '../providers/opencode-cli';
 import { KILO_SESSION_ID } from '../providers/kilo-cli';
-import { DATA_DIR, DATA_DIR_NAME } from '../constants';
+import { DATA_DIR, DATA_DIR_NAME, PROJECT_REGISTRY_FILE } from '../constants';
+import { foldersBefore } from '../core/project-former-paths';
 import { asksWhichAccount, claudeJsonIn } from './claude-session-owner';
 import { grokHome } from '../providers/grok-home';
 
@@ -112,7 +113,9 @@ export function resolveResumeSessionId(
     // opencode: Tars knows its session by a UUID made from opencode's id (providers/opencode-cli.ts), and opencode
     // resumes by its own: given back as opencode's id, when its database still has it in the agent's folder.
     if (agent.provider === 'opencode') {
-      const folders = [agent.worktreePath, agent.projectPath].filter((p): p is string => !!p);
+      const here = [agent.worktreePath, agent.projectPath].filter((p): p is string => !!p);
+      // It names the folder the session ran in: where the project's was, too, when it was moved.
+      const folders = [...here, ...here.flatMap(p => foldersBefore(p, agent.projectPath ?? '', PROJECT_REGISTRY_FILE, []))];
       const own = opencodeSessionOf(sessionId, folders, opencodeDbPath(process.env, homeDir));
       if (own) return own;
       continue;

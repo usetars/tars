@@ -1019,6 +1019,8 @@ export interface AgentStatus {
   name?: string;
   statusLine?: string;    // ANSI-stripped last meaningful output line
   pathMissing?: boolean; // True if project path no longer exists
+  /** When its project's own folder was first found gone; none while it is there. */
+  projectMissingSince?: string;
   /** @deprecated Use permissionMode instead */
   skipPermissions?: boolean;
   permissionMode?: 'plan' | 'normal' | 'auto' | 'bypass';
@@ -2310,6 +2312,16 @@ export interface ElectronAPI {
      * `agents`: 'remove' deletes them, their uncommitted work saved on a wip/ branch first; 'stop' leaves them in Agents.
      */
     remove: (params: { path: string; agents: 'remove' | 'stop' }) => Promise<ProjectRemoved | ProjectNotRemoved>;
+    /**
+     * The project at `path`, whose folder is gone, is the folder at `to`: its agents, chats, conversations, memory and
+     * settings follow, all of it or nothing. Refused while one of its agents runs, or where something is kept already.
+     */
+    locate: (params: { path: string; to: string }) => Promise<
+      | { success: true; path: string }
+      | { success: false; code: 'invalid' | 'refused' | 'busy' | 'failed' | 'stuck'; error: string }
+    >;
+    /** After a project's folder was found somewhere else: its agents, its chats and the settings name the new one. */
+    onMoved: (callback: (moved: { from: string; to: string }) => void) => () => void;
     /** The paths removed and not added again since. */
     removed: () => Promise<string[]>;
     /** After each removal, and after a removed project is added again: the whole list. */

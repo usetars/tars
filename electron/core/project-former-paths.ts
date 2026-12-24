@@ -15,6 +15,7 @@
  * it) is nobody's former path, nor is one two records claim. A real former path belongs to no live project.
  */
 import * as fs from 'fs';
+import * as path from 'path';
 import { isUnder, samePath } from '../platform/path-compare';
 
 /** The most of the registry Tars reads: a record per project is a few hundred bytes. */
@@ -89,4 +90,18 @@ export function formerPathsOf(projectPath: string, file: string, fleet: readonly
     out.push(p);
   }
   return out;
+}
+
+/** For what was recorded under a project's path, a task or a turn: the project where it is now, or the path as it is. */
+export function projectNowOf(projects: readonly string[], file: string, platform: NodeJS.Platform = process.platform): (recorded: string) => string {
+  const now = new Map<string, string>();
+  for (const project of new Set(projects)) for (const was of formerPathsOf(project, file, projects, platform)) now.set(was, project);
+  return recorded => now.get(recorded) ?? recorded;
+}
+
+/** Where a folder of a project (the project's own, or a worktree in it) was, for each place the project has been. */
+export function foldersBefore(folder: string, projectPath: string, file: string, fleet: readonly string[], platform: NodeJS.Platform = process.platform): string[] {
+  if (!samePath(folder, projectPath, platform) && !isUnder(folder, projectPath, platform)) return [];
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  return formerPathsOf(projectPath, file, fleet, platform).map(was => p.join(was, p.relative(projectPath, folder)));
 }

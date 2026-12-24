@@ -1,21 +1,36 @@
+import * as os from 'os';
 import * as path from 'path';
-import { DATA_DIR } from '../constants';
+import { DATA_DIR, PRIVATE_DIR } from '../constants';
+import { sessionStarting } from '../core/agent-launch';
+import { agentsLoadFailure, readAgentPaths, settleAgents } from '../core/agent-manager';
 import { removeAgent } from '../core/agent-remove';
 import { stopAgent } from '../core/agent-stop';
+import { moveProject, type MoveDeps } from '../core/project-move/move';
+import { ptyProcesses } from '../core/pty-manager';
 import { host } from '../host/host';
+import { codexHome } from '../providers/codex-cli';
 import { agentStatusEmitter, emitAgentStatus } from '../services/agent-events';
+import { loadAppSettings } from '../services/app-settings';
+import { reloadBus, settleBus } from '../services/bus-store';
 import { allChats, removeRunnerOf } from '../services/chat-runners';
+import { lessonsKey, lessonsStore, resetLessonsStore } from '../services/lessons-runtime';
+import { createProjectLocate } from '../services/project-locate';
 import { createProjectRemoval } from '../services/project-remove';
+import { folderIssueOf } from '../services/recent-conversations';
 import { createRemovedProjects, sameFolder, type RemovedProjects } from '../services/removed-projects';
 import type { AgentStatus, AppSettings } from '../types';
 import { scheduleTick } from '../utils/agents-tick';
 import { broadcastToAllWindows } from '../utils/broadcast';
-import { liveChatStore, settleLiveChat } from './chat-handlers';
+import { safeGit } from '../utils/safe-git';
+import { mayBeProject } from '../utils/window-file-access';
+import { liveChatStore, reloadLiveChats, settleLiveChat } from './chat-handlers';
+import { ownClaudeRoots } from './conversations-handlers';
 
 /**
  * The window's channels for taking a project off Tars: projects:remove, projects:removed, and the event
- * 'projects:removed-changed' (services/project-remove.ts, services/removed-projects.ts). IPC only: no route of the
- * local API and no MCP tool reaches them (conversations-ipc-only.test.ts).
+ * 'projects:removed-changed' (services/project-remove.ts, services/removed-projects.ts); and for one whose folder was
+ * moved: projects:locate (services/project-locate.ts), the owner's click alone. IPC only: no route of the local API and
+ * no MCP tool reaches them (conversations-ipc-only.test.ts).
  */
 
 /**
@@ -94,6 +109,49 @@ export function registerProjectsHandlers(deps: ProjectsHandlerDeps): RemovedProj
     },
   });
 
+  // What Tars holds in memory of the files a move rewrites (core/project-move/places.ts): written before it, read after.
+  const moveDeps: Omit<MoveDeps, 'folders' | 'others'> = {
+    dataDir: DATA_DIR,
+    privateDir: PRIVATE_DIR,
+    claudeJson: path.join(os.homedir(), '.claude.json'),
+    claudeRoots: () => [path.join(os.homedir(), '.claude', 'projects'), ...ownClaudeRoots().map(r => r.dir)],
+    qwenRoot: () => path.join(os.homedir(), '.qwen', 'projects'),
+    lessonsKey,
+    flush: () => { settleAgents(); settleBus(); lessonsStore().flush(); },
+    adopt: () => {
+      loadAppSettings();
+      readAgentPaths();
+      reloadBus();
+      resetLessonsStore();
+      reloadLiveChats();
+      removed.reload();
+    },
+  };
+  const location = createProjectLocate({
+    projects: () => deps.readProjects(),
+    agents: () => [...agents.values()],
+    sessionFolders: () => (liveChatStore()?.list().chats ?? []).flatMap(c => Object.values(c.sessionFolders ?? {}).flat()),
+    running: ({ id }) => {
+      const agent = agents.get(id);
+      return !!agent && (sessionStarting(agent) || (!!agent.ptyId && ptyProcesses.has(agent.ptyId)));
+    },
+    notAProject: folder => folderIssueOf(folder, { home: os.homedir(), codexHome: codexHome() }) ?? (mayBeProject(folder) ? null : 'it holds credentials, or files of Tars\'s own'),
+    problem: () => {
+      if (agentsLoadFailure()) return 'its agents could not be read.';
+      const chats = chatsProblem();
+      return chats && `its chats cannot be changed now: ${chats}`;
+    },
+    repair: async (folder, worktrees) => { await safeGit(folder, ['worktree', 'repair', ...worktrees]); },
+    move: (request, folders, others) => moveProject(request, { ...moveDeps, folders: () => folders, others: () => others }),
+  });
+
+  host().handle('projects:locate', async (event, params: unknown) => {
+    if (!host().fromOwner(event)) return { success: false, code: 'refused', error: 'only you can say where a project is.' };
+    const answer = await location.locate(params);
+    // Every window reads the fleet, the projects and the settings again: they name another folder.
+    if (answer.success) broadcastToAllWindows('projects:moved', { from: path.resolve((params as { path: string }).path), to: answer.path });
+    return answer;
+  });
   host().handle('projects:remove', (_event, params: unknown) => removal.remove(params));
   host().handle('projects:removed', async () => removed.list());
   return removed;
