@@ -394,6 +394,9 @@ For 2.1.3, two states of an agent, for every CLI (26 frames, each with its light
   room's line in the list counts it the same way) and Chat · A · Thread rows · states (a message held by an open question,
   and its line in Needs you). A row says why its messages are held in the words above, its chip how many.
 - A command is named by its program alone, `Running npm since 13:50`: the rest of it may hold a key.
+- Three choices of the classic Chat, kept without a frame: the room's head says `no answer` when the only agent at work no
+  longer answers, and `relaying` while another works; a field that may hold a text says `The field of site may hold text, so
+  2 messages are held until it is sent or cleared.`; a command that runs for long takes the place of the task in the team.
 
 For the load window (C3 of the trace work, 27/11; new interface only, the engine is the Backend's; drawn first in PR 672, built
 by #896, frames brought into this document on 14/12). **Not in 2.1.0**: there is no Load window page (JeanBrasse's
