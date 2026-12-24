@@ -377,6 +377,8 @@ For 2.1.3, two states of an agent, for every CLI (26 frames, each with its light
   long keeps `running`, names the command and since when, and offers nothing. The new conversation is given the task that
   was in hand. When the agent's field holds text, or may hold some, it asks first, since that text is lost; when it does
   not start, the agent's state is `error`, with why.
+  A program whose screen is all Tars can read never says `no answer`: a command may be running in it. Its state stays
+  `running`, and a line says `No output since`, when and for how long, with no action.
 - Messages held (BAC-1186): a text left in an agent's field holds the messages behind it. How many and since when, then why
   in its terminal's notice: `text left in the field`, `someone is typing`, `the field may hold text`, or `a question is
   open`, which holds them too, beside the state `waiting`; who sent them, where
