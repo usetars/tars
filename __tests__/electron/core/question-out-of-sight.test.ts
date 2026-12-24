@@ -449,7 +449,11 @@ describe('the field of the real Claude Code, as recorded', () => {
     expect(dialogOnScreen(pty)).toBe(true);
     const decoder = new TextDecoder('utf-8');
     const over = steps.some((step: { o?: string; r?: [number, number] }) => {
-      if (step.r) resizeTerminalMirror(pty, ...step.r);
+      if (step.r) {
+        resizeTerminalMirror(pty, ...step.r);
+        // The clock stands still here, and a screen drawn again for a new size proves nothing for a while.
+        vi.advanceTimersByTime(REDRAW_MS);
+      }
       if (step.o !== undefined) emit(decoder.decode(Buffer.from(step.o, 'base64'), { stream: true }));
       return !dialogOnScreen(pty);
     });

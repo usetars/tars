@@ -82,7 +82,7 @@ import * as os from 'node:os';
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir() } }));
 
-import { attachTerminalMirror, codexDialogWhole } from '../../../electron/core/terminal-mirror';
+import { attachTerminalMirror, codexDialogWhole, dialogOnScreen } from '../../../electron/core/terminal-mirror';
 import { confirmTyped, optionFor, typeAnswer, screenQuestionsPass, resetScreenQuestions } from '../../../electron/services/screen-questions';
 import type { CodexLogged } from '../../../electron/services/codex-sessions';
 import type { IPty } from 'node-pty';
@@ -274,6 +274,8 @@ describe('which codex dialogs are held', () => {
     const hold = vi.fn();
     const drop = vi.fn();
     const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop, logged: () => T1 };
+    // What makes the agent wait on it is a look at its screen, each second (codex-sessions.ts lookForApproval).
+    expect(dialogOnScreen(t)).toBe(true);
     looks(deps);
     expect(hold).toHaveBeenCalledTimes(1);
     t.show(['  [… 9 lines]']);
@@ -291,6 +293,8 @@ describe('which codex dialogs are held', () => {
     const t = terminal(COMMAND());
     const hold = vi.fn();
     const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn(), logged: () => T1 };
+    // What makes the agent wait on it is a look at its screen, each second (codex-sessions.ts lookForApproval).
+    expect(dialogOnScreen(t)).toBe(true);
     looks(deps);
     t.show(['  [… 9 lines]']);
     looks(deps);
