@@ -7601,6 +7601,16 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
+                },
+                {
+                  "type": "icon",
+                  "id": "cs0636",
+                  "name": "chevron-right",
+                  "width": 14,
+                  "height": 14,
+                  "icon": "chevron-right",
+                  "library": "lucide",
+                  "fill": "$b-text-3"
                 }
               ]
             },
@@ -118645,7 +118655,7 @@
       "id": "A8uXTU",
       "x": 0,
       "y": 151200,
-      "name": "5.05 · Home: no project · dark · 1200×800 · anim G (ghosts), H5",
+      "name": "5.05 · Home: no project · dark · 1200×800 · anim H5",
       "theme": {
         "mode": "dark"
       },
@@ -119000,7 +119010,7 @@
       "id": "nfZEcH",
       "type": "ref",
       "ref": "A8uXTU",
-      "name": "5.05 · Home: no project · light · 1200×800 · anim G (ghosts), H5",
+      "name": "5.05 · Home: no project · light · 1200×800 · anim H5",
       "x": 1360,
       "y": 151200,
       "theme": {
@@ -119012,7 +119022,7 @@
       "id": "i9Thrt",
       "x": 2720,
       "y": 151200,
-      "name": "5.05 · Home: no project · dark · 1600×1000 · anim G (ghosts), H5",
+      "name": "5.05 · Home: no project · dark · 1600×1000 · anim H5",
       "theme": {
         "mode": "dark"
       },
@@ -119215,7 +119225,7 @@
       "id": "zooVJt",
       "type": "ref",
       "ref": "i9Thrt",
-      "name": "5.05 · Home: no project · light · 1600×1000 · anim G (ghosts), H5",
+      "name": "5.05 · Home: no project · light · 1600×1000 · anim H5",
       "x": 4480,
       "y": 151200,
       "theme": {
@@ -119227,7 +119237,7 @@
       "id": "3Qg4MQ",
       "x": 6240,
       "y": 151200,
-      "name": "5.05 · Home: no project · dark · 2560×1440 · anim G (ghosts), H5",
+      "name": "5.05 · Home: no project · dark · 2560×1440 · anim H5",
       "theme": {
         "mode": "dark"
       },
@@ -119449,7 +119459,7 @@
       "id": "gtArsW",
       "type": "ref",
       "ref": "3Qg4MQ",
-      "name": "5.05 · Home: no project · light · 2560×1440 · anim G (ghosts), H5",
+      "name": "5.05 · Home: no project · light · 2560×1440 · anim H5",
       "x": 8960,
       "y": 151200,
       "theme": {
@@ -123145,7 +123155,7 @@
                           "fill": "#00000000",
                           "width": 7,
                           "height": 7,
-                          "stroke": "$b-wait",
+                          "stroke": "$b-text-3",
                           "strokeWidth": 1
                         },
                         {
@@ -123808,14 +123818,14 @@
                                       "fill": "#00000000",
                                       "width": 7,
                                       "height": 7,
-                                      "stroke": "$b-wait",
+                                      "stroke": "$b-text-3",
                                       "strokeWidth": 1
                                     },
                                     {
                                       "type": "text",
                                       "id": "XsWff6",
                                       "name": "t",
-                                      "fill": "$b-wait",
+                                      "fill": "$b-text-3",
                                       "content": "waking",
                                       "lineHeight": 1.45,
                                       "fontFamily": "Geist Mono",
@@ -124325,14 +124335,14 @@
                                       "fill": "#00000000",
                                       "width": 7,
                                       "height": 7,
-                                      "stroke": "$b-wait",
+                                      "stroke": "$b-text-3",
                                       "strokeWidth": 1
                                     },
                                     {
                                       "type": "text",
                                       "id": "HsvM8P",
                                       "name": "t",
-                                      "fill": "$b-wait",
+                                      "fill": "$b-text-3",
                                       "content": "waking",
                                       "lineHeight": 1.45,
                                       "fontFamily": "Geist Mono",
@@ -130377,7 +130387,7 @@
                             {
                               "type": "frame",
                               "id": "32JHPq",
-                              "name": "button Sign in with ChatGPT",
+                              "name": "button Sign in",
                               "height": 32,
                               "stroke": "$b-line-strong",
                               "strokeWidth": 1,
@@ -130394,33 +130404,7 @@
                                   "id": "W3Pfto",
                                   "name": "t",
                                   "fill": "$b-text",
-                                  "content": "Sign in with ChatGPT",
-                                  "lineHeight": 1.45,
-                                  "fontFamily": "Geist",
-                                  "fontSize": 13,
-                                  "fontWeight": "500"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "vUN3RK",
-                              "name": "button Use an API key",
-                              "height": 32,
-                              "gap": 8,
-                              "padding": [
-                                0,
-                                12
-                              ],
-                              "justifyContent": "center",
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "gP27Ca",
-                                  "name": "t",
-                                  "fill": "$b-text-2",
-                                  "content": "Use an API key",
+                                  "content": "Sign in",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist",
                                   "fontSize": 13,
@@ -130544,7 +130528,7 @@
                             {
                               "type": "frame",
                               "id": "HyC4DQ",
-                              "name": "button Set the key",
+                              "name": "button Sign in",
                               "height": 32,
                               "stroke": "$b-line-strong",
                               "strokeWidth": 1,
@@ -130561,7 +130545,7 @@
                                   "id": "HU84QZ",
                                   "name": "t",
                                   "fill": "$b-text",
-                                  "content": "Set the key",
+                                  "content": "Sign in",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist",
                                   "fontSize": 13,
@@ -131209,7 +131193,7 @@
                             {
                               "type": "frame",
                               "id": "bGStJA",
-                              "name": "button Sign in with ChatGPT",
+                              "name": "button Sign in",
                               "height": 32,
                               "stroke": "$b-line-strong",
                               "strokeWidth": 1,
@@ -131226,33 +131210,7 @@
                                   "id": "j99jLm",
                                   "name": "t",
                                   "fill": "$b-text",
-                                  "content": "Sign in with ChatGPT",
-                                  "lineHeight": 1.45,
-                                  "fontFamily": "Geist",
-                                  "fontSize": 13,
-                                  "fontWeight": "500"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "PMKFKh",
-                              "name": "button Use an API key",
-                              "height": 32,
-                              "gap": 8,
-                              "padding": [
-                                0,
-                                12
-                              ],
-                              "justifyContent": "center",
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "kYXtre",
-                                  "name": "t",
-                                  "fill": "$b-text-2",
-                                  "content": "Use an API key",
+                                  "content": "Sign in",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist",
                                   "fontSize": 13,
@@ -131377,7 +131335,7 @@
                             {
                               "type": "frame",
                               "id": "x5mfg9",
-                              "name": "button Set the key",
+                              "name": "button Sign in",
                               "height": 32,
                               "stroke": "$b-line-strong",
                               "strokeWidth": 1,
@@ -131394,7 +131352,7 @@
                                   "id": "pTj9kH",
                                   "name": "t",
                                   "fill": "$b-text",
-                                  "content": "Set the key",
+                                  "content": "Sign in",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist",
                                   "fontSize": 13,
@@ -132659,7 +132617,7 @@
                           "fill": "$b-text-2",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "codex: usage limit reached · resumes at 18:05",
+                          "content": "codex at its usage limit · resumes by itself at 18:05",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 15,
@@ -132675,7 +132633,7 @@
                             {
                               "type": "frame",
                               "id": "9gZiFp",
-                              "name": "button Resume at 18:05",
+                              "name": "button Don't resume",
                               "height": 32,
                               "stroke": "$b-line-strong",
                               "strokeWidth": 1,
@@ -132692,13 +132650,24 @@
                                   "id": "bQtGyP",
                                   "name": "t",
                                   "fill": "$b-text",
-                                  "content": "Resume now",
+                                  "content": "Don't resume",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist",
                                   "fontSize": 13,
                                   "fontWeight": "500"
                                 }
                               ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "cs0634",
+                              "name": "t",
+                              "fill": "$b-text-3",
+                              "content": "no other codex account",
+                              "lineHeight": 1.45,
+                              "fontFamily": "Geist",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
                             }
                           ]
                         }
@@ -133309,7 +133278,7 @@
                           "fill": "$b-text-2",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "codex: usage limit reached · resumes at 18:05",
+                          "content": "codex at its usage limit · resumes by itself at 18:05",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist",
                           "fontSize": 15,
@@ -133325,7 +133294,7 @@
                             {
                               "type": "frame",
                               "id": "oTYK9U",
-                              "name": "button Resume at 18:05",
+                              "name": "button Don't resume",
                               "height": 32,
                               "stroke": "$b-line-strong",
                               "strokeWidth": 1,
@@ -133342,13 +133311,24 @@
                                   "id": "oG9Heu",
                                   "name": "t",
                                   "fill": "$b-text",
-                                  "content": "Resume now",
+                                  "content": "Don't resume",
                                   "lineHeight": 1.45,
                                   "fontFamily": "Geist",
                                   "fontSize": 13,
                                   "fontWeight": "500"
                                 }
                               ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "cs0635",
+                              "name": "t",
+                              "fill": "$b-text-3",
+                              "content": "no other codex account",
+                              "lineHeight": 1.45,
+                              "fontFamily": "Geist",
+                              "fontSize": 13,
+                              "fontWeight": "normal"
                             }
                           ]
                         }
@@ -164986,6 +164966,16 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
+                },
+                {
+                  "type": "icon",
+                  "id": "cs0637",
+                  "name": "chevron-right",
+                  "width": 14,
+                  "height": 14,
+                  "icon": "chevron-right",
+                  "library": "lucide",
+                  "fill": "$b-text-3"
                 }
               ]
             },
@@ -165748,6 +165738,16 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
+                },
+                {
+                  "type": "icon",
+                  "id": "cs0638",
+                  "name": "chevron-right",
+                  "width": 14,
+                  "height": 14,
+                  "icon": "chevron-right",
+                  "library": "lucide",
+                  "fill": "$b-text-3"
                 }
               ]
             },
@@ -166817,6 +166817,16 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
+                },
+                {
+                  "type": "icon",
+                  "id": "cs0639",
+                  "name": "chevron-right",
+                  "width": 14,
+                  "height": 14,
+                  "icon": "chevron-right",
+                  "library": "lucide",
+                  "fill": "$b-text-3"
                 }
               ]
             },
@@ -166906,6 +166916,2199 @@
       "name": "4.162 · The head of a chat: its menu open · light · 2560×1440 · anim 2A 120 ms (the menu)",
       "x": 8960,
       "y": 201600,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "cs0640",
+      "x": 0,
+      "y": 203280,
+      "name": "4.163 · A chat's row: its menu, Move to another project open · dark · 1200×800 · anim 2A 120 ms (the menu, then its submenu)",
+      "theme": {
+        "mode": "dark"
+      },
+      "reusable": true,
+      "clip": true,
+      "width": 1200,
+      "height": 800,
+      "fill": "$b-bg",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "cs0641",
+          "x": 0,
+          "y": 0,
+          "name": "Sidebar",
+          "width": 264,
+          "height": 800,
+          "fill": "$b-bg",
+          "layout": "vertical",
+          "gap": 16,
+          "padding": [
+            24,
+            12,
+            0,
+            12
+          ],
+          "children": [
+            {
+              "id": "cs0642",
+              "type": "ref",
+              "ref": "pGz3va",
+              "name": "Brand"
+            },
+            {
+              "type": "frame",
+              "id": "cs0643",
+              "name": "Search",
+              "width": "fill_container",
+              "height": 40,
+              "stroke": "$b-field",
+              "strokeWidth": {
+                "bottom": 1
+              },
+              "gap": 10,
+              "padding": [
+                0,
+                2
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0644",
+                  "name": "search",
+                  "width": 16,
+                  "height": 16,
+                  "icon": "search",
+                  "library": "lucide",
+                  "fill": "$b-text-3"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0645",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "Search chats",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 14.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0646",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "cs0647",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "/",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist Mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0648",
+              "name": "Chats",
+              "clip": true,
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": 2,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "cs0649",
+                  "name": "h Pinned",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "padding": [
+                    6,
+                    12,
+                    4,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "cs0650",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "Pinned",
+                      "lineHeight": 1.45,
+                      "fontFamily": "Geist",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cs0651",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    }
+                  ]
+                },
+                {
+                  "id": "cs0652",
+                  "type": "ref",
+                  "ref": "XsRRdT",
+                  "name": "chat Tars"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0653",
+                  "name": "project atlas-api",
+                  "width": "fill_container",
+                  "height": 36,
+                  "gap": 10,
+                  "padding": [
+                    8,
+                    12,
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "cs0654",
+                      "name": "folder",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "folder",
+                      "library": "lucide",
+                      "fill": "$b-text-3"
+                    },
+                    {
+                      "type": "text",
+                      "id": "cs0655",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "atlas-api",
+                      "lineHeight": 1.45,
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cs0656",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "cs0657",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "5",
+                      "lineHeight": 1.45,
+                      "fontFamily": "Geist Mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "id": "cs0658",
+                  "type": "ref",
+                  "ref": "nAhF5D",
+                  "name": "chat Orion"
+                },
+                {
+                  "id": "cs0659",
+                  "type": "ref",
+                  "ref": "Ra9tcM",
+                  "name": "chat Frontend"
+                },
+                {
+                  "id": "cs0660",
+                  "type": "ref",
+                  "ref": "qVXn2T",
+                  "name": "chat Backend"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0661",
+                  "name": "chat Release notes 2.0.7",
+                  "width": "fill_container",
+                  "height": 54,
+                  "fill": "$b-raised",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "justifyContent": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "cs0662",
+                      "name": "top",
+                      "width": "fill_container",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "cs0663",
+                          "name": "square",
+                          "fill": "$b-text-3",
+                          "width": 7,
+                          "height": 7
+                        },
+                        {
+                          "type": "text",
+                          "id": "cs0664",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Release notes",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist",
+                          "fontSize": 14.5,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "cs0665",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "icon",
+                          "id": "cs0666",
+                          "name": "ellipsis",
+                          "width": 15,
+                          "height": 15,
+                          "icon": "ellipsis",
+                          "library": "lucide",
+                          "fill": "$b-text-2"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cs0667",
+                      "name": "sub",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        17
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "cs0668",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "chat · Opus 5.5",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "cs0669",
+                  "type": "ref",
+                  "ref": "SEbYEv",
+                  "name": "chat QA"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0670",
+                  "name": "project harbor-billing",
+                  "width": "fill_container",
+                  "height": 36,
+                  "gap": 10,
+                  "padding": [
+                    8,
+                    12,
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "cs0671",
+                      "name": "folder",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "folder",
+                      "library": "lucide",
+                      "fill": "$b-text-3"
+                    },
+                    {
+                      "type": "text",
+                      "id": "cs0672",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "harbor-billing",
+                      "lineHeight": 1.45,
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "cs0673",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "cs0674",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "2",
+                      "lineHeight": 1.45,
+                      "fontFamily": "Geist Mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "id": "cs0675",
+                  "type": "ref",
+                  "ref": "UD8eFw",
+                  "name": "chat Docs Writer"
+                },
+                {
+                  "id": "cs0676",
+                  "type": "ref",
+                  "ref": "qQUxPH",
+                  "name": "chat Invoice rounding"
+                }
+              ]
+            },
+            {
+              "id": "cs0677",
+              "type": "ref",
+              "ref": "mHLXY5",
+              "name": "Later"
+            },
+            {
+              "id": "cs0678",
+              "type": "ref",
+              "ref": "sh000I",
+              "name": "Tars Cloud"
+            },
+            {
+              "id": "cs0679",
+              "type": "ref",
+              "ref": "YrDHjP",
+              "name": "Pages"
+            }
+          ]
+        },
+        {
+          "id": "cs0680",
+          "type": "ref",
+          "ref": "LaaoMH",
+          "name": "Main",
+          "x": 264,
+          "y": 0
+        },
+        {
+          "type": "frame",
+          "id": "cs0728",
+          "x": 230,
+          "y": 422,
+          "name": "menu",
+          "width": 260,
+          "fill": "$b-surface",
+          "stroke": "$b-line-strong",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "padding": 4,
+          "children": [
+            {
+              "type": "frame",
+              "id": "cs0729",
+              "name": "item Pin",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0730",
+                  "name": "pin",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "pin",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0731",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Pin",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0732",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "cs0733",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "P",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist Mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0734",
+              "name": "item Rename",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0735",
+                  "name": "pencil",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "pencil",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0736",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Rename",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0737",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "cs0738",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "R",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist Mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0739",
+              "name": "item Snooze",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0740",
+                  "name": "alarm-clock",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "alarm-clock",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0741",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Snooze",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0742",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "icon",
+                  "id": "cs0743",
+                  "name": "chevron-right",
+                  "width": 14,
+                  "height": 14,
+                  "icon": "chevron-right",
+                  "library": "lucide",
+                  "fill": "$b-text-3"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0744",
+              "name": "item Settle",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0745",
+                  "name": "check-check",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "check-check",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0746",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Settle",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0747",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0748",
+              "name": "item Make it the inbox",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0749",
+                  "name": "inbox",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "inbox",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0750",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Make it the inbox",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0751",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0752",
+              "name": "item Move to another project",
+              "width": "fill_container",
+              "height": 32,
+              "fill": "$b-accent-tint",
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0753",
+                  "name": "folder-input",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "folder-input",
+                  "library": "lucide",
+                  "fill": "$b-accent-ink"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0754",
+                  "name": "t",
+                  "fill": "$b-accent-ink",
+                  "content": "Move to another project",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0755",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "icon",
+                  "id": "cs0764",
+                  "name": "chevron-right",
+                  "width": 14,
+                  "height": 14,
+                  "icon": "chevron-right",
+                  "library": "lucide",
+                  "fill": "$b-text-3"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0757",
+              "name": "rule",
+              "width": "fill_container",
+              "layout": "vertical",
+              "padding": [
+                4,
+                0
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "cs0758",
+                  "name": "line",
+                  "width": "fill_container",
+                  "height": 1,
+                  "fill": "$b-line"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0759",
+              "name": "item Delete",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0760",
+                  "name": "trash-2",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "trash-2",
+                  "library": "lucide",
+                  "fill": "$b-err"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0761",
+                  "name": "t",
+                  "fill": "$b-err",
+                  "content": "Delete",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0762",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "cs0763",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "⌫",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist Mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "cs0765",
+          "x": 474,
+          "y": 586,
+          "name": "menu projects",
+          "width": 230,
+          "fill": "$b-surface",
+          "stroke": "$b-line-strong",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "padding": 4,
+          "children": [
+            {
+              "type": "frame",
+              "id": "cs0776",
+              "name": "item harbor-billing",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0780",
+                  "name": "folder",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "folder",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0777",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "harbor-billing",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0781",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0782",
+              "name": "item lighthouse-docs",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0786",
+                  "name": "folder",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "folder",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0783",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "lighthouse-docs",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0787",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cs0788",
+      "type": "ref",
+      "ref": "cs0640",
+      "name": "4.163 · A chat's row: its menu, Move to another project open · light · 1200×800 · anim 2A 120 ms (the menu, then its submenu)",
+      "x": 1360,
+      "y": 203280,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "cs0789",
+      "x": 2720,
+      "y": 203280,
+      "name": "4.163 · A chat's row: its menu, Move to another project open · dark · 1600×1000 · anim 2A 120 ms (the menu, then its submenu)",
+      "theme": {
+        "mode": "dark"
+      },
+      "reusable": true,
+      "clip": true,
+      "width": 1600,
+      "height": 1000,
+      "fill": "$b-bg",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "cs0790",
+          "x": 0,
+          "y": 0,
+          "name": "Sidebar",
+          "width": 264,
+          "height": 1000,
+          "fill": "$b-bg",
+          "layout": "vertical",
+          "gap": 16,
+          "padding": [
+            24,
+            12,
+            0,
+            12
+          ],
+          "children": [
+            {
+              "id": "cs0791",
+              "type": "ref",
+              "ref": "pGz3va",
+              "name": "Brand"
+            },
+            {
+              "type": "frame",
+              "id": "cs0792",
+              "name": "Search",
+              "width": "fill_container",
+              "height": 40,
+              "stroke": "$b-field",
+              "strokeWidth": {
+                "bottom": 1
+              },
+              "gap": 10,
+              "padding": [
+                0,
+                2
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0793",
+                  "name": "search",
+                  "width": 16,
+                  "height": 16,
+                  "icon": "search",
+                  "library": "lucide",
+                  "fill": "$b-text-3"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0794",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "Search chats",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 14.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0795",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "cs0796",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "/",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist Mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "id": "cs0797",
+              "type": "ref",
+              "ref": "g3YuZJ",
+              "name": "Chats"
+            },
+            {
+              "id": "cs0798",
+              "type": "ref",
+              "ref": "mHLXY5",
+              "name": "Later"
+            },
+            {
+              "id": "cs0799",
+              "type": "ref",
+              "ref": "sh000I",
+              "name": "Tars Cloud"
+            },
+            {
+              "id": "cs0800",
+              "type": "ref",
+              "ref": "YrDHjP",
+              "name": "Pages"
+            }
+          ]
+        },
+        {
+          "id": "cs0801",
+          "type": "ref",
+          "ref": "hFTKwZ",
+          "name": "Main",
+          "x": 264,
+          "y": 0
+        },
+        {
+          "type": "frame",
+          "id": "cs0804",
+          "x": 230,
+          "y": 422,
+          "name": "menu",
+          "width": 260,
+          "fill": "$b-surface",
+          "stroke": "$b-line-strong",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "padding": 4,
+          "children": [
+            {
+              "type": "frame",
+              "id": "cs0805",
+              "name": "item Pin",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0806",
+                  "name": "pin",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "pin",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0807",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Pin",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0808",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "cs0809",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "P",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist Mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0810",
+              "name": "item Rename",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0811",
+                  "name": "pencil",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "pencil",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0812",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Rename",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0813",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "cs0814",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "R",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist Mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0815",
+              "name": "item Snooze",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0816",
+                  "name": "alarm-clock",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "alarm-clock",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0817",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Snooze",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0818",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "icon",
+                  "id": "cs0819",
+                  "name": "chevron-right",
+                  "width": 14,
+                  "height": 14,
+                  "icon": "chevron-right",
+                  "library": "lucide",
+                  "fill": "$b-text-3"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0820",
+              "name": "item Settle",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0821",
+                  "name": "check-check",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "check-check",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0822",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Settle",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0823",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0824",
+              "name": "item Make it the inbox",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0825",
+                  "name": "inbox",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "inbox",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0826",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Make it the inbox",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0827",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0828",
+              "name": "item Move to another project",
+              "width": "fill_container",
+              "height": 32,
+              "fill": "$b-accent-tint",
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0829",
+                  "name": "folder-input",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "folder-input",
+                  "library": "lucide",
+                  "fill": "$b-accent-ink"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0830",
+                  "name": "t",
+                  "fill": "$b-accent-ink",
+                  "content": "Move to another project",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0831",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "icon",
+                  "id": "cs0840",
+                  "name": "chevron-right",
+                  "width": 14,
+                  "height": 14,
+                  "icon": "chevron-right",
+                  "library": "lucide",
+                  "fill": "$b-text-3"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0833",
+              "name": "rule",
+              "width": "fill_container",
+              "layout": "vertical",
+              "padding": [
+                4,
+                0
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "cs0834",
+                  "name": "line",
+                  "width": "fill_container",
+                  "height": 1,
+                  "fill": "$b-line"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0835",
+              "name": "item Delete",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0836",
+                  "name": "trash-2",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "trash-2",
+                  "library": "lucide",
+                  "fill": "$b-err"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0837",
+                  "name": "t",
+                  "fill": "$b-err",
+                  "content": "Delete",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0838",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "cs0839",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "⌫",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist Mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "cs0841",
+          "x": 474,
+          "y": 586,
+          "name": "menu projects",
+          "width": 230,
+          "fill": "$b-surface",
+          "stroke": "$b-line-strong",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "padding": 4,
+          "children": [
+            {
+              "type": "frame",
+              "id": "cs0852",
+              "name": "item harbor-billing",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0856",
+                  "name": "folder",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "folder",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0853",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "harbor-billing",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0857",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0858",
+              "name": "item lighthouse-docs",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0862",
+                  "name": "folder",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "folder",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0859",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "lighthouse-docs",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0863",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cs0864",
+      "type": "ref",
+      "ref": "cs0789",
+      "name": "4.163 · A chat's row: its menu, Move to another project open · light · 1600×1000 · anim 2A 120 ms (the menu, then its submenu)",
+      "x": 4480,
+      "y": 203280,
+      "theme": {
+        "mode": "light"
+      }
+    },
+    {
+      "type": "frame",
+      "id": "cs0865",
+      "x": 6240,
+      "y": 203280,
+      "name": "4.163 · A chat's row: its menu, Move to another project open · dark · 2560×1440 · anim 2A 120 ms (the menu, then its submenu)",
+      "theme": {
+        "mode": "dark"
+      },
+      "reusable": true,
+      "clip": true,
+      "width": 2560,
+      "height": 1440,
+      "fill": "$b-bg",
+      "layout": "none",
+      "children": [
+        {
+          "type": "frame",
+          "id": "cs0866",
+          "x": 0,
+          "y": 0,
+          "name": "Sidebar",
+          "width": 264,
+          "height": 1440,
+          "fill": "$b-bg",
+          "layout": "vertical",
+          "gap": 16,
+          "padding": [
+            24,
+            12,
+            0,
+            12
+          ],
+          "children": [
+            {
+              "id": "cs0867",
+              "type": "ref",
+              "ref": "pGz3va",
+              "name": "Brand"
+            },
+            {
+              "type": "frame",
+              "id": "cs0868",
+              "name": "Search",
+              "width": "fill_container",
+              "height": 40,
+              "stroke": "$b-field",
+              "strokeWidth": {
+                "bottom": 1
+              },
+              "gap": 10,
+              "padding": [
+                0,
+                2
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0869",
+                  "name": "search",
+                  "width": 16,
+                  "height": 16,
+                  "icon": "search",
+                  "library": "lucide",
+                  "fill": "$b-text-3"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0870",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "Search chats",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 14.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0871",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "cs0872",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "/",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist Mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "id": "cs0873",
+              "type": "ref",
+              "ref": "g3YuZJ",
+              "name": "Chats"
+            },
+            {
+              "id": "cs0874",
+              "type": "ref",
+              "ref": "mHLXY5",
+              "name": "Later"
+            },
+            {
+              "id": "cs0875",
+              "type": "ref",
+              "ref": "sh000I",
+              "name": "Tars Cloud"
+            },
+            {
+              "id": "cs0876",
+              "type": "ref",
+              "ref": "YrDHjP",
+              "name": "Pages"
+            }
+          ]
+        },
+        {
+          "id": "cs0877",
+          "type": "ref",
+          "ref": "D7NBhP",
+          "name": "Main",
+          "x": 264,
+          "y": 0
+        },
+        {
+          "type": "frame",
+          "id": "cs0880",
+          "x": 230,
+          "y": 422,
+          "name": "menu",
+          "width": 260,
+          "fill": "$b-surface",
+          "stroke": "$b-line-strong",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "padding": 4,
+          "children": [
+            {
+              "type": "frame",
+              "id": "cs0881",
+              "name": "item Pin",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0882",
+                  "name": "pin",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "pin",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0883",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Pin",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0884",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "cs0885",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "P",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist Mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0886",
+              "name": "item Rename",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0887",
+                  "name": "pencil",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "pencil",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0888",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Rename",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0889",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "cs0890",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "R",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist Mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0891",
+              "name": "item Snooze",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0892",
+                  "name": "alarm-clock",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "alarm-clock",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0893",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Snooze",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0894",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "icon",
+                  "id": "cs0895",
+                  "name": "chevron-right",
+                  "width": 14,
+                  "height": 14,
+                  "icon": "chevron-right",
+                  "library": "lucide",
+                  "fill": "$b-text-3"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0896",
+              "name": "item Settle",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0897",
+                  "name": "check-check",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "check-check",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0898",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Settle",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0899",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0900",
+              "name": "item Make it the inbox",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0901",
+                  "name": "inbox",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "inbox",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0902",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "Make it the inbox",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0903",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0904",
+              "name": "item Move to another project",
+              "width": "fill_container",
+              "height": 32,
+              "fill": "$b-accent-tint",
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0905",
+                  "name": "folder-input",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "folder-input",
+                  "library": "lucide",
+                  "fill": "$b-accent-ink"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0906",
+                  "name": "t",
+                  "fill": "$b-accent-ink",
+                  "content": "Move to another project",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0907",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "icon",
+                  "id": "cs0916",
+                  "name": "chevron-right",
+                  "width": 14,
+                  "height": 14,
+                  "icon": "chevron-right",
+                  "library": "lucide",
+                  "fill": "$b-text-3"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0909",
+              "name": "rule",
+              "width": "fill_container",
+              "layout": "vertical",
+              "padding": [
+                4,
+                0
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "cs0910",
+                  "name": "line",
+                  "width": "fill_container",
+                  "height": 1,
+                  "fill": "$b-line"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0911",
+              "name": "item Delete",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0912",
+                  "name": "trash-2",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "trash-2",
+                  "library": "lucide",
+                  "fill": "$b-err"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0913",
+                  "name": "t",
+                  "fill": "$b-err",
+                  "content": "Delete",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0914",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "cs0915",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "⌫",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist Mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "cs0917",
+          "x": 474,
+          "y": 586,
+          "name": "menu projects",
+          "width": 230,
+          "fill": "$b-surface",
+          "stroke": "$b-line-strong",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "padding": 4,
+          "children": [
+            {
+              "type": "frame",
+              "id": "cs0928",
+              "name": "item harbor-billing",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0932",
+                  "name": "folder",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "folder",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0929",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "harbor-billing",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0933",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cs0934",
+              "name": "item lighthouse-docs",
+              "width": "fill_container",
+              "height": 32,
+              "gap": 10,
+              "padding": [
+                0,
+                10
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "cs0938",
+                  "name": "folder",
+                  "width": 15,
+                  "height": 15,
+                  "icon": "folder",
+                  "library": "lucide",
+                  "fill": "$b-text-2"
+                },
+                {
+                  "type": "text",
+                  "id": "cs0935",
+                  "name": "t",
+                  "fill": "$b-text",
+                  "content": "lighthouse-docs",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 13.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "cs0939",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cs0940",
+      "type": "ref",
+      "ref": "cs0865",
+      "name": "4.163 · A chat's row: its menu, Move to another project open · light · 2560×1440 · anim 2A 120 ms (the menu, then its submenu)",
+      "x": 8960,
+      "y": 203280,
       "theme": {
         "mode": "light"
       }
