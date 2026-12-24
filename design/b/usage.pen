@@ -79710,7 +79710,7 @@
           "padding": [
             40,
             64,
-            32,
+            0,
             56
           ],
           "children": [
@@ -80011,58 +80011,10 @@
                   "name": "Activity"
                 },
                 {
-                  "type": "frame",
                   "id": "us0R0R",
-                  "name": "budget and limits",
-                  "reusable": true,
-                  "width": "fill_container",
-                  "layout": "vertical",
-                  "gap": 4,
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "us0R0S",
-                      "name": "h",
-                      "width": "fill_container",
-                      "gap": 8,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "us0R0T",
-                          "name": "t",
-                          "fill": "$b-text",
-                          "content": "Budget & limits",
-                          "fontFamily": "Geist",
-                          "fontSize": 20,
-                          "fontWeight": "600"
-                        },
-                        {
-                          "type": "frame",
-                          "id": "us0R0U",
-                          "name": "sp",
-                          "width": "fill_container",
-                          "height": 1
-                        },
-                        {
-                          "type": "text",
-                          "id": "us0R0V",
-                          "name": "t",
-                          "fill": "$b-text-3",
-                          "content": "December",
-                          "fontFamily": "$font-mono",
-                          "fontSize": 12,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "id": "us0R0W",
-                      "type": "ref",
-                      "ref": "us00gS",
-                      "name": "row claude · Work"
-                    }
-                  ]
+                  "type": "ref",
+                  "ref": "us0MLb",
+                  "name": "budget and limits"
                 }
               ]
             }
@@ -81069,7 +81021,7 @@
           "padding": [
             40,
             64,
-            32,
+            0,
             56
           ],
           "children": [
@@ -81254,7 +81206,7 @@
                 {
                   "id": "us0SZ9",
                   "type": "ref",
-                  "ref": "us0R0R",
+                  "ref": "us0MLb",
                   "name": "budget and limits"
                 }
               ]
@@ -86555,7 +86507,7 @@
           "padding": [
             40,
             64,
-            32,
+            0,
             56
           ],
           "children": [
@@ -86750,7 +86702,7 @@
                 {
                   "id": "us0aLx",
                   "type": "ref",
-                  "ref": "us0R0R",
+                  "ref": "us0MLb",
                   "name": "budget and limits"
                 }
               ]
@@ -87845,5 +87797,5 @@
       ]
     }
   },
-  "fileToken": "c87879be-76bf-4abe-8945-0470fe376e60"
+  "fileToken": "dbd4e883-e40e-4d57-b90a-e00f02c107e9"
 }
