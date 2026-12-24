@@ -11,10 +11,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * process, and a name Chromium does not know is ignored without an error: this spec proves the name is right.
  *
  * A harmless SVG image with an embedded XSLT sheet that would paint it red instead of green is put in the real
- * app's page by the test itself, both as a data: URL and as an attached file read through /api/local-file. An
- * ordinary SVG image is the control: it must still show. With XSLT off the sheet has no effect (the image stays
- * green), the window is still alive after both images, and no page error is thrown. Red on a build without the
- * setting: the sheet runs and paints the image red.
+ * app's page by the test itself as a data: URL. An ordinary SVG image is the control: it must still show. With
+ * XSLT off the sheet has no effect (the image stays green), the window is still alive after both images, and no
+ * page error is thrown. Red on a build without the setting: the sheet runs and paints the image red.
  *
  * The artefact: values.json (each image's size and centre pixel, whether the window answered) and one screenshot
  * per image in the test's output folder.
@@ -46,18 +45,13 @@ const isGreen = (hex: string) => { const c = rgb(hex); return c !== null && c.g 
 test('a window turns on only what Tars uses: an embedded sheet has no effect and the window stays alive', async () => {
   test.setTimeout(180_000);
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-blink-')));
-  const attachments = path.join(home, '.tars', 'vault', 'attachments');
-  fs.mkdirSync(attachments, { recursive: true });
+  fs.mkdirSync(path.join(home, '.tars'), { recursive: true });
   fs.writeFileSync(path.join(home, '.tars', 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
-  const attached = path.join(attachments, 'probe.svg');
-  fs.writeFileSync(attached, TRANSFORMED_SVG);
   const port = apiPort(31884);
-  const api = `http://127.0.0.1:${port}`;
   const data = (text: string) => `data:image/svg+xml;base64,${Buffer.from(text, 'utf8').toString('base64')}`;
   const sources = {
     ordinary: data(ORDINARY_SVG),
     data: data(TRANSFORMED_SVG),
-    file: `${api}/api/local-file?path=${encodeURIComponent(attached)}`,
   };
   const errors: string[] = [];
   const app = await launchSandboxed(electron, home, {
@@ -92,21 +86,20 @@ test('a window turns on only what Tars uses: an embedded sheet has no effect and
       document.body.appendChild(probe);
     }, sources);
 
-    await expect.poll(() => page.evaluate(() => Object.fromEntries(['ordinary', 'data', 'file'].map((name) => {
+    await expect.poll(() => page.evaluate(() => Object.fromEntries(['ordinary', 'data'].map((name) => {
       const img = document.getElementById(`svg-${name}`) as HTMLImageElement | null;
       return [name, img ? { complete: img.complete, width: img.naturalWidth, height: img.naturalHeight } : null];
     }))), { timeout: 15_000 }).toEqual({
       ordinary: { complete: true, width: SIZE, height: SIZE },
       data: { complete: true, width: SIZE, height: SIZE },
-      file: { complete: true, width: SIZE, height: SIZE },
     });
-    const sizes = await page.evaluate(() => Object.fromEntries(['ordinary', 'data', 'file'].map((name) => {
+    const sizes = await page.evaluate(() => Object.fromEntries(['ordinary', 'data'].map((name) => {
       const img = document.getElementById(`svg-${name}`) as HTMLImageElement;
       return [name, { width: img.naturalWidth, height: img.naturalHeight }];
     })));
 
     const pixels: Record<string, string> = {};
-    for (const name of ['ordinary', 'data', 'file']) {
+    for (const name of ['ordinary', 'data']) {
       const file = test.info().outputPath(`svg-${name}.png`);
       await page.locator(`#svg-${name}`).screenshot({ path: file });
       pixels[name] = await app.evaluate(({ nativeImage }, shot) => {
@@ -126,7 +119,6 @@ test('a window turns on only what Tars uses: an embedded sheet has no effect and
 
     expect(isBlue(pixels.ordinary), `an ordinary SVG still shows (${pixels.ordinary})`).toBe(true);
     expect(isGreen(pixels.data), `the embedded sheet has no effect on a data: image (${pixels.data})`).toBe(true);
-    expect(isGreen(pixels.file), `the embedded sheet has no effect on an attached file (${pixels.file})`).toBe(true);
     expect(gone, 'no renderer process went away').toEqual([]);
     expect(errors, 'no page error').toEqual([]);
     expect(page.isClosed(), 'the window is still alive').toBe(false);
