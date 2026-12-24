@@ -33,7 +33,8 @@ import type { AgentStatus, ChatView, ProjectSession } from '../../src/types/elec
  * 16. every agent of a project whose folder is missing says so again, in red, in place of when; or one that still works,
  *     or asks, no longer says it;
  * 17. conversations are said to follow for a CLI where nobody saw one resumed from the new folder; agents are, where
- *     there is none; a removal says that a folder that is gone stays on the disk.
+ *     there is none; a removal says that a folder that is gone stays on the disk;
+ * 18. a folder gone today is missing since a date, not since an hour; or one gone yesterday since an hour alone.
  */
 
 // In the window's own time, as the page reads it.
@@ -246,6 +247,14 @@ describe('a project whose folder is gone (13)', () => {
     expect(missingWords(line.missingSince, now)).toBe('since 6 Dec 18:02');
     expect(lineOf({ pathMissing: true, worktreePath: '/p/atlas/.worktrees/a' }).missing).toBe(false);
     expect(missingWords(lineOf({ pathMissing: true }).missingSince, now)).toBe('');
+  });
+
+  it('is missing since an hour alone when it is today, as each of its agents says (18)', () => {
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 7);
+    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 23, 59);
+    expect(missingWords(today.getTime(), now)).toBe('since 00:07');
+    expect(missingWords(yesterday.getTime(), now)).toMatch(/^since \d+ [A-Z][a-z]{2} 23:59$/);
+    expect(teamSays(agent({ status: 'stopped', restSince: undefined, pathMissing: true, projectMissingSince: today.toISOString() }), now)).toBe('00:07');
   });
 
   it('is missing as the disk says, with no agent as with one (15)', () => {
