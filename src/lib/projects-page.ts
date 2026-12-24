@@ -187,11 +187,13 @@ export const folderGone = (agent: AgentStatus): boolean => !!agent.pathMissing &
 
 /**
  * What a member's row says: Home's line, but for one asleep, whose state is said beside it, and for one at rest in a
- * project whose folder is missing (8.14): only since when.
+ * project whose folder is missing (8.14, 8.41): only when it was last active. The page says since when the folder is missing.
  */
 export function teamSays(agent: AgentStatus, now: Date): string {
-  const lost = dateOf(Date.parse(agent.projectMissingSince ?? ''));
-  if (agent.pathMissing && lost) return ['working', 'asks'].includes(stateOf(agent)) ? agentSays({ ...agent, pathMissing: false }, now) : moment(lost, now);
+  if (agent.pathMissing && agent.projectMissingSince) {
+    const last = dateOf(timeOf(agent.restSince ?? agent.lastActivity) || null);
+    return !last || ['working', 'asks'].includes(stateOf(agent)) ? agentSays({ ...agent, pathMissing: false }, now) : moment(last, now);
+  }
   const at = dateOf(Date.parse(agent.asleepSince ?? ''));
   if (agent.pathMissing || agent.waking || agent.status !== 'asleep' || flat(agent.error) || !at) return agentSays(agent, now);
   return `since ${moment(at, now)}`;

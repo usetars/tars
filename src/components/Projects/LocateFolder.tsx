@@ -5,7 +5,7 @@ import { FolderCheck, FolderSearch, FolderX, X } from 'lucide-react';
 import { Button, DialogShell, useNameTip } from '@/components/ui';
 import { refreshChats } from '@/hooks/useChats';
 import { readMissing } from '@/hooks/useMissingProjects';
-import { followed, willFollow } from '@/lib/conversations-follow';
+import { followed, mayStartOver, willFollow } from '@/lib/conversations-follow';
 import { tildePath } from '@/lib/display-path';
 import { ipcReason } from '@/lib/ipc-error';
 import { pathOf } from '@/lib/project-counts';
@@ -62,7 +62,7 @@ export function useLocate(line: ProjectLine | null, onMoved: (to: string) => voi
 }
 type Locate = ReturnType<typeof useLocate>;
 
-/** 8.14, and 8.36 when it was not moved. */
+/** 8.14, and 8.36 when it was not moved. Behind the question, the one orange button is the question's. */
 export function MissingFolder({ line, locate, now, onRemove }: { line: ProjectLine; locate: Locate; now: Date; onRemove: () => void }) {
   const since = missingWords(line.missingSince, now);
   return (
@@ -76,14 +76,16 @@ export function MissingFolder({ line, locate, now, onRemove }: { line: ProjectLi
         {locate.refused && <p className="text-[13.5px] leading-[1.45] text-danger [overflow-wrap:anywhere]">{locate.refused}</p>}
       </div>
       <Button onClick={onRemove}>Remove the project</Button>
-      <Button variant="primary" onClick={() => void locate.pick()}><FolderSearch aria-hidden className="w-3.5 h-3.5" />Locate the folder</Button>
+      <Button variant={locate.picked ? 'secondary' : 'primary'} onClick={() => void locate.pick()}><FolderSearch aria-hidden className="w-3.5 h-3.5" />Locate the folder</Button>
     </div>
   );
 }
 
-/** 8.35: what will follow, before anything does. */
+/** 8.35, 8.42 and 8.43: what will follow, before anything does. Yellow marks what may be lost. */
 export function LocateDialog({ line, locate }: { line: ProjectLine; locate: Locate }) {
   if (!locate.picked) return null;
+  const project = { agents: line.team.length, programs: line.programs };
+  const over = mayStartOver(project);
   return (
     <DialogShell
       width={640}
@@ -98,9 +100,9 @@ export function LocateDialog({ line, locate }: { line: ProjectLine; locate: Loca
       )}
     >
       <ul className="flex flex-col gap-2.5">
-        {[tildePath(locate.picked), ...willFollow({ agents: line.team.length, programs: line.programs }), 'Nothing is deleted.'].map((text, i) => (
+        {[tildePath(locate.picked), ...willFollow(project), 'Nothing is deleted.'].map((text, i) => (
           <li key={text} className="flex items-baseline gap-2.5 leading-[1.45]">
-            <span aria-hidden className="w-[7px] h-[7px] shrink-0 -translate-y-px bg-text-muted" />
+            <span aria-hidden className={`w-[7px] h-[7px] shrink-0 -translate-y-px ${text === over ? 'bg-status-waiting' : 'bg-text-muted'}`} />
             <span className={`min-w-0 [overflow-wrap:anywhere] ${i === 0 ? 'font-mono text-[13.5px] text-foreground' : 'text-[14.5px] text-text-secondary'}`}>{text}</span>
           </li>
         ))}

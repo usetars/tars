@@ -1,7 +1,7 @@
 import { cliName } from './clis';
 
 /**
- * What is said to follow a project whose folder was moved (8.35 and 8.37 of design/b/projects.pen). Conversations are
+ * What is said to follow a project whose folder was moved (8.35, 8.37, 8.42 and 8.43 of design/b/projects.pen). Conversations are
  * named only for the CLIs they were seen on: one resumed from the new folder, by the CLI itself.
  */
 
@@ -21,10 +21,17 @@ const listed = (words: string[]) => (words.length < 2 ? words.join('') : `${word
 const things = ({ agents, programs }: Followers, seenOn: readonly string[], rest: string[]) =>
   listed([...(agents ? ['agents'] : []), ...(programs.length && programs.every(id => seenOn.includes(id)) ? ['conversations'] : []), ...rest]);
 
-/** Before: what will follow, then the CLIs whose conversations may not. */
+/** The conversations that may not follow: the project's (8.43), or those of some of its CLIs, named (8.42). None: null. */
+export function mayStartOver({ programs }: Followers, seenOn = RESUMED_FROM_A_NEW_FOLDER): string | null {
+  const others = programs.filter(id => !seenOn.includes(id));
+  if (!others.length) return null;
+  return others.length === programs.length ? 'Its conversations may start over.' : `Conversations of ${listed(others.map(cliName))} may start over.`;
+}
+
+/** Before: what will follow, then the conversations that may not. */
 export function willFollow(project: Followers, seenOn = RESUMED_FROM_A_NEW_FOLDER): string[] {
-  const others = project.programs.filter(id => !seenOn.includes(id)).map(cliName);
-  return [`Its ${things(project, seenOn, ['memory', 'tasks', 'MCP servers'])} will follow.`, ...(others.length ? [`Conversations of ${listed(others)} may start over.`] : [])];
+  const over = mayStartOver(project, seenOn);
+  return [`Its ${things(project, seenOn, ['memory', 'tasks', 'MCP servers'])} will follow.`, ...(over ? [over] : [])];
 }
 
 /** After. */
