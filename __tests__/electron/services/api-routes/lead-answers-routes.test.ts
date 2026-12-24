@@ -42,6 +42,14 @@
  * 22. an answer that goes by a hook waits for a key nobody types;
  * 24. a lead whose answer is not confirmed yet (a call longer than 10 s) is not told to leave it there, and answers a
  *     second time; or that second answer types a key into what codex shows next;
+ * And for a CLI that says itself what became of an answer (kilo's plugin, `confirms`), written before the code:
+ * 25. the question reads as closed, or the worker as running, on Tars's own answer, before the CLI said it took it;
+ * 26. an answer the CLI did not take, or said nothing of in 10 s, is told to the lead or to the window as given, or
+ *     its question is no longer held; or that answer goes to the CLI later, after the lead was told it did not arrive;
+ * 27. two answers are on their way to one question;
+ * 28. the question stays held once the person answered it in the CLI's own terminal, or the lead whose answer came
+ *     second is told that its own was taken;
+ * 29. the delay's refusal is told as given when the CLI did not take it, or puts the worker back to running.
  * 23. permissions.log says a decision of a question the delay left at its dialog, or one before its key was typed.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -413,5 +421,118 @@ describe('an answer typed at a dialog, told once Tars knows how it went', () => 
     await vi.advanceTimersByTimeAsync(PERMISSION_HOLD_MS + 1000);
     expect(await logged()).toMatch(/codex left at its dialog by the delay/);
     expect(await logged()).not.toContain('deny');
+  });
+});
+
+describe('a CLI that says what became of an answer (25 to 29)', () => {
+  const Q = { tool: 'edit', tool_use_id: 'per_1', input: { patterns: 'a.txt', diff: '-a\n+b' }, confirms: true };
+  const once = (over: Record<string, unknown> = {}) => call('POST', '/api/hooks/permission', { agent_id: 'w', session_id: S1, ...Q, ...over });
+  const says = (body: Record<string, unknown>) => call('POST', '/api/hooks/permission-taken', { agent_id: 'w', session_id: S1, tool_use_id: 'per_1', ...body });
+  let worker: AgentStatus;
+  beforeEach(() => {
+    put('lead', { role: 'orchestrator', permissionMode: 'bypass' });
+    worker = put('w', { provider: 'kilo', role: 'worker', permissionMode: 'normal', status: 'running', currentSessionId: S1 } as Partial<AgentStatus>);
+  });
+  const held = () => ({ held: !!permissionQuestionOf('w'), status: worker.status, reason: worker.waitingReason, shown: !!worker.permissionAsk });
+  const OPEN = { held: true, status: 'waiting', reason: 'permission', shown: true };
+  const CLOSED = { held: false, status: 'running', reason: undefined, shown: false };
+
+  it('the question stays open until the CLI says it took the answer, a yes as a no (25)', async () => {
+    for (const decision of ['allow', 'deny']) {
+      worker.status = 'running';
+      const asks = once();
+      let told: Reply | undefined;
+      void answer('lead', { decision, fingerprint: fp() }).then((r) => { told = r; });
+      expect((await asks).body.decision, decision).toBe(decision);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(told, decision).toBeUndefined();
+      expect(held(), decision).toEqual(OPEN);
+      await says({ decision });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(told, decision).toEqual({ status: 200, body: { success: true } });
+      expect(held(), decision).toEqual(CLOSED);
+      expect(decisionsOf({ agentId: 'w', limit: 1 })[0], decision).toMatchObject({ decision, delivered: 'hook', by: { kind: 'chef' } });
+    }
+  });
+
+  it('an answer the CLI did not take is told so, the question still held, and a second one can be given (26)', async () => {
+    const asks = once();
+    const first = answer('lead', { decision: 'deny', fingerprint: fp() });
+    await asks;
+    await says({ not_taken: 'Kilo refused the answer' });
+    expect(await first).toMatchObject({ status: 409, body: { code: 'not-delivered', error: expect.stringContaining('Kilo refused the answer') } });
+    expect(held()).toEqual(OPEN);
+    expect(decisionsOf({ agentId: 'w', limit: 1 })[0]).toMatchObject({ decision: 'deny', delivered: 'not-delivered', deliveredWhy: 'Kilo refused the answer' });
+    const again = once();
+    const second = answer('lead', { decision: 'deny', fingerprint: fp() });
+    expect((await again).body.decision).toBe('deny');
+    await says({ decision: 'deny' });
+    expect((await second).status).toBe(200);
+    expect(held()).toEqual(CLOSED);
+  });
+
+  it('nothing said in 10 s is not delivered, and that answer never goes later (26)', async () => {
+    const asks = once();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect((await asks).body.decision).toBe('pending');
+    const given = answer('lead', { decision: 'allow', fingerprint: fp() });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await given).toMatchObject({ status: 409, body: { code: 'not-delivered' } });
+    expect(held()).toEqual(OPEN);
+    const later = once();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect((await later).body.decision).toBe('pending');
+  });
+
+  it('an answer given between two asks goes with the next one (25)', async () => {
+    const asks = once();
+    await vi.advanceTimersByTimeAsync(20_000);
+    await asks;
+    const given = answer('lead', { decision: 'allow', fingerprint: fp() });
+    expect((await once()).body.decision).toBe('allow');
+    await says({ decision: 'allow' });
+    expect((await given).status).toBe(200);
+  });
+
+  it('one answer at a time (27)', async () => {
+    const asks = once();
+    const first = answer('lead', { decision: 'deny', fingerprint: fp() });
+    await asks;
+    expect((await answer('lead', { decision: 'allow', fingerprint: fp() })).status).toBe(409);
+    expect(answerPermission('w', 'allow', 'the user', undefined, fp())).toBe(false);
+    await says({ decision: 'deny' });
+    expect((await first).status).toBe(200);
+  });
+
+  it('an answer in the CLI\'s own terminal closes the question, and a lead\'s other answer is not told as taken (28)', async () => {
+    void once();
+    await says({ decision: 'allow' });
+    expect(held()).toEqual(CLOSED);
+
+    worker.status = 'running';
+    const asks = once({ tool_use_id: 'per_2' });
+    const no = answer('lead', { decision: 'deny', fingerprint: fp() });
+    await asks;
+    await says({ tool_use_id: 'per_2', decision: 'allow' });
+    expect(await no).toMatchObject({ status: 409, body: { code: 'not-delivered' } });
+    expect(held()).toEqual(CLOSED);
+  });
+
+  it('another question\'s word, or another session\'s, closes nothing (25)', async () => {
+    void once();
+    await says({ tool_use_id: 'per_9', decision: 'allow' });
+    await says({ session_id: '22222222-2222-4222-8222-222222222222', decision: 'allow' });
+    expect(held()).toEqual(OPEN);
+  });
+
+  it('the delay\'s refusal, not taken, leaves the question open and says it waits at the terminal (29)', async () => {
+    const expired = vi.fn();
+    setPermissionNotices({ expired });
+    void once();
+    await vi.advanceTimersByTimeAsync(PERMISSION_HOLD_MS + 10_000);
+    expect(held()).toEqual(OPEN);
+    expect(expired).toHaveBeenCalledTimes(1);
+    expect(expired.mock.calls[0][3]).toBe(true);
+    setPermissionNotices({});
   });
 });
