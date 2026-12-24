@@ -13,7 +13,9 @@ import * as os from 'node:os';
  * 4. an answer by an arrow, an Enter or a digit, with no word typed, holds the task longer than before;
  * 5. letters typed at a question of a session already begun, which may be its answer, hold what comes next;
  * 6. a session of an earlier launch in that terminal passes for this one's;
- * 7. a word typed there, or its Enter, lets the task in while the question is open.
+ * 7. a word typed there, or its Enter, lets the task in while the question is open;
+ * 8. those words sent, the dialog Claude Code draws at the end of that first turn is typed into: the task answers it;
+ * 9. or the task, held by it, never goes in once it is answered, or goes in twice.
  *
  * The real route, agent-manager, screen reader, writer and draft model. The question is the one recorded with the real
  * Claude Code 2.1.354 at 64 columns, before and after something was typed at it.
@@ -68,6 +70,12 @@ const TYPED_AT = [...ASKS, ' ❯ No, start without it', '   Yes, add it', ' To a
 const fieldWith = (text: string) => [' ▐▛███▛█   Claude Code v2.1.354', '', RULE, `❯\u00a0${text}`, RULE, '  ⏵⏵ bypass permissions on (shift+tab to cycle)'];
 const PERMISSION = ['● Bash(npm run build)', '', RULE, ' Bash command', '', '   npm run build', '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No',
   '', ' Esc to cancel · Tab to amend'];
+
+/** What the real Claude Code 2.1.354 drew at the end of a turn, at 64 columns (2026-12-24). */
+const OFFER = ['● done', '', '✻ Cogitated for 0s · done 11:03 AM', '', RULE, '  Make auto mode your default permission mode?', '',
+  '  Auto mode lets Claude handle permission prompts', '  automatically. Claude checks each tool call for risky',
+  '  actions and prompt injection before executing, runs the ones', '  it assesses as lower-risk, and blocks the rest.', '',
+  '  ❯ Yes, set auto mode as my default permission mode', '    No, keep manual mode', '', '  enter to confirm · esc to decline'];
 
 type Handler = (req: RouteRequest, send: (payload: unknown) => void) => unknown;
 const routes = new Map<string, Handler>();
@@ -192,6 +200,39 @@ describe('words typed at the question a CLI asks before its session', () => {
     await later(LONG);
     expect(written()).toBe('wait\r');
     expect(task.written).toBe(false);
+  });
+});
+
+describe('the dialog at the end of the first turn, after words typed at the question before it', () => {
+  /** The words typed at the start question, sent from the field, and their turn ended on the dialog. */
+  const firstTurnEndsOnIt = () => {
+    keys('w', 'a', 'i', 't', '\r');
+    show(TYPED_AT);
+    keys(DOWN, '\r');
+    show(fieldWith('wait'));
+    sessionStarts();
+    keys('\r');
+    show(fieldWith(''));
+    post({ status: 'running', event: 'UserPromptSubmit', current_task: 'wait' });
+    show(OFFER);
+    post({ status: 'idle', event: 'Stop' });
+  };
+
+  it.each([
+    ['an arrow and Enter', [DOWN, '\r']], ['Escape', ['\x1b']], ['Enter', ['\r']], ['a word, then Enter', ['n', 'o', '\r']],
+  ])('8, 9. holds the task until the person answers it, then it goes in once: %s', async (_how, answer) => {
+    firstTurnEndsOnIt();
+    const task = taskSent();
+    await later(LONG);
+    expect(task.written, 'typed into the dialog').toBe(false);
+    expect(written()).not.toContain(TASK);
+
+    keys(...answer);
+    show(fieldWith(''));
+    await later(SOON);
+    expect(task.written, 'left behind').toBe(true);
+    await later(LONG);
+    expect(written().split(TASK)).toHaveLength(2);
   });
 });
 
