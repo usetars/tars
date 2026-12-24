@@ -8,6 +8,7 @@ import type { IPty } from 'node-pty';
  * 2. A field Tars cannot follow is said to hold text, or to hold none.
  * 3. The window is told at each key; or not at all, until something else of the agent changes.
  * 4. The text itself goes out, and not only that there is some.
+ * 5. A field proved empty by a command that finished is still said to be unsure, while the message that waited goes in.
  */
 
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
@@ -15,7 +16,7 @@ vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => [] } }));
 vi.mock('../../../electron/utils/broadcast', () => ({ broadcastToAllWindows: () => undefined }));
 
 import { fieldTextIn, onFieldText } from '../../../electron/core/field-text';
-import { noteSubmitted, resetTerminalInput, writeHumanInput } from '../../../electron/core/pty-manager';
+import { noteSubmitted, rememberTerminalOwner, resetTerminalInput, setFieldProbe, TYPING_PAUSE_MS, writeHumanInput, writeProgrammaticInput } from '../../../electron/core/pty-manager';
 
 const UP = '\x1b[A';
 let pty: IPty;
@@ -31,6 +32,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   stop();
+  setFieldProbe(null);
   resetTerminalInput(pty);
   vi.useRealTimers();
 });
@@ -66,6 +68,18 @@ describe('the text left in a field', () => {
     types('\r');
     noteSubmitted(pty);
     expect(told).toBe(3);
+  });
+
+  it('is told no more once a command that finished proved the field empty (5)', () => {
+    rememberTerminalOwner(pty, 'worker');
+    types('/model\r');
+    writeHumanInput(pty, '\x1b[B');
+    types('\r');
+    expect(fieldTextIn(pty)).toBe('unsure');
+    vi.advanceTimersByTime(TYPING_PAUSE_MS);
+    setFieldProbe(() => Date.now());
+    writeProgrammaticInput(pty, 'a message', true, { agentId: 'worker', from: 'Lead' });
+    expect(fieldTextIn(pty), 'before its Enter goes').toBeUndefined();
   });
 
   it('is nothing with no terminal', () => {
