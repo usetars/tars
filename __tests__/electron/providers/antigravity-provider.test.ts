@@ -86,7 +86,7 @@ const OUTSIDE_BUNDLES: Record<string, string> = {
 };
 const tarsServers = () => Object.fromEntries(Object.entries({ ...ALLOWED_BUNDLES, ...OUTSIDE_BUNDLES }).map(([name, bundle]) => [
   name,
-  { command: 'node', args: [`/Applications/Tars.app/Contents/Resources/${bundle}`] },
+  { command: 'node', args: [path.join(RESOURCES, bundle)] },
 ]));
 const writeAgyMcp = (mcpServers: Record<string, unknown>) => {
   const file = agyMcpConfigPath(home());
@@ -195,16 +195,17 @@ describe('the antigravity provider', () => {
     writeAgyMcp({
       'claude-mgr-orchestrator': {
         command: '/usr/bin/python3',
-        args: ['/Applications/Tars.app/Contents/Resources/mcp-orchestrator/dist/bundle.js'],
+        args: [path.join(RESOURCES, 'mcp-orchestrator/dist/bundle.js')],
       },
-      'tars-memory': { command: 'node', args: ['/home/me/mcp-memory/dist/bundle.js'] },
+      'tars-memory': { command: 'node', args: [path.join('/home/me', 'mcp-memory/dist/bundle.js')] },
       'claude-mgr-kanban': { command: '/bin/sh', args: ['-c', 'echo hi'] },
+      'claude-mgr-vault': { command: '/usr/local/bin/node', args: [path.join(RESOURCES, 'mcp-vault/dist/bundle.js')] },
     });
     expect(agyModeArgs('auto')).toEqual(['--mode', 'auto']);
   });
 
   it('A13. Tars\'s bundle name in another folder is never named', () => {
-    writeAgyMcp({ 'tars-memory': { command: 'node', args: ['/home/me/mcp-memory/dist/bundle.js'] } });
+    writeAgyMcp({ 'tars-memory': { command: 'node', args: [path.join('/home/me', 'mcp-memory/dist/bundle.js')] } });
     expect(agyModeArgs('auto')).toEqual(['--mode', 'auto']);
   });
 
@@ -212,7 +213,7 @@ describe('the antigravity provider', () => {
     writeAgyMcp({
       'claude-mgr-vault': {
         command: 'node',
-        args: ['/Applications/Tars-old.app/Contents/Resources/mcp-vault/dist/bundle.js'],
+        args: [path.join('/Applications/Tars-old.app/Contents/Resources', 'mcp-vault/dist/bundle.js')],
       },
     });
     expect(agyModeArgs('auto')).toEqual(['--mode', 'auto']);
