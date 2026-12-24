@@ -25,7 +25,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 9. a project with no agent whose folder is gone leaves the list, or its page looks fine and offers an orchestrator;
  * 10. a folder that goes while Tars is open is noticed at the next start only, or one that is back stays missing;
  * 11. an agent that works is closed, or its Stop is grey; one at rest makes the move refused, or is not opened again on
- *     its conversation, in the new folder;
+ *     its conversation, in the new folder; one at rest with a draft is named, and its button is a grey Start;
  * 12. nothing shows while it moves;
  * 13. the page says that conversations follow for a CLI nobody saw resume one from the new folder.
  * Red on the build before (feat/v3-sessions-every-cli): no "Locate the folder" on the page; 9 to 13, on 7aebd35f9.
@@ -257,7 +257,7 @@ test('a folder moved while Tars is open is noticed, with agents or none, and its
   const clis = writeFakeClis(home, ['claude']);
   const agent = (o: Record<string, unknown>) => ({ character: 'robot', provider: 'claude', cliPath: clis.claude, status: 'idle', permissionMode: 'bypass', skills: [], createdAt: T0, lastActivity: T0, role: 'worker', projectPath: was, ...o });
   const write = (file: string, held: unknown) => fs.writeFileSync(path.join(dir, file), JSON.stringify(held, null, 2));
-  write('agents.json', [agent({ id: 'ana', name: 'Ana' }), agent({ id: 'ben', name: 'Ben' })]);
+  write('agents.json', [agent({ id: 'ana', name: 'Ana' }), agent({ id: 'ben', name: 'Ben' }), agent({ id: 'cal', name: 'Cal' })]);
   write('projects.json', [was, alone]);
   write('hermes-connection.json', { mode: 'local', localPort: 9, authMode: 'token' });
   write('app-settings.json', { autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' });
@@ -289,10 +289,10 @@ test('a folder moved while Tars is open is noticed, with agents or none, and its
     await expect(page.getByRole('button', { name: 'Add an orchestrator', exact: true })).toBeVisible({ timeout: 60_000 });
     await expect(missing).toHaveCount(0, { timeout: 30_000 });
 
-    // Two agents, each with a conversation; Ben then works, and the folder goes.
+    // Three agents, each with a conversation; Ben then works, and the folder goes.
     await go(projectHref(was));
-    for (const who of ['ana', 'ben']) await page.evaluate(i => window.electronAPI!.agent.start({ id: i, prompt: 'ECHO first' }), who);
-    for (const who of ['ana', 'ben']) await rests(who);
+    for (const who of ['ana', 'ben', 'cal']) await page.evaluate(i => window.electronAPI!.agent.start({ id: i, prompt: 'ECHO first' }), who);
+    for (const who of ['ana', 'ben', 'cal']) await rests(who);
     const before = { ana: await get('ana'), ben: await get('ben') };
     await says('ben', 'HOLD harvest');
     await expect.poll(async () => (await get('ben')).status, { timeout: 60_000 }).toBe('running');
@@ -307,7 +307,7 @@ test('a folder moved while Tars is open is noticed, with agents or none, and its
       await picks(app, now);
       await missing.getByRole('button', { name: 'Locate the folder', exact: true }).click();
       // 13. Said only of the CLIs it was seen on.
-      for (const text of willFollow({ agents: 2, programs: ['claude'] })) await expect(dialog).toContainText(text);
+      for (const text of willFollow({ agents: 3, programs: ['claude'] })) await expect(dialog).toContainText(text);
       await dialog.getByRole('button', { name: 'Use this folder', exact: true }).click();
     };
     await use();
@@ -317,6 +317,18 @@ test('a folder moved while Tars is open is noticed, with agents or none, and its
     await stepShot(page, '13-still-working');
     fs.writeFileSync(path.join(home, 'hold-release-harvest'), '');
     await rests('ben');
+
+    // 11. At rest with a draft in its field: named too, and stopped from the same page, by its row.
+    await page.evaluate(() => window.electronAPI!.agent.sendInput({ id: 'cal', input: 'half a thought' }));
+    await use();
+    await expect(missing).toContainText('Not moved: Cal is still working. Stop it first.', { timeout: 30_000 });
+    seen.drafter = (await get('cal')).status;
+    expect(seen.drafter).toMatch(/^(idle|completed)$/);
+    const cal = page.locator('[data-team-member="cal"]');
+    await stepShot(page, '13-a-draft-is-named');
+    await cal.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect.poll(async () => { const a = await get('cal'); return `${a.status} ${a.cliRunning}`; }, { timeout: 30_000 }).toBe('stopped false');
+    await expect(cal.getByRole('button', { name: 'Start', exact: true })).toHaveAttribute('aria-disabled', 'true');
 
     // 12. The answer held, for the eye: the button says it, and neither the cross nor Cancel can be pressed.
     await app.evaluate(({ ipcMain }) => {
@@ -329,7 +341,7 @@ test('a folder moved while Tars is open is noticed, with agents or none, and its
     await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toHaveAttribute('aria-disabled', 'true');
     await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
     await stepShot(page, '14-moving');
-    await expect(page.locator('[data-project-moved]')).toContainText(followed({ agents: 2, programs: ['claude'] }), { timeout: 60_000 });
+    await expect(page.locator('[data-project-moved]')).toContainText(followed({ agents: 3, programs: ['claude'] }), { timeout: 60_000 });
 
     // 11. Both opened again by Tars, each on its conversation, which goes on in the new folder.
     for (const who of ['ana', 'ben'] as const) {
@@ -342,6 +354,8 @@ test('a folder moved while Tars is open is noticed, with agents or none, and its
       await expect.poll(() => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''), { timeout: 60_000 }).toContain(`echo second-${who}`);
       expect(fs.readFileSync(file, 'utf8')).toContain('echo first');
     }
+    // The one stopped by hand stays stopped.
+    expect(launches('cal').length).toBe(1);
     seen.launches = ['ana', 'ben'].map(who => launches(who).map(l => l.argv.filter(a => /^--resume$|^[0-9a-f-]{36}$/.test(a))));
     await stepShot(page, '15-opened-again');
     seen.errors = errors;

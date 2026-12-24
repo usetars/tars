@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import { Button } from '../../src/components/ui';
-import { RunButton } from '../../src/components/AgentsPage/AgentRow';
+import { runOf, RunButton } from '../../src/components/AgentsPage/AgentRow';
 import { LocateDialog, useLocate } from '../../src/components/Projects/LocateFolder';
 import { CloseButton } from '../../src/components/Projects/ProjectMenu';
 import type { ProjectLine } from '../../src/lib/projects-page';
@@ -19,7 +19,11 @@ vi.mock('react', async (importOriginal) => ({
  * 1. while it moves, nothing says so: the button keeps its word, and the cross looks as if it could close the window;
  * 2. an agent that works cannot be stopped because its folder is missing, though its project waits for that;
  * 3. an agent is offered a start in a folder that is not there;
- * 4. told that the folder is there after all, the page still says it is missing, and why it was not moved.
+ * 4. told that the folder is there after all, the page still says it is missing, and why it was not moved;
+ * 5. an agent the move waits for offers a grey Start and no Stop, from its row, its menu or its detail: at rest with a
+ *    draft or a timer; open in a worktree that is still there; or a terminal with no program in it, which cannot be read
+ *    on Windows;
+ * 6. an agent at rest whose folder is there offers Stop in place of Start, or one with nothing open is said to stop.
  */
 
 let page: Mount<unknown> | null = null;
@@ -61,6 +65,23 @@ describe('an agent whose folder is missing', () => {
   it('can be stopped (2), and neither started nor woken (3)', () => {
     for (const status of ['running', 'waiting'] as const) expect(button({ status }), status).toEqual({ word: 'Stop', reason: false, disabled: false });
     for (const [status, word] of [['idle', 'Start'], ['asleep', 'Wake']] as const) expect(button({ status }), status).toMatchObject({ word, reason: 'Its folder is gone: /p/atlas' });
+  });
+
+  it('can be stopped whenever the move may wait for it, at rest too (5)', () => {
+    const stop = { word: 'Stop', reason: false, disabled: false };
+    // After its turn, with a draft in its field: at rest for its status, at work for the move.
+    for (const status of ['idle', 'completed', 'error'] as const) expect(button({ status, ptyId: 't', cliRunning: true }), status).toEqual(stop);
+    expect(button({ status: 'idle', ptyId: 't', cliRunning: false }), 'a terminal with no program').toEqual(stop);
+    expect(button({ status: 'idle', pathMissing: false, projectMissingSince: '2026-12-06T18:02:00.000Z', worktreePath: '/w/fix', ptyId: 't', cliRunning: true }), 'its worktree is there').toEqual(stop);
+  });
+
+  it('is started or woken as before when nothing of it is open, or its folder is there (6)', () => {
+    const run = (o: Partial<AgentStatus>) => runOf({ id: 'a', projectPath: '/p/atlas', ...o } as AgentStatus);
+    for (const status of ['idle', 'completed', 'error', 'stopped'] as const) {
+      expect(run({ status, pathMissing: true, cliRunning: false }), `${status}, nothing open`).toBe('start');
+      expect(run({ status, pathMissing: false, ptyId: 't', cliRunning: true }), `${status}, its folder there`).toBe('start');
+    }
+    expect(run({ status: 'asleep', pathMissing: true, cliRunning: false })).toBe('wake');
   });
 });
 
