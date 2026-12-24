@@ -15,6 +15,12 @@
  * 9. A path the window sends is taken as it comes: relative, with a last slash, not text at all.
  * 10. A refusal changes something, or says nothing of why.
  * 11. The worktrees nobody runs an agent in are forgotten: their conversations stay under the old name.
+ * 12. The project was reached through a link, and git names its worktrees by their real path: git is told nothing, or an
+ *     agent there runs through the move.
+ * 13. A worktree outside the project's folder still looks for the repository where it was.
+ * 14. A folder left where a worktree was, no longer one, makes git refuse every time.
+ * 15. The reason git gives is hidden behind the command Tars ran.
+ * 16. git is told first, then the move is refused: what it changed stays.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
@@ -35,6 +41,7 @@ const worktree = (name: string) => {
   fs.mkdirSync(path.join(to, '.git', 'worktrees', name), { recursive: true });
   fs.writeFileSync(path.join(to, '.git', 'worktrees', name, 'gitdir'), `${path.join(from, '.worktrees', name, '.git')}\n`);
   fs.mkdirSync(path.join(to, '.worktrees', name), { recursive: true });
+  fs.writeFileSync(path.join(to, '.worktrees', name, '.git'), `gitdir: ${path.join(from, '.git', 'worktrees', name)}\n`);
 };
 const locator = (over: Partial<ProjectLocateDeps> = {}) => createProjectLocate({
   projects: () => listed,
@@ -43,6 +50,7 @@ const locator = (over: Partial<ProjectLocateDeps> = {}) => createProjectLocate({
   running: a => a.status === 'running',
   notAProject: folder => (folder === home ? 'it is the home folder itself' : null),
   problem: () => null,
+  check: () => null,
   repair: async (folder, worktrees) => { git.push([folder, ...worktrees]); },
   move: (request, folders, others) => { moves.push({ ...request, folders, others }); return { ok: true, conversations: 1 }; },
   ...over,
@@ -87,6 +95,29 @@ describe('a project found again', () => {
       path.join(from, '.claude', 'worktrees', 'old'), path.join(from, '.worktrees', 'ana'),
       path.join(from, '.worktrees', 'fix one'), path.join(from, 'packages', 'api'),
     ].sort());
+  });
+
+  it('12. by their real path too, when a link led to the project', async () => {
+    if (process.platform === 'win32') return;
+    worktree('fix');
+    fs.symlinkSync(path.join(home, 'projects'), path.join(home, 'link'));
+    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+    const linked = path.join(home, 'link', 'atlas');
+    listed = [linked];
+    fleet = [{ id: 'a', name: 'Ana', projectPath: linked, worktreePath: path.join(from, '.worktrees', 'fix'), status: 'idle' }];
+    expect(await locate({}, { path: linked, to })).toMatchObject({ success: true });
+    expect(git).toEqual([[to, path.join(to, '.worktrees', 'fix')]]);
+    fleet = [{ id: 'b', name: 'Ben', projectPath: path.join(home, 'other'), worktreePath: path.join(from, '.worktrees', 'fix'), status: 'running' }];
+    expect(await locate({}, { path: linked, to })).toMatchObject({ success: false, error: expect.stringMatching(/^Ben is still running/) });
+  });
+
+  it('13, 14. tells git of a worktree elsewhere, and names it none that is no longer one', async () => {
+    worktree('left');
+    fs.rmSync(path.join(to, '.worktrees', 'left', '.git'));
+    fs.mkdirSync(path.join(to, '.git', 'worktrees', 'far'), { recursive: true });
+    fs.writeFileSync(path.join(to, '.git', 'worktrees', 'far', 'gitdir'), `${path.join(home, 'far', '.git')}\n`);
+    expect(await locate()).toMatchObject({ success: true });
+    expect(git).toEqual([[to]]);
   });
 });
 
@@ -141,7 +172,17 @@ describe('what stops it, before anything moves', () => {
   });
   it('8. git could not', async () => {
     worktree('fix');
-    await refused(/^git could not find its worktrees again: fatal: no\. Nothing was changed\.$/, { repair: async () => { throw new Error('fatal: no'); } });
+    await refused(/^git could not find its worktrees again: fatal: no\.$/, { repair: async () => { throw new Error('fatal: no'); } });
+  });
+  it('15. git\'s own reason, not the command', async () => {
+    worktree('fix');
+    const err = Object.assign(new Error('Command failed: git -c core.fsmonitor=false worktree repair\nerror: x'), { stderr: 'repair: gitdir incorrect: /a\nerror: unable to locate repository; .git is broken: /b\n' });
+    await refused(/^git could not find its worktrees again: error: unable to locate repository; \.git is broken: \/b\.$/, { repair: async () => { throw err; } });
+  });
+  it('16. what the move would refuse, before git is told anything', async () => {
+    worktree('fix');
+    await refused(/^Claude Code already keeps/, { check: () => 'Claude Code already keeps conversations there.' });
+    expect(git).toEqual([]);
   });
   it('10. the agents or the chats are not read yet', async () => {
     await refused(/^its agents could not be read\.$/, { problem: () => 'its agents could not be read.' });
