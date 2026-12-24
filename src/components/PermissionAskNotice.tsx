@@ -361,7 +361,7 @@ export default function PermissionAskNotice({ agent, layout, onAskedInTerminal }
       {/* Its scroll bar always shows, on macOS too: the app's thin one is the system's, hidden until it scrolls. */}
       <div data-ask-details className="min-h-0 flex flex-col gap-2 overflow-y-auto" style={{ scrollbarWidth: 'auto', scrollbarColor: 'auto' }}>
         {screen.length > 0 && (
-          <pre data-ask-screen className={`px-2.5 py-[7px] border border-border ${TERMINAL_SURFACE_CLASS} font-mono text-xs leading-[18px] text-foreground whitespace-pre overflow-x-auto select-text`}>
+          <pre data-ask-screen className={`shrink-0 px-2.5 py-[7px] border border-border ${TERMINAL_SURFACE_CLASS} font-mono text-xs leading-[18px] text-foreground whitespace-pre overflow-x-auto select-text`}>
             {screen.join('\n')}
           </pre>
         )}
