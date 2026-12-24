@@ -59,7 +59,9 @@ export class GeminiProvider implements CLIProvider {
     const [allowFlag, ...allowed] = geminiRoleArgs(params.orchestratorMode === true, path.join(this.configDir, 'settings.json'));
     if (allowFlag) command += ` ${allowFlag} ${allowed.map(shellQuote).join(' ')}`;
 
-    // Gemini has no documented skip-permissions flag
+    // Asks first, over the user's own general.defaultApprovalMode (gemini-cli 0.74, docs/cli/cli-reference.md). In auto
+    // and bypass it is told nothing, as it always was, and so asks unless the user set it otherwise.
+    if (params.permissionMode !== 'auto' && params.permissionMode !== 'bypass') command += ' --approval-mode default';
 
     // Secondary project (Gemini uses --include-directories), never ~/.tars-private (utils/handed-folder.ts)
     const secondary = handedSecondaryFolder(params.secondaryProjectPath);
