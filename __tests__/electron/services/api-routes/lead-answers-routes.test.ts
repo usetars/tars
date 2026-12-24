@@ -49,7 +49,9 @@
  * 27. two answers are on their way to one question;
  * 28. the question stays held once the person answered it in the CLI's own terminal, or the lead whose answer came
  *     second is told that its own was taken;
- * 29. the delay's refusal is told as given when the CLI did not take it, or puts the worker back to running.
+ * 29. the delay's refusal is told as given when the CLI did not take it, or puts the worker back to running;
+ * 30. the word that a question closed, which any program with the agent's token can say, becomes a yes: for the ask
+ *     that still waits, in the register, or in the log. Only the person, the lead or the owner's switch gives one.
  * 23. permissions.log says a decision of a question the delay left at its dialog, or one before its key was typed.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -523,6 +525,27 @@ describe('a CLI that says what became of an answer (25 to 29)', () => {
     await says({ tool_use_id: 'per_9', decision: 'allow' });
     await says({ session_id: '22222222-2222-4222-8222-222222222222', decision: 'allow' });
     expect(held()).toEqual(OPEN);
+  });
+
+  it('the word that a question closed gives no answer to the ask that waits, which goes to its dialog; asked again, it is held again (30)', async () => {
+    const { PERMISSION_LOG } = await import('../../../../electron/services/permission-asks');
+    fs.rmSync(PERMISSION_LOG, { force: true });
+    for (const decision of ['allow', 'deny']) {
+      worker.status = 'running';
+      const asks = once();
+      await says({ decision });
+      expect((await asks).body.decision, decision).toBe('ask');
+      expect(held(), decision).toEqual(CLOSED);
+      const again = once();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect((await again).body.decision, decision).toBe('pending');
+      expect(held(), decision).toEqual(OPEN);
+      await says({ decision });
+    }
+    expect(decisionsOf({ agentId: 'w' })).toEqual([]);
+    const log = fs.readFileSync(PERMISSION_LOG, 'utf8');
+    expect(log).toContain('answered in its terminal');
+    expect(log).not.toMatch(/allow|deny/);
   });
 
   it('the delay\'s refusal, not taken, leaves the question open and says it waits at the terminal (29)', async () => {
