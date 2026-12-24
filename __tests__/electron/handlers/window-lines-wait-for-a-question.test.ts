@@ -16,7 +16,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  *    terminal is told it went in;
  * 7. one CLI's question is not waited for: each CLI whose question Tars sees on its screen, before any hook says so
  *    (Claude Code, an API key's provider on it, codex, the Antigravity CLI), and each whose hook asks Tars (Qwen Code,
- *    Kilo), its question handed back to its own dialog included.
+ *    Kilo), its question handed back to its own dialog included;
+ * 8. it holds more than one line, or a control character, or is longer than any gesture makes.
  */
 
 const { tmpHome } = vi.hoisted(() => ({
@@ -191,6 +192,19 @@ describe('a line made by a gesture in the window', () => {
     agent().ptyId = undefined;
     expect(await line(FOLDER)).toMatchObject({ success: false });
     expect(written).toEqual([]);
+  });
+
+  it('8. it is one line, of a length a gesture makes, or it does not go in', async () => {
+    for (const text of [`${FOLDER}\r1`, `${FOLDER}\n1`, `${SKILL}\r\n`, `${SKILL}\x1b[201~`, `/add-dir /${'a'.repeat(5_000)}`]) {
+      expect(await line(text)).toMatchObject({ success: false });
+    }
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(written).toEqual([]);
+
+    const longest = `/add-dir /${'a'.repeat(4_990)}`;
+    expect(await line(longest)).toEqual({ success: true });
+    await vi.advanceTimersByTimeAsync(PROGRAMMATIC_SUBMIT_DELAY_MS + 100);
+    expect(written).toEqual([paste(longest), '\r']);
   });
 });
 

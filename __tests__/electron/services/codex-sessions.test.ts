@@ -74,6 +74,8 @@ import { createRequire, syncBuiltinESMExports } from 'node:module';
  * 20. (2.1.2, before the code) The command said to ask is not known to be the one that does: another call of the turn is
  *    open too, the call is no command or its arguments cannot be read, it has its output already, or codex runs agents of
  *    its own, whose questions show in this terminal and whose calls are in no log Tars follows.
+ * 21. (2.1.2, before the code) When the log was last read is said to be later than it was: a read still being taken in,
+ *    a line codex has not finished, a file that could not be read; or a read that found nothing new does not count.
  */
 
 import { CodexSessionWatch, codexEventOf, type HookPost } from '../../../electron/services/codex-sessions';
@@ -681,16 +683,16 @@ describe('what codex logged of a turn', () => {
     const file = own(rollout(SESSION, [meta(SESSION, project), started('t1'), user('run the tests'), toolCall('c1'), toolCall('c2')]));
     await watch.tick();
     const add = async (...lines: string[]) => { append(file, lines.map(l => `${l}\n`).join('')); await watch.tick(); return watch.loggedOf(AGENT); };
-    return { project, add };
+    return { project, file, add };
   };
 
   it('19. names the turn, its calls with no output yet, and how it ended', async () => {
     const { add } = await begin();
-    expect(watch.loggedOf(AGENT)).toEqual({ session: SESSION, turn: 't1', outputs: 0, open: 2 });
-    expect(await add(output('c1'))).toEqual({ session: SESSION, turn: 't1', outputs: 1, open: 1 });
-    expect(await add(output('c2'))).toEqual({ session: SESSION, turn: 't1', outputs: 2, open: 0 });
+    expect(watch.loggedOf(AGENT)).toEqual({ session: SESSION, turn: 't1', outputs: 0, open: 2, readAt: now });
+    expect(await add(output('c1'))).toEqual({ session: SESSION, turn: 't1', outputs: 1, open: 1, readAt: now });
+    expect(await add(output('c2'))).toEqual({ session: SESSION, turn: 't1', outputs: 2, open: 0, readAt: now });
     expect(await add(done('t1', 'ok'))).toMatchObject({ turn: 't1', ended: 't1' });
-    expect(await add(started('t2'))).toEqual({ session: SESSION, turn: 't2', outputs: 0, open: 0, ended: 't1' });
+    expect(await add(started('t2'))).toEqual({ session: SESSION, turn: 't2', outputs: 0, open: 0, ended: 't1', readAt: now });
     expect(await add(aborted('t2'))).toMatchObject({ turn: 't2', ended: 't1', stopped: 't2' });
   });
 
@@ -717,6 +719,29 @@ describe('what codex logged of a turn', () => {
     const run = (callId: string, name: string) => line('response_item', { type: 'function_call', name, arguments: '{"cmd":"ls"}', call_id: callId });
     expect((await add(output('c1'), output('c2'), run('c3', 'exec_command')))?.asks).toBe('ls');
     expect((await add(output('c3'), run('c4', 'create_thread'), output('c4'), run('c5', 'exec_command')))?.asks).toBeUndefined();
+  });
+
+  it('21. says when the log was last read whole', async () => {
+    const { file } = await begin();
+    const first = now;
+    const readAt = async () => { now += 1000; await watch.tick(); return watch.loggedOf(AGENT)?.readAt; };
+    expect(watch.loggedOf(AGENT)?.readAt).toBe(first);
+    expect(await readAt()).toBe(first + 1000);
+    const next = output('c1');
+    append(file, next.slice(0, 20));
+    expect(await readAt()).toBe(first + 1000);
+    append(file, `${next.slice(20)}\n`);
+    expect(await readAt()).toBe(first + 3000);
+    // A read taken in only later: a turn's end waits for its posts.
+    const during: Array<number | undefined> = [];
+    const post = posts.push.bind(posts);
+    posts.push = (...p) => { during.push(watch.loggedOf(AGENT)?.readAt); return post(...p); };
+    append(file, `${done('t1', 'ok')}\n`);
+    expect(await readAt()).toBe(first + 4000);
+    expect(during.length).toBeGreaterThan(0);
+    expect(new Set(during)).toEqual(new Set([first + 3000]));
+    fs.rmSync(file);
+    expect(await readAt()).toBe(first + 4000);
   });
 
   it('19. is nothing for an agent with no session followed, nor once its terminal is another', async () => {

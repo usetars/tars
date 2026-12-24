@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as os from 'node:os';
 
 /**
@@ -64,6 +64,15 @@ import * as os from 'node:os';
  * 23. a question on edits, which names the files and not what changes in them, is allowed from Tars; or a question of
  *     another kind, for which there is no such proof;
  * 24. the proof is read before codex's log is, or no longer holds when the key is typed.
+ * A proof is of the question on the screen now, never of one answered before it, written before the code:
+ * 25. the log was last read before Tars first saw the question, or as it did: what it says may be of the one before;
+ * 26. a key from the window since then may have answered it, the next one looking the same: a yes goes in all the same,
+ *     when the question is held or when the key is typed, or once the mark was moved in between; or a no does not.
+ * What is told of an answer, written before the code:
+ * 27. a no after which a call of that turn gave its output is told as typed and not confirmed, or a yes as taken when
+ *     the turn ended with no output;
+ * 28. a question that took a key from Tars takes a second one, its mark moved or its rows laid out again; or, still there, it is shown to
+ *     nobody; or the same question, asked again after it left the screen, is nobody's from Tars.
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir() } }));
@@ -110,7 +119,7 @@ const sleep = () => Promise.resolve();
 const agent = (over: Record<string, unknown> = {}) => ({ id: 'cx', provider: 'codex', status: 'waiting', waitingReason: 'permission', ...over });
 
 /** What codex logged of the turn that asks for COMMAND(). */
-const T1: CodexLogged = { session: 's1', turn: 't1', outputs: 2, open: 1, asks: 'echo ran > ran.txt' };
+const T1: CodexLogged = { session: 's1', turn: 't1', outputs: 2, open: 1, asks: 'echo ran > ran.txt', readAt: Infinity };
 /** The looks Tars takes at a dialog before it holds it. */
 const looks = (deps: unknown) => { for (let i = 0; i < 3; i++) screenQuestionsPass(deps as never); };
 
@@ -458,6 +467,67 @@ describe("Tars types only one of the question's own choices", () => {
   });
 });
 
+describe('a yes is for the question on the screen now', () => {
+  const START = 1_000_000;
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(START); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** A question first seen at START, looked at each second: codex's log as last read, and the window's last key. */
+  const seen = () => {
+    const t = terminal(COMMAND(), (_key, term) => term.show(AT_REST));
+    const hold = vi.fn();
+    const at = { read: START + 500, key: 0 };
+    const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn(), logged: () => ({ ...T1, readAt: at.read }), keyedAt: () => at.key };
+    const pass = (times = 3) => { for (let i = 0; i < times; i++) { screenQuestionsPass(deps as never); vi.setSystemTime(Date.now() + 1000); } };
+    const says = async (decision: 'allow' | 'deny') => {
+      const said = (hold.mock.lastCall![2].deliver as (d: 'allow' | 'deny') => Promise<unknown>)(decision);
+      await vi.advanceTimersByTimeAsync(11_000);
+      return said;
+    };
+    return { t, at, pass, says, held: () => hold.mock.calls.map(([, question]) => question.withheld === true) };
+  };
+
+  it.each([['before it', -500, true], ['as it was', 0, true], ['after it', 500, false]])('25. the log last read %s first seen', (_what, after, withheld) => {
+    const { at, pass, held } = seen();
+    at.read = START + after;
+    pass();
+    expect(held()).toEqual([withheld]);
+  });
+
+  it.each([['before', -1, false], ['as', 0, true], ['after', 1500, true]])('26. a key from the window %s it was first seen', (_what, after, withheld) => {
+    const { at, pass, held } = seen();
+    at.key = START + after;
+    pass();
+    expect(held()).toEqual([withheld]);
+  });
+
+  it('26. a key typed once it is held: the yes types nothing, and it is asked again, refused only', async () => {
+    const { t, at, pass, says, held } = seen();
+    pass();
+    // The person answers it; the next one looks the same, and the log still names the first.
+    at.key = Date.now();
+    at.read = Date.now() + 100;
+    expect(await says('allow')).toMatchObject({ delivered: 'not-delivered', why: expect.stringContaining('nothing was typed') });
+    expect(t.typed).toEqual([]);
+    pass(1);
+    expect(held()).toEqual([false, true]);
+    await says('deny');
+    expect(t.typed).toEqual(['4']);
+  });
+
+  it('26. the mark moved by a key, and moved back: the same question, still not one Tars allows', () => {
+    const { t, at, pass, held } = seen();
+    pass(1);
+    at.key = Date.now();
+    at.read = Infinity;
+    t.show(COMMAND(2));
+    pass();
+    t.show(COMMAND());
+    pass();
+    expect(held()).toEqual([true, true]);
+  });
+});
+
 describe('what codex kept of the answer, read in its log', () => {
   /** What Tars says of a typed answer once the log reads `after`, from the third look on. */
   const told = (decision: 'allow' | 'deny', after: CodexLogged | undefined, before: CodexLogged | undefined = T1) => {
@@ -468,12 +538,28 @@ describe('what codex kept of the answer, read in its log', () => {
 
   it('17. a refusal is taken once codex stopped that turn, even with a new turn begun', async () => {
     expect(await told('deny', { ...T1, stopped: 't1' })).toEqual({ delivered: 'typed' });
-    expect(await told('deny', { session: 's1', turn: 't2', outputs: 0, open: 0, stopped: 't1' })).toEqual({ delivered: 'typed' });
+    expect(await told('deny', { session: 's1', turn: 't2', outputs: 0, open: 0, readAt: 0, stopped: 't1' })).toEqual({ delivered: 'typed' });
   });
 
-  it('17. an allow is taken once every call of that turn has its output, or the turn has ended', async () => {
+  it('17. an allow is taken once every call of that turn has its output', async () => {
     expect(await told('allow', { ...T1, outputs: 3, open: 0 })).toEqual({ delivered: 'typed' });
-    expect(await told('allow', { ...T1, ended: 't1' })).toEqual({ delivered: 'typed' });
+    expect(await told('allow', { ...T1, outputs: 3, open: 0, ended: 't1' })).toEqual({ delivered: 'typed' });
+  });
+
+  it('27. a no after which a call of that turn gave its output was not taken, and its command may have run', async () => {
+    const ran = { delivered: 'not-delivered', why: expect.stringMatching(/went on.*may have run/) };
+    expect(await told('deny', { ...T1, outputs: 3, open: 0 })).toEqual(ran);
+    expect(await told('deny', { ...T1, outputs: 3, open: 1, asks: 'ls' })).toEqual(ran);
+    expect(await told('deny', { ...T1, outputs: 3, open: 0, ended: 't1' })).toEqual(ran);
+    // The output of a call it refused, then the turn stopped: a no all the same.
+    let looks = 0;
+    const later = () => (++looks < 6 ? { ...T1, outputs: 3, open: 0 } : { ...T1, outputs: 3, open: 0, stopped: 't1' });
+    expect(await confirmTyped({ delivered: 'typed' }, 'deny', T1, later, () => looks < 20, sleep)).toEqual({ delivered: 'typed' });
+  });
+
+  it('27. a yes whose turn ended with no output was not taken; one turn on, it is not known', async () => {
+    expect(await told('allow', { ...T1, ended: 't1' })).toMatchObject({ delivered: 'not-delivered', why: expect.stringContaining('went on') });
+    expect(await told('allow', { ...T1, turn: 't2', outputs: 0, open: 0, ended: 't1' })).toEqual(UNCONFIRMED);
   });
 
   it('17. codex did the other thing: not delivered, and why', async () => {
@@ -484,7 +570,6 @@ describe('what codex kept of the answer, read in its log', () => {
   it('17. nothing new, or another call\'s output: not confirmed', async () => {
     for (const decision of ['allow', 'deny'] as const) expect(await told(decision, T1)).toEqual(UNCONFIRMED);
     expect(await told('allow', { ...T1, outputs: 3, open: 1 })).toEqual(UNCONFIRMED);
-    expect(await told('deny', { ...T1, outputs: 3, open: 0 })).toEqual(UNCONFIRMED);
     // The call that asks was not in the log yet when the key went in: the output may be an earlier call's.
     expect(await told('allow', { ...T1, outputs: 3, open: 0 }, { ...T1, open: 0 })).toEqual(UNCONFIRMED);
   });
@@ -500,7 +585,7 @@ describe('what codex kept of the answer, read in its log', () => {
   });
 
   it('19. another turn\'s end, stop or output: not confirmed', async () => {
-    const t2 = { session: 's1', turn: 't2', outputs: 9, open: 0 };
+    const t2 = { session: 's1', turn: 't2', outputs: 9, open: 0, readAt: 0 };
     for (const decision of ['allow', 'deny'] as const) {
       expect(await told(decision, t2)).toEqual(UNCONFIRMED);
       expect(await told(decision, { ...t2, ended: 't2' })).toEqual(UNCONFIRMED);
@@ -565,6 +650,62 @@ describe('what codex kept of the answer, read in its log', () => {
     // Tars reads the worker as running since the answer was given: its dialog is held all the same.
     screenQuestionsPass({ ...deps, agents: () => [agent({ status: 'running', waitingReason: undefined })] } as never);
     expect(hold).toHaveBeenCalledTimes(2);
+  });
+
+  /** A question Tars typed a no into, `onKey` what codex does of it: `look` is the last one held, three looks on. */
+  const typedInto = async (onKey: (t: Fake) => void, logged: () => CodexLogged = () => T1) => {
+    const t = terminal(COMMAND(), (_key, term) => onKey(term));
+    const hold = vi.fn();
+    const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn(), logged };
+    looks(deps);
+    const back = (hold.mock.calls[0][2].deliver as (d: 'allow' | 'deny') => Promise<unknown>)('deny');
+    await vi.advanceTimersByTimeAsync(11_000);
+    await back;
+    const last = () => {
+      const [, question, { offers }] = hold.mock.lastCall! as [unknown, { withheld?: true; withheldWhy?: string }, { offers: (d: 'allow' | 'deny') => boolean }];
+      return { times: hold.mock.calls.length, withheld: question.withheld, why: question.withheldWhy, offers: [offers('allow'), offers('deny')] };
+    };
+    return { t, look: () => { looks(deps); return last(); } };
+  };
+  const SPENT = { withheld: true, why: expect.stringContaining('answer it in its terminal'), offers: [false, false] };
+
+  it('28. a question that took a key takes no other from Tars, its mark moved or its rows laid out again, and stays asked', async () => {
+    vi.useFakeTimers();
+    try {
+      const { t, look } = await typedInto(() => {});
+      expect(look()).toEqual({ times: 2, ...SPENT });
+      t.show(COMMAND(2));
+      expect(look()).toEqual({ times: 3, ...SPENT });
+      // Laid out again by codex, its terminal resized.
+      t.show(COMMAND().flatMap((r) => (r === '  Would you like to run the following command?' ? ['  Would you like to run the', '  following command?'] : [r])));
+      expect(look()).toEqual({ times: 4, ...SPENT });
+      expect(t.typed).toEqual(['4']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('28. so does the one that stands in its place and looks the same, the answer confirmed', async () => {
+    vi.useFakeTimers();
+    try {
+      let log = T1;
+      const { look } = await typedInto(() => { log = { ...T1, stopped: 't1' }; }, () => log);
+      expect(look()).toEqual({ times: 2, ...SPENT });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('28. asked again once it left the screen, it is a question like another', async () => {
+    vi.useFakeTimers();
+    try {
+      const { t, look } = await typedInto((term) => term.show(AT_REST));
+      look();
+      t.show(COMMAND());
+      expect(look()).toEqual({ times: 2, withheld: undefined, why: undefined, offers: [true, true] });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('21. says which of its choices the dialog offers', () => {

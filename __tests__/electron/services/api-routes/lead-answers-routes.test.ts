@@ -339,7 +339,7 @@ describe('an answer typed at a dialog, told once Tars knows how it went', () => 
 
   it.each([
     ['nothing was typed', NOTHING, 'not-delivered', /did not reach.*nothing was typed/],
-    ['typed, not confirmed', NOT_CONFIRMED, 'not-confirmed', /key was typed.*Do not answer a second time/],
+    ['typed, not confirmed', NOT_CONFIRMED, 'not-confirmed', /key was typed.*Do not answer a second time.*types nothing more into that question.*in its terminal/],
   ])('18, 19. %s', async (_what, went, code, words) => {
     for (const decision of ['allow', 'deny']) {
       await hold(async () => went);
