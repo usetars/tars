@@ -6,8 +6,8 @@ import { isUnder, samePath } from '../platform/path-compare';
 
 /**
  * A project whose folder the user moved, found again from its page (projects:locate): the new folder is looked at, none
- * of the project's agents may run, git is told where the worktrees are now, then everything kept under the path follows
- * (core/project-move), all of it or nothing. The folder is where the user put it: nothing in it is moved or written,
+ * of the project's agents may be working, git is told where the worktrees are now, those at rest are closed, everything
+ * kept under the path follows (core/project-move), all of it or nothing, and they are opened again on their conversations. The folder is where the user put it: nothing in it is moved or written,
  * but the links git keeps between a repository and its worktrees. project-locate.test.ts says each way this goes wrong.
  */
 
@@ -20,7 +20,13 @@ export interface ProjectLocateDeps {
   /** The folders the chats' conversations ran in. */
   sessionFolders(): string[];
   /** Its CLI holds a terminal, or is starting. */
-  running(agent: LocateAgent): boolean;
+  open(agent: LocateAgent): boolean;
+  /** Which of these still work, by their ids: closing them would cut something. */
+  working(agents: LocateAgent[]): Promise<string[]>;
+  /** Its CLI ended, its conversation kept: asleep, until something needs it. */
+  close(agent: LocateAgent): Promise<void>;
+  /** Woken on its conversation. */
+  reopen(agent: LocateAgent): Promise<void>;
   /** Why a folder cannot be a project, or null. */
   notAProject(folder: string): string | null;
   /** Why nothing can be moved now, or null: the agents or the chats are not read. */
@@ -35,8 +41,8 @@ export interface ProjectLocateDeps {
 export interface ProjectLocated { success: true; path: string }
 export interface ProjectNotLocated {
   success: false;
-  /** `failed`: a step failed and all is back as it was; `stuck`: some of it is not, and the next start tries again. */
-  code: 'invalid' | 'refused' | 'busy' | 'failed' | 'stuck';
+  /** `there`: its folder is where it was; `failed`: a step failed and all is back as it was; `stuck`: some of it is not, and the next start tries again. */
+  code: 'invalid' | 'there' | 'refused' | 'busy' | 'failed' | 'stuck';
   /** One sentence or two, for the page to say after "Not moved: ". */
   error: string;
 }
@@ -55,38 +61,51 @@ const isFolder = (p: string) => { try { return fs.statSync(p).isDirectory(); } c
 const isGone = (p: string) => { try { fs.statSync(p); return false; } catch (err) { return ['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException).code ?? ''); } };
 const namesIn = (dir: string) => { try { return fs.readdirSync(dir); } catch { return []; } };
 
-/** `Ana is still running. Stop it first.` */
-function stillRunning(names: string[]): string {
-  if (names.length === 1) return `${names[0]} is still running. Stop it first.`;
-  return `${names[0]} and ${names.length === 2 ? names[1] : `${names.length - 1} more`} are still running. Stop them first.`;
-}
+/** `Ana is`, `Ana and Ben are`, `Ana and 2 more are`. */
+const who = (agents: LocateAgent[]) => {
+  const names = agents.map(a => a.name || a.id);
+  return names.length === 1 ? `${names[0]} is` : `${names[0]} and ${names.length === 2 ? names[1] : `${names.length - 1} more`} are`;
+};
+const stillWorking = (agents: LocateAgent[]) => `${who(agents)} still working. Stop ${agents.length === 1 ? 'it' : 'them'} first.`;
 
 export function createProjectLocate(deps: ProjectLocateDeps): { locate(params: unknown): Promise<ProjectLocated | ProjectNotLocated> } {
   let busy = false;
   const no = (code: ProjectNotLocated['code'], error: string): ProjectNotLocated => ({ success: false, code, error });
 
-  /** Why the project cannot be moved now, or null. Asked before git works, and again right before the move. */
-  const refusal = (from: string, to: string): string | null => {
+  /** The project's agents that hold a terminal, those of a worktree in it included. */
+  const openIn = (from: string, to: string): LocateAgent[] => {
+    const m = moverFor(from, to);
+    const its = (p: string | undefined) => !!p && m.at(p) !== p;
+    return deps.agents().filter(a => (its(a.projectPath) || its(a.worktreePath)) && deps.open(a));
+  };
+  /** Those open now, and those of them that work. */
+  const lookAtThem = async (from: string, to: string): Promise<{ open: LocateAgent[]; working: LocateAgent[] }> => {
+    const open = openIn(from, to);
+    const ids = open.length ? await deps.working(open) : [];
+    return { open, working: open.filter(a => ids.includes(a.id)) };
+  };
+
+  /** Why the project cannot be moved now, or null, but for its agents. Asked before git works, and again right before the move. */
+  const refusal = (from: string, to: string): ProjectNotLocated | null => {
     const problem = deps.problem();
-    if (problem) return problem;
+    if (problem) return no('refused', problem);
     const agents = deps.agents().filter(a => !!a.projectPath);
     const known = [...new Set([...deps.projects(), ...agents.map(a => a.projectPath)])];
-    if (!known.some(p => samePath(p, from))) return `${from} is not a project of Tars.`;
-    if (!isGone(from)) return `${from} is still there.`;
-    if (!isFolder(to)) return `${to} is not a folder.`;
+    if (!known.some(p => samePath(p, from))) return no('refused', `${from} is not a project of Tars.`);
+    if (!isGone(from)) return no('there', `${from} is still there.`);
+    if (!isFolder(to)) return no('refused', `${to} is not a folder.`);
     const why = deps.notAProject(to);
-    if (why) return `${to} cannot be a project: ${why}.`;
+    if (why) return no('refused', `${to} cannot be a project: ${why}.`);
     const m = moverFor(from, to);
     for (const other of known.filter(p => m.at(p) === p)) {
-      if (samePath(other, to)) return `${to} is already a project of Tars.`;
-      if (isUnder(other, to)) return `${to} holds another project, ${other}.`;
-      if (isUnder(to, other)) return `${to} is inside another project, ${other}.`;
+      if (samePath(other, to)) {
+        // Only added, it is this project, found by hand: nothing is lost by its being one.
+        if (agents.some(a => samePath(a.projectPath, to))) return no('refused', `${to} is already a project of Tars, with agents. Remove it from Tars, then try again.`);
+      } else if (isUnder(other, to)) return no('refused', `${to} holds another project, ${other}.`);
+      else if (isUnder(to, other)) return no('refused', `${to} is inside another project, ${other}.`);
     }
     const twin = known.find((p, i) => m.at(realOf(p)) !== realOf(p) && known.slice(0, i).some(q => !samePath(p, q) && samePath(realOf(p), realOf(q))));
-    if (twin) return `Tars has it twice, as ${known.find(q => samePath(realOf(q), realOf(twin)))} and ${twin}. Remove one of the two first.`;
-    const its = (p: string | undefined) => !!p && m.at(p) !== p;
-    const running = agents.filter(a => (its(a.projectPath) || its(a.worktreePath)) && deps.running(a));
-    return running.length ? stillRunning(running.map(a => a.name || a.id)) : null;
+    return twin ? no('refused', `Tars has it twice, as ${known.find(q => samePath(realOf(q), realOf(twin)))} and ${twin}. Remove one of the two first.`) : null;
   };
 
   /** The worktrees git keeps for this repository in the project's folder, where they are now, told of it or not: those still one. */
@@ -105,7 +124,9 @@ export function createProjectLocate(deps: ProjectLocateDeps): { locate(params: u
 
   const run = async (from: string, to: string): Promise<ProjectLocated | ProjectNotLocated> => {
     const refused = refusal(from, to);
-    if (refused) return no('refused', refused);
+    if (refused) return refused;
+    const { working } = await lookAtThem(from, to);
+    if (working.length) return no('refused', stillWorking(working));
 
     const worktrees = worktreesOf(from, to);
     const back = moverFor(to, from);
@@ -118,7 +139,7 @@ export function createProjectLocate(deps: ProjectLocateDeps): { locate(params: u
         ...[...worktrees, ...found].map(p => back.at(p)),
         ...agents.map(a => a.worktreePath ?? ''), ...deps.sessionFolders(),
       ])].filter(p => !!p && !samePath(p, from) && m.at(p) !== p);
-      return [folders, [...new Set([...deps.projects(), ...agents.map(a => a.projectPath)])].filter(p => !!p)];
+      return [folders, [...new Set([...deps.projects(), ...agents.map(a => a.projectPath)])].filter(p => !!p && !samePath(p, to))];
     };
     const would = deps.check({ from, to }, ...places());
     if (would) return no('refused', would);
@@ -130,11 +151,23 @@ export function createProjectLocate(deps: ProjectLocateDeps): { locate(params: u
         return no('refused', `git could not find its worktrees again: ${gitReason(err)}.`);
       }
     }
-    // An agent may have started meanwhile. From here to the end of the move, nothing else of Tars's runs.
+    // Read again: git took its time. Then those at rest are closed, with nothing awaited since they were read.
     const since = refusal(from, to);
-    if (since) return no('refused', since);
+    if (since) return since;
+    const { open: closed, working: started } = await lookAtThem(from, to);
+    if (started.length) return no('refused', stillWorking(started));
+    await Promise.all(closed.map(a => deps.close(a).catch(err => console.error(`[project-locate] ${a.name || a.id} could not be closed: ${reasonOf(err)}`))));
+    // Nowhere to open them again but in the new folder.
+    const asleep = closed.length ? ` ${who(closed)} asleep until the folder is found.` : '';
+
+    // One may have started while they closed. From here to the end of the move, nothing else of Tars's runs.
+    const left = openIn(from, to);
+    const last = refusal(from, to) ?? (left.length ? no('refused', stillWorking(left)) : null);
+    if (last) return { ...last, error: `${last.error}${asleep}` };
     const moved = deps.move({ from, to }, ...places());
-    return moved.ok ? { success: true, path: to } : no(moved.code, moved.error);
+    if (!moved.ok) return no(moved.code, `${moved.error}${asleep}`);
+    for (const a of closed) deps.reopen(a).catch(err => console.error(`[project-locate] ${a.name || a.id} stays asleep: ${reasonOf(err)}`));
+    return { success: true, path: to };
   };
 
   return {

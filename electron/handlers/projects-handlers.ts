@@ -1,6 +1,7 @@
 import * as os from 'os';
 import * as path from 'path';
 import { DATA_DIR, PRIVATE_DIR } from '../constants';
+import { wakeAgent } from '../core/agent-asleep';
 import { sessionStarting } from '../core/agent-launch';
 import { agentsLoadFailure, readAgentPaths, settleAgents } from '../core/agent-manager';
 import { removeAgent } from '../core/agent-remove';
@@ -10,6 +11,7 @@ import { ptyProcesses } from '../core/pty-manager';
 import { host } from '../host/host';
 import { codexHome } from '../providers/codex-cli';
 import { agentStatusEmitter, emitAgentStatus } from '../services/agent-events';
+import { agentsStillWorking, sleepNow } from '../services/agent-sleep';
 import { loadAppSettings } from '../services/app-settings';
 import { reloadBus, settleBus } from '../services/bus-store';
 import { allChats, removeRunnerOf } from '../services/chat-runners';
@@ -131,9 +133,19 @@ export function registerProjectsHandlers(deps: ProjectsHandlerDeps): RemovedProj
     projects: () => deps.readProjects(),
     agents: () => [...agents.values()],
     sessionFolders: () => (liveChatStore()?.list().chats ?? []).flatMap(c => Object.values(c.sessionFolders ?? {}).flat()),
-    running: ({ id }) => {
+    open: ({ id }) => {
       const agent = agents.get(id);
       return !!agent && (sessionStarting(agent) || (!!agent.ptyId && ptyProcesses.has(agent.ptyId)));
+    },
+    working: async list => (await agentsStillWorking(list.flatMap(a => agents.get(a.id) ?? []))).map(a => a.id),
+    close: async ({ id }) => {
+      const agent = agents.get(id);
+      if (agent) await sleepNow(agent, 'its project\'s folder is being found again');
+    },
+    reopen: async ({ id }) => {
+      const agent = agents.get(id);
+      const answer = agent && await wakeAgent(agent, 'Tars', 'wake');
+      if (answer && !answer.success) throw new Error(answer.error);
     },
     notAProject: folder => folderIssueOf(folder, { home: os.homedir(), codexHome: codexHome() }) ?? (mayBeProject(folder) ? null : 'it holds credentials, or files of Tars\'s own'),
     problem: () => {

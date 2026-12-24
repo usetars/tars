@@ -126,6 +126,25 @@ export function sleepRefusal(f: SleepFacts, opts: { anyAge?: boolean } = {}): Sl
 }
 
 /**
+ * Whether ending this agent's CLI now would cut something: a turn, a question, what it started or waits for, what is held
+ * for it, a draft. Its role, how long it has rested and whether its CLI's conversations come back are not work: asked for
+ * a project whose folder was moved (services/project-locate.ts), whose agents are closed and opened again.
+ */
+export function stillWorks(f: SleepFacts): boolean {
+  if (f.starting || f.agent.status === 'running' || (f.agent.status === 'waiting' && f.agent.waitingReason !== 'idle')) return true;
+  if (f.owed || f.owes || f.pending || f.fieldInUse) return true;
+  const cli = f.procs && f.terminalPid !== undefined ? cliProcess(f.terminalPid, f.procs, f.binary) : undefined;
+  return !!cli && !!f.procs && (!!toolAtWork(cli.pid, f.procs, f.mcpServers) || signOfLife(cli.pid, f.procs));
+}
+
+/** Those of these agents that still work, by the process table as it is now. */
+export async function agentsStillWorking(list: AgentStatus[]): Promise<AgentStatus[]> {
+  const procs = list.some(a => a.ptyId) ? await readProcesses() : undefined;
+  const now = Date.now();
+  return list.filter(a => stillWorks(factsOf(a, procs, now)));
+}
+
+/**
  * The pids of what the agent started (its birth tag) that are not under its terminal: its CLI and its MCP
  * servers carry the tag and are inside. Undefined when the tags or the tree cannot be read.
  */
