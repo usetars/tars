@@ -29,7 +29,8 @@
  *     they are closed.
  * 24. One that could not be closed is said to work and to be asleep, both at once.
  * 25. Those closed for a move that failed stay asleep once a later one goes through, or once the folder is back where it
- *     was; or one the user has stopped or opened since is opened with them.
+ *     was, said by the page or not; one that was woken where there was no folder, and failed, is forgotten; or one the user
+ *     has stopped or opened since is opened with them. A folder that cannot be looked at is not one that is back.
  * 22. One cannot be opened again: the project that moved is said not to have.
  * 23. The new folder was only added to Tars, no agent in it: it is refused, with nothing the user can do.
  * 16. git is told first, then the move is refused: what it changed stays.
@@ -293,19 +294,33 @@ describe('what stops it, before anything moves', () => {
     expect(done).toEqual(['close a', 'close b', 'close c']);
   });
   it('25. those a first try closed are opened by the one that goes through', async () => {
-    fleet = ['a', 'b', 'c'].map((id, i) => ({ id, name: ['Ana', 'Ben', 'Cleo'][i], projectPath: from, status: 'open' }));
+    fleet = ['a', 'b', 'c', 'd'].map((id, i) => ({ id, name: ['Ana', 'Ben', 'Cleo', 'Dan'][i], projectPath: from, status: 'open' }));
     let fails = true;
     const one = locator({ move: () => { done.push('move'); return fails ? { ok: false, code: 'failed', error: 'no.' } : { ok: true, conversations: 1 }; } });
     expect(await one.locate({ path: from, to })).toMatchObject({ code: 'failed' });
-    fleet[1].status = 'idle';
+    // Ben stopped since, Cleo woken where there was no folder, as its folder found leaves it; Dan opened elsewhere.
+    [fleet[1].status, fleet[2].status, fleet[3].status] = ['stopped', 'idle', 'open'];
+    fleet[3].projectPath = path.join(home, 'other');
     [fails, done] = [false, []];
     expect(await one.locate({ path: from, to })).toMatchObject({ success: true });
-    expect(done, 'Ben was stopped since').toEqual(['move', 'open a', 'open c']);
+    expect(done).toEqual(['move', 'open a', 'open c']);
   });
   it('25. or by the folder being back', async () => {
     fleet[0].status = 'open';
     const one = locator({ close: async () => { fleet[0].status = 'asleep'; fs.mkdirSync(from, { recursive: true }); } });
     expect(await one.locate({ path: from, to })).toEqual({ success: false, code: 'there', error: `${from} is still there.` });
+    expect(done).toEqual(['open a']);
+  });
+  it('25. or by the folder being back with nobody asking, once', async () => {
+    fleet[0].status = 'open';
+    const one = locator({ move: () => ({ ok: false, code: 'failed', error: 'no.' }) });
+    expect(await one.locate({ path: from, to })).toMatchObject({ code: 'failed' });
+    done = [];
+    one.lookedAgain();
+    expect(done, 'still missing').toEqual([]);
+    fs.mkdirSync(from, { recursive: true });
+    one.lookedAgain();
+    one.lookedAgain();
     expect(done).toEqual(['open a']);
   });
   it('24. one that could not be closed is not said to be asleep', async () => {

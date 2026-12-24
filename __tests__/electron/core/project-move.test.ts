@@ -3,7 +3,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { moveProject, movingSteps, planMove, realOf, recoverMoves, type MoveDeps, type Moved } from '../../../electron/core/project-move/move';
+import { moveProject, movingSteps, planMove, realOf, recoverMoves, sameInode, type MoveDeps, type Moved } from '../../../electron/core/project-move/move';
 import { encodeClaudeProjectDir } from '../../../electron/platform/claude-project-dir';
 import { projectFilesKey } from '../../../electron/utils/project-files';
 
@@ -425,6 +425,10 @@ describe('all of it or nothing', () => {
     expect(recoverMoves(deps()).stuck).toEqual([{ from, to }]);
     expect(fs.readFileSync(claude(from, 'new.jsonl'), 'utf8')).toBe('made again');
     expect(fs.readFileSync(claude(to, 's1.jsonl'), 'utf8')).toBe('not read s1');
+  });
+
+  it('24. a disk that numbers no file says nothing of which it is', () => {
+    expect([sameInode('7', '7'), sameInode('7', '8'), sameInode('0', '0')]).toEqual([true, false, false]);
   });
 
   it('13. what is kept meanwhile is the account\'s alone', () => {
