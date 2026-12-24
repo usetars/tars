@@ -10,7 +10,7 @@ import type {
   ProviderModel,
   HookConfig,
 } from './cli-provider';
-import { servedPathMatches, roleToolFlags, workerPeerFlags, promptOperand, effortFlag, resumeFlags, shellQuote } from './cli-provider';
+import { servedPathMatches, permissionModeFlag, roleToolFlags, workerPeerFlags, promptOperand, effortFlag, resumeFlags, shellQuote } from './cli-provider';
 import { endpointLaunchForAgent } from '../services/traces-runtime';
 import { DATA_DIR } from '../constants';
 import { handedSecondaryFolder } from '../utils/handed-folder';
@@ -71,12 +71,10 @@ export class ClaudeProvider implements CLIProvider {
     // Permission mode
     if (params.permissionMode === 'plan') {
       command += ' --permission-mode plan';
-    } else if (params.permissionMode === 'normal') {
-      command += ' --permission-mode default';
-    } else if (params.permissionMode === 'auto') {
-      command += ' --permission-mode auto';
     } else if (params.permissionMode === 'bypass') {
       command += ' --dangerously-skip-permissions';
+    } else {
+      command += permissionModeFlag(params.permissionMode);
     }
 
     // The role: an orchestrator's editing tools away, or a worker's door to the
