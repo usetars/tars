@@ -82,7 +82,7 @@ Generated against the code, not from memory. Anything removed from the app
 (ClaudeMon, Support, the 3D view, Obsidian, Automations, Scheduled Tasks,
 custom dashboard boards, the sidebar collapse) is deliberately absent.
 
-Seven documents of 3.0.0 in direction B, drawn before their code: `design/b/projects.pen` (8.01 to 8.50, 240 root frames, 8.47 kept for a question not answered yet),
+Seven documents of 3.0.0 in direction B, drawn before their code: `design/b/projects.pen` (8.01 to 8.51, 246 root frames, 8.47 kept for a question not answered yet),
 `design/b/kanban.pen` (9.01 to 9.64, 282), `design/b/schedules.pen` (10.01 to 10.31, 120), `design/b/vault.pen`
 (11.01 to 11.23, 126), `design/b/usage.pen` (12.01 to 12.34, 174, with the Tars Cloud section),
 `design/b/artifacts.pen` (13.01 to 13.46, 228, the panel beside a chat) and `design/b/shell-home.pen` (the shell, Home and a chat, 4.01 to 5.28, 670). Each state is dark and light. They describe no surface the app renders
@@ -91,7 +91,8 @@ until their code lands.
 What holds back a project whose folder is missing is named, and can be stopped, on its page: an agent of the team (8.41), a
 chat's own agent, whose row then has its state and "Stop" in place of its date (8.48, only while the folder is missing; a
 snoozed or settled chat that holds it back has its row too), and an agent at rest whose field holds text (8.49). Stopping
-that one asks first, since the text is lost (8.50).
+that one asks first, since the text is lost (8.50). A project added inside that folder is held back with it: its agents are under
+the team, headed by its name, in the same rows with the same "Stop", only while the folder is missing (8.51).
 
 ## Chats per project: the new shell behind a switch, and what is still drawn only
 
