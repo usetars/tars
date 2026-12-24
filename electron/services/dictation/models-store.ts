@@ -143,6 +143,8 @@ const sizeOf = (at: string): number => {
 interface Running {
   entry: CatalogEntry;
   repairing: boolean;
+  /** A file of it was found missing or changed. */
+  wrong?: true;
   received: number;
   saidAt: number;
   state: DictationModelState;
@@ -401,11 +403,14 @@ export function createModelsStore(deps: ModelsStoreDeps): ModelsStore {
         if (tries >= RETRY_AFTER_MS.length) throw err instanceof Interrupted ? err : new Interrupted(codeOf(err));
         sum = null;
       } finally {
-        const empty = (await handle.stat()).size === 0;
-        await handle.close();
+        const empty = await handle.stat().then(stat => stat.size === 0, () => false);
+        await handle.close().catch(() => {});
         if (drop || empty) {
-          requirePlain(root, dir);
-          io.unlink(part);
+          // One that stays is read again by the next try: it must not hide how this one went.
+          try {
+            requirePlain(root, dir);
+            io.unlink(part);
+          } catch (err) { console.error(`[dictation] ${file.name}${PART} of ${e.id} was not removed: ${codeOf(err)}`); }
         }
       }
       if (sum) {
@@ -415,6 +420,7 @@ export function createModelsStore(deps: ModelsStoreDeps): ModelsStore {
         moveOver(e, name, part, whole);
         return;
       }
+      signal.throwIfAborted();
       await wait(RETRY_AFTER_MS[tries], signal);
     }
   }
@@ -463,7 +469,8 @@ export function createModelsStore(deps: ModelsStoreDeps): ModelsStore {
       else need.push(file);
     }
     if (need.length === 0) return;
-    // A repair has been checking until now; a download said it was at 0.
+    run.wrong = true;
+    // A repair has been checking until now; a download said where it was.
     if (own && run.repairing) progress(run, good, true);
     makeFolder(partial(e));
     for (const file of need) {
@@ -500,18 +507,22 @@ export function createModelsStore(deps: ModelsStoreDeps): ModelsStore {
     }
     running = null;
     failed.delete(e.id);
-    damaged.delete(e.id);
+    // A repair stopped before it found anything leaves what was known.
+    const unread = repairing && end === 'interrupted' && !it.wrong;
+    if (!unread) damaged.delete(e.id);
     // A repair that fails leaves a damaged model, never a failed download.
-    if (repairing && end) damaged.set(e.id, end === 'interrupted' ? `The repair of ${e.name} was interrupted. Repair it again.` : end.why);
+    if (repairing && end && !unread) damaged.set(e.id, end === 'interrupted' ? `The repair of ${e.name} was interrupted. Repair it again.` : end.why);
     else if (end && end !== 'interrupted') failed.set(e.id, end.why);
     // Whoever stopped it says what is left.
     if (!it.abort.signal.aborted) deps.say(e.id, stateOf(e));
   }
 
   function start(e: CatalogEntry, repairing: boolean): DictationAnswer {
+    // What an earlier run left is read again first, and said meanwhile.
+    const received = repairing ? 0 : leftBytes(e);
     const it: Running = {
-      entry: e, repairing, received: 0, saidAt: now(), abort: new AbortController(), done: Promise.resolve(),
-      state: repairing ? { kind: 'verifying' } : { kind: 'downloading', received: 0, total: e.totalBytes },
+      entry: e, repairing, received, saidAt: now(), abort: new AbortController(), done: Promise.resolve(),
+      state: repairing ? { kind: 'verifying' } : { kind: 'downloading', received, total: e.totalBytes },
     };
     running = it;
     failed.delete(e.id);

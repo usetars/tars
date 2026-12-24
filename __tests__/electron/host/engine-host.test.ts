@@ -26,6 +26,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * 10a. A file is asked for on the web with the window's cookies or a saved sign-in, or is kept in the browser's cache.
  * 10b. A redirect is followed before the engine saw it, or although it refused; or the refusal's own error is lost.
  * 10c. Stopped, the request goes on, or the body being read waits for ever; or a body nobody reads ends the app.
+ *      Electron's request says `close` once it is sent, long before its answer, whatever its types say.
  * 10d. No answer at all: the promise never settles.
  */
 
@@ -240,9 +241,10 @@ describe('a file asked for on the web', () => {
     followed: string[] = [];
     aborted = false;
     private going = '';
-    end = vi.fn();
+    // Electron's is a Writable that destroys itself once written.
+    end = vi.fn(() => { process.nextTick(() => this.emit('close')); });
     followRedirect() { this.followed.push(this.going); }
-    abort() { this.aborted = true; this.emit('close'); }
+    abort() { this.aborted = true; }
     redirect(to: string, headers: Record<string, string[]>) { this.going = to; this.emit('redirect', 302, 'GET', to, headers); }
     answer(statusCode: number, headers: Record<string, string | string[]>) {
       const body = Object.assign(new PassThrough(), { statusCode, headers });
@@ -253,6 +255,7 @@ describe('a file asked for on the web', () => {
   let request: Request;
   let given: Record<string, unknown>;
   let stop: AbortController;
+  const sent = () => new Promise(done => setImmediate(done));
   const ask = (follow: (to: string, headers: Readonly<Record<string, string>>) => void = () => {}) =>
     electronHost.download('https://example.com/model', { headers: { range: 'bytes=5-' }, follow, signal: stop.signal });
 
@@ -289,6 +292,7 @@ describe('a file asked for on the web', () => {
 
   it('10c: stopped, before the answer or in its body', async () => {
     const early = ask();
+    await sent();
     stop.abort();
     await expect(early).rejects.toThrow(/stopped/);
     expect(request.aborted).toBe(true);
@@ -296,8 +300,8 @@ describe('a file asked for on the web', () => {
     request = new Request();
     stop = new AbortController();
     const asked = ask();
-    const sent = request.answer(200, {});
-    sent.write('he');
+    await sent();
+    request.answer(200, {}).write('he');
     const { body } = await asked;
     const reading = (async () => { for await (const chunk of body) if (chunk) stop.abort(); })();
     await expect(reading).rejects.toThrow(/stopped/);
@@ -306,11 +310,13 @@ describe('a file asked for on the web', () => {
     request = new Request();
     stop = new AbortController();
     const unread = ask();
+    await sent();
     request.answer(404, {});
     await unread;
     // Nobody reads it: an error of its own must not be one nobody hears, which vitest reports as uncaught.
     stop.abort();
-    await new Promise(done => setImmediate(done));
+    await sent();
+    expect(request.aborted).toBe(true);
   });
 
   it('10c, 10d: already stopped, or with no answer, it rejects', async () => {

@@ -55,6 +55,10 @@ import { canSymlink, SYMLINK_SKIP_REASON } from '../../../setup/symlink-privileg
  *      without it reads as installed.
  * D29. Remove says it is done while a file could not be removed.
  * D30. A repair that fails reads as a failed download, or loses the good files.
+ * D31. A download taken up again is said to be at 0 while what came is read again.
+ * D32. A repair cancelled before it found anything wrong marks a good model as damaged, or forgets what was known.
+ * D33. A Cancel that lands just before the wait of another try is not heard, and waits with it.
+ * D34. A partial file that cannot be removed ends a download that another try would have finished.
  */
 
 const bytes = (seed: number, size: number) => {
@@ -315,9 +319,26 @@ describe('a download', () => {
     expect(before.download('one'), 'nothing starts once Tars quits').toMatchObject({ ok: false });
     const s = store();
     expect(stateOf(s)).toEqual({ kind: 'paused', received: BODY['a.bin'].length + 100, total: TOTAL });
+    said = [];
     expect(await fetched(s)).toEqual({ kind: 'installed' });
+    expect(said[0].state, 'D31. from where it was').toEqual({ kind: 'downloading', received: BODY['a.bin'].length + 100, total: TOTAL });
     expect(requests('b.bin')[1].range).toBe('bytes=100-');
     expect(requests('a.bin')).toHaveLength(1);
+  });
+
+  it('D34. goes on when an empty partial file cannot be removed', async () => {
+    tricks = { 'a.bin': [{ status: 503 }] };
+    let held = true;
+    const unlink = (file: string) => {
+      if (held && file.endsWith('a.bin.part')) {
+        held = false;
+        throw Object.assign(new Error('held'), { code: 'EPERM' });
+      }
+      fs.unlinkSync(file);
+    };
+    expect(await fetched(store({ io: { unlink } }))).toEqual({ kind: 'installed' });
+    expect(held, 'the file was held once').toBe(false);
+    expectInstalled();
   });
 
   it('D15. is refused on an installed model', async () => {
@@ -440,6 +461,23 @@ describe('Cancel, Remove and Repair', () => {
     expect(requests('a.bin')).toHaveLength(1);
   });
 
+  it('D33. Cancel just before that wait stops it too', async () => {
+    tricks = { 'a.bin': [{ status: 503 }] };
+    let cancelled: Promise<{ ok: boolean }> | undefined;
+    let waited = 0;
+    // The empty partial file goes just before the wait.
+    const unlink = (file: string) => {
+      if (file.endsWith('a.bin.part')) cancelled ??= s.cancel('one');
+      if (fs.existsSync(file)) fs.unlinkSync(file);
+    };
+    const s = store({ io: { unlink }, wait: async () => { waited += 1; } });
+    s.download('one');
+    await expect.poll(() => cancelled !== undefined).toBe(true);
+    expect(await cancelled).toEqual({ ok: true });
+    expect(waited).toBe(0);
+    expect(requests('a.bin')).toHaveLength(1);
+  });
+
   it('D12. Cancel gives up a paused download', async () => {
     plant('one.partial', { 'a.bin.part': 'xx' });
     const s = store();
@@ -516,6 +554,28 @@ describe('Cancel, Remove and Repair', () => {
     expect(asked.map(a => a.file)).toEqual(['c.bin']);
     expect(said[0].state).toEqual({ kind: 'verifying' });
     expectInstalled();
+  });
+
+  it('D32. a repair cancelled before it found anything changes nothing of what is known', async () => {
+    const s = store();
+    await fetched(s);
+    s.repair('one');
+    await s.cancel('one');
+    expect(stateOf(s)).toEqual({ kind: 'installed' });
+    expect(said.at(-1)!.state).toEqual({ kind: 'installed' });
+
+    // Known to be wrong, by its bytes alone: a repair found it, and the host refused.
+    const changed = Buffer.from(BODY['c.bin']);
+    changed[0] ^= 1;
+    fs.writeFileSync(at('one', 'c.bin'), changed);
+    tricks = { 'c.bin': [{ status: 404 }] };
+    s.repair('one');
+    await s.settled();
+    const known = stateOf(s);
+    expect(known.kind).toBe('damaged');
+    s.repair('one');
+    await s.cancel('one');
+    expect(stateOf(s)).toEqual(known);
   });
 
   it('D30. a repair that fails is a damaged model still, with its good files', async () => {
@@ -601,7 +661,7 @@ describe('where it writes', () => {
   it('D17. not through a file\'s second name', async () => {
     fs.mkdirSync(at('one.partial'), { recursive: true });
     fs.linkSync(path.join(elsewhere, 'keep'), at('one.partial', 'a.bin.part'));
-    await fetched(store());
+    expect(await fetched(store()), 'put aside, and the file fetched').toEqual({ kind: 'installed' });
     untouched();
   });
 

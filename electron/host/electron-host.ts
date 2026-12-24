@@ -42,6 +42,7 @@ const download = (url: string, { headers, follow, signal }: DownloadAsk): Promis
     request.abort();
     body?.destroy(new Error('the download was stopped'));
   };
+  // Heard until the signal goes: the request says `close` once it is sent, before its answer, so nothing here says it is over.
   signal.addEventListener('abort', stop, { once: true });
   request.on('redirect', (_status, _method, to, told) => {
     try {
@@ -61,7 +62,6 @@ const download = (url: string, { headers, follow, signal }: DownloadAsk): Promis
     resolve({ status: response.statusCode, headers: headersOf(response.headers), body });
   });
   request.on('error', reject);
-  request.on('close', () => { signal.removeEventListener('abort', stop); });
   request.end();
 });
 
