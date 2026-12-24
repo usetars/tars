@@ -217,8 +217,8 @@ export async function setupOffer(projectPath: string, team: readonly TeamMember[
   return {
     ci: await ciOffer(projectPath),
     claudeMd: unread && has
-      ? { state: 'present', path: has, note: `Your Claude Code is older than 2.1.281 and reads no ${unread}: update Claude Code, and it reads it.` }
-      : has ? { state: 'present', path: has }
+      ? { state: 'present', path: path.join(projectPath, has), note: `Your Claude Code is too old to read ${unread}. Update it to 2.1.281 or later, and your agents follow this file.` }
+      : has ? { state: 'present', path: path.join(projectPath, has) }
         : { state: 'offer', path: path.join(projectPath, file), content: claudeMd(projectPath, team, branch) },
   };
 }

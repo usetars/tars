@@ -77,7 +77,7 @@ describe('the AGENTS.md offer', () => {
   });
 
   it('says plainly that an older Claude Code reads none of the AGENTS.md, and that updating it is enough', () => {
-    const note = 'Your Claude Code is older than 2.1.281 and reads no AGENTS.md: update Claude Code, and it reads it.';
+    const note = 'Your Claude Code is too old to read AGENTS.md. Update it to 2.1.281 or later, and your agents follow this file.';
     expect(claudeMdLine({ state: 'present', path: `${P}/AGENTS.md`, note }, P))
       .toEqual({ tone: 'waiting', text: `Has its AGENTS.md. ${note}`, offer: false });
   });

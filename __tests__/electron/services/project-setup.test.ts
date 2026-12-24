@@ -256,9 +256,9 @@ describe('the AGENTS.md offer', () => {
       fs.mkdirSync(sub);
       const agentFolders = [wt, sub];
       const offer = (await setupOffer(dir, team, 'CLAUDE.md')).claudeMd;
-      expect(offer, has).toEqual({ state: 'present', path: at, note: `Your Claude Code is older than 2.1.281 and reads no ${has}: update Claude Code, and it reads it.` });
+      expect(offer, has).toEqual({ state: 'present', path: at, note: `Your Claude Code is too old to read ${has}. Update it to 2.1.281 or later, and your agents follow this file.` });
       const written = await writeClaudeMd(dir, team, 'CLAUDE.md');
-      expect(written, has).toMatchObject({ code: 'exists', path: at, note: `Your Claude Code is older than 2.1.281 and reads no ${has}: update Claude Code, and it reads it.` });
+      expect(written, has).toMatchObject({ code: 'exists', path: at, note: `Your Claude Code is too old to read ${has}. Update it to 2.1.281 or later, and your agents follow this file.` });
       expect(fs.existsSync(path.join(dir, 'CLAUDE.md')), has).toBe(false);
       expect(fs.readFileSync(at, 'utf8'), has).toBe('# mine\n');
       // A project with no instructions file still gets its full CLAUDE.md on an older Claude Code, and it imports nothing.
@@ -275,12 +275,13 @@ describe('the AGENTS.md offer', () => {
     expect((await setupOffer(both, noTeam, 'CLAUDE.md')).claudeMd).toEqual({ state: 'present', path: path.join(both, 'CLAUDE.md') });
   });
 
-  it('L2. says plainly that this Claude Code reads none of the AGENTS.md, and that updating it is enough', async () => {
+  it('L2. gives an absolute path, names AGENTS.md in its refusal, and says plainly that this Claude Code is too old', async () => {
     const dir = project({ 'package.json': pkg({ test: 'vitest run' }), 'AGENTS.md': '# mine\n' });
     const offer = (await setupOffer(dir, team, 'CLAUDE.md')).claudeMd;
-    expect(offer).toEqual({ state: 'present', path: path.join(dir, 'AGENTS.md'), note: 'Your Claude Code is older than 2.1.281 and reads no AGENTS.md: update Claude Code, and it reads it.' });
+    expect(offer).toEqual({ state: 'present', path: path.join(dir, 'AGENTS.md'), note: 'Your Claude Code is too old to read AGENTS.md. Update it to 2.1.281 or later, and your agents follow this file.' });
     const written = await writeClaudeMd(dir, team, 'CLAUDE.md');
-    expect(claudeMdSaid(dir, written).text).toBe('It has its AGENTS.md already: nothing was written over it. Your Claude Code is older than 2.1.281 and reads no AGENTS.md: update Claude Code, and it reads it.');
+    expect(written).toMatchObject({ code: 'exists', path: path.join(dir, 'AGENTS.md'), error: `The project has an AGENTS.md already: ${path.join(dir, 'AGENTS.md')}. Tars writes nothing over it.` });
+    expect(claudeMdSaid(dir, written).text).toBe('It has its AGENTS.md already: nothing was written over it. Your Claude Code is too old to read AGENTS.md. Update it to 2.1.281 or later, and your agents follow this file.');
   });
 
   it.skipIf(process.platform === 'win32')('A4. a CLAUDE.md that links to nothing is the project\'s: nothing is offered nor written', async () => {
