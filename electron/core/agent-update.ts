@@ -12,7 +12,7 @@ import { launchSettings, changedLaunchSettings, restartForSettings, type Restart
 import { assignRole, requestedRole } from './agent-role';
 import { planModeRefusal } from '../providers/plan-mode';
 import { endpointAutoRefusal } from '../providers/endpoint-auto';
-import { notOfferedRefusal } from '../providers/not-offered';
+import { notOfferedRefusal, unknownProviderRefusal } from '../providers/not-offered';
 import { agyModelRefusal } from '../providers/agy-models';
 import { skillsProblem } from '../utils/skill-name';
 import { getProvider } from '../providers';
@@ -137,7 +137,8 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
     return { success: false, error: `${agent.name || agent.id} runs a chat: its settings are the project's orchestrator's. Change them there.` };
   }
   // A provider that takes no new agent takes no agent of another one either; one already on it keeps it.
-  const notOffered = notOfferedRefusal(params.provider, agent.provider);
+  const notOffered = notOfferedRefusal(params.provider, agent.provider)
+    ?? (params.provider === agent.provider ? null : unknownProviderRefusal(params.provider));
   if (notOffered) return { success: false, error: `Not saved: ${notOffered}.` };
   // Moved to another CLI with no model named: the one it ran on goes with it only where the new CLI runs it too.
   if (params.provider !== undefined && params.provider !== agent.provider && params.model === undefined) {

@@ -1058,6 +1058,8 @@ export interface AgentStatus {
   firstTask?: { text: string; setAt: string };
   obsidianVaultPaths?: string[]; // Obsidian vault paths to mount via --add-dir (read-only)
   createdAt?: string;         // ISO timestamp when the agent was created
+  cliByAgent?: true;          // Its CLI was given over the local API (create_agent, update_agent), not by the user (3.0.0)
+  cliChosenAt?: string;       // When the user last moved it to another CLI, in the window (3.0.0)
   cliPath?: string;              // Custom CLI binary path override
   /** The inference endpoint its harness (codex, pi, qwen-code, opencode, kilo) runs on, with `model` one of its models. */
   endpointId?: string;
@@ -1082,6 +1084,8 @@ export interface AgentTemplate {
   character: AgentCharacter;
   provider: AgentProvider;
   model?: string;
+  /** The user's server of models it runs on, with `model` one of its models. Of this computer: neither exported nor imported. */
+  endpointId?: string;
   localModel?: string;
   permissionMode: 'normal' | 'auto' | 'bypass';
   effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
@@ -1100,6 +1104,8 @@ export interface AgentTemplateInput {
   character?: AgentCharacter;
   provider?: AgentProvider;
   model?: string;
+  /** The user's server of models it runs on, with `model` one of its models. Of this computer: neither exported nor imported. */
+  endpointId?: string;
   localModel?: string;
   permissionMode?: 'normal' | 'auto' | 'bypass';
   effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
@@ -1206,6 +1212,8 @@ export interface TeamTemplateMember {
   role?: 'orchestrator' | 'worker';
   /** @deprecated Read `role`. Kept equal to `role === 'orchestrator'`. */
   orchestratorMode?: boolean;
+  /** The user's server of models it runs on, with `model` one of its models. */
+  endpointId?: string;
 }
 
 export interface TeamTemplate {
@@ -2711,7 +2719,8 @@ export interface ElectronAPI {
   // Ollama (local LLM server): no API key, just a reachability check against
   // its native Anthropic-compatible endpoint (Ollama v0.14+).
   ollama?: {
-    test: () => Promise<{ reachable: boolean }>;
+    /** `models`: the ones it has pulled, by name; absent when it did not list them. */
+    test: () => Promise<{ reachable: boolean; models?: string[] }>;
   };
 
   // Slack bot

@@ -6,9 +6,11 @@ import { lastPathPart } from '@/lib/display-path';
 import type { NewChatModalProps } from './types';
 import type { AgentCharacter, AgentProvider, TeamTemplateMember } from '@/types/electron';
 import type { AgentPermissionMode, TeamPermissionMode } from '@/types/agent';
-import { computeProviderAvailability } from '@/lib/providers';
+import { computeProviderAvailability, getProviderDef } from '@/lib/providers';
 import { useElectronAgents } from '@/hooks/useElectron';
 import { useElectronTeamTemplates } from '@/hooks/useElectronTeamTemplates';
+import { StartingReader } from '@/components/StartingReader';
+import { modeOnServer, onStartingRun, onStartingTeam, type Starting } from '@/lib/starting-cli';
 import { useSkillInstall } from './hooks/useSkillInstall';
 import { Button, DialogShell, SegmentedControl, StatusSquare } from '@/components/ui';
 import type { SegmentedOption, StatusTone } from '@/components/ui';
@@ -95,6 +97,12 @@ export default function NewChatModal({
   const [provider, setProvider] = useState<AgentProvider>('claude');
   const [model, setModel] = useState<string>('default');
   const [cliPath, setCliPath] = useState('');
+  // What a new agent opens on here (lib/starting-cli.ts), decided once per opening; null until it is looked for.
+  const [starting, setStarting] = useState<Starting | null>(null);
+  const readStarting = useCallback((next: Starting) => setStarting(prev => prev && !prev.pending ? prev : next), []);
+  const startingRun = starting?.run ?? null;
+  // What it runs is picked here before the answer comes: the pick stands.
+  const pick = useCallback(() => setStarting(prev => prev?.pending ? { pending: false, run: null } : prev), []);
   // Kept in the agent's data and carried through an edit, but drawn nowhere:
   // an agent is shown by the mark its name draws.
   const [character, setCharacter] = useState<AgentCharacter>('robot');
@@ -171,16 +179,24 @@ export default function NewChatModal({
   const [deployed, setDeployed] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
 
+  const rosterOnRun = useRef(false);
   // Loading a preset replaces the working roster with a fresh copy of its
   // members - editing them here never writes back to the saved team.
   const loadTeam = useCallback((id: string) => {
     setSelectedTeamId(id);
     const team = teams.find(t => t.id === id);
-    const members = team ? team.members.map(m => ({ ...m })) : [];
+    const members = team ? onStartingTeam(team, startingRun).members.map(m => ({ ...m })) : [];
+    rosterOnRun.current = !!startingRun;
     setEditedMembers(members);
     setSelectedMemberIdx(new Set(members.map((_, i) => i)));
     setTeamPermissionOverride(members[0]?.permissionMode ?? 'auto');
-  }, [teams]);
+  }, [teams, startingRun]);
+  // The roster shown before the answer came moves to it: its members still as the built-in has them.
+  useEffect(() => {
+    if (!startingRun || rosterOnRun.current || !teams.find(t => t.id === selectedTeamId)?.builtin) return;
+    rosterOnRun.current = true;
+    setEditedMembers(prev => prev.map(m => m.provider === 'claude' && !m.model ? onStartingRun(m, startingRun) : m));
+  }, [startingRun, teams, selectedTeamId]);
 
   // Whether the team's folder is a git repository, as `git branch` answers for it: a member's worktree needs one.
   const [plainFolder, setPlainFolder] = useState(false);
@@ -218,11 +234,11 @@ export default function NewChatModal({
   }, []);
   const addMember = useCallback(() => {
     setEditedMembers(prev => {
-      const next = [...prev, blankMember(prev.length)];
+      const next = [...prev, blankMember(prev.length, startingRun ?? { provider: prev.at(-1)?.provider ?? 'claude' })];
       setSelectedMemberIdx(sel => new Set([...sel, next.length - 1]));
       return next;
     });
-  }, []);
+  }, [startingRun]);
   const applyPermissionOverride = useCallback((mode: TeamPermissionMode) => {
     setTeamPermissionOverride(mode);
     setEditedMembers(prev => prev.map(m => ({ ...m, permissionMode: mode })));
@@ -230,7 +246,7 @@ export default function NewChatModal({
 
   /* ── reset / prepopulate on open ─────────────────────────────────── */
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setStarting(null); return; }
     // Same guard as the model catalogue's in ProviderAndModel: the answers
     // below are asynchronous, and one belonging to a previous opening must not
     // land in this one.
@@ -315,6 +331,19 @@ export default function NewChatModal({
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialProjectPath, editAgent, initialOrchestrator, initialMode]);
+
+  // A new agent opens on it.
+  useEffect(() => {
+    if (!open || isEditMode || !startingRun) return;
+    const { provider: on, model: its, endpointId } = startingRun;
+    // A server of models is offered here to the programs that run on one (EndpointFields).
+    if (endpointId && !runsOnEndpoints(on)) return;
+    setProvider(on);
+    setModel(its ?? getProviderDef(on)?.defaultModel ?? 'default');
+    setEndpointChoice({ endpointId: endpointId ?? null, traces: false });
+    setPermissionMode(mode => modeOnServer(modeForProvider(mode, on), on, endpointId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, startingRun, initialProjectPath, editAgent, initialOrchestrator, initialMode]);
 
   // Clear selected skills when the USER changes provider - not when edit-mode
   // prepopulation does (that would wipe the agent's saved skills on open).
@@ -519,8 +548,10 @@ export default function NewChatModal({
     else await commitAgent();
   }, [pendingReplace, commitTeam, commitAgent]);
 
-  const canStartAgent = canSubmitAgent({ projectPath, useWorktree: false, branchName: '' }) && !endpointBlocked;
-  const canDeployTeam = canSubmitTeam({ projectPath, selectedCount: selectedMembers.length }) && !deploying && !deployed;
+  // Nothing here can run an agent, but for a CLI named by its path: what to install, in place of a refusal.
+  const lack = !isEditMode && !(mode === 'agent' && cliPath) ? starting?.lack ?? null : null;
+  const canStartAgent = canSubmitAgent({ projectPath, useWorktree: false, branchName: '' }) && !endpointBlocked && !lack && (isEditMode || !starting?.pending);
+  const canDeployTeam = canSubmitTeam({ projectPath, selectedCount: selectedMembers.length }) && !deploying && !deployed && !lack && !starting?.pending;
 
   if (!open) return null;
 
@@ -528,6 +559,7 @@ export default function NewChatModal({
 
   return (
     <>
+      {!isEditMode && <StartingReader onRead={readStarting} />}
       <DialogShell
         // Both dialogs close on Escape through the window. While the question
         // is open, Escape answers it and leaves this one as it was.
@@ -552,6 +584,8 @@ export default function NewChatModal({
                 Not saved
               </p>
             )
+            : lack
+              ? <span role="status" className="text-xs text-text-secondary">{lack}</span>
             : mode === 'team'
               ? undefined
               // A create main refused, a worktree git could not make say: the dialog stays open with what was chosen.
@@ -619,6 +653,7 @@ export default function NewChatModal({
               provider={provider}
               ownProvider={editAgent?.provider}
               onProviderChange={(next) => {
+                pick();
                 setProvider(next);
                 // Only the five open harnesses run on an endpoint: another provider runs on its own account.
                 if (!runsOnEndpoints(next)) setEndpointChoice({ endpointId: null, traces: false });
@@ -626,7 +661,7 @@ export default function NewChatModal({
                 setPermissionMode(mode => modeForProvider(mode, next));
               }}
               model={model}
-              onModelChange={setModel}
+              onModelChange={next => { pick(); setModel(next); }}
               installedProviders={installedProviders}
               prompt={prompt}
               onPromptChange={setPrompt}

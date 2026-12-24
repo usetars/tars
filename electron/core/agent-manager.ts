@@ -1015,6 +1015,12 @@ export function loadAgents() {
         agent.permissionMode = agent.skipPermissions ? 'auto' : 'normal';
       }
 
+      // Saved with no CLI, it ran on Claude Code: written, so that no reader has to guess (BAC-1174).
+      if (!agent.provider) {
+        agent.provider = 'claude';
+        markAgentsDirty();
+      }
+
       // Backfill createdAt for legacy agents using lastActivity
       if (!agent.createdAt) {
         agent.createdAt = agent.lastActivity || new Date().toISOString();

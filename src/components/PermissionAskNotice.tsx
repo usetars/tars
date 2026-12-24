@@ -5,6 +5,7 @@ import type { KeyboardEvent } from 'react';
 import { Button, Input, StatusSquare } from '@/components/ui';
 import type { AgentStatus, PermissionQuestionWhole } from '@/types/electron';
 import { ANOTHER_QUESTION, lineNamesEveryField, permissionAskLine, questionFields, refusalStep } from '@/lib/permission-ask';
+import { cliForProvider } from '@/lib/clis';
 import { ipcReason } from '@/lib/ipc-error';
 import { flat } from '@/lib/stop-line';
 import { leadNote, screenLines } from '@/lib/permission-decisions';
@@ -18,7 +19,8 @@ const MAX_REASON = 200;
 
 const LATE_WHO = 'Tars no longer holds this question:';
 const LATE_REST = 'if its terminal asks, answer there.';
-const TERMINAL_TITLE = 'Claude Code\'s own dialog, for what only it offers: allowing a command for the rest of the session, for instance';
+/** Whose dialog it is: any CLI whose questions Tars answers, not Claude Code alone. */
+const terminalTitle = (provider: AgentStatus['provider']) => `${(provider && cliForProvider(provider)?.name) || 'The CLI'}'s own dialog, for what only it offers: allowing a command for the rest of the session, for instance`;
 /** Take it back: the lead can no longer answer this question; the person's answer always wins anyway (BAC-906). */
 const TAKE_BACK_TITLE = 'Stop the orchestrator from answering while you read it. Your own answer always wins.';
 
@@ -85,7 +87,7 @@ const holdsWhole = (el: Measured & { children?: ArrayLike<Measured> }): boolean 
  * (frame `Permission asked of Tars`, its withheld row).
  */
 export default function PermissionAskNotice({ agent, layout, card, onAskedInTerminal }: {
-  agent: Pick<AgentStatus, 'id' | 'status' | 'permissionAsk'>;
+  agent: Pick<AgentStatus, 'id' | 'status' | 'permissionAsk' | 'provider'>;
   layout: 'panel' | 'window' | 'card';
   /** Home's card (`card`): the agent's mark and name, what it asks, and whether its answer is the orange one. */
   card?: AskCardProps['card'];
@@ -349,7 +351,7 @@ export default function PermissionAskNotice({ agent, layout, card, onAskedInTerm
                 <Button variant="ghost" size="sm" className={ACTION} disabled={busy} onClick={() => update({ shown: true })} title="Read the whole call before allowing it">show all</Button>
               )}
               <Button variant="ghost" size="sm" className={ACTION} disabled={busy} onClick={() => update({ phase: 'reason' })}>deny</Button>
-              <Button variant="ghost" size="sm" className={ACTION} disabled={busy} onClick={() => answer('ask')} title={TERMINAL_TITLE}>ask in terminal</Button>
+              <Button variant="ghost" size="sm" className={ACTION} disabled={busy} onClick={() => answer('ask')} title={terminalTitle(agent.provider)}>ask in terminal</Button>
               {takeBackButton('ghost')}
             </div>
           </>
@@ -465,7 +467,7 @@ export default function PermissionAskNotice({ agent, layout, card, onAskedInTerm
         <div className="shrink-0 flex items-center gap-1.5">
           {!withheld && !state.noAllow && shown && fingerprint && <Button size="sm" className={ACTION} disabled={busy} onClick={() => answer('allow')}>allow</Button>}
           <Button size="sm" className={ACTION} disabled={busy} onClick={() => update({ phase: 'reason' })}>deny</Button>
-          <Button variant="ghost" size="sm" className={ACTION} disabled={busy} onClick={() => answer('ask')} title={TERMINAL_TITLE}>ask in terminal</Button>
+          <Button variant="ghost" size="sm" className={ACTION} disabled={busy} onClick={() => answer('ask')} title={terminalTitle(agent.provider)}>ask in terminal</Button>
           {takeBackButton('ghost')}
         </div>
       )}

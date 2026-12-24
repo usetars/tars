@@ -8,13 +8,15 @@ import { settingsSectionOffered } from '@/lib/claude-accounts-offered';
 import { versionNumber } from '@/lib/cli-version';
 import { cliById } from '@/lib/clis';
 import { ipcReason } from '@/lib/ipc-error';
-import { getProviderDef } from '@/lib/providers';
+import { KEY_PROVIDERS } from '@/lib/key-providers';
+import { computeProviderAvailability, getProviderDef } from '@/lib/providers';
 import { secretIsSet } from '@/lib/secret-settings';
 import {
   hermesFacts, keysFacts, ollamaFacts, PROGRAMS, programState,
   type ProgramFacts, type ProgramId, type ProgramState,
 } from '@/lib/setup-programs';
-import type { ClaudeAccountState, CliKeyState, HermesSessionState } from '@/types/electron';
+import { nothingToRun, oneOf, startingOn, type Runs } from '@/lib/starting-cli';
+import type { AgentProvider, ClaudeAccountState, CliKeyState, HermesSessionState } from '@/types/electron';
 import { useClaudeAccounts } from './useClaudeAccounts';
 import { useCliVersions } from './useCliVersions';
 import { useEndpoints } from './useEndpoints';
@@ -59,6 +61,9 @@ const PROVIDERS: ReadonlyArray<{ id: string; key?: string; on?: Switch; alone?: 
   { id: 'ollama-cloud', key: 'ollamaCloudApiKey', on: 'ollamaCloudEnabled', alone: true },
 ];
 
+/** The programs named to who has a server of models and nothing to use it: they speak to any such server. */
+const FOR_A_SERVER = ['qwen-code', 'opencode', 'kilo'] as const;
+
 const COMMANDS = PROGRAMS.flatMap(p => p.command ? [p.command] : []);
 
 /** The commands the detection does not look for, each asked its version once; null while it is asked. */
@@ -93,14 +98,29 @@ function useHermesSession(): HermesSessionState | null {
   return session;
 }
 
-function useOllamaRuns(): boolean | null {
-  const [runs, setRuns] = useState<boolean | null>(null);
+function useOllama(): { reachable: boolean; models?: string[] } | null {
+  const [is, setIs] = useState<{ reachable: boolean; models?: string[] } | null>(null);
   useEffect(() => {
     let live = true;
-    Promise.resolve(window.electronAPI?.ollama?.test()).then(r => { if (live) setRuns(!!r?.reachable); }, () => { if (live) setRuns(false); });
+    Promise.resolve(window.electronAPI?.ollama?.test()).then(
+      r => { if (live) setIs({ reachable: !!r?.reachable, models: r?.models?.filter(m => !/embed/i.test(m)) }); },
+      () => { if (live) setIs({ reachable: false }); },
+    );
     return () => { live = false; };
   }, []);
-  return runs;
+  return is;
+}
+
+/** How long a program that does not answer holds back what a new agent opens on. */
+const STARTING_WAIT_MS = 10_000;
+
+function useTimeUp(): boolean {
+  const [up, setUp] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setUp(true), STARTING_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return up;
 }
 
 const planOf = (plan: string | null) => plan ? plan[0].toUpperCase() + plan.slice(1) : undefined;
@@ -115,12 +135,13 @@ const useOf = (a: ClaudeAccountState) => [
  */
 export function useSetupPrograms() {
   const { versions } = useCliVersions();
-  const { keys, readKeys } = useShownClis();
+  const { keys, readKeys, agents } = useShownClis();
   const { view } = useClaudeAccounts();
-  const { endpoints } = useEndpoints();
+  const { endpoints, harnesses } = useEndpoints();
   const command = useCommands();
   const session = useHermesSession();
-  const ollamaRuns = useOllamaRuns();
+  const ollama = useOllama();
+  const timeUp = useTimeUp();
   const [settings, setSettings] = useState<Partial<AppSettings> | null>(null);
   const readSettings = useCallback(async () => {
     try {
@@ -167,18 +188,42 @@ export function useSetupPrograms() {
   // A provider's key; and a server of one's own, approved, with a program here that runs on it.
   const own = PROVIDERS.filter(p => p.key && p.on && settings?.[p.on] && secretIsSet(settings, p.key));
   const named = own.map(p => getProviderDef(p.id)?.label ?? p.id);
-  const server = !!endpoints?.some(e => e.approved && e.models.length > 0) && ['claude', ...ENDPOINT_HARNESSES].some(has);
+  const servers = (endpoints ?? []).filter(e => e.approved && e.models.length > 0);
+  // One that failed its tool calls on a server here is not offered there, by main either.
+  const onServer = [...new Set<AgentProvider>([...ENDPOINT_HARNESSES, 'claude'])].filter(id => !harnesses.some(h => h.harness === id && h.toolCalls === 'failed'));
+  const server = servers.length > 0 && onServer.some(has);
+  const looked = onServer.every(id => { const is = versions[id]; return !!is && !is.loading; });
+  const forServer = servers.length > 0 && !server && looked ? FOR_A_SERVER.filter(id => onServer.includes(id)).map(id => getProviderDef(id)?.label ?? id) : [];
 
   const factsOf = (id: ProgramId): ProgramFacts => {
     const asked = PROGRAMS.find(p => p.id === id)?.command;
     if (id === 'hermes') return hermesFacts({ ...command('hermes'), session: session?.session ?? 'none', sessionVersion: session?.version });
-    if (id === 'ollama') return ollamaFacts({ ...command('ollama'), running: ollamaRuns, claude });
-    if (id === 'keys') return keysFacts({ named, server, claude });
+    if (id === 'ollama') return ollamaFacts({ ...command('ollama'), running: ollama && ollama.reachable, claude, models: ollama?.models?.length });
+    if (id === 'keys') return keysFacts({ named, server, claude, needs: forServer.length ? `needs ${oneOf(forServer)}` : undefined });
     if (asked) { const { installed, version } = command(asked); return { found: installed, version, connected: null }; }
     return cliFacts(id);
   };
   const facts = Object.fromEntries(PROGRAMS.map(p => [p.id, factsOf(p.id)])) as Record<ProgramId, ProgramFacts>;
   const states = Object.fromEntries(PROGRAMS.map(p => [p.id, programState(facts[p.id])])) as Record<ProgramId, ProgramState>;
+
+  // What each of them starts on, for the ones that are not a program of their own.
+  const pulled = ollama?.models ?? [];
+  const usual = getProviderDef('ollama')?.defaultModel ?? '';
+  const ollamaModel = pulled.find(m => m === usual || m.startsWith(`${usual}:`)) ?? pulled[0];
+  const reached = computeProviderAvailability(null, settings);
+  const runs: Runs = {
+    ollama: ollamaModel ? [{ provider: 'ollama', model: ollamaModel }] : [],
+    keys: [
+      // Its own key first, then what OpenRouter's reaches.
+      ...(claude ? [...own.map(p => p.id), ...KEY_PROVIDERS.map(p => p.id).filter(id => reached[id] && !own.some(p => p.id === id))] : [])
+        .map(id => ({ provider: id as AgentProvider, model: getProviderDef(id)?.defaultModel })),
+      ...servers.flatMap(e => onServer.filter(has).map(id => ({ provider: id, endpointId: e.id, model: e.models[0] }))),
+    ],
+  };
+  // The keys and the servers say "none" until they are read.
+  const keysRead = settings !== null && endpoints !== null && claude !== null;
+  const found = startingOn(keysRead ? states : { ...states, keys: { kind: 'checking' } }, runs, agents, !timeUp);
+  const starting = { ...found, lack: nothingToRun(states, found, forServer) };
 
   const programKey = (id: ProgramId): ProgramKey | undefined => {
     const state = keyOf(id);
@@ -224,5 +269,5 @@ export function useSetupPrograms() {
     { id: 'custom', name: 'Custom', how: 'a base URL, a model, a key', set: server },
   ];
 
-  return { facts, states, accounts, programKey, providers, keysSet: named.length + (server ? 1 : 0) };
+  return { facts, states, starting, accounts, programKey, providers, keysSet: named.length + (server ? 1 : 0) };
 }

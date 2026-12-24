@@ -138,7 +138,8 @@ test('Gemini CLI is offered to no new agent, and an agent already on it is kept'
     await page.getByRole('button', { name: 'New team', exact: true }).click({ timeout: 60_000 });
     const team = dialog('New team');
     await expect(team).toBeVisible({ timeout: 30_000 });
-    await team.getByRole('button', { name: 'Claude', exact: true }).first().click();
+    // The team opens on the program that is ready here: this home's claude is signed out, its codex is there (BAC-1174).
+    await team.getByRole('button', { name: 'Codex', exact: true }).first().click({ timeout: 30_000 });
     await expect(page.getByRole('option').first()).toBeVisible({ timeout: 10_000 });
     const teamProviders = await page.getByRole('option').evaluateAll((els) => els.map((e) => e.getAttribute('data-value')));
     await stepShot(page, '04-new-team');

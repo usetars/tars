@@ -2,7 +2,7 @@ import * as path from 'path';
 import type { AgentCharacter, AgentEffort, AgentPermissionMode, AgentProvider, AgentRole } from '../types';
 import type { TeamTemplateMember } from '../types/team-template';
 import { isValidBranchName, resolveWorktreePath } from '../utils/worktree-path';
-import { notOfferedRefusal } from '../providers/not-offered';
+import { notOfferedRefusal, unknownProviderRefusal } from '../providers/not-offered';
 
 /**
  * A team deployed in one call, every member made or none (the window's teams:deploy, 2.0.7). From QA's fresh-install
@@ -76,6 +76,7 @@ export interface MemberAgentConfig {
   provider: AgentProvider;
   model?: string;
   localModel?: string;
+  endpointId?: string;
   role?: AgentRole;
   worktree?: { enabled: true; branchName: string };
 }
@@ -127,7 +128,8 @@ export function plannedTeam(members: readonly TeamTemplateMember[], projectPath:
     .map(m => ({ name: deployedName(m.name, projectPath), role: m.role, savedPrompt: m.savedPrompt, projectPath }));
 }
 
-const isClaude = (m: TeamTemplateMember) => !m.provider || m.provider === 'claude';
+/** Claude Code on an account of its own: on a server of models it signs in to nothing. */
+const isClaude = (m: TeamTemplateMember) => (!m.provider || m.provider === 'claude') && !m.endpointId;
 const reasonOf = (err: unknown) => (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
 /** Projects with a deploy running: a second one on the same project would make the team twice. */
@@ -178,7 +180,7 @@ export async function deployTeam(params: TeamDeployParams, deps: TeamDeployDeps)
 
     // A saved team may still hold a member on a provider that takes no new agent (providers/not-offered.ts).
     const notOffered = toMake.flatMap(m => {
-      const reason = notOfferedRefusal(m.provider);
+      const reason = notOfferedRefusal(m.provider) ?? unknownProviderRefusal(m.provider);
       return reason ? [{ member: m.name, reason }] : [];
     });
     if (notOffered.length) return refuse('invalid', `Nothing was made: ${notOffered.map(n => `${n.member}: ${n.reason}`).join('; ')}`, notOffered);
@@ -231,7 +233,7 @@ export async function deployTeam(params: TeamDeployParams, deps: TeamDeployDeps)
         const { id } = await deps.create({
           projectPath, name: deployedName(m.name, projectPath), skills: m.skills ?? [], character: m.character,
           permissionMode: m.permissionMode, effort: m.effort, provider: m.provider, model: m.model, localModel: m.localModel,
-          role: m.role, ...(m.worktreeBranch ? { worktree: { enabled: true, branchName: m.worktreeBranch } } : {}),
+          ...(m.endpointId ? { endpointId: m.endpointId } : {}), role: m.role, ...(m.worktreeBranch ? { worktree: { enabled: true, branchName: m.worktreeBranch } } : {}),
         });
         made.push({ member: m, id });
       } catch (err) {

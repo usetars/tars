@@ -128,3 +128,80 @@ describe('what a refusal quotes (gate of #208)', () => {
     expect(String(result.error)).not.toMatch(/\u202E/);
   });
 });
+
+/**
+ * A built-in template put on another CLI (BAC-1174). It fails when:
+ * 1. it keeps the model it had for the first one: "sonnet" handed to Codex, whose start is then refused;
+ * 2. the model the user chose with the CLI, or a change that names no CLI, loses the model.
+ */
+describe('a built-in template moved to another CLI', () => {
+  const builtin = async () => ((await call('template:list', undefined)).templates as Array<{ id: string; builtin: boolean; provider: string; model?: string }>).find(t => t.builtin)!;
+
+  it('1. leaves the other CLI its model', async () => {
+    const { id, provider } = await builtin();
+    expect(provider).not.toBe('codex');
+    expect(await call('template:update', { id, provider: 'codex' })).toMatchObject({ success: true });
+    expect(await builtin()).toMatchObject({ id, provider: 'codex', model: undefined });
+  });
+
+  it('2. keeps a model chosen with the CLI, and the one it has when no CLI is named', async () => {
+    const before = await builtin();
+    await call('template:update', { id: before.id, displayName: 'Renamed' });
+    expect((await builtin()).model).toBe(before.model);
+    await call('template:update', { id: before.id, provider: 'codex', model: 'gpt-6-sol' });
+    expect(await builtin()).toMatchObject({ provider: 'codex', model: 'gpt-6-sol' });
+    await call('template:update', { id: before.id, displayName: 'Renamed again' });
+    expect(await builtin()).toMatchObject({ provider: 'codex', model: 'gpt-6-sol' });
+  });
+});
+
+/**
+ * A template on a server of models of the user's (BAC-1174). It fails when:
+ * 1. the server is lost as it is saved, changed or copied: the agent made from it runs on the program's own account;
+ * 2. put on another program, it keeps the server and the model chosen for the first one;
+ * 3. a file shared with somebody else names a server of this computer, or its model; or a file read names one, and its
+ *    agents send their work there;
+ * 4. what is no server's id is kept.
+ */
+describe('a template on a server of models', () => {
+  const ON = { ...GOOD, provider: 'pi', model: 'my-model', endpointId: 'ep-000001' };
+  const list = async () => (await call('template:list', undefined)).templates as Array<Record<string, unknown>>;
+  const made = async () => (await call('template:create', ON)).template as { id: string };
+
+  it('1. keeps it when it is saved, changed and copied', async () => {
+    const { id } = await made();
+    await call('template:update', { id, displayName: 'Renamed' });
+    const { template: copy } = await call('template:duplicate', id);
+    expect(copy).toMatchObject({ provider: 'pi', model: 'my-model', endpointId: 'ep-000001' });
+    expect((await list()).find(t => t.id === id)).toMatchObject({ displayName: 'Renamed', endpointId: 'ep-000001' });
+    const builtin = (await list()).find(t => t.builtin)!;
+    await call('template:update', { id: builtin.id, provider: 'pi', model: 'my-model', endpointId: 'ep-000001' });
+    expect((await list()).find(t => t.id === builtin.id)).toMatchObject({ provider: 'pi', endpointId: 'ep-000001' });
+  });
+
+  it('2. leaves it behind on another program', async () => {
+    const { id } = await made();
+    const builtin = (await list()).find(t => t.builtin)!;
+    await call('template:update', { id: builtin.id, provider: 'pi', model: 'my-model', endpointId: 'ep-000001' });
+    for (const one of [id, builtin.id]) {
+      await call('template:update', { id: one, provider: 'codex' });
+      const now = (await list()).find(t => t.id === one)!;
+      expect([now.provider, now.model, now.endpointId]).toEqual(['codex', undefined, undefined]);
+    }
+  });
+
+  it('3. never leaves this computer, nor comes from another', async () => {
+    const { id } = await made();
+    const { payload } = await call('template:export', [id]);
+    expect(JSON.stringify(payload)).not.toMatch(/ep-000001|my-model/);
+    const { templates } = await call('template:import', file(ON));
+    const [read] = templates as Array<Record<string, unknown>>;
+    expect([read.provider, read.model, read.endpointId]).toEqual(['pi', undefined, undefined]);
+  });
+
+  it('4. is refused when it is no server', async () => {
+    for (const endpointId of ['http://evil.example', 42, 'ep-1']) {
+      expect(await call('template:create', { ...ON, endpointId }), String(endpointId)).toMatchObject({ success: false });
+    }
+  });
+});

@@ -4,8 +4,8 @@ import { useState } from 'react';
 import type { AgentTemplate, AgentTemplateInput, AgentCharacter, AgentProvider } from '@/types/electron';
 import { Button, Chip, DialogShell, Dropdown, Input, Label, SegmentedControl, Textarea } from '@/components/ui';
 import type { SegmentedOption } from '@/components/ui';
-
-const PROVIDERS: AgentProvider[] = ['claude', 'codex'];
+import { getProviderDef, offeredProviders } from '@/lib/providers';
+import { modeOnServer, type StartingRun } from '@/lib/starting-cli';
 
 type PermissionMode = 'normal' | 'auto' | 'bypass';
 const PERMISSION_MODES: SegmentedOption<PermissionMode>[] = [
@@ -17,13 +17,15 @@ const PERMISSION_MODES: SegmentedOption<PermissionMode>[] = [
 interface TemplateFormDialogProps {
   initialTemplate?: AgentTemplate | null;
   installedSkills: string[];
+  /** What a new template opens on: a program the user has. */
+  starting?: StartingRun | null;
   onClose: () => void;
   onSubmit: (input: AgentTemplateInput) => Promise<{ success: boolean; error?: string }>;
   /** Only for a built-in that has been overridden - drops the override. */
   onReset?: () => void;
 }
 
-export function TemplateFormDialog({ initialTemplate, installedSkills, onClose, onSubmit, onReset }: TemplateFormDialogProps) {
+export function TemplateFormDialog({ initialTemplate, installedSkills, starting, onClose, onSubmit, onReset }: TemplateFormDialogProps) {
   const [displayName, setDisplayName] = useState(initialTemplate?.displayName ?? '');
   const [description, setDescription] = useState(initialTemplate?.description ?? '');
   // Kept in the template and carried through an edit, but no longer asked:
@@ -31,14 +33,19 @@ export function TemplateFormDialog({ initialTemplate, installedSkills, onClose, 
   // from it is shown by the mark its name draws.
   const icon = initialTemplate?.icon ?? '🤖';
   const character: AgentCharacter = initialTemplate?.character ?? 'robot';
-  const [provider, setProvider] = useState<AgentProvider>(initialTemplate?.provider ?? 'claude');
-  // A template already on another provider still names it.
   const own = initialTemplate?.provider;
-  const providers = own && !PROVIDERS.includes(own) ? [...PROVIDERS, own] : PROVIDERS;
-  // Model is preserved when editing an existing template, but not asked on create -
-  // it falls back to the provider's default.
-  const initialModel = initialTemplate?.model;
-  const [permissionMode, setPermissionMode] = useState<PermissionMode>(initialTemplate?.permissionMode ?? 'normal');
+  const [chosen, setChosen] = useState<AgentProvider | null>(null);
+  const provider = chosen ?? own ?? starting?.provider ?? 'claude';
+  // A template already on a provider that takes no new agent still names it.
+  const offered = offeredProviders().map(p => p.id as AgentProvider);
+  const providers = own && !offered.includes(own) ? [...offered, own] : offered;
+  // The model and the server are kept with the program they were chosen for, and not asked: another one has its own.
+  const from = own ? initialTemplate : starting;
+  const kept = from && provider === from.provider ? from : null;
+  const model = kept?.model;
+  const endpointId = kept?.endpointId;
+  const [asked, setPermissionMode] = useState<PermissionMode>(initialTemplate?.permissionMode ?? 'normal');
+  const permissionMode = modeOnServer(asked, provider, endpointId);
   const [skills, setSkills] = useState<string[]>(initialTemplate?.skills ?? []);
   const [skillFilter, setSkillFilter] = useState('');
   const [savedPrompt, setSavedPrompt] = useState(initialTemplate?.savedPrompt ?? '');
@@ -64,7 +71,8 @@ export function TemplateFormDialog({ initialTemplate, installedSkills, onClose, 
         icon: icon.trim() || '🤖',
         character,
         provider,
-        model: initialModel,
+        model,
+        endpointId,
         permissionMode,
         skills,
         savedPrompt: savedPrompt.trim() || undefined,
@@ -148,8 +156,8 @@ export function TemplateFormDialog({ initialTemplate, installedSkills, onClose, 
             <Dropdown
               ariaLabel="Provider"
               value={provider}
-              options={providers.map(p => ({ value: p, label: p }))}
-              onChange={v => setProvider(v as AgentProvider)}
+              options={providers.map(p => ({ value: p, label: getProviderDef(p)?.label ?? p }))}
+              onChange={v => setChosen(v as AgentProvider)}
             />
           </div>
         </div>
@@ -157,7 +165,8 @@ export function TemplateFormDialog({ initialTemplate, installedSkills, onClose, 
         <div>
           <Label>How careful?</Label>
           <SegmentedControl
-            options={PERMISSION_MODES}
+            // Claude Code cannot run freely on a server of models: main would refuse the agent (BAC-964).
+            options={PERMISSION_MODES.filter(o => modeOnServer(o.value, provider, endpointId) === o.value)}
             value={permissionMode}
             onChange={setPermissionMode}
             ariaLabel="How careful?"

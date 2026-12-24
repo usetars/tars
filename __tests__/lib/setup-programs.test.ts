@@ -150,3 +150,31 @@ describe('the detail', () => {
     expect(steps({ installed: true, version: '0.13.1', running: true, claude: true })).toEqual([['claude', 'done', ''], ['Ollama', 'done', '0.13.1']]);
   });
 });
+
+// (BAC-1174, before its code) 11. A server of one's own is there and no program here can use it: the row says "no key", as
+// if there were no server, or asks for claude, where other programs do.
+describe("a server of one's own with no program to use it", () => {
+  it('names the programs it needs (11)', () => {
+    const keys = (f: Parameters<typeof keysFacts>[0]) => stateWord(programState(keysFacts(f)));
+    const needs = 'needs Qwen Code, OpenCode or Kilo';
+    expect(keys({ named: [], server: false, claude: false, needs })).toBe(needs);
+    expect(keys({ named: ['OpenRouter'], server: false, claude: false, needs })).toBe(needs);
+    expect(keys({ named: ['OpenRouter'], server: false, claude: true, needs })).toBe('ready · OpenRouter');
+    expect(keys({ named: [], server: true, claude: false, needs })).toBe('ready · Custom');
+    expect(keys({ named: [], server: false, claude: null, needs })).toBe('checking');
+    expect(canContinue(all({ keys: programState(keysFacts({ named: [], server: false, claude: false, needs })) }).states)).toBe(false);
+  });
+});
+
+// (BAC-1174, before its code) 10. Ollama answers with no model pulled, and is said ready: the first agent is made on it
+// and has nothing to run.
+describe('Ollama with no model', () => {
+  it('is not ready until it has one (10)', () => {
+    const facts = { installed: true, version: '0.14.0', running: true, claude: true };
+    expect(stateWord(programState(ollamaFacts({ ...facts, models: 0 })))).toBe('no model');
+    expect(programState(ollamaFacts({ ...facts, models: 1 })).kind).toBe('ready');
+    // Not told how many: as before.
+    expect(programState(ollamaFacts(facts)).kind).toBe('ready');
+    expect(canContinue(all({ ollama: programState(ollamaFacts({ ...facts, models: 0 })) }).states)).toBe(false);
+  });
+});

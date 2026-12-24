@@ -35,7 +35,6 @@ function signal(fn: (api: ElectronAPI) => unknown) {
 const STEPS: { label: string; ready: () => Promise<void> }[] = [
   { label: 'reading your projects', ready: signal((api) => api.fs?.listProjects?.()) },
   { label: 'detecting providers', ready: signal((api) => api.cliPaths?.detect?.()) },
-  { label: 'connecting to Hermes', ready: signal((api) => api.hermes?.getConnection?.()) },
 ];
 
 /** Nothing may hold the window behind the splash longer than this. */

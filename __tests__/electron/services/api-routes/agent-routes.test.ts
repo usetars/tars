@@ -310,6 +310,8 @@ describe('agent-routes', () => {
    * 7. (the owner's decision of 17/12, audit-857 M1, before its code) A cliPath to any executable file is taken: an
    *    agent can make another that runs any program. Only a CLI Tars knows for the provider is (Settings', or the one
    *    it detected), with a 403 that says where the user sets another (cli_path_not_known).
+   * 8. (BAC-1174, before its code) With no provider asked for, the agent is kept with none, and runs on Claude Code
+   *    without a word; or it is made on Claude when the agent that makes it runs on another CLI.
    */
   describe('POST /api/agents: any provider and any CLI (2.0.2)', () => {
     const create = async (body: Record<string, unknown>) => {
@@ -333,6 +335,18 @@ describe('agent-routes', () => {
       expect(status).toBe(400);
       expect(answer.error).toBe('No API key configured for provider "openrouter". Add it (or an OpenRouter key) in Settings > AI Providers.');
       expect(agents.size).toBe(1);
+    });
+
+    it("8. with no provider asked for, writes the CLI of the agent that makes it", async () => {
+      for (const [own, kept] of [['codex', 'codex'], ['claude', 'claude'], [undefined, 'claude'], ['gemini', 'claude']] as const) {
+        const app = makeRouteApp();
+        registerAgentRoutes(app, ctx);
+        const handler = app.routes.find(r => r.method === 'POST' && r.pattern === '/api/agents')!.handler;
+        agents.set('creator', makeAgent({ id: 'creator', provider: own }));
+        const sendJson = vi.fn();
+        await handler(makeReq({ callerAgentId: 'creator', body: { projectPath: '/test/project', name: 'Made' } }), sendJson, ctx);
+        expect(sendJson.mock.calls[0][0].agent.provider, String(own)).toBe(kept);
+      }
     });
 
     it('3. keeps a CLI provider with its model, effort and permission mode', async () => {
@@ -436,6 +450,21 @@ describe('agent-routes', () => {
       await handler(makeReq({ params: { id: 'a2' }, body: { prompt: 'work' } }), second, ctx);
       expect(second).toHaveBeenCalledWith({ error: expect.stringMatching(/auto mode/i) }, 400);
       expect(pty.spawn).not.toHaveBeenCalled();
+    });
+
+    // Fails when an agent on a provider this Tars does not have (a newer Tars wrote it, or a hand) runs on Claude Code
+    // without a word (BAC-1174).
+    it('refuses an agent whose provider Tars does not know, naming it, and spawns nothing', async () => {
+      const pty = await import('node-pty');
+      vi.mocked(pty.spawn).mockClear();
+      agents.set('a1', makeAgent({ id: 'a1', status: 'idle', provider: 'from-a-newer-tars' as never }));
+      const app = makeRouteApp();
+      registerAgentRoutes(app, ctx);
+      const sendJson = vi.fn();
+      await findHandler(app, 'POST', 'start')(makeReq({ params: { id: 'a1' }, body: { prompt: 'work' } }), sendJson, ctx);
+      expect(sendJson).toHaveBeenCalledWith({ error: expect.stringContaining('from-a-newer-tars') }, 400);
+      expect(pty.spawn).not.toHaveBeenCalled();
+      expect(agents.get('a1')!.provider).toBe('from-a-newer-tars');
     });
 
     it('still starts bypass mode on an endpoint, and auto for another harness (BAC-964)', async () => {

@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useElectronSkills } from '@/hooks/useElectron';
 import { useElectronTemplates } from '@/hooks/useElectronTemplates';
 import type { AgentTemplate, AgentTemplateInput } from '@/types/electron';
 import { BrandSpinner, Button, DialogShell, Input, MetaChip } from '@/components/ui';
+import { StartingReader } from '@/components/StartingReader';
+import { onStartingRun, type Starting } from '@/lib/starting-cli';
 import { revealLine } from '@/lib/template-review';
 import { InstantiateDialog } from './InstantiateDialog';
 import { TemplateFormDialog } from './TemplateFormDialog';
@@ -22,7 +24,7 @@ function templateOrigin(template: AgentTemplate): string {
 }
 
 export function TemplatesManagerDialog({ open, onClose }: TemplatesManagerDialogProps) {
-  const { builtinTemplates, userTemplates, isLoading, refresh: refreshTemplates, create, update, remove, duplicate, exportTemplates, importTemplates } = useElectronTemplates();
+  const { builtinTemplates: written, userTemplates, isLoading, refresh: refreshTemplates, create, update, remove, duplicate, exportTemplates, importTemplates } = useElectronTemplates();
   const { installedSkills } = useElectronSkills();
 
   const [instantiateTarget, setInstantiateTarget] = useState<AgentTemplate | null>(null);
@@ -30,6 +32,11 @@ export function TemplatesManagerDialog({ open, onClose }: TemplatesManagerDialog
   const [showCreate, setShowCreate] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [query, setQuery] = useState('');
+  // What a built-in and a new template open on (lib/starting-cli.ts), once known.
+  const [starting, setStarting] = useState<Starting | null>(null);
+  const readStarting = useCallback((next: Starting) => setStarting(next), []);
+  const run = starting?.run ?? null;
+  const builtinTemplates = useMemo(() => written.map(t => t.overridden ? t : onStartingRun(t, run)), [written, run]);
 
   const hasNestedDialog = !!instantiateTarget || !!editTarget || showCreate || showImport;
 
@@ -82,7 +89,12 @@ export function TemplatesManagerDialog({ open, onClose }: TemplatesManagerDialog
   }
 
   async function handleDuplicate(template: AgentTemplate) {
-    await duplicate(template.id);
+    const made = await duplicate(template.id);
+    // Main copies a built-in as it is written: the copy is put on what this list shows.
+    const { provider, model, endpointId, permissionMode } = template;
+    if (made.success && made.template && (made.template.provider !== provider || made.template.endpointId !== endpointId)) {
+      await update({ id: made.template.id, provider, model, endpointId, permissionMode });
+    }
   }
 
   async function handleExport(template: AgentTemplate) {
@@ -106,6 +118,7 @@ export function TemplatesManagerDialog({ open, onClose }: TemplatesManagerDialog
 
   return (
     <>
+      <StartingReader onRead={readStarting} />
       <DialogShell
         width={760}
         onClose={closeIfTopmost}
@@ -129,7 +142,7 @@ export function TemplatesManagerDialog({ open, onClose }: TemplatesManagerDialog
           <Button size="md" variant="primary" onClick={() => setShowCreate(true)}>+ New template</Button>
         </div>
 
-        {isLoading ? (
+        {isLoading || starting?.pending ? (
           <div className="flex items-center justify-center py-16 text-sm text-muted-foreground">
             <BrandSpinner size={14} className="mr-2" />
             Loading templates
@@ -175,6 +188,7 @@ export function TemplatesManagerDialog({ open, onClose }: TemplatesManagerDialog
       {instantiateTarget && (
         <InstantiateDialog
           template={instantiateTarget}
+          lack={starting?.lack}
           onClose={() => setInstantiateTarget(null)}
           onCreated={() => { setInstantiateTarget(null); onClose(); }}
         />
@@ -183,6 +197,7 @@ export function TemplatesManagerDialog({ open, onClose }: TemplatesManagerDialog
       {showCreate && (
         <TemplateFormDialog
           installedSkills={installedSkills}
+          starting={run}
           onClose={() => setShowCreate(false)}
           onSubmit={handleCreate}
         />
