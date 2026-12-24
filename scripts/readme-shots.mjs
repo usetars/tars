@@ -26,7 +26,7 @@
  * profile (QA's note on #214).
  *
  * What a public picture must not carry, and the e2e's seed has (2026-10-04):
- * - What's New's dot and count: the sandbox has never seen the changelog, so
+ * - Changelog's dot and count: the sandbox has never seen the changelog, so
  *   it is marked seen, at the newest entry src/data/changelog.ts has;
  * - Next's dev indicator, in the bottom left corner of every page `next dev`
  *   serves: hidden by e2e/screenshot.css, as the e2e does;
@@ -106,7 +106,7 @@ async function showWhole(page) {
   }
 }
 
-/** What's New's newest entry, as the page compares it with what was last seen. */
+/** Changelog's newest entry, as the page compares it with what was last seen. */
 function newestChangelogId() {
   const source = readFileSync('src/data/changelog.ts', 'utf8');
   const key = /WHATS_NEW_STORAGE_KEY = '([^']+)'/.exec(source)?.[1];

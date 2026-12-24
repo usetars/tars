@@ -38,7 +38,7 @@ const pagesFor = (mac: boolean) => {
     ...FOOT_PAGES.map(page => ({ id: page.href, label: page.label, open: { href: page.href }, keys: keyed({ href: page.href }), first: true })),
     ...MORE_MENU.map(entry => {
       const open = entry.own ? { href: entry.route } : { card: entry.id };
-      return { id: entry.id, label: entry.label, open, keys: keyed(open) };
+      return { id: entry.id, label: entry.label, also: entry.also, open, keys: keyed(open) };
     }),
   ];
 };

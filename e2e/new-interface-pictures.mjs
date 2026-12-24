@@ -39,7 +39,7 @@
  *   and the orchestrator of each chat started says what the script has it say:
  *   what it hands to whom, what they answer, the tools it calls.
  *
- * What a public picture must not carry: What's New's dot (marked seen, at the
+ * What a public picture must not carry: Changelog's dot (marked seen, at the
  * newest entry of src/data/changelog.ts), Next's dev indicator (e2e/
  * screenshot.css), a name or a path of this machine, or a word of the stand-ins.
  * The pictures are taken into a folder of their own and copied out only once
@@ -229,7 +229,7 @@ function seed(cli) {
   return chats;
 }
 
-/** What's New's newest entry, as the page compares it with what was last seen. */
+/** Changelog's newest entry, as the page compares it with what was last seen. */
 function newestChangelogId() {
   const source = readFileSync('src/data/changelog.ts', 'utf8');
   const key = /WHATS_NEW_STORAGE_KEY = '([^']+)'/.exec(source)?.[1];

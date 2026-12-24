@@ -100,7 +100,7 @@ export function settingsTarget(id: string | null | undefined): { page: SettingsP
 }
 
 /** The privacy policy Cooper Labs publishes, as the repository holds it. */
-/** A release's page on GitHub, its tag v<version> appended: where What's new opens. */
+/** A release's page on GitHub, its tag v<version> appended: where Changelog opens. */
 export const RELEASE_TAG_URL = 'https://github.com/usetars/tars/releases/tag/v';
 
 export const PRIVACY_POLICY_URL = 'https://github.com/usetars/tars/blob/main/landing/src/content/privacy.md';

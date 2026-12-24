@@ -32,6 +32,8 @@ export interface PaletteGroup { head: string; found: PaletteFound[] }
 export interface PalettePage {
   id: string;
   label: string;
+  /** What it was called before: found by it, never shown under it. */
+  also?: string;
   open: PaletteOpen;
   /** The keys that open it. */
   keys?: string;
@@ -54,7 +56,7 @@ const RECENT = 3;
 /** Of each kind under Everything, so that one does not hide the others. */
 const SHOWN = 5;
 
-const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/\u2019/g, "'").toLowerCase().trim();
 
 /** How well a name answers what was typed: 0 it starts with it, 1 one of its words does, 2 it holds it, 3 only the rest does; null, it does not. */
 function rank(typed: string, title: string, rest: string[]): number | null {
@@ -117,7 +119,7 @@ export function paletteGroups({ query, tab, list, agents, pages, settingsKeys = 
       { head: 'Chats', found: hits.filter(row => row.kind === 'chat').map(found) },
       { head: 'Agents', found: hits.filter(row => row.kind === 'agent').map(found) },
       ...(tab === 'chats' ? [] : [
-        { head: 'Pages', found: best(pages, typed, p => [p.label]).map(page) },
+        { head: 'Pages', found: best(pages, typed, p => [p.label, ...(p.also ? [p.also, p.also.replace(/'/g, '')] : [])]).map(page) },
         { head: 'Actions', found: best([...actions, sidebarAction], typed, a => [a.title]) },
       ]),
     ];

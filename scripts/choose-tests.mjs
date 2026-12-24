@@ -50,7 +50,7 @@ export const OWNERS = {
   'src/app/traces/page.tsx': /trace/i,
   'src/app/usage/page.tsx': /usage|cost|budget/i,
   'src/app/vault/page.tsx': /vault/i,
-  'src/app/whats-new/page.tsx': /whats-new|what's new/i,
+  'src/app/whats-new/page.tsx': /whats-new|['"]Changelog['"]/,
   // Its content alone: a broken entry stops the types and the surfaces, which show the page.
   'src/data/changelog.ts': /whats-new/i,
   'electron/handlers/gws-handlers.ts': /gws|google/i,

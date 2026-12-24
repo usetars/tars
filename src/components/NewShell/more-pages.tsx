@@ -13,6 +13,8 @@ export type MorePageId = 'review' | 'logs' | 'vault' | 'extensions' | 'usage' | 
 export interface MorePage {
   id: MorePageId;
   label: string;
+  /** What it was called before: the search finds it by that too, and never shows it. */
+  also?: string;
   icon: ComponentType<{ className?: string }>;
   /** The page itself, the one its own route shows, loaded when its card first opens. */
   Page: ComponentType;
@@ -36,7 +38,7 @@ export const MORE_PAGES: MorePage[] = [
   { id: 'traces', label: 'Traces', icon: Waypoints, Page: dynamic(() => import('@/app/traces/page'), { ssr: false, loading }) },
   { id: 'resources', label: 'Resources', icon: Gauge, Page: dynamic(() => import('@/app/resources/page'), { ssr: false, loading }) },
   { id: 'brain', label: 'Brain', icon: Brain, Page: dynamic(() => import('@/app/memory/page'), { ssr: false, loading }) },
-  { id: 'whats-new', label: "What's New", icon: Gift, Page: dynamic(() => import('@/app/whats-new/page'), { ssr: false, loading }) },
+  { id: 'whats-new', label: 'Changelog', also: "What's New", icon: Gift, Page: dynamic(() => import('@/app/whats-new/page'), { ssr: false, loading }) },
 ];
 
 /** The pages of the row at the sidebar's foot. */
@@ -69,6 +71,7 @@ export interface MoreEntry {
   /** A page's card, or a page of its own: Projects, Agents. */
   id: MorePageId | 'projects' | 'agents';
   label: string;
+  also?: string;
   icon: MorePage['icon'];
   /** The route that shows the same page: where a page of its own goes, and what a rest of the pointer starts reading. */
   route: string;
@@ -90,5 +93,5 @@ const ROUTES: Record<MorePageId, string> = {
 export const MORE_MENU: MoreEntry[] = [
   { id: 'projects', label: 'Projects', icon: Folder, route: '/projects', own: true },
   { id: 'agents', label: 'Agents', icon: Bot, route: '/agents', own: true },
-  ...MORE_PAGES.map(({ id, label, icon }) => ({ id, label, icon, route: ROUTES[id], ruled: id === 'whats-new' })),
+  ...MORE_PAGES.map(({ id, label, also, icon }) => ({ id, label, also, icon, route: ROUTES[id], ruled: id === 'whats-new' })),
 ];

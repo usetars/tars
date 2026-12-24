@@ -169,8 +169,8 @@ export async function stubSkillsSh(app) {
  * The sidebar's unread-release dot, in the one state the design draws.
  *
  * It is shown when the latest release id is above what localStorage remembers,
- * and the What's New page writes that number as it opens. So every surface
- * visited before What's New carried the dot and every surface after it did not,
+ * and the Changelog page writes that number as it opens. So every surface
+ * visited before Changelog carried the dot and every surface after it did not,
  * which made a picture depend on the order of the run: the references of
  * `settings-ai-providers` and `settings-cli-paths` were recorded one at a time,
  * with a filter, and carried a dot a full run does not show. Worse, one failing
