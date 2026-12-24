@@ -400,16 +400,17 @@ export function codexAccepts(binaryPath: string, cliDirs: string[] = []): (flag:
  * - auto: codex's automatic review of each approval (`--approve-for-me`, 0.163) where the installed codex has it,
  *   else no approval asked inside the workspace sandbox (`-a never -s workspace-write`, the stable flags);
  * - bypass: codex's own bypass;
- * - normal: codex reads alone and asks for the rest (`-a on-request -s read-only`). In `workspace-write`, its default
- *   in a git folder, it edits the project without a question. Plan is refused for codex before it gets here, and what
- *   is not a mode asks too.
+ * - normal: codex asks before it writes, and before a command its own sandbox would stop (`-a on-request -s
+ *   read-only`). In `workspace-write`, its default in a git folder, it edits the project without a question. The person
+ *   answers, whoever reviews by the user's own config (`approvals_reviewer`, codex 0.178). Plan is refused for codex
+ *   before it gets here, and what is not a mode asks too.
  */
 export function codexPermissionArgs(mode: string | undefined, accepts: (flag: string) => boolean): string[] {
   if (mode === 'bypass') return ['--dangerously-bypass-approvals-and-sandbox'];
   if (mode === 'auto') {
     return accepts('--approve-for-me') ? ['--approve-for-me'] : ['--ask-for-approval', 'never', '--sandbox', 'workspace-write'];
   }
-  return ['--ask-for-approval', 'on-request', '--sandbox', 'read-only'];
+  return ['--ask-for-approval', 'on-request', '--sandbox', 'read-only', '-c', 'approvals_reviewer=user'];
 }
 
 /** A model of the account, as codex lists it. */

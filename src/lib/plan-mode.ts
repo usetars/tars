@@ -33,13 +33,14 @@ export function templateModeOf(mode: AgentPermissionMode): TeamPermissionMode {
 /**
  * Whether a program asks before it acts in normal, as Tars launches it (electron/providers/). Amp and Pi have no such
  * mode of their own ("Amp does not ask for approval before running tools", ampcode.com/docs/tools; pi's
- * docs/security.md). A provider is answered for here, or the code does not compile.
+ * docs/security.md), and OpenCode lets everything through unless the user's own rules ask. A provider is answered for
+ * here, or the code does not compile.
  */
 const ASKS_FIRST: Record<AgentProvider, boolean> = {
-  claude: true, local: true, codex: true, gemini: true, antigravity: true, grok: true, opencode: true, kilo: true,
+  claude: true, local: true, codex: true, gemini: true, antigravity: true, grok: true, kilo: true,
   'qwen-code': true, openrouter: true, deepseek: true, mimo: true, moonshot: true, qwen: true, zhipu: true, minimax: true,
   nvidia: true, 'nous-portal': true, ollama: true, venice: true, 'ollama-cloud': true, 'custom-openai': true,
-  amp: false, pi: false,
+  amp: false, opencode: false, pi: false,
 };
 
 /** `undefined` for an id nobody answered for. No provider is Claude Code. */
