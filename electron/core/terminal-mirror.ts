@@ -107,6 +107,8 @@ interface Mirror {
   cli?: string;
   /** The question seen open here, by which CLI's reader, until that CLI's own field shows that it is over (questionOpen). */
   asked?: Question;
+  /** When this terminal last took another size (REDRAW_MS). */
+  resizedAt?: number;
   /** The last snapshot, until the next write or resize. A full mirror
    *  serializes on the main process in about 24 ms at rest at 2,500 lines (100
    *  to 230 ms at 5,000 under load, the Audit's gate of #319), and agent:get asks
@@ -187,6 +189,7 @@ export function resizeTerminalMirror(pty: IPty | undefined, cols: number, rows: 
   if (!mirror || !isTerminalSize(cols, rows)) return;
   // Read before the rows go: a question may no longer fit in the new size, and is as open as before.
   questionOpen(pty);
+  if (cols !== mirror.term.cols || rows !== mirror.term.rows) mirror.resizedAt = Date.now();
   mirror.snapshot = undefined;
   mirror.term.resize(cols, rows);
   // xterm reflows the normal screen into the new width, and leaves each line
@@ -337,14 +340,24 @@ function questionSeen(pty: IPty | undefined): Question | undefined {
  * question seen open is over only on a proof, that CLI's own field back on the screen (FIELD_BACK), and never because
  * its rows are gone: a terminal made too short or too narrow for it, or a long one that scrolls, hides it, and an Enter
  * would answer it all the same. In doubt it is open: Tars types nothing, and what waits is told of (heldDialogWords).
+ * A screen being drawn again for a new size proves nothing (REDRAW_MS).
  */
 function questionOpen(pty: IPty | undefined): Question | undefined {
   const mirror = pty && mirrors.get(pty);
   if (!mirror) return undefined;
   const seen = questionSeen(pty);
   if (seen) mirror.asked = seen;
-  else if (mirror.asked && FIELD_BACK[mirror.asked.cli](mirror)) mirror.asked = undefined;
+  else if (mirror.asked && !redrawing(mirror) && FIELD_BACK[mirror.asked.cli](mirror)) mirror.asked = undefined;
   return mirror.asked;
+}
+
+/**
+ * How long a CLI may take to draw its screen again for a new size. codex clears it and writes the conversation first, its
+ * messages under the field's own mark, and the question after: 1 to 4 s measured with codex 0.178 on 2026-12-24.
+ */
+export const REDRAW_MS = 5000;
+function redrawing(mirror: Mirror): boolean {
+  return mirror.resizedAt !== undefined && Date.now() - mirror.resizedAt < REDRAW_MS;
 }
 
 /** What the open question asks, as last read while it could be: codex's and agy's, for their agent's status. */

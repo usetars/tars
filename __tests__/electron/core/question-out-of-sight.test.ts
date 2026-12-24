@@ -21,7 +21,9 @@ import * as zlib from 'node:zlib';
  * 7. the field of the real CLI, as recorded, is not known for one, and an answered question holds for good;
  * 8. the agent's status loses what it is asked while the question is out of sight, or keeps it once it is over;
  * 9. the person, or the sender, is told to answer a question that is no longer to be seen, or is told nothing.
- * Red on the version before: 1, 4, 6, 8 and 9.
+ * 10. its terminal takes another size and the CLI draws its screen again, in several goes, the conversation first: what
+ *     shows meanwhile, a message under the field's own mark, reads as the field.
+ * Red on the version before: 1, 4, 6, 8, 9 and 10.
  */
 
 type FakePty = {
@@ -52,7 +54,7 @@ vi.mock('../../../electron/utils/broadcast', () => ({ broadcastToAllWindows: vi.
 vi.mock('../../../electron/utils/agents-tick', () => ({ scheduleTick: vi.fn() }));
 vi.mock('../../../electron/services/agent-events', () => ({ emitAgentStatus: vi.fn() }));
 
-import { attachTerminalMirror, dialogOnScreen, questionOutOfSight, resizeTerminalMirror } from '../../../electron/core/terminal-mirror';
+import { REDRAW_MS, attachTerminalMirror, dialogOnScreen, questionOutOfSight, resizeTerminalMirror } from '../../../electron/core/terminal-mirror';
 import { spawnAgentPty } from '../../../electron/core/agent-pty';
 import { agents, wireDialogProbe } from '../../../electron/core/agent-manager';
 import { dialogShown, noteCliLaunched, questionAsked } from '../../../electron/core/agent-launch';
@@ -244,6 +246,60 @@ describe('what is not the field', () => {
   });
 });
 
+describe('a screen drawn again for a new size', () => {
+  /** What the real codex 0.178 showed, one look a second, its terminal going from 56 to 68 columns then to 44. */
+  const SEEN = [
+    [FOOTER], ['› 1. Yes, proceed (y)'], [],
+    ['› 1. Yes, proceed (y)', "  2. Yes, and don't ask again for commands t", '  3. No, and tell Codex what to do different', FOOTER],
+  ];
+  it('10. codex, a command: nothing it shows meanwhile is its field', async () => {
+    on(CODEX);
+    show(CODEX.asks, false);
+    send();
+    for (const [i, rows] of SEEN.entries()) {
+      resize(i < 3 ? 68 : 44, 25 + i);
+      show(rows, false);
+      expect(dialogOnScreen(terminal)).toBe(true);
+      await vi.advanceTimersByTimeAsync(1000);
+    }
+    expect(written()).toEqual([]);
+  });
+
+  // codex shows its cursor all along in a form that takes text, so a message of the conversation reads as its field.
+  it('10. codex, a form that takes text: the conversation it writes first is not its field', async () => {
+    const asks = ['› Please call it', '', '  Field 1/1', '  Which city?', '  › type here', '  enter to submit | esc to cancel'];
+    on(CODEX);
+    show(CODEX_FORM, false);
+    expect(dialogOnScreen(terminal)).toBe(true);
+    show(asks);
+    send();
+    resize(68, 25);
+    show(['› Please call it']);
+    await vi.advanceTimersByTimeAsync(REDRAW_MS - 1000);
+    show(asks);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(written()).toEqual([]);
+
+    show(CODEX_FIELD);
+    await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS + 5 * FIELD_PROBE_MS);
+    expect(written()).toEqual([paste('a message'), '\r']);
+  });
+
+  it('10. every size it takes counts from the last one, and the same size again is none', () => {
+    on(CODEX);
+    show(CODEX.asks, false);
+    resize(68, 25);
+    show(CODEX.field);
+    vi.advanceTimersByTime(REDRAW_MS - 1);
+    resize(68, 27);
+    vi.advanceTimersByTime(REDRAW_MS - 1);
+    expect(dialogOnScreen(terminal)).toBe(true);
+    resize(68, 27);
+    vi.advanceTimersByTime(1);
+    expect(dialogOnScreen(terminal)).toBe(false);
+  });
+});
+
 describe('a question in a terminal already too short for it', () => {
   it.each([
     ['a command', ['  [… 5 lines]', YES]],
@@ -322,6 +378,7 @@ describe('what is said of it', () => {
       expect(questionAsked(terminal)).toBe(title);
       resize(120, 30);
       show(c.field);
+      vi.advanceTimersByTime(REDRAW_MS);
       expect(questionAsked(terminal)).toBeUndefined();
     });
 
