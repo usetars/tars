@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { modeOnServer, nothingToRun, onStartingRun, onStartingTeam, startingOn, type StartingRun } from '../../src/lib/starting-cli';
 import { PROGRAMS, type ProgramId, type ProgramKind, type ProgramState } from '../../src/lib/setup-programs';
-import type { TeamTemplate } from '../../src/types/electron';
+import type { AgentStatus, TeamTemplate } from '../../src/types/electron';
 
 /**
  * What a new agent, a built-in team and a built-in template open on: a program the user has and that can run, never one
@@ -31,11 +31,14 @@ import type { TeamTemplate } from '../../src/types/electron';
  * 15. Nothing here can run an agent, and nothing says so: the dialog opens on Claude Code, whose start is refused. Or it
  *     does not say which program the user's server needs, or names one that failed there. Or it says so of a Claude Code
  *     that is there and only signed out, which the dialog offers to sign in, or before the programs are known.
+ * 16. The last agent's program was chosen by another agent, over the local API, and counts as the user's choice; or one the
+ *     user moved to another program, in the window, does not count from the hour of that move, whoever made it.
  */
 
 const states = (some: Partial<Record<ProgramId, ProgramKind>>) =>
   Object.fromEntries(PROGRAMS.map(p => [p.id, { kind: some[p.id] ?? 'to-install' }])) as Record<ProgramId, ProgramState>;
-const agent = (provider: string | undefined, createdAt?: string, more: { kind?: 'chat'; endpointId?: string } = {}) => ({ provider, createdAt, ...more }) as never;
+/** Made in the window, which always writes `obsidianVaultPaths`; the local API never did. */
+const agent = (provider: string | undefined, createdAt?: string, more: Partial<AgentStatus> = {}) => ({ provider, createdAt, obsidianVaultPaths: [], ...more }) as never;
 const run = (r: StartingRun | null) => ({ pending: false, run: r });
 const PENDING = { pending: true, run: null };
 const OLLAMA: StartingRun = { provider: 'ollama', model: 'qwen3-coder:30b' };
@@ -88,6 +91,24 @@ describe('startingOn', () => {
     const all = states({ claude: 'ready', codex: 'ready', pi: 'ready' });
     expect(startingOn(all, {}, [agent('codex', '2026-12-01T10:00:00.000Z'), agent('pi', '2026-12-23T10:00:00.000Z', { kind: 'chat' })])).toEqual(run({ provider: 'codex' }));
     expect(startingOn(all, {}, [agent('pi'), agent('codex', '2026-12-01T10:00:00.000Z')])).toEqual(run({ provider: 'codex' }));
+  });
+
+  it('16. counts a program the user chose, never one another agent gave', () => {
+    const all = states({ claude: 'ready', codex: 'ready', pi: 'ready', keys: 'ready' });
+    const users = agent('codex', '2026-12-01T10:00:00.000Z');
+    const late = '2026-12-23T10:00:00.000Z';
+    // Marked since 3.0.0; made over the local API before, with nothing that says who chose.
+    for (const more of [{ cliByAgent: true }, { obsidianVaultPaths: undefined }] as const) {
+      expect(startingOn(all, {}, [users, agent('pi', late, more)])).toEqual(run({ provider: 'codex' }));
+      expect(startingOn(all, { keys: [SERVER] }, [users, agent('pi', late, { ...more, endpointId: 'e1' })])).toEqual(run({ provider: 'codex' }));
+    }
+    // Moved to Pi by the user, after the last one they made.
+    const newer = agent('claude', '2026-12-05T10:00:00.000Z');
+    for (const more of [{}, { obsidianVaultPaths: undefined }]) {
+      expect(startingOn(all, {}, [newer, agent('pi', '2026-12-01T10:00:00.000Z', { cliChosenAt: late, ...more })])).toEqual(run({ provider: 'pi' }));
+    }
+    // With no choice of the user's to follow, one another agent gave is not waited for either.
+    expect(startingOn(states({ claude: 'ready', codex: 'ready' }), {}, [agent('codex', late, { cliByAgent: true })])).toEqual(run({ provider: 'claude' }));
   });
 
   it('8. waits for what can change the answer, and for no longer than it is told to', () => {
