@@ -449,8 +449,8 @@ For 2.0.6 (the terminals, the agent that cannot start and the MEMORY.md notice a
   (2.0.6) · a note, the waiting digest, both zones · what the window shows (and its light copy). PR 561 gives the window
   no mark of a note, which never goes through a Chat room.
 
-For 3.0.0, the older frames it keeps say session, agent or Dashboard where they said terminal (15 frames, each with its light
-copy): the Dashboard's line and its `+ Session`, the project page behind a card, the Resources tile `SESSIONS` and its notices, an
+For 3.0.0, the older frames it keeps say session, agent or Workspace where they said terminal (15 frames, each with its light
+copy): the page is the Workspace in the menu and in its title, its line and its `+ Agent`, the project page behind a card, the Resources tile `SESSIONS` and its notices, an
 agent that cannot start, one signed out, one that left fullscreen, the task banner's window, the notice of the model servers and
 the Claude accounts. Main writes some of these sentences itself (the machine's limit, `terminals.notice` and the 503's words): 3.0.0
 changes them there, 2.1.x keeps its own. The notes to the code still name the terminal, which is what the code opens.
