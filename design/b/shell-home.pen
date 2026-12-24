@@ -9857,11 +9857,11 @@
                       "textGrowth": "fixed-width",
                       "width": "fill_container",
                       "content": "Delete atlas-api #5, Release notes?",
-                      "lineHeight": 1.15,
+                      "lineHeight": 1.1,
                       "fontFamily": "Geist",
-                      "fontSize": 28,
+                      "fontSize": 32,
                       "fontWeight": "600",
-                      "letterSpacing": -0.6
+                      "letterSpacing": -0.96
                     },
                     {
                       "type": "text",
@@ -58068,11 +58068,11 @@
                       "textGrowth": "fixed-width",
                       "width": "fill_container",
                       "content": "Take back this task?",
-                      "lineHeight": 1.15,
+                      "lineHeight": 1.1,
                       "fontFamily": "Geist",
-                      "fontSize": 28,
+                      "fontSize": 32,
                       "fontWeight": "600",
-                      "letterSpacing": -0.6
+                      "letterSpacing": -0.96
                     },
                     {
                       "type": "text",
@@ -60607,11 +60607,11 @@
                       "textGrowth": "fixed-width",
                       "width": "fill_container",
                       "content": "Drop 3 waiting tasks?",
-                      "lineHeight": 1.15,
+                      "lineHeight": 1.1,
                       "fontFamily": "Geist",
-                      "fontSize": 28,
+                      "fontSize": 32,
                       "fontWeight": "600",
-                      "letterSpacing": -0.6
+                      "letterSpacing": -0.96
                     },
                     {
                       "type": "text",
@@ -77391,11 +77391,11 @@
                       "textGrowth": "fixed-width",
                       "width": "fill_container",
                       "content": "Keyboard shortcuts",
-                      "lineHeight": 1.15,
+                      "lineHeight": 1.1,
                       "fontFamily": "Geist",
-                      "fontSize": 28,
+                      "fontSize": 32,
                       "fontWeight": "600",
-                      "letterSpacing": -0.6
+                      "letterSpacing": -0.96
                     }
                   ]
                 }
@@ -88069,11 +88069,11 @@
                       "textGrowth": "fixed-width",
                       "width": "fill_container",
                       "content": "Quit Tars?",
-                      "lineHeight": 1.15,
+                      "lineHeight": 1.1,
                       "fontFamily": "Geist",
-                      "fontSize": 28,
+                      "fontSize": 32,
                       "fontWeight": "600",
-                      "letterSpacing": -0.6
+                      "letterSpacing": -0.96
                     },
                     {
                       "type": "text",
@@ -151599,11 +151599,11 @@
                       "textGrowth": "fixed-width",
                       "width": "fill_container",
                       "content": "Stop the load window?",
-                      "lineHeight": 1.15,
+                      "lineHeight": 1.1,
                       "fontFamily": "Geist",
-                      "fontSize": 28,
+                      "fontSize": 32,
                       "fontWeight": "600",
-                      "letterSpacing": -0.6
+                      "letterSpacing": -0.96
                     },
                     {
                       "type": "text",
