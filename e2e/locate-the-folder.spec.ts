@@ -407,6 +407,9 @@ test('an agent that runs a chat and holds the folder back is named by its chat, 
     expect(chat.sent).toMatchObject({ success: true });
     const runner = () => page.evaluate(i => window.electronAPI!.agent.get(i) as unknown as Promise<Held>, chat.sent.runnerId);
     await expect.poll(async () => (await runner()).status, { timeout: 90_000 }).toBe('running');
+    // It works from here on: said to run sooner, its CLI not up yet, and a folder that goes then would stop it from starting.
+    const log = path.join(home, 'fake-cli.jsonl');
+    await expect.poll(() => fs.existsSync(log) && fs.readFileSync(log, 'utf8').includes('"hold":"notes"'), { timeout: 60_000 }).toBe(true);
     await expect(row).toBeVisible({ timeout: 30_000 });
     await expect(row.getByRole('button')).toHaveCount(0);
 

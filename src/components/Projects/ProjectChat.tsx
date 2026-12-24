@@ -10,8 +10,8 @@ import { flat } from '@/lib/stop-line';
 import type { AgentStatus } from '@/types/electron';
 
 /**
- * A chat on its project's page (8.07 of design/b/projects.pen): its title, what is said of it, and when. While its agent
- * holds back the project's folder, gone and to be found again, its state and Stop take the place of the date (8.48).
+ * A chat on its project's page (8.07 of design/b/projects.pen): its title, what is said of it, and when. While the
+ * project's folder is missing and its agent has a terminal open, its state and Stop take the place of the date (8.48).
  */
 export function ProjectChat({ row, agent, actions, now }: { row: SidebarRow; agent: AgentStatus | undefined; actions: Pick<AgentActions, 'run' | 'running'>; now: Date }) {
   const said = flat(agent?.checkpoint?.line) || flat(agent?.currentTask);

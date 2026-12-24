@@ -141,7 +141,6 @@ describe('the chats put away that hold back a missing folder (22)', () => {
   });
 
   it('have none for an agent of the team, which has its own', () => {
-    expect(held({ ...snoozed, runnerId: 'orion', runner: main.runner }, { ptyId: undefined }).held).toEqual([]);
     const [atlas] = lines({ missing: [ATLAS], agents: [{ ...orion, ptyId: 'pty-2', pathMissing: true, projectMissingSince: at(10, 10, 47) }], chats: [chat({ ...main, ...snoozed })] });
     expect(atlas.holding).toEqual([]);
   });

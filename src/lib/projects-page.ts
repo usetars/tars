@@ -50,7 +50,7 @@ export interface ProjectLine {
   programs: string[];
   /** What the sidebar lists of it, its pinned chats included. */
   chats: SidebarRow[];
-  /** Its chats put away whose agent holds back a folder to be found again (8.48): they have a row until it is stopped. */
+  /** Its chats put away whose agent has a terminal open while the folder is missing (8.48): a row each, for that time. */
   holding: SidebarRow[];
   snoozed: number;
   settled: number;
@@ -64,8 +64,8 @@ export interface ProjectLine {
 const programOf = (provider: AgentStatus['provider']): string => cliForProvider(provider ?? 'claude')?.id ?? 'claude';
 
 /**
- * Whether the agent that runs a chat holds back its project's folder, gone and to be found again: a terminal of it is
- * open (services/project-locate.ts). One of the team has its own row.
+ * Whether the agent that runs a chat may hold back its project's folder, gone and to be found again: a terminal of it is
+ * open, and the move is refused while it works (services/project-locate.ts). One of the team has its own row.
  */
 export const chatHoldsBack = (agent: AgentStatus | undefined): boolean =>
   agent?.kind === 'chat' && !!agent.projectMissingSince && !!(agent.cliRunning || agent.ptyId) && !agent.waking && agent.status !== 'asleep';
