@@ -125737,7 +125737,7 @@
           "type": "frame",
           "id": "sD05717",
           "x": 330,
-          "y": 200,
+          "y": 70,
           "name": "dialog (role dialog)",
           "width": 540,
           "fill": "$b-surface",
@@ -125778,30 +125778,6 @@
                       "fontSize": 26,
                       "fontWeight": "600",
                       "letterSpacing": -0.6
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "sD05721",
-                  "name": "icon button close",
-                  "width": 40,
-                  "height": 40,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "gap": 8,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "sD05722",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text"
                     }
                   ]
                 }
@@ -128707,7 +128683,7 @@
           "type": "frame",
           "id": "sD05988",
           "x": 530,
-          "y": 200,
+          "y": 70,
           "name": "dialog (role dialog)",
           "width": 540,
           "fill": "$b-surface",
@@ -128748,30 +128724,6 @@
                       "fontSize": 26,
                       "fontWeight": "600",
                       "letterSpacing": -0.6
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "sD05992",
-                  "name": "icon button close",
-                  "width": 40,
-                  "height": 40,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "gap": 8,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "sD05993",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text"
                     }
                   ]
                 }
@@ -131677,7 +131629,7 @@
           "type": "frame",
           "id": "sD06259",
           "x": 1010,
-          "y": 200,
+          "y": 70,
           "name": "dialog (role dialog)",
           "width": 540,
           "fill": "$b-surface",
@@ -131718,30 +131670,6 @@
                       "fontSize": 26,
                       "fontWeight": "600",
                       "letterSpacing": -0.6
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "sD06263",
-                  "name": "icon button close",
-                  "width": 40,
-                  "height": 40,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "gap": 8,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "sD06264",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text"
                     }
                   ]
                 }
