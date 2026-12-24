@@ -83,7 +83,7 @@ Generated against the code, not from memory. Anything removed from the app
 custom dashboard boards, the sidebar collapse) is deliberately absent.
 
 Seven documents of 3.0.0 in direction B, drawn before their code: `design/b/projects.pen` (8.01 to 8.53, 258 root frames, 8.47 kept for a question not answered yet),
-`design/b/kanban.pen` (9.01 to 9.64, 282), `design/b/schedules.pen` (10.01 to 10.31, 96: 10.03, 10.04, 10.28 and 10.29 are gone, Tars runs the schedules itself and gives them to any agent; their numbers stay empty), `design/b/vault.pen`
+`design/b/kanban.pen` (9.01 to 9.75, 278: beside Linear, the board Tars keeps itself, with four columns, the same card for every agent, and no tool to connect; 9.37, 9.42, 9.55 and 9.56 are gone, their numbers stay empty, 9.65 to 9.71 are kept for a question not answered yet, and 9.31 is at 1200 only, where the four columns do not fit), `design/b/schedules.pen` (10.01 to 10.31, 96: 10.03, 10.04, 10.28 and 10.29 are gone, Tars runs the schedules itself and gives them to any agent; their numbers stay empty), `design/b/vault.pen`
 (11.01 to 11.23, 126), `design/b/usage.pen` (12.01 to 12.34, 168, with the Tars Cloud section),
 `design/b/artifacts.pen` (13.01 to 13.46, 228, the panel beside a chat) and `design/b/shell-home.pen` (the shell, Home and a chat, 4.01 to 5.28, 670). Each state is dark and light. They describe no surface the app renders
 until their code lands.
