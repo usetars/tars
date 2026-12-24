@@ -127,14 +127,18 @@ export function sleepRefusal(f: SleepFacts, opts: { anyAge?: boolean } = {}): Sl
 
 /**
  * Whether ending this agent's CLI now would cut something: a turn, a question, what it started or waits for, what is held
- * for it, a draft. Its role, how long it has rested and whether its CLI's conversations come back are not work: asked for
+ * for it, a draft, or a program Tars cannot tell. Its role, how long it has rested and whether its CLI's conversations come back are not work: asked for
  * a project whose folder was moved (services/project-locate.ts), whose agents are closed and opened again.
  */
 export function stillWorks(f: SleepFacts): boolean {
   if (f.starting || f.agent.status === 'running' || (f.agent.status === 'waiting' && f.agent.waitingReason !== 'idle')) return true;
   if (f.owed || f.owes || f.pending || f.fieldInUse) return true;
-  const cli = f.procs && f.terminalPid !== undefined ? cliProcess(f.terminalPid, f.procs, f.binary) : undefined;
-  return !!cli && !!f.procs && (!!toolAtWork(cli.pid, f.procs, f.mcpServers) || signOfLife(cli.pid, f.procs));
+  if (f.terminalPid === undefined) return false;
+  // What runs in its terminal cannot be told: it is not ended.
+  if (!f.procs) return true;
+  const cli = cliProcess(f.terminalPid, f.procs, f.binary);
+  if (!cli) return f.procs.some(p => p.ppid === f.terminalPid && !p.stat.startsWith('Z'));
+  return !!toolAtWork(cli.pid, f.procs, f.mcpServers) || signOfLife(cli.pid, f.procs);
 }
 
 /** Those of these agents that still work, by the process table as it is now. */

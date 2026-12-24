@@ -70,6 +70,8 @@ const stillWorking = (agents: LocateAgent[]) => `${who(agents)} still working. S
 
 export function createProjectLocate(deps: ProjectLocateDeps): { locate(params: unknown): Promise<ProjectLocated | ProjectNotLocated> } {
   let busy = false;
+  /** The agents closed for a project whose move then failed, by its folder: opened once it is found, or back. */
+  const closedFor = new Map<string, Set<string>>();
   const no = (code: ProjectNotLocated['code'], error: string): ProjectNotLocated => ({ success: false, code, error });
 
   /** The project's agents that hold a terminal, those of a worktree in it included. */
@@ -122,6 +124,15 @@ export function createProjectLocate(deps: ProjectLocateDeps): { locate(params: u
     });
   };
 
+  /** Those still asleep: one stopped, opened or deleted since is left as it is. */
+  const openAgain = (from: string) => {
+    const ids = closedFor.get(from);
+    closedFor.delete(from);
+    for (const a of ids ? deps.agents().filter(a => ids.has(a.id) && a.status === 'asleep') : []) {
+      deps.reopen(a).catch(err => console.error(`[project-locate] ${a.name || a.id} stays asleep: ${reasonOf(err)}`));
+    }
+  };
+
   const run = async (from: string, to: string): Promise<ProjectLocated | ProjectNotLocated> => {
     const refused = refusal(from, to);
     if (refused) return refused;
@@ -156,6 +167,7 @@ export function createProjectLocate(deps: ProjectLocateDeps): { locate(params: u
     if (since) return since;
     const { open: closed, working: started } = await lookAtThem(from, to);
     if (started.length) return no('refused', stillWorking(started));
+    closedFor.set(from, new Set([...closedFor.get(from) ?? [], ...closed.map(a => a.id)]));
     await Promise.all(closed.map(a => deps.close(a).catch(err => console.error(`[project-locate] ${a.name || a.id} could not be closed: ${reasonOf(err)}`))));
     // One may have started while they closed. From here to the end of the move, nothing else of Tars's runs.
     const left = openIn(from, to);
@@ -163,10 +175,9 @@ export function createProjectLocate(deps: ProjectLocateDeps): { locate(params: u
     const shut = closed.filter(a => !left.some(l => l.id === a.id));
     const asleep = shut.length ? ` ${who(shut)} asleep until the folder is found.` : '';
     const last = refusal(from, to) ?? (left.length ? no('refused', stillWorking(left)) : null);
-    if (last) return { ...last, error: `${last.error}${asleep}` };
+    if (last) return last.code === 'there' ? last : { ...last, error: `${last.error}${asleep}` };
     const moved = deps.move({ from, to }, ...places());
     if (!moved.ok) return no(moved.code, `${moved.error}${asleep}`);
-    for (const a of closed) deps.reopen(a).catch(err => console.error(`[project-locate] ${a.name || a.id} stays asleep: ${reasonOf(err)}`));
     return { success: true, path: to };
   };
 
@@ -176,7 +187,11 @@ export function createProjectLocate(deps: ProjectLocateDeps): { locate(params: u
       if (typeof from !== 'string' || typeof to !== 'string' || !path.isAbsolute(from) || !path.isAbsolute(to)) return no('invalid', 'the folder was not understood.');
       if (busy) return no('busy', 'another project is being moved. Try again in a moment.');
       busy = true;
-      try { return await run(path.resolve(from), path.resolve(to)); } finally { busy = false; }
+      try {
+        const answer = await run(path.resolve(from), path.resolve(to));
+        if (answer.success || answer.code === 'there') openAgain(path.resolve(from));
+        return answer;
+      } finally { busy = false; }
     },
   };
 }

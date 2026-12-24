@@ -85,8 +85,11 @@ export function transcriptRoots(...paths: Array<string | undefined>): string[] {
  */
 function beganBeforeTheMove(file: string, folder: string, projectPath: string): boolean {
   if (!foldersBefore(folder, projectPath, PROJECT_REGISTRY_FILE, []).length) return false;
-  const { cwd } = JSON.parse(firstLine(file)) as { cwd?: unknown };
-  return typeof cwd === 'string' && !spellingsOf(folder).some(here => samePath(cwd, here));
+  // Its folder alone: the line may be cut, and holds the first message, in whose text a quote is never bare.
+  const said = /"cwd"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(firstLine(file))?.[1];
+  if (!said) return false;
+  const cwd = JSON.parse(said) as string;
+  return !spellingsOf(folder).some(here => samePath(cwd, here));
 }
 
 /**

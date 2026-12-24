@@ -59,8 +59,8 @@ export type Moved =
 
 type Entry = { key: string; before?: unknown; wrote: unknown };
 type Step =
-  /** A folder, or one entry of it that goes into another. */
-  | { kind: 'folder'; from: string; to: string }
+  /** A folder, or one entry of it that goes into another. `inode`: the one it had when the move was planned. */
+  | { kind: 'folder'; from: string; to: string; inode: string }
   | { kind: 'entries'; file: string; entries: Entry[] }
   /** `backup`: the file that holds what it held; none, there was no file. `after`: the sha256 of what is written. */
   | { kind: 'file'; file: string; backup?: string; after: string };
@@ -116,6 +116,8 @@ export function realOf(p: string, realpath: (p: string) => string = fs.realpathS
   const up = path.dirname(p);
   return up === p ? p : path.join(realOf(up, realpath, links), path.basename(p));
 }
+
+const inodeOf = (p: string) => fs.lstatSync(p, { bigint: true }).ino.toString();
 
 /** One folder under two names: on a disk that takes `Atlas` and `atlas` as one. */
 function sameEntry(a: string, b: string): boolean {
@@ -173,7 +175,7 @@ export function planMove({ from, to }: MoveRequest, deps: MoveDeps): MovePlan {
   /** Into a folder already there, entry by entry; two of one name, `clash` says which. */
   const bring = (source: string, target: string, clash: (target: string) => MoveRefused): void => {
     const there = standing(target);
-    if (there === null || sameEntry(source, there)) steps.push({ kind: 'folder', from: source, to: target });
+    if (there === null || sameEntry(source, there)) steps.push({ kind: 'folder', from: source, to: target, inode: inodeOf(source) });
     else if (isFolder(source) && isFolder(there)) for (const name of fs.readdirSync(source).sort()) bring(path.join(source, name), path.join(target, name), clash);
     else if (!LEFT_THERE.has(path.basename(source))) throw clash(target);
   };
@@ -303,8 +305,9 @@ function writeEntries(file: string, change: (projects: Record<string, unknown>) 
 function takeBack(step: Step, dir: string): string | undefined {
   if (step.kind === 'folder') {
     if (present(step.from) && !sameEntry(step.from, step.to)) {
-      // Not renamed yet; or renamed, and somebody has made the old name again: neither is touched.
-      if (present(step.to)) throw new Error(`both ${step.from} and ${step.to} are there`);
+      // Not renamed yet, its new name taken or not by what an earlier step was to take away; or renamed, and somebody has
+      // made the old name again: neither is touched.
+      if (present(step.to) && inodeOf(step.from) !== step.inode) throw new Error(`both ${step.from} and ${step.to} are there`);
       return undefined;
     }
     fs.renameSync(step.to, step.from);

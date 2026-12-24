@@ -43,6 +43,9 @@ export function fallAsleep(agent: AgentStatus, screen: string | undefined, now: 
   if (agent.currentSessionId) {
     agent.lastKilledSessionId = agent.currentSessionId;
     sleptIn.set(agent.id, agent.currentSessionId);
+  } else if (agent.lastKilledSessionId) {
+    // Closed before its CLI registered one: the next start resumes the session the last one ended, if any.
+    sleptIn.set(agent.id, agent.lastKilledSessionId);
   }
   agent.currentSessionId = undefined;
   resetHooksHeard(agent);

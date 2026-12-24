@@ -16,7 +16,7 @@ import { loadAppSettings } from '../services/app-settings';
 import { reloadBus, settleBus } from '../services/bus-store';
 import { allChats, removeRunnerOf } from '../services/chat-runners';
 import { lessonsKey, lessonsStore, resetLessonsStore } from '../services/lessons-runtime';
-import { createProjectFolders, LOOK_EVERY_MS } from '../services/project-folders';
+import { createProjectFolders, LOOK_EVERY_MS, projectsOfChats } from '../services/project-folders';
 import { createProjectLocate } from '../services/project-locate';
 import { createProjectRemoval } from '../services/project-remove';
 import { folderIssueOf } from '../services/recent-conversations';
@@ -71,7 +71,7 @@ export function registerProjectsHandlers(deps: ProjectsHandlerDeps): RemovedProj
   });
   agentStatusEmitter.on('fleet-change', () => removed.refresh());
 
-  const chatProjects = () => (liveChatStore()?.list().chats ?? []).map(c => c.projectPath).filter(Boolean);
+  const chatProjects = () => projectsOfChats(liveChatStore()?.list().chats ?? [], removed.list());
   const folders = createProjectFolders({
     added: deps.readProjects,
     agents: () => [...agents.values()],

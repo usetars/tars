@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { noteFolder } from '../core/agent-folder';
+import { samePath } from '../platform/path-compare';
 import type { AgentStatus } from '../types';
 
 /**
@@ -44,6 +45,11 @@ export const LOOK_EVERY_MS = 10_000;
 /** Nothing is there. A folder that cannot be read, or a disk that fails, is not one that is gone. */
 export async function isGone(folder: string, stat: (p: string) => Promise<unknown> = fs.promises.stat): Promise<boolean> {
   try { await stat(folder); return false; } catch (err) { return ['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException).code ?? ''); }
+}
+
+/** The projects the chats are with, but those the user removed: a removed project keeps its chats, settled. */
+export function projectsOfChats(chats: ReadonlyArray<{ projectPath: string }>, removed: string[]): string[] {
+  return [...new Set(chats.map(c => c.projectPath))].filter(p => !!p && !removed.some(r => samePath(p, r)));
 }
 
 export function createProjectFolders(deps: ProjectFoldersDeps): ProjectFolders {
