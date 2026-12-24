@@ -412,6 +412,8 @@ export interface AgentTickItem {
    *  the wheel in fullscreen and no longer reads the reports. Always set on
    *  agents:tick; optional for items the renderer builds itself. */
   leftFullscreen?: boolean;
+  /** Text left in its field. See AgentStatus.fieldText. */
+  fieldText?: AgentStatus['fieldText'];
   /** For an agent on a remote host, whether Tars's terminal is attached to it. See AgentStatus.remoteLink. */
   remoteLink?: 'up' | 'down';
 }
@@ -1015,10 +1017,15 @@ export interface AgentStatus {
   /** Set by agent:list and agent:get: the CLI repaints inline on an alternate
    *  screen it never left, so wheel reports reach nothing. */
   leftFullscreen?: boolean;
+  /** Set by agent:list, agent:get and agents:tick: text is left in its field, typed and not sent, or `unsure`, there may
+   *  be. Stopping it loses that text. */
+  fieldText?: 'text' | 'unsure';
   character?: AgentCharacter;
   name?: string;
   statusLine?: string;    // ANSI-stripped last meaningful output line
   pathMissing?: boolean; // True if project path no longer exists
+  /** When its project's own folder was first found gone; none while it is there. */
+  projectMissingSince?: string;
   /** @deprecated Use permissionMode instead */
   skipPermissions?: boolean;
   permissionMode?: 'plan' | 'normal' | 'auto' | 'bypass';
@@ -2144,6 +2151,8 @@ export interface ElectronAPI {
     list: () => Promise<AgentStatus[]>;
     /** Ends the agent's terminal and everything its CLI started; the agent reads `stopped`, by "you". */
     stop: (id: string, reason?: string) => Promise<{ success: boolean }>;
+    /** What stopping it now would cut, or null: work, text in its field, or `unread` and `unsure`, what Tars cannot tell. */
+    heldBack?: (id: string) => Promise<'works' | 'unread' | 'text' | 'unsure' | null>;
     /** savedTo: the wip/ branch its uncommitted work was saved on. worktreeKept: why its worktree was not removed (the save failed, or it holds what no commit keeps). worktreeRemoving: where git is still deleting its worktree, past the 2 s Delete waits for it; a failure after that comes on onWorktreeKept. processes: what it started outside its terminal, ended and kept, as a stop says it. */
     remove: (id: string) => Promise<{ success: boolean; savedTo?: string; worktreeKept?: string; worktreeRemoving?: string; processes?: { ended: string[]; kept: string[]; containers: string[] } }>;
     /** A worktree Delete answered while git was still deleting it, which git then could not remove: the agent's id and name, and why, in one sentence ("git could not remove it (...), so its worktree was kept at <path>"). */
@@ -2310,6 +2319,21 @@ export interface ElectronAPI {
      * `agents`: 'remove' deletes them, their uncommitted work saved on a wip/ branch first; 'stop' leaves them in Agents.
      */
     remove: (params: { path: string; agents: 'remove' | 'stop' }) => Promise<ProjectRemoved | ProjectNotRemoved>;
+    /**
+     * The project at `path`, whose folder is gone, is the folder at `to`: its agents, chats, conversations, memory and
+     * settings follow, all of it or nothing. Its agents at rest are closed, then opened again; refused while one works,
+     * or where the new folder has something of the same name. `there`: the folder is where it was after all.
+     */
+    locate: (params: { path: string; to: string }) => Promise<
+      | { success: true; path: string }
+      | { success: false; code: 'invalid' | 'there' | 'refused' | 'busy' | 'failed' | 'stuck'; error: string }
+    >;
+    /** Tars's projects whose folder is not on the disk, asked of the disk; `added`: the user added it. */
+    missing: () => Promise<Array<{ path: string; added: boolean }>>;
+    /** After one goes or is back, or an agent's own folder does: the whole list. */
+    onMissingChanged: (callback: (missing: Array<{ path: string; added: boolean }>) => void) => () => void;
+    /** After a project's folder was found somewhere else: its agents, its chats and the settings name the new one. */
+    onMoved: (callback: (moved: { from: string; to: string }) => void) => () => void;
     /** The paths removed and not added again since. */
     removed: () => Promise<string[]>;
     /** After each removal, and after a removed project is added again: the whole list. */

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { checkSleep, factsOf, restPendingOf, sleepRefusal, sleepTiming, waitsOnItself, SLEEP_AFTER_MS, type SleepFacts } from '../../../electron/services/agent-sleep';
+import { checkSleep, factsOf, restPendingOf, sleepRefusal, sleepTiming, heldBackBy, waitsOnItself, SLEEP_AFTER_MS, type SleepFacts } from '../../../electron/services/agent-sleep';
 import { agents } from '../../../electron/core/agent-manager';
 import { enqueueRequest } from '../../../electron/core/task-requests';
 import type { AgentStatus } from '../../../electron/types';
@@ -76,6 +76,14 @@ import type { McpServerSpec, Proc } from '../../../electron/services/stall-watch
  *     which Claude's idle prompt (waiting on idle) moves about 60 s after each turn, so an agent at rest never
  *     sleeps. restSince keeps the clock across idle, completed and waiting(idle); only leaving rest clears it.
  *     waiting(permission) is not rest. A record without restSince counts from statusSince.
+ * 28. (3.0.0, before its code) A project's folder is found again and its agents at rest are closed for it
+ *     (services/project-locate.ts): one that works, asks, waits on what it started, is owed something or holds a draft
+ *     is closed too, and that is lost; or one at rest is said to work, for its role, its age, or a CLI Tars cannot
+ *     resume, and the user must stop it by hand.
+ * 29. (3.0.0, before its code) For the same: the processes cannot be read, or its CLI has ended and something else runs
+ *     in its terminal, and it is closed as if nothing ran.
+ * 30. (3.0.0, before its code; 8.49 of design/b/projects.pen) For the same: one at rest with text left in its field is
+ *     said to work; or one that works is said to hold text only; or what Tars cannot read is said for sure.
  */
 
 const NOW = Date.parse('2026-10-05T12:00:00.000Z');
@@ -156,6 +164,29 @@ describe('the rule', () => {
     expect(sleepRefusal(facts({ owes: true }), { anyAge: true })).toBe('owes');
     expect(sleepRefusal(facts({ fieldInUse: true }), { anyAge: true })).toBe('field');
     expect(sleepRefusal(facts({ resumable: false }), { anyAge: true })).toBe('not-resumable');
+  });
+
+  it('28. still works: what ending its CLI would cut, and nothing else', () => {
+    for (const at of [{ status: 'running' }, { status: 'waiting', waitingReason: 'permission' }, { status: 'waiting' }] as const) expect(heldBackBy(facts({}, at)), JSON.stringify(at)).toBe('works');
+    for (const over of [{ starting: true }, { owed: true }, { owes: true }, { pending: true }]) expect(heldBackBy(facts(over)), JSON.stringify(over)).toBe('works');
+    expect(heldBackBy(facts({ procs: procs({ pid: 4200, ppid: CLI, stat: 'S', age: 60, command: '/bin/zsh -c npm test' }) }))).toBe('works');
+    // Somebody typed there a moment ago, or Tars does: held back, and not said to work.
+    expect(heldBackBy(facts({ fieldInUse: true }))).toBe('unread');
+    expect(heldBackBy(facts())).toBeNull();
+    for (const over of [{ orchestrator: true }, { resumable: false }, { cliRunning: false }, { bornOutside: [7001] }, { terminalPid: undefined }]) expect(heldBackBy(facts(over)), JSON.stringify(over)).toBeNull();
+    for (const at of [{ statusSince: ago(1) }, { status: 'completed' }, { status: 'waiting', waitingReason: 'idle' }, { status: 'error' }] as const) expect(heldBackBy(facts({}, at)), JSON.stringify(at)).toBeNull();
+  });
+
+  it('30. text left in the field of one at rest is said, and as unsure where Tars cannot follow it; one that works, works', () => {
+    const tool = procs({ pid: 4200, ppid: CLI, stat: 'S', age: 60, command: '/bin/zsh -c npm test' });
+    for (const fieldText of ['text', 'unsure'] as const) {
+      const left = { fieldInUse: true, fieldText };
+      expect(heldBackBy(facts(left))).toBe(fieldText);
+      // Where processes cannot be read (Windows), the text is still known.
+      expect(heldBackBy(facts({ ...left, procs: undefined }))).toBe(fieldText);
+      expect(heldBackBy(facts(left, { status: 'running' }))).toBe('works');
+      for (const over of [{ owed: true }, { owes: true }, { pending: true }, { starting: true }, { procs: tool }]) expect(heldBackBy(facts({ ...left, ...over })), JSON.stringify(over)).toBe('works');
+    }
   });
 
   it('3. leaves alone an agent at work, in a dialog, in error, stopped, asleep, without a CLI, or starting', () => {
@@ -335,6 +366,17 @@ describe("an Antigravity CLI agent (2.0.7)", () => {
     } finally {
       for (const id of [killed, '22222222-3333-4444-8555-666666666666']) fs.rmSync(path.join(os.homedir(), '.gemini', 'antigravity-cli', 'brain', id), { recursive: true, force: true });
     }
+  });
+});
+
+describe('what cannot be told holds it back, and is not said to be work (29)', () => {
+  it('processes that cannot be read, or another program where its CLI was; a shell alone is not', () => {
+    expect(heldBackBy(facts({ procs: undefined })), 'never said to work').toBe('unread');
+    const shell: Proc = { pid: CLI, ppid: 1, stat: 'S', age: 3000, command: '-zsh' };
+    const under = (stat: string): Proc => ({ pid: 4200, ppid: CLI, stat, age: 60, command: 'npm run dev' });
+    expect(heldBackBy(facts({ cliRunning: false, procs: [shell, under('S')] }))).toBe('unread');
+    expect(heldBackBy(facts({ cliRunning: false, procs: [shell, under('Z')] }))).toBeNull();
+    expect(heldBackBy(facts({ cliRunning: false, procs: [shell] }))).toBeNull();
   });
 });
 

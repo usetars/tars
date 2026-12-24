@@ -8,6 +8,7 @@ import {
   consumeResumeSessionId,
   resetResumeTracking,
 } from '../../electron/utils/resume-session';
+import { PROJECT_REGISTRY_FILE } from '../../electron/constants';
 
 /**
  * Resuming an agent's conversation after a restart.
@@ -382,5 +383,54 @@ describe("a grok agent's session", () => {
     fs.rmSync(path.join(home, '.grok'), { recursive: true, force: true });
     writeTranscript(PROJECT, SESSION);
     expect(resolveResumeSessionId({ provider: 'grok', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBeNull();
+  });
+});
+
+/**
+ * A Qwen Code agent whose project's folder was moved (3.0.0). Qwen Code opens a session only from the folder its first
+ * line names (packages/core/src/services/sessionService.ts, sessionBelongsToCurrentProject), whatever folder its file is
+ * in. How it fails: the id is handed to `--resume`, which refuses it, and the agent does not start; a session begun in the
+ * new folder, or one of a project nobody moved, is not resumed either; nor one whose first line is long.
+ */
+describe("a Qwen Code session of a project that moved", () => {
+  const WAS = '/Users/you/old/tars';
+  const session = (folder: string, cwd: string, message = 'hi') => {
+    const dir = path.join(home, '.qwen', 'projects', (process.platform === 'win32' ? folder.toLowerCase() : folder).replace(/[^a-zA-Z0-9]/g, '-'), 'chats');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${SESSION}.jsonl`), `${JSON.stringify({ sessionId: SESSION, type: 'user', cwd, message })}\n${JSON.stringify({ sessionId: SESSION, type: 'assistant', cwd: PROJECT })}\n`);
+  };
+  const resumed = (over: Record<string, string> = {}) => resolveResumeSessionId({ provider: 'qwen-code', resumableSessionId: SESSION, projectPath: PROJECT, ...over }, home);
+  const moved = () => {
+    fs.mkdirSync(path.dirname(PROJECT_REGISTRY_FILE), { recursive: true });
+    fs.writeFileSync(PROJECT_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [{ path: PROJECT, formerPaths: [{ path: WAS }] }] }));
+  };
+  afterEach(() => { fs.rmSync(PROJECT_REGISTRY_FILE, { force: true }); fs.rmSync(path.join(home, '.qwen'), { recursive: true, force: true }); });
+
+  it('is not handed to it when it began in the folder before', () => {
+    session(PROJECT, WAS);
+    moved();
+    expect(resumed()).toBeNull();
+    const worktree = `${PROJECT}/.worktrees/x`;
+    session(worktree, `${WAS}/.worktrees/x`);
+    fs.rmSync(path.join(home, '.qwen', 'projects', PROJECT.replace(/[^a-zA-Z0-9]/g, '-')), { recursive: true });
+    expect(resumed({ worktreePath: worktree })).toBeNull();
+  });
+
+  it('is resumed when it began in the new one, or when nobody moved the project', () => {
+    session(PROJECT, PROJECT);
+    moved();
+    expect(resumed()).toBe(SESSION);
+    fs.rmSync(PROJECT_REGISTRY_FILE);
+    session(PROJECT, '/Users/you/elsewhere');
+    expect(resumed()).toBe(SESSION);
+  });
+
+  it('is told by its folder alone, however long its first message', () => {
+    const long = `"cwd":"${WAS}" ${'x'.repeat(100_000)}`;
+    moved();
+    session(PROJECT, PROJECT, long);
+    expect(resumed()).toBe(SESSION);
+    session(PROJECT, WAS, long);
+    expect(resumed()).toBeNull();
   });
 });

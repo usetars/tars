@@ -57,6 +57,8 @@ export function useElectronAgents() {
             prevAgent.error !== agent.error ||
             prevAgent.cliRunning !== agent.cliRunning ||
             prevAgent.leftFullscreen !== agent.leftFullscreen ||
+            // Text left in its field, which Stop asks about.
+            prevAgent.fieldText !== agent.fieldText ||
             // A new terminal under the same agent: its panel resends its size.
             prevAgent.ptyId !== agent.ptyId ||
             // Another agent's save can take this one's role, and a role
@@ -77,7 +79,12 @@ export function useElectronAgents() {
             // Asleep since when, and who is waking it: the line in place of
             // its task, branch or path says both.
             prevAgent.asleepSince !== agent.asleepSince ||
-            wakingKey(prevAgent.waking) !== wakingKey(agent.waking)
+            wakingKey(prevAgent.waking) !== wakingKey(agent.waking) ||
+            // Its folder gone, back, or found somewhere else: neither its button nor its project follows anything else.
+            !!prevAgent.pathMissing !== !!agent.pathMissing ||
+            prevAgent.projectMissingSince !== agent.projectMissingSince ||
+            prevAgent.projectPath !== agent.projectPath ||
+            prevAgent.worktreePath !== agent.worktreePath
           );
         });
         return hasChanged ? list : prev;
@@ -263,6 +270,11 @@ export function useElectronAgents() {
       setAgents(prev => prev.map(a => a.id === move.agentId ? { ...a, claudeAccountMove: move } : a));
     });
 
+    // A project's folder found somewhere else: its agents name it, which no tick says.
+    const unsubMoved = window.electronAPI!.projects?.onMoved?.(() => { void fetchAgents(); });
+    // Nor that an agent's folder is gone, or back.
+    const unsubMissing = window.electronAPI!.projects?.onMissingChanged?.(() => { void fetchAgents(); });
+
     // Also subscribe to agents:tick for reliable live status updates
     // (proven to reach all windows: tray panel uses this successfully)
     const unsubTick = window.electronAPI!.agent.onTick?.((tickAgents) => {
@@ -302,7 +314,7 @@ export function useElectronAgents() {
         // idle): the Chat counts it neither stopped nor idle.
         const changed = (a: AgentStatus, t: (typeof tickAgents)[number]) =>
           a.status !== t.status || a.currentTask !== t.currentTask || a.cliRunning !== t.cliRunning ||
-          a.leftFullscreen !== t.leftFullscreen || !!a.launching !== !!t.launching ||
+          a.leftFullscreen !== t.leftFullscreen || a.fieldText !== t.fieldText || !!a.launching !== !!t.launching ||
           // A permission question Tars holds, which the tick carries (#318).
           askKey(a.permissionAsk) !== askKey(t.permissionAsk) ||
           // Asleep since when, and who is waking it (#322): the tick carries both.
@@ -322,7 +334,7 @@ export function useElectronAgents() {
         return prev.map(a => {
           const tick = tickAgents.find(t => t.id === a.id);
           if (tick && changed(a, tick)) {
-            return { ...a, status: tick.status as AgentStatus['status'], currentTask: tick.currentTask, lastActivity: tick.lastActivity, cliRunning: tick.cliRunning, leftFullscreen: tick.leftFullscreen, launching: tick.launching, permissionAsk: tick.permissionAsk ?? undefined, asleepSince: tick.asleepSince, waking: tick.waking, checkpoint: tick.checkpoint, programStatus: tick.programStatus, waitingOn: tick.waitingOn, restSince: tick.restSince, statusSince: tick.statusSince };
+            return { ...a, status: tick.status as AgentStatus['status'], currentTask: tick.currentTask, lastActivity: tick.lastActivity, cliRunning: tick.cliRunning, leftFullscreen: tick.leftFullscreen, fieldText: tick.fieldText, launching: tick.launching, permissionAsk: tick.permissionAsk ?? undefined, asleepSince: tick.asleepSince, waking: tick.waking, checkpoint: tick.checkpoint, programStatus: tick.programStatus, waitingOn: tick.waitingOn, restSince: tick.restSince, statusSince: tick.statusSince };
           }
           return a;
         });
@@ -337,6 +349,8 @@ export function useElectronAgents() {
       unsubTick?.();
       unsubAccount?.();
       unsubMove?.();
+      unsubMoved?.();
+      unsubMissing?.();
     };
   }, [fetchAgents]);
 
@@ -460,6 +474,11 @@ export function useElectronFS() {
 
   useEffect(() => {
     fetchProjects();
+    const stops = [
+      window.electronAPI?.projects?.onMoved?.(() => { void fetchProjects(); }),
+      window.electronAPI?.projects?.onMissingChanged?.(() => { void fetchProjects(); }),
+    ];
+    return () => { for (const off of stops) off?.(); };
   }, [fetchProjects]);
 
   return {

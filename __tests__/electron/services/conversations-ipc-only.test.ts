@@ -10,6 +10,8 @@
  * 4. The same three for the past sessions of Tars's projects, listed and read (sessions:list, sessions:read, sessions:last), with the file that
  *    keeps their titles, and for taking a
  *    project off Tars (projects:remove), which stops or deletes its agents.
+ * 5. The same for a project whose folder is missing (projects:missing) and found again (projects:locate): an agent would move another's
+ *    conversations. The owner's own click is asked for too.
  */
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
@@ -17,7 +19,7 @@ import * as path from 'node:path';
 import { PRIVATE_DIR, SESSION_FOLDERS_FILE, SESSIONS_INDEX_FILE } from '../../../electron/constants';
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
-const MODULES = /recent-conversations|conversation-takeup|conversations-handlers|conversations:(listRecent|takeUp)|project-sessions|session-formats|opencode-store|sessions-handlers|sessions:(list|read|last)|SESSIONS_INDEX_FILE|SESSION_FOLDERS_FILE|sessions-index|session-folders|project-remove|removed-projects|projects-handlers|projects:removed?/;
+const MODULES = /recent-conversations|conversation-takeup|conversations-handlers|conversations:(listRecent|takeUp)|project-sessions|session-formats|opencode-store|sessions-handlers|sessions:(list|read|last)|SESSIONS_INDEX_FILE|SESSION_FOLDERS_FILE|sessions-index|session-folders|project-remove|removed-projects|projects-handlers|projects:removed?|project-locate|project-move|projects:locate|project-folders|projects:missing/;
 
 function sources(dir: string): string[] {
   const out: string[] = [];
@@ -60,6 +62,12 @@ describe('listing and taking up conversations are IPC only', () => {
     const text = fs.readFileSync(path.join(ROOT, 'electron', 'handlers', 'projects-handlers.ts'), 'utf8');
     expect(text).toMatch(/host\(\)\.handle\('projects:remove'/);
     expect(text).not.toMatch(/api-routes|registerRoute|createServer/);
+  });
+
+  it('5. so is finding a project\'s folder again, on the owner\'s click', () => {
+    const text = fs.readFileSync(path.join(ROOT, 'electron', 'handlers', 'projects-handlers.ts'), 'utf8');
+    expect(text).toMatch(/host\(\)\.handle\('projects:missing'/);
+    expect(text).toMatch(/host\(\)\.handle\('projects:locate', async \(event, params: unknown\) => \{\s*if \(!host\(\)\.fromOwner\(event\)\) return/);
   });
 
   it('4. so are the past sessions, through sessions-handlers.ts', () => {

@@ -78,7 +78,7 @@ import { scheduleTick } from '../../utils/agents-tick';
 import { checkpointProblem, writeCheckpoint, checkpointOfTask } from '../../core/agent-checkpoint';
 import { noteWaitingOn } from '../agent-watch';
 import { lastInterruptAt, pendingBackgroundWork, withSessionTruth } from '../agent-truth';
-import { turnInterruptedAt } from '../task-watch';
+import { tasksNow, turnInterruptedAt } from '../task-watch';
 import { noteLaunch, launchSettings, restartForSettings, type RestartOutcome, type RestartWait } from '../../core/agent-restart';
 import { cliAtWork, updateAgent, type AgentUpdate, type AgentUpdateResult } from '../../core/agent-update';
 import { listWorktreeFolders } from '../../core/agent-worktree';
@@ -1358,7 +1358,7 @@ async function terminalUsage(task: TaskWithResult): Promise<Record<string, unkno
   if (task.source === 'acp') return undefined;
   try {
     const sessions = new Set(task.sessionIds);
-    const tasks = (liveTaskLedger()?.tasks() ?? []).filter((t) => t.id === task.id || t.sessionIds.some((id) => sessions.has(id)));
+    const tasks = tasksNow().filter((t) => t.id === task.id || t.sessionIds.some((id) => sessions.has(id)));
     if (!tasks.some((t) => t.id === task.id)) tasks.push(task);
     const cost = (await readTaskCosts(tasks)).get(task.id);
     if (!cost?.tokens) return undefined;

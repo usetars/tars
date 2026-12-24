@@ -1,3 +1,4 @@
+import { noteFolder } from './agent-folder';
 import { apiListening, notListening } from './api-listening';
 import { hasClaudeHooks, resetHooksHeard, typedOnlyAtRest } from './end-of-turn';
 import { keyPrintOf } from '../services/cli-keys';
@@ -685,6 +686,31 @@ export function flushAgents(): void {
   flushAgentOutputs();
 }
 
+/**
+ * The fleet written now, for a project's folder that moved (core/project-move): it changes the file, so the file must
+ * hold what memory does. Throws when it does not.
+ */
+export function settleAgents(): void {
+  flushAgents();
+  if (!agentsLoaded || lastWrittenBody !== JSON.stringify([...agents.values()].map(persistable))) throw new Error('its agents could not be saved');
+}
+
+/** Each agent's paths as agents.json holds them now, onto the agents in memory. Nothing else of theirs changes. */
+export function readAgentPaths(): void {
+  const file = parseAgentsFile(fs.readFileSync(AGENTS_FILE, 'utf-8'));
+  if (!file) throw new Error('agents.json could not be read again');
+  for (const kept of file.agents) {
+    const agent = agents.get(kept.id);
+    if (!agent) continue;
+    // Not the folder its last terminal ran in: that is of this run.
+    for (const key of ['projectPath', 'secondaryProjectPath', 'worktreePath', 'cliPath', 'obsidianVaultPaths'] as const) {
+      if (kept[key] !== undefined) Object.assign(agent, { [key]: kept[key] });
+    }
+    noteFolder(agent);
+  }
+  markAgentsDirty();
+}
+
 function writeAgents(when: 'on-change' | 'now'): void {
   try {
     // Before the load, and after one that failed: never over an agents.json Tars has not read.
@@ -944,13 +970,9 @@ export function loadAgents() {
     }
 
     for (const agent of agentsArray) {
-      const workingPath = agent.worktreePath || agent.projectPath;
-      if (!fs.existsSync(workingPath)) {
-        console.warn(`Agent ${agent.id} has missing path: ${workingPath} - marking as pathMissing`);
-        agent.pathMissing = true;
-      } else {
-        agent.pathMissing = false;
-      }
+      const knownGone = agent.projectMissingSince;
+      if (noteFolder(agent)) console.warn(`Agent ${agent.id} has missing path: ${agent.worktreePath || agent.projectPath} - marking as pathMissing`);
+      if (agent.projectMissingSince !== knownGone) markAgentsDirty();
 
       // A stopped agent stays stopped across a restart, with who, when and
       // why, or the Dashboard resumes it at launch like any idle one. An

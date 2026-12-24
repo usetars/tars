@@ -135,6 +135,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('agent:list'),
     stop: (id: string, reason?: string) =>
       ipcRenderer.invoke('agent:stop', id, reason),
+    /** What stopping it now would cut, or null: work, text in its field, or `unread` and `unsure`, what Tars cannot tell. */
+    heldBack: (id: string): Promise<'works' | 'unread' | 'text' | 'unsure' | null> =>
+      ipcRenderer.invoke('agent:held-back', id),
     remove: (id: string) =>
       ipcRenderer.invoke('agent:remove', id),
     answerPermission: (id: string, decision: 'allow' | 'deny' | 'ask', reason?: string, fingerprint?: string) =>
@@ -215,6 +218,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       status: string; displayStatus: string; statusLine: string;
       currentTask: string; projectName: string; lastActivity: string; provider: string;
       leftFullscreen?: boolean;
+      fieldText?: 'text' | 'unsure';
     }>) => void) => {
       const listener = (_: unknown, data: unknown) => callback(data as Parameters<typeof callback>[0]);
       ipcRenderer.on('agents:tick', listener);
@@ -410,6 +414,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // A project taken off Tars, its folder left as it is (handlers/projects-handlers.ts)
   projects: {
     remove: (params: { path: string; agents: 'remove' | 'stop' }) => ipcRenderer.invoke('projects:remove', params),
+    locate: (params: { path: string; to: string }) => ipcRenderer.invoke('projects:locate', params),
+    missing: () => ipcRenderer.invoke('projects:missing'),
+    onMissingChanged: (callback: (missing: Array<{ path: string; added: boolean }>) => void) => {
+      const listener = (_: unknown, missing: Array<{ path: string; added: boolean }>) => callback(missing);
+      ipcRenderer.on('projects:missing-changed', listener);
+      return () => ipcRenderer.removeListener('projects:missing-changed', listener);
+    },
+    onMoved: (callback: (moved: { from: string; to: string }) => void) => {
+      const listener = (_: unknown, moved: { from: string; to: string }) => callback(moved);
+      ipcRenderer.on('projects:moved', listener);
+      return () => ipcRenderer.removeListener('projects:moved', listener);
+    },
     removed: () => ipcRenderer.invoke('projects:removed'),
     onRemovedChanged: (callback: (removed: string[]) => void) => {
       const listener = (_: unknown, removed: string[]) => callback(removed);

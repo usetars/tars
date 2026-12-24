@@ -134,6 +134,20 @@ function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** A lesson's keyed hash: over all it holds, the project it was learned in included. */
+export function signLesson(l: Omit<Lesson, 'tripwire'> | Lesson, key: Buffer): string {
+  const { tripwire: _omit, ...rest } = l as Lesson;
+  void _omit;
+  return crypto.createHmac('sha256', key).update(canonical(rest)).digest('hex');
+}
+
+/** Whether a lesson is as Tars signed it. */
+export function lessonTrusted(l: Lesson, key: Buffer): boolean {
+  const want = signLesson(l, key);
+  return typeof l.tripwire === 'string' && l.tripwire.length === want.length
+    && crypto.timingSafeEqual(Buffer.from(l.tripwire), Buffer.from(want));
+}
+
 export function createLessons(deps: LessonsDeps) {
   const now = deps.now ?? Date.now;
   const delay = deps.writeDelayMs ?? 500;
@@ -148,16 +162,8 @@ export function createLessons(deps: LessonsDeps) {
   let summarisedTo: number | undefined = loaded.summarisedTo;
   let timer: NodeJS.Timeout | null = null;
 
-  const sign = (l: Omit<Lesson, 'tripwire'> | Lesson, key: Buffer) => {
-    const { tripwire: _omit, ...rest } = l as Lesson;
-    void _omit;
-    return crypto.createHmac('sha256', key).update(canonical(rest)).digest('hex');
-  };
-  const trusted = (l: Lesson, key: Buffer) => {
-    const want = sign(l, key);
-    return typeof l.tripwire === 'string' && l.tripwire.length === want.length
-      && crypto.timingSafeEqual(Buffer.from(l.tripwire), Buffer.from(want));
-  };
+  const sign = signLesson;
+  const trusted = lessonTrusted;
   /** The rules of §5 again, on what the store holds now. */
   const stillAllowed = (l: Lesson) => {
     const n = normaliseLessonText(l.text);

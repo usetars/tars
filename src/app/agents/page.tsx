@@ -8,6 +8,7 @@ import { DesktopRequiredMessage } from '@/components/AgentList';
 import { AgentDetail } from '@/components/AgentsPage/AgentDetail';
 import { AgentRow, runOf, type AgentActions } from '@/components/AgentsPage/AgentRow';
 import { NameFilter, StateFilters } from '@/components/AgentsPage/Filters';
+import { useStopAsk } from '@/components/AgentsPage/StopDialog';
 import NewChatModal from '@/components/NewChatModal';
 import type { CreationMode, EditAgentData } from '@/components/NewChatModal/types';
 import { TemplatesManagerDialog } from '@/components/Templates/TemplatesManagerDialog';
@@ -226,15 +227,17 @@ export default function AgentsPage() {
     if (!result.success) alert(`Could not save template: ${result.error ?? 'unknown error'}`);
   }, [createTemplate]);
 
+  const { run: runOnceAsked, asking: stopAsked, dialog: stopDialog } = useStopAsk(run);
+
   const actions: AgentActions = useMemo(() => ({
-    run: agent => void run(agent),
+    run: runOnceAsked,
     running,
     openChat: agent => router.push(agentHref(agent.id)),
     edit: agent => setEditing(editDataOf(agent)),
     review: agent => requestReview({ project: agent.projectPath, repo: agent.worktreePath || agent.projectPath }),
     saveAsTemplate: agent => void saveAsTemplate(agent),
     remove: agent => void remove(agent),
-  }), [run, running, router, requestReview, saveAsTemplate, remove]);
+  }), [runOnceAsked, running, router, requestReview, saveAsTemplate, remove]);
 
   if (!hasElectron && typeof window !== 'undefined') return <DesktopRequiredMessage />;
   if (isLoading && agents.length === 0) {
@@ -259,7 +262,8 @@ export default function AgentsPage() {
             <>
               <Button onClick={() => setTemplatesOpen(true)}><LayoutTemplate aria-hidden className="w-3.5 h-3.5" />Templates</Button>
               <Button onClick={() => setCreating('team')}><Users aria-hidden className="w-3.5 h-3.5" />New team</Button>
-              <Button variant="primary" onClick={() => setCreating('agent')}><Plus aria-hidden className="w-3.5 h-3.5" />New agent</Button>
+              {/* Behind Stop's question nothing is orange (8.50). */}
+              <Button variant={stopAsked ? 'secondary' : 'primary'} onClick={() => setCreating('agent')}><Plus aria-hidden className="w-3.5 h-3.5" />New agent</Button>
             </>
           )}
         </header>
@@ -338,6 +342,7 @@ export default function AgentsPage() {
         />
       )}
 
+      {stopDialog}
       <NewChatModal
         open={creating !== null}
         onClose={() => setCreating(null)}

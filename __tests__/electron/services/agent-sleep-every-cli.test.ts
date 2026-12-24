@@ -31,6 +31,9 @@ import type { AgentStatus } from '../../../electron/types';
  *    that starts the real one, and the real one under it reads as a tool at work, so every pass says `busy` and the
  *    agent never sleeps: codex's node wrapper starts its native binary; Qwen Code relaunches itself in a second node
  *    (its cli.js) with more memory. A tool at work under the real CLI must still keep it awake.
+ * 10. (3.0.0) A pi session whose folder was moved since: pi asks what to do before it opens it (its CHANGELOG, "When a
+ *    session's working directory no longer exists"), and nobody answers in an agent's terminal. `--fork <file>` goes on
+ *    with it in the folder pi starts in, under a new id, the file left as it is; only for a folder that is gone.
  */
 
 const SHELL = 7100;
@@ -174,6 +177,26 @@ describe('a pi agent', () => {
       expect(line(`${ID}'; touch /tmp/owned; '`)).not.toContain('--session');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('10. a session whose folder is gone is gone on with in the new one, by a copy; one whose folder is there, as it was', () => {
+    const agentId = `pi-${Math.random().toString(36).slice(2, 8)}`;
+    const dir = piSessionDir(DATA_DIR, agentId);
+    const here = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-here-'));
+    const pi = new PiProvider();
+    const line = (id: string, forkSession = false) => pi.buildInteractiveCommand({ agentId, binaryPath: 'pi', resumeSessionId: id, forkSession } as never);
+    const gone = piSession(dir, 'gone.jsonl', { type: 'session', id: ID, cwd: path.join(here, 'moved-away') });
+    const there = piSession(dir, 'there.jsonl', { type: 'session', id: OTHER, cwd: here });
+    try {
+      expect(line(ID)).toContain(` --fork '${gone}'`);
+      expect(line(ID)).not.toContain('--session');
+      expect(line(ID, true), 'a restart still starts a new one').not.toContain('--fork');
+      expect(line(OTHER)).toContain(` --session '${there}'`);
+      expect(line(OTHER)).not.toContain('--fork');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(here, { recursive: true, force: true });
     }
   });
 });

@@ -43,6 +43,9 @@ export function fallAsleep(agent: AgentStatus, screen: string | undefined, now: 
   if (agent.currentSessionId) {
     agent.lastKilledSessionId = agent.currentSessionId;
     sleptIn.set(agent.id, agent.currentSessionId);
+  } else if (agent.lastKilledSessionId) {
+    // Closed before its CLI registered one: the next start resumes the session the last one ended, if any.
+    sleptIn.set(agent.id, agent.lastKilledSessionId);
   }
   agent.currentSessionId = undefined;
   resetHooksHeard(agent);
@@ -152,4 +155,13 @@ export async function wakeAgent(agent: AgentStatus, by: string, via: AgentWakeVi
     wakers.delete(agent.id);
     return { success: false, error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+/**
+ * An agent Tars closed itself, opened again on the conversation it had, asleep still or not: a start that failed
+ * meanwhile, its folder missing, may have taken the one resume of this run.
+ */
+export function openOnItsConversation(agent: AgentStatus): Promise<WakeAnswer> {
+  resumeOnNextStart(agent.id);
+  return agent.status === 'asleep' ? wakeAgent(agent, 'Tars', 'wake') : launchAgent(agent.id, '');
 }

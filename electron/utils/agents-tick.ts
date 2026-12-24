@@ -4,6 +4,7 @@ import { broadcastToAllWindows } from './broadcast';
 import { extractStatusLine } from './ansi';
 import { ptyProcesses } from '../core/pty-manager';
 import { cliRunningIn } from '../core/agent-pty';
+import { fieldTextIn, onFieldText } from '../core/field-text';
 import { leftFullscreenIn } from '../core/terminal-mirror';
 import { launchesPending, sessionStarting, setLaunchListener } from '../core/agent-launch';
 import { publishedWaitingOn } from './waiting-on';
@@ -42,6 +43,8 @@ export interface AgentTickItem {
   /** The CLI repaints inline on an alternate screen it never left, so the
    *  wheel reaches nothing. See RepaintWatch in core/terminal-mirror.ts. */
   leftFullscreen: boolean;
+  /** Text left in its field. See AgentStatus.fieldText. */
+  fieldText?: AgentStatus['fieldText'];
   /** A launch is on its way and its session is not up yet (sessionStarting). */
   launching: boolean;
   /** Since when it is asleep. See AgentStatus.asleepSince. */
@@ -126,6 +129,7 @@ export function buildTickPayload(): AgentTickItem[] {
         asleepSince: a.asleepSince,
         waking,
         leftFullscreen: leftFullscreenIn(a.ptyId ? ptyProcesses.get(a.ptyId) : undefined),
+        fieldText: fieldTextIn(a.ptyId ? ptyProcesses.get(a.ptyId) : undefined),
         remoteLink: a.remoteLink,
       };
     })
@@ -161,3 +165,5 @@ function watchLaunches(): void {
 }
 
 setLaunchListener(watchLaunches);
+// Nor does a status move with the text left in a field.
+onFieldText(scheduleTick);

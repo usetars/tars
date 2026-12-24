@@ -138,6 +138,8 @@ export interface OrchestratorFacts {
 
 export interface ChatStore {
   problem(): ChatsProblem | null;
+  /** The file was changed under the store (core/project-move): read again. */
+  reload(): void;
   /** Every chat, by project then number, as copies; `seq` moves at each change written. */
   list(): { seq: number; chats: Chat[] };
   get(chatId: unknown): Chat | undefined;
@@ -503,6 +505,14 @@ export function createChatStore(opts: {
 
   const store: ChatStore = {
     problem: () => (problem ? { ...problem } : null),
+
+    reload() {
+      state = { numbers: {}, chats: [] };
+      writable = true;
+      problem = null;
+      seq += 1;
+      load();
+    },
 
     list: () => ({ seq, chats: [...state.chats].sort(byProjectThenNumber).map(copy) }),
 

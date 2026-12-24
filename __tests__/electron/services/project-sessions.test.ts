@@ -39,6 +39,8 @@
  * 25. The number for each CLI counts what was sent and not what there is.
  * 26. A project worked in with another CLI than Claude Code is not found, or a worktree is taken for a project.
  * 27. The last date of each project reads whole transcripts.
+ * 28. A project whose folder was moved loses the sessions that name where it was, its worktrees' too; or they go to it
+ *     though another project is in that folder now.
  */
 import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest';
 import * as fs from 'node:fs';
@@ -80,6 +82,7 @@ const sessions = (over: Partial<ProjectSessionsDeps> = {}) => createProjectSessi
   home,
   projects: () => [alpha, beta],
   removed: () => removed,
+  formerPaths: () => [],
   agents: () => agents,
   held: () => [],
   secrets: async () => secrets,
@@ -716,6 +719,21 @@ describe('reading', () => {
     fs.mkdirSync(dir, { recursive: true });
     fs.symlinkSync(secret, path.join(dir, `${id(1)}.jsonl`));
     expect((await sessions().list()).total).toBe(0);
+  });
+
+  it('28. a project whose folder was moved keeps the sessions of where it was', async () => {
+    const was = path.join(home, 'before', 'alpha');
+    codex(was, 1);
+    codex(path.join(was, '.worktrees', 'fix'), 2);
+    codex(`${was}-2`, 3);
+    claude(was, 4);
+    const formerPaths = (p: string) => (p === alpha ? [was] : []);
+    const { sessions: rows } = await sessions({ formerPaths }).list({ projectPath: alpha });
+    expect(rows.map(r => r.projectPath)).toEqual([alpha, alpha, alpha]);
+    expect((await sessions().list({ projectPath: alpha })).total).toBe(0);
+    // Another project is there now: they are its own.
+    codex(beta, 5);
+    expect((await sessions({ formerPaths: p => (p === alpha ? [beta] : []) }).list({ projectPath: beta })).total).toBe(1);
   });
 
   it('a transcript that has gone since it was listed says so', async () => {

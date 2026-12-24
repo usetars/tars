@@ -16,12 +16,12 @@ const ICON = 'w-3.5 h-3.5 shrink-0';
 
 export const projectHref = (path: string) => `/project?path=${encodeURIComponent(path)}`;
 
-/** The button at the end of a window's title. */
-export function CloseButton({ onClose }: { onClose: () => void }) {
-  const { control, tip } = useNameTip<HTMLButtonElement, { onClick: () => void }>({ onClick: onClose }, 'Close');
+/** The button at the end of a window's title; `disabled` while what it asked for cannot be left. */
+export function CloseButton({ onClose, disabled = false }: { onClose: () => void; disabled?: boolean }) {
+  const { control, tip } = useNameTip<HTMLButtonElement, { onClick: () => void; 'aria-disabled'?: boolean }>({ onClick: () => { if (!disabled) onClose(); }, 'aria-disabled': disabled || undefined }, 'Close');
   return (
     <>
-      <button type="button" {...control} className="w-8 h-8 flex items-center justify-center border border-border-accent text-text-secondary hover:text-foreground hover:bg-secondary transition-colors">
+      <button type="button" {...control} className={`w-8 h-8 flex items-center justify-center border border-border-accent text-text-secondary transition-colors ${disabled ? 'opacity-40 cursor-not-allowed' : 'hover:text-foreground hover:bg-secondary'}`}>
         <X aria-hidden className="w-4 h-4" />
       </button>
       {tip}
@@ -58,7 +58,7 @@ export function RemoveDialog({ line, chats, onClose, onRemoved }: { line: Projec
     await refreshChats();
     return why;
   }, () => { onClose(); onRemoved?.(); });
-  const says = removalLines({ path: line.path, agents: line.team.length, chats: chatsToSettle(chats, line.path) });
+  const says = removalLines({ path: line.path, agents: line.team.length, chats: chatsToSettle(chats, line.path), missing: line.missing });
   return (
     <DialogShell
       width={640}

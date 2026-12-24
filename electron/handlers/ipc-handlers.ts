@@ -91,6 +91,7 @@ import { spawnAgentPty, cliRunningIn, agentShell, agentPtyEnv } from '../core/ag
 import { resolveShell, shellArgs, childEnv, toLaunch, withPath, resolveCliBinary, cliEnv } from '../platform';
 import { spawnSkillInstallerOnWindows, startPluginInstallOnWindows } from '../core/installer-pty';
 import { updateSharedJsonSync } from '../utils/shared-file';
+import { fieldTextIn } from '../core/field-text';
 import { terminalSnapshot, leftFullscreenIn, rememberPanelSize, resizeTerminalMirror } from '../core/terminal-mirror';
 import { probeVersion } from '../core/version-probe';
 import { codexHome, readCodexModels } from '../providers/codex-cli';
@@ -107,6 +108,7 @@ import type { ProjectSessions } from '../services/project-sessions';
 import { folderIssueOf } from '../services/recent-conversations';
 import type { RemovedProjects } from '../services/removed-projects';
 import { bindOnWindowName } from '../services/default-correctors';
+import { noteFolder } from '../core/agent-folder';
 import { setFirstTask, spendFirstTask, withFirstTask } from '../core/first-task';
 import { agentInbox } from '../services/agent-inbox';
 import { registerChromeSwitchHandlers } from '../services/chrome-without-asking';
@@ -583,8 +585,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // shell prompt with no indication that anything had failed. Projects do get
     // moved and deleted, so this is a normal state, not a corrupt one.
     const startDir = agent.worktreePath || agent.projectPath;
-    if (!fs.existsSync(startDir)) {
-      agent.pathMissing = true;
+    if (noteFolder(agent)) {
       agent.status = 'error';
       agent.currentTask = `Folder not found: ${startDir}`;
       agent.lastActivity = new Date().toISOString();
@@ -598,7 +599,6 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
         `Point the agent at another folder in its settings, or delete it.`,
       );
     }
-    agent.pathMissing = false;
 
     // A conversation of the user's taken up as this agent: at its first start, checked again (the Audit's B.6 on the
     // 30-day take-up): open in another terminal, or a folder that no longer passes a project's guards, refuses.
@@ -1108,6 +1108,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       output: screen === undefined ? agent.output : [screen],
       cliRunning: cliRunningIn(ptyProcess),
       leftFullscreen: leftFullscreenIn(ptyProcess),
+      fieldText: fieldTextIn(ptyProcess),
       launching, waking: publishedWaking(agent, launching), waitingOn: publishedWaitingOn(agent),
       taskBanner: taskBannerOf(agent.id),
     };
@@ -1127,6 +1128,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       output: [],
       cliRunning: cliRunningIn(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined),
       leftFullscreen: leftFullscreenIn(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined),
+      fieldText: fieldTextIn(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined),
       launching: sessionStarting(agent), waking: publishedWaking(agent, sessionStarting(agent)), waitingOn: publishedWaitingOn(agent),
       taskBanner: taskBannerOf(agent.id),
     }));

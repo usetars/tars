@@ -1,6 +1,7 @@
 import * as path from 'path';
-import { DATA_DIR, privatePath } from '../constants';
+import { DATA_DIR, privatePath, PROJECT_REGISTRY_FILE } from '../constants';
 import { agents } from '../core/agent-manager';
+import { tasksWhereTheyAre } from '../core/project-former-paths';
 import { hasOrchestratorPowers } from '../core/agent-role';
 import { agentStatusEmitter } from './agent-events';
 import { pendingBackgroundWork } from './agent-truth';
@@ -94,6 +95,11 @@ export function turnInterruptedAt(agentId: string): number | undefined {
   return interruptedAt.get(agentId);
 }
 
+/** Every task, its folders where they are now: what its session holds is looked for there. */
+export function tasksNow(): TaskRecord[] {
+  return tasksWhereTheyAre(liveTaskLedger()?.tasks() ?? [], [...agents.values()].map(a => a.projectPath).filter(Boolean), PROJECT_REGISTRY_FILE);
+}
+
 /** The tasks the Usage page asks for, priced: usage:tasks. */
 /**
  * usage:by-provider: the usage ledger, and the tasks typed into the terminals of the CLIs whose tokens are in no Claude
@@ -101,12 +107,12 @@ export function turnInterruptedAt(agentId: string): number | undefined {
  * Usage page's totals count them, at their price or as unknown (BAC-906 line 9).
  */
 export async function usageWithTerminalTasks(sinceDays?: number): Promise<ReturnType<typeof usageByProvider>> {
-  const own = ownTranscriptTasks(liveTaskLedger()?.tasks() ?? []);
+  const own = ownTranscriptTasks(tasksNow());
   return usageByProvider(sinceDays, terminalTaskUsage(own, await readTaskCosts(own)));
 }
 
 export async function tasksReport(query: TaskQuery = {}, now = Date.now()): Promise<TaskReport & { agentNames: Record<string, string> }> {
-  const all: TaskRecord[] = liveTaskLedger()?.tasks() ?? [];
+  const all = tasksNow();
   const priced = withDescendants(selectTasks(all, query, now), all);
   const report = taskReport(priced, await readTaskCosts(priced), query, now);
   // Names as they are now; a deleted agent has none, and the page says so.

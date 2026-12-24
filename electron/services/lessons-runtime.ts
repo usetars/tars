@@ -39,6 +39,9 @@ export function ensureLessonsKey(make: boolean, env: NodeJS.ProcessEnv = process
   return (loading ??= loadLessonsKey().then((k) => { key = k; }));
 }
 
+/** What signs the lessons, for a project whose folder moved: its lessons name it, and are signed again. */
+export const lessonsKey = (): Buffer | undefined => key;
+
 /** One name per line, `#` opening a comment: the list scripts/check-private-names.mjs reads too. */
 export function readPrivateNames(file = privatePath('private-names.txt')): string[] {
   try {

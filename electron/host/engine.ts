@@ -29,6 +29,7 @@ import {
   handleStatusChangeNotification,
 } from '../core/agent-manager';
 
+import { recoverMoves } from '../core/project-move/move';
 import { ptyProcesses, quickPtyProcesses, skillPtyProcesses, pluginPtyProcesses } from '../core/pty-manager';
 import { ensureLessonsKey } from '../services/lessons-runtime';
 import { migrateDefaultCorrectors } from '../services/default-correctors';
@@ -409,6 +410,13 @@ export async function prepareEngine(): Promise<PreparedEngine> {
 
   // Ensure data directory exists
   ensureDataDir();
+
+  // A project's folder being found again when the last run stopped: put back whole, before anything reads what it
+  // changed (core/project-move/move.ts). The settings were read already, as the program loaded.
+  const { putBack, stuck } = recoverMoves({ privateDir: PRIVATE_DIR });
+  if (putBack.length) loadAppSettings();
+  for (const m of putBack) console.warn(`[project-move] ${m.from} was being moved to ${m.to} when Tars stopped: all of it is back`);
+  for (const m of stuck) console.error(`[project-move] ${m.from} was being moved to ${m.to}: some of it could not be put back, tried again at the next start`);
 
   // Narrow the credential files on installs that predate the 0600 write.
   // A `mode` passed to writeFileSync only applies at creation, so an

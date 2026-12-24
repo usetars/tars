@@ -25,6 +25,8 @@ export interface ProjectRemovalDeps {
   deleteAgent(id: string): Promise<{ savedTo?: string; worktreeKept?: string }>;
   stopAgent(id: string): Promise<void>;
   removed: RemovedProjects;
+  /** Tars's projects whose folder is not on the disk any more: removed too, though nobody added them. */
+  missing(): string[];
   /** No longer the default project, nor a hidden one. */
   forgetSettings(folder: string): void;
 }
@@ -124,7 +126,7 @@ export function createProjectRemoval(deps: ProjectRemovalDeps): { remove(params:
       if (typeof p.path !== 'string' || !path.isAbsolute(p.path)) return no('invalid', 'A project is removed by the full path of its folder.');
       if (p.agents !== 'remove' && p.agents !== 'stop') return no('invalid', 'Say whether the project\'s agents are deleted or stopped.');
       const asked = p.path;
-      const folder = deps.projects().find(x => sameFolder(x, asked));
+      const folder = [...deps.projects(), ...deps.missing()].find(x => sameFolder(x, asked));
       if (!folder) return no('not-added', 'Only a folder you added can be removed.');
       const key = path.resolve(folder);
       if (running.has(key)) return no('busy', 'This project is already being removed.');

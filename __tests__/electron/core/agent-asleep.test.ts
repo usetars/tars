@@ -34,6 +34,10 @@ import * as path from 'path';
  *    left a tombstone because the agent no longer reads `asleep`: its hooks are
  *    refused and Tars never sees it. Or the stop's who and why are taken for a
  *    wake. Or a session it slept in once, woken since, lifts a later tombstone.
+ * 18. (3.0.0, before its code) Closed before its CLI registered a session, as an agy started again with no prompt is: the
+ *    session its wake resumes is the one the start before ended, still a tombstone, and every post of it is refused.
+ * 19. (3.0.0, before its code) Closed for its project's move, then woken where there was no folder: that start failed but
+ *    took the one resume of this run, and the agent is opened on an empty conversation, asleep still or not.
  */
 
 const { tmp, AGENTS_FILE } = vi.hoisted(() => {
@@ -58,7 +62,7 @@ vi.mock('electron', () => ({
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 
 import type { AgentStatus } from '../../../electron/types';
-import { fallAsleep, wakeFromSleep, noteWaker, publishedWaking, screenWhileAsleep, wakeAgent, wakesOnKey } from '../../../electron/core/agent-asleep';
+import { fallAsleep, wakeFromSleep, noteWaker, publishedWaking, screenWhileAsleep, openOnItsConversation, wakeAgent, wakesOnKey } from '../../../electron/core/agent-asleep';
 import { consumeResumeSessionId, resetResumeTracking } from '../../../electron/utils/resume-session';
 import { launchBegins, registerAgentLauncher, resetLaunches } from '../../../electron/core/agent-launch';
 import { encodeClaudeProjectDir } from '../../../electron/platform/claude-project-dir';
@@ -150,6 +154,31 @@ describe('asleep', () => {
     expect(a.lastKilledSessionId).toBeUndefined();
     expect(a.status, 'a start, not a wake: clearStop says it is over').toBe('stopped');
     expect(a.waking).toBeUndefined();
+  });
+
+  it('18. with no session registered yet, the wake lifts the tombstone of the one it resumes', () => {
+    const a = agent({ provider: 'antigravity', currentSessionId: undefined, lastKilledSessionId: SID });
+    fallAsleep(a, undefined, Date.now());
+    expect(a.lastKilledSessionId).toBe(SID);
+    wakeFromSleep(a);
+    expect(a.lastKilledSessionId).toBeUndefined();
+    const b = agent({ id: 'w3', currentSessionId: undefined, lastKilledSessionId: 'another-session' });
+    fallAsleep(b, undefined, Date.now());
+    wakeFromSleep(b);
+    expect(b.lastKilledSessionId, 'one it does not resume stands').toBe('another-session');
+  });
+
+  it('19. is opened on its conversation, even when a start that failed had taken the resume', async () => {
+    for (const status of ['asleep', 'idle'] as const) {
+      const a = agent();
+      const resumed: Array<string | null> = [];
+      registerAgentLauncher(async () => { resumed.push(consumeResumeSessionId(a, tmp)); return { success: true }; });
+      fallAsleep(a, undefined, Date.now());
+      expect(consumeResumeSessionId(a, tmp), 'the start that failed').toBe(SID);
+      a.status = status;
+      expect(await openOnItsConversation(a)).toMatchObject({ success: true });
+      expect(resumed, status).toEqual([SID]);
+    }
   });
 
   it('17. a session it slept in, woken since, lifts no later tombstone', () => {

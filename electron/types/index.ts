@@ -217,9 +217,13 @@ export interface AgentStatus {
    *  screen it never left, which leaves the wheel reaching nothing (RepaintWatch
    *  in core/terminal-mirror.ts). Never stored, like cliRunning. */
   leftFullscreen?: boolean;
+  /** Whether text is left in its field, typed and not sent (core/field-text.ts). Never stored, like cliRunning. */
+  fieldText?: 'text' | 'unsure';
   character?: AgentCharacter;
   name?: string;
   pathMissing?: boolean;
+  /** When its project's own folder was first found gone (core/agent-folder.ts); none while it is there. */
+  projectMissingSince?: string;
   /** @deprecated use permissionMode instead */
   skipPermissions?: boolean;
   permissionMode?: AgentPermissionMode;

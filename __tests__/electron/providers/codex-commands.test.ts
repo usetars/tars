@@ -47,6 +47,9 @@ import * as path from 'node:path';
  *     that has no such switch) has only codex's rule on `-c` to keep it out of the shared server, and off another
  *     agent's identity (the Audit on #913). Such a codex gets databases of its own, as a worker's does; with
  *     --no-daemon it keeps the shared ones, and its queue.
+ * 12. (3.0.0) A session resumed in another folder than the one it began in, its project's folder having been moved: codex
+ *     asks which of the two to work in before it opens it (codex-rs/tui/src/session_resume.rs), and nobody answers in an
+ *     agent's terminal. `--cd <the agent's folder>` settles it; a session begun, not resumed, is given none.
  */
 
 import { CodexProvider } from '../../../electron/providers/codex-provider';
@@ -126,6 +129,20 @@ describe("an agent's terminal", () => {
       if (params.resumeSessionId) expect(at).toBeGreaterThan(argv.indexOf(params.forkSession ? 'fork' : 'resume'));
       expect(argv[argv.length - 1]).toBe(PROMPT);
     }
+  });
+
+  it('12. a session resumed or forked works in the agent\'s folder, wherever it began', () => {
+    const SESSION = '019a5f3c-1d2e-7f00-8a9b-0c1d2e3f4a5b';
+    const workingDir = "/Users/you/it's here/atlas";
+    for (const forkSession of [false, true]) {
+      const argv = argvOf(provider.buildInteractiveCommand({ binaryPath: codex016, prompt: PROMPT, resumeSessionId: SESSION, forkSession, workingDir }));
+      const at = argv.indexOf('--cd');
+      expect(at).toBeGreaterThan(argv.indexOf(forkSession ? 'fork' : 'resume'));
+      expect(argv[at + 1]).toBe(workingDir);
+      expect(argv.slice(-2)).toEqual([SESSION, PROMPT]);
+    }
+    expect(argvOf(provider.buildInteractiveCommand({ binaryPath: codex016, prompt: PROMPT, workingDir }))).not.toContain('--cd');
+    expect(argvOf(provider.buildInteractiveCommand({ binaryPath: codex016, prompt: PROMPT, resumeSessionId: SESSION }))).not.toContain('--cd');
   });
 
   it('the model and the effort, the prompt last and whole', () => {

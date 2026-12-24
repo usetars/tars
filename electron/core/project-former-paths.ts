@@ -15,6 +15,7 @@
  * it) is nobody's former path, nor is one two records claim. A real former path belongs to no live project.
  */
 import * as fs from 'fs';
+import * as path from 'path';
 import { isUnder, samePath } from '../platform/path-compare';
 
 /** The most of the registry Tars reads: a record per project is a few hundred bytes. */
@@ -89,4 +90,41 @@ export function formerPathsOf(projectPath: string, file: string, fleet: readonly
     out.push(p);
   }
   return out;
+}
+
+/** For what was recorded under a project's path, a task or a turn: the project where it is now, a folder in it too, or the path as it is. */
+export function projectNowOf(projects: readonly string[], file: string, platform: NodeJS.Platform = process.platform): (recorded: string) => string {
+  const now = new Map<string, string>();
+  for (const project of new Set(projects)) {
+    for (const was of formerPathsOf(project, file, projects, platform)) {
+      // A new project may have been made there since.
+      if (!projects.some(p => samePath(p, was, platform))) now.set(was, project);
+    }
+  }
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  // The longest first: a project that was inside another is not read as a folder of it.
+  const deepest = [...now].sort(([a], [b]) => b.length - a.length);
+  return recorded => {
+    const exact = now.get(recorded);
+    if (exact !== undefined) return exact;
+    const found = deepest.find(([was]) => isUnder(recorded, was, platform));
+    if (!found) return recorded;
+    const [was, project] = found;
+    // Where a project is now, inside a folder one had.
+    if (projects.some(q => isUnder(q, was, platform) && (samePath(recorded, q, platform) || isUnder(recorded, q, platform)))) return recorded;
+    return p.join(project, p.relative(was, recorded));
+  };
+}
+
+/** The tasks, each with its folders where they are now: a task keeps those it ran in, and its session's file followed the project. */
+export function tasksWhereTheyAre<T extends { projectPath: string | null; worktreePath: string | null }>(tasks: readonly T[], projects: readonly string[], file: string, platform: NodeJS.Platform = process.platform): T[] {
+  const now = projectNowOf(projects, file, platform);
+  return tasks.map(t => ({ ...t, projectPath: t.projectPath && now(t.projectPath), worktreePath: t.worktreePath && now(t.worktreePath) }));
+}
+
+/** Where a folder of a project (the project's own, or a worktree in it) was, for each place the project has been. */
+export function foldersBefore(folder: string, projectPath: string, file: string, fleet: readonly string[], platform: NodeJS.Platform = process.platform): string[] {
+  if (!samePath(folder, projectPath, platform) && !isUnder(folder, projectPath, platform)) return [];
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  return formerPathsOf(projectPath, file, fleet, platform).map(was => p.join(was, p.relative(projectPath, folder)));
 }
