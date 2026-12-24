@@ -141,9 +141,9 @@ function registryMoved(held: unknown, m: Mover, ctx: FileContext): unknown {
     ],
   });
   const isIts = (r: unknown) => m.at(pathOf(r)) !== pathOf(r);
-  const at = records.filter(isIts).map(r => pathKey(m.at(pathOf(r)), m.platform));
-  if (new Set(at).size < at.length) throw underTwoNames('a record');
   const unrecorded = ctx.projects.filter(p => !records.some(r => samePath(pathOf(r), p, m.platform)));
+  const at = [...records.filter(isIts).map(pathOf), ...unrecorded].map(p => pathKey(m.at(p), m.platform));
+  if (new Set(at).size < at.length) throw underTwoNames('a record');
   return { ...file, projects: [...records.map(r => (isIts(r) ? moved(r as Obj, pathOf(r)) : r)), ...unrecorded.map(p => moved({}, p))] };
 }
 

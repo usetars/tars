@@ -82,7 +82,7 @@ export function createProjectLocate(deps: ProjectLocateDeps): { locate(params: u
       if (isUnder(other, to)) return `${to} holds another project, ${other}.`;
       if (isUnder(to, other)) return `${to} is inside another project, ${other}.`;
     }
-    const twin = known.find((p, i) => m.at(p) !== p && known.slice(0, i).some(q => !samePath(p, q) && samePath(realOf(p), realOf(q))));
+    const twin = known.find((p, i) => m.at(realOf(p)) !== realOf(p) && known.slice(0, i).some(q => !samePath(p, q) && samePath(realOf(p), realOf(q))));
     if (twin) return `Tars has it twice, as ${known.find(q => samePath(realOf(q), realOf(twin)))} and ${twin}. Remove one of the two first.`;
     const its = (p: string | undefined) => !!p && m.at(p) !== p;
     const running = agents.filter(a => (its(a.projectPath) || its(a.worktreePath)) && deps.running(a));

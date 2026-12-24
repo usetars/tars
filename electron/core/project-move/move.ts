@@ -99,7 +99,7 @@ export function realOf(p: string, realpath: (p: string) => string = fs.realpathS
   try { return realpath(p); } catch { /* gone, or part of it */ }
   let link: string | undefined;
   try { if (links) link = fs.readlinkSync(p); } catch { /* no link */ }
-  if (link !== undefined) return realOf(path.resolve(path.dirname(p), link), realpath, links - 1);
+  if (link !== undefined) return realOf(path.resolve(realOf(path.dirname(p), realpath, links - 1), link), realpath, links - 1);
   const up = path.dirname(p);
   return up === p ? p : path.join(realOf(up, realpath, links), path.basename(p));
 }

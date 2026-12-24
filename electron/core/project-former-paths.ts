@@ -102,10 +102,12 @@ export function projectNowOf(projects: readonly string[], file: string, platform
   return recorded => {
     const exact = now.get(recorded);
     if (exact !== undefined) return exact;
-    // Where a project is now, which may be inside a folder it had.
-    if (!deepest.length || projects.some(project => samePath(recorded, project, platform) || isUnder(recorded, project, platform))) return recorded;
-    for (const [was, project] of deepest) if (isUnder(recorded, was, platform)) return p.join(project, p.relative(was, recorded));
-    return recorded;
+    const found = deepest.find(([was]) => isUnder(recorded, was, platform));
+    if (!found) return recorded;
+    const [was, project] = found;
+    // Where a project is now, inside a folder one had.
+    if (projects.some(q => isUnder(q, was, platform) && (samePath(recorded, q, platform) || isUnder(recorded, q, platform)))) return recorded;
+    return p.join(project, p.relative(was, recorded));
   };
 }
 
