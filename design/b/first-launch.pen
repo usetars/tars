@@ -20424,120 +20424,167 @@
                 "top": 1,
                 "bottom": 1
               },
-              "gap": 14,
-              "padding": [
-                16,
-                0
-              ],
-              "alignItems": "center",
+              "layout": "vertical",
               "children": [
                 {
-                  "type": "icon",
-                  "id": "s202e5",
-                  "name": "loader",
-                  "width": 18,
-                  "height": 18,
-                  "icon": "loader",
-                  "library": "lucide",
-                  "fill": "$b-accent"
-                },
-                {
                   "type": "frame",
-                  "id": "s202e6",
-                  "name": "t",
-                  "layout": "vertical",
-                  "gap": 3,
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "s202e7",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "Finish in your browser",
-                      "fontFamily": "Geist",
-                      "fontSize": 15,
-                      "fontWeight": "500"
-                    },
-                    {
-                      "type": "text",
-                      "id": "s202e8",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "github.com · then account.tars.example",
-                      "fontFamily": "$font-mono",
-                      "fontSize": 12.5,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "s202e9",
-                  "name": "sp",
+                  "id": "fcd004",
+                  "name": "browser",
                   "width": "fill_container",
-                  "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "s202eA",
-                  "name": "button Open the page again",
-                  "height": 40,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "gap": 8,
+                  "gap": 14,
                   "padding": [
-                    0,
-                    16
+                    16,
+                    0
                   ],
-                  "justifyContent": "center",
                   "alignItems": "center",
                   "children": [
                     {
                       "type": "icon",
-                      "id": "s202eB",
-                      "name": "external-link",
-                      "width": 15,
-                      "height": 15,
-                      "icon": "external-link",
+                      "id": "s202e5",
+                      "name": "loader",
+                      "width": 18,
+                      "height": 18,
+                      "icon": "loader",
                       "library": "lucide",
-                      "fill": "$b-text"
+                      "fill": "$b-accent"
                     },
                     {
-                      "type": "text",
-                      "id": "s202eC",
+                      "type": "frame",
+                      "id": "s202e6",
                       "name": "t",
-                      "fill": "$b-text",
-                      "content": "Open the page again",
-                      "fontFamily": "Geist",
-                      "fontSize": 13.5,
-                      "fontWeight": "500"
+                      "layout": "vertical",
+                      "gap": 3,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "s202e7",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Finish in your browser",
+                          "fontFamily": "Geist",
+                          "fontSize": 15,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "s202e8",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "github.com · then account.tars.example",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 12.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "s202e9",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "frame",
+                      "id": "s202eA",
+                      "name": "button Open the page again",
+                      "height": 40,
+                      "stroke": "$b-line-strong",
+                      "strokeWidth": 1,
+                      "gap": 8,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "s202eB",
+                          "name": "external-link",
+                          "width": 15,
+                          "height": 15,
+                          "icon": "external-link",
+                          "library": "lucide",
+                          "fill": "$b-text"
+                        },
+                        {
+                          "type": "text",
+                          "id": "s202eC",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Open the page again",
+                          "fontFamily": "Geist",
+                          "fontSize": 13.5,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "s202eD",
+                      "name": "button Cancel",
+                      "height": 40,
+                      "stroke": "$b-line-strong",
+                      "strokeWidth": 1,
+                      "gap": 8,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "s202eE",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Cancel",
+                          "fontFamily": "Geist",
+                          "fontSize": 13.5,
+                          "fontWeight": "500"
+                        }
+                      ]
                     }
                   ]
                 },
                 {
                   "type": "frame",
-                  "id": "s202eD",
-                  "name": "button Cancel",
-                  "height": 40,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "gap": 8,
-                  "padding": [
-                    0,
-                    16
-                  ],
-                  "justifyContent": "center",
+                  "id": "fcd001",
+                  "name": "code",
+                  "width": "fill_container",
+                  "height": 60,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "top": 1
+                  },
+                  "gap": 16,
                   "alignItems": "center",
                   "children": [
                     {
                       "type": "text",
-                      "id": "s202eE",
+                      "id": "fcd002",
                       "name": "t",
                       "fill": "$b-text",
-                      "content": "Cancel",
+                      "content": "The page must show",
+                      "lineHeight": 1.35,
                       "fontFamily": "Geist",
-                      "fontSize": 13.5,
+                      "fontSize": 16,
                       "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fcd003",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "WXKM-4QPT",
+                      "lineHeight": 1.35,
+                      "fontFamily": "Geist Mono",
+                      "fontSize": 30,
+                      "fontWeight": "500",
+                      "letterSpacing": 4
                     }
                   ]
                 }
@@ -20865,120 +20912,167 @@
                 "top": 1,
                 "bottom": 1
               },
-              "gap": 14,
-              "padding": [
-                16,
-                0
-              ],
-              "alignItems": "center",
+              "layout": "vertical",
               "children": [
                 {
-                  "type": "icon",
-                  "id": "s202hx",
-                  "name": "loader",
-                  "width": 18,
-                  "height": 18,
-                  "icon": "loader",
-                  "library": "lucide",
-                  "fill": "$b-accent"
-                },
-                {
                   "type": "frame",
-                  "id": "s202hy",
-                  "name": "t",
-                  "layout": "vertical",
-                  "gap": 3,
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "s202hz",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "Finish in your browser",
-                      "fontFamily": "Geist",
-                      "fontSize": 15,
-                      "fontWeight": "500"
-                    },
-                    {
-                      "type": "text",
-                      "id": "s202i0",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "github.com · then account.tars.example",
-                      "fontFamily": "$font-mono",
-                      "fontSize": 12.5,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "s202i1",
-                  "name": "sp",
+                  "id": "fcd008",
+                  "name": "browser",
                   "width": "fill_container",
-                  "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "s202i2",
-                  "name": "button Open the page again",
-                  "height": 40,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "gap": 8,
+                  "gap": 14,
                   "padding": [
-                    0,
-                    16
+                    16,
+                    0
                   ],
-                  "justifyContent": "center",
                   "alignItems": "center",
                   "children": [
                     {
                       "type": "icon",
-                      "id": "s202i3",
-                      "name": "external-link",
-                      "width": 15,
-                      "height": 15,
-                      "icon": "external-link",
+                      "id": "s202hx",
+                      "name": "loader",
+                      "width": 18,
+                      "height": 18,
+                      "icon": "loader",
                       "library": "lucide",
-                      "fill": "$b-text"
+                      "fill": "$b-accent"
                     },
                     {
-                      "type": "text",
-                      "id": "s202i4",
+                      "type": "frame",
+                      "id": "s202hy",
                       "name": "t",
-                      "fill": "$b-text",
-                      "content": "Open the page again",
-                      "fontFamily": "Geist",
-                      "fontSize": 13.5,
-                      "fontWeight": "500"
+                      "layout": "vertical",
+                      "gap": 3,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "s202hz",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Finish in your browser",
+                          "fontFamily": "Geist",
+                          "fontSize": 15,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "s202i0",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "github.com · then account.tars.example",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 12.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "s202i1",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "frame",
+                      "id": "s202i2",
+                      "name": "button Open the page again",
+                      "height": 40,
+                      "stroke": "$b-line-strong",
+                      "strokeWidth": 1,
+                      "gap": 8,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "s202i3",
+                          "name": "external-link",
+                          "width": 15,
+                          "height": 15,
+                          "icon": "external-link",
+                          "library": "lucide",
+                          "fill": "$b-text"
+                        },
+                        {
+                          "type": "text",
+                          "id": "s202i4",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Open the page again",
+                          "fontFamily": "Geist",
+                          "fontSize": 13.5,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "s202i5",
+                      "name": "button Cancel",
+                      "height": 40,
+                      "stroke": "$b-line-strong",
+                      "strokeWidth": 1,
+                      "gap": 8,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "s202i6",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Cancel",
+                          "fontFamily": "Geist",
+                          "fontSize": 13.5,
+                          "fontWeight": "500"
+                        }
+                      ]
                     }
                   ]
                 },
                 {
                   "type": "frame",
-                  "id": "s202i5",
-                  "name": "button Cancel",
-                  "height": 40,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "gap": 8,
-                  "padding": [
-                    0,
-                    16
-                  ],
-                  "justifyContent": "center",
+                  "id": "fcd005",
+                  "name": "code",
+                  "width": "fill_container",
+                  "height": 60,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "top": 1
+                  },
+                  "gap": 16,
                   "alignItems": "center",
                   "children": [
                     {
                       "type": "text",
-                      "id": "s202i6",
+                      "id": "fcd006",
                       "name": "t",
                       "fill": "$b-text",
-                      "content": "Cancel",
+                      "content": "The page must show",
+                      "lineHeight": 1.35,
                       "fontFamily": "Geist",
-                      "fontSize": 13.5,
+                      "fontSize": 16,
                       "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fcd007",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "WXKM-4QPT",
+                      "lineHeight": 1.35,
+                      "fontFamily": "Geist Mono",
+                      "fontSize": 30,
+                      "fontWeight": "500",
+                      "letterSpacing": 4
                     }
                   ]
                 }
@@ -21173,120 +21267,167 @@
                 "top": 1,
                 "bottom": 1
               },
-              "gap": 14,
-              "padding": [
-                16,
-                0
-              ],
-              "alignItems": "center",
+              "layout": "vertical",
               "children": [
                 {
-                  "type": "icon",
-                  "id": "s202lp",
-                  "name": "loader",
-                  "width": 18,
-                  "height": 18,
-                  "icon": "loader",
-                  "library": "lucide",
-                  "fill": "$b-accent"
-                },
-                {
                   "type": "frame",
-                  "id": "s202lq",
-                  "name": "t",
-                  "layout": "vertical",
-                  "gap": 3,
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "s202lr",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "Finish in your browser",
-                      "fontFamily": "Geist",
-                      "fontSize": 15,
-                      "fontWeight": "500"
-                    },
-                    {
-                      "type": "text",
-                      "id": "s202ls",
-                      "name": "t",
-                      "fill": "$b-text-3",
-                      "content": "github.com · then account.tars.example",
-                      "fontFamily": "$font-mono",
-                      "fontSize": 12.5,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "s202lt",
-                  "name": "sp",
+                  "id": "fcd012",
+                  "name": "browser",
                   "width": "fill_container",
-                  "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "s202lu",
-                  "name": "button Open the page again",
-                  "height": 40,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "gap": 8,
+                  "gap": 14,
                   "padding": [
-                    0,
-                    16
+                    16,
+                    0
                   ],
-                  "justifyContent": "center",
                   "alignItems": "center",
                   "children": [
                     {
                       "type": "icon",
-                      "id": "s202lv",
-                      "name": "external-link",
-                      "width": 15,
-                      "height": 15,
-                      "icon": "external-link",
+                      "id": "s202lp",
+                      "name": "loader",
+                      "width": 18,
+                      "height": 18,
+                      "icon": "loader",
                       "library": "lucide",
-                      "fill": "$b-text"
+                      "fill": "$b-accent"
                     },
                     {
-                      "type": "text",
-                      "id": "s202lw",
+                      "type": "frame",
+                      "id": "s202lq",
                       "name": "t",
-                      "fill": "$b-text",
-                      "content": "Open the page again",
-                      "fontFamily": "Geist",
-                      "fontSize": 13.5,
-                      "fontWeight": "500"
+                      "layout": "vertical",
+                      "gap": 3,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "s202lr",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Finish in your browser",
+                          "fontFamily": "Geist",
+                          "fontSize": 15,
+                          "fontWeight": "500"
+                        },
+                        {
+                          "type": "text",
+                          "id": "s202ls",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "github.com · then account.tars.example",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 12.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "s202lt",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "frame",
+                      "id": "s202lu",
+                      "name": "button Open the page again",
+                      "height": 40,
+                      "stroke": "$b-line-strong",
+                      "strokeWidth": 1,
+                      "gap": 8,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "s202lv",
+                          "name": "external-link",
+                          "width": 15,
+                          "height": 15,
+                          "icon": "external-link",
+                          "library": "lucide",
+                          "fill": "$b-text"
+                        },
+                        {
+                          "type": "text",
+                          "id": "s202lw",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Open the page again",
+                          "fontFamily": "Geist",
+                          "fontSize": 13.5,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "s202lx",
+                      "name": "button Cancel",
+                      "height": 40,
+                      "stroke": "$b-line-strong",
+                      "strokeWidth": 1,
+                      "gap": 8,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "s202ly",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Cancel",
+                          "fontFamily": "Geist",
+                          "fontSize": 13.5,
+                          "fontWeight": "500"
+                        }
+                      ]
                     }
                   ]
                 },
                 {
                   "type": "frame",
-                  "id": "s202lx",
-                  "name": "button Cancel",
-                  "height": 40,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "gap": 8,
-                  "padding": [
-                    0,
-                    16
-                  ],
-                  "justifyContent": "center",
+                  "id": "fcd009",
+                  "name": "code",
+                  "width": "fill_container",
+                  "height": 60,
+                  "stroke": "$b-line",
+                  "strokeWidth": {
+                    "top": 1
+                  },
+                  "gap": 16,
                   "alignItems": "center",
                   "children": [
                     {
                       "type": "text",
-                      "id": "s202ly",
+                      "id": "fcd010",
                       "name": "t",
                       "fill": "$b-text",
-                      "content": "Cancel",
+                      "content": "The page must show",
+                      "lineHeight": 1.35,
                       "fontFamily": "Geist",
-                      "fontSize": 13.5,
+                      "fontSize": 16,
                       "fontWeight": "500"
+                    },
+                    {
+                      "type": "text",
+                      "id": "fcd011",
+                      "name": "t",
+                      "fill": "$b-text",
+                      "content": "WXKM-4QPT",
+                      "lineHeight": 1.35,
+                      "fontFamily": "Geist Mono",
+                      "fontSize": 30,
+                      "fontWeight": "500",
+                      "letterSpacing": 4
                     }
                   ]
                 }
@@ -24904,7 +25045,7 @@
                       "id": "s2031S",
                       "name": "t",
                       "fill": "$b-text-3",
-                      "content": "the browser page was closed",
+                      "content": "refused in the browser",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -25184,7 +25325,7 @@
                       "id": "s2035G",
                       "name": "t",
                       "fill": "$b-text-3",
-                      "content": "the browser page was closed",
+                      "content": "refused in the browser",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
@@ -25464,7 +25605,7 @@
                       "id": "s20394",
                       "name": "t",
                       "fill": "$b-text-3",
-                      "content": "the browser page was closed",
+                      "content": "refused in the browser",
                       "fontFamily": "$font-mono",
                       "fontSize": 12.5,
                       "fontWeight": "normal"
