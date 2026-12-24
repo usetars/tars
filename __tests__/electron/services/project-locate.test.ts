@@ -27,6 +27,7 @@
  * 20. An agent is closed for a move that is refused all the same, or before the user could be told to stop another.
  * 21. The move fails once they are closed: each is opened in a folder that is not there, and fails; or nothing says that
  *     they are closed.
+ * 24. One that could not be closed is said to work and to be asleep, both at once.
  * 22. One cannot be opened again: the project that moved is said not to have.
  * 23. The new folder was only added to Tars, no agent in it: it is refused, with nothing the user can do.
  * 16. git is told first, then the move is refused: what it changed stays.
@@ -288,6 +289,12 @@ describe('what stops it, before anything moves', () => {
     const failing = { move: () => ({ ok: false as const, code: 'failed' as const, error: 'the disk is full. Everything is back as it was.' }) };
     expect(await locate(failing)).toEqual({ success: false, code: 'failed', error: 'the disk is full. Everything is back as it was. Ana and 2 more are asleep until the folder is found.' });
     expect(done).toEqual(['close a', 'close b', 'close c']);
+  });
+  it('24. one that could not be closed is not said to be asleep', async () => {
+    fleet = ['a', 'b'].map((id, i) => ({ id, name: ['Ana', 'Ben'][i], projectPath: from, status: 'open' }));
+    await refused(/^Ben is still working\. Stop it first\. Ana is asleep until the folder is found\.$/, {
+      close: async a => { if (a.id === 'b') throw new Error('no'); fleet[0].status = 'asleep'; },
+    });
   });
   it('10. what the move itself says is said', async () => {
     expect(await locate({ move: () => ({ ok: false, code: 'refused', error: 'Claude Code already keeps conversations there.' }) }))
