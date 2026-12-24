@@ -5470,8 +5470,8 @@
           "type": "frame",
           "id": "sc02Bq",
           "layoutPosition": "absolute",
-          "x": 372,
-          "y": 40,
+          "x": 240,
+          "y": 70,
           "name": "dialog Edit schedule",
           "reusable": true,
           "width": 720,
@@ -5517,29 +5517,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "sc02Bv",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "sc02Bw",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -6067,8 +6044,8 @@
           "type": "ref",
           "ref": "sc02Bq",
           "name": "dialog Edit schedule",
-          "x": 572,
-          "y": 80
+          "x": 440,
+          "y": 70
         }
       ]
     },
@@ -6126,8 +6103,8 @@
           "type": "ref",
           "ref": "sc02Bq",
           "name": "dialog Edit schedule",
-          "x": 1052,
-          "y": 80
+          "x": 920,
+          "y": 70
         }
       ]
     },
@@ -6184,8 +6161,8 @@
           "type": "frame",
           "id": "sc02eO",
           "layoutPosition": "absolute",
-          "x": 372,
-          "y": 40,
+          "x": 240,
+          "y": 70,
           "name": "dialog Edit schedule",
           "reusable": true,
           "width": 720,
@@ -6661,8 +6638,8 @@
           "type": "ref",
           "ref": "sc02eO",
           "name": "dialog Edit schedule",
-          "x": 572,
-          "y": 80
+          "x": 440,
+          "y": 70
         }
       ]
     },
@@ -6720,8 +6697,8 @@
           "type": "ref",
           "ref": "sc02eO",
           "name": "dialog Edit schedule",
-          "x": 1052,
-          "y": 80
+          "x": 920,
+          "y": 70
         }
       ]
     },
@@ -6778,8 +6755,8 @@
           "type": "frame",
           "id": "sc037E",
           "layoutPosition": "absolute",
-          "x": 372,
-          "y": 40,
+          "x": 240,
+          "y": 70,
           "name": "dialog New schedule",
           "reusable": true,
           "width": 720,
@@ -6825,29 +6802,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "sc037J",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "sc037K",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -7557,8 +7511,8 @@
           "type": "ref",
           "ref": "sc037E",
           "name": "dialog New schedule",
-          "x": 572,
-          "y": 80
+          "x": 440,
+          "y": 70
         }
       ]
     },
@@ -7616,8 +7570,8 @@
           "type": "ref",
           "ref": "sc037E",
           "name": "dialog New schedule",
-          "x": 1052,
-          "y": 80
+          "x": 920,
+          "y": 70
         }
       ]
     },
@@ -7674,8 +7628,8 @@
           "type": "frame",
           "id": "sc03bK",
           "layoutPosition": "absolute",
-          "x": 422,
-          "y": 280,
+          "x": 290,
+          "y": 70,
           "name": "dialog Delete Nightly database backup?",
           "reusable": true,
           "width": 620,
@@ -7720,29 +7674,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "sc03bP",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "sc03bQ",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -7898,8 +7829,8 @@
           "type": "ref",
           "ref": "sc03bK",
           "name": "dialog Delete Nightly database backup?",
-          "x": 622,
-          "y": 380
+          "x": 490,
+          "y": 70
         }
       ]
     },
@@ -7957,8 +7888,8 @@
           "type": "ref",
           "ref": "sc03bK",
           "name": "dialog Delete Nightly database backup?",
-          "x": 1102,
-          "y": 600
+          "x": 970,
+          "y": 70
         }
       ]
     },
@@ -13040,8 +12971,8 @@
           "type": "frame",
           "id": "sc05xG",
           "layoutPosition": "absolute",
-          "x": 372,
-          "y": 40,
+          "x": 240,
+          "y": 70,
           "name": "dialog Edit schedule",
           "reusable": true,
           "width": 720,
@@ -13444,8 +13375,8 @@
           "type": "ref",
           "ref": "sc05xG",
           "name": "dialog Edit schedule",
-          "x": 572,
-          "y": 80
+          "x": 440,
+          "y": 70
         }
       ]
     },
@@ -13503,8 +13434,8 @@
           "type": "ref",
           "ref": "sc05xG",
           "name": "dialog Edit schedule",
-          "x": 1052,
-          "y": 80
+          "x": 920,
+          "y": 70
         }
       ]
     },
@@ -13561,8 +13492,8 @@
           "type": "frame",
           "id": "sc06Po",
           "layoutPosition": "absolute",
-          "x": 372,
-          "y": 40,
+          "x": 240,
+          "y": 70,
           "name": "dialog New schedule",
           "reusable": true,
           "width": 720,
@@ -13801,8 +13732,8 @@
           "type": "ref",
           "ref": "sc06Po",
           "name": "dialog New schedule",
-          "x": 572,
-          "y": 80
+          "x": 440,
+          "y": 70
         }
       ]
     },
@@ -13860,8 +13791,8 @@
           "type": "ref",
           "ref": "sc06Po",
           "name": "dialog New schedule",
-          "x": 1052,
-          "y": 80
+          "x": 920,
+          "y": 70
         }
       ]
     },
@@ -13918,8 +13849,8 @@
           "type": "frame",
           "id": "sc06rg",
           "layoutPosition": "absolute",
-          "x": 372,
-          "y": 40,
+          "x": 240,
+          "y": 70,
           "name": "dialog New schedule",
           "reusable": true,
           "width": 720,
@@ -14184,8 +14115,8 @@
           "type": "frame",
           "id": "sc06uI",
           "layoutPosition": "absolute",
-          "x": 712,
-          "y": 210,
+          "x": 580,
+          "y": 240,
           "name": "menu Agent (role listbox)",
           "reusable": true,
           "width": 340,
@@ -15307,16 +15238,16 @@
           "type": "ref",
           "ref": "sc06rg",
           "name": "dialog New schedule",
-          "x": 572,
-          "y": 80
+          "x": 440,
+          "y": 70
         },
         {
           "id": "sc077a",
           "type": "ref",
           "ref": "sc06uI",
           "name": "menu Agent (role listbox)",
-          "x": 912,
-          "y": 250
+          "x": 780,
+          "y": 240
         }
       ]
     },
@@ -15374,16 +15305,16 @@
           "type": "ref",
           "ref": "sc06rg",
           "name": "dialog New schedule",
-          "x": 1052,
-          "y": 80
+          "x": 920,
+          "y": 70
         },
         {
           "id": "sc07Ks",
           "type": "ref",
           "ref": "sc06uI",
           "name": "menu Agent (role listbox)",
-          "x": 1392,
-          "y": 250
+          "x": 1260,
+          "y": 240
         }
       ]
     },

@@ -14546,8 +14546,8 @@
           "type": "frame",
           "id": "pj07EO",
           "layoutPosition": "absolute",
-          "x": 432,
-          "y": 270,
+          "x": 300,
+          "y": 70,
           "name": "dialog Replace the default project?",
           "reusable": true,
           "width": 600,
@@ -14592,29 +14592,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pj07ET",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pj07EU",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -14963,8 +14940,8 @@
           "type": "ref",
           "ref": "pj07EO",
           "name": "dialog Replace the default project?",
-          "x": 632,
-          "y": 370
+          "x": 500,
+          "y": 70
         }
       ]
     },
@@ -15022,8 +14999,8 @@
           "type": "ref",
           "ref": "pj07EO",
           "name": "dialog Replace the default project?",
-          "x": 1112,
-          "y": 590
+          "x": 980,
+          "y": 70
         }
       ]
     },
@@ -35600,8 +35577,8 @@
           "type": "frame",
           "id": "pj0FYC",
           "layoutPosition": "absolute",
-          "x": 282,
-          "y": 80,
+          "x": 150,
+          "y": 70,
           "name": "dialog Edit the team of atlas-api",
           "width": 900,
           "fill": "$b-surface",
@@ -35646,29 +35623,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pj0FYH",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pj0FYI",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -36874,8 +36828,8 @@
           "type": "frame",
           "id": "pj0FzE",
           "layoutPosition": "absolute",
-          "x": 412,
-          "y": 80,
+          "x": 280,
+          "y": 70,
           "name": "dialog Edit the team of atlas-api",
           "reusable": true,
           "width": 1040,
@@ -36990,8 +36944,8 @@
           "type": "ref",
           "ref": "pj0FzE",
           "name": "dialog Edit the team of atlas-api",
-          "x": 892,
-          "y": 80
+          "x": 760,
+          "y": 70
         }
       ]
     },
@@ -80579,8 +80533,8 @@
           "type": "frame",
           "id": "pjS3093",
           "layoutPosition": "absolute",
-          "x": 412,
-          "y": 220,
+          "x": 280,
+          "y": 70,
           "name": "dialog Remove atlas-api from Tars?",
           "width": 640,
           "fill": "$b-surface",
@@ -80624,29 +80578,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjS3098",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjS3099",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -85500,8 +85431,8 @@
           "type": "frame",
           "id": "pjS3541",
           "layoutPosition": "absolute",
-          "x": 612,
-          "y": 320,
+          "x": 480,
+          "y": 70,
           "name": "dialog Remove atlas-api from Tars?",
           "width": 640,
           "fill": "$b-surface",
@@ -85545,29 +85476,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjS3546",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjS3547",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -90647,8 +90555,8 @@
           "type": "frame",
           "id": "pjS4009",
           "layoutPosition": "absolute",
-          "x": 1092,
-          "y": 540,
+          "x": 960,
+          "y": 70,
           "name": "dialog Remove atlas-api from Tars?",
           "width": 640,
           "fill": "$b-surface",
@@ -90692,29 +90600,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjS4014",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjS4015",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -115461,8 +115346,8 @@
           "type": "frame",
           "id": "pjV1717",
           "layoutPosition": "absolute",
-          "x": 412,
-          "y": 220,
+          "x": 280,
+          "y": 70,
           "name": "dialog Use this folder for atlas-api?",
           "width": 640,
           "fill": "$b-surface",
@@ -115506,29 +115391,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjV1722",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjV1723",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -120507,8 +120369,8 @@
           "type": "frame",
           "id": "pjV2174",
           "layoutPosition": "absolute",
-          "x": 612,
-          "y": 320,
+          "x": 480,
+          "y": 70,
           "name": "dialog Use this folder for atlas-api?",
           "width": 640,
           "fill": "$b-surface",
@@ -120552,29 +120414,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjV2179",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjV2180",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -125779,8 +125618,8 @@
           "type": "frame",
           "id": "pjV2651",
           "layoutPosition": "absolute",
-          "x": 1092,
-          "y": 540,
+          "x": 960,
+          "y": 70,
           "name": "dialog Use this folder for atlas-api?",
           "width": 640,
           "fill": "$b-surface",
@@ -125824,29 +125663,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjV2656",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjV2657",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -159534,8 +159350,8 @@
           "type": "frame",
           "id": "pjV5704",
           "layoutPosition": "absolute",
-          "x": 412,
-          "y": 220,
+          "x": 280,
+          "y": 70,
           "name": "dialog Use this folder for atlas-api?",
           "width": 640,
           "fill": "$b-surface",
@@ -159579,30 +159395,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjV5709",
-                  "name": "icon button close",
-                  "opacity": 0.45,
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjV5710",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -164677,8 +164469,8 @@
           "type": "frame",
           "id": "pjV6170",
           "layoutPosition": "absolute",
-          "x": 612,
-          "y": 320,
+          "x": 480,
+          "y": 70,
           "name": "dialog Use this folder for atlas-api?",
           "width": 640,
           "fill": "$b-surface",
@@ -164722,30 +164514,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjV6175",
-                  "name": "icon button close",
-                  "opacity": 0.45,
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjV6176",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -170046,8 +169814,8 @@
           "type": "frame",
           "id": "pjV6656",
           "layoutPosition": "absolute",
-          "x": 1092,
-          "y": 540,
+          "x": 960,
+          "y": 70,
           "name": "dialog Use this folder for atlas-api?",
           "width": 640,
           "fill": "$b-surface",
@@ -170091,30 +169859,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjV6661",
-                  "name": "icon button close",
-                  "opacity": 0.45,
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjV6662",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -214835,8 +214579,8 @@
           "type": "frame",
           "id": "pjX1723",
           "layoutPosition": "absolute",
-          "x": 412,
-          "y": 204,
+          "x": 280,
+          "y": 70,
           "name": "dialog Use this folder for atlas-api?",
           "width": 640,
           "fill": "$b-surface",
@@ -214880,29 +214624,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjX1728",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjX1729",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -219909,8 +219630,8 @@
           "type": "frame",
           "id": "pjX2183",
           "layoutPosition": "absolute",
-          "x": 612,
-          "y": 304,
+          "x": 480,
+          "y": 70,
           "name": "dialog Use this folder for atlas-api?",
           "width": 640,
           "fill": "$b-surface",
@@ -219954,29 +219675,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjX2188",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjX2189",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -225209,8 +224907,8 @@
           "type": "frame",
           "id": "pjX2663",
           "layoutPosition": "absolute",
-          "x": 1092,
-          "y": 524,
+          "x": 960,
+          "y": 70,
           "name": "dialog Use this folder for atlas-api?",
           "width": 640,
           "fill": "$b-surface",
@@ -225254,29 +224952,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjX2668",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjX2669",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -230126,8 +229801,8 @@
           "type": "frame",
           "id": "pjX3109",
           "layoutPosition": "absolute",
-          "x": 412,
-          "y": 204,
+          "x": 280,
+          "y": 70,
           "name": "dialog Use this folder for atlas-api?",
           "width": 640,
           "fill": "$b-surface",
@@ -230171,29 +229846,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjX3114",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjX3115",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -235200,8 +234852,8 @@
           "type": "frame",
           "id": "pjX3569",
           "layoutPosition": "absolute",
-          "x": 612,
-          "y": 304,
+          "x": 480,
+          "y": 70,
           "name": "dialog Use this folder for atlas-api?",
           "width": 640,
           "fill": "$b-surface",
@@ -235245,29 +234897,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjX3574",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjX3575",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -240500,8 +240129,8 @@
           "type": "frame",
           "id": "pjX4049",
           "layoutPosition": "absolute",
-          "x": 1092,
-          "y": 524,
+          "x": 960,
+          "y": 70,
           "name": "dialog Use this folder for atlas-api?",
           "width": 640,
           "fill": "$b-surface",
@@ -240545,29 +240174,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjX4054",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjX4055",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -274319,8 +273925,8 @@
           "type": "frame",
           "id": "pjX7105",
           "layoutPosition": "absolute",
-          "x": 412,
-          "y": 220,
+          "x": 280,
+          "y": 70,
           "name": "dialog Remove atlas-api from Tars?",
           "width": 640,
           "fill": "$b-surface",
@@ -274364,29 +273970,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjX7110",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjX7111",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -279364,8 +278947,8 @@
           "type": "frame",
           "id": "pjX7562",
           "layoutPosition": "absolute",
-          "x": 612,
-          "y": 320,
+          "x": 480,
+          "y": 70,
           "name": "dialog Remove atlas-api from Tars?",
           "width": 640,
           "fill": "$b-surface",
@@ -279409,29 +278992,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjX7567",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjX7568",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -284635,8 +284195,8 @@
           "type": "frame",
           "id": "pjX8039",
           "layoutPosition": "absolute",
-          "x": 1092,
-          "y": 540,
+          "x": 960,
+          "y": 70,
           "name": "dialog Remove atlas-api from Tars?",
           "width": 640,
           "fill": "$b-surface",
@@ -284680,29 +284240,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjX8044",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjX8045",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -318259,8 +317796,8 @@
           "type": "frame",
           "id": "pjY3983",
           "layoutPosition": "absolute",
-          "x": 412,
-          "y": 251,
+          "x": 280,
+          "y": 70,
           "name": "dialog Stop Frontend?",
           "width": 640,
           "fill": "$b-surface",
@@ -318304,29 +317841,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjY3988",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjY3989",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -323272,8 +322786,8 @@
           "type": "frame",
           "id": "pjY4436",
           "layoutPosition": "absolute",
-          "x": 612,
-          "y": 351,
+          "x": 480,
+          "y": 70,
           "name": "dialog Stop Frontend?",
           "width": 640,
           "fill": "$b-surface",
@@ -323317,29 +322831,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjY4441",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjY4442",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -328511,8 +328002,8 @@
           "type": "frame",
           "id": "pjY4909",
           "layoutPosition": "absolute",
-          "x": 1092,
-          "y": 571,
+          "x": 960,
+          "y": 70,
           "name": "dialog Stop Frontend?",
           "width": 640,
           "fill": "$b-surface",
@@ -328556,29 +328047,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pjY4914",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pjY4915",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -364734,8 +364202,8 @@
           "type": "frame",
           "id": "pkA1728",
           "layoutPosition": "absolute",
-          "x": 412,
-          "y": 251,
+          "x": 280,
+          "y": 70,
           "name": "dialog Stop Frontend?",
           "width": 640,
           "fill": "$b-surface",
@@ -364779,29 +364247,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pkA1733",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pkA1734",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -369747,8 +369192,8 @@
           "type": "frame",
           "id": "pkA2181",
           "layoutPosition": "absolute",
-          "x": 612,
-          "y": 351,
+          "x": 480,
+          "y": 70,
           "name": "dialog Stop Frontend?",
           "width": 640,
           "fill": "$b-surface",
@@ -369792,29 +369237,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pkA2186",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pkA2187",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -374986,8 +374408,8 @@
           "type": "frame",
           "id": "pkA2654",
           "layoutPosition": "absolute",
-          "x": 1092,
-          "y": 571,
+          "x": 960,
+          "y": 70,
           "name": "dialog Stop Frontend?",
           "width": 640,
           "fill": "$b-surface",
@@ -375031,29 +374453,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pkA2659",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pkA2660",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -379842,8 +379241,8 @@
           "type": "frame",
           "id": "st00421",
           "layoutPosition": "absolute",
-          "x": 412,
-          "y": 220,
+          "x": 280,
+          "y": 70,
           "name": "dialog Stop Frontend?",
           "width": 640,
           "fill": "$b-surface",
@@ -379887,29 +379286,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "st00426",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "st00427",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -384892,8 +384268,8 @@
           "type": "frame",
           "id": "st00881",
           "layoutPosition": "absolute",
-          "x": 612,
-          "y": 320,
+          "x": 480,
+          "y": 70,
           "name": "dialog Stop Frontend?",
           "width": 640,
           "fill": "$b-surface",
@@ -384937,29 +384313,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "st00886",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "st00887",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -390168,8 +389521,8 @@
           "type": "frame",
           "id": "st01361",
           "layoutPosition": "absolute",
-          "x": 1092,
-          "y": 540,
+          "x": 960,
+          "y": 70,
           "name": "dialog Stop Frontend?",
           "width": 640,
           "fill": "$b-surface",
@@ -390213,29 +389566,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "st01366",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "st01367",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },

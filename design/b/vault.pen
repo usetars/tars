@@ -11422,8 +11422,8 @@
           "type": "frame",
           "id": "va04ml",
           "layoutPosition": "absolute",
-          "x": 422,
-          "y": 280,
+          "x": 290,
+          "y": 70,
           "name": "dialog Delete Inbox panel, the review?",
           "reusable": true,
           "width": 620,
@@ -11468,29 +11468,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "va04mq",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "va04mr",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -11647,8 +11624,8 @@
           "type": "ref",
           "ref": "va04ml",
           "name": "dialog Delete Inbox panel, the review?",
-          "x": 622,
-          "y": 380
+          "x": 490,
+          "y": 70
         }
       ]
     },
@@ -11706,8 +11683,8 @@
           "type": "ref",
           "ref": "va04ml",
           "name": "dialog Delete Inbox panel, the review?",
-          "x": 1102,
-          "y": 600
+          "x": 970,
+          "y": 70
         }
       ]
     },
@@ -11945,8 +11922,8 @@
           "type": "frame",
           "id": "va05WF",
           "layoutPosition": "absolute",
-          "x": 422,
-          "y": 280,
+          "x": 290,
+          "y": 70,
           "name": "dialog Delete the folder Specs?",
           "reusable": true,
           "width": 620,
@@ -11991,29 +11968,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "va05WK",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "va05WL",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -12511,8 +12465,8 @@
           "type": "ref",
           "ref": "va05WF",
           "name": "dialog Delete the folder Specs?",
-          "x": 622,
-          "y": 380
+          "x": 490,
+          "y": 70
         }
       ]
     },
@@ -12615,8 +12569,8 @@
           "type": "ref",
           "ref": "va05WF",
           "name": "dialog Delete the folder Specs?",
-          "x": 1102,
-          "y": 600
+          "x": 970,
+          "y": 70
         }
       ]
     },

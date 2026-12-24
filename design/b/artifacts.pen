@@ -38488,8 +38488,8 @@
         {
           "type": "frame",
           "id": "ar0C0f",
-          "x": 512,
-          "y": 280,
+          "x": 380,
+          "y": 70,
           "name": "dialog Revoke (role alertdialog)",
           "reusable": true,
           "width": 440,
@@ -38654,8 +38654,8 @@
           "type": "ref",
           "ref": "ar0C0f",
           "name": "dialog Revoke (role alertdialog)",
-          "x": 712,
-          "y": 380
+          "x": 580,
+          "y": 70
         }
       ]
     },
@@ -38723,8 +38723,8 @@
           "type": "ref",
           "ref": "ar0C0f",
           "name": "dialog Revoke (role alertdialog)",
-          "x": 1192,
-          "y": 600
+          "x": 1060,
+          "y": 70
         }
       ]
     },

@@ -42458,8 +42458,8 @@
         {
           "type": "frame",
           "id": "kt09a72",
-          "x": 372,
-          "y": 170,
+          "x": 240,
+          "y": 70,
           "name": "dialog New issue (role dialog)",
           "reusable": true,
           "width": 720,
@@ -42502,29 +42502,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "kt09a77",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "kt09a78",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -43014,8 +42991,8 @@
           "type": "ref",
           "ref": "kt09a72",
           "name": "dialog New issue (role dialog)",
-          "x": 572,
-          "y": 170
+          "x": 440,
+          "y": 70
         }
       ]
     },
@@ -43101,8 +43078,8 @@
           "type": "ref",
           "ref": "kt09a72",
           "name": "dialog New issue (role dialog)",
-          "x": 1052,
-          "y": 170
+          "x": 920,
+          "y": 70
         }
       ]
     },
@@ -52742,8 +52719,8 @@
         {
           "type": "frame",
           "id": "kt0dca4",
-          "x": 372,
-          "y": 170,
+          "x": 240,
+          "y": 70,
           "name": "dialog New card (role dialog)",
           "reusable": true,
           "width": 720,
@@ -52786,29 +52763,6 @@
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "kt0dca9",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "kt0dcaa",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
                 }
               ]
             },
@@ -53186,8 +53140,8 @@
           "type": "ref",
           "ref": "kt0dca4",
           "name": "dialog New card (role dialog)",
-          "x": 572,
-          "y": 170
+          "x": 440,
+          "y": 70
         }
       ]
     },
@@ -53249,8 +53203,8 @@
           "type": "ref",
           "ref": "kt0dca4",
           "name": "dialog New card (role dialog)",
-          "x": 1052,
-          "y": 170
+          "x": 920,
+          "y": 70
         }
       ]
     },
