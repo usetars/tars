@@ -22,7 +22,8 @@ import type { AgentStatus, ChatView } from '../../src/types/electron';
  * 13. the team is not the sidebar's: the orchestrator is a row as well as the conversation, a pinned chat is gone,
  *     one put away is back while it does nothing or missing while it works, or another project's is there;
  * 14. a row offers Restart on an agent that did not fail, or on one no terminal is left for, where it fails again;
- * 15. an agent whose CLI says it is signed out says it twice, "Is signed out: Signed out: run /login".
+ * 15. an agent whose CLI says it is signed out says it twice, "Is not signed in: Signed out: run /login";
+ * 16. Tars's own words for it are not the ones of every other page, "not signed in".
  */
 
 const NOW = Date.parse('2026-12-22T10:00:00.000Z');
@@ -129,6 +130,14 @@ describe('asksOf', () => {
   });
 });
 
+describe('an agent whose CLI is not signed in', () => {
+  it('is said "not signed in", here and as another project\'s line (16)', () => {
+    const out = agent({ status: 'running', programStatus: { state: 'blocked', kind: 'auth', at: before(1) } });
+    expect(asksOf([out], [], ATLAS)[0].title).toBe('Backend is not signed in');
+    expect(othersThatAsk([out], [], '/p/another')[0].title).toBe('Backend is not signed in');
+  });
+});
+
 describe('othersThatAsk', () => {
   it('gives one line to each other project that asks, with its oldest ask, and none to this one (8)', () => {
     const agents = [
@@ -159,7 +168,7 @@ describe('agentSays', () => {
   it('says a sign-in its CLI asks for once, in the CLI\'s words or in its own (15)', () => {
     const signedOut = (msg?: string) => says({ status: 'running', programStatus: { state: 'blocked', kind: 'auth', msg, at: before(1) } });
     expect(signedOut('Signed out: run /login')).toBe('Signed out: run /login');
-    expect(signedOut()).toBe('Signed out: sign in again in its terminal');
+    expect(signedOut()).toBe('Not signed in: sign in from its terminal');
   });
 
   it('says why an agent does nothing before what it was asked (10)', () => {
