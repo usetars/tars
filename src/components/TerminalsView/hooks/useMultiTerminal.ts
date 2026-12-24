@@ -372,21 +372,6 @@ export function useMultiTerminal({ agents, initialFontSize, onFontSizeChange, th
     }
   }, []);
 
-  // Send input to agent PTY
-  const sendInput = useCallback(async (agentId: string, input: string) => {
-    if (!isElectron()) return;
-    await window.electronAPI!.agent.sendInput({ id: agentId, input });
-  }, []);
-
-  // Broadcast input to all terminals
-  const broadcastInput = useCallback(async (input: string) => {
-    if (!isElectron()) return;
-    const promises = Array.from(terminalsRef.current.keys()).map(agentId =>
-      window.electronAPI!.agent.sendInput({ id: agentId, input })
-    );
-    await Promise.allSettled(promises);
-  }, []);
-
   // Clear a specific terminal
   const clearTerminal = useCallback((agentId: string) => {
     const entry = terminalsRef.current.get(agentId);
@@ -521,8 +506,6 @@ export function useMultiTerminal({ agents, initialFontSize, onFontSizeChange, th
   return {
     registerContainer,
     unregisterContainer,
-    sendInput,
-    broadcastInput,
     clearTerminal,
     focusTerminal,
     fitTerminal,
