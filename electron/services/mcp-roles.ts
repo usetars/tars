@@ -30,7 +30,7 @@ import { writeAtomicSync } from '../utils/secret-file';
 export const ORCHESTRATOR_ONLY_MCP: readonly string[] = ['claude-mgr-telegram', 'dorothy-x'];
 
 /** Each of Tars's seven servers, and the directory its bundle ships in (`<resources>/mcp-<dir>/dist/bundle.js`). */
-const TARS_BUNDLE_DIRS: Readonly<Record<string, string>> = {
+export const TARS_BUNDLE_DIRS: Readonly<Record<string, string>> = {
   'claude-mgr-orchestrator': 'mcp-orchestrator',
   'tars-memory': 'mcp-memory',
   'claude-mgr-telegram': 'mcp-telegram',
@@ -39,6 +39,9 @@ const TARS_BUNDLE_DIRS: Readonly<Record<string, string>> = {
   'dorothy-socialdata': 'mcp-socialdata',
   'dorothy-x': 'mcp-x',
 };
+
+/** The four local Tars servers an Antigravity auto session may pre-allow; never dorothy-x (public posts, orchestrators only) or dorothy-socialdata (outside service, person's key). */
+export const AGY_AUTO_ALLOW_MCP: readonly string[] = ['claude-mgr-orchestrator', 'tars-memory', 'claude-mgr-kanban', 'claude-mgr-vault'];
 
 /**
  * Whether an entry of Claude Code's user scope is Tars's own: one of the seven, whose command runs that server's
