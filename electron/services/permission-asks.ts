@@ -78,6 +78,8 @@ export function logPermission(agent: { id: string; name?: string } | undefined, 
  * question. Well under that, the mod asks again for the same call.
  */
 export const PERMISSION_POLL_MS = 20_000;
+/** How long a CLI that says what became of an answer (HoldOptions.confirms) has to say it, before it reads as not delivered. */
+export const CONFIRM_MS = 10_000;
 /** How long a decision made between two asks waits for the next one. */
 const ANSWER_KEPT_MS = 60_000;
 
@@ -186,7 +188,7 @@ function viewOf(fields: Record<string, string>): { fields: Record<string, string
 }
 
 /** How an answer typed at a CLI's dialog went: typed, or not, and why (the screen changed, the dialog had gone). */
-export type TypedDelivery = { delivered: 'typed' | 'not-delivered'; why?: string; /** Its key was typed, and nothing said in time what the CLI did with it. */ unconfirmed?: true; /** The person's keys dropped meanwhile (N1). */ dropped?: number };
+export type TypedDelivery = { delivered: 'hook' | 'typed' | 'not-delivered'; why?: string; /** Its key was typed, and nothing said in time what the CLI did with it. */ unconfirmed?: true; /** The person's keys dropped meanwhile (N1). */ dropped?: number };
 
 /** Where a question came from and how its answer goes back: the CLI's hook (the default), or typed at its dialog. */
 export type HoldOptions = {
@@ -199,6 +201,11 @@ export type HoldOptions = {
   deliver?: (decision: 'allow' | 'deny') => TypedDelivery | Promise<TypedDelivery>;
   /** For a typed answer: whether the dialog shows a choice for this decision. One it does not show is never taken. */
   offers?: (decision: 'allow' | 'deny') => boolean;
+  /**
+   * The CLI says itself what became of an answer (kilo's plugin, permissionTaken and permissionNotTaken): the question
+   * closes on that word, never on Tars's answer. Until then it stays held and the agent waiting, so nothing is typed.
+   */
+  confirms?: boolean;
 };
 
 /** What Tars tells besides the window: the lead, of a question now its to answer, and lead and person at the delay. */
@@ -234,6 +241,9 @@ type Held = {
   offers?: (decision: 'allow' | 'deny') => boolean;
   /** The person took it back: no lead answers it. */
   keptByPerson: boolean;
+  confirms: boolean;
+  /** An answer given to a CLI that confirms, until it says it took it (`handed`: one of its asks got it). */
+  onItsWay?: { answer: PermissionAnswer; by: string; who: PermissionDecisionEntry['by']; handed: boolean; settle: (went: TypedDelivery) => void };
 };
 
 /**
@@ -257,6 +267,7 @@ const kept = new Map<string, { toolUseId: string; fingerprint: string; answer: P
 function close(agent: AgentStatus | undefined, entry: Held, answer: PermissionAnswer, by: string, who?: PermissionDecisionEntry['by']): Promise<TypedDelivery> | undefined {
   let arrived: Promise<TypedDelivery> | undefined;
   const log = (what: string) => logPermission(agent, entry.agentId, entry.tool, what, by, entry.subject);
+  entry.onItsWay?.settle({ delivered: 'not-delivered', why: 'the question ended before its program said that it took the answer' });
   clearTimeout(entry.timer);
   if (answer.decision === 'ask') log('back to its dialog');
   else if (entry.answerVia !== 'typed') log(answer.decision);
@@ -287,7 +298,7 @@ function close(agent: AgentStatus | undefined, entry: Held, answer: PermissionAn
   }
   const decided: PermissionAnswer = answer.decision === 'ask' ? answer : { ...answer, fingerprint: entry.fingerprint };
   // Kept for the hook that asks again. A dialog asks nothing again: held once more, it is a question to answer.
-  if (entry.waiters.size === 0 && entry.answerVia !== 'typed') {
+  if (entry.waiters.size === 0 && entry.answerVia !== 'typed' && !entry.confirms) {
     const timer = setTimeout(() => kept.delete(entry.agentId), ANSWER_KEPT_MS);
     kept.set(entry.agentId, { toolUseId: entry.toolUseId, fingerprint: entry.fingerprint, answer: decided, timer });
   }
@@ -300,6 +311,60 @@ function close(agent: AgentStatus | undefined, entry: Held, answer: PermissionAn
     entry.changed(agent);
   }
   return arrived;
+}
+
+/** Gives an answer to a CLI that confirms: its ask gets it, and the question closes only when the CLI says it took it. */
+function sendToConfirm(entry: Held, answer: PermissionAnswer, by: string, who: PermissionDecisionEntry['by']): Promise<TypedDelivery> {
+  return new Promise(resolve => {
+    const decided: PermissionAnswer = { ...answer, fingerprint: entry.fingerprint };
+    const late = setTimeout(() => notTaken(entry, 'its program did not say in 10 seconds that it took the answer'), CONFIRM_MS);
+    const settle = (went: TypedDelivery) => { clearTimeout(late); entry.onItsWay = undefined; resolve(went); };
+    entry.onItsWay = { answer: decided, by, who, handed: entry.waiters.size > 0, settle };
+    for (const waiter of entry.waiters) waiter(decided);
+    entry.waiters.clear();
+  });
+}
+
+/** An answer its CLI did not take: written as such, its question still held and its agent still waiting. */
+function notTaken(entry: Held, why: string): void {
+  const sent = entry.onItsWay;
+  if (!sent || sent.answer.decision === 'ask') return;
+  const agent = agents.get(entry.agentId);
+  logPermission(agent, entry.agentId, entry.tool, `${sent.answer.decision} (not delivered: ${why})`, sent.by, entry.subject);
+  recordDecision({
+    agentId: entry.agentId, agentName: agent?.name || entry.agentId, cli: entry.cli, tool: entry.tool, subject: redactSecrets(entry.subject),
+    fingerprint: entry.fingerprint, decision: sent.answer.decision, by: sent.who, ...(sent.answer.reason ? { reason: sent.answer.reason } : {}),
+    delivered: 'not-delivered', deliveredWhy: why,
+  });
+  sent.settle({ delivered: 'not-delivered', why });
+}
+
+/** The question a CLI that confirms speaks of, when it is the one held. */
+function confirmedBy(agentId: string, toolUseId: string): Held | undefined {
+  const entry = held.get(agentId);
+  return entry?.confirms && entry.toolUseId === toolUseId ? entry : undefined;
+}
+
+/** The CLI says its question closed, and how: by Tars's answer, or by one given in its own terminal. */
+export function permissionTaken(agentId: string, toolUseId: string, decision: 'allow' | 'deny'): void {
+  const entry = confirmedBy(agentId, toolUseId);
+  if (!entry) return;
+  const agent = agents.get(agentId);
+  if (agent) running(agent);
+  const sent = entry.onItsWay;
+  if (sent?.answer.decision === decision) {
+    sent.settle({ delivered: 'hook' });
+    close(agent, entry, sent.answer, sent.by, sent.who);
+    return;
+  }
+  sent?.settle({ delivered: 'not-delivered', why: 'the question was answered in its terminal first' });
+  close(agent, entry, { decision }, 'an answer in its own terminal');
+}
+
+/** The CLI says it did not take Tars's answer: its question is still open. */
+export function permissionNotTaken(agentId: string, toolUseId: string, why: string): void {
+  const entry = confirmedBy(agentId, toolUseId);
+  if (entry) notTaken(entry, why);
 }
 
 /** One ask's wait: the decision, or `pending` after the poll. */
@@ -335,7 +400,11 @@ export function holdPermissionAsk(
     if (decided.toolUseId === question.toolUseId && decided.fingerprint === fingerprint) return Promise.resolve(decided.answer);
   }
   const current = held.get(agent.id);
-  if (current && current.toolUseId === question.toolUseId && current.fingerprint === fingerprint) return waitOn(current, pollMs);
+  if (current && current.toolUseId === question.toolUseId && current.fingerprint === fingerprint) {
+    if (!current.onItsWay || current.onItsWay.handed) return waitOn(current, pollMs);
+    current.onItsWay.handed = true;
+    return Promise.resolve(current.onItsWay.answer);
+  }
   // A question still held is about another call, or about this call's id
   // with other fields: one its engine gave up on, or a post that was not the
   // mod's. It goes back to its dialog, and this one is shown afresh.
@@ -366,12 +435,22 @@ export function holdPermissionAsk(
     // Unanswered: refused, with what the agent can do instead, and it runs on.
     // Never back to the dialog, where nobody may answer until morning.
     timer: setTimeout(() => {
-      // A question answered by a key stays at its terminal: the worker still waits there for the person.
-      if (entry.answerVia !== 'typed') running(agent);
       const why = question.notAllowedBecause ? ` Tars could not allow it itself: ${question.notAllowedBecause}.` : '';
       const lead = entry.keptByPerson ? undefined : chefOf(agent, agents.values());
-      close(agent, entry, { decision: 'deny', reason: expiredReason(minutes) + why }, `the delay (${minutes} minute${minutes === 1 ? '' : 's'})`, { kind: 'delay', minutes });
-      try { notices.expired?.(agent, lead, entry.subject, entry.answerVia === 'typed'); } catch (err) { console.warn('[permission] the notice of a refusal at the delay failed:', err); }
+      const refusal: PermissionAnswer = { decision: 'deny', reason: expiredReason(minutes) + why };
+      const by = `the delay (${minutes} minute${minutes === 1 ? '' : 's'})`;
+      const tell = (atTerminal: boolean) => {
+        try { notices.expired?.(agent, lead, entry.subject, atTerminal); } catch (err) { console.warn('[permission] the notice of a refusal at the delay failed:', err); }
+      };
+      if (entry.confirms) {
+        // An answer already on its way is the one that counts; a refusal not taken leaves the question at its terminal.
+        if (!entry.onItsWay) void sendToConfirm(entry, refusal, by, { kind: 'delay', minutes }).then((went) => tell(went.delivered === 'not-delivered'));
+        return;
+      }
+      // A question answered by a key stays at its terminal: the worker still waits there for the person.
+      if (entry.answerVia !== 'typed') running(agent);
+      close(agent, entry, refusal, by, { kind: 'delay', minutes });
+      tell(entry.answerVia === 'typed');
     }, holdMs),
     changed,
     withheld: question.withheld === true,
@@ -380,6 +459,7 @@ export function holdPermissionAsk(
     ...(opts.deliver ? { deliver: opts.deliver } : {}),
     ...(opts.offers ? { offers: opts.offers } : {}),
     keptByPerson: false,
+    confirms: opts.confirms === true,
   };
   held.set(agent.id, entry);
   agent.status = 'waiting';
@@ -458,6 +538,8 @@ const REFUSALS: Record<PermissionRefusal, string> = {
 };
 /** An answer the dialog on the CLI's screen shows no choice for: Tars would type nothing, so the question stays. */
 const NO_CHOICE = 'The dialog on its screen shows no choice for this answer, so Tars would type nothing: give another, or answer it in the terminal';
+/** An answer while another is on its way to a CLI that confirms: one at a time. */
+const ON_ITS_WAY = 'An answer to this question is on its way: Tars waits for its program to say that it took it';
 
 /**
  * The window's answer to the agent's held question: allow or deny decide the
@@ -466,11 +548,11 @@ const NO_CHOICE = 'The dialog on its screen shows no choice for this answer, so 
  * the window read (approve-everywhere): an answer naming another question's
  * changes nothing, and every allow names it (the Audit's M1 on #588: an allow
  * with none landed on a question asked between the read and the click). A deny
- * or an ask may come without one. Refused, nothing changed, with why.
+ * or an ask may come without one. Refused, nothing changed, with why. `arrived`, for a CLI that confirms: how it went.
  */
 export function decidePermission(
   agentId: string, decision: PermissionDecision, by: string, reason?: string, fingerprint?: string,
-): { ok: true } | { ok: false; code: PermissionRefusal; error: string } {
+): { ok: true; arrived?: Promise<TypedDelivery> } | { ok: false; code: PermissionRefusal; error: string } {
   const refuse = (code: PermissionRefusal) => ({ ok: false as const, code, error: REFUSALS[code] });
   if (decision !== 'allow' && decision !== 'deny' && decision !== 'ask') return refuse('not-a-decision');
   const entry = held.get(agentId);
@@ -481,9 +563,13 @@ export function decidePermission(
   if (decision === 'allow' && entry.withheld) return refuse('withheld');
   if (decision === 'allow' && named === undefined) return refuse('read-first');
   if (decision !== 'ask' && entry.offers?.(decision) === false) return { ok: false, code: 'not-a-decision', error: NO_CHOICE };
+  if (entry.onItsWay) return { ok: false, code: 'not-a-decision', error: ON_ITS_WAY };
   const agent = agents.get(agentId);
-  if (agent && decision !== 'ask') running(agent);
   const text = reasonFor(decision, by, reason);
+  if (entry.confirms && decision !== 'ask') {
+    return { ok: true, arrived: sendToConfirm(entry, text ? { decision, reason: text } : { decision }, by, { kind: 'person' }) };
+  }
+  if (agent && decision !== 'ask') running(agent);
   close(agent, entry, text ? { decision, reason: text } : { decision }, by, { kind: 'person' });
   return { ok: true };
 }
@@ -524,9 +610,14 @@ export function leadDecides(
   if (entry.keptByPerson) return refuse('kept-by-person');
   if (said === 'allow' && entry.withheld) return refuse('withheld');
   if (entry.offers?.(said) === false) return refuse('no-choice');
-  running(worker);
+  if (entry.onItsWay) return { ok: false, code: 'no-question', status: 409, error: ON_ITS_WAY };
   const name = lead.name || lead.id;
   const text = reasonFor(said, `Your orchestrator "${name}"`, typeof reason === 'string' ? reason : undefined);
+  if (entry.confirms) {
+    const sent = sendToConfirm(entry, text ? { decision: said, reason: text } : { decision: said }, `the orchestrator ${name} (${lead.id})`, { kind: 'chef', id: lead.id, name });
+    return { ok: true, arrived: sent };
+  }
+  running(worker);
   // A no typed at codex's dialog is "No, and tell Codex what to do differently": the turn ends there, and the lead's
   // reason never reaches the worker. The lead is told, and what to do (the Audit's M4 on #926).
   const typedNo = said === 'deny' && entry.answerVia === 'typed';

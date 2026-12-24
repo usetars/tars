@@ -258,8 +258,10 @@ Kilo has no hooks. Tars's plugin gets every event of kilo's bus and a client of 
 second one) or at its first event (resume, `kilo -s`), a turn's start at `session.status` busy with its prompt, its end
 at `session.idle` with its answer (4000 bytes) and its tokens, `session.error` as a failure (an Esc is a rest), and each
 `permission.asked` asked of Tars (`/api/hooks/permission`) and answered through kilo's API, `once` or `reject` with the
-reason, nothing typed. Subagent sessions (a parentID) are never the agent's. Kilo is typed into only at rest
-(`typedOnlyAtRest`): its permission card takes Enter within a turn. Resume and restart: `-s <id>`, `-s <id> --fork`.
+reason, nothing typed. Tars closes the question on kilo's own `permission.replied` (`/api/hooks/permission-taken`), never
+on its answer: until then the agent waits and nothing goes into its terminal, and an answer kilo does not take, or says
+nothing of in 10 s, is told to whoever gave it, the question still held. Subagent sessions (a parentID) are never the
+agent's. Kilo is typed into only at rest (`typedOnlyAtRest`): its permission card takes Enter within a turn. Resume and restart: `-s <id>`, `-s <id> --fork`.
 A restart resumes the session the hooks registered (`utils/resume-session.ts`) on its shape alone: kilo keeps it in its
 own SQLite store, which Tars does not open for this, and on a session it no longer has kilo's TUI says "Session not
 found" and opens on a new conversation (read in its code).

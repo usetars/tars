@@ -1181,7 +1181,13 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // on #588). Refused, it says why, so the window can say what happened (its L2).
     const answer = decidePermission(id, decision as PermissionDecision, 'the user', typeof reason === 'string' ? reason : undefined,
       typeof fingerprint === 'string' ? fingerprint : undefined);
-    return answer.ok ? { success: true } : { success: false, code: answer.code, error: answer.error };
+    if (!answer.ok) return { success: false, code: answer.code, error: answer.error };
+    // A program that says itself whether it took the answer (kilo): not taken, the question is still open.
+    const went = await answer.arrived;
+    if (went?.delivered === 'not-delivered') {
+      return { success: false, code: 'not-a-decision', error: `Your answer did not reach the agent: ${went.why}. Answer again, or in its terminal` };
+    }
+    return { success: true };
   });
 
   // The question Tars holds for an agent, whole: what the window shows before an allow, beyond the view every tick
