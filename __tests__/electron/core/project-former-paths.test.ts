@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { formerPathsOf } from '../../../electron/core/project-former-paths';
+import { foldersBefore, formerPathsOf, projectNowOf } from '../../../electron/core/project-former-paths';
 
 /**
  * A moved project's former paths (10/12: ~/tars moved to ~/usetars/tars, and its agents lost the kanban tasks Hermes
@@ -29,6 +29,9 @@ import { formerPathsOf } from '../../../electron/core/project-former-paths';
  * 6. a former path two projects' records both claim comes back to either: which project it was is then not known;
  * 7. a FIFO at the registry's place blocks the main process (a read waits for a writer for ever), or a folder throws,
  *    or a registry past the cap (1 MiB) is read whole.
+ * (24/12, a project's folder found again from its page)
+ * 8. what was recorded under a former path (a task, a session) is not the project's, or a folder inside it is not read
+ *    where it was; or a path nobody moved is changed.
  */
 
 const NOW = '/Users/you/usetars/tars';
@@ -151,5 +154,21 @@ describe('7. the registry is read only as a regular file, and not past the cap',
     expect(formerPathsOf(NOW, file, [NOW])).toEqual([BEFORE]);
     write(body + ' '.repeat(1024 * 1024 - body.length + 1));
     expect(formerPathsOf(NOW, file, [NOW])).toEqual([]);
+  });
+});
+
+describe('8. what was recorded before a move is still the project\'s', () => {
+  it('reads a former path, and a folder in it, as the project where it is now', () => {
+    write(moved('/Users/you/older', BEFORE));
+    const now = projectNowOf([NOW, DUNE], file);
+    expect([now(BEFORE), now('/Users/you/older'), now(NOW), now(DUNE), now(`${BEFORE}-hermes`)]).toEqual([NOW, NOW, NOW, DUNE, `${BEFORE}-hermes`]);
+    expect(projectNowOf([NOW, BEFORE], file)(BEFORE), 'another project is there now').toBe(BEFORE);
+  });
+
+  it('gives the folders a project\'s folder was, its worktree\'s too', () => {
+    write(moved(BEFORE));
+    expect(foldersBefore(`${NOW}/.worktrees/a`, NOW, file, [NOW])).toEqual([`${BEFORE}/.worktrees/a`]);
+    expect(foldersBefore(NOW, NOW, file, [NOW])).toEqual([BEFORE]);
+    expect(foldersBefore('/elsewhere/a', NOW, file, [NOW])).toEqual([]);
   });
 });

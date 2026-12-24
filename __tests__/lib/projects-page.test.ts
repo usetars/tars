@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  activeTile, activeWords, agentsNote, chatsNote, chatsToSettle, projectLines, projectsLine, notReadWords, removalLines, sessionClis, sessionsShown, sessionsTile, sessionTitle, teamSays, workWord,
+  activeTile, activeWords, agentsNote, chatsNote, chatsToSettle, missingWords, notMovedWords, projectLines, projectsLine, notReadWords, removalLines, sessionClis, sessionsShown, sessionsTile, sessionTitle, teamSays, workWord,
   type ProjectLine, type ProjectsInput,
 } from '../../src/lib/projects-page';
 import { cliWord } from '../../src/lib/sidebar-rows';
@@ -19,6 +19,8 @@ import type { AgentStatus, ChatView, ProjectSession } from '../../src/types/elec
  * 8. a project with every agent stopped reads "at rest", and one with no agent anything but "none yet";
  * 9. a date reads in another day's words around midnight, prints NaN, or loses the year of an older one;
  * 10. the removal's window counts the chats already settled, says "1 agents", or a line about nothing;
+ * 13. (8.14, 8.36) a project whose agent lost only its worktree reads as missing, or one nobody dated says a date; why its
+ *     folder was not moved shows the whole home, two full stops, or a `~` in the middle of a name;
  * 11. an agent asleep says a sentence longer than its row, or hides why it could not wake;
  * 12. (8.07, 8.08) the project's sessions hide how many more there are, or the one that is open; a filter names two
  *     providers of one CLI twice, or is there for a single CLI; a session with no title has nothing to press.
@@ -220,5 +222,29 @@ describe('the sessions of a project (12)', () => {
   it('names one without a title by its project and its moment', () => {
     expect(sessionTitle(session('1', 'claude', null), NOW)).toBe('atlas-api, yesterday');
     expect(sessionTitle(session('1'), NOW)).toBe('1');
+  });
+});
+
+describe('a project whose folder is gone (13)', () => {
+  const now = new Date(2026, 11, 11, 9);
+  const lineOf = (...agents: Array<Partial<AgentStatus>>) => projectLines({
+    known: [], seen: [], chats: [], prefs: { hidden: [], removed: [], defaultPath: '' }, now: now.getTime(),
+    agents: agents.map((a, i) => ({ id: `a${i}`, status: 'idle', projectPath: '/p/atlas', skills: [], output: [], lastActivity: '', ...a }) as unknown as AgentStatus),
+  })[0];
+
+  it('is missing since the first of its agents that said so, and not for a worktree', () => {
+    const at = new Date(2026, 11, 6, 18, 2);
+    const line = lineOf({ pathMissing: true, projectMissingSince: new Date(2026, 11, 8).toISOString() }, { pathMissing: true, projectMissingSince: at.toISOString() }, {});
+    expect(line.missing).toBe(true);
+    expect(missingWords(line.missingSince, now)).toBe('since 6 Dec 18:02');
+    expect(lineOf({ pathMissing: true, worktreePath: '/p/atlas/.worktrees/a' }).missing).toBe(false);
+    expect(missingWords(lineOf({ pathMissing: true }).missingSince, now)).toBe('');
+  });
+
+  it('says why it was not moved, its home as ~', () => {
+    expect(notMovedWords('Ana is still running. Stop it first.')).toBe('Not moved: Ana is still running. Stop it first.');
+    expect(notMovedWords('/Users/you/code/atlas already keeps /home/you/x')).toBe('Not moved: ~/code/atlas already keeps ~/x.');
+    expect(notMovedWords('C:\\Users\\Some One\\atlas is not a folder.')).toBe('Not moved: ~\\atlas is not a folder.');
+    expect(notMovedWords('/srv/Users/you/x is not a folder.')).toBe('Not moved: /srv/Users/you/x is not a folder.');
   });
 });
