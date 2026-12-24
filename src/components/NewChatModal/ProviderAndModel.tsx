@@ -5,6 +5,7 @@ import type { AgentProvider, EndpointView } from '@/types/electron';
 import { runsOnEndpoints } from './EndpointFields';
 import type { EndpointChoice } from './EndpointFields';
 import { PROVIDER_REGISTRY, offeredProviders } from '@/lib/providers';
+import { stateWord, type ProgramState } from '@/lib/setup-programs';
 import { ProviderIconRenderer } from '@/components/ui/ProviderBadge';
 import { Button, Dropdown, PanelCaption, StatusSquare } from '@/components/ui';
 import { ClaudeAccountLoginModal } from '@/components/Settings/ClaudeAccountLoginModal';
@@ -124,10 +125,13 @@ export function ProviderAndModel({
     .map((p) => {
       const installed = installedProviders?.[p.id] === true;
       const signedOut = installed && p.id === 'claude' && claudeSignedOut;
+      // Its state in the setup assistant's words.
+      const state: ProgramState = signedOut ? { kind: 'to-connect' } : installed ? { kind: 'ready' }
+        : p.requiresCli ? { kind: 'to-install' } : { kind: 'to-connect', detail: 'no key' };
       return {
         value: p.id,
         label: p.label,
-        hint: signedOut ? 'signed out' : installed ? 'ready' : (p.requiresCli ? 'not installed' : 'no api key'),
+        hint: stateWord(state),
         hintClassName: signedOut ? 'text-status-waiting' : installed ? 'text-status-running' : undefined,
         disabled: !installed && p.id !== provider,
         installed,
@@ -186,7 +190,7 @@ export function ProviderAndModel({
       {claudeSignedOut && installedProviders?.claude === true && provider === 'claude' && (
         <div data-claude-signed-out className="flex items-center gap-2">
           <StatusSquare tone="waiting" />
-          <span className="flex-1 min-w-0 text-[11px] text-text-secondary">Claude Code is signed out</span>
+          <span className="flex-1 min-w-0 text-[11px] text-text-secondary">Claude Code is not signed in</span>
           <Button size="sm" className="font-mono lowercase" onClick={() => setSigningIn(true)}>sign in</Button>
         </div>
       )}

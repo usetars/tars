@@ -23,11 +23,11 @@ export function blockedReason(agent: Pick<AgentStatus, 'programStatus'>): Blocke
   const msg = status.msg?.trim();
   switch (status.kind) {
     case 'permission':
-      return { kind: 'permission', word: 'waiting · permission', line: msg || 'Asks permission in its terminal', tone: 'waiting', action: 'open' };
+      return { kind: 'permission', word: 'waiting · permission', line: msg || 'Asks permission: open this agent to answer', tone: 'waiting', action: 'open' };
     case 'question':
-      return { kind: 'question', word: 'waiting · question', line: msg ? `Asks: ${msg}` : 'Asks a question in its terminal', tone: 'waiting', action: 'answer' };
+      return { kind: 'question', word: 'waiting · question', line: msg ? `Asks: ${msg}` : 'Asks a question: open this agent to answer', tone: 'waiting', action: 'answer' };
     case 'auth':
-      return { kind: 'auth', word: 'blocked · sign in', line: msg || 'Signed out: sign in again in its terminal', tone: 'error', action: 'open' };
+      return { kind: 'auth', word: 'blocked · sign in', line: msg || 'Not signed in: open this agent to sign in', tone: 'error', action: 'open' };
     default:
       return null;
   }

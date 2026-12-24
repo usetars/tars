@@ -12,11 +12,11 @@ import { KEY_PROVIDERS } from '@/lib/key-providers';
 import { computeProviderAvailability, getProviderDef } from '@/lib/providers';
 import { secretIsSet } from '@/lib/secret-settings';
 import {
-  hermesFacts, keysFacts, ollamaFacts, PROGRAMS, programState, signInFacts,
+  keysFacts, ollamaFacts, programFacts, PROGRAMS, programState, signInFacts,
   type ProgramFacts, type ProgramId, type ProgramState,
 } from '@/lib/setup-programs';
 import { nothingToRun, oneOf, startingOn, type Runs } from '@/lib/starting-cli';
-import type { AgentProvider, ClaudeAccountState, CliKeyState, HermesSessionState, ProgramSignIn } from '@/types/electron';
+import type { AgentProvider, ClaudeAccountState, CliKeyState, ProgramSignIn } from '@/types/electron';
 import { useClaudeAccounts } from './useClaudeAccounts';
 import { useCliVersions } from './useCliVersions';
 import { useEndpoints } from './useEndpoints';
@@ -64,25 +64,18 @@ const PROVIDERS: ReadonlyArray<{ id: string; key?: string; on?: Switch; alone?: 
 /** The programs named to who has a server of models and nothing to use it: they speak to any such server. */
 const FOR_A_SERVER = ['kilo', 'opencode', 'qwen-code'] as const;
 
-const COMMANDS = PROGRAMS.flatMap(p => p.command ? [p.command] : []);
-
-/** The commands the detection does not look for, each asked its version once; null while it is asked. */
-function useCommands() {
-  const [found, setFound] = useState<Record<string, { version: string | null } | false>>({});
+/** The `ollama` command, which main's list of programs has not: whether it is here, and its version. */
+function useOllamaCommand(): { installed: boolean | null; version: string | null } {
+  const [is, setIs] = useState<{ installed: boolean | null; version: string | null }>({ installed: null, version: null });
   useEffect(() => {
     let live = true;
-    for (const binary of COMMANDS) {
-      Promise.resolve(window.electronAPI?.shell?.version(binary)).then(
-        r => { if (live) setFound(all => ({ ...all, [binary]: r?.success ? { version: versionNumber(r.output) } : false })); },
-        () => { if (live) setFound(all => ({ ...all, [binary]: false })); },
-      );
-    }
+    Promise.resolve(window.electronAPI?.shell?.version('ollama')).then(
+      r => { if (live) setIs({ installed: !!r?.success, version: r?.success ? versionNumber(r.output) : null }); },
+      () => { if (live) setIs({ installed: false, version: null }); },
+    );
     return () => { live = false; };
   }, []);
-  return (binary: string) => {
-    const is = found[binary];
-    return { installed: is === undefined ? null : !!is, version: is ? is.version : null };
-  };
+  return is;
 }
 
 /** Each program's sign-in, as main says it: now, then at each change. null: main says none. */
@@ -100,19 +93,6 @@ function useSignIns(): Partial<Record<ProgramId, ProgramSignIn>> | null {
     return () => { live = false; off?.(); };
   }, []);
   return known;
-}
-
-function useHermesSession(): HermesSessionState | null {
-  const [session, setSession] = useState<HermesSessionState | null>(null);
-  useEffect(() => {
-    const api = window.electronAPI?.hermes;
-    if (!api?.sessionState) return;
-    let live = true;
-    api.sessionState().then(s => { if (live) setSession(s); }, () => { /* Not read: what the command says decides. */ });
-    const off = api.onSessionState?.(s => setSession(s));
-    return () => { live = false; off?.(); };
-  }, []);
-  return session;
 }
 
 function useOllama(): { reachable: boolean; models?: string[] } | null {
@@ -154,9 +134,8 @@ export function useSetupPrograms() {
   const { keys, readKeys, agents } = useShownClis();
   const { view } = useClaudeAccounts();
   const { endpoints, harnesses } = useEndpoints();
-  const command = useCommands();
+  const ollamaCommand = useOllamaCommand();
   const signIns = useSignIns();
-  const session = useHermesSession();
   const ollama = useOllama();
   const timeUp = useTimeUp();
   const [settings, setSettings] = useState<Partial<AppSettings> | null>(null);
@@ -201,11 +180,10 @@ export function useSetupPrograms() {
   const needs = servers.length > 0 && !server && looked ? FOR_A_SERVER.filter(id => onServer.includes(id)).map(id => getProviderDef(id)?.label ?? id) : [];
 
   const factsOf = (id: ProgramId): ProgramFacts => {
-    const asked = PROGRAMS.find(p => p.id === id)?.command;
-    if (id === 'hermes') return hermesFacts({ ...command('hermes'), session: session?.session ?? 'none', sessionVersion: session?.version });
-    if (id === 'ollama') return ollamaFacts({ ...command('ollama'), running: ollama && ollama.reachable, claude, models: ollama?.models?.length });
+    if (id === 'ollama') return ollamaFacts({ ...ollamaCommand, running: ollama && ollama.reachable, claude, models: ollama?.models?.length });
     if (id === 'keys') return keysFacts({ named, server, claude, needs: needs.length ? `needs ${oneOf(needs)}` : undefined });
-    if (asked) { const { installed, version } = command(asked); return { found: installed, version, connected: null }; }
+    // One Tars does not start is not in its detection: main alone looks for it. No word from main at all is no answer.
+    if (!PROGRAMS.find(p => p.id === id)?.starts) return programFacts(signIns ? signIns[id] : { id, state: 'unknown', version: null, noAnswer: true });
     return cliFacts(id);
   };
   const facts = Object.fromEntries(PROGRAMS.map(p => [p.id, factsOf(p.id)])) as Record<ProgramId, ProgramFacts>;

@@ -88,7 +88,7 @@ describe('what the deploy answers', () => {
     expect(deployOutcome(refused('not-a-repository', 'x')).offer).toBe('repository');
     const out = deployOutcome(refused('signed-out', 'x'));
     expect(out).toMatchObject({ done: false, offer: 'signed-out' });
-    expect(out.lines[0]).toBe('Claude Code is signed out: the team\'s agents cannot work until it is signed in.');
+    expect(out.lines[0]).toBe('Claude Code is not signed in: the team\'s agents cannot work until it is signed in.');
     expect(deployOutcome(refused('cli-missing', 'x')).lines[0]).toBe('Claude Code is not installed on this computer: install it, then deploy.');
     expect(deployOutcome(refused('busy', 'Another deploy of this project is under way.')).lines).toEqual(['Another deploy of this project is under way.']);
   });
@@ -133,7 +133,7 @@ describe('a brief that went to nobody', () => {
       done: true, tone: 'waiting', offer: null,
       lines: [
         'Skipped: Orchestrator, already deployed on this project.',
-        'The brief went to nobody: Orchestrator was already on this project. Give it the task yourself, in its chat or its terminal.',
+        'The brief went to nobody: Orchestrator was already on this project. Give it the task yourself, in its chat.',
       ],
     });
   });

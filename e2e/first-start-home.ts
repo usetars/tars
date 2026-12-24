@@ -29,6 +29,12 @@ setInterval(() => {}, 60000);
 `);
 }
 
+/**
+ * A program on the PATH main asks its programs with, `bin` being the folder of the CLIs the seed's settings name: for the ones
+ * main looks for by their command (services/program-sign-ins.ts). It answers its version, and writes down any other question.
+ */
+export const onPath = (bin: string, name: string, version: string) => recorder(bin, name, version);
+
 const iso = (ago: number) => new Date(Date.now() - ago).toISOString();
 const jsonl = (lines: object[]) => lines.map(l => JSON.stringify(l)).join('\n') + '\n';
 
@@ -74,9 +80,12 @@ export function seed(tag: string, fill: (home: string, folder: (name: string) =>
 }
 
 /** `ollama: 'real'`: main asks the address of the settings itself, where the spec serves one. */
-export interface Found { paths: Record<string, string>; commands?: Record<string, string>; ollama?: boolean | 'real' }
+export interface Found { paths: Record<string, string>; ollama?: boolean | 'real' }
 
-/** What main finds on this computer, whatever the one that runs the test holds: these programs, and no other. */
+/**
+ * What main's detection finds on this computer, whatever the one that runs the test holds: these programs, and no other. The
+ * ones main looks for by their command are not of it: put them on its PATH (onPath).
+ */
 export const computer = (app: ElectronApplication, found: Found) => app.evaluate(({ ipcMain }, is) => {
   const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers;
   const kept = globalThis as unknown as { realVersion?: (...a: unknown[]) => unknown };
@@ -86,7 +95,6 @@ export const computer = (app: ElectronApplication, found: Found) => app.evaluate
   handlers.set('shell:version', (event: unknown, asked: unknown) => {
     const { binary } = asked as { binary: string };
     if (/[\\/]/.test(binary)) return kept.realVersion!(event, asked);
-    const output = is.commands?.[binary];
-    return output ? { success: true, output } : { success: false, error: `${binary} is not on this computer` };
+    return { success: false, error: `${binary} is not on this computer` };
   });
 }, found);

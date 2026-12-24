@@ -23,6 +23,8 @@
 // 13. The page behind a row is another one for Claude Code than for the others; a second account is offered where the
 //    program has none; a key is not kept, or is shown again.
 // 14. A key, or a server of models, counts as ready with no program on this computer that can use it.
+// 15. Hermes, or another program Tars does not start, is read anywhere but in main's own list of sign-ins; linked on another
+//    machine that does not answer, it is said installed, not installed or signed out, or anything but "no answer".
 // Its artefact: values.json and one picture per state. Red on the parent, feat/v3-first-project: no page /setup. 10 is red on 7e25008ed3: Claude Code
 // alone.
 // 1 to 7, and 9, need the conversations' channels (PR 903) in the tree; 8 and 10 do not.
@@ -30,7 +32,7 @@ import { test, expect, _electron as electron, type ElectronApplication, type Pag
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchSandboxed, recordValues } from './fixture.mjs';
-import { SHOP_ID, claudeConversation, computer, seed, type Found } from './first-start-home';
+import { SHOP_ID, claudeConversation, computer, onPath, seed, type Found } from './first-start-home';
 import { DEV_URL, apiPort } from './ports.mjs';
 import { CLIS } from '../src/lib/clis';
 import { PROGRAMS } from '../src/lib/setup-programs';
@@ -168,6 +170,13 @@ test('any one ready program opens the way on, whichever it is, and none says why
     await expect(agents.locator('[data-agent-state]').filter({ hasText: 'checking' })).toHaveCount(0, { timeout: 60_000 });
     await expect(next).toBeDisabled();
     await expect(agents.locator('[data-agents-count]')).toHaveText('0 of 27 ready');
+    // 15. The seed links a Hermes that does not answer, and none is on this computer.
+    await expect(row('hermes').locator('[data-agent-state]')).toHaveText('no answer', { timeout: 60_000 });
+    await row('hermes').getByRole('button', { name: 'Details' }).click();
+    values.hermes = await detail(page);
+    expect(values.hermes).toEqual([{ title: '1  Install', mark: 'done', text: '', aside: '' }, { title: '2  Sign in', mark: 'refused', text: 'no answer', aside: '' }]);
+    await shot(page, 'hermes-no-answer');
+    await agents.getByRole('button', { name: 'All agents' }).click();
     await expect(agents.getByText('One ready agent is enough to continue')).toBeHidden();
     await shot(page, '1-29-none-ready');
     await next.hover();
@@ -233,12 +242,15 @@ test('any one ready program opens the way on, whichever it is, and none says why
 
 test('every program has the same row and the same page, and one Tars cannot start has no button', async () => {
   test.setTimeout(6 * 60_000);
-  const { home } = seed('assistant-same', () => {});
+  const { home, bin } = seed('assistant-same', () => {});
   const { claude, codex } = cliPaths(home);
   // 11, 12. All of them on this computer: Claude Code's stand-in, and for the others one that answers a version.
   const driven = CLIS.filter(c => !c.soon && !c.retired);
   const paths = Object.fromEntries(driven.map(c => [c.pathKey as string, c.id === 'claude' ? claude : codex]));
-  const { app, page } = await open(home, '', { paths, commands: { hermes: 'Hermes 0.23.4', vibe: 'vibe 1.1.0' } });
+  // 15. Main finds these two on the PATH itself, as it does on a real computer.
+  onPath(bin, 'hermes', 'Hermes 0.23.4');
+  onPath(bin, 'vibe', 'vibe 1.1.0');
+  const { app, page } = await open(home, '', { paths });
   const values: Record<string, unknown> = {};
   const agents = region(page, 'Agents');
   const row = (id: string) => agents.locator(`[data-agent="${id}"]`);

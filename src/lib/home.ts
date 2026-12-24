@@ -66,7 +66,7 @@ function asksWhat(agent: AgentStatus): string {
     const blocked = blockedReason(agent);
     if (agent.waitingOn?.kind === 'question' || (!agent.waitingOn && blocked?.kind === 'question')) return 'asks a question';
     if (agent.waitingOn || blocked?.kind === 'permission') return 'asks permission';
-    return blocked ? 'is signed out' : 'asks you';
+    return blocked ? 'is not signed in' : 'asks you';
   }
   const tool = flat(ask.tool);
   const outside = isOutside(ask.fields.file_path ?? ask.fields.notebook_path ?? ask.fields.path, agent);

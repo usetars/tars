@@ -14,7 +14,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
 /**
  * Settings > Hermes, the Status badge, for a gateway that answers but wants a
  * sign-in. Frame: `row Status · signed out` (zBCak) in `Settings · Connection`,
- * drawn in #264: "signed out" in `$status-waiting`, dot and word.
+ * drawn in #264, in `$status-waiting`, dot and word; since 3.0.0 its word is the one every program has, "not signed in".
  *
  * The badge read `gatewayResult.success`, which the page sets to false for a
  * gateway that wants a sign-in, so it said "unreachable" in the error colour
@@ -42,8 +42,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
  */
 
 describe('the status the badge reads', () => {
-  it('is signed out, in the waiting tone, for a gateway that wants a sign-in (1)', () => {
-    expect(gatewayStatus(false, { success: false }, true)).toEqual({ word: 'signed out', tone: 'waiting' });
+  it('is not signed in, in the waiting tone, for a gateway that wants a sign-in (1)', () => {
+    expect(gatewayStatus(false, { success: false }, true)).toEqual({ word: 'not signed in', tone: 'waiting' });
   });
 
   it('is unreachable, in the error tone, for a gateway that does not answer (2)', () => {
@@ -112,9 +112,9 @@ async function section(test: Record<string, unknown>, save: Record<string, unkno
 const ANSWERS = { baseUrl: REMOTE.url, status: 200, version: '0.20.0', authRequired: true, authProviders: ['basic'] };
 
 describe('the badge on the page', () => {
-  it('reads signed out, in the waiting tone, when the gateway wants a sign-in (1)', async () => {
+  it('reads not signed in, in the waiting tone, when the gateway wants a sign-in (1)', async () => {
     const s = await section({ ...ANSWERS, success: false, signedIn: false, needsSignIn: true });
-    expect(s.badge()).toEqual({ word: 'signed out', tone: 'waiting', tip: 'http://box.example:9119 · Hermes 0.20.0 · sign-in required (basic)' });
+    expect(s.badge()).toEqual({ word: 'not signed in', tone: 'waiting', tip: 'http://box.example:9119 · Hermes 0.20.0 · sign-in required (basic)' });
   });
 
   it('reads unreachable in the error tone when the gateway does not answer (2)', async () => {
@@ -128,10 +128,10 @@ describe('the badge on the page', () => {
     expect(s.badge()).toEqual({ word: 'not saved', tone: 'error', tip: 'the disk is full' });
   });
 
-  it('reads connected when signed in, then signed out once the user signs out (3, 5)', async () => {
+  it('reads connected when signed in, then not signed in once the user signs out (3, 5)', async () => {
     const s = await section({ ...ANSWERS, success: true, signedIn: true, needsSignIn: false });
     expect(s.badge()).toEqual({ word: 'connected', tone: 'running', tip: 'http://box.example:9119 · Hermes 0.20.0 · signed in' });
     await s.signOut();
-    expect(s.badge()).toEqual({ word: 'signed out', tone: 'waiting', tip: 'Signed out' });
+    expect(s.badge()).toEqual({ word: 'not signed in', tone: 'waiting', tip: 'Signed out' });
   });
 });

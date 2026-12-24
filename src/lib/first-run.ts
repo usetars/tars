@@ -56,13 +56,13 @@ export function deployOutcome(a: DeployAnswer, opts: { brief?: string; lead?: st
       lines: [
         ...a.skipped.map(s => `Skipped: ${s.member}, ${s.reason}.`),
         ...a.notStarted.map(s => `Not started: ${s.member}, ${s.reason}.`),
-        ...(lost ? [`The brief went to nobody: ${opts.lead} was already on this project. Give it the task yourself, in its chat or its terminal.`] : []),
+        ...(lost ? [`The brief went to nobody: ${opts.lead} was already on this project. Give it the task yourself, in its chat.`] : []),
       ],
     };
   }
   if (a.code === 'not-a-repository') return { done: false, tone: 'waiting', offer: 'repository', lines: [a.error] };
   if (a.code === 'signed-out') {
-    return { done: false, tone: 'waiting', offer: 'signed-out', lines: ['Claude Code is signed out: the team\'s agents cannot work until it is signed in.'] };
+    return { done: false, tone: 'waiting', offer: 'signed-out', lines: ['Claude Code is not signed in: the team\'s agents cannot work until it is signed in.'] };
   }
   if (a.code === 'cli-missing') return { done: false, tone: 'waiting', offer: null, lines: ['Claude Code is not installed on this computer: install it, then deploy.'] };
   // A member not made: its name and two words on screen, main's reason (often git's) and what it left in the tooltip

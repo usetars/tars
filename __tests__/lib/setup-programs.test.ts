@@ -12,11 +12,13 @@
 // 9. The first run asks for one program in particular, or offers its button while the programs are still looked for.
 // 10. What main says of a program's sign-in becomes another state on the page: "not known" read as signed out, or a program
 //    main has not answered about yet said anything but looked for.
+// 11. A program linked on another machine that does not answer is said installed, not installed or signed out, opens the
+//    step, or has words of its own; one Tars does not start is found by another way than main's word, Hermes first.
 import { describe, expect, it } from 'vitest';
 import { CLIS } from '../../src/lib/clis';
 import { KEY_PROVIDERS } from '../../src/lib/key-providers';
 import {
-  agentStep, blockedLine, canContinue, hermesFacts, keysFacts, lookingLine, ollamaFacts, PROGRAMS, programAction, programSteps, programState, readyCount, readyNames, signInFacts, stateTone, stateWord, TOTAL,
+  agentStep, blockedLine, canContinue, keysFacts, lookingLine, ollamaFacts, PROGRAMS, programAction, programFacts, programSteps, programState, readyCount, readyNames, signInFacts, stateTone, stateWord, TOTAL,
   type ProgramFacts, type ProgramId, type ProgramState,
 } from '../../src/lib/setup-programs';
 import type { ProgramSignIn } from '../../src/types/electron';
@@ -70,15 +72,31 @@ describe('one state, the same for every program', () => {
     expect((['ready', 'installed', 'checking', 'to-install', 'to-connect', 'progress', 'refused'] as const).map(kind => stateTone({ kind })))
       .toEqual(['running', 'idle', 'idle', 'idle', 'waiting', 'info', 'error']);
   });
-  it('says Hermes as any other (2)', () => {
-    const word = (f: Parameters<typeof hermesFacts>[0]) => stateWord(programState(hermesFacts(f)));
-    expect(word({ installed: false, version: null, session: 'none' })).toBe('not installed');
-    expect(word({ installed: false, version: null, session: 'unreachable' })).toBe('not installed');
-    expect(word({ installed: true, version: '0.23.4', session: 'none' })).toBe('installed · 0.23.4');
-    expect(word({ installed: true, version: '0.23.4', session: 'signed-out' })).toBe('not signed in');
-    expect(word({ installed: false, version: null, session: 'signed-in', sessionVersion: '0.23.4' })).toBe('ready · 0.23.4');
-    expect(word({ installed: false, version: null, session: 'none', sessionVersion: '0.23.4' })).toBe('ready · 0.23.4');
-    expect(word({ installed: null, version: null, session: 'none' })).toBe('checking');
+  it('is what main says, and nothing else, for one Tars does not start: Hermes as any other (2, 11)', () => {
+    for (const id of [...SOON, 'hermes'] as ProgramSignIn['id'][]) {
+      const word = (p?: Partial<ProgramSignIn>) => stateWord(programState(programFacts(p && { id, state: 'unknown', version: null, ...p })));
+      expect(word(), id).toBe('checking');
+      expect(word({ state: 'not-installed' }), id).toBe('not installed');
+      expect(word({ version: '0.23.4' }), id).toBe('installed · 0.23.4');
+      expect(word({ state: 'not-signed-in', version: '0.23.4' }), id).toBe('not signed in');
+      expect(word({ state: 'ready', by: 'account', version: '0.23.4' }), id).toBe('ready · 0.23.4');
+      // One that asks for no sign-in.
+      expect(word({ state: 'ready', version: '0.23.4' }), id).toBe('ready · 0.23.4');
+      expect(word({ noAnswer: true }), id).toBe('no answer');
+    }
+  });
+  it('says of any program on another machine that it does not answer (11)', () => {
+    for (const id of ['claude', 'codex', 'hermes'] as const) {
+      const facts = programFacts({ id, state: 'unknown', version: null, noAnswer: true });
+      const state = programState(facts);
+      expect([stateWord(state), stateTone(state), programAction(id, state)], id).toEqual(['no answer', 'error', 'Details']);
+      expect(canContinue(all({ [id]: state }).states), id).toBe(false);
+      expect(readyCount(all({ [id]: state }).states, 0), id).toBe('0 of 27 ready');
+      // Its page does not say it is installed: Tars could not see it.
+      expect(programSteps(id, facts).map(s => [s.mark, s.text, s.aside]), id).toEqual([['done', '', undefined], ['refused', 'no answer', undefined]]);
+      // The version it gave before it stopped answering is kept in its page, not in its row.
+      expect(programSteps(id, { ...facts, version: '0.23.4' })[0].text, id).toBe('0.23.4');
+    }
   });
   it('needs a program that can use the key, the models or the server (7)', () => {
     const keys = (f: Parameters<typeof keysFacts>[0]) => stateWord(programState(keysFacts(f)));

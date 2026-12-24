@@ -99,7 +99,7 @@ function useHermesState(): { word: string; tone: AnyTone } | undefined {
   if (!session?.checkedAt) return undefined;
   switch (session.session) {
     case 'signed-in': return { word: 'connected', tone: 'running' };
-    case 'signed-out': return { word: 'signed out', tone: 'waiting' };
+    case 'signed-out': return { word: 'not signed in', tone: 'waiting' };
     case 'unreachable': return { word: 'unreachable', tone: 'error' };
     // `none`: no Hermes, or one that asks for no sign-in, which gives its version.
     default: return session.version ? { word: 'connected', tone: 'running' } : { word: 'not connected', tone: 'idle' };
