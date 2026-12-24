@@ -2831,7 +2831,8 @@ Hermes does not start it, until the user parks it on the Kanban page.
 **A project that moved** keeps the tasks Hermes holds under its former paths: Hermes keeps a task's
 tenant (the project's path) as it was filed and cannot change it. Since 3.0.0, move the folder, open
 the project's page and choose *Locate the folder*: Tars records the old path itself, with the rest
-(SPECS.md, *A project whose folder was moved*). By hand, it is a record of
+(SPECS.md, *A project whose folder was moved*). Stop an agent that works first; those at rest are
+closed and opened again. By hand, it is a record of
 `~/.tars-private/project-registry.json` (JeanBrasse, or Tars; never an agent, which is why the file
 is private):
 

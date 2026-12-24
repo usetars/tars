@@ -1,3 +1,4 @@
-You moved a project's folder? Open its page and choose Locate the folder. Its agents, chats, conversations, memory, tasks and MCP servers follow, and nothing is deleted.
+You moved a project's folder? Open its page and choose Locate the folder. Its agents, chats, memory, tasks and MCP servers follow, and nothing is deleted.
+Tars closes the project's agents that are at rest while it moves, then opens them again.
 If something stops the move, Tars puts everything back as it was and says why.
-A project whose folder is missing says since when.
+A project whose folder is missing stays in the list and says so, even with no agent.
