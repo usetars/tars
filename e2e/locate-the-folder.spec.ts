@@ -26,7 +26,10 @@ import { DEV_URL, apiPort } from './ports.mjs';
  */
 
 const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
-const T0 = '2026-12-06T17:02:00.000Z';
+// Three days ago, whatever the day this runs: the page says the year of another year.
+const GONE = new Date(Date.now() - 3 * 86_400_000);
+const T0 = GONE.toISOString();
+const SINCE = new RegExp(` is missing since ${GONE.getDate()} [A-Z][a-z]{2,3}( \\d{4})? \\d\\d:\\d\\d Remove the project Locate the folder$`);
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const dashed = (p: string) => p.replace(/[^a-zA-Z0-9]/g, '-');
 const words = async (where: Locator) => (await where.innerText()).replace(/\s+/g, ' ').trim();
@@ -131,7 +134,7 @@ test('a project whose folder was moved is found again, with everything it had, o
       await go(projectHref(was));
       await expect(missing).toContainText('atlas-demo is missing', { timeout: 90_000 });
       seen.missing = await words(missing);
-      expect(seen.missing).toMatch(/ is missing since 6 Dec \d\d:\d\d Remove the project Locate the folder$/);
+      expect(seen.missing).toMatch(SINCE);
       await stepShot(page, '01-missing');
 
       // 2. The question first; Cancel changes nothing.

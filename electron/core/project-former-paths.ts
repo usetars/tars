@@ -92,11 +92,23 @@ export function formerPathsOf(projectPath: string, file: string, fleet: readonly
   return out;
 }
 
-/** For what was recorded under a project's path, a task or a turn: the project where it is now, or the path as it is. */
+/** For what was recorded under a project's path, a task or a turn: the project where it is now, a folder in it too, or the path as it is. */
 export function projectNowOf(projects: readonly string[], file: string, platform: NodeJS.Platform = process.platform): (recorded: string) => string {
   const now = new Map<string, string>();
   for (const project of new Set(projects)) for (const was of formerPathsOf(project, file, projects, platform)) now.set(was, project);
-  return recorded => now.get(recorded) ?? recorded;
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  return recorded => {
+    const exact = now.get(recorded);
+    if (exact !== undefined) return exact;
+    for (const [was, project] of now) if (isUnder(recorded, was, platform)) return p.join(project, p.relative(was, recorded));
+    return recorded;
+  };
+}
+
+/** The tasks, each with its folders where they are now: a task keeps those it ran in, and its session's file followed the project. */
+export function tasksWhereTheyAre<T extends { projectPath: string | null; worktreePath: string | null }>(tasks: readonly T[], projects: readonly string[], file: string, platform: NodeJS.Platform = process.platform): T[] {
+  const now = projectNowOf(projects, file, platform);
+  return tasks.map(t => ({ ...t, projectPath: t.projectPath && now(t.projectPath), worktreePath: t.worktreePath && now(t.worktreePath) }));
 }
 
 /** Where a folder of a project (the project's own, or a worktree in it) was, for each place the project has been. */

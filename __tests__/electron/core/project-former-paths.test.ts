@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { foldersBefore, formerPathsOf, projectNowOf } from '../../../electron/core/project-former-paths';
+import { foldersBefore, formerPathsOf, projectNowOf, tasksWhereTheyAre } from '../../../electron/core/project-former-paths';
 
 /**
  * A moved project's former paths (10/12: ~/tars moved to ~/usetars/tars, and its agents lost the kanban tasks Hermes
@@ -163,6 +163,15 @@ describe('8. what was recorded before a move is still the project\'s', () => {
     const now = projectNowOf([NOW, DUNE], file);
     expect([now(BEFORE), now('/Users/you/older'), now(NOW), now(DUNE), now(`${BEFORE}-hermes`)]).toEqual([NOW, NOW, NOW, DUNE, `${BEFORE}-hermes`]);
     expect(projectNowOf([NOW, BEFORE], file)(BEFORE), 'another project is there now').toBe(BEFORE);
+    expect([now(`${BEFORE}/.worktrees/a b`), now('/Users/you/older/x')], 'a worktree of it').toEqual([`${NOW}/.worktrees/a b`, `${NOW}/x`]);
+  });
+
+  it('gives a task its project and its worktree where they are now, the record itself left', () => {
+    write(moved(BEFORE));
+    const task = { id: 't', projectPath: BEFORE, worktreePath: `${BEFORE}/.worktrees/a` };
+    expect(tasksWhereTheyAre([task, { ...task, id: 'u', projectPath: null, worktreePath: null }], [NOW], file))
+      .toEqual([{ id: 't', projectPath: NOW, worktreePath: `${NOW}/.worktrees/a` }, { id: 'u', projectPath: null, worktreePath: null }]);
+    expect(task.projectPath).toBe(BEFORE);
   });
 
   it('gives the folders a project\'s folder was, its worktree\'s too', () => {

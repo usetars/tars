@@ -110,7 +110,7 @@ function lessonsMoved(held: unknown, m: Mover, ctx: FileContext): unknown {
   if (!isObj(held) || (held.version !== undefined && held.version !== 1)) throw new MoveRefused('its lessons were written by a newer version of Tars.');
   const signedWith = ctx.lessonsKey();
   // One that is not valid is nobody's: it may stay where it is.
-  notBoth(signedWith && Array.isArray(held.lessons) ? held.lessons.filter(l => lessonTrusted(l as Lesson, signedWith)) : held.lessons, 'projectPath', m, 'lessons');
+  notBoth(signedWith && Array.isArray(held.lessons) ? held.lessons.filter(l => isObj(l) && lessonTrusted(l as unknown as Lesson, signedWith)) : held.lessons, 'projectPath', m, 'lessons');
   const ofProject = (x: unknown) => change(x, { projectPath: v => str(v, m) });
   const lesson = (l: unknown): unknown => {
     const next = ofProject(l) as Lesson;
