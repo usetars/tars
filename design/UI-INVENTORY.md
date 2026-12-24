@@ -99,7 +99,7 @@ composer 9b listening, its line carrying the voice (D3). The motion itself is no
 are still moments of surfaces listed above, and add none.
 
 `design/b/machines.pen` holds the machines a user links to run agents on them (3.0.0, BAC-968), in direction B:
-38 states numbered 18.01 to 18.48 and 18.55 to 18.57 (18.49 to 18.54 are kept for questions not answered yet), each at 1200 x 800, 1600 x 1000 and 2560 x 1440, dark and light, 228 root frames.
+44 states numbered 18.01 to 18.48 and 18.55 to 18.63 (18.49 to 18.54 are kept for questions not answered yet), each at 1200 x 800, 1600 x 1000 and 2560 x 1440, dark and light, 264 root frames.
 They are drawn and not built: they describe no surface the app renders until its code lands, which adds the routed
 ones to `e2e/surfaces.mjs`. Draw anything for the machines there.
 
@@ -111,7 +111,9 @@ ones to `e2e/surfaces.mjs`. Draw anything for the machines there.
 | 18.40 to 18.46 | The lost connection: reconnecting, connected again, the machine off, the agent stopped on it with Restart, the Agents page in both cases, a message waiting |
 | 18.48 | Settings, Remote access: revoking, an agent could not be stopped, so nothing is revoked yet |
 | 18.55 | The same, revoked anyway: the dialog stays open, says the machine is revoked, and which agent may still run there |
-| 18.56, 18.57 | A name with a space, in the row and while linking: `No spaces` at the right of the field, before anything is sent; a name another machine has says `Already taken` at the same place |
+| 18.56, 18.57 | A name with a space, in the row and while linking: `No spaces` at the right of the field, before anything is sent |
+| 18.58, 18.59 | A name another machine has, in the same two places: `Already used` |
+| 18.60 to 18.63 | After a machine is revoked: its agents on the Agents page, `not linked`, Start off; Edit agent with its Machine line, the machines to choose from, this computer picked. Nothing brings an agent back by itself |
 
 Settings has seven tabs and a search at their right (the owner, 23 December), never an eighth: the machines are in Remote access,
 above the paired devices. 18.47, the first drawing of that place, is gone and its number stays empty.
