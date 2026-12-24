@@ -30868,7 +30868,7 @@
                                   "id": "rg0524",
                                   "name": "t",
                                   "fill": "$b-text-3",
-                                  "content": "1.5.27",
+                                  "content": "1.5.28",
                                   "fontFamily": "$font-mono",
                                   "fontSize": 12,
                                   "fontWeight": "normal"
@@ -31180,7 +31180,7 @@
                                   "id": "rg0557",
                                   "name": "t",
                                   "fill": "$b-text-3",
-                                  "content": "0.42.1",
+                                  "content": "0.84.1",
                                   "fontFamily": "$font-mono",
                                   "fontSize": 12,
                                   "fontWeight": "normal"
@@ -32379,7 +32379,7 @@
                                   "id": "rg0680",
                                   "name": "t",
                                   "fill": "$b-text-3",
-                                  "content": "1.5.27",
+                                  "content": "1.5.28",
                                   "fontFamily": "$font-mono",
                                   "fontSize": 12,
                                   "fontWeight": "normal"
@@ -32691,7 +32691,7 @@
                                   "id": "rg0713",
                                   "name": "t",
                                   "fill": "$b-text-3",
-                                  "content": "0.42.1",
+                                  "content": "0.84.1",
                                   "fontFamily": "$font-mono",
                                   "fontSize": 12,
                                   "fontWeight": "normal"
@@ -33890,7 +33890,7 @@
                                   "id": "rg0836",
                                   "name": "t",
                                   "fill": "$b-text-3",
-                                  "content": "1.5.27",
+                                  "content": "1.5.28",
                                   "fontFamily": "$font-mono",
                                   "fontSize": 12,
                                   "fontWeight": "normal"
@@ -34202,7 +34202,7 @@
                                   "id": "rg0869",
                                   "name": "t",
                                   "fill": "$b-text-3",
-                                  "content": "0.42.1",
+                                  "content": "0.84.1",
                                   "fontFamily": "$font-mono",
                                   "fontSize": 12,
                                   "fontWeight": "normal"
@@ -48873,7 +48873,7 @@
                           "id": "rg2167",
                           "name": "t",
                           "fill": "$b-text-3",
-                          "content": "1.5.27",
+                          "content": "1.5.28",
                           "fontFamily": "$font-mono",
                           "fontSize": 12,
                           "fontWeight": "normal"
@@ -49185,7 +49185,7 @@
                           "id": "rg2200",
                           "name": "t",
                           "fill": "$b-text-3",
-                          "content": "0.42.1",
+                          "content": "0.84.1",
                           "fontFamily": "$font-mono",
                           "fontSize": 12,
                           "fontWeight": "normal"

@@ -71526,7 +71526,7 @@
                           "id": "s206zo",
                           "name": "t",
                           "fill": "$b-text-3",
-                          "content": "1.5.27",
+                          "content": "1.5.28",
                           "fontFamily": "$font-mono",
                           "fontSize": 13,
                           "fontWeight": "normal"
@@ -71966,7 +71966,7 @@
                           "id": "s2074C",
                           "name": "t",
                           "fill": "$b-text-3",
-                          "content": "1.5.27",
+                          "content": "1.5.28",
                           "fontFamily": "$font-mono",
                           "fontSize": 13,
                           "fontWeight": "normal"
@@ -72407,7 +72407,7 @@
                           "id": "s2078a",
                           "name": "t",
                           "fill": "$b-text-3",
-                          "content": "1.5.27",
+                          "content": "1.5.28",
                           "fontFamily": "$font-mono",
                           "fontSize": 13,
                           "fontWeight": "normal"
@@ -76224,7 +76224,7 @@
                           "id": "s207sm",
                           "name": "t",
                           "fill": "$b-text-3",
-                          "content": "0.42.1",
+                          "content": "0.84.1",
                           "fontFamily": "$font-mono",
                           "fontSize": 13,
                           "fontWeight": "normal"
@@ -76670,7 +76670,7 @@
                           "id": "s207xA",
                           "name": "t",
                           "fill": "$b-text-3",
-                          "content": "0.42.1",
+                          "content": "0.84.1",
                           "fontFamily": "$font-mono",
                           "fontSize": 13,
                           "fontWeight": "normal"
@@ -77008,7 +77008,7 @@
                           "id": "s2081Y",
                           "name": "t",
                           "fill": "$b-text-3",
-                          "content": "0.42.1",
+                          "content": "0.84.1",
                           "fontFamily": "$font-mono",
                           "fontSize": 13,
                           "fontWeight": "normal"
