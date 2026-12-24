@@ -19,6 +19,7 @@ import { answerVersions, launchSandboxed, writeNodeCli } from '../e2e/fixture.mj
  * 5. A second launch on the same home adds the answer again.
  * 6. npm's shim on Windows names a script with no `#!` line, which is left without an answer.
  * 7. launchSandboxed starts the app before its stand-ins answer, or never has them answer.
+ * 8. A spec about a claude that says no version cannot refuse the answer, or its word reaches Electron's own options.
  */
 
 let home: string;
@@ -82,6 +83,16 @@ describe('the stand-ins of claude a sandbox starts', () => {
     const recorder = { launch: async () => { said = run(script('own'), '--version'); throw new Error('recorded'); } };
     await expect(launchSandboxed(recorder as never, home)).rejects.toThrow('recorded');
     expect(said).toBe('2.1.288 (Claude Code)\n');
+  });
+
+  it('8. claudeSaysVersion: false leaves them as the spec wrote them', async () => {
+    seed([{ id: 'a', provider: 'claude', cliPath: writeNodeCli(script('own'), SESSION) }]);
+    const written = fs.readFileSync(script('own'), 'utf8');
+    let handed: object = {};
+    const recorder = { launch: async (options: object) => { handed = options; throw new Error('recorded'); } };
+    await expect(launchSandboxed(recorder as never, home, { claudeSaysVersion: false })).rejects.toThrow('recorded');
+    expect(fs.readFileSync(script('own'), 'utf8')).toBe(written);
+    expect(handed).not.toHaveProperty('claudeSaysVersion');
   });
 
   it('a home with no agents yet, or a file that is no JSON, is left to the spec', () => {

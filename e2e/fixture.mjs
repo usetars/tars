@@ -718,7 +718,8 @@ const OTHER_CLIS = ['codex', 'gemini', 'grok', 'opencode', 'kilo', 'pi', 'amp', 
  * a script before its first launch (BAC-919). One that does not know the question would be started once more as a
  * session, and hold its agent's launch 3 s. The version is the last one that gets no state mod: agents run as before.
  * Node scripts inside the sandbox only, and none that has an answer of its own: a live spec's shell script starts the
- * real claude, which answers for itself.
+ * real claude, which answers for itself. A spec about a claude that says no version refuses it: launchSandboxed's
+ * `claudeSaysVersion: false`.
  */
 export function answerVersions(home) {
   const read = (name) => { try { return JSON.parse(fs.readFileSync(path.join(home, '.tars', name), 'utf8')); } catch { return undefined; } };
@@ -738,11 +739,11 @@ export function answerVersions(home) {
   }
 }
 
-export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, hiddenSettingsReset = false, onLaunch, ...options } = {}) {
+export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, hiddenSettingsReset = false, claudeSaysVersion = true, onLaunch, ...options } = {}) {
   writeSandboxGitIdentity(sandboxHome);
   if (!hiddenSettingsReset) markHiddenSettingsReset(sandboxHome);
   if (ownerApprovedSeed) recordSeededApprovals(sandboxHome);
-  answerVersions(sandboxHome);
+  if (claudeSaysVersion) answerVersions(sandboxHome);
   const app = await electron.launch({
     ...options,
     // A packed app (executablePath, e2e/sandbox-build.packed.spec.ts) runs its own code: no '.' to name it.
