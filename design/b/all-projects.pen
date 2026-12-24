@@ -11716,10 +11716,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "What Tars runs",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },

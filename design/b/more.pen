@@ -44135,9 +44135,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -44156,10 +44158,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "New memory file",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -44645,9 +44648,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -44666,10 +44671,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Delete rate-limits.md?",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -56679,9 +56685,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -56700,10 +56708,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Add from GitHub",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -68721,9 +68730,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -68742,10 +68753,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Give QA’s place back?",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -83304,9 +83316,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -83325,10 +83339,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Remove 6 finished copies?",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -90051,9 +90066,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -90072,10 +90089,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Commit 4 files on inbox",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -90448,9 +90466,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -90469,10 +90489,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Discard the changes in inbox?",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -103017,9 +103038,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -103038,10 +103061,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Use it in every project?",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -103471,9 +103495,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -103492,10 +103518,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Withdraw this lesson?",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -122641,9 +122668,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -122662,10 +122691,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Delete this session?",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -123880,9 +123910,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -123901,10 +123933,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Delete these 18 sessions?",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -124219,9 +124252,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -124240,10 +124275,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Delete these 18 sessions?",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -124593,9 +124629,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -124614,10 +124652,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Export the sessions",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -124950,9 +124989,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -124971,10 +125012,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Exported",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -131466,9 +131508,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -131487,10 +131531,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Discard the changes in inbox?",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -131760,9 +131805,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -131781,10 +131828,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Discard the changes in inbox?",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -132054,9 +132102,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -132075,10 +132125,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Discard the changes in inbox?",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -132398,9 +132449,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -132419,10 +132472,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Commit 4 files on inbox",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -132747,9 +132801,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -132768,10 +132824,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Commit 4 files on inbox",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -133564,9 +133621,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -133585,10 +133644,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "Install remotion-best-practices",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },
@@ -133799,9 +133859,11 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 24,
+          "gap": 26,
           "padding": [
             36,
+            40,
+            32,
             40
           ],
           "children": [
@@ -133820,10 +133882,11 @@
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
                   "content": "find-skills",
-                  "lineHeight": 1.45,
+                  "lineHeight": 1.1,
                   "fontFamily": "Geist",
-                  "fontSize": 28,
-                  "fontWeight": "600"
+                  "fontSize": 32,
+                  "fontWeight": "600",
+                  "letterSpacing": -0.96
                 }
               ]
             },

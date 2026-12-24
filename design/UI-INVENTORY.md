@@ -96,7 +96,7 @@ The programs an agent left running (14.53) are closed when that agent is stopped
 Traces lists a message by its kind and its size, and shows its text only once it is opened; its frames draw grey bars in place of that text (14.96), never a real conversation. Each state is dark and light. They describe no surface the app renders
 until their code lands.
 
-Every question and form a document of 3.0.0 opens over a page, those of `design/b/machines.pen` too, is the app's one dialog: 70 from the top,
+Every question and form a document of 3.0.0 opens over a page, those of `design/b/machines.pen` too, is the app's one dialog: 70 from the top, a title of 32,
 centred in the window, no cross, closed by `Cancel`, `Done` or Escape, and nothing orange behind it. A list open in it lies over it and never
 makes it taller. Cmd+K is a search, not a dialog: it stays at 110.
 
