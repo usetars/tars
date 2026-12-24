@@ -109,6 +109,14 @@ const CASES: Case[] = [
     asks: ['Do you trust the contents of this project?', '> Yes, I trust this folder', '  No, exit', '', '  ↑/↓ Navigate · enter Confirm'],
     field: ['', RULE, '> ', RULE, '? for shortcuts'], short: ['> Yes, I trust this folder'],
   },
+  {
+    what: 'Claude Code, a question of its own at the end of a turn', cli: 'claude', provider: 'claude',
+    asks: ['● done', '', '✻ Brewed for 0s · done 11:03 AM', '', RULE, '  Make auto mode your default permission mode?', '',
+      '  Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and',
+      '  prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.', '',
+      '  ❯ Yes, set auto mode as my default permission mode', '    No, keep manual mode', '', '  enter to confirm · esc to decline'],
+    field: ['● done', '', RULE, '❯\u00a0', RULE, '  ? for shortcuts'], short: ['  ❯ Yes, set auto mode as my default permission mode'],
+  },
 ];
 const CODEX = CASES[0];
 const CLAUDE = CASES[2];

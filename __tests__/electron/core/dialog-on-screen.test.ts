@@ -28,6 +28,9 @@ import * as os from 'node:os';
  *    another account", footer "enter to confirm · esc to exit"), drawn when a session begun on another account is
  *    resumed, is typed into: the Esc that opens a bracketed paste picks "Exit Claude Code", and the CLI quits. Nor is
  *    it told from the other dialogs, so a task waits 15 minutes for a turn no one will begin.
+ * 7. (2.1.2) A dialog whose footer names another key than those known so far is typed into: Claude Code 2.1.354 ends a
+ *    turn on one of its own, "enter to confirm · esc to decline". Whatever Esc does there, an Enter answers it. Nor the
+ *    other way round: the same words said in the conversation, or typed in the field, are no dialog.
  * The screen is only ever a reason to hold, never a reason to type: a dialog
  * whose hook said so stays a dialog whatever the screen shows.
  */
@@ -118,6 +121,26 @@ describe('a dialog on the screen', () => {
     expect(askQuestionOnScreen(mirrored(rows))).toBe(question);
   });
 
+  // The rows of the first are what the real Claude Code 2.1.354 drew on the test VM (2026-12-24).
+  it.each([
+    ['its own question at the end of a turn', ['  ❯ Yes, set auto mode as my default permission mode', '    No, keep manual mode', '  enter to confirm · esc to decline']],
+    ['the same, its footer cut by a narrow terminal', ['    No, keep manual mode', '  enter to confirm · esc to', '  decline']],
+    ['a footer whose word is not known yet', ['  ❯ Yes', '    No', '  enter to confirm · esc to postpone']],
+    ['the same, with capitals', ['  ❯ Yes', '    No', '  Enter to confirm · Esc to postpone']],
+  ])('7. is seen from "enter to confirm", whatever Esc does: %s', (_what, rows) => {
+    expect(dialogOnScreen(mirrored(rows))).toBe(true);
+    expect(askQuestionOnScreen(mirrored(rows))).toBe(false);
+    expect(accountQuestionOnScreen(mirrored(rows))).toBe(false);
+  });
+
+  it.each([
+    ['said in the conversation', ['● It ends on: enter to confirm · esc to decline', '', '─'.repeat(100), '❯ ', '─'.repeat(100), '  ? for shortcuts']],
+    ['one half of it alone', ['● Press enter to confirm the order', '', '> ', '  esc to interrupt']],
+    ['another hint before it', ['● Working', '', '> ', '  shift+tab to cycle · esc to interrupt']],
+  ])('7. is not seen in the same words when they are no footer: %s', (_what, rows) => {
+    expect(dialogOnScreen(mirrored(rows))).toBe(false);
+  });
+
   it.each([
     ['Claude Code', '  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt'],
     ['the Antigravity CLI', `esc to cancel${' '.repeat(60)}Gemini 4 Hydrogen · low`],
@@ -179,7 +202,7 @@ describe('a dialog on the screen', () => {
     ]))).toBe(false);
   });
 
-  it.each(['Enter to select · ↑/↓ to navigate · Esc to cancel', '↑/↓ to navigate · enter to select · esc to cancel', 'tab to amend · esc to cancel', 'enter to confirm · esc to exit'])('1. 5. 6. holds a message for an agent whose screen shows a dialog its hook has not reported yet: %s', (footer) => {
+  it.each(['Enter to select · ↑/↓ to navigate · Esc to cancel', '↑/↓ to navigate · enter to select · esc to cancel', 'tab to amend · esc to cancel', 'enter to confirm · esc to exit', 'enter to confirm · esc to decline'])('1. 5. 6. 7. holds a message for an agent whose screen shows a dialog its hook has not reported yet: %s', (footer) => {
     wireDialogProbe();
     const terminal = spawnAgentPty({
       binaryName: 'claude', shell: '/bin/bash', args: ['-l'], cwd: os.tmpdir(), cols: 120, rows: 30, env: { CLAUDE_AGENT_ID: 'racer' },
