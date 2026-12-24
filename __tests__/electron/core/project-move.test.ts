@@ -1,0 +1,270 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import * as crypto from 'node:crypto';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { moveProject, movingSteps, planMove, recoverMoves, type MoveDeps, type Moved } from '../../../electron/core/project-move/move';
+import { encodeClaudeProjectDir } from '../../../electron/platform/claude-project-dir';
+import { projectFilesKey } from '../../../electron/utils/project-files';
+
+/**
+ * A project's folder found somewhere else, everything Tars and the programs keep under its path following it. On
+ * invented folders of a throwaway home. Every way it goes wrong, written before the code:
+ *
+ * 1. The conversations of Claude Code or Qwen Code, and the memory beside them, stay under the old name: every agent
+ *    starts on an empty conversation, and nothing says so. Those of a worktree, or of a folder inside the project, too.
+ * 2. A folder already has the new name: it is merged with, or written over.
+ * 3. The folder of a project whose name only starts the same is renamed with it; or one that two projects share.
+ * 4. The trust and the MCP servers the project has in Claude Code's own file are lost, or what the user set for the new
+ *    folder is written over.
+ * 5. A conversation is opened, or a file in it changed or deleted.
+ * 6. A step fails and what came before it stays moved: at each step in turn, every file and folder is as it was.
+ * 7. Tars stops in the middle, at each step in turn: the next start leaves half of it, or takes a finished one back.
+ * 8. What another program wrote after the move is taken back with it.
+ * 9. A file Tars cannot read is found once others are written.
+ * 10. A step cannot be taken back: it is forgotten, or tried on what has changed since.
+ * 11. The stores Tars holds in memory go on with the old path, and write it over the files at their next save.
+ * 12. The project's reports and observations stay under the old path's name.
+ * 13. The copies kept meanwhile stay on the disk, or are readable by other accounts.
+ * 14. A move that finds nothing to rename, a project no program ever worked in, is refused.
+ */
+
+let home: string;
+let from: string;
+let to: string;
+let adopted: number;
+let flushed: number;
+
+const at = (...p: string[]) => path.join(home, ...p);
+const write = (file: string, held: unknown) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, typeof held === 'string' ? held : `${JSON.stringify(held, null, 2)}\n`);
+};
+const read = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'));
+const claude = (folder: string, ...p: string[]) => at('.claude', 'projects', encodeClaudeProjectDir(folder), ...p);
+const qwen = (folder: string, ...p: string[]) => at('.qwen', 'projects', folder.replace(/[^a-zA-Z0-9]/g, '-'), ...p);
+/** Every file under the home, by its content; every folder, by its name. */
+const all = (dir = home, out: Record<string, string> = {}): Record<string, string> => {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) { out[`${p}/`] = ''; all(p, out); } else out[p] = crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+  }
+  return out;
+};
+
+const deps = (over: Partial<MoveDeps> = {}): MoveDeps => ({
+  dataDir: at('.tars'), privateDir: at('.tars-private'), claudeJson: at('.claude.json'),
+  claudeRoots: () => [at('.claude', 'projects')], qwenRoot: () => at('.qwen', 'projects'),
+  folders: () => [`${from}/.worktrees/fix_one`], others: () => [`${from}-hermes`],
+  lessonsKey: () => undefined, now: () => Date.parse('2026-12-24T10:00:00.000Z'),
+  flush: () => { flushed += 1; }, adopt: () => { adopted += 1; }, ...over,
+});
+const move = (over: Partial<MoveDeps> = {}): Moved => moveProject({ from, to }, deps(over));
+
+beforeEach(() => {
+  home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tars-move-')));
+  from = at('projects', 'atlas');
+  to = at('code', 'Atlas API');
+  adopted = 0;
+  flushed = 0;
+  fs.mkdirSync(path.join(to, '.git'), { recursive: true });
+  for (const [folder, id] of [[from, 's1'], [`${from}/.worktrees/fix_one`, 's2'], [`${from}/packages/api`, 's3'], [`${from}-hermes`, 's4']]) {
+    // Not JSON: a reader of a conversation would stop on it.
+    write(claude(folder, `${id}.jsonl`), `not read ${id}`);
+  }
+  write(claude(from, 'memory', 'MEMORY.md'), 'never on Fridays');
+  write(qwen(from, 'chats', 's5.jsonl'), 'not read s5');
+  write(at('.claude.json'), {
+    userID: 'u', projects: {
+      [from]: { hasTrustDialogAccepted: true, mcpServers: { db: { command: 'x' } } },
+      [`${from}/packages/api`]: { hasTrustDialogAccepted: true }, [`${from}-hermes`]: { mcpServers: { own: {} } },
+    },
+  });
+  write(at('.tars', 'agents.json'), { version: 4, agents: [{ id: 'a', projectPath: from, worktreePath: `${from}/.worktrees/fix_one` }, { id: 'b', projectPath: `${from}-hermes` }] });
+  write(at('.tars', 'projects.json'), [from, `${from}-hermes`]);
+  write(at('.tars', 'load-runs', 'r1', 'run.json'), { version: 1, agents: [], tasks: [], refusedProjects: [], worktrees: [{ project: from, path: `${from}/.worktrees/l` }] });
+  write(at('.tars', 'project-files', projectFilesKey(from)!, 'reports', 'r.md'), 'a report');
+  write(at('.tars', 'observations', `${from.replace(/[^a-zA-Z0-9]/g, '-')}.jsonl`), '{}');
+  write(at('.tars-private', 'hermes-gateways.json'), { gateways: [{ id: 'default', projects: [from] }] });
+});
+afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); });
+
+describe('everything under its path', () => {
+  it('1, 3, 5, 12. follows, and nothing of another project', () => {
+    const contents = Object.values(all()).filter(Boolean);
+    expect(move()).toMatchObject({ ok: true, conversations: 4 });
+    expect(fs.readFileSync(claude(to, 's1.jsonl'), 'utf8')).toBe('not read s1');
+    expect(fs.readFileSync(claude(to, 'memory', 'MEMORY.md'), 'utf8')).toBe('never on Fridays');
+    expect(fs.existsSync(claude(`${to}/.worktrees/fix_one`, 's2.jsonl'))).toBe(true);
+    expect(fs.existsSync(claude(`${to}/packages/api`, 's3.jsonl'))).toBe(true);
+    expect(fs.existsSync(qwen(to, 'chats', 's5.jsonl'))).toBe(true);
+    expect(fs.existsSync(claude(from))).toBe(false);
+    expect(fs.existsSync(claude(`${from}-hermes`, 's4.jsonl'))).toBe(true);
+    expect(fs.existsSync(at('.tars', 'project-files', projectFilesKey(to)!, 'reports', 'r.md'))).toBe(true);
+    expect(fs.existsSync(at('.tars', 'observations', `${to.replace(/[^a-zA-Z0-9]/g, '-')}.jsonl`))).toBe(true);
+    expect(read(at('.tars', 'agents.json')).agents).toEqual([{ id: 'a', projectPath: to, worktreePath: `${to}/.worktrees/fix_one` }, { id: 'b', projectPath: `${from}-hermes` }]);
+    expect(read(at('.tars', 'load-runs', 'r1', 'run.json')).worktrees).toEqual([{ project: to, path: `${to}/.worktrees/l` }]);
+    expect(read(at('.tars-private', 'project-registry.json')).projects[0]).toMatchObject({ path: to, formerPaths: [{ path: from }] });
+    // What was there is still there, whole: five files were rewritten, and one made.
+    const now = Object.values(all());
+    expect(contents.filter(c => !now.includes(c))).toHaveLength(5);
+  });
+
+  it('4. its trust and its MCP servers are in the new folder\'s entry, the old one left', () => {
+    move();
+    const { projects, userID } = read(at('.claude.json'));
+    expect(userID).toBe('u');
+    expect(projects[to]).toEqual({ hasTrustDialogAccepted: true, mcpServers: { db: { command: 'x' } } });
+    expect(projects[`${to}/packages/api`]).toEqual({ hasTrustDialogAccepted: true });
+    expect(projects[from].mcpServers).toEqual({ db: { command: 'x' } });
+    expect(projects[`${from}-hermes`]).toEqual({ mcpServers: { own: {} } });
+  });
+
+  it('4. what the user set for the new folder stays, only what it lacks is added', () => {
+    const held = read(at('.claude.json'));
+    held.projects[to] = { mcpServers: {}, allowedTools: ['Bash'], hasTrustDialogAccepted: false };
+    write(at('.claude.json'), held);
+    move();
+    expect(read(at('.claude.json')).projects[to]).toEqual({ mcpServers: { db: { command: 'x' } }, allowedTools: ['Bash'], hasTrustDialogAccepted: false });
+  });
+
+  it('11, 13. what memory holds is written first, read again after, and no copy is left', () => {
+    move();
+    expect([flushed, adopted]).toEqual([1, 1]);
+    expect(fs.readdirSync(at('.tars-private', 'project-moves'))).toEqual([]);
+  });
+
+  it('14. a project no program worked in moves too', () => {
+    for (const dir of ['.claude', '.qwen']) fs.rmSync(at(dir), { recursive: true });
+    fs.rmSync(at('.claude.json'));
+    expect(move()).toMatchObject({ ok: true, conversations: 0 });
+    expect(fs.existsSync(at('.claude.json'))).toBe(false);
+  });
+});
+
+describe('what stops it, before anything changes', () => {
+  const refused = (why: RegExp, over: Partial<MoveDeps> = {}) => {
+    const before = all();
+    expect(move(over)).toMatchObject({ ok: false, code: 'refused', error: expect.stringMatching(why) });
+    expect(all()).toEqual(before);
+    expect(adopted).toBe(0);
+  };
+
+  it('2. conversations are already kept under the new name', () => {
+    fs.mkdirSync(claude(to), { recursive: true });
+    refused(/^Claude Code already keeps conversations for .*Atlas API\. Nothing was changed\.$/);
+  });
+  it('2. for a worktree of it, or in Qwen Code', () => {
+    fs.mkdirSync(qwen(to), { recursive: true });
+    refused(/^Qwen Code already keeps/);
+    fs.rmdirSync(qwen(to));
+    fs.mkdirSync(claude(`${to}/.worktrees/fix_one`));
+    refused(/^Claude Code already keeps conversations for .*fix_one/);
+  });
+  it('2. a folder of reports is already there', () => {
+    fs.mkdirSync(at('.tars', 'project-files', projectFilesKey(to)!));
+    refused(/^Tars already keeps reports/);
+  });
+  it('3. another project shares the name its conversations are kept under', () => {
+    refused(/shares/, { others: () => [at('projects.atlas')] });
+  });
+  it('9. a file cannot be read, whichever comes last', () => {
+    for (const file of [at('.claude.json'), at('.tars', 'agents.json'), at('.tars-private', 'hermes-gateways.json')]) {
+      const held = fs.readFileSync(file, 'utf8');
+      fs.writeFileSync(file, '{ "half');
+      refused(new RegExp(`${path.basename(file).replace(/\./g, '\\.')} could not be read`));
+      fs.writeFileSync(file, held);
+    }
+  });
+  it('9. but a spare copy that is damaged is left as it is', () => {
+    write(at('.tars', 'agents.backup.json'), '{ "half');
+    expect(move()).toMatchObject({ ok: true });
+    expect(fs.readFileSync(at('.tars', 'agents.backup.json'), 'utf8')).toBe('{ "half');
+  });
+});
+
+/** Runs a move that stops at its nth step, until one goes through: how many there are is found, not written here. */
+const atEachStep = (one: (stopAt: (step: number) => void, n: number) => boolean) => {
+  let n = 0;
+  while (one((step) => { if (step === n) throw new Error('ENOSPC: no space left on device'); }, n)) n += 1;
+  expect(n, 'steps tried').toBeGreaterThan(9);
+};
+/** Tars stopped once `n` steps are done; false when there were no more than that. Nothing after it runs, as with a kill. */
+const stopAfter = (n: number, kind?: string): boolean => {
+  const steps = movingSteps(planMove({ from, to }, deps()), deps());
+  for (let done = 0; ; done += 1) {
+    const next = steps.next();
+    if (next.done) return false;
+    if (kind ? next.value.kind === kind : done === n) return true;
+  }
+};
+const apart = (held: Record<string, string>) => { delete held[`${at('.tars-private', 'project-moves')}/`]; return held; };
+
+describe('all of it or nothing', () => {
+  it('6. a step fails: everything is as it was, and memory reads it again', () => {
+    const before = all();
+    atEachStep((beforeStep, n) => {
+      adopted = 0;
+      const done = move({ beforeStep });
+      if (done.ok) return false;
+      expect(done, `step ${n}`).toMatchObject({ code: 'failed', error: expect.stringMatching(/Everything is back as it was\.$/) });
+      expect(apart(all()), `step ${n}`).toEqual(before);
+      expect(adopted).toBe(1);
+      return true;
+    });
+  });
+
+  it('6. so does what memory cannot read again', () => {
+    const before = read(at('.tars', 'agents.json'));
+    let first = true;
+    const done = move({ adopt: () => { if (first) { first = false; throw new Error('no'); } adopted += 1; } });
+    expect(done).toMatchObject({ ok: false, code: 'failed' });
+    expect(read(at('.tars', 'agents.json'))).toEqual(before);
+    expect(adopted).toBe(1);
+  });
+
+  it('7. Tars stops at any step: the next start puts all of it back', () => {
+    const before = all();
+    let n = 0;
+    for (; stopAfter(n); n += 1) {
+      expect(recoverMoves(deps()), `step ${n}`).toEqual({ putBack: [{ from, to }], stuck: [] });
+      expect(apart(all()), `step ${n}`).toEqual(before);
+    }
+    expect(n).toBeGreaterThan(9);
+    // The one that finished is not taken back.
+    expect(recoverMoves(deps())).toEqual({ putBack: [], stuck: [] });
+    expect(fs.existsSync(claude(to, 's1.jsonl'))).toBe(true);
+  });
+
+  it('13. what is kept meanwhile is the account\'s alone', () => {
+    if (process.platform === 'win32') return;
+    expect(stopAfter(5)).toBe(true);
+    const dir = at('.tars-private', 'project-moves');
+    const [id] = fs.readdirSync(dir);
+    expect(fs.readdirSync(path.join(dir, id)).length).toBeGreaterThan(3);
+    for (const name of fs.readdirSync(path.join(dir, id))) expect(fs.statSync(path.join(dir, id, name)).mode & 0o077, name).toBe(0);
+  });
+
+  it('8. what Claude Code wrote since stays', () => {
+    expect(stopAfter(0, 'file'), 'its own file is written before Tars\'s').toBe(true);
+    const held = read(at('.claude.json'));
+    expect(held.projects[to]).toBeDefined();
+    held.projects[to].lastCost = 3;
+    write(at('.claude.json'), held);
+    expect(recoverMoves(deps()).stuck).toEqual([]);
+    const { projects } = read(at('.claude.json'));
+    expect(projects[to]).toMatchObject({ lastCost: 3 });
+    expect(projects[`${to}/packages/api`], 'what nobody touched goes').toBeUndefined();
+    expect(read(at('.tars', 'projects.json'))[0]).toBe(from);
+  });
+
+  it('10. a step that cannot be taken back is kept, said, and tried again at the next start', () => {
+    expect(stopAfter(1)).toBe(true);
+    expect(fs.existsSync(claude(from)), 'the first step renames the project\'s conversations').toBe(false);
+    fs.renameSync(claude(to), at('elsewhere'));
+    expect(recoverMoves(deps())).toEqual({ putBack: [], stuck: [{ from, to }] });
+    fs.renameSync(at('elsewhere'), claude(to));
+    expect(recoverMoves(deps())).toEqual({ putBack: [{ from, to }], stuck: [] });
+    expect(fs.readFileSync(claude(from, 's1.jsonl'), 'utf8')).toBe('not read s1');
+  });
+});
