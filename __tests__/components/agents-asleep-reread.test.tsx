@@ -113,6 +113,7 @@ describe('an asleep agent is read again, so its reason is main\'s', () => {
     const steps: Array<Partial<AgentStatus>> = [
       { pathMissing: true },
       { pathMissing: true, projectMissingSince: '2026-10-29T10:05:00.000Z' },
+      {},
       { projectPath: '/tmp/moved' },
       { projectPath: '/tmp/moved', worktreePath: '/tmp/moved/.worktrees/fix' },
     ];
