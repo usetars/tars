@@ -312,14 +312,14 @@ test('a folder moved while Tars is open is noticed, with agents or none, and its
 
     // 11. The one that works is named, can be stopped, and nobody was closed for it.
     const dialog = page.getByRole('dialog', { name: 'Use this folder for atlas-demo?' });
-    const use = async () => {
+    const moveThere = async () => {
       await picks(app, now);
       await missing.getByRole('button', { name: 'Locate the folder', exact: true }).click();
       // 13. Said only of the CLIs it was seen on.
       for (const text of willFollow({ agents: 3, programs: ['claude'] })) await expect(dialog).toContainText(text);
       await dialog.getByRole('button', { name: 'Use this folder', exact: true }).click();
     };
-    await use();
+    await moveThere();
     await expect(missing).toContainText('Not moved: Ben is still working. Stop it first.', { timeout: 30_000 });
     await expect(page.locator('[data-team-member="ben"]').getByRole('button', { name: 'Stop', exact: true })).toBeEnabled();
     expect((await get('ana')).cliRunning).toBe(true);
@@ -331,7 +331,7 @@ test('a folder moved while Tars is open is noticed, with agents or none, and its
 
     // 11, 15. At rest with text left in its field: named for that, and stopped from the same page, by its row, once asked.
     await page.evaluate(() => window.electronAPI!.agent.sendInput({ id: 'cal', input: 'half a thought' }));
-    await use();
+    await moveThere();
     await expect(missing).toContainText('Not moved: Cal has text left in its field. Stop it first.', { timeout: 30_000 });
     seen.drafter = (await get('cal')).status;
     expect(seen.drafter).toMatch(/^(idle|completed)$/);
@@ -366,7 +366,7 @@ test('a folder moved while Tars is open is noticed, with agents or none, and its
       const answer = answers.get('projects:locate')!;
       answers.set('projects:locate', async (...a) => { await new Promise(r => setTimeout(r, 4_000)); return answer(...a); });
     });
-    await use();
+    await moveThere();
     await expect(dialog.getByRole('button', { name: 'Moving', exact: true })).toBeVisible({ timeout: 3_000 });
     await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toHaveAttribute('aria-disabled', 'true');
     await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
@@ -442,12 +442,12 @@ test('an agent that runs a chat and holds the folder back is named by its chat, 
     await expect(missing).toContainText('atlas-demo is missing since', { timeout: 30_000 });
     const stop = row.getByRole('button', { name: 'Stop', exact: true });
     await expect(stop).toBeEnabled({ timeout: 30_000 });
-    const use = async () => {
+    const moveThere = async () => {
       await picks(app, now);
       await missing.getByRole('button', { name: 'Locate the folder', exact: true }).click();
       await dialog.getByRole('button', { name: 'Use this folder', exact: true }).click();
     };
-    await use();
+    await moveThere();
     await expect(missing).toContainText('Not moved: Release notes is still working. Stop it first.', { timeout: 30_000 });
     seen.row = await words(row);
     expect(seen.row).toMatch(/working Stop$/);
@@ -462,7 +462,7 @@ test('an agent that runs a chat and holds the folder back is named by its chat, 
     await expect(row).toHaveCount(0);
     await stepShot(page, '22-stopped');
 
-    await use();
+    await moveThere();
     await expect(page.locator('[data-project-moved]')).toBeVisible({ timeout: 60_000 });
     seen.errors = errors;
     expect(errors).toEqual([]);
@@ -505,7 +505,7 @@ test('an agent of a project inside the folder is stopped from the page, and one 
     const dan = page.locator('[data-team-member="dan"]');
     const get = (who: string) => page.evaluate(i => window.electronAPI!.agent.get(i) as unknown as Promise<Held>, who);
     const start = (who: string, prompt: string) => page.evaluate(p => window.electronAPI!.agent.start(p), { id: who, prompt });
-    const use = async () => {
+    const moveThere = async () => {
       await picks(app, now);
       await missing.getByRole('button', { name: 'Locate the folder', exact: true }).click();
       await dialog.getByRole('button', { name: 'Use this folder', exact: true }).click();
@@ -523,7 +523,7 @@ test('an agent of a project inside the folder is stopped from the page, and one 
     fs.renameSync(was, now);
     await expect(missing).toContainText('atlas-demo is missing since', { timeout: 30_000 });
     await expect(inside.locator('[data-team-member="writer"]')).toContainText('working', { timeout: 30_000 });
-    await use();
+    await moveThere();
     await expect(missing).toContainText('Not moved: Site Writer is still working. Dan may not be finished. Stop them first.', { timeout: 30_000 });
     seen.inside = await words(inside);
     expect(seen.inside).toMatch(/^site 1 Site Writer .*working Stop$/);
@@ -532,7 +532,7 @@ test('an agent of a project inside the folder is stopped from the page, and one 
     await expect.poll(async () => { const a = await get('writer'); return `${a.status} ${a.cliRunning}`; }, { timeout: 30_000 }).toBe('stopped false');
 
     // 18. One phrase, a row at rest as any other, and a Stop that asks.
-    await use();
+    await moveThere();
     await expect(missing).toContainText('Not moved: Dan may not be finished. Stop it first.', { timeout: 30_000 });
     seen.dan = await words(dan);
     expect(seen.dan).toMatch(/ (\d+ [A-Z][a-z]{2} )?\d\d:\d\d idle Stop$/);
@@ -559,7 +559,7 @@ test('an agent of a project inside the folder is stopped from the page, and one 
     // Nobody holds it back any more: the project moves, and the one inside with it.
     await go(projectHref(was));
     await expect(missing).toContainText('atlas-demo is missing since', { timeout: 60_000 });
-    await use();
+    await moveThere();
     await expect(page.locator('[data-project-moved]')).toBeVisible({ timeout: 60_000 });
     await expect(inside).toHaveCount(0);
     const held = JSON.parse(fs.readFileSync(path.join(dir, 'agents.json'), 'utf8')) as { agents?: Array<Record<string, string>> };
