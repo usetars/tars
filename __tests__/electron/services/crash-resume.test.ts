@@ -28,6 +28,9 @@ import type { PreviousRun } from '../../../electron/services/run-state';
  * 13. A run that crashed again right after resuming agents resumes them again.
  * 14. (the Audit's gate of #310) A delegate's name or a tool name from the transcript goes into the note raw: a line
  *     separator in it breaks Tars's line and carries words of its own.
+ * 15. (BAC-919, the third reading) The launch is refused because a start of the agent is already in hand, the window's:
+ *     the note is lost and the agent's work ended, though its session comes up; or the start it met does not come up,
+ *     and the note is typed into a bare shell.
  */
 
 let dir: string;
@@ -184,6 +187,27 @@ describe('the resume', () => {
     expect(launched).toEqual([]);
     expect(typed).toEqual([{ id: 'w1', note: expect.stringMatching(/stopped abruptly/) }]);
     expect(outcomes[0].how).toBe('typed');
+  });
+
+  const metAStart = async () => ({ success: false as const, cliRunning: true, error: 'W1 is already being started.' });
+
+  it('15. one the window is starting gets the note in that session once it is up, and keeps who handed it its work', async () => {
+    fleet.get('w1')!.requestedBy = { agentId: 'orch', ptyId: 'pty-old' };
+    const outcomes = await resumeInterrupted(previous(['w1']), deps({
+      launch: metAStart,
+      sessionUp: async () => { running.add('w1'); fleet.get('w1')!.ptyId = 'pty-window'; return true; },
+    }));
+
+    expect(outcomes).toEqual([{ agentId: 'w1', how: 'typed' }]);
+    expect(typed).toEqual([{ id: 'w1', note: expect.stringMatching(/stopped abruptly/) }]);
+    expect(fleet.get('w1')!.requestedBy).toEqual({ agentId: 'orch', ptyId: 'pty-window' });
+  });
+
+  it('15. the start it met did not come up: nothing is typed into its shell, and it is said', async () => {
+    const outcomes = await resumeInterrupted(previous(['w1']), deps({ launch: metAStart }));
+
+    expect(outcomes[0]).toMatchObject({ agentId: 'w1', how: 'failed' });
+    expect(typed).toEqual([]);
   });
 
   it('10. three at a time at most', async () => {

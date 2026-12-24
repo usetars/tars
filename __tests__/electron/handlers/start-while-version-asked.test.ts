@@ -22,6 +22,14 @@ import { EventEmitter } from 'node:events';
  * S6. An agent on a local model, whose terminal is there already, is stopped during the question and started all the
  *     same; or a CLI that came up in it is ended.
  * S7. A chat's runner read as starting would pass for one that has its slot: it is not marked before its terminal.
+ * And after the third reading (2026-12-24):
+ * S8. Stopped during a later wait than the question (what a CLI is asked before its line is built, `prepareLaunch`), a
+ *     start goes on: over a second start, whose program it ends or beside which it types; or alone, on the task of an
+ *     agent that was stopped.
+ * S9. Resumed after an abrupt end of Tars while the window starts it: the resume is refused and its note lost, or the
+ *     note goes twice, or a second program is started for it.
+ * S10. Restarted while a start of it is in hand: its terminal is closed for a launch that is then refused, and it reads
+ *     as failed.
  */
 
 const { tmpHome } = vi.hoisted(() => ({
@@ -62,11 +70,14 @@ const handlers = new Map<string, Handler>();
 
 import { registerIpcHandlers, type IpcHandlerDependencies } from '../../../electron/handlers/ipc-handlers';
 import { agents, initAgentPty } from '../../../electron/core/agent-manager';
-import { spawnAgentPty } from '../../../electron/core/agent-pty';
+import { restartAgent } from '../../../electron/core/agent-restart';
+import { cliRunningIn, spawnAgentPty } from '../../../electron/core/agent-pty';
 import { noteEndAsked } from '../../../electron/core/agent-stop';
 import { ptyProcesses } from '../../../electron/core/pty-manager';
-import { resetLaunches, sessionStarting } from '../../../electron/core/agent-launch';
+import { launchAgent, resetLaunches, sessionStarted, sessionStarting } from '../../../electron/core/agent-launch';
 import { resetResumeTracking } from '../../../electron/utils/resume-session';
+import { getProvider } from '../../../electron/providers';
+import { resumeInterrupted } from '../../../electron/services/crash-resume';
 import { resetStateMod } from '../../../electron/services/state-mod';
 import { registerAgentRoutes } from '../../../electron/services/api-routes/agent-routes';
 import type { RouteApp, RouteContext, RouteRequest } from '../../../electron/services/api-routes/types';
@@ -140,6 +151,36 @@ function commandOf(terminal: FakePty): string {
 }
 const programs = () => spawned.filter(terminal => commandOf(terminal).includes(script));
 const current = (agent: AgentStatus) => (agent.ptyId ? ptyProcesses.get(agent.ptyId) as unknown as FakePty : undefined);
+/** Stopped, as stopAgent leaves it: the stop noted, its terminal closed and gone. */
+function stop(agent: AgentStatus): void {
+  noteEndAsked(agent.id);
+  if (agent.ptyId) ptyProcesses.delete(agent.ptyId);
+  Object.assign(agent, { ptyId: undefined, status: 'stopped' });
+}
+/** Holds the first start that asks its CLI what its line needs, and lets every later one through. */
+function holdPrepareLaunch(): { reached: Promise<void>; release: () => void } {
+  let release = () => {};
+  let reach = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const reached = new Promise<void>((resolve) => { reach = resolve; });
+  let calls = 0;
+  getProvider('claude').prepareLaunch = async () => {
+    calls += 1;
+    if (calls > 1) return;
+    reach();
+    await held;
+  };
+  return { reached, release };
+}
+/** A shell waiting in the agent's terminal, no CLI in it. */
+function openShell(agent: AgentStatus): FakePty {
+  const shell = spawnAgentPty({
+    binaryName: 'claude', shell: '/bin/bash', args: ['-l'], runsCommand: false, cwd: project, cols: 120, rows: 30, env: { CLAUDE_AGENT_ID: agent.id }, cliPath: script,
+  }) as unknown as FakePty;
+  ptyProcesses.set('shell', shell as never);
+  Object.assign(agent, { ptyId: 'shell', ptyCwd: project });
+  return shell;
+}
 /** A CLI in the agent's terminal that none of these starts made. */
 function cliComesUp(agent: AgentStatus): FakePty {
   const terminal = spawnAgentPty({
@@ -166,7 +207,7 @@ beforeEach(() => {
   resetStateMod();
   registerIpcHandlers(deps());
 });
-afterEach(() => { agents.clear(); ptyProcesses.clear(); });
+afterEach(() => { agents.clear(); ptyProcesses.clear(); delete getProvider('claude').prepareLaunch; });
 
 describe.skipIf(cannotPlantPosixInstall())('a second start while the agent\'s script is asked its version', { timeout: 30_000 }, () => {
   it('S1. started with a task, then from the window: one program, with the task, and nothing typed', async () => {
@@ -237,11 +278,7 @@ describe.skipIf(cannotPlantPosixInstall())('a second start while the agent\'s sc
 
   it.each([['it is stopped', true], ['a CLI comes up', false]])('S6. on a local model, %s meanwhile: its terminal stays, and nothing is started', async (_what, stopped) => {
     const agent = worker({ provider: 'local', localModel: 'local-model' } as Partial<AgentStatus>);
-    const shell = spawnAgentPty({
-      binaryName: 'claude', shell: '/bin/bash', args: ['-l'], runsCommand: false, cwd: project, cols: 120, rows: 30, env: { CLAUDE_AGENT_ID: agent.id }, cliPath: script,
-    }) as unknown as FakePty;
-    ptyProcesses.set('shell', shell as never);
-    Object.assign(agent, { ptyId: 'shell', ptyCwd: project });
+    const shell = openShell(agent);
     const asked = fromTheWindow().then(answer => answer, (err: Error) => ({ success: false, error: err.message }));
     await beingAsked();
     if (stopped) noteEndAsked(agent.id);
@@ -258,5 +295,73 @@ describe.skipIf(cannotPlantPosixInstall())('a second start while the agent\'s sc
     await beingAsked();
     expect(sessionStarting(agent)).toBe(false);
     await task;
+  });
+
+  const eitherWay: Array<[string, () => Promise<unknown>]> = [['through the API', () => throughTheApi()], ['from the window', () => fromTheWindow(TASK)]];
+  const refusedOnceStopped = (answer: unknown) => expect((answer as Partial<Answer>).data ?? answer).toMatchObject({ error: expect.stringContaining('was stopped or deleted') });
+
+  it.each(eitherWay)('S8. started %s, stopped while its CLI is asked what its line needs, then started again: the second alone', async (_how, start) => {
+    const agent = worker();
+    const { reached, release } = holdPrepareLaunch();
+    const first = start();
+    await reached;
+    stop(agent);
+    expect(await fromTheWindow()).toMatchObject({ success: true });
+    const second = current(agent);
+    release();
+    refusedOnceStopped(await first);
+    expect(programs()).toEqual([second]);
+    expect(second?.kill).not.toHaveBeenCalled();
+    expect(current(agent)).toBe(second);
+    expect(commandOf(second!)).not.toContain(TASK);
+    expect(agent.currentTask).toBeUndefined();
+  });
+
+  it.each(eitherWay)('S8. started %s, then stopped in that wait: nothing is started, and it stays stopped', async (_how, start) => {
+    const agent = worker();
+    const { reached, release } = holdPrepareLaunch();
+    const first = start();
+    await reached;
+    stop(agent);
+    release();
+    refusedOnceStopped(await first);
+    expect(programs()).toEqual([]);
+    expect(agent).toMatchObject({ status: 'stopped', ptyId: undefined });
+    expect(sessionStarting(agent)).toBe(false);
+  });
+
+  it('S9. resumed after an abrupt end while the window starts it: one program, and the note once, in its session', async () => {
+    const agent = worker();
+    const window = fromTheWindow();
+    await beingAsked();
+    const notes: string[] = [];
+    const running = () => cliRunningIn(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined);
+    // As services/restart-recovery.ts wires it, but for the typing itself.
+    const resumed = resumeInterrupted({ working: [{ agentId: agent.id }], lastWriteAt: Date.now() - 60_000 } as never, {
+      agent: () => agent, cliRunning: running, launch: (id, note) => launchAgent(id, note), sessionUp: (_id, ms) => sessionStarted(agent, ms),
+      typeNote: async (_id, note) => { notes.push(note); return true; }, transcriptOf: () => undefined, tmpDirOf: () => undefined, log: () => {},
+    });
+    expect(await window).toMatchObject({ success: true });
+    expect(notes, 'typed before its session was up').toEqual([]);
+    // Its claude takes the terminal, and registers its session.
+    spawned[0].process = 'claude';
+    agent.sessionRegisteredAt = new Date().toISOString();
+    expect(await resumed).toEqual([{ agentId: agent.id, how: 'typed' }]);
+    expect(notes).toEqual([expect.stringContaining('stopped abruptly')]);
+    expect(programs()).toEqual([spawned[0]]);
+    expect(spawned).toHaveLength(1);
+  });
+
+  it('S10. restarted while a start of it is in hand: refused before its terminal is closed, and the start goes on', async () => {
+    const agent = worker();
+    const shell = openShell(agent);
+    const task = throughTheApi();
+    await beingAsked();
+    expect(await restartAgent(agent.id)).toMatchObject({ success: false, error: expect.stringContaining('already being started') });
+    expect(shell.kill).not.toHaveBeenCalled();
+    expect(agent).toMatchObject({ status: 'idle', ptyId: 'shell' });
+    expect((await task).status).toBe(200);
+    expect(programs()).toHaveLength(1);
+    expect(commandOf(programs()[0])).toContain(TASK);
   });
 });
