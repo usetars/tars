@@ -12353,7 +12353,7 @@
             {
               "type": "frame",
               "id": "ovUi63",
-              "name": "item What's New",
+              "name": "item Changelog",
               "width": "fill_container",
               "height": 32,
               "gap": 10,
@@ -12378,7 +12378,7 @@
                   "id": "yfwRhM",
                   "name": "t",
                   "fill": "$b-text",
-                  "content": "What's New",
+                  "content": "Changelog",
                   "lineHeight": 1.45,
                   "fontFamily": "Geist",
                   "fontSize": 13.5,
