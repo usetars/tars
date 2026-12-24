@@ -56,7 +56,7 @@ export function deployOutcome(a: DeployAnswer, opts: { brief?: string; lead?: st
       lines: [
         ...a.skipped.map(s => `Skipped: ${s.member}, ${s.reason}.`),
         ...a.notStarted.map(s => `Not started: ${s.member}, ${s.reason}.`),
-        ...(lost ? [`The brief went to nobody: ${opts.lead} was already on this project. Give it the task yourself, in its chat or its terminal.`] : []),
+        ...(lost ? [`The brief went to nobody: ${opts.lead} was already on this project. Give it the task yourself, in its chat.`] : []),
       ],
     };
   }

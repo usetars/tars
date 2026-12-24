@@ -22,7 +22,7 @@ export default function BlockedNotice({ blocked, onOpen }: { blocked: BlockedRea
       <StatusSquare tone={blocked.tone} />
       <p className="min-w-0 flex-1 truncate text-[11px] leading-tight text-muted-foreground">{blocked.line}</p>
       <div className="shrink-0 flex items-center">
-        <Button variant="ghost" size="sm" className={ACTION} onClick={onOpen} title="Bring its terminal forward">
+        <Button variant="ghost" size="sm" className={ACTION} onClick={onOpen} title="Open this agent">
           {blocked.action}
         </Button>
       </div>
