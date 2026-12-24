@@ -15,7 +15,8 @@ import * as os from 'node:os';
  * 6. a session of an earlier launch in that terminal passes for this one's;
  * 7. a word typed there, or its Enter, lets the task in while the question is open;
  * 8. those words sent, the dialog Claude Code draws at the end of that first turn is typed into: the task answers it;
- * 9. or the task, held by it, never goes in once it is answered, or goes in twice.
+ * 9. or the task, held by it, never goes in once it is answered, or goes in twice;
+ * 10. the same dialog, once a key it does not take was pressed: its footer changes, and the task goes in as its answer.
  *
  * The real route, agent-manager, screen reader, writer and draft model. The question is the one recorded with the real
  * Claude Code 2.1.354 at 64 columns, before and after something was typed at it.
@@ -49,6 +50,7 @@ vi.mock('../../../electron/utils/agents-tick', () => ({ scheduleTick: vi.fn() })
 import { spawnAgentPty } from '../../../electron/core/agent-pty';
 import { agents, wireDialogProbe } from '../../../electron/core/agent-manager';
 import { noteCliLaunched } from '../../../electron/core/agent-launch';
+import { dialogOnScreen } from '../../../electron/core/terminal-mirror';
 import {
   PROGRAMMATIC_SUBMIT_DELAY_MS, TYPING_PAUSE_MS, ptyProcesses, rememberTerminalOwner, resetTerminalInput, setCliProbe, setDialogProbe,
   writeHumanInput, writeProgrammaticInput,
@@ -76,6 +78,9 @@ const OFFER = ['● done', '', '✻ Cogitated for 0s · done 11:03 AM', '', RULE
   '  Auto mode lets Claude handle permission prompts', '  automatically. Claude checks each tool call for risky',
   '  actions and prompt injection before executing, runs the ones', '  it assesses as lower-risk, and blocks the rest.', '',
   '  ❯ Yes, set auto mode as my default permission mode', '    No, keep manual mode', '', '  enter to confirm · esc to decline'];
+
+/** The same, once letters were typed at it. */
+const OFFER_KEYED = [...OFFER.slice(0, -1), '  Not answered yet · ↑/↓ to choose · esc to decline'];
 
 type Handler = (req: RouteRequest, send: (payload: unknown) => void) => unknown;
 const routes = new Map<string, Handler>();
@@ -233,6 +238,44 @@ describe('the dialog at the end of the first turn, after words typed at the ques
     expect(task.written, 'left behind').toBe(true);
     await later(LONG);
     expect(written().split(TASK)).toHaveLength(2);
+  });
+});
+
+describe('the same dialog, once a key it does not take was pressed', () => {
+  /** A turn begun and ended with nothing typed before it: the question before it is over, and this dialog is drawn. */
+  const turnEndsOnIt = () => {
+    keys(DOWN, '\r');
+    show(fieldWith(''));
+    sessionStarts();
+    post({ status: 'running', event: 'UserPromptSubmit', current_task: 'go' });
+    expect(dialogOnScreen(terminal), 'the question before it is over').toBe(false);
+    show(OFFER);
+  };
+  const refusedThenOnce = async (task: { written: boolean }) => {
+    await later(LONG);
+    expect(task.written, 'typed into the dialog').toBe(false);
+    expect(written()).not.toContain(TASK);
+    keys(DOWN, '\r');
+    show(fieldWith(''));
+    await later(SOON);
+    expect(task.written, 'left behind').toBe(true);
+    await later(LONG);
+    expect(written().split(TASK)).toHaveLength(2);
+  };
+
+  it.each([['the window', 'n'], ['the window, a space', ' ']])('10. a key from %s, the task, then the person says no', async (_how, key) => {
+    turnEndsOnIt();
+    keys(key);
+    show(OFFER_KEYED);
+    post({ status: 'idle', event: 'Stop' });
+    await refusedThenOnce(taskSent());
+  });
+
+  it('10. the first Tars sees of it is that footer', async () => {
+    turnEndsOnIt();
+    show(OFFER_KEYED);
+    post({ status: 'idle', event: 'Stop' });
+    await refusedThenOnce(taskSent());
   });
 });
 
