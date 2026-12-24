@@ -1289,7 +1289,7 @@ What names the old path and is not Tars's to rewrite is read through the project
 
 A project inside the one that moved follows with it, its reports and its record too. A project moved back where it was once keeps the settings it has now.
 
-How each CLI is started on a conversation begun in the old folder, from its public code, not measured yet: Codex is told where to work (`--cd`, or it asks); pi goes on in a copy (`--fork`, or it asks), under a new id; Qwen Code refuses it, so it starts a new one; Claude Code, OpenCode and Kilo find it by its id. The window says that conversations follow only for the CLIs one was seen resumed on, all of a project's (`src/lib/conversations-follow.ts`, empty until `e2e/locate-the-folder-real-clis.live.spec.ts` has run), and names the others: their conversations may start over.
+How each CLI is started on a conversation begun in the old folder, from its public code, not measured yet: Codex is told where to work (`--cd`, or it asks); pi goes on in a copy (`--fork`, or it asks), under a new id; Qwen Code refuses it, so it starts a new one; Claude Code, OpenCode and Kilo find it by its id. The window says that conversations follow only for the CLIs one was seen resumed on, all of a project's (`src/lib/conversations-follow.ts`, empty until `e2e/locate-the-folder-real-clis.live.spec.ts` has run), and otherwise, of a project with agents, that conversations may start over: the project's, or those of the CLIs it names when only some are concerned.
 
 ### Chats: `services/chats.ts`, `handlers/chat-handlers.ts`
 
