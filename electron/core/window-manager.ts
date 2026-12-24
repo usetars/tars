@@ -22,6 +22,13 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const DEFAULT_DEV_URL = 'http://localhost:3000';
 
 /**
+ * Blink features Tars does not use, off in every window it opens. XSLT is not used by Tars, it is off.
+ * Electron passes this to the renderer process at launch (webPreferences.disableBlinkFeatures); a name
+ * Chromium does not know is ignored without an error, so e2e/window-blink-features.spec.ts checks the effect.
+ */
+export const WINDOW_DISABLED_BLINK_FEATURES = 'XSLT';
+
+/**
  * Is this an unpackaged (development) run?
  *
  * This used to be `process.env.NODE_ENV === 'development'`. NODE_ENV is
@@ -190,6 +197,8 @@ export function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       additionalArguments: windowArguments(),
+      // XSLT is not used by Tars, it is off.
+      disableBlinkFeatures: WINDOW_DISABLED_BLINK_FEATURES,
       // No renderer of ours ever needs to reach out on its own.
       webviewTag: false,
       // An unfocused window is throttled by default, which for a test run

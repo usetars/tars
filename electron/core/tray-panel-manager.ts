@@ -1,5 +1,5 @@
 import { BrowserWindow, screen } from 'electron';
-import { hardenWindow, isDevBuild, resolveDevUrl, windowArguments } from './window-manager';
+import { hardenWindow, isDevBuild, resolveDevUrl, windowArguments, WINDOW_DISABLED_BLINK_FEATURES } from './window-manager';
 import * as path from 'path';
 import { isClickThatClosedPanel, isWindowsShell, trayPanelPosition } from '../platform/desktop-shell';
 import { devToolsAllowed } from './devtools-policy';
@@ -41,6 +41,8 @@ export function createTrayPanel(): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       additionalArguments: windowArguments(),
+      // XSLT is not used by Tars, it is off.
+      disableBlinkFeatures: WINDOW_DISABLED_BLINK_FEATURES,
     },
   });
 
