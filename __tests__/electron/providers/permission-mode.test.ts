@@ -24,9 +24,10 @@ const TOLD: Record<string, string> = {
   grok: '--permission-mode default',
   'qwen-code': '--approval-mode default',
   antigravity: '--settings {"agentMode":""}',
+  gemini: '--approval-mode default',
 };
 /** Those whose normal is not a word of their line: each has its rule in its own test file. */
-const ELSEWHERE = ['amp', 'codex', 'gemini', 'kilo', 'opencode', 'pi'];
+const ELSEWHERE = ['amp', 'codex', 'kilo', 'opencode', 'pi'];
 
 const providers = getAllProviders();
 const onClaude = providers.filter((p) => p.binaryName === 'claude');
@@ -70,4 +71,11 @@ describe('every program is told the mode of its agent', () => {
       }
     });
   }
+
+  it('gemini: auto and bypass say nothing, as before, so it asks unless the user set it otherwise (3)', () => {
+    const gemini = providers.find((p) => p.id === 'gemini')!;
+    for (const permissionMode of ['auto', 'bypass'] as const) {
+      expect(gemini.buildInteractiveCommand({ binaryPath: 'gemini', prompt: 'go on', permissionMode }), permissionMode).not.toMatch(/--approval-mode|--yolo/);
+    }
+  });
 });
