@@ -16,6 +16,7 @@
  * 10. A chat that cannot be settled leaves the others settled, and the project half removed.
  * 11. Two calls at once for the same project.
  * 12. The project's own files are touched, or a folder that is gone from the disk cannot be removed.
+ * 17. The page of a project whose folder is missing offers to remove it, and it is refused: only its agents knew it.
  * 13. "Remove" deletes agents in a build whose removal may lose work (BAC-1172): refused there, "stop" allowed.
  * 14. It stays the default project, or in the hidden ones.
  * 15. The list of removed projects does not survive a restart, or an unreadable one stops everything.
@@ -54,6 +55,7 @@ const removal = (over: Partial<ProjectRemovalDeps> = {}) => createProjectRemoval
   deleteAgent: async id => { done.push(`delete ${id}`); fleet.delete(id); return {}; },
   stopAgent: async id => { done.push(`stop ${id}`); fleet.get(id)!.status = 'stopped'; },
   removed,
+  missing: () => [],
   forgetSettings: p => { forgotten.push(p); },
   ...over,
 });
@@ -142,6 +144,13 @@ describe('a removal', () => {
     expect(await removal().remove({ path: alpha, agents: 'stop' })).toMatchObject({ success: true });
     expect(fs.readFileSync(path.join(alpha, 'a.txt'), 'utf8')).toBe('mine');
     expect(await removal().remove({ path: beta, agents: 'stop' })).toMatchObject({ success: true, path: beta });
+  });
+
+  it('17. one whose folder is missing is removed though nobody added it', async () => {
+    const gone = path.join(dir, 'gone');
+    agent('a', gone);
+    expect(await removal({ missing: () => [gone] }).remove({ path: gone, agents: 'remove' })).toMatchObject({ success: true, path: gone, agents: 1 });
+    expect([list, removed.has(gone)]).toEqual([[alpha, beta], true]);
   });
 
   it('3, 4. an agent that does not go: the folder stays, it is named, and a second call finishes', async () => {

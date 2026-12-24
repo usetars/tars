@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  activeTile, activeWords, agentsNote, chatsNote, chatsToSettle, missingWords, notMovedWords, projectLines, projectsLine, notReadWords, removalLines, sessionClis, sessionsShown, sessionsTile, sessionTitle, teamSays, workWord,
+  activeTile, activeWords, agentsNote, chatsNote, chatsToSettle, folderGone, followed, missingWords, notMovedWords, projectLines, projectsLine, notReadWords, removalLines, sessionClis, sessionsShown, sessionsTile, sessionTitle, teamSays, willFollow, workWord,
   type ProjectLine, type ProjectsInput,
 } from '../../src/lib/projects-page';
 import { cliWord } from '../../src/lib/sidebar-rows';
@@ -26,7 +26,13 @@ import type { AgentStatus, ChatView, ProjectSession } from '../../src/types/elec
  *     providers of one CLI twice, or is there for a single CLI; a session with no title has nothing to press.
  * 13. (BAC-1179) the tile of the sessions counts only the ones sent, or says a number before anything was read;
  * 14. a CLI whose sessions were not read is passed over in silence, or named twice; the removal does not say that a
- *     chat put in Settled is there to be read only.
+ *     chat put in Settled is there to be read only;
+ * 15. a project with no agent whose folder is gone is not listed, or its page looks fine; the page goes on saying it is
+ *     missing, on an agent's old word, once the disk says it is there;
+ * 16. every agent of a project whose folder is missing says so again, in red, in place of when; or one that still works,
+ *     or asks, no longer says it;
+ * 17. conversations are said to follow for a CLI where nobody saw one resumed from the new folder; agents are, where
+ *     there is none; a removal says that a folder that is gone stays on the disk.
  */
 
 // In the window's own time, as the page reads it.
@@ -241,8 +247,49 @@ describe('a project whose folder is gone (13)', () => {
     expect(missingWords(lineOf({ pathMissing: true }).missingSince, now)).toBe('');
   });
 
+  it('is missing as the disk says, with no agent as with one (15)', () => {
+    const base = { known: [{ path: '/p/alone', custom: true }, { path: '/p/there' }], chats: [chat({ projectPath: '/p/talked', settledAt: at(9, 9, 0) })], agents: [agent({ projectPath: '/p/there', pathMissing: true, projectMissingSince: at(9, 9, 0) })] };
+    const list = lines({ ...base, missing: ['/p/alone/', '/p/talked'] });
+    expect(list.filter(line => line.missing).map(line => line.name).sort()).toEqual(['alone', 'talked']);
+    expect(list.find(line => line.name === 'alone')).toMatchObject({ added: true, missingSince: Infinity });
+    expect(lines(base).filter(line => line.missing).map(line => line.name), 'not asked yet: its agents\' word').toEqual(['there']);
+  });
+
+  it('says of each agent only since when, but for one that works or asks (16)', () => {
+    const gone = { pathMissing: true, projectMissingSince: new Date(2026, 11, 6, 18, 2).toISOString() };
+    const says = (o: Partial<AgentStatus>) => { const one = agent({ ...gone, ...o }); return [teamSays(one, now), folderGone(one)]; };
+    for (const status of ['idle', 'stopped', 'asleep', 'error'] as const) expect(says({ status, restSince: undefined }), status).toEqual(['6 Dec 18:02', false]);
+    expect(says({ status: 'running', restSince: undefined, currentTask: 'Write the notes', statusSince: now.toISOString() })).toEqual(['Write the notes', false]);
+    expect(says({ status: 'waiting', restSince: undefined, waitingOn: { kind: 'question', text: 'Which one?' } as AgentStatus['waitingOn'] })).toEqual(['Asks: Which one?', false]);
+    // Its worktree alone: its project's page has no banner to say it.
+    const alone = agent({ pathMissing: true, worktreePath: `${ATLAS}/.worktrees/a` });
+    expect([teamSays(alone, now), folderGone(alone)]).toEqual([`Its folder is gone: ${ATLAS}`, true]);
+  });
+
+  it('says that conversations follow only for the CLIs it was seen on (17)', () => {
+    const seenOn = ['claude', 'codex'];
+    expect(willFollow({ agents: 2, programs: ['claude', 'codex'] }, seenOn)).toEqual(['Its agents, conversations, memory, tasks and MCP servers will follow.']);
+    expect(willFollow({ agents: 3, programs: ['claude', 'pi', 'qwen-code'] }, seenOn)).toEqual([
+      'Its agents, memory, tasks and MCP servers will follow.', 'Conversations of Pi and Qwen Code may start over.',
+    ]);
+    expect(willFollow({ agents: 1, programs: ['pi'] }, seenOn)[1]).toBe('Conversations of Pi may start over.');
+    expect(willFollow({ agents: 0, programs: [] }, seenOn)).toEqual(['Its memory, tasks and MCP servers will follow.']);
+    expect(followed({ agents: 2, programs: ['claude'] }, seenOn)).toBe('Its agents, conversations and memory followed.');
+    expect(followed({ agents: 2, programs: ['claude', 'pi'] }, seenOn)).toBe('Its agents and memory followed.');
+    expect(followed({ agents: 0, programs: [] }, seenOn)).toBe('Its memory followed.');
+  });
+
+  it('names a provider that runs on claude as claude, those that run its chats included (17)', () => {
+    const programs = (...agents: Array<Partial<AgentStatus>>) => lineOf(...agents).programs;
+    expect(programs({ provider: 'deepseek' }, { provider: 'claude' }, { provider: 'codex', kind: 'chat' })).toEqual(['claude', 'codex']);
+  });
+
+  it('a removal does not say that a folder that is gone stays (17)', () => {
+    expect(removalLines({ path: ATLAS, agents: 1, chats: 0, missing: true })).toEqual(['Its agent stops and is removed.', '~/projects/atlas-api is missing.']);
+  });
+
   it('says why it was not moved, its home as ~', () => {
-    expect(notMovedWords('Ana is still running. Stop it first.')).toBe('Not moved: Ana is still running. Stop it first.');
+    expect(notMovedWords('Ana is still working. Stop it first.')).toBe('Not moved: Ana is still working. Stop it first.');
     expect(notMovedWords('/Users/you/code/atlas already keeps /home/you/x')).toBe('Not moved: ~/code/atlas already keeps ~/x.');
     expect(notMovedWords('C:\\Users\\Some One\\atlas is not a folder.')).toBe('Not moved: ~\\atlas is not a folder.');
     expect(notMovedWords('/srv/Users/you/x is not a folder.')).toBe('Not moved: /srv/Users/you/x is not a folder.');
