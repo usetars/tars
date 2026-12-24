@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
 import { Button } from '../../src/components/ui';
 import { runOf, RunButton } from '../../src/components/AgentsPage/AgentRow';
-import { LocateDialog, useLocate } from '../../src/components/Projects/LocateFolder';
+import { LocateDialog, MissingFolder, useLocate } from '../../src/components/Projects/LocateFolder';
 import { CloseButton } from '../../src/components/Projects/ProjectMenu';
 import type { ProjectLine } from '../../src/lib/projects-page';
 import type { AgentStatus } from '../../src/types/electron';
@@ -23,7 +23,10 @@ vi.mock('react', async (importOriginal) => ({
  * 5. an agent the move waits for offers a grey Start and no Stop, from its row, its menu or its detail: at rest with a
  *    draft or a timer; open in a worktree that is still there; or a terminal with no program in it, which cannot be read
  *    on Windows;
- * 6. an agent at rest whose folder is there offers Stop in place of Start, or one with nothing open is said to stop.
+ * 6. an agent at rest whose folder is there offers Stop in place of Start, or one with nothing open is said to stop;
+ * 7. (8.42, 8.43) the line that says conversations may start over has the grey square of the others, or another line has
+ *    its yellow one;
+ * 8. (8.35, 8.38) behind the question the page still has a second orange button, or has none once the question is closed.
  */
 
 let page: Mount<unknown> | null = null;
@@ -52,6 +55,23 @@ describe('while the folder is being found again', () => {
   it('at rest, all three can be pressed', () => {
     const { use, cancel, cross } = shown(false);
     expect([use.busy, cancel.disabled, cross.disabled]).toEqual([false, false, false]);
+  });
+});
+
+describe('the question', () => {
+  it('marks in yellow only the line that tells of a loss (7)', () => {
+    const { result } = draw(() => LocateDialog({ line, locate: locate({}) }) as ReactElement);
+    const rows = ofType(result, 'li').map(row => [textOf(row), ofType(row, 'span').some(span => String((span.props as { className?: string }).className).includes('bg-status-waiting'))]);
+    expect(rows).toEqual([['/p/new', false], ['Its agents, memory, tasks and MCP servers will follow.', false], ['Its conversations may start over.', true], ['Nothing is deleted.', false]]);
+  });
+
+  it('has the only orange button while it is open (8)', () => {
+    const behind = (picked: string | null) => {
+      const { result } = draw(() => MissingFolder({ line, locate: locate({ picked }), now: new Date(), onRemove: () => {} }) as ReactElement);
+      return ofType(result, Button).map(button => [textOf(button), button.props.variant === 'primary']);
+    };
+    expect(behind('/p/new')).toEqual([['Remove the project', false], ['Locate the folder', false]]);
+    expect(behind(null)).toEqual([['Remove the project', false], ['Locate the folder', true]]);
   });
 });
 

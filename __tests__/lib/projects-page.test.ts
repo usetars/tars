@@ -34,7 +34,11 @@ import type { AgentStatus, ChatView, ProjectSession } from '../../src/types/elec
  *     or asks, no longer says it;
  * 17. conversations are said to follow for a CLI where nobody saw one resumed from the new folder; agents are, where
  *     there is none; a removal says that a folder that is gone stays on the disk;
- * 18. a folder gone today is missing since a date, not since an hour; or one gone yesterday since an hour alone.
+ * 18. a folder gone today is missing since a date, not since an hour; or one gone yesterday since an hour alone;
+ * 19. (8.41) an agent at rest in a project whose folder is missing says when the folder went, which the page says above,
+ *     or since when it sleeps, and not when it was last active;
+ * 20. (8.42, 8.43) where the conversations of no CLI of the project are known to follow, the CLIs are listed one by one;
+ *     or where only some are, those that may start over are not named.
  */
 
 // In the window's own time, as the page reads it.
@@ -249,12 +253,11 @@ describe('a project whose folder is gone (13)', () => {
     expect(missingWords(lineOf({ pathMissing: true }).missingSince, now)).toBe('');
   });
 
-  it('is missing since an hour alone when it is today, as each of its agents says (18)', () => {
+  it('is missing since an hour alone when it is today (18)', () => {
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 7);
     const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 23, 59);
     expect(missingWords(today.getTime(), now)).toBe('since 00:07');
     expect(missingWords(yesterday.getTime(), now)).toMatch(/^since \d+ [A-Z][a-z]{2} 23:59$/);
-    expect(teamSays(agent({ status: 'stopped', restSince: undefined, pathMissing: true, projectMissingSince: today.toISOString() }), now)).toBe('00:07');
   });
 
   it('is missing as the disk says, with no agent as with one (15)', () => {
@@ -265,10 +268,14 @@ describe('a project whose folder is gone (13)', () => {
     expect(lines(base).filter(line => line.missing).map(line => line.name), 'not asked yet: its agents\' word').toEqual(['there']);
   });
 
-  it('says of each agent only since when, but for one that works or asks (16)', () => {
+  it('says of each agent only when it was last active, but for one that works or asks (16, 19)', () => {
     const gone = { pathMissing: true, projectMissingSince: new Date(2026, 11, 6, 18, 2).toISOString() };
     const says = (o: Partial<AgentStatus>) => { const one = agent({ ...gone, ...o }); return [teamSays(one, now), folderGone(one)]; };
-    for (const status of ['idle', 'stopped', 'asleep', 'error'] as const) expect(says({ status, restSince: undefined }), status).toEqual(['6 Dec 18:02', false]);
+    for (const status of ['idle', 'stopped', 'asleep', 'error'] as const) expect(says({ status, restSince: undefined }), status).toEqual(['10 Dec 08:00', false]);
+    // Its rest first, whatever its terminal repainted since; asleep, not since when it sleeps.
+    const rested = new Date(2026, 11, 4, 14, 30).toISOString();
+    expect(says({ restSince: rested, statusSince: now.toISOString() })).toEqual(['4 Dec 14:30', false]);
+    expect(says({ status: 'asleep', restSince: undefined, statusSince: now.toISOString(), asleepSince: now.toISOString(), lastActivity: rested })).toEqual(['4 Dec 14:30', false]);
     expect(says({ status: 'running', restSince: undefined, currentTask: 'Write the notes', statusSince: now.toISOString() })).toEqual(['Write the notes', false]);
     expect(says({ status: 'waiting', restSince: undefined, waitingOn: { kind: 'question', text: 'Which one?' } as AgentStatus['waitingOn'] })).toEqual(['Asks: Which one?', false]);
     // Its worktree alone: its project's page has no banner to say it.
@@ -276,13 +283,14 @@ describe('a project whose folder is gone (13)', () => {
     expect([teamSays(alone, now), folderGone(alone)]).toEqual([`Its folder is gone: ${ATLAS}`, true]);
   });
 
-  it('says that conversations follow only for the CLIs it was seen on (17)', () => {
+  it('says that conversations follow only for the CLIs it was seen on, and names the others when there are both (17, 20)', () => {
     const seenOn = ['claude', 'codex'];
     expect(willFollow({ agents: 2, programs: ['claude', 'codex'] }, seenOn)).toEqual(['Its agents, conversations, memory, tasks and MCP servers will follow.']);
     expect(willFollow({ agents: 3, programs: ['claude', 'pi', 'qwen-code'] }, seenOn)).toEqual([
       'Its agents, memory, tasks and MCP servers will follow.', 'Conversations of Pi and Qwen Code may start over.',
     ]);
-    expect(willFollow({ agents: 1, programs: ['pi'] }, seenOn)[1]).toBe('Conversations of Pi may start over.');
+    expect(willFollow({ agents: 2, programs: ['codex', 'kilo'] }, seenOn)[1]).toBe('Conversations of Kilo may start over.');
+    for (const programs of [['pi'], ['pi', 'kilo', 'qwen-code']]) expect(willFollow({ agents: 1, programs }, seenOn)[1], programs.join()).toBe('Its conversations may start over.');
     expect(willFollow({ agents: 0, programs: [] }, seenOn)).toEqual(['Its memory, tasks and MCP servers will follow.']);
     expect(followed({ agents: 2, programs: ['claude'] }, seenOn)).toBe('Its agents, conversations and memory followed.');
     expect(followed({ agents: 2, programs: ['claude', 'pi'] }, seenOn)).toBe('Its agents and memory followed.');
