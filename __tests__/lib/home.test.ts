@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { blockedReason } from '../../src/lib/blocked-reason';
 import { agentSays, askLines, asksOf, dayWords, homeLine, homeProject, homeTeam, homeTitle, othersThatAsk, rowAction } from '../../src/lib/home';
 import { countsOf } from '../../src/lib/project-counts';
 import type { AgentStatus, ChatView } from '../../src/types/electron';
@@ -23,7 +24,8 @@ import type { AgentStatus, ChatView } from '../../src/types/electron';
  *     one put away is back while it does nothing or missing while it works, or another project's is there;
  * 14. a row offers Restart on an agent that did not fail, or on one no terminal is left for, where it fails again;
  * 15. an agent whose CLI says it is signed out says it twice, "Is not signed in: Signed out: run /login";
- * 16. Tars's own words for it are not the ones of every other page, "not signed in".
+ * 16. Tars's own words for it are not the ones of every other page, "not signed in";
+ * 17. a sentence of Tars's for what blocks an agent says "terminal", which the window shows nowhere, not what to open.
  */
 
 const NOW = Date.parse('2026-12-22T10:00:00.000Z');
@@ -136,6 +138,13 @@ describe('an agent whose CLI is not signed in', () => {
     expect(asksOf([out], [], ATLAS)[0].title).toBe('Backend is not signed in');
     expect(othersThatAsk([out], [], '/p/another')[0].title).toBe('Backend is not signed in');
   });
+
+  it('says what to open, whatever blocks it, when its CLI says nothing (17)', () => {
+    const line = (kind: 'permission' | 'question' | 'auth') => blockedReason({ programStatus: { state: 'blocked', kind, at: before(1) } })?.line;
+    expect([line('permission'), line('question'), line('auth')]).toEqual([
+      'Asks permission: open this agent to answer', 'Asks a question: open this agent to answer', 'Not signed in: open this agent to sign in',
+    ]);
+  });
 });
 
 describe('othersThatAsk', () => {
@@ -168,7 +177,7 @@ describe('agentSays', () => {
   it('says a sign-in its CLI asks for once, in the CLI\'s words or in its own (15)', () => {
     const signedOut = (msg?: string) => says({ status: 'running', programStatus: { state: 'blocked', kind: 'auth', msg, at: before(1) } });
     expect(signedOut('Signed out: run /login')).toBe('Signed out: run /login');
-    expect(signedOut()).toBe('Not signed in: sign in from its terminal');
+    expect(signedOut()).toBe('Not signed in: open this agent to sign in');
   });
 
   it('says why an agent does nothing before what it was asked (10)', () => {

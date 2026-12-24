@@ -133,7 +133,7 @@ describe('a brief that went to nobody', () => {
       done: true, tone: 'waiting', offer: null,
       lines: [
         'Skipped: Orchestrator, already deployed on this project.',
-        'The brief went to nobody: Orchestrator was already on this project. Give it the task yourself, in its chat or its terminal.',
+        'The brief went to nobody: Orchestrator was already on this project. Give it the task yourself, in its chat.',
       ],
     });
   });
