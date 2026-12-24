@@ -17,8 +17,10 @@ import { DEV_URL, PORT_OFFSET, apiPort } from './ports.mjs';
  * 3. a script is run more than once for its version;
  * 4. (the real claude) the mod does not load behind a script, or the answer does not come back to the model;
  * 5. a start from the window, while the script of a worker its orchestrator has just started is being asked, opens a
- *    second terminal, ends the first one, or types a launch line into the claude that comes up.
- * Red before the change: 1 and 4; 5 while the start was not one at a time.
+ *    second terminal, ends the first one, or types a launch line into the claude that comes up;
+ * 6. a script slower than the 3 s a launch waits never gets its worker the mod, whose next start asks it all over again.
+ * Red before the change: 1 and 4; 5 while the start was not one at a time; 6 while the question ended
+ * with the launch.
  *
  * First, stand-ins in a sandbox: they ask Tars only when they were handed the mod, as claude does. Then, opt-in
  * (E2E_LIVE=1, a native claude in E2E_CLAUDE or on the PATH), the real Claude Code against a model on the loopback
@@ -30,6 +32,7 @@ import { DEV_URL, PORT_OFFSET, apiPort } from './ports.mjs';
 
 type Api = { electronAPI: { agent: {
   start(o: { id: string; prompt: string }): Promise<unknown>;
+  stop(id: string): Promise<unknown>;
   permissionDecisions(o: { agentId: string; limit: number }): Promise<Array<{ decision: string; by: { kind: string }; delivered?: string }>>;
 } } };
 const lines = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').filter(Boolean) : []);
@@ -107,6 +110,8 @@ test('a worker started by a script asks its orchestrator, and one whose script n
   const worker = workerStandIn(home);
   const scripted = script(path.join(home, 'scripts', 'claude'), worker);
   const stuck = script(path.join(home, 'stuck', 'claude'), worker, 'exec sleep 600');
+  // Past the three seconds a launch waits, under the eight a script has to answer.
+  const late = script(path.join(home, 'late', 'claude'), worker, 'sleep 5');
   const agent = (id: string, name: string, cliPath: string, more = {}) => ({
     id, name, character: 'robot', provider: 'claude', status: 'idle', role: 'worker', projectPath: project, skills: [], cliPath,
     createdAt: '2026-12-24T08:00:00.000Z', lastActivity: '2026-12-24T08:00:00.000Z', ...more,
@@ -115,6 +120,7 @@ test('a worker started by a script asks its orchestrator, and one whose script n
     agent('lead', 'Lead', leadStandIn(home), { role: 'orchestrator', permissionMode: 'bypass' }),
     agent('scripted', 'Frontend Engineer', scripted),
     agent('stuck', 'Test Engineer', stuck),
+    agent('late', 'Harbor Engineer', late),
   ], null, 2));
 
   const app = await launchSandboxed(electron, home, {
@@ -124,10 +130,11 @@ test('a worker started by a script asks its orchestrator, and one whose script n
     const page = await app.firstWindow();
     await page.goto(`${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
     const started = () => rows(path.join(home, 'started.jsonl')) as Array<{ agent: string; mod: boolean }>;
-    await expect.poll(() => started().map(s => s.agent).sort(), { timeout: 120_000 }).toEqual(['scripted', 'stuck']);
+    await expect.poll(() => started().map(s => s.agent).sort(), { timeout: 120_000 }).toEqual(['late', 'scripted', 'stuck']);
     recordValues({ started: started(), asked: { scripted: lines(`${scripted}.asked`).length, stuck: lines(`${stuck}.asked`).length } });
     expect(started().find(s => s.agent === 'scripted')?.mod, 'the claude behind the script was handed the mod').toBe(true);
     expect(started().find(s => s.agent === 'stuck')?.mod, 'nobody knows what the silent script starts').toBe(false);
+    expect(started().find(s => s.agent === 'late')?.mod, 'the slow script had not answered yet').toBe(false);
 
     await expect.poll(() => rows(path.join(home, 'answers.jsonl')), { timeout: 60_000 }).toEqual([{ agent: 'scripted', decision: 'allow' }]);
     await expect.poll(() => register(page, 'scripted'), { timeout: 15_000 }).toEqual([{ decision: 'allow', by: 'chef', delivered: 'hook' }]);
@@ -137,8 +144,17 @@ test('a worker started by a script asks its orchestrator, and one whose script n
     expect(leadSeen).toEqual([{ worker: 'scripted', command: 'npm test', success: true }]);
 
     const pids = lines(`${stuck}.asked`).map(Number);
-    const alive = pids.filter(pid => { try { process.kill(pid, 0); return true; } catch { return false; } });
-    expect({ scripted: lines(`${scripted}.asked`).length, stuck: pids.length, alive }).toEqual({ scripted: 1, stuck: 1, alive: [] });
+    const alive = () => pids.filter(pid => { try { process.kill(pid, 0); return true; } catch { return false; } });
+    await expect.poll(alive, { timeout: 15_000 }).toEqual([]);
+    expect({ scripted: lines(`${scripted}.asked`).length, stuck: pids.length }).toEqual({ scripted: 1, stuck: 1 });
+
+    // The slow script answered behind its worker's first start: the next one has the mod, and asks nothing again.
+    await page.evaluate(id => (window as unknown as Api).electronAPI.agent.stop(id), 'late');
+    await page.evaluate(id => (window as unknown as Api).electronAPI.agent.start({ id, prompt: '' }), 'late');
+    const ofLate = () => started().filter(s => s.agent === 'late').map(s => s.mod);
+    await expect.poll(ofLate, { timeout: 60_000 }).toEqual([false, true]);
+    recordValues({ late: ofLate(), lateAsked: lines(`${late}.asked`).length });
+    expect(lines(`${late}.asked`)).toHaveLength(1);
   } finally {
     await app.close();
     await removeHome(home);

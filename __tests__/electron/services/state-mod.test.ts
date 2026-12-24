@@ -35,13 +35,15 @@
  * by pnpm, bun, volta, asdf, or npm without -g. It got no mod, so its permission questions stayed in its terminal.
  * Its launcher is asked `--version` before the launch. How that fails, written before the code:
  * 8. The launcher is not asked, or its answer does not reach the launch: no mod, as before.
- * 9. One that hangs holds the launch past 3 s, holds everything else Tars does meanwhile, or is left running.
+ * 9. One that hangs holds the launch past 3 s, twice when the launch asks twice (a shell, then the CLI in its place),
+ *     holds everything else Tars does meanwhile, or is left running.
  * 10. One that prints no version, fails, or prints another program's version gets the mod.
  * 11. One under 2.1.289 gets it.
  * 12. The agent's own CLI path is not the one read: Settings' is asked, or its version taken, in its place; or an
  *     agent's path that does not start falls back to another claude than the one the launch names.
  * 13. Two agents started together on one launcher ask it twice, or the second goes without waiting for the answer.
- * 14. A failure is not kept, and each launch waits its 3 s again; or an answer is kept once the file has changed.
+ * 14. A failure is kept as an answer, and a launcher that works again is not asked; or an answer is kept once the file
+ *     has changed.
  * 15. Two launchers that are links to one program (volta's) take each other's answer.
  * 16. The launcher is run otherwise than the launch runs it: through a shell, on another PATH, in another folder; or
  *     with what names an agent to Tars (its id, its name, its tokens, under whatever name a CLI is handed them), so
@@ -56,9 +58,16 @@
  *     because the launcher failed where the first one works.
  * 21. An npm package of another name that starts claude is read as claude, its own version taken for claude's, and
  *     never asked. On Windows too.
+ * And for a launcher slower than the 3 s a launch waits (2026-12-24): its agents never had the mod before Tars started
+ * again. The question goes on once the launch has left, 8 s at most, for the next one:
+ * 22. The answer that comes after the launch has left is lost, or the next launch asks again beside the question that
+ *     still runs.
+ * 23. One launcher is run twice at a time, for agents that start together in several folders; or the second folder is
+ *     never asked, or gets the first one's answer; or one whose output stays open once it has ended holds the others.
+ * 24. Tars closes while a launcher is still asked: it is left running, or one that waited its turn is started.
  * The launches themselves are in core/state-mod-launch.test.ts.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -240,7 +249,7 @@ describe.skipIf(cannotPlantPosixInstall())('a claude whose place says no version
     expect(read(file)).toBe('2.1.315');
   });
 
-  it('9, 14. one that hangs: the launch goes on at 3 s, Tars works meanwhile, it is ended, and it is not waited for again', async () => {
+  it('9. one that hangs: the launch goes on at 3 s, all it asks included, Tars works meanwhile, and it is ended', async () => {
     // It ignores the first signal: a launch that waited for its end, rather than for its time, would find it gone.
     const file = launcher('hangs', `echo $$ > "$0.pid"\ntrap '' TERM\nsleep 60`);
     let ticks = 0;
@@ -253,9 +262,11 @@ describe.skipIf(cannotPlantPosixInstall())('a claude whose place says no version
     expect(Date.now() - from).toBeGreaterThanOrEqual(2_900);
     expect(ticks, 'nothing else ran while the launcher was asked').toBeGreaterThan(10);
     expect(read(file)).toBeNull();
-    await expect.poll(() => alive(pid), { timeout: 10_000 }).toBe(false);
+    const again = Date.now();
     await ask(file);
+    expect(Date.now() - again, 'the same launch waited its 3 s twice').toBeLessThan(1_000);
     expect(runs(file)).toHaveLength(1);
+    await expect.poll(() => alive(pid), { timeout: 12_000 }).toBe(false);
   });
 
   it.each([
@@ -265,11 +276,10 @@ describe.skipIf(cannotPlantPosixInstall())('a claude whose place says no version
     ['a version alone, which names no program', 'echo 2.1.312'],
     ['its version, and fails', `${says('2.1.312')}\nexit 3`],
     ['its version as an error', `${says('2.1.312')} >&2`],
-  ])('10, 14. one that answers %s gives none, and is not asked again', async (_what, body) => {
+  ])('10. one that answers %s gives none', async (_what, body) => {
     const file = launcher('mute', body);
     await ask(file);
     expect(read(file)).toBeNull();
-    await ask(file);
     expect(runs(file)).toHaveLength(1);
   });
 
@@ -304,6 +314,18 @@ describe.skipIf(cannotPlantPosixInstall())('a claude whose place says no version
     const seen = await Promise.all([ask(file).then(() => read(file)), ask(file).then(() => read(file))]);
     expect(seen).toEqual(['2.1.312', '2.1.312']);
     expect(runs(file)).toHaveLength(1);
+  });
+
+  it('14. one that failed is asked again at the next launch, and its answer is kept', async () => {
+    // The tool it goes through is not there yet, then is.
+    const file = launcher('not-yet', `[ -f "$0.ready" ] || exit 1\n${says('2.1.312')}`);
+    await ask(file);
+    expect(read(file)).toBeNull();
+    fs.writeFileSync(`${file}.ready`, '');
+    await ask(file);
+    expect(read(file)).toBe('2.1.312');
+    await ask(file);
+    expect(runs(file)).toHaveLength(2);
   });
 
   it('14. a file that changed is asked again, and its old answer is not read meanwhile', async () => {
@@ -390,7 +412,67 @@ describe.skipIf(cannotPlantPosixInstall())('a claude whose place says no version
     for (const folder of first ? [...folders].reverse() : folders) await ask(file, folder);
     expect(folders.map(folder => read(file, folder))).toEqual(['2.1.312', '2.1.200', null]);
     for (const folder of folders) await ask(file, folder);
-    expect(runs(file)).toHaveLength(3);
+    // The one it failed in, and that one alone, is asked again.
+    expect(runs(file)).toHaveLength(4);
+  });
+
+  it('22. one slower than the launch waits: that launch goes without, the answer comes, and the next one has it', async () => {
+    const file = launcher('slow', `sleep 5\n${says('2.1.312')}`);
+    const from = Date.now();
+    await ask(file);
+    expect(Date.now() - from).toBeLessThan(4_500);
+    expect(read(file)).toBeNull();
+    await ask(file);
+    await expect.poll(() => read(file), { timeout: 10_000 }).toBe('2.1.312');
+    await ask(file);
+    expect(runs(file)).toHaveLength(1);
+  });
+
+  it('23. asked for two folders at once, it runs once at a time, and each has its own answer', async () => {
+    const [fresh, pinned] = ['fresh', 'pinned'].map((name) => {
+      fs.mkdirSync(path.join(dir, name));
+      return path.join(dir, name);
+    });
+    const file = launcher('one-by-one', `mkdir "$0.busy" || echo 'two at once' >> "$0.overlap"\nsleep 0.5\nrmdir "$0.busy"\ncase "$PWD" in */pinned) ${says('2.1.200')};; *) ${says('2.1.312')};; esac`);
+    await Promise.all([ask(file, fresh), ask(file, pinned)]);
+    expect([read(file, fresh), read(file, pinned)]).toEqual(['2.1.312', '2.1.200']);
+    expect(fs.existsSync(`${file}.overlap`)).toBe(false);
+    expect(runs(file)).toHaveLength(2);
+  });
+
+  it('23. one whose output stays open once it has ended does not hold the question of another folder', async () => {
+    const other = path.join(dir, 'other');
+    fs.mkdirSync(other);
+    // The first run leaves a program of its own group with its output, as a tool that starts its server does.
+    const leaves = `const server = require('child_process').spawn('sleep', ['60'], { detached: true, stdio: 'inherit' }); server.unref(); require('fs').writeFileSync('$0.server', String(server.pid))`;
+    const file = launcher('leaves-a-server', `[ -f "$0.server" ] || '${process.execPath}' -e "${leaves}"\n${says('2.1.312')}`);
+    try {
+      await ask(file);
+      await ask(file, other);
+      await expect.poll(() => read(file, other), { timeout: 15_000 }).toBe('2.1.312');
+    } finally {
+      process.kill(Number(fs.readFileSync(`${file}.server`, 'utf8')));
+    }
+  });
+
+  it('24. Tars closes while one is still asked: it is ended, and the one that waited its turn is not started', async () => {
+    const other = path.join(dir, 'other');
+    fs.mkdirSync(other);
+    const file = launcher('at-the-quit', `echo $$ > "$0.pid"\nexec sleep 60`);
+    // Modules of their own: a quit begun is never undone.
+    vi.resetModules();
+    const mod = await import('../../../electron/services/state-mod');
+    const { beginQuit } = await import('../../../electron/core/quit-state');
+    const { endVersionProbes } = await import('../../../electron/core/version-probe');
+    await Promise.all([dir, other].map(cwd => mod.askClaudeVersion({ cliPath: file, settingsPath: undefined, envPath: process.env.PATH ?? '', cwd })));
+    const pid = Number(fs.readFileSync(`${file}.pid`, 'utf8'));
+    expect(alive(pid), 'the question ended with the launch').toBe(true);
+    // As the quit's first pass does (main.ts).
+    beginQuit();
+    await endVersionProbes();
+    await expect.poll(() => alive(pid), { timeout: 5_000 }).toBe(false);
+    await new Promise(resolve => setTimeout(resolve, 500));
+    expect(runs(file)).toHaveLength(1);
   });
 
   /** `npm install -g <pkg>`: the package and its manifest, and the link npm makes to its program. */
