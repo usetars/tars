@@ -69,7 +69,7 @@ const paths = (v: unknown, m: Mover) => (Array.isArray(v) ? [...new Set(v.map(x 
 const change = (o: unknown, fields: Record<string, (v: unknown) => unknown>): unknown =>
   (isObj(o) ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Object.hasOwn(fields, k) ? fields[k](v) : v])) : o);
 
-const taken = (what: string, m: Mover) => new MoveRefused(`Tars already keeps ${what} for ${m.to}. Nothing was changed.`);
+const taken = (what: string, m: Mover) => new MoveRefused(`Tars already keeps ${what} for ${m.to}. Rename the project's folder, then choose it again.`);
 
 /** One project under two names, a link's and its own, would become one record: neither is dropped. */
 const underTwoNames = (what: string) => new MoveRefused(`Tars keeps ${what} for it under two names. Nothing was changed.`);
@@ -129,9 +129,9 @@ function lessonsMoved(held: unknown, m: Mover, ctx: FileContext): unknown {
 /** The project's record (core/project-former-paths.ts): where it is now, and the path all that is not rewritten names. */
 function registryMoved(held: unknown, m: Mover, ctx: FileContext): unknown {
   const file: Obj = isObj(held) ? held : { version: 1 };
-  if (file.version !== undefined && file.version !== 1) throw new MoveRefused('its record was written by a newer version of Tars.');
+  if (file.version !== undefined && file.version !== 1) throw new MoveRefused('its history was written by a newer version of Tars.');
   const records = (Array.isArray(file.projects) ? file.projects : []) as unknown[];
-  notBoth(records, 'path', m, 'a record');
+  notBoth(records, 'path', m, 'a history');
   const pathOf = (r: unknown) => (isObj(r) && typeof r.path === 'string' ? r.path : '');
   const moved = (r: Obj, was: string): Obj => ({
     ...r, path: m.at(was),
@@ -143,7 +143,7 @@ function registryMoved(held: unknown, m: Mover, ctx: FileContext): unknown {
   const isIts = (r: unknown) => m.at(pathOf(r)) !== pathOf(r);
   const unrecorded = ctx.projects.filter(p => !records.some(r => samePath(pathOf(r), p, m.platform)));
   const at = [...records.filter(isIts).map(pathOf), ...unrecorded].map(p => pathKey(m.at(p), m.platform));
-  if (new Set(at).size < at.length) throw underTwoNames('a record');
+  if (new Set(at).size < at.length) throw underTwoNames('a history');
   return { ...file, projects: [...records.map(r => (isIts(r) ? moved(r as Obj, pathOf(r)) : r)), ...unrecorded.map(p => moved({}, p))] };
 }
 

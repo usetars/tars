@@ -212,7 +212,7 @@ describe('a folder the programs already know', () => {
     write(claude(to, 's9.jsonl'), 'begun there');
     write(claude(to, 'memory', 'new.md'), 'learnt there');
     write(claude(from, 's1', 'subagents', 'a.jsonl'), 'its helper');
-    // Claude Code's own list of a folder's sessions, which it makes again.
+    // A list some versions of Claude Code keep of a folder's sessions: each stays where it is.
     write(claude(from, 'sessions-index.json'), 'the old list');
     write(claude(to, 'sessions-index.json'), 'the new list');
     write(at('.tars', 'project-files', projectFilesKey(to)!, 'reports', 'other.md'), 'made there');
