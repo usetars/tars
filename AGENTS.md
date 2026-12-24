@@ -347,6 +347,7 @@ DOROTHY_E2E_LESSONS_KEY # under DOROTHY_E2E only, never in a packaged build (app
 DOROTHY_LESSON_WEEK_MS   # under DOROTHY_E2E only, never in a packaged build (app.isPackaged): a week of the lessons' summary (2 s at least): due at each multiple of it, the clock looked at every quarter of it; else the owner's weekday and hour (lessonSummaryAt, Monday 09:00), looked at every 10 minutes (services/lesson-summary.ts)
 DOROTHY_E2E_KILL_STEP    # under DOROTHY_E2E only, never in a packaged build (app.isPackaged): the heavy startup step (run-token-sweep, traces-sweep, kanban-migrate, claude-stats) in which Tars kills itself, for the safe start's spec (main.ts maybeKillInStartupStep)
 DOROTHY_E2E_START_HOLD_MS # under DOROTHY_E2E only, never in a packaged build (app.isPackaged): how long a start stays open before it leaves safe mode (200 ms at least; else 2 minutes, main.ts)
+DOROTHY_DICTATION_CATALOG # under DOROTHY_E2E only, never in a packaged build (app.isPackaged): a JSON file of a test's own dictation models, added beside Tars's and served from http://127.0.0.1 alone (services/dictation/catalog.ts readCatalog); else the compiled-in catalog
 DOROTHY_ERROR_REPORTS_DSN # a development run only: where error reports go (a stand-in of Sentry); a packaged Tars never reads it (app.isPackaged, services/error-reports/index.ts)
 ELECTRON_BUILD        # '1' switches next.config.ts to output: 'export' for packaging
 PATH SHELL HOME       # read when composing the PTY environment (buildFullPath, cli-paths detection)

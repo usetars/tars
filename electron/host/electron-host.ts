@@ -1,6 +1,7 @@
-import { app, clipboard, dialog, ipcMain, powerMonitor, powerSaveBlocker, safeStorage, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { app, clipboard, dialog, ipcMain, net, powerMonitor, powerSaveBlocker, safeStorage, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import type { Readable } from 'node:stream';
 import { timed } from '../services/health/ipc-times';
-import type { EngineHost, PowerSource } from './engine-host';
+import type { Download, DownloadAsk, EngineHost, PowerSource } from './engine-host';
 
 let mainWindow: () => BrowserWindow | null = () => null;
 
@@ -27,6 +28,42 @@ function runAtQuit(event: { preventDefault(): void }): void {
   event.preventDefault();
   void Promise.allSettled(pending).then(() => app.exit(0));
 }
+
+const headersOf = (raw: Record<string, string | string[]>): Record<string, string> =>
+  Object.fromEntries(Object.entries(raw).map(([name, value]) => [name.toLowerCase(), Array.isArray(value) ? value.join(', ') : value]));
+
+/** Chromium's own network, by `net.request`: `net.fetch` follows a redirect or fails on it, and shows none. */
+const download = (url: string, { headers, follow, signal }: DownloadAsk): Promise<Download> => new Promise((resolve, reject) => {
+  signal.throwIfAborted();
+  const request = net.request({ url, redirect: 'manual', credentials: 'omit', cache: 'no-store', headers: { ...headers } });
+  let body: Readable | undefined;
+  const stop = () => {
+    reject(new Error('the download was stopped'));
+    request.abort();
+    body?.destroy(new Error('the download was stopped'));
+  };
+  // Heard until the signal goes: the request says `close` once it is sent, before its answer, so nothing here says it is over.
+  signal.addEventListener('abort', stop, { once: true });
+  request.on('redirect', (_status, _method, to, told) => {
+    try {
+      follow(to, headersOf(told));
+    } catch (refused) {
+      reject(refused);
+      request.abort();
+      return;
+    }
+    request.followRedirect();
+  });
+  request.on('response', (response) => {
+    // Electron's answer is a Node stream, which its types do not say.
+    body = response as unknown as Readable;
+    // Whoever reads it is told of an error by the reading. Unread, it must not end the app.
+    body.on('error', () => {});
+    resolve({ status: response.statusCode, headers: headersOf(response.headers), body });
+  });
+  request.on('error', reject);
+  request.end();
+});
 
 /**
  * The desktop app as the engine's host. Each member asks Electron when it is read: the E2E specs move
@@ -110,6 +147,8 @@ export const electronHost: EngineHost = {
     return '';
   },
   trash: path => shell.trashItem(path),
+
+  download,
 
   errorReportsSdk: () => import('@sentry/electron/main'),
 };

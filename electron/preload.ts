@@ -1303,6 +1303,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
   },
 
+  // The built-in dictation models (handlers/dictation-handlers.ts, FRO-851). Download, repair, cancel and remove are taken
+  // from this window alone, and only a click asks for them: Tars fetches no model by itself.
+  dictation: {
+    catalog: () => ipcRenderer.invoke('dictation:catalog'),
+    download: (id: string) => ipcRenderer.invoke('dictation:download', id),
+    cancel: (id: string) => ipcRenderer.invoke('dictation:cancel', id),
+    remove: (id: string) => ipcRenderer.invoke('dictation:remove', id),
+    repair: (id: string) => ipcRenderer.invoke('dictation:repair', id),
+    onState: (callback: (said: unknown) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, said: unknown) => callback(said);
+      ipcRenderer.on('dictation:state', listener);
+      return () => ipcRenderer.removeListener('dictation:state', listener);
+    },
+  },
+
   // Native traces (services/trace-store.ts): the back-office page's reads, its export and delete, the opt-ins, the
   // pairs that may be traced, and the external reader's token (shown once when rotated).
   traces: {
