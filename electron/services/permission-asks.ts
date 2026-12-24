@@ -239,7 +239,7 @@ type Held = {
   answerVia: 'hook' | 'typed';
   deliver?: (decision: 'allow' | 'deny') => TypedDelivery | Promise<TypedDelivery>;
   offers?: (decision: 'allow' | 'deny') => boolean;
-  /** The person took it back: no lead answers it. */
+  /** The person's (isPersons): no lead answers it. */
   keptByPerson: boolean;
   confirms: boolean;
   /** An answer given to a CLI that confirms, until it says it took it (`handed`: one of its asks got it). */
@@ -260,8 +260,59 @@ export function maskedAsk(ask: NonNullable<AgentStatus['permissionAsk']>): NonNu
 
 /** One question per agent: a turn makes one tool call at a time ask. */
 const held = new Map<string, Held>();
+/**
+ * What is the person's in this turn, per agent, until it ends. `says`: the questions they took back or answered, which
+ * their program may ask again (its screen drawn again, its answer lost). `open`: one they took back or refused, or
+ * whose yes is not known to have arrived: every question of the agent is theirs until a yes of theirs arrives. After a
+ * no, the model often asks for the same thing otherwise.
+ */
+type Persons = { says: Set<string>; open?: object };
+const persons = new Map<string, Persons>();
+function personsOf(agentId: string): Persons {
+  const theirs = persons.get(agentId) ?? { says: new Set<string>() };
+  persons.set(agentId, theirs);
+  return theirs;
+}
+/** What a question asks: its command when it has one, never the model's words on it nor the rest of the screen. */
+function saysOf(tool: string, fields: Record<string, string>): string {
+  const command = fields.command || /^ *\$ [\s\S]*(?=\n *[›>]? *1\. )/m.exec(fields.dialog ?? '')?.[0];
+  const asked: Record<string, string> = command ? { command } : fields;
+  return JSON.stringify([tool, ...Object.keys(asked).sort().map((k) => [k, asked[k].replace(/[\s›>]+/g, '')])]);
+}
+/** Whether a question is the person's: a screen that does not prove what it asks is, once they answered in this turn. */
+function isPersons(agentId: string, tool: string, fields: Record<string, string>, unproven: boolean): boolean {
+  const theirs = persons.get(agentId);
+  return !!theirs && (!!theirs.open || unproven || theirs.says.has(saysOf(tool, fields)));
+}
+function toPerson(entry: Held): void {
+  const theirs = personsOf(entry.agentId);
+  theirs.says.add(saysOf(entry.tool, entry.whole.fields));
+  theirs.open = entry;
+  entry.keptByPerson = true;
+  const ask = agents.get(entry.agentId)?.permissionAsk;
+  if (ask) ask.keptByPerson = true;
+}
+/** The person's yes to `answered` arrived: another question is the lead's again, one held meanwhile too. */
+function personAnswered(answered: Held): void {
+  const theirs = persons.get(answered.agentId);
+  if (theirs?.open !== answered) return;
+  theirs.open = undefined;
+  const entry = held.get(answered.agentId);
+  const agent = agents.get(answered.agentId);
+  if (!entry || !agent?.permissionAsk || isPersons(agent.id, entry.tool, entry.whole.fields, entry.answerVia === 'typed' && entry.withheld)) return;
+  entry.keptByPerson = false;
+  delete agent.permissionAsk.keptByPerson;
+  entry.changed(agent);
+  tellLead(agent);
+}
+/** The lead told of a question that is its to answer. */
+function tellLead(agent: AgentStatus): void {
+  const lead = chefOf(agent, agents.values());
+  if (!lead) return;
+  try { notices.askedLead?.(agent, lead); } catch (err) { console.warn('[permission] the notice to the orchestrator failed:', err); }
+}
 /** A decision no ask was waiting for, kept for the next ask of that very call. */
-const kept = new Map<string, { toolUseId: string; fingerprint: string; answer: PermissionAnswer; timer: ReturnType<typeof setTimeout> }>();
+const kept = new Map<string, { entry: Held; toolUseId: string; fingerprint: string; answer: PermissionAnswer; timer: ReturnType<typeof setTimeout> }>();
 
 /** Ends a question. For an answer typed at a dialog: how that went, once it is known, and only then written. */
 function close(agent: AgentStatus | undefined, entry: Held, answer: PermissionAnswer, by: string, who?: PermissionDecisionEntry['by'], back = 'back to its dialog'): Promise<TypedDelivery> | undefined {
@@ -300,7 +351,7 @@ function close(agent: AgentStatus | undefined, entry: Held, answer: PermissionAn
   // Kept for the hook that asks again. A dialog asks nothing again: held once more, it is a question to answer.
   if (entry.waiters.size === 0 && entry.answerVia !== 'typed' && !entry.confirms) {
     const timer = setTimeout(() => kept.delete(entry.agentId), ANSWER_KEPT_MS);
-    kept.set(entry.agentId, { toolUseId: entry.toolUseId, fingerprint: entry.fingerprint, answer: decided, timer });
+    kept.set(entry.agentId, { entry, toolUseId: entry.toolUseId, fingerprint: entry.fingerprint, answer: decided, timer });
   }
   for (const waiter of entry.waiters) waiter(decided);
   entry.waiters.clear();
@@ -361,6 +412,8 @@ export function permissionTaken(agentId: string, toolUseId: string, decision: 'a
     return;
   }
   sent?.settle({ delivered: 'not-delivered', why: 'the question was answered in its terminal first' });
+  // A no that is not Tars's answer was given in its terminal: the person's, as one from the window.
+  if (decision === 'deny') toPerson(entry);
   close(agent, entry, { decision: 'ask' }, 'the word of its program', undefined, 'answered in its terminal');
 }
 
@@ -400,7 +453,10 @@ export function holdPermissionAsk(
   if (decided) {
     kept.delete(agent.id);
     clearTimeout(decided.timer);
-    if (decided.toolUseId === question.toolUseId && decided.fingerprint === fingerprint) return Promise.resolve(decided.answer);
+    if (decided.toolUseId === question.toolUseId && decided.fingerprint === fingerprint) {
+      if (decided.answer.decision === 'allow') personAnswered(decided.entry);
+      return Promise.resolve(decided.answer);
+    }
   }
   const current = held.get(agent.id);
   if (current && current.toolUseId === question.toolUseId && current.fingerprint === fingerprint) {
@@ -413,6 +469,7 @@ export function holdPermissionAsk(
   // mod's. It goes back to its dialog, and this one is shown afresh.
   if (current) close(agent, current, { decision: 'ask' }, 'its engine, which asked about another call');
 
+  const keptByPerson = isPersons(agent.id, question.tool, question.fields, opts.answerVia === 'typed' && question.withheld === true);
   const minutes = Math.round(holdMs / 60_000);
   const askedAt = new Date();
   const until = new Date(askedAt.getTime() + holdMs).toISOString();
@@ -461,7 +518,7 @@ export function holdPermissionAsk(
     answerVia: opts.answerVia ?? 'hook',
     ...(opts.deliver ? { deliver: opts.deliver } : {}),
     ...(opts.offers ? { offers: opts.offers } : {}),
-    keptByPerson: false,
+    keptByPerson,
     confirms: opts.confirms === true,
   };
   held.set(agent.id, entry);
@@ -485,6 +542,7 @@ export function holdPermissionAsk(
     ...(question.withheld && question.withheldWhy ? { withheldWhy: question.withheldWhy } : {}),
     answerVia: entry.answerVia,
     ...(opts.screen ? { screen: opts.screen } : {}),
+    ...(keptByPerson ? { keptByPerson: true as const } : {}),
   };
   // The lead it is shown to, while the owner's switch is on (lead-answers.ts).
   const lead = chefOf(agent, agents.values());
@@ -493,9 +551,7 @@ export function holdPermissionAsk(
   console.log(`[permission] ${agent.name || agent.id} asks Tars: ${question.tool}${question.waitingOn ? ` ${question.waitingOn.text}` : ''}`);
   const wait = waitOn(entry, pollMs);
   changed(agent);
-  if (lead) {
-    try { notices.askedLead?.(agent, lead); } catch (err) { console.warn('[permission] the notice to the orchestrator failed:', err); }
-  }
+  if (!keptByPerson) tellLead(agent);
   return wait;
 }
 
@@ -559,7 +615,13 @@ export function decidePermission(
   const refuse = (code: PermissionRefusal) => ({ ok: false as const, code, error: REFUSALS[code] });
   if (decision !== 'allow' && decision !== 'deny' && decision !== 'ask') return refuse('not-a-decision');
   const entry = held.get(agentId);
-  if (!entry) return refuse('no-question');
+  if (!entry) {
+    const at = agents.get(agentId);
+    if (at?.status === 'running' || (at?.status === 'waiting' && at.waitingReason !== 'idle')) personsOf(agentId).open = {};
+    return refuse('no-question');
+  }
+  // The person's from here on, whatever becomes of this answer.
+  toPerson(entry);
   const named = typeof fingerprint === 'string' ? fingerprint : undefined;
   if (named !== undefined && named !== entry.fingerprint) return refuse('another-question');
   // Content the window never showed is never allowed from it: refused, or handed back to the dialog.
@@ -570,10 +632,16 @@ export function decidePermission(
   const agent = agents.get(agentId);
   const text = reasonFor(decision, by, reason);
   if (entry.confirms && decision !== 'ask') {
-    return { ok: true, arrived: sendToConfirm(entry, text ? { decision, reason: text } : { decision }, by, { kind: 'person' }) };
+    const sent = sendToConfirm(entry, text ? { decision, reason: text } : { decision }, by, { kind: 'person' });
+    void sent.then((went) => { if (decision === 'allow' && went.delivered === 'hook') personAnswered(entry); });
+    return { ok: true, arrived: sent };
   }
   if (agent && decision !== 'ask') running(agent);
-  close(agent, entry, text ? { decision, reason: text } : { decision }, by, { kind: 'person' });
+  // By a hook, an ask that waits has it now; between two asks, the next one of that call (`kept`).
+  const taken = decision === 'allow' && entry.answerVia !== 'typed' && entry.waiters.size > 0;
+  const typed = close(agent, entry, text ? { decision, reason: text } : { decision }, by, { kind: 'person' });
+  void typed?.then((went) => { if (decision === 'allow' && went.delivered === 'typed') personAnswered(entry); });
+  if (taken) personAnswered(entry);
   return { ok: true };
 }
 
@@ -584,7 +652,7 @@ const LEAD_REFUSALS: Record<LeadRefusal, { status: number; error: string }> = {
   'not-your-worker': { status: 403, error: "Only this worker's orchestrator answers its questions: its project's orchestrator, or the agent with an orchestrator's powers in that project that handed it its task" },
   'no-question': { status: 409, error: 'Tars holds no question for this worker now: it was answered, it ended, or it was refused at the delay' },
   'another-question': { status: 409, error: 'This fingerprint is not the question held for this worker: read it again with worker_questions, and answer the one it shows' },
-  'kept-by-person': { status: 409, error: 'The person took this question back in the window: it is theirs to answer' },
+  'kept-by-person': { status: 409, error: 'The person took this question back, or answered in the window: it is theirs to answer, and your answer changed nothing' },
   'withheld': { status: 409, error: 'Tars could not receive this question whole, so nobody can allow it from Tars: deny it, or leave it to the person at the terminal' },
   'no-choice': { status: 409, error: 'The dialog on its screen shows no choice for this answer, so Tars would type nothing: the question still stands. Answer it otherwise, or leave it to the person at the terminal' },
   'not-a-decision': { status: 400, error: 'An answer is allow or deny, for one question named by its fingerprint, and nothing else: no "always", no changed input' },
@@ -608,9 +676,10 @@ export function leadDecides(
   const lead = callerId ? agents.get(callerId) : undefined;
   if (!worker || !lead || !mayAnswer(lead.id, worker, agents.values())) return refuse('not-your-worker');
   const entry = held.get(workerId);
+  // Said before its fingerprint is compared: the lead may name the one it read before its screen was drawn again.
+  if (entry ? entry.keptByPerson : persons.get(workerId)?.open) return refuse('kept-by-person');
   if (!entry) return refuse('no-question');
   if (typeof fingerprint !== 'string' || fingerprint !== entry.fingerprint) return refuse('another-question');
-  if (entry.keptByPerson) return refuse('kept-by-person');
   if (said === 'allow' && entry.withheld) return refuse('withheld');
   if (entry.offers?.(said) === false) return refuse('no-choice');
   if (entry.onItsWay) return { ok: false, code: 'no-question', status: 409, error: ON_ITS_WAY };
@@ -645,13 +714,11 @@ export const CODEX_NO_NOTE = 'Codex stopped its turn: your reason did not reach 
 export function keepPermission(agentId: string, fingerprint: unknown): { success: boolean; error?: string } {
   const entry = held.get(agentId);
   if (!entry) return { success: false, error: REFUSALS['no-question'] };
-  if (fingerprint !== entry.fingerprint) return { success: false, error: REFUSALS['another-question'] };
-  entry.keptByPerson = true;
+  // The one held now, even when they read another one before it: they want the answer to be theirs.
+  toPerson(entry);
   const agent = agents.get(agentId);
-  if (agent?.permissionAsk) {
-    agent.permissionAsk.keptByPerson = true;
-    entry.changed(agent);
-  }
+  if (agent?.permissionAsk) entry.changed(agent);
+  if (fingerprint !== entry.fingerprint) return { success: false, error: REFUSALS['another-question'] };
   return { success: true };
 }
 
@@ -706,6 +773,7 @@ const LATE_ASK_MS = 5_000;
 export function dropAsksAtTurnEnd(agentId: string, sessionId: string): void {
   const entry = held.get(agentId);
   dropPermissionAsks(agentId);
+  persons.delete(agentId);
   if (entry) endedWithTurn.set(agentId, { sessionId, tool: entry.tool, fields: entry.whole.fields, at: Date.now() });
 }
 
@@ -738,6 +806,7 @@ export function resetPermissionAsks(): void {
   for (const entry of held.values()) clearTimeout(entry.timer);
   for (const entry of kept.values()) clearTimeout(entry.timer);
   held.clear();
+  persons.clear();
   kept.clear();
   endedWithTurn.clear();
 }

@@ -53,6 +53,19 @@
  * 30. the word that a question closed, which any program with the agent's token can say, becomes a yes: for the ask
  *     that still waits, in the register, or in the log. Only the person, the lead or the owner's switch gives one.
  * 23. permissions.log says a decision of a question the delay left at its dialog, or one before its key was typed.
+ * And for a question the person took back or answered, whatever became of the answer, written before the code:
+ * 31. asked again in the same turn (drawn again at another size, its choice moved, its answer not taken), the lead reads
+ *     it, answers it or is told of it, or the window does not show it as the person's; the same for a command asked
+ *     again in other words of the model's (its description, its timeout), or with other lines around it on the screen;
+ * 32. the same while it is still held: an answer it has no choice for, or one its program did not take; or once they said
+ *     no in kilo itself, whose word tells Tars so;
+ * 33. a question that Tars has no proof is another one is given to the lead; or, once the person took one back or said
+ *     no, arrived or not, or while a yes of theirs is not known to have arrived, any question at all;
+ * 34. once a yes of theirs arrived, another question of that turn, or any of the next turn, is no longer the lead's,
+ *     one held just before it arrived too, or the lead is not told of it;
+ * 35. the lead that names a question it read before is told anything but that it is the person's;
+ * 36. the person's answer comes as the question goes, or names the one before it, or they take that one back: the lead
+ *     is given what comes next.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'events';
@@ -402,7 +415,11 @@ describe('an answer typed at a dialog, told once Tars knows how it went', () => 
     expect(agents.get('w')!.status).toBe('waiting');
     expect(decisionsOf()).toEqual([]);
     expect(deliver).not.toHaveBeenCalled();
-    expect((await answer('lead', { decision: 'allow', fingerprint: fp() })).status).toBe(200);
+    // The person answered: it is theirs from then on (32), and they can still give another answer.
+    expect(await answer('lead', { decision: 'allow', fingerprint: fp() })).toMatchObject({ status: 409, body: { code: 'kept-by-person' } });
+    expect(answerPermission('w', 'allow', 'the user', undefined, fp())).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deliver).toHaveBeenCalledTimes(1);
   });
 
   it('22. an answer by a hook comes back at once', async () => {
@@ -423,6 +440,281 @@ describe('an answer typed at a dialog, told once Tars knows how it went', () => 
     await vi.advanceTimersByTimeAsync(PERMISSION_HOLD_MS + 1000);
     expect(await logged()).toMatch(/codex left at its dialog by the delay/);
     expect(await logged()).not.toContain('deny');
+  });
+});
+
+describe('a question the person took back or answered is theirs for the turn', () => {
+  const NOT_TYPED = { delivered: 'not-delivered' as const, why: 'keys kept coming from the window: nothing was typed' };
+  const rm = (width: 'wide' | 'narrow') => (width === 'wide'
+    ? 'Would you like to run the following command?\n  $ rm -rf build dist\n› 1. Yes, proceed (y)\n  3. No, and tell Codex what to do differently (esc)'
+    : 'Would you like to run the\n  following command?\n  $ rm -rf build\n  dist\n  1. Yes, proceed (y)\n› 3. No, and tell Codex what to\n     do differently (esc)');
+  const told = vi.fn();
+  type Went = { delivered: 'typed' | 'not-delivered'; why?: string; unconfirmed?: true };
+  const deliver = vi.fn(async (_d: 'allow' | 'deny'): Promise<Went> => NOT_TYPED);
+  const other = rm('wide').replace('rm -rf build dist', 'npm test');
+  const personSays = async (decision: 'allow' | 'deny' | 'ask', went: Went = NOT_TYPED) => {
+    deliver.mockImplementationOnce(async () => went);
+    const said = answerPermission('w', decision, 'the user', undefined, fp());
+    await vi.advanceTimersByTimeAsync(0);
+    return said;
+  };
+  /** codex's dialog held, as a look at its screen holds it (services/screen-questions.ts). */
+  const shows = async (dialog: string, over: Record<string, unknown> = {}) => {
+    void holdPermissionAsk(agents.get('w')!, {
+      tool: 'codex', toolUseId: `screen-${dialog.length}`, fields: { dialog }, waitingOn: { kind: 'permission', text: 'Would you like to run the following command?' }, ...over,
+    }, () => {}, PERMISSION_HOLD_MS, 20_000, { cli: 'codex', answerVia: 'typed', screen: dialog, deliver });
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  const isThePersons = async (what: string) => {
+    expect((await listed('lead')).body.questions, what).toEqual([]);
+    for (const decision of ['allow', 'deny']) {
+      expect(await answer('lead', { decision, fingerprint: fp() }), what).toMatchObject({ status: 409, body: { code: 'kept-by-person' } });
+    }
+    expect(agents.get('w')!.permissionAsk, what).toMatchObject({ keptByPerson: true });
+    expect(told, what).not.toHaveBeenCalled();
+  };
+  const isTheLeads = async (what: string) => {
+    expect((await listed('lead')).body.questions, what).toHaveLength(1);
+    expect(agents.get('w')!.permissionAsk?.keptByPerson, what).toBeUndefined();
+    expect(told, what).toHaveBeenCalledTimes(1);
+  };
+  beforeEach(async () => {
+    told.mockClear();
+    deliver.mockClear();
+    setPermissionNotices({ askedLead: told });
+    await shows(rm('wide'));
+    await isTheLeads('first asked');
+    told.mockClear();
+  });
+  afterEach(() => setPermissionNotices({}));
+
+  it('31. taken back, then drawn again', async () => {
+    expect(keepPermission('w', fp())).toMatchObject({ success: true });
+    await shows(rm('narrow'));
+    await isThePersons('drawn again');
+    // The wait posted for a codex agent drops the question first.
+    await call('POST', '/api/hooks/status', { agent_id: 'w', session_id: S1, status: 'waiting', waiting_reason: 'permission' });
+    await shows(rm('wide'));
+    await isThePersons('dropped, then held again');
+    expect(deliver).not.toHaveBeenCalled();
+  });
+
+  it.each([['taken back, then ', true], ['', false]])('31. %sdenied, and the no not typed', async (_what, takenBack) => {
+    if (takenBack) expect(keepPermission('w', fp())).toMatchObject({ success: true });
+    expect(answerPermission('w', 'deny', 'the user')).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(decisionsOf()[0]).toMatchObject({ decision: 'deny', delivered: 'not-delivered' });
+    await shows(rm('narrow'));
+    await isThePersons('asked again');
+    expect(deliver.mock.calls).toEqual([['deny']]);
+  });
+
+  it.each(['allow', 'ask'] as const)('31. answered %s, then asked again', async (decision) => {
+    expect(answerPermission('w', decision, 'the user', undefined, fp())).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    await shows(rm('wide'));
+    await isThePersons('asked again');
+  });
+
+  it('31. a hook\'s question refused by the person, the same call asked again under another id', async () => {
+    resetPermissionAsks();
+    void modAsks();
+    await vi.advanceTimersByTimeAsync(0);
+    told.mockClear();
+    expect(answerPermission('w', 'deny', 'the user')).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    void modAsks({ tool_use_id: 'toolu_2' });
+    await vi.advanceTimersByTimeAsync(0);
+    await isThePersons('asked again');
+  });
+
+  it('31. a hook\'s command allowed by the person, asked again in other words of the model\'s', async () => {
+    resetPermissionAsks();
+    void modAsks({ input: { command: 'rm -rf build', description: 'Clean the build' } });
+    await vi.advanceTimersByTimeAsync(0);
+    told.mockClear();
+    expect(answerPermission('w', 'allow', 'the user', undefined, fp())).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    void modAsks({ tool_use_id: 'toolu_2', input: { command: 'rm -rf build', description: 'Remove old files', timeout: '60000' } });
+    await vi.advanceTimersByTimeAsync(0);
+    await isThePersons('the same command');
+    void modAsks({ tool_use_id: 'toolu_3', input: { command: 'npm run lint', description: 'Clean the build' } });
+    await vi.advanceTimersByTimeAsync(0);
+    await isTheLeads('another command');
+  });
+
+  it('31. a codex command answered, asked again with only the lines around it written otherwise', async () => {
+    expect(await personSays('allow', { delivered: 'typed' })).toBe(true);
+    await shows(`${rm('narrow').replace('  $ ', '  Environment: …/dist\n\n  $ ')}\n\n  enter to confirm`);
+    await isThePersons('the same command');
+  });
+
+  it('32. an answer its program did not take, the question still held', async () => {
+    resetPermissionAsks();
+    void modAsks({ tool: 'edit', tool_use_id: 'per_1', input: { patterns: 'a.txt' }, confirms: true });
+    await vi.advanceTimersByTimeAsync(0);
+    told.mockClear();
+    expect(answerPermission('w', 'deny', 'the user')).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    await call('POST', '/api/hooks/permission-taken', { agent_id: 'w', session_id: S1, tool_use_id: 'per_1', not_taken: 'Kilo refused the answer' });
+    await isThePersons('not taken');
+  });
+
+  it('32. a no given in kilo itself, the same thing asked again', async () => {
+    resetPermissionAsks();
+    const kilo = (id: string) => { void modAsks({ tool: 'bash', tool_use_id: id, input: { patterns: 'npm publish', command: 'npm publish' }, confirms: true }); };
+    kilo('per_1');
+    await vi.advanceTimersByTimeAsync(0);
+    told.mockClear();
+    await call('POST', '/api/hooks/permission-taken', { agent_id: 'w', session_id: S1, tool_use_id: 'per_1', decision: 'deny' });
+    kilo('per_2');
+    await vi.advanceTimersByTimeAsync(0);
+    await isThePersons('asked again');
+  });
+
+  it('33. a dialog with no proof that it is another one', async () => {
+    expect(answerPermission('w', 'deny', 'the user')).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    await shows('Would you like to run the following command?\n  $ rm -rf\n› 1. Yes, proceed (y)', { withheld: true, withheldWhy: 'dialog: not whole' });
+    await isThePersons('cut');
+    await shows(rm('wide'));
+    await isThePersons('whole again');
+  });
+
+  it.each(['deny', 'take it back'])('33, 34. its words written otherwise after a %s, until an answer arrives', async (what) => {
+    if (what === 'deny') expect(await personSays('deny')).toBe(true);
+    else expect(keepPermission('w', fp())).toMatchObject({ success: true });
+    await shows(rm('wide').replace('Would you like', 'Environment: …/dist\n\nWould you like'));
+    await isThePersons('written otherwise');
+    await shows(other);
+    await isThePersons('another command');
+
+    expect(await personSays('allow', { delivered: 'typed' })).toBe(true);
+    await shows(other.replace('npm test', 'npm run lint'));
+    await isTheLeads('the next one');
+    told.mockClear();
+    await shows(rm('narrow'));
+    await isThePersons('the first one again');
+    await shows(other.replace('npm test', 'npm run build'), { withheld: true, withheldWhy: 'dialog: not proven' });
+    await isThePersons('one not proven');
+  });
+
+  it('34. a yes typed that the log does not confirm, a long call most often: another question is the lead\'s', async () => {
+    expect(await personSays('allow', { delivered: 'typed', unconfirmed: true, why: 'typed, not confirmed within 10 s' })).toBe(true);
+    await shows(other);
+    await isTheLeads('the next one');
+  });
+
+  it.each(['typed', 'hook'])('33, 34. a no that arrived (%s): every question of that turn is the person\'s, the next turn\'s the lead\'s', async (via) => {
+    if (via === 'typed') expect(await personSays('deny', { delivered: 'typed' })).toBe(true);
+    else {
+      resetPermissionAsks();
+      void modAsks();
+      await vi.advanceTimersByTimeAsync(0);
+      told.mockClear();
+      expect(answerPermission('w', 'deny', 'the user')).toBe(true);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    const next = async (id: string, command: string) => {
+      if (via === 'typed') return shows(rm('wide').replace('rm -rf build dist', command));
+      void modAsks({ tool_use_id: id, input: { command } });
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    await next('toolu_2', 'npm publish --tag next');
+    await isThePersons('the same thing asked otherwise');
+    await next('toolu_3', 'npm test');
+    await isThePersons('another command');
+    await call('POST', '/api/hooks/status', { agent_id: 'w', session_id: S1, status: 'idle' });
+    await next('toolu_4', 'npm test');
+    await isTheLeads('another turn');
+  });
+
+  it('34. a question held just before the answer arrived is given to the lead, once', async () => {
+    let arrive: (went: Went) => void = () => {};
+    deliver.mockImplementationOnce(() => new Promise((resolve) => { arrive = resolve; }));
+    expect(answerPermission('w', 'allow', 'the user', undefined, fp())).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    await shows(other);
+    await isThePersons('not known to have arrived');
+    arrive({ delivered: 'typed' });
+    await vi.advanceTimersByTimeAsync(0);
+    await isTheLeads('arrived');
+  });
+
+  it('34. one the person took back meanwhile stays theirs, and what follows it', async () => {
+    let arrive: (went: Went) => void = () => {};
+    deliver.mockImplementationOnce(() => new Promise((resolve) => { arrive = resolve; }));
+    expect(answerPermission('w', 'allow', 'the user', undefined, fp())).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    await shows(other);
+    expect(keepPermission('w', fp())).toMatchObject({ success: true });
+    arrive({ delivered: 'typed' });
+    await vi.advanceTimersByTimeAsync(0);
+    await isThePersons('taken back');
+    await shows(other.replace('npm test', 'npm run lint'));
+    await isThePersons('the next one');
+  });
+
+  it('33, 34. by a hook: another call is the lead\'s once an ask had the yes, the person\'s when none did', async () => {
+    resetPermissionAsks();
+    void modAsks();
+    await vi.advanceTimersByTimeAsync(0);
+    told.mockClear();
+    expect(answerPermission('w', 'allow', 'the user', undefined, fp())).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    const second = { agent_id: 'w', session_id: S1, tool: 'Edit', tool_use_id: 'toolu_2', input: { file_path: '/p/one/a.ts', old_string: 'a', new_string: 'b' } };
+    const pending = call('POST', '/api/hooks/permission', second);
+    await vi.advanceTimersByTimeAsync(0);
+    await isTheLeads('another call');
+    told.mockClear();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect((await pending).body.decision).toBe('pending');
+    expect(answerPermission('w', 'allow', 'the user', undefined, fp())).toBe(true);
+    void modAsks({ tool_use_id: 'toolu_3', input: { command: 'ls' } });
+    await vi.advanceTimersByTimeAsync(0);
+    await isThePersons('the answer before it reached nobody');
+  });
+
+  it('35. the lead that names what it read before is told it is the person\'s, with a question on the screen and with none', async () => {
+    const read = fp();
+    expect(await personSays('deny')).toBe(true);
+    expect(await answer('lead', { decision: 'allow', fingerprint: read })).toMatchObject({ status: 409, body: { code: 'kept-by-person' } });
+    await shows(rm('narrow'));
+    expect(fp()).not.toBe(read);
+    const refused = await answer('lead', { decision: 'allow', fingerprint: read });
+    expect(refused).toMatchObject({ status: 409, body: { code: 'kept-by-person', error: expect.stringMatching(/theirs to answer.*changed nothing/) } });
+  });
+
+  it('36. the person\'s answer names the question before, or comes while none is held', async () => {
+    const read = fp();
+    await shows(other);
+    told.mockClear();
+    expect(answerPermission('w', 'deny', 'the user', undefined, read)).toBe(false);
+    await isThePersons('the one it did not name');
+
+    await call('POST', '/api/hooks/status', { agent_id: 'w', session_id: S1, status: 'idle' });
+    agents.get('w')!.status = 'running';
+    expect(answerPermission('w', 'deny', 'the user', undefined, read)).toBe(false);
+    await shows(other);
+    await isThePersons('the one that came next');
+  });
+
+  it('36. the person takes back the question before: the one held now is theirs, and they are told it is another one', async () => {
+    const read = fp();
+    await shows(other);
+    told.mockClear();
+    expect(keepPermission('w', read)).toMatchObject({ success: false, error: expect.stringContaining('another call') });
+    await isThePersons('the one held now');
+    await shows(other.replace('npm test', 'npm run lint'));
+    await isThePersons('what follows it');
+  });
+
+  it('34. the next turn begins with none', async () => {
+    expect(answerPermission('w', 'deny', 'the user')).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    await call('POST', '/api/hooks/status', { agent_id: 'w', session_id: S1, status: 'idle' });
+    await shows(rm('wide'));
+    await isTheLeads('another turn');
   });
 });
 
