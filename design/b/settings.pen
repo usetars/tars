@@ -125744,12 +125744,12 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 22,
+          "gap": 26,
           "padding": [
-            32,
             36,
-            28,
-            36
+            40,
+            32,
+            40
           ],
           "children": [
             {
@@ -125773,11 +125773,11 @@
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Remove Parakeet v3?",
-                      "lineHeight": 1.15,
+                      "lineHeight": 1.1,
                       "fontFamily": "Geist",
-                      "fontSize": 26,
+                      "fontSize": 32,
                       "fontWeight": "600",
-                      "letterSpacing": -0.6
+                      "letterSpacing": -0.96
                     }
                   ]
                 }
@@ -128690,12 +128690,12 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 22,
+          "gap": 26,
           "padding": [
-            32,
             36,
-            28,
-            36
+            40,
+            32,
+            40
           ],
           "children": [
             {
@@ -128719,11 +128719,11 @@
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Remove Parakeet v3?",
-                      "lineHeight": 1.15,
+                      "lineHeight": 1.1,
                       "fontFamily": "Geist",
-                      "fontSize": 26,
+                      "fontSize": 32,
                       "fontWeight": "600",
-                      "letterSpacing": -0.6
+                      "letterSpacing": -0.96
                     }
                   ]
                 }
@@ -131636,12 +131636,12 @@
           "stroke": "$b-line-strong",
           "strokeWidth": 1,
           "layout": "vertical",
-          "gap": 22,
+          "gap": 26,
           "padding": [
-            32,
             36,
-            28,
-            36
+            40,
+            32,
+            40
           ],
           "children": [
             {
@@ -131665,11 +131665,11 @@
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Remove Parakeet v3?",
-                      "lineHeight": 1.15,
+                      "lineHeight": 1.1,
                       "fontFamily": "Geist",
-                      "fontSize": 26,
+                      "fontSize": 32,
                       "fontWeight": "600",
-                      "letterSpacing": -0.6
+                      "letterSpacing": -0.96
                     }
                   ]
                 }
