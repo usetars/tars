@@ -13,7 +13,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  *    CLI is owed is spent on it and never reaches its model;
  * 5. the next turn's task reads as Tars's, when a person made the gesture;
  * 6. it is typed into a CLI that is still starting, or into a terminal whose CLI has stopped, or an agent with no
- *    terminal is told it went in.
+ *    terminal is told it went in;
+ * 7. one CLI's question is not waited for: each CLI whose question Tars sees on its screen, before any hook says so
+ *    (Claude Code, an API key's provider on it, codex, the Antigravity CLI), and each whose hook asks Tars (Qwen Code,
+ *    Kilo), its question handed back to its own dialog included.
  */
 
 const { tmpHome } = vi.hoisted(() => ({
@@ -50,6 +53,8 @@ const handlers = new Map<string, Handler>();
 
 import { registerIpcHandlers, type IpcHandlerDependencies } from '../../../electron/handlers/ipc-handlers';
 import { agents, wireDialogProbe } from '../../../electron/core/agent-manager';
+import { attachTerminalMirror, dialogOnScreen } from '../../../electron/core/terminal-mirror';
+import { answerPermission, dropPermissionAsks, holdPermissionAsk } from '../../../electron/services/permission-asks';
 import { launchAbandoned, launchBegins, resetLaunches } from '../../../electron/core/agent-launch';
 import {
   FIELD_PROBE_MS, PROGRAMMATIC_SUBMIT_DELAY_MS, TYPING_PAUSE_MS, oweToFirstMessage, ptyProcesses, resetTerminalInput, setCliProbe, setDialogProbe,
@@ -186,5 +191,75 @@ describe('a line made by a gesture in the window', () => {
     agent().ptyId = undefined;
     expect(await line(FOLDER)).toMatchObject({ success: false });
     expect(written).toEqual([]);
+  });
+});
+
+/** Each CLI's question, as its own screen test holds it, and its field once answered. */
+const RULE = '─'.repeat(120);
+const AGY_ROW = `esc to cancel${' '.repeat(84)}Gemini 4 Hydrogen · low`;
+const CLAUDE_REST = ['● Done.', '', RULE, '❯ ', RULE, '  ? for shortcuts'];
+const CODEX_REST = ['• Ran it', '', '› ', '', '  ? for shortcuts'];
+const AGY_REST = ['  Done.', '', RULE, '> ', RULE, `? for shortcuts${' '.repeat(80)}Gemini 4 Hydrogen · low`];
+const CLAUDE_COMMAND = ['Bash command', 'Do you want to proceed?', '❯ 1. Yes', '  4. No'];
+const ON_SCREEN: Array<{ what: string; provider: string; cli: string; asks: string[]; rest: string[] }> = [
+  { what: 'Claude Code 2.1.306, a command', provider: 'claude', cli: 'claude', asks: [...CLAUDE_COMMAND, ' Esc to cancel · Tab to amend'], rest: CLAUDE_REST },
+  { what: 'Claude Code 2.1.347, a command', provider: 'claude', cli: 'claude', asks: [...CLAUDE_COMMAND, 'tab to amend · esc to cancel'], rest: CLAUDE_REST },
+  { what: 'Claude Code 2.1.347, a question of its own', provider: 'claude', cli: 'claude', asks: ['Delete the build folder?', '❯ 1. Yes, delete it', '3. Type something else', '↑/↓ to navigate · enter to select · esc to cancel'], rest: CLAUDE_REST },
+  { what: "an API key's provider, on Claude Code", provider: 'deepseek', cli: 'claude', asks: [...CLAUDE_COMMAND, 'tab to amend · esc to cancel'], rest: CLAUDE_REST },
+  { what: 'codex 0.178, a command', provider: 'codex', cli: 'codex', asks: ['  Would you like to run the following command?', '', '  $ echo ran > ran.txt', '', '› 1. Yes, proceed (y)', "  2. Yes, and don't ask again for this command in this session (a)", '  3. No, and tell Codex what to do differently (esc)', '', '  Press enter to confirm or esc to cancel'], rest: CODEX_REST },
+  { what: "codex 0.163, a tool's form", provider: 'codex', cli: 'codex', asks: ['  Field 1/1', '  Allow the probe MCP server to run tool "ping"?', '  › 1. Allow                   Run the tool and continue', '    2. Allow for this session  Run the tool and remember this choice for this session', '    3. Always allow            Run the tool and remember this choice for future tool calls', '    4. Cancel                  Cancel this tool call', '  enter to submit | esc to cancel'], rest: CODEX_REST },
+  { what: 'the Antigravity CLI, a file', provider: 'antigravity', cli: 'agy', asks: ['Create file', RULE, '', '/work/demo/question.txt  +1', '  1  +  oui', '', 'Allow creation of this file?', '> 1. Yes, allow creation', '  2. No, deny creation', '', '  ↑/↓ Navigate · f full diff', AGY_ROW], rest: AGY_REST },
+  { what: 'the Antigravity CLI, a command', provider: 'antigravity', cli: 'agy', asks: ['Command', RULE, '', 'Requesting permission for:', '   date > heure.txt', '', 'Run this command?', '> 1. Yes, run command', '  4. No, cancel', '', '  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command', AGY_ROW], rest: AGY_REST },
+  { what: 'the Antigravity CLI, whether it trusts the folder', provider: 'antigravity', cli: 'agy', asks: ['Do you trust the contents of this project?', '> Yes, I trust this folder', '  No, exit', '', '  ↑/↓ Navigate · enter Confirm'], rest: AGY_REST },
+];
+
+describe('the question of each CLI', () => {
+  /** The agent on `cli`, its terminal's screen followed as spawnAgentPty has it followed. */
+  function on(cli: string, provider: string): (rows: string[]) => void {
+    const listeners: Array<(chunk: string) => void> = [];
+    const pty = {
+      onData: (listener: (chunk: string) => void) => { listeners.push(listener); return { dispose() {} }; },
+      onExit: () => ({ dispose() {} }),
+      write: (data: string) => { written.push(data); },
+    };
+    attachTerminalMirror(pty as never, { cols: 120, rows: 30, watchRepaint: false, label: 'worker', cli });
+    terminal = pty;
+    ptyProcesses.set('pty-worker', pty as never);
+    (agent() as { provider?: string }).provider = provider;
+    return (rows) => { for (const listener of listeners) listener('\x1b[2J\x1b[H' + rows.join('\r\n')); };
+  }
+
+  it.each(ON_SCREEN.flatMap((c) => [{ ...c, gesture: 'a folder added', text: FOLDER }, { ...c, gesture: 'a skill dropped', text: SKILL }]))(
+    '7. $gesture waits for it, seen on the screen alone: $what', async ({ provider, cli, asks: question, rest, text }) => {
+      const show = on(cli, provider);
+      show(question);
+      expect(dialogOnScreen(terminal as never)).toBe(true);
+      expect(await line(text)).toMatchObject({ success: true, held: true });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(written).toEqual([]);
+
+      await key('1');
+      expect(written).toEqual(['1']);
+      show(rest);
+      await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS + 5 * FIELD_PROBE_MS);
+      expect(written).toEqual(['1', paste(text), '\r']);
+    });
+
+  it.each([
+    ['Qwen Code', 'qwen-code', 'qwen', FOLDER], ['Qwen Code', 'qwen-code', 'qwen', SKILL],
+    ['Kilo', 'kilo', 'kilo', FOLDER], ['Kilo', 'kilo', 'kilo', SKILL],
+  ])('7. it waits for the one its hook asks of Tars, handed back to its dialog too: %s (%s, %s), %s', async (_what, provider, cli, text) => {
+    on(cli, provider);
+    void holdPermissionAsk(agent(), { tool: 'bash', toolUseId: 'call-1', fields: { command: 'npm run build' } } as never, () => undefined, 600_000, 20_000, { cli: provider });
+    expect(await line(text)).toMatchObject({ success: true, held: true });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(written).toEqual([]);
+    expect(answerPermission('worker', 'ask', 'the user')).toBe(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(written).toEqual([]);
+    answered();
+    await goesIn();
+    expect(written).toEqual([paste(text), '\r']);
+    dropPermissionAsks('worker');
   });
 });
