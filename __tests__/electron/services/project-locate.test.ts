@@ -33,6 +33,7 @@
  *     has stopped or opened since is opened with them. A folder that cannot be looked at is not one that is back.
  * 22. One cannot be opened again: the project that moved is said not to have.
  * 23. The new folder was only added to Tars, no agent in it: it is refused, with nothing the user can do.
+ * 26. (8.48) one that runs a chat is named as the agents are, by its orchestrator and its chat, and not as the page names it.
  * 16. git is told first, then the move is refused: what it changed stays.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -235,6 +236,10 @@ describe('what stops it, before anything moves', () => {
     await refused(/^Ana and Ben are still working\. Stop them first\.$/);
     fleet.push({ id: 'c', name: 'Cleo', projectPath: from, status: 'running' });
     await refused(/^Ana and 2 more are still working\. Stop them first\.$/);
+  });
+  it('26. one that runs a chat is named by its chat', async () => {
+    fleet = [{ id: 'r', name: 'Orion · Release notes', chat: 'Release notes', projectPath: from, status: 'running' }];
+    await refused(/^Release notes is still working\. Stop it first\.$/);
   });
   it('20. nobody is closed for a move that is refused', async () => {
     worktree('fix');

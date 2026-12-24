@@ -40,7 +40,9 @@ import type { AgentStatus, ChatView, ProjectSession } from '../../src/types/elec
  * 20. (8.42, 8.43) where the conversations of no CLI of the project are known to follow, the CLIs are listed one by one;
  *     or where only some are, those that may start over are not named;
  * 21. (8.41, 8.44) where one works, asks or fails, those stopped are not counted beside it; or they are where all the
- *     others rest.
+ *     others rest;
+ * 22. (8.48) a chat put away whose agent holds back the project's folder has no row, and nothing on the page stops it; or it
+ *     has one with nothing open, with the folder there, or for an agent already in the team; or it counts as an open chat.
  */
 
 // In the window's own time, as the page reads it.
@@ -115,6 +117,33 @@ describe('projectLines', () => {
     expect(atlas.team.map(member => member.name)).toEqual(['Orion', 'Frontend']);
     expect(atlas.chats.map(row => row.title)).toEqual(['Orion', 'Frontend', 'Plan', 'Release notes']);
     expect([atlas.snoozed, atlas.settled]).toEqual([1, 1]);
+  });
+});
+
+describe('the chats put away that hold back a missing folder (22)', () => {
+  const runner = (o: Partial<AgentStatus>) => agent({ id: 'r', name: 'Orion · Plan', kind: 'chat', ptyId: 'pty-1', pathMissing: true, projectMissingSince: at(10, 10, 47), ...o });
+  const held = (away: Partial<ChatView>, by: Partial<AgentStatus> = {}, missing = [ATLAS]) => {
+    const [atlas] = lines({ missing, agents: [orion, runner(by)], chats: [main, chat({ id: 'away', title: 'Plan', runnerId: 'r', runner: { ...main.runner!, id: 'r' }, ...away })] });
+    return { held: atlas.holding.map(row => row.title), open: atlas.chats.map(row => row.title) };
+  };
+  const snoozed = { snoozedUntil: at(12, 9, 0) };
+
+  it('have a row, and count as no open chat', () => {
+    expect(held(snoozed)).toEqual({ held: ['Plan'], open: ['Orion'] });
+    expect(held({ settledAt: at(9, 9, 0) })).toEqual({ held: ['Plan'], open: ['Orion'] });
+  });
+
+  it('have none with nothing open, asleep, with the folder there, or when the chat is open', () => {
+    expect(held(snoozed, { ptyId: undefined }).held).toEqual([]);
+    expect(held(snoozed, { status: 'asleep' }).held).toEqual([]);
+    expect(held(snoozed, { pathMissing: false, projectMissingSince: undefined }, []).held).toEqual([]);
+    expect(held({})).toEqual({ held: [], open: ['Orion', 'Plan'] });
+  });
+
+  it('have none for an agent of the team, which has its own', () => {
+    expect(held({ ...snoozed, runnerId: 'orion', runner: main.runner }, { ptyId: undefined }).held).toEqual([]);
+    const [atlas] = lines({ missing: [ATLAS], agents: [{ ...orion, ptyId: 'pty-2', pathMissing: true, projectMissingSince: at(10, 10, 47) }], chats: [chat({ ...main, ...snoozed })] });
+    expect(atlas.holding).toEqual([]);
   });
 });
 

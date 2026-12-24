@@ -28,6 +28,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *     its conversation, in the new folder; one at rest with a draft is named, and its button is a grey Start;
  * 12. nothing shows while it moves;
  * 13. the page says that conversations follow for a CLI nobody saw resume one from the new folder.
+ * 14. (8.48) the agent of a chat holds the folder back and is not named as its chat, or its row on the page has no Stop, the
+ *     chat open or snoozed.
  * Red on the build before (feat/v3-sessions-every-cli): no "Locate the folder" on the page; 9 to 13, on 7aebd35f9.
  * The artefact: values.json (what the disk holds before, after and after a restart) and a screenshot per step.
  * Reproduce: npx playwright test e2e/locate-the-folder.spec.ts --retries=0
@@ -361,6 +363,79 @@ test('a folder moved while Tars is open is noticed, with agents or none, and its
     expect(launches('cal').length).toBe(1);
     seen.launches = ['ana', 'ben'].map(who => launches(who).map(l => l.argv.filter(a => /^--resume$|^[0-9a-f-]{36}$/.test(a))));
     await stepShot(page, '15-opened-again');
+    seen.errors = errors;
+    expect(errors).toEqual([]);
+  } finally {
+    recordValues(seen);
+    await app.close().catch(() => { /* gone */ });
+    await removeHome(home);
+  }
+});
+
+test('an agent that runs a chat and holds the folder back is named by its chat, and stopped from its row', async () => {
+  test.skip(process.platform === 'win32', 'a folder a CLI works in cannot be renamed on Windows; the units cover the rest');
+  test.setTimeout(300_000);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-locate-chat-'));
+  const real = fs.realpathSync(home);
+  const [was, now] = [path.join(real, 'projects', 'atlas-demo'), path.join(real, 'code', 'Atlas Demo')];
+  const dir = path.join(home, '.tars');
+  for (const f of [was, path.dirname(now), dir]) fs.mkdirSync(f, { recursive: true });
+  git(was, 'init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(was, 'README.md'), '# atlas\n');
+  git(was, 'add', '.');
+  git(was, 'commit', '-q', '-m', 'first');
+  const clis = writeFakeClis(home, ['claude']);
+  const write = (file: string, held: unknown) => fs.writeFileSync(path.join(dir, file), JSON.stringify(held, null, 2));
+  write('agents.json', [{ id: 'orion', name: 'Orion', character: 'robot', provider: 'claude', cliPath: clis.claude, status: 'idle', permissionMode: 'bypass', skills: [], createdAt: T0, lastActivity: T0, role: 'orchestrator', projectPath: was }]);
+  write('projects.json', [was]);
+  write('hermes-connection.json', { mode: 'local', localPort: 9, authMode: 'token' });
+  write('app-settings.json', { autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' });
+  const errors: string[] = [];
+  const seen: Record<string, unknown> = {};
+  const { app, page, go } = await launch(home, 32180, errors);
+  try {
+    const missing = page.locator('[data-project-missing]');
+    const dialog = page.getByRole('dialog', { name: 'Use this folder for atlas-demo?' });
+    const row = page.getByRole('region', { name: 'Chats', exact: true }).getByRole('listitem').filter({ hasText: 'Release notes' });
+    await go(projectHref(was));
+    const chat = await page.evaluate(async projectPath => {
+      const chats = window.electronAPI!.chat;
+      const { id: chatId } = await chats.create({ projectPath, title: 'Release notes' }) as unknown as { id: string };
+      return { chatId, sent: await chats.send({ chatId, text: 'HOLD notes', clientRequestId: 'e2e-hold' }) as unknown as { success: boolean; runnerId: string } };
+    }, was);
+    seen.sent = chat.sent;
+    expect(chat.sent).toMatchObject({ success: true });
+    const runner = () => page.evaluate(i => window.electronAPI!.agent.get(i) as unknown as Promise<Held>, chat.sent.runnerId);
+    await expect.poll(async () => (await runner()).status, { timeout: 90_000 }).toBe('running');
+    await expect(row).toBeVisible({ timeout: 30_000 });
+    await expect(row.getByRole('button')).toHaveCount(0);
+
+    fs.renameSync(was, now);
+    await expect(missing).toContainText('atlas-demo is missing since', { timeout: 30_000 });
+    const stop = row.getByRole('button', { name: 'Stop', exact: true });
+    await expect(stop).toBeEnabled({ timeout: 30_000 });
+    const use = async () => {
+      await picks(app, now);
+      await missing.getByRole('button', { name: 'Locate the folder', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Use this folder', exact: true }).click();
+    };
+    await use();
+    await expect(missing).toContainText('Not moved: Release notes is still working. Stop it first.', { timeout: 30_000 });
+    seen.row = await words(row);
+    expect(seen.row).toMatch(/working Stop$/);
+    await stepShot(page, '21-a-chat-is-named');
+
+    // Snoozed, it leaves the open chats and keeps its row here for as long as it holds the folder back.
+    await page.evaluate(chatId => window.electronAPI!.chat.snooze({ chatId, until: new Date(Date.now() + 86_400_000).toISOString() }), chat.chatId);
+    await expect(page.locator('[data-project-tile="Chats"]')).toContainText('1 snoozed', { timeout: 30_000 });
+    await expect(stop).toBeEnabled();
+    await stop.click();
+    await expect.poll(async () => (await runner()).cliRunning, { timeout: 30_000 }).toBe(false);
+    await expect(row).toHaveCount(0);
+    await stepShot(page, '22-stopped');
+
+    await use();
+    await expect(page.locator('[data-project-moved]')).toBeVisible({ timeout: 60_000 });
     seen.errors = errors;
     expect(errors).toEqual([]);
   } finally {
