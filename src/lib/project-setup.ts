@@ -53,9 +53,8 @@ export function ciDoneLine(a: CiAnswer, projectPath: string): SetupLine & { note
 /** The instructions file main offers or found, by its own name: AGENTS.md, or CLAUDE.md (BAC-1071). */
 export function claudeMdLine(c: Offer['claudeMd'], projectPath: string): OfferLine {
   const file = inProject(c.path, projectPath);
-  if (c.state === 'offer') return { tone: 'waiting', text: `A short ${file}: the checks, each agent's area, and how a change is delivered.`, offer: true };
-  return c.note
-    ? { tone: 'waiting', text: `Has its ${file}. ${c.note}`, offer: false }
+  return c.state === 'offer'
+    ? { tone: 'waiting', text: `A short ${file}: the checks, each agent's area, and how a change is delivered.`, offer: true }
     : { tone: 'running', text: `Has its ${file}.`, offer: false };
 }
 

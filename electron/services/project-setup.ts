@@ -28,8 +28,7 @@ export type CiOffer =
   | { state: 'not_a_repository' | 'no_remote'; why: string; preview?: { content: string; checks: string[] } }
   | { state: 'not_github' | 'unknown_stack'; why: string };
 
-/** `note`: what is said of an AGENTS.md the installed Claude Code is too old to read (2.1.2). */
-export type ClaudeMdOffer = { state: 'offer'; path: string; content: string } | { state: 'present'; path: string; note?: string };
+export type ClaudeMdOffer = { state: 'offer'; path: string; content: string } | { state: 'present'; path: string };
 
 const CI_BRANCH = 'chore/ci';
 const CI_FILE = path.join('.github', 'workflows', 'ci.yml');
@@ -209,15 +208,15 @@ function claudeMd(projectPath: string, team: readonly TeamMember[], branch: stri
 /** What the window offers for a project: its CI workflow and its instructions file (`file`, instructionsFileFor), or why not. */
 export async function setupOffer(projectPath: string, team: readonly TeamMember[], file: InstructionsFile = 'AGENTS.md'): Promise<{ ci: CiOffer; claudeMd: ClaudeMdOffer }> {
   const has = instructionsOf(projectPath, file);
-  // An AGENTS.md alone, and a Claude Code that does not read it: no CLAUDE.md that imports it (2.1.2). An agent whose
-  // folder is a worktree or a subfolder climbs to that file, whose import leaves its folder, and Claude Code stops on
-  // its question to allow an external CLAUDE.md import. The person is told, and updating Claude Code is enough.
-  const unread = file === 'CLAUDE.md' && has && path.basename(has) === 'AGENTS.md' && exists(path.join(projectPath, has)) ? has.split(path.sep).join('/') : undefined;
+  // An AGENTS.md alone, and a Claude Code that does not read it: a full CLAUDE.md, as 2.1.1 wrote, never an import.
+  // An agent whose folder is a worktree or a subfolder would climb to an importing CLAUDE.md and stop on Claude Code's
+  // question to allow an external CLAUDE.md import (2.1.2).
+  const full = file === 'CLAUDE.md' && has && path.basename(has) === 'AGENTS.md' && exists(path.join(projectPath, has));
   const branch = (await isRepository(projectPath)) ? await localDefault(projectPath) : 'main';
   return {
     ci: await ciOffer(projectPath),
-    claudeMd: unread && has
-      ? { state: 'present', path: path.join(projectPath, has), note: `Your Claude Code is too old to read ${unread}. Update it to 2.1.281 or later, and your agents follow this file.` }
+    claudeMd: full
+      ? { state: 'offer', path: path.join(projectPath, file), content: claudeMd(projectPath, team, branch) }
       : has ? { state: 'present', path: path.join(projectPath, has) }
         : { state: 'offer', path: path.join(projectPath, file), content: claudeMd(projectPath, team, branch) },
   };
@@ -284,11 +283,11 @@ export function acceptedProject(value: unknown, knownProjects: readonly string[]
  * On the owner's yes: the offered file, at the project's root, never over an instructions file it has, nor beside
  * one. Refused, `path` is the file the project has.
  */
-export async function writeClaudeMd(projectPath: string, team: readonly TeamMember[], file: InstructionsFile = 'AGENTS.md'): Promise<{ path: string } | { error: string; code: 'exists'; path: string; note?: string }> {
+export async function writeClaudeMd(projectPath: string, team: readonly TeamMember[], file: InstructionsFile = 'AGENTS.md'): Promise<{ path: string } | { error: string; code: 'exists'; path: string }> {
   const offer = (await setupOffer(projectPath, team, file)).claudeMd;
   if (offer.state === 'present') {
     const name = path.relative(projectPath, offer.path);
-    return { error: `The project has ${name.startsWith('AGENTS') ? 'an' : 'a'} ${name} already: ${offer.path}. Tars writes nothing over it.`, code: 'exists', path: offer.path, ...(offer.note ? { note: offer.note } : {}) };
+    return { error: `The project has ${name.startsWith('AGENTS') ? 'an' : 'a'} ${name} already: ${offer.path}. Tars writes nothing over it.`, code: 'exists', path: offer.path };
   }
   fs.writeFileSync(offer.path, offer.content, { flag: 'wx' });
   return { path: offer.path };
@@ -298,7 +297,7 @@ export async function writeClaudeMd(projectPath: string, team: readonly TeamMemb
 export function claudeMdSaid(projectPath: string, written: Awaited<ReturnType<typeof writeClaudeMd>>): { done: true; text: string } {
   const name = path.relative(projectPath, written.path);
   return { done: true, text: 'code' in written
-    ? `It has its ${name} already: nothing was written over it.${written.note ? ` ${written.note}` : ''}`
+    ? `It has its ${name} already: nothing was written over it.`
     : `Wrote ${name}: the checks, each agent's area, and how a change is delivered.` };
 }
 

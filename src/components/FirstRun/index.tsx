@@ -15,7 +15,7 @@ import { lastPathPart } from '@/lib/display-path';
 import { ipcReason } from '@/lib/ipc-error';
 import type { TeamTemplateMember } from '@/types/electron';
 import {
-  claudeStepState, deployOutcome, githubLine, readinessLines, setupChoice, setupItems, setupLines, setupNotices, teamLine, teamSummary,
+  claudeStepState, deployOutcome, githubLine, readinessLines, setupChoice, setupItems, setupLines, teamLine, teamSummary,
   type SetupFacts, type SetupLine, type SetupStep,
 } from '@/lib/first-run';
 import { GitHubSignInModal } from './GitHubSignInModal';
@@ -37,7 +37,7 @@ function factsOf(r: Readiness, offer: Offer | null, folder: string): SetupFacts 
     ci: ci?.state === 'offer' ? { preview: { content: ci.content, checks: ci.checks } }
       : ci && (ci.state === 'not_a_repository' || ci.state === 'no_remote') && ci.preview ? { preview: ci.preview }
         : { why: ci && 'why' in ci ? ci.why : 'not read yet' },
-    claudeMd: offer ? (offer.claudeMd.state === 'offer' ? { exists: false, preview: offer.claudeMd.content, file: lastPathPart(offer.claudeMd.path) } : { exists: true, note: offer.claudeMd.note }) : { exists: true },
+    claudeMd: offer ? (offer.claudeMd.state === 'offer' ? { exists: false, preview: offer.claudeMd.content, file: lastPathPart(offer.claudeMd.path) } : { exists: true }) : { exists: true },
     folder: lastPathPart(folder) || folder,
   };
 }
@@ -125,12 +125,10 @@ export default function FirstRun() {
   const off = unticked.of === folder ? unticked.steps : [];
   // An offer read for another team keeps its lines, never its AGENTS.md: "see it" waits for the planned team's.
   const stale = !!offered && offered.team !== plannedKey;
-  const facts = folder && known?.is && offered ? factsOf(known.is, offered.is, folder) : null;
-  const lines: SetupLine[] = facts
-    ? setupItems(facts)
+  const lines: SetupLine[] = folder && known?.is && offered
+    ? setupItems(factsOf(known.is, offered.is, folder))
       .map(l => ({ ...l, checked: !off.includes(l.step), seeIt: stale && l.step === 'claudeMd' ? undefined : l.seeIt }))
     : [];
-  const notices = facts ? setupNotices(facts) : [];
   const choice = setupChoice(lines);
   const github = known?.is ? githubLine(known.is.gh, known.is.remote, window.electronAPI?.platform ?? '') : null;
   const gitMissing = known?.is ? readinessLines(known.is).filter(l => l.key === 'git') : [];
@@ -205,7 +203,6 @@ export default function FirstRun() {
           action={deployed ? null : <Button size={folder ? 'sm' : undefined} onClick={() => { void addFolder(); }}>{folder ? 'Add another' : 'Add a folder'}</Button>}
         >
           {gitMissing.map(lack => <Line key={lack.key} data={`lack-${lack.key}`} line={{ tone: 'waiting', text: lack.text }} />)}
-          {folder && !deployed && notices.map(note => <Line key={note} data="claude-md-note" line={{ tone: 'waiting', text: note }} />)}
           {folder && lines.length > 0 && !deployed && (
             // One list, every line ticked, written when the team is deployed (frame `First run (2.1.0) · states`).
             <div data-setup-list={folder} className="flex flex-col gap-2">

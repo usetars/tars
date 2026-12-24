@@ -117,8 +117,8 @@ export interface SetupFacts {
   gh: Gh | null;
   /** The workflow main would write, or why it offers none (or why the folder needs none). */
   ci: { preview: { content: string; checks: string[] } } | { why: string };
-  /** `file`, the name of the one main offers: AGENTS.md unless it says another; `note`, why an AGENTS.md is not read. */
-  claudeMd: { exists: boolean; preview?: string; file?: string; note?: string };
+  /** `file`, the name of the one main offers: AGENTS.md unless it says another. */
+  claudeMd: { exists: boolean; preview?: string; file?: string };
   /** The folder's last part: the GitHub repository is named after it. */
   folder?: string;
 }
@@ -155,11 +155,6 @@ export function setupItems(f: SetupFacts): SetupLine[] {
     lines.push({ step: 'claudeMd', label: `A short ${file}: the checks, each agent's area, and how a change is delivered.`, checked: true, seeIt: f.claudeMd.preview });
   }
   return lines;
-}
-
-/** What the folder says of a file the installed Claude Code reads none of (2.1.2). */
-export function setupNotices(f: SetupFacts): string[] {
-  return f.claudeMd.note ? [f.claudeMd.note] : [];
 }
 
 /** What the deploy is asked: the ticked lines alone, each as true. */

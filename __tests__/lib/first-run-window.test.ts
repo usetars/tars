@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { claudeStepState, setupItems, setupChoice, setupNotices, githubLine, teamLine, firstTaskPreview, type SetupFacts } from '../../src/lib/first-run';
+import { claudeStepState, setupItems, setupChoice, githubLine, teamLine, firstTaskPreview, type SetupFacts } from '../../src/lib/first-run';
 
 /**
  * The first run's window in 2.1.0 (FRO-868 to FRO-872; frames `First run (2.1.0)` and `First run (2.1.0) · states`),
@@ -74,11 +74,10 @@ describe('W3, W4, W5. the setup list under the folder', () => {
     expect(items.find(i => i.step === 'ci')!.label).toMatch(/CI workflow/i);
     expect(items.find(i => i.step === 'claudeMd')!.label).toBe('A short AGENTS.md: the checks, each agent\'s area, and how a change is delivered.');
   });
-  it('W3. an older Claude Code that reads no AGENTS.md is told so, and offered no CLAUDE.md', () => {
-    const note = 'Your Claude Code is too old to read AGENTS.md. Update it to 2.1.281 or later, and your agents follow this file.';
-    const facts = plain({ claudeMd: { exists: true, note } });
-    expect(setupItems(facts).some(i => i.step === 'claudeMd')).toBe(false);
-    expect(setupNotices(facts)).toEqual([note]);
+  it('W3. an older Claude Code that reads no AGENTS.md is offered a full CLAUDE.md, as in 2.1.1', () => {
+    const line = setupItems(plain({ claudeMd: { exists: false, preview: PREVIEW_MD, file: 'CLAUDE.md' } })).find(i => i.step === 'claudeMd')!;
+    expect(line.label).toBe('A short CLAUDE.md: the checks, each agent\'s area, and how a change is delivered.');
+    expect(line.seeIt).toBe(PREVIEW_MD);
   });
   it('W4. the lines that write a file show it: the CI workflow and AGENTS.md, as main would write them', () => {
     const items = setupItems(plain());
