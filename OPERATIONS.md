@@ -441,7 +441,7 @@ Traces are `retain-on-failure`.
 
 ### A test on a real account
 
-A `*.live.spec.ts` is taken for a test on a real account until `SANS_COMPTE` (`e2e/qa-matrice/essais-reels.mjs`) names it with
+A `*.live.spec.ts`, in any folder of `e2e/` and under any extension Playwright plays, is taken for a test on a real account until `SANS_COMPTE` (`e2e/qa-matrice/essais-reels.mjs`) names it with
 what answers instead of one. A new one is therefore held to the rule before anyone thinks of it. Play it by its name, alone:
 
 ```bash
@@ -458,7 +458,8 @@ E2E_LIVE=1 E2E_CODEX=<codex> npx playwright test e2e/codex-real.live.spec.ts --r
 - **It shares a run with no other kind.** `npm run e2e`, a folder or a part of a name leaves the real ones aside and says which.
   Every other test keeps its traces and pictures, the live ones on a stand-in included.
 - **A test that keeps its traces does not start on a real account**: `launchSandboxed` refuses a sandbox whose sign-in is a link
-  out of it, or that holds a key of the environment it is launched from.
+  out of it, or that holds a copy of the sign-in of the one who launches it, or a key of their environment. A variable is a key by
+  its name, or by its value when its name says nothing.
 
 ### The CLI matrix: `npm run e2e:matrix`
 

@@ -1,11 +1,13 @@
 /**
- * Quel essai ouvre un vrai compte. Un essai `*.live.spec.ts` en ouvre un tant qu'il n'est pas dans SANS_COMPTE : celui qu'on
+ * Quel essai ouvre un vrai compte. Un essai `*.live.spec.ts`, dans tout dossier de e2e/ et sous toute extension que Playwright
+ * joue, en ouvre un tant qu'il n'est pas dans SANS_COMPTE : celui qu'on
  * ajoute demain est donc tenu a la regle (./rien-de-garde.mjs) sans que son auteur y pense, et dans le doute rien n'est garde.
  *
  * Un run est reel en entier ou ne l'est pas du tout : playwright.config.ts en decide une fois, d'apres la commande, et le dit a
  * ses processus par E2E_REEL. Un run reel ne joue que des essais reels, et ne garde que du texte relu. Tout autre run les laisse
  * de cote et garde ses traces. Les facons de rater : __tests__/e2e-essais-reels.test.ts.
  */
+import fs from 'node:fs';
 import path from 'node:path';
 
 const STAND_IN_CLAUDE = 'cle inventee, e2e/live/fake-messages-api.mjs';
@@ -41,15 +43,25 @@ const AVEC_UNE_VARIABLE = { 'hermes-one-session.spec.ts': 'TARS_HERMES_LIVE_URL'
 /** Les programmes dont l'essai prend la connexion dans le dossier meme de qui le lance, et non dans son bac. @type {Record<string, string[]>} */
 export const COMPTES = { 'chrome-without-asking.live.spec.ts': ['claude'] };
 
+/** Tous les essais sous ce dossier, avec les extensions de Playwright. @param {string} dossier */
+export const essaisDe = (dossier) => fs.readdirSync(dossier, { recursive: true, withFileTypes: true })
+  .filter((e) => !e.isDirectory() && /\.(?:spec|test)\.[cm]?[jt]sx?$/.test(e.name)).map((e) => path.join(e.parentPath, e.name)).sort();
+
+/** Le nom d'un essai depuis e2e/ : les listes d'ici ne disent rien de son homonyme dans un autre dossier. @param {string} fichier */
+const nomDe = (fichier) => path.relative(path.resolve('e2e'), path.resolve('e2e', fichier)).split(path.sep).join('/');
+
+/** Les programmes dont cet essai prend la connexion chez qui le lance, ou rien. @param {string} fichier */
+export const comptesDe = (fichier) => (Object.hasOwn(COMPTES, nomDe(fichier)) ? COMPTES[nomDe(fichier)] : undefined);
+
 /** @param {string} fichier @param {Record<string, string | undefined>} [env] */
 export function estReel(fichier, env = process.env) {
-  const nom = path.basename(fichier);
+  const nom = nomDe(fichier);
   const variable = AVEC_UNE_VARIABLE[nom];
-  return variable ? !!env[variable] : nom.endsWith('.live.spec.ts') && !Object.hasOwn(SANS_COMPTE, nom);
+  return variable ? !!env[variable] : /\.live\.(?:spec|test)\.[cm]?[jt]sx?$/.test(nom) && !Object.hasOwn(SANS_COMPTE, nom);
 }
 
 /** La matrice a son propre projet, et sa propre commande. @param {string} fichier */
-const deLaMatrice = (fichier) => /^cli-matrix(\.live)?\.spec\.ts$/.test(path.basename(fichier));
+const deLaMatrice = (fichier) => /^cli-matrix(\.live)?\.spec\.ts$/.test(nomDe(fichier));
 
 /** Les options de `playwright test` dont la valeur est le mot suivant : elle ne nomme pas un essai. */
 const AVEC_VALEUR = /^(?:-[cgGj]|--(?:browser|config|global-timeout|grep|grep-invert|last-failed-file|max-failures|output|project|repeat-each|reporter|retries|run-agents|shard|test-list|test-list-invert|timeout|trace|tsconfig|ui-host|ui-port|update-source-method|workers))$/;
@@ -87,13 +99,13 @@ export function sortieDe(args) {
 
 /** Les essais reels que cette commande jouerait dans un run qui ne l'est pas : ils n'y sont pas, et cela se dit. @param {string[]} args @param {string[]} essais */
 export function laissesDeCote(args, essais) {
-  return designes(args, essais, essais).filter((f) => estReel(f) && !deLaMatrice(f)).map((f) => path.basename(f));
+  return designes(args, essais, essais).filter((f) => estReel(f) && !deLaMatrice(f)).map(nomDe);
 }
 
 /** Ces essais-la, et aucun autre, pour `testMatch` et `testIgnore`. @param {string[]} essais */
 export function motifDesReels(essais) {
-  const noms = essais.filter((f) => estReel(f) && !deLaMatrice(f)).map((f) => path.basename(f).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  return noms.length ? new RegExp(`(?:^|[\\\\/])(?:${noms.join('|')})$`) : /(?!)/;
+  const noms = essais.filter((f) => estReel(f) && !deLaMatrice(f)).map((f) => nomDe(f).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll('/', '[\\\\/]'));
+  return noms.length ? new RegExp(`(?:^|[\\\\/])e2e[\\\\/](?:${noms.join('|')})$`) : /(?!)/;
 }
 
 /** Ce run est-il reel ? */

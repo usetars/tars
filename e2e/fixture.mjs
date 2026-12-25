@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFile, execFileSync } from 'child_process';
 import { expect, test } from '@playwright/test';
-import { COMPTES, essaiReel } from './qa-matrice/essais-reels.mjs';
+import { comptesDe, essaiReel } from './qa-matrice/essais-reels.mjs';
 import { apprendreSecrets, masquer, porteUnJeton, redactSecrets, suivreBac, vraiCompteDans } from './qa-matrice/rien-de-garde.mjs';
 
 /**
@@ -718,7 +718,7 @@ function markHiddenSettingsReset(home) {
  * sandbox that opens a real account.
  */
 function garderLaRegle(home, env) {
-  if (essaiReel()) return suivreBac(home, inTest() ? COMPTES[path.basename(test.info().file)] : undefined);
+  if (essaiReel()) return suivreBac(home, inTest() ? comptesDe(test.info().file) : undefined);
   const compte = vraiCompteDans(home, env);
   if (compte) throw new Error(`this run keeps its traces, and its sandbox opens a real account: ${compte}. Such a spec is a *.live.spec.ts, out of SANS_COMPTE (e2e/qa-matrice/essais-reels.mjs), played by its own name. Nothing was started.`);
   return undefined;

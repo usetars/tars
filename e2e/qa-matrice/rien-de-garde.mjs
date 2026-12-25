@@ -11,7 +11,8 @@
  * garde pas. Les facons de rater, et l'essai de chacune : __tests__/e2e-matrice-rien-de-garde.test.ts.
  *
  * Ce module ne sait pas voir : un jeton de moins de 8 caracteres, un bout de moins de 24 caracteres d'un jeton appris, et un
- * jeton que personne ne lui a appris, quand sa forme n'est pas dans FORMES ou que la coupure tombe dans ses premieres lettres.
+ * jeton que personne ne lui a appris, quand sa forme n'est pas dans FORMES ou que la coupure tombe dans ses premieres lettres. Ni,
+ * dans une variable dont le nom ne dit rien, un secret sans vingt caracteres de suite qui melent chiffres et lettres.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -158,13 +159,19 @@ export function surveiller(home, chaqueMs = 500, chezLui) {
 // ---- Masquer
 
 /** Une variable nommee comme un secret en est un ; celles du banc, meme courtes. L'adresse et le nom de l'endpoint se masquent, sans refuser un essai. */
-const VARIABLE_SECRETE = /(?:^|_)(?:API_?KEY|ACCESS_KEY|SECRET_KEY|TOKEN|SECRET|PASSWORD)$/i;
+const VARIABLE_SECRETE = /(?:^|_)(?:\w*KEY|\w*TOKEN|SECRET|PASS(?:WORD|WD|PHRASE)?|PAT|CREDENTIALS?|BEARER|JWT|COOKIE)(?:_\d+)?$/i;
 const VARIABLE_DU_BANC = /^(?:TARS|E2E)_\w*(?:KEY|TOKEN|SECRET|PASSWORD)(?:_\d+)?$/;
 const DISCRETES = ['TARS_CLI_MATRIX_ENDPOINT_URL', 'TARS_CLI_MATRIX_ENDPOINT_ID', 'E2E_REAL_BASE_URL'];
 
+/** Sous un nom qui ne dit rien : un seul mot, dont vingt caracteres de suite melent chiffres et lettres, et ni un identifiant ni un commit. */
+const airDUnJeton = (/** @type {string} */ v) => /^[\w.~+/=-]+$/.test(v) && !UUID.test(v) && (v.replace(/(?<![A-Za-z0-9])[0-9a-f]{40}(?![A-Za-z0-9])/g, '').match(/[A-Za-z0-9]{20,}/g) ?? []).some(chiffreEtLettre);
+
 /** Les cles que donne l'environnement, lues a l'instant : [nom, valeur]. */
-const variablesSecretes = () => Object.entries(process.env).map(([nom, brut]) => [nom, (brut ?? '').trim()])
-  .filter(([nom, valeur]) => (VARIABLE_DU_BANC.test(nom) ? valeur.length >= LONGUEUR_MIN : VARIABLE_SECRETE.test(nom) && valeur.length >= 16 && !LISIBLE.test(valeur)));
+const variablesSecretes = () => Object.entries(process.env).map(([nom, brut]) => [nom, (brut ?? '').trim()]).filter(([nom, valeur]) => {
+  if (VARIABLE_DU_BANC.test(nom)) return valeur.length >= LONGUEUR_MIN;
+  if (DISCRETES.includes(nom) || LISIBLE.test(valeur)) return false;
+  return VARIABLE_SECRETE.test(nom) ? valeur.length >= 16 || (valeur.length >= LONGUEUR_MIN && chiffreEtLettre(valeur)) : airDUnJeton(valeur);
+});
 
 /** Les valeurs connues, celles des variables comprises. */
 const secrets = () => [...new Set([...appris.valeurs, ...variablesSecretes().map(([, valeur]) => valeur)])];
@@ -498,12 +505,30 @@ function viderSiUnProcessusEstMort(dossier) {
   fs.appendFileSync(temoin, `${direUn({ nom: 'tout ce que ce run gardait', pourquoi: 'un de ses processus s est arrete avant d\'avoir relu', reste })}\n`);
 }
 
+/** Les fichiers et les liens de ce dossier, a toute profondeur, sans suivre un lien ; un dossier qui part ou se ferme est passe. @param {string} dossier @returns {string[]} */
+function fichiersDe(dossier) {
+  let ici;
+  try { ici = fs.readdirSync(dossier, { withFileTypes: true }); } catch { return []; }
+  return ici.flatMap((e) => (e.isDirectory() ? fichiersDe(path.join(dossier, e.name)) : [path.join(dossier, e.name)]));
+}
+
+/** Les jetons de ce programme chez quelqu'un, sans les retenir. Un mot ordinaire de sa connexion n'en est pas un. @param {string} chezLui @param {string} cli */
+function jetonsDe(chezLui, cli) {
+  const { valeurs, nonLus } = appris;
+  Object.assign(appris, { valeurs: new Set(), nonLus: new Set() });
+  try {
+    apprendreSecrets(chezLui, [cli]);
+    return [...appris.valeurs].filter((v) => v.length >= 20 && !UUID.test(v) && chiffreEtLettre(v) && /[A-Za-z0-9]{12}/.test(v));
+  } finally { Object.assign(appris, { valeurs, nonLus }); }
+}
+
 /**
  * Pourquoi un essai qui garde ses traces ne doit pas se lancer, ou vide : son bac mene a la connexion de quelqu'un, par un lien, ou
- * porte une cle que lui donne l'environnement de qui le lance. Aucune connexion de quelqu'un n'est ouverte pour le savoir.
- * @param {string} bac @param {Record<string, string | undefined>} [env] Ce que l'essai donne a l'app.
+ * porte une cle que lui donne l'environnement de qui le lance, ou une copie de sa connexion. Pour le savoir, ses connexions sont
+ * lues, comparees en memoire, puis oubliees ; seul le nom du programme est dit.
+ * @param {string} bac @param {Record<string, string | undefined>} [env] Ce que l'essai donne a l'app. @param {string} [chezLui]
  */
-export function vraiCompteDans(bac, env = {}) {
+export function vraiCompteDans(bac, env = {}, chezLui = os.homedir()) {
   if (!fs.existsSync(bac)) return '';
   const racine = fs.realpathSync(bac);
   const textes = Object.values(env).map((v) => String(v ?? ''));
@@ -515,6 +540,10 @@ export function vraiCompteDans(bac, env = {}) {
   };
   for (const [cli, p] of Object.entries(PROGRAMMES)) if (![...p.connexion, ...p.reglages].every(lire)) return `la connexion de ${cli} y mene hors du bac`;
   for (const f of ['.tars/app-settings.json', '.tars-private/settings-secrets.json']) if (!lire(f)) return 'les reglages de Tars y menent hors du bac';
+  // Un programme peut avoir son dossier ailleurs dans le bac : un fichier de connexion s'y reconnait a son nom.
+  for (const f of fichiersDe(bac)) if (CONNEXIONS.has(path.basename(f)) && !lire(path.relative(bac, f))) return `une connexion y mene hors du bac : ${path.basename(f)}`;
+  const copiee = Object.keys(PROGRAMMES).find((cli) => jetonsDe(chezLui, cli).some((v) => textes.some((t) => t.includes(v))));
+  if (copiee) return `la connexion de ${copiee} y est copiee`;
   const donnee = variablesSecretes().find(([, valeur]) => textes.some((t) => t.includes(valeur)));
   return donnee ? `la cle de ${donnee[0]} y est` : '';
 }

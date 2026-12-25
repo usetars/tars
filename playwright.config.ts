@@ -1,8 +1,7 @@
 import { defineConfig } from '@playwright/test';
-import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { DEV_PORT } from './e2e/ports.mjs';
-import { demandeReelle, laissesDeCote, motifDesReels, sortieDe } from './e2e/qa-matrice/essais-reels.mjs';
+import { demandeReelle, essaisDe, laissesDeCote, motifDesReels, sortieDe } from './e2e/qa-matrice/essais-reels.mjs';
 import { avantDeJouer, relireEnSortant } from './e2e/qa-matrice/rien-de-garde.mjs';
 
 // One directory per run, named once here in the runner and handed to the
@@ -17,8 +16,7 @@ process.env.E2E_RUN_DIR ||= path.join('test-results', 'runs', new Date().toISOSt
 // matrix, or tests that essais-reels.mjs says are real, asked for by name and nothing else. Any other run leaves those aside
 // and keeps its traces. Decided once, here in the runner, and handed to the workers.
 const live = process.env.E2E_MATRIX === '1' && process.env.TARS_CLI_MATRIX_LIVE === '1';
-const dossier = path.join(__dirname, 'e2e');
-const essais = fs.readdirSync(dossier).filter(f => f.endsWith('.spec.ts')).map(f => path.join(dossier, f));
+const essais = essaisDe(path.join(__dirname, 'e2e'));
 const commande = process.argv.slice(2);
 if (live) process.env.E2E_REEL = '1';
 process.env.E2E_REEL ||= demandeReelle(commande, essais) ? '1' : '0';
@@ -77,7 +75,7 @@ export default defineConfig({
     // doubled the default suite. Run at every release gate, by `npm run
     // e2e:auto` when a diff touches what a delegation goes through
     // (scripts/scope-checks.mjs), and by hand: `npm run e2e:matrix`.
-    ...(process.env.E2E_MATRIX === '1' ? [{ name: 'matrix', testMatch: live ? /cli-matrix\.live\.spec\.ts$/ : /cli-matrix(\.live)?\.spec\.ts$/ }] : []),
+    ...(process.env.E2E_MATRIX === '1' ? [{ name: 'matrix', testMatch: live ? /cli-matrix\.live\.spec\.ts$/ : /cli-matrix(\.live)?\.spec\.ts$/, testIgnore: reels }] : []),
   ],
   webServer: {
     // E2E_PORT_OFFSET moves this with every suite's API port: see e2e/ports.mjs.
