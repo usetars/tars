@@ -23,6 +23,10 @@
  *      settings of a Tars that is gone, or removed with the sandbox.
  * V15. The model that answered is told from the matrix, or from an old session, for a CLI whose sessions say it.
  * V16. A sign-in of the home the bench is run from is copied into the sandbox, for a CLI it does not even play.
+ * V17. The token of the account lent for grok or Antigravity, made up here, comes out in a file of the run: it is in JSON, in
+ *      base64, bare, renewed during the run, or in a file that cannot be read as any of them; or hiding it hides the rest.
+ * V18. A run on a lent account keeps what its terminals showed, where a token can be cut by a line's end and pass unseen.
+ * V19. A live run, which always has an account or a key, records a trace: no text is hidden in one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
@@ -30,7 +34,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { CLI_DEF, apprendreSecrets, buildReport, copierSessions, echecDuRun, ecrireTotal, loadMatrice, masquer, planCli, portDuBanc, redactSecrets, rendreComptes, renderSummary, seedSandbox, type CliReport, type Etat, type Update } from '../e2e/qa-matrice/matrix-live';
 import { MODELE_NON_PRUVE, modeleQuiARepondu } from '../e2e/qa-matrice/lignes/modele';
-import { matrixEnv } from '../e2e/qa-matrice/matrix-run';
+import { ecranGarde, matrixEnv, writeDiagnostics } from '../e2e/qa-matrice/matrix-run';
 import { abimer, ecrireAgents, ecrireSession, nouveauBac } from './fixtures/matrice/bac-factice';
 
 let home = '';
@@ -312,6 +316,79 @@ describe('V7: what the files of a run hide', () => {
     const texte = 'chatgpt-abonnement DEEPSEEK_API_KEY deepseek-chat-modele delegate_task';
     expect(redactSecrets(texte)).toBe(texte);
   });
+});
+
+describe.each([['grok', 'auth.json'], ['antigravity', path.join('antigravity-cli', 'antigravity-oauth-token-unified')]])('the account lent for %s', (cli, connexion) => {
+  // Made up, and different for each CLI: what the bench has learned stays learned from one test to the next.
+  const acces = `acces-${cli}-${'a1b2c3d4'.repeat(6)}`;
+  const rafraichi = `rafraichi-${cli}-${'e5f6a7b8'.repeat(6)}`;
+  let compte = '';
+  const poser = (texte: string) => fs.writeFileSync(path.join(compte, connexion), texte);
+  beforeEach(() => {
+    compte = path.join(home, `compte-${cli}`);
+    fs.mkdirSync(path.dirname(path.join(compte, connexion)), { recursive: true });
+    vi.stubEnv(`TARS_CLI_MATRIX_${cli.toUpperCase()}_HOME`, compte);
+  });
+
+  it('V17: its tokens are hidden, by the name they have or by what they look like, and the rest is left to be read', () => {
+    const autre = `sans-nom-${cli}-${'0f1e2d3c'.repeat(4)}`;
+    const lisible = { issuer: 'https://accounts.exemple.invalid/sign-in', email: 'quelqu-un-1234567890@exemple.invalid', expires_at: '2026-12-25T10:00:00.000000Z', user_id: '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed' };
+    poser(JSON.stringify({ 'https://accounts.exemple.invalid': { key: acces, refresh_token: rafraichi, autre, ...lisible } }));
+    expect(redactSecrets(acces)).toBe(acces);
+    apprendreSecrets(home);
+    for (const v of [acces, rafraichi, autre]) expect(redactSecrets(`avant ${v} apres`)).toBe('avant <secret> apres');
+    for (const v of Object.values(lisible)) expect(redactSecrets(v)).toBe(v);
+  });
+  it('V17: renewed during the run, the old one and the new one are hidden', () => {
+    const neuf = `neuf-${cli}-${'9a8b7c6d'.repeat(6)}`;
+    poser(JSON.stringify({ access_token: acces }));
+    apprendreSecrets(home);
+    poser(JSON.stringify({ access_token: neuf }));
+    apprendreSecrets(home);
+    expect(redactSecrets(`${acces} ${neuf}`)).toBe('<secret> <secret>');
+  });
+  it('V17: in base64, and bare', () => {
+    const cache = `cache-${cli}-${'5a6b7c8d'.repeat(6)}`;
+    const nu = `nu-${cli}-${'3c4d5e6f'.repeat(6)}`;
+    const code = Buffer.from(JSON.stringify({ token: { access_token: cache } })).toString('base64');
+    poser(`go-keyring-base64:${code}\n`);
+    apprendreSecrets(home);
+    expect(redactSecrets(`${cache} ${code}`)).toBe('<secret> <secret>');
+    poser(`${nu}\n`);
+    apprendreSecrets(home);
+    expect(redactSecrets(nu)).toBe('<secret>');
+  });
+  it('V18: nothing its terminals showed is kept', async () => {
+    const montre = 'ce que montrait le terminal';
+    const api = { get: async () => ({ status: 'idle', cliRunning: true }), type: async () => undefined, screen: async () => montre } as unknown as Parameters<typeof writeDiagnostics>[2];
+    const out = path.join(home, 'sortie');
+    const testInfo = { outputPath: () => out } as unknown as Parameters<typeof writeDiagnostics>[0];
+    await writeDiagnostics(testInfo, home, api, ['a']);
+    const garde = fs.readFileSync(path.join(out, 'screens.txt'), 'utf8');
+    expect(garde).toContain('## a : status idle');
+    expect(garde).not.toContain(montre);
+    expect(await ecranGarde(api, 'a')).not.toContain(montre);
+    vi.stubEnv(`TARS_CLI_MATRIX_${cli.toUpperCase()}_HOME`, '');
+    await writeDiagnostics(testInfo, home, api, ['a']);
+    expect(fs.readFileSync(path.join(out, 'screens.txt'), 'utf8')).toContain(montre);
+    expect(await ecranGarde(api, 'a')).toBe(montre);
+  });
+});
+
+it.each([
+  ['an access token of Google', `ya29.${'aB3_-'.repeat(8)}`], ['a refresh token of Google', `1//${'0gX9_'.repeat(8)}`],
+  ['a signed token', `eyJ${'hbGc1'.repeat(5)}.eyJ${'zdWI2'.repeat(5)}.${'c2ln3'.repeat(5)}`], ['a key of xAI', `xai-${'Kq7Zp'.repeat(8)}`],
+])('V17: %s nobody taught the bench is hidden by its form', (_quoi, jeton) => {
+  expect(redactSecrets(`{"x":"${jeton}"}`)).toBe('{"x":"<secret>"}');
+});
+
+it('V19: a live run refuses to be traced, and another file is not stopped by it', () => {
+  vi.stubEnv('E2E_TRACE', 'on');
+  expect(() => matrixEnv()).not.toThrow();
+  vi.stubEnv('TARS_CLI_MATRIX_LIVE', '1');
+  expect(() => matrixEnv()).toThrow('E2E_TRACE');
+  vi.stubEnv('E2E_TRACE', '');
+  expect(() => matrixEnv()).not.toThrow();
 });
 
 describe('V8: the port of the bench', () => {
