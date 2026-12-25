@@ -1087,10 +1087,11 @@ export function turnWorkspace(): WorkspaceRecorder {
  */
 export async function recordGateVerdict(caller: VerdictCaller, v: VerdictInput): Promise<Awaited<ReturnType<typeof recordVerdict>>> {
   if (!recordingOn()) return { recorded: false, refused: 'recording-off', changed: false, linked: [] };
-  const r = await recordVerdict({ store: traceStore(), branchOf: runningBranchOf }, caller, v);
+  const may = whileRecordingStays();
+  const r = await recordVerdict({ store: traceStore(), branchOf: runningBranchOf, may }, caller, v);
   if (r.changed) changed();
-  if (v.gate !== 'ci') {
-    void ciVerdicts({ store: traceStore() }, caller, v.pr).then((ci) => { if (ci) changed(); }, () => undefined);
+  if (v.gate !== 'ci' && may()) {
+    void ciVerdicts({ store: traceStore(), may }, caller, v.pr).then((ci) => { if (ci) changed(); }, () => undefined);
   }
   return r;
 }
@@ -1802,7 +1803,7 @@ function endTracedSession(live: LiveSession, endedAt: number): void {
   // Once the last turn's head and the branch are known: the project's verdicts linked again for this session.
   void Promise.all([lastTurn, ended]).then(async ([, ok]) => {
     if (!ok || !folder || !stays()) return;
-    if (await relinkSession({ store: traceStore() }, live.traceId, folder)) changed();
+    if (await relinkSession({ store: traceStore(), may: stays }, live.traceId, folder)) changed();
   }).catch((err) => console.error(`[traces] verdicts not linked again at the session's end: ${(err as Error).message}`));
 }
 
