@@ -570,38 +570,75 @@ function fichiersDe(dossier) {
   return ici.flatMap((e) => (e.isDirectory() ? fichiersDe(path.join(dossier, e.name)) : [path.join(dossier, e.name)]));
 }
 
-/** Les jetons de ce programme chez quelqu'un, sans les retenir. Un mot ordinaire de sa connexion n'en est pas un. @param {string} chezLui @param {string} cli */
-function jetonsDe(chezLui, cli) {
-  const { valeurs, nonLus } = appris;
-  Object.assign(appris, { valeurs: new Set(), nonLus: new Set() });
-  try {
-    apprendreSecrets(chezLui, [cli]);
-    return [...appris.valeurs].filter((v) => v.length >= 20 && !UUID.test(v) && chiffreEtLettre(v) && /[A-Za-z0-9]{12}/.test(v));
-  } finally { Object.assign(appris, { valeurs, nonLus }); }
+/**
+ * La marque d'une connexion inventee. Elle est dans chaque valeur, et pas dans un champ a elle : un programme qui recrit sa connexion
+ * garde ses valeurs, et peut laisser un champ qu'il ne connait pas. Ses lettres et sa longueur conviennent a un jeton signe.
+ */
+export const MARQUE = 'tars-connexion-inventee';
+/** Ce qu'une connexion dit en clair, et que son programme compare mot pour mot. */
+const EN_CLAIR = new Set(['auth_mode', 'last_refresh']);
+
+/** Chaque texte d'une connexion, avec le nom de sa valeur. @param {unknown} v @param {string} [cle] @returns {[string, string][]} */
+const textesDe = (v, cle = '') => (typeof v === 'string' ? [[cle, v]] : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => textesDe(x, Array.isArray(v) ? cle : k)) : []);
+
+/** Le texte d'un fichier de connexion invente, que l'essai ecrit dans son bac : le seul chemin pour en faire un. @param {Record<string, unknown>} connexion */
+export function connexionInventee(connexion) {
+  const texte = JSON.stringify(connexion, (cle, v) => (typeof v !== 'string' || !v || EN_CLAIR.has(cle) || v.includes(MARQUE) ? v : `${v}-${MARQUE}`));
+  if (!estInventee(texte)) throw new Error('connexionInventee : aucune valeur ou poser la MARQUE');
+  return texte;
+}
+
+/** Cette connexion est inventee : elle se lit en entier, et chacune de ses valeurs a la marque. @param {string} texte */
+function estInventee(texte) {
+  let json;
+  try { json = JSON.parse(texte); } catch { return false; }
+  const valeurs = textesDe(json).filter(([cle, v]) => v && !(EN_CLAIR.has(cle) && !airDUnJeton(v))).map(([, v]) => v);
+  return valeurs.length > 0 && valeurs.every((v) => v.includes(MARQUE));
 }
 
 /**
- * Pourquoi un essai qui garde ses traces ne doit pas se lancer, ou vide : son bac mene a la connexion de quelqu'un, par un lien, ou
- * porte une cle que lui donne l'environnement de qui le lance, ou une copie de sa connexion. Pour le savoir, ses connexions sont
- * lues, comparees en memoire, puis oubliees ; seul le nom du programme est dit.
- * @param {string} bac @param {Record<string, string | undefined>} [env] Ce que l'essai donne a l'app. @param {string} [chezLui]
+ * Pourquoi un essai qui garde ses traces ne doit pas se lancer, ou vide : son bac mene hors de lui, a un fichier de connexion qui n'a
+ * pas la marque, ou porte une cle que lui donne l'environnement de qui le lance. Ce qui n'est pas marque est tenu pour vrai : rien
+ * n'est ouvert hors du bac pour le savoir, et seul le nom du programme est dit.
+ * @param {string} bac @param {Record<string, string | undefined>} [env] Ce que l'essai donne a l'app.
  */
-export function vraiCompteDans(bac, env = {}, chezLui = os.homedir()) {
+export function vraiCompteDans(bac, env = {}) {
   if (!fs.existsSync(bac)) return '';
   const racine = fs.realpathSync(bac);
   const textes = Object.values(env).map((v) => String(v ?? ''));
-  const lire = (/** @type {string} */ f) => {
-    const vrai = (() => { try { return fs.realpathSync(path.join(bac, f)); } catch { return ''; } })();
-    if (vrai && !vrai.startsWith(racine + path.sep)) return false;
-    if (vrai && fs.statSync(vrai).isFile()) textes.push(fs.readFileSync(vrai, 'utf8'));
-    return true;
+  /** Rien s'il n'y est pas ; `dehors` si un lien le mene hors du bac, sans l'ouvrir ; son texte, ou `illisible`. @param {string} f @returns {{ dehors?: boolean, illisible?: boolean, texte?: string }} */
+  const lire = (f) => {
+    try { fs.lstatSync(path.join(bac, f)); } catch (err) { return ['ENOENT', 'ENOTDIR'].includes((/** @type {any} */ (err)).code) ? {} : { illisible: true }; }
+    let vrai = '';
+    try { vrai = fs.realpathSync(path.join(bac, f)); } catch { /* un lien qui ne mene nulle part */ }
+    if (!vrai.startsWith(racine + path.sep)) return { dehors: true };
+    try {
+      const texte = fs.readFileSync(vrai, 'utf8');
+      textes.push(texte);
+      return { texte };
+    } catch { return { illisible: true }; }
   };
-  for (const [cli, p] of Object.entries(PROGRAMMES)) if (![...p.connexion, ...p.reglages].every(lire)) return `la connexion de ${cli} y mene hors du bac`;
-  for (const f of ['.tars/app-settings.json', '.tars-private/settings-secrets.json']) if (!lire(f)) return 'les reglages de Tars y menent hors du bac';
-  // Un programme peut avoir son dossier ailleurs dans le bac : un fichier de connexion s'y reconnait a son nom.
-  for (const f of fichiersDe(bac)) if (CONNEXIONS.has(path.basename(f)) && !lire(path.relative(bac, f))) return `une connexion y mene hors du bac : ${path.basename(f)}`;
-  const copiee = Object.keys(PROGRAMMES).find((cli) => jetonsDe(chezLui, cli).some((v) => textes.some((t) => t.includes(v))));
-  if (copiee) return `la connexion de ${copiee} y est copiee`;
+  /** @param {string} f @param {string[]} programmes */
+  const jugee = (f, programmes) => {
+    const { dehors, illisible, texte } = lire(f);
+    const qui = `la connexion de ${programmes.join(' ou ')}`;
+    if (dehors) return `${qui} mene hors du bac`;
+    return illisible || (texte !== undefined && !estInventee(texte)) ? `${qui} n'a pas la marque de connexionInventee()` : '';
+  };
+  for (const [cli, p] of Object.entries(PROGRAMMES)) {
+    for (const f of p.connexion) { const non = jugee(f, [cli]); if (non) return non; }
+    if (p.reglages.some((f) => lire(f).dehors)) return `les reglages de ${cli} menent hors du bac`;
+  }
+  for (const f of ['.tars/app-settings.json', '.tars-private/settings-secrets.json']) if (lire(f).dehors) return 'les reglages de Tars menent hors du bac';
+  // Un programme peut avoir son dossier ailleurs dans le bac, comme un second compte : un fichier de connexion s'y reconnait a son nom.
+  for (const f of fichiersDe(bac)) {
+    const siens = Object.entries(PROGRAMMES).filter(([, p]) => p.connexion.some((c) => path.posix.basename(c) === path.basename(f))).map(([cli]) => cli);
+    const non = siens.length ? jugee(path.relative(bac, f), siens) : '';
+    if (non) return non;
+  }
+  // Celle de Claude Code se donne aussi par une variable, depuis le trousseau de macOS.
+  const donneeAClaude = env.CLAUDE_CODE_OAUTH_TOKEN;
+  if (donneeAClaude && !donneeAClaude.includes(MARQUE)) return 'la connexion de claude, donnee par une variable, n\'a pas la marque de connexionInventee()';
   const donnee = variablesSecretes().find(([, valeur]) => textes.some((t) => t.includes(valeur)));
   return donnee ? `la cle de ${donnee[0]} y est` : '';
 }

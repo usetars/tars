@@ -715,12 +715,12 @@ function markHiddenSettingsReset(home) {
 /**
  * One rule for every spec (e2e/qa-matrice/rien-de-garde.mjs). On a real account, the tokens of this sandbox are learned for as long
  * as the app runs, and nothing the run keeps may hold one. In any other run, which keeps its traces, the app is not started on a
- * sandbox that opens a real account.
+ * sandbox that opens a real account: a sign-in there without the mark of the made-up ones is taken for a real one.
  */
 function garderLaRegle(home, env) {
   if (essaiReel()) return suivreBac(home, inTest() ? comptesDe(test.info().file) : undefined);
   const compte = vraiCompteDans(home, env);
-  if (compte) throw new Error(`this run keeps its traces, and its sandbox opens a real account: ${compte}. Such a spec is a *.live.spec.ts, out of SANS_COMPTE (e2e/qa-matrice/essais-reels.mjs), played by its own name. Nothing was started.`);
+  if (compte) throw new Error(`this run keeps its traces, and its sandbox opens a real account: ${compte}. A made-up sign-in is written by connexionInventee (e2e/qa-matrice/rien-de-garde.mjs). A spec on a real one is a *.live.spec.ts, out of SANS_COMPTE (e2e/qa-matrice/essais-reels.mjs), played by its own name. Nothing was started.`);
   return undefined;
 }
 

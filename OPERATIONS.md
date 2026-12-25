@@ -462,8 +462,11 @@ E2E_LIVE=1 E2E_CODEX=<codex> npx playwright test e2e/codex-real.live.spec.ts --r
   The whole suite's report lists them as skipped, each by its name (`e2e/real-account-tests.spec.ts`): today
   `chrome-without-asking`, `codex-real`, `qwen-code` and `tars-rules-read-first`. Every other test keeps its traces and pictures,
   the live ones on a stand-in included.
-- **A test that keeps its traces does not start on a real account**: `launchSandboxed` refuses a sandbox whose sign-in is a link
-  out of it, or that holds a copy of the sign-in of the one who launches it, or a key of their environment. A variable is a key by
+- **A test that keeps its traces does not start on a real account**: `launchSandboxed` refuses a sandbox that leads out of
+  it by a link, or that holds a key of the launcher's environment, or a sign-in file, anywhere in it, without the mark of the made-up
+  ones. What has no mark is taken for real: nobody's own sign-in is opened to compare. A test that needs a made-up one writes it with
+  `connexionInventee()` (`e2e/qa-matrice/rien-de-garde.mjs`), which marks every value. A key in a program's settings has no mark to bear:
+  only one of the launcher's environment is seen there. A variable is a key by
   its name, or by its value when its name says nothing.
 
 ### The CLI matrix: `npm run e2e:matrix`
