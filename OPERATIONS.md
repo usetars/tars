@@ -3034,7 +3034,9 @@ with every project off. Until the window has a switch: quit Tars, add
 as the project's agents have it, start Tars. A project moved to another folder is off there until it is turned on. For a
 CI of your own, `ciResultsFolder` in `~/.tars/app-settings.json` names the folder it writes its results in, an absolute
 path, each repository's in a folder of its own named after it (`<ciResultsFolder>/<repository>/<run>.json`): a file
-anywhere else is not read. Tars never removes a file there. A red of yours that is meant to be: keep
+anywhere else is not read. Tars never removes a file there: remove the old ones yourself. At each read it looks at 10,000
+files in one repository's folder and reads the 500 newest results of the last 7 days; past either, `[ci]` in its log says
+so once. A red of yours that is meant to be: keep
 the pull request a draft, which is never told of. Marked ready, its red is told after ten minutes if no run replaced it.
 The scheduled runs of the default branch are read every half hour, 1 read a repository with no schedule, else 3 and 1
 more for each scheduled workflow. Meant to stay off: disable the workflow on GitHub, and nothing more is said of it.

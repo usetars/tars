@@ -8,7 +8,8 @@ import { githubRepoOf } from './github-watch';
 
 /**
  * What the CI watch (ci-watch.ts) reads on this machine: the repositories of the projects, the agent that wrote a
- * commit, and the files a CI of the user's own writes when a check ends.
+ * commit, and the files a CI of the user's own writes when a check ends. Every reading here is awaited, file by file and
+ * folder by folder: nobody empties those folders for Tars, and it goes on painting and answering whatever they hold.
  */
 
 export interface CiRepo { repo: string; projects: string[] }
@@ -21,19 +22,24 @@ const originOf = async (folder: string): Promise<string | undefined> => {
 };
 
 /** The folders directly in this one that have a `.git`, no link followed; none of the user's home or above it. */
-function repositoriesIn(project: string): string[] {
+export async function repositoriesIn(project: string): Promise<string[]> {
   const home = os.homedir();
   if (samePath(project, home) || isUnder(home, project)) return [];
+  let folders: string[];
   try {
-    return fs.readdirSync(project, { withFileTypes: true })
+    folders = (await fs.promises.readdir(project, { withFileTypes: true }))
       .filter(entry => entry.isDirectory() && !entry.name.startsWith('.'))
       .map(entry => path.join(project, entry.name))
-      .filter(folder => fs.existsSync(path.join(folder, '.git')))
-      .sort()
-      .slice(0, MAX_FOLDERS);
+      .sort();
   } catch {
     return [];
   }
+  const found: string[] = [];
+  for (const folder of folders) {
+    if (found.length === MAX_FOLDERS) break;
+    try { await fs.promises.access(path.join(folder, '.git')); found.push(folder); } catch { /* no repository */ }
+  }
+  return found;
 }
 
 /**
@@ -55,7 +61,7 @@ export async function ciRepos(projects: string[], known: string[] = projects): P
   const others = known.filter(p => !all.some(q => samePath(p, q)));
   for (const project of all) await add(project, project);
   for (const project of all) {
-    for (const folder of repositoriesIn(project)) if (!others.some(p => samePath(p, folder))) await add(folder, project);
+    for (const folder of await repositoriesIn(project)) if (!others.some(p => samePath(p, folder))) await add(folder, project);
   }
   return [...found.values()];
 }
@@ -110,9 +116,19 @@ export interface CiRun {
 }
 
 const RESULT_AGE_MS = 7 * 24 * 3_600_000;
-const MAX_RESULTS = 500;
 const MAX_RESULT_BYTES = 64 * 1024;
+/** The files looked at in one repository's folder, and the results read in all, at each pass. */
+const BOUNDS = { looked: 10_000, read: 500 };
 const noted = new Set<string>();
+
+/** Said in Tars's log when it begins to be true, and not again while it stays so. */
+function sayOnce(key: string, isSo: boolean, line: string): void {
+  if (!isSo) noted.delete(key);
+  else if (!noted.has(key)) {
+    noted.add(key);
+    console.warn(line);
+  }
+}
 
 function runOf(text: string): CiRun | undefined {
   let r: Record<string, unknown>;
@@ -138,28 +154,36 @@ function runOf(text: string): CiRun | undefined {
  * The results a CI of the user's own left for these repositories, in a folder of `folder` named after each
  * (`<folder>/harbor/` for `acme/harbor`): one JSON file per check that ended, of the last 7 days. The folder of any
  * other repository is not opened. No folder, no result. Nothing is written or removed there: a file that cannot be read
- * is left as it is, named once in Tars's own log, and read again at the next pass, since it may be half written.
+ * is left as it is, named once in Tars's own log, and read again at the next pass, since it may be half written. Past
+ * `bounds` the rest is not read, and the log says so once: a folder is listed in no order, so one with more files than
+ * are looked at may hide a new result until its old ones are removed.
  */
-export function readCiResults(folder: string | undefined, repos: string[]): CiRun[] {
+export async function readCiResults(folder: string | undefined, repos: string[], bounds = BOUNDS): Promise<CiRun[]> {
   if (!folder || !path.isAbsolute(folder)) return [];
   const files: Array<{ file: string; name: string; at: number }> = [];
   for (const repo of new Set(repos.map(r => r.split('/')[1] ?? ''))) {
     if (!/^[A-Za-z0-9_.-]+$/.test(repo) || /^\.+$/.test(repo)) continue;
-    let names: string[] = [];
-    try { names = fs.readdirSync(path.join(folder, repo)); } catch { /* none written for it */ }
-    for (const name of names) {
-      if (!name.endsWith('.json')) continue;
-      const file = path.join(folder, repo, name);
-      try {
-        const st = fs.lstatSync(file);
-        if (st.isFile() && Date.now() - st.mtimeMs <= RESULT_AGE_MS) files.push({ file, name, at: st.mtimeMs });
-      } catch { /* gone since it was listed */ }
-    }
+    let looked = 0;
+    let more = false;
+    try {
+      for await (const { name } of await fs.promises.opendir(path.join(folder, repo))) {
+        if (looked === bounds.looked) { more = true; break; }
+        looked++;
+        if (!name.endsWith('.json')) continue;
+        const file = path.join(folder, repo, name);
+        try {
+          const st = await fs.promises.lstat(file);
+          if (st.isFile() && Date.now() - st.mtimeMs <= RESULT_AGE_MS) files.push({ file, name, at: st.mtimeMs });
+        } catch { /* gone since it was listed */ }
+      }
+    } catch { /* none written for it */ }
+    sayOnce(path.join(folder, repo), more, `[ci] the results of ${quoted(repo)} hold more than ${bounds.looked} files: the others are not looked at, and a red among them is not told. Remove the old ones`);
   }
+  sayOnce(folder, files.length > bounds.read, `[ci] more than ${bounds.read} results of the last 7 days: only the ${bounds.read} newest are read`);
   const runs: CiRun[] = [];
-  for (const { file, name } of files.sort((a, b) => b.at - a.at).slice(0, MAX_RESULTS)) {
+  for (const { file, name } of files.sort((a, b) => b.at - a.at).slice(0, bounds.read)) {
     let run: CiRun | undefined;
-    try { run = fs.statSync(file).size <= MAX_RESULT_BYTES ? runOf(fs.readFileSync(file, 'utf-8')) : undefined; } catch { /* said below */ }
+    try { run = (await fs.promises.stat(file)).size <= MAX_RESULT_BYTES ? runOf(await fs.promises.readFile(file, 'utf-8')) : undefined; } catch { /* said below */ }
     if (run) runs.push(run);
     else if (!noted.has(file)) {
       noted.add(file);
