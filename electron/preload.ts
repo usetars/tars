@@ -535,6 +535,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('leadsAnswerWorkers:set', on),
   },
 
+  // The owner's switch, agents are told of a red CI (off by default): its own channel, in ~/.tars-private.
+  redCiAlerts: {
+    get: () =>
+      ipcRenderer.invoke('redCiAlerts:get'),
+    set: (on: boolean) =>
+      ipcRenderer.invoke('redCiAlerts:set', on),
+  },
+
   appSettings: {
     get: () =>
       ipcRenderer.invoke('app:getSettings'),

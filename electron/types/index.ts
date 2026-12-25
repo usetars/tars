@@ -538,6 +538,11 @@ export interface AppSettings {
    */
   lessonSummaryAt?: { weekday: number; hour: number };
   /**
+   * The folder where a CI of the user's own writes one JSON file per check that ended, an absolute path: read by the CI
+   * watch beside GitHub's checks (services/ci-watch-sources.ts readCiResults). Unset, nothing is read.
+   */
+  ciResultsFolder?: string;
+  /**
    * Set once, by the first launch of 2.0.5 that found Tars's own Telegram bot set up (services/telegram-retired.ts):
    * when, and whether it had a token, which the owner may then revoke with BotFather.
    */

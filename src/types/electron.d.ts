@@ -2397,6 +2397,17 @@ export interface ElectronAPI {
     set: (on: boolean) => Promise<{ success: boolean; on: boolean; error?: string }>;
   };
 
+  /**
+   * The owner's switch "tell agents of a red CI" (off by default): every two minutes Tars reads the checks of the
+   * projects' GitHub repositories with `gh`, and tells a new red once to the agent that can repair it
+   * (electron/services/ci-watch.ts). Kept in ~/.tars-private, set only here. `set` takes true or false only; `on` is
+   * the switch after the call.
+   */
+  redCiAlerts?: {
+    get: () => Promise<{ on: boolean }>;
+    set: (on: boolean) => Promise<{ success: boolean; on: boolean; error?: string }>;
+  };
+
   appSettings?: {
     /**
      * Since 2.0.4 no secret comes back: a secret field is a mask of bullets when
