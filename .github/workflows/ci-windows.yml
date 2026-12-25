@@ -15,6 +15,7 @@ name: CI - Windows
 #   take a change of design into the Windows references, check the diff, then
 #   copy <name>-actual.png over e2e/__screenshots__/win32/<name>.png; or, on a
 #   Windows machine, run npm run e2e:update (OPERATIONS.md, E2E on Windows).
+# - e2e-whole: the reports of the twelve parts against the whole suite.
 #
 # Started when asked, when a change needs the app itself driven on Windows:
 #
@@ -158,6 +159,17 @@ jobs:
           E2E_PORT_OFFSET: '0'
         run: npm run e2e:part -- ${{ matrix.part }}/${{ strategy.job-total }}
 
+      # What the part played, for e2e-whole. Kept from a green part too.
+      - name: Keep the part's report
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: e2e-part-${{ matrix.part }}
+          path: test-results/parts/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -175,3 +187,47 @@ jobs:
           name: e2e-runs-windows-${{ matrix.part }}
           path: test-results/runs/**
           retention-days: 14
+
+  # A part says only what became of its own tests. This one is red unless the
+  # twelve reports are there, no test failed, and together they are the whole
+  # suite, as Playwright lists it on this system.
+  e2e-whole:
+    name: E2E, the whole suite (windows-latest, measuring)
+    needs: e2e
+    # Skipped after a red part, it would show as passed.
+    if: ${{ always() }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Keep line endings and long paths as committed
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+          git config --global core.longpaths true
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Take the reports of the parts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: e2e-part-*
+          path: reports
+          merge-multiple: true
+
+      - name: Check that the parts make the whole suite
+        if: ${{ !cancelled() }}
+        run: npm run e2e:part -- --final 12 reports

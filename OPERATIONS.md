@@ -273,15 +273,24 @@ worktree of its own:
 npm run e2e:part -- 3/8             # the third of eight parts; what follows is handed to Playwright
 npm run e2e:part -- 3/8 --files     # its files, nothing played
 npm run e2e:part -- --check 8       # the test names of the whole suite against the eight parts', nothing played
+npm run e2e:part -- --final 8 reports   # the eight reports, gathered in a folder, against the whole suite
 ```
 
 Every spec file is in one part and one only, balanced by the seconds in `e2e/durations.json`. A file that is
-not in it counts as an average one, so a new spec needs no entry. `surfaces` and `chat-rooms` stay in the same
-part: `known-errors.spec.ts`, which runs behind every part, judges only a run in which both recorded, and says
+not in it counts as an average one and is named, so a new spec needs no entry. `surfaces` and `chat-rooms` stay
+in the same part: `known-errors.spec.ts`, which runs behind every part, judges only a run in which both recorded, and says
 "not judged" in the others. Part n takes `E2E_PORT_OFFSET` (n - 1) x -1000 and a run directory named after it,
 unless the caller set them. The offset is negative because Linux lends the ports from 32768 up to any
-connection: the suites' ports go down, and `next dev`'s goes up, so twenty parts never reach them. On a machine
+connection: the suites' ports go down, and `next dev`'s goes from 3099 to 3080, one port for each thousand, so
+twenty parts never reach them. Below 0 an offset is a whole number of thousands. On a machine
 of its own a part can keep the usual ports, with `E2E_PORT_OFFSET=0`.
+
+**A part is green only for what it played.** It reads the report of its own run,
+`test-results/parts/part-3-of-8.json`, and refuses it if it is missing or unreadable, if a test Playwright lists for
+the part is not there or one too many is, if a test failed or never started, or if no test was played. A skipped test
+is allowed, and named with its reason. The parts together are the suite only when `--final` is green: it takes every
+report, asks Playwright for the whole list, and wants each test once, no failure, played and skipped to make exactly
+the whole, and `known-errors.spec.ts` judged behind one part at least. Run it on the system the parts ran on.
 
 Parts played together on one machine each need a checkout, an account and, on Linux, a display of their own
 (`DISPLAY`: the command opens none). The specs that read the whole machine's processes, memory or load, and those
@@ -643,11 +652,12 @@ block a merge by itself. A red Linux job does.
 
 The `test-windows` job of `ci.yml` runs `npm test` on `windows-latest`.
 `.github/workflows/ci-windows.yml`, started apart when a change needs the app driven on Windows,
-has two jobs, each run whatever the other did: `checks` (both `tsc`, `npm run lint`, `npm run lint:design`,
-`npm run check:dashes`, `npm run e2e:guard`, each run even when one before it failed) and `e2e`
+has three jobs, each run whatever the others did: `checks` (both `tsc`, `npm run lint`, `npm run lint:design`,
+`npm run check:dashes`, `npm run e2e:guard`, each run even when one before it failed), `e2e`
 (the suite in twelve parts, `npm run e2e:part`, against `e2e/__screenshots__/win32/`, on a display set to 1920x1080
-first by `.github/scripts/display-resolution.ps1`, with `E2E_TRACE=on`). `npm test` runs once on
-Windows, in `test-windows`. When a part of the E2E fails, its Playwright report and its run
+first by `.github/scripts/display-resolution.ps1`, with `E2E_TRACE=on`) and
+`e2e-whole` (`--final` over the twelve reports: red unless they make the whole suite with no failure). `npm test` runs
+once on Windows, in `test-windows`. When a part of the E2E fails, its Playwright report and its run
 directory are uploaded with the run (`playwright-report-windows-<part>`, `e2e-runs-windows-<part>`).
 
 **A red Linux job is a finding, not noise**, even for a test that passes on your Mac: the code stays Linux
