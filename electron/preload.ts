@@ -1207,11 +1207,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('desktop:setTitleBarOverlay', colours),
   },
 
-  // "Send a diagnostic": the last 24 hours of health samples, once (handlers/diagnostic-handlers.ts).
-  diagnostic: {
-    send: () => ipcRenderer.invoke('diagnostic:send'),
-  },
-
   // The last error report's answer (2.0.4): for Settings' line beside the switch.
   errorReports: {
     last: () => ipcRenderer.invoke('errorReports:last'),

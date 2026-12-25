@@ -41,7 +41,7 @@ import { readSamples, onlyKnown, type Vocabulary } from './services/health/sampl
 import { APP_PAGES } from './services/health/pages';
 import { abruptEndPayload } from './services/health/abrupt-end';
 import { crashTypeSince } from './platform/crash-type';
-import { registerDiagnosticHandlers } from './handlers/diagnostic-handlers';
+import { registerErrorReportHandlers } from './handlers/error-report-handlers';
 
 // Core modules
 import {
@@ -90,6 +90,7 @@ import { deliverLessonNotice, ensureLessonsKey, flushLessons, setLessonNotifier,
 import { registerLessonsHandlers } from './handlers/lessons-handlers';
 import { migrateDefaultCorrectors } from './services/default-correctors';
 import { startErrorReports } from './services/error-reports';
+import { logLocally } from './services/local-log';
 import { lastLocalCommandAt } from './services/agent-truth';
 
 import { runShutdownSteps } from './core/shutdown';
@@ -768,7 +769,7 @@ app.whenReady().then(async () => {
       for (const project of new Set([...agents.values()].map((a) => a.projectPath))) void tellOrchestratorAsTars(project, note);
     },
   });
-  registerDiagnosticHandlers({ reports: errorReports, samplesFile: HEALTH_FILE, known: healthWords });
+  registerErrorReportHandlers(errorReports);
   // The local API's state, the process holding its port, and Retry (handlers/api-state-handlers.ts).
   registerApiStateHandlers({
     ipc: ipcMain,
@@ -950,14 +951,12 @@ app.whenReady().then(async () => {
   // What the last run owed, its waiting room messages, the run record, and,
   // after an abrupt stop, the agents that were working resumed with a note
   // (services/restart-recovery.ts). After the launcher and the API are up.
-  // The abrupt end of the last run: its version, uptime, the OS's crash type,
-  // its last health sample, now that every handler is registered.
+  // The abrupt end of the last run, in the local log: its version, uptime, the OS's crash type, its last health
+  // sample, now that every handler is registered. Not reported: the privacy page does not announce it.
   if (previousRun) {
     const samples = lastRunSamples.map((s) => onlyKnown(s, healthWords));
     const payload = abruptEndPayload(previousRun, samples, crashTypeSince(previousRun.startedAt));
-    void errorReports.sendHealth('abrupt-end', payload as unknown as Record<string, unknown>).then((result) => {
-      if (!result.sent) console.log(`[health] the abrupt end of the last run was not reported: ${result.reason}`);
-    });
+    logLocally(`[health] the last run ended without quitting: ${JSON.stringify(payload)}`);
   }
   const restarted = startRestartRecovery(previousRun);
   recovery = restarted;

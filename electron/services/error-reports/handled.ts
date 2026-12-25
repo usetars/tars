@@ -1,4 +1,5 @@
-import { UNKNOWN_TOOL, WITHHELD, handledValue, type AgentToolError } from './report';
+import { codeFacts, errorName, isFact, WITHHELD } from './allowed';
+import { UNKNOWN_TOOL, type AgentToolError } from './report';
 
 /**
  * Where the errors Tars handles are met, and which of them become reports (2.0.4, F1 and F3 of the maintainer's go
@@ -10,19 +11,21 @@ import { UNKNOWN_TOOL, WITHHELD, handledValue, type AgentToolError } from './rep
  * the line's arguments is reported, never the line's words: a log line names agents, tasks and folders, and was never
  * written for a report. A handler's own refusal is no fault and is not reported.
  *
- * Two sites the log does not reach report here: an API route that answers 500 without throwing, and an agent's CLI
- * that exits with a failure code at its launch. And the agents' tool errors, a report kind of their own (report.ts).
+ * And the agents' tool errors, a report kind of their own (report.ts).
+ *
+ * What the privacy page does not announce is not reported (2.1.3): an API route that answers 500 without throwing, an
+ * agent's CLI that exits with a failure code at its launch, a task that never started, the name of an IPC handler that
+ * failed. This file words them, and their callers write them in the local log (services/local-log.ts).
  *
  * None of these errors says what it said (the Audit's M1 on #474): a handled error is the world's, and its message
  * carries a command line, a path, a file's start, a URL, a prompt. What leaves is a copy (withoutWords): its type,
  * its closed facts, its frames, and its causes the same way; report.ts withholds anything else again.
  *
- * Kept free of electron and of the SDK: the sinks are set by index.ts once the reports start, and until then (or
+ * Kept free of electron and of the SDK: the sink is set by index.ts once the reports start, and until then (or
  * while they are off) a report goes nowhere. Nothing here throws into the code that met the error.
  */
 
 export interface ReportSinks {
-  handled(error: Error): void;
   agentTool(error: AgentToolError): void;
 }
 
@@ -31,13 +34,6 @@ let sinks: ReportSinks | null = null;
 /** Set by the reports at their start (index.ts); null in a test that wants none. */
 export function setReportSinks(next: ReportSinks | null): void {
   sinks = next;
-}
-
-/** An error Tars met and handled, at a site the log does not reach. */
-export function reportHandledError(error: Error): void {
-  try {
-    sinks?.handled(error);
-  } catch { /* a report never breaks the code that met the error */ }
 }
 
 /** An agent's tool call Tars answered with an error, or a task it delivered that never started. */
@@ -65,22 +61,17 @@ export function isHandlerRefusal(error: unknown): boolean {
 /** Electron's own line for an IPC handler that threw (lib/browser/ipc-main-impl.ts). */
 const IPC_LINE = /^Error occurred in handler for '([^']{1,100})':$/;
 
-function ipcHandlerError(channel: string, cause: Error): Error {
-  const error = new Error(channel, { cause });
-  error.name = 'IpcHandlerError';
-  return error;
-}
-
 /**
- * Reports each Error that `target` logs at error level, once per Error, but a handler's own refusal; one Electron
- * logged for an IPC handler goes under its channel's name when Tars registered that channel (`channels`), with the
- * error as its cause. The line prints as before, first; a report that throws or logs breaks nothing. Gives back the
- * way to take the hook off.
+ * Reports each Error that `target` logs at error level, once per Error, but a handler's own refusal. The channel of one
+ * Electron logged for an IPC handler is noted on this computer when Tars registered it (`channels`), and never
+ * reported. The line prints as before, first; a report that throws or logs breaks nothing. Gives back the way to take
+ * the hook off.
  */
 export function watchLoggedErrors(
   target: { error: (...args: unknown[]) => void },
   report: (error: Error) => void,
   channels: ReadonlySet<string>,
+  note: (line: string) => void,
 ): () => void {
   const original = target.error;
   const reported = new WeakSet<Error>();
@@ -94,7 +85,8 @@ export function watchLoggedErrors(
       if (!error || reported.has(error) || isHandlerRefusal(error)) return;
       reported.add(error);
       const channel = typeof args[0] === 'string' ? IPC_LINE.exec(args[0])?.[1] : undefined;
-      report(channel && channels.has(channel) ? ipcHandlerError(channel, error) : error);
+      if (channel && channels.has(channel)) note(`[ipc] ${channel} failed: ${errorName(error.name)}`);
+      report(error);
     } catch {
       // A report never breaks a log line.
     } finally {
@@ -141,18 +133,16 @@ export interface ApiAnswer {
 const BODY_CODE = /^[a-z][a-z_]{2,40}$/;
 
 /**
- * Which reports an answer makes: a 500 a route answered without throwing is a handled error, named by its route and
- * status and the code its answer carried, never by the route's error (a route that threw is reported by its log
- * line); an agent's MCP call answered 400 or more is that agent's tool error, with the status and the code the
+ * What an answer makes: a 500 a route answered without throwing is a line for the local log (`failure`), named by its
+ * route and status and the code its answer carried, never by the route's error (a route that threw is reported by its
+ * log line); an agent's MCP call answered 400 or more is that agent's tool error, with the status and the code the
  * answer carried, the tool when it is one of Tars's, and the agent's CLI.
  */
-export function apiAnswerReports(answer: ApiAnswer): { handled?: Error; agentTool?: AgentToolError } {
-  const reports: { handled?: Error; agentTool?: AgentToolError } = {};
+export function apiAnswerReports(answer: ApiAnswer): { failure?: string; agentTool?: AgentToolError } {
+  const reports: { failure?: string; agentTool?: AgentToolError } = {};
   const bodyCode = typeof answer.bodyCode === 'string' && BODY_CODE.test(answer.bodyCode) ? answer.bodyCode : undefined;
   if (answer.status >= 500 && !answer.threw) {
-    const error = new Error(`${answer.method} ${routeName(answer.route)} answered ${answer.status}${bodyCode ? ` ${bodyCode}` : ''}`);
-    error.name = 'ApiRouteError';
-    reports.handled = error;
+    reports.failure = `[api] ${answer.method} ${routeName(answer.route)} answered ${answer.status}${bodyCode ? ` ${bodyCode}` : ''}`;
   }
   if (answer.agent && answer.fromMcp && answer.status >= 400) {
     const code = bodyCode ? `${answer.status} ${bodyCode}` : String(answer.status);
@@ -169,48 +159,36 @@ const INTERRUPTED = 130;
 
 /**
  * An agent's CLI that exited on its own with a failure code within 30 s of its launch (codex 0.163 refused
- * --full-auto with exit 2, and every codex agent died there unseen): the error to report, named by the provider and
+ * --full-auto with exit 2, and every codex agent died there unseen): the line for the local log, with the provider and
  * the code, without its output or its command line. Null for a clean exit, a signal (a stop, a quit), the user's
  * interrupt, or a CLI that ran longer.
  */
-export function cliLaunchExit(exit: { provider: string; exitCode: number; signal?: number; livedMs: number }): Error | null {
+export function cliLaunchExit(exit: { provider: string; exitCode: number; signal?: number; livedMs: number }): string | null {
   if (exit.exitCode === 0 || exit.exitCode === INTERRUPTED || exit.signal || exit.livedMs > LAUNCH_WINDOW_MS) return null;
   const seconds = Math.round(exit.livedMs / 100) / 10;
-  const error = new Error(`${exit.provider} exited with code ${exit.exitCode}, ${seconds} s after its launch`);
-  error.name = 'CliExitedAtLaunch';
-  return error;
+  return `[agent] ${exit.provider} exited with code ${exit.exitCode}, ${seconds} s after its launch`;
 }
 
-/** A task the window or a bot sent that the CLI never began (core/agent-manager.ts armTaskStartWatch). */
-export function taskNeverStarted(provider: string, waitedMs: number): Error {
-  const error = new Error(`${provider}: the task never started, ${Math.round(waitedMs / 1000)} s after it was sent`);
-  error.name = 'TaskNeverStarted';
-  return error;
+/** The local log's line for a task the window or a bot sent that the CLI never began (core/agent-manager.ts armTaskStartWatch). */
+export function taskNeverStarted(provider: string, waitedMs: number): string {
+  return `[agent] ${provider}: the task never started, ${Math.round(waitedMs / 1000)} s after it was sent`;
 }
 
 /* ── What a handled error is sent as (the Audit's M1 on #474) ── */
 
-/** A system's or Node's code (ENOENT, ERR_INVALID_ARG_TYPE, undici's), or one of Tars's own (worker_may_not_order). */
-const ERROR_CODE = /^(?:E[A-Z0-9_]{2,40}|UND_ERR_[A-Z0-9_]{2,40}|ABORT_ERR|[a-z][a-z_]{2,40})$/;
-const SYSCALL = /^[a-z_]{2,30}$/;
-const SIGNAL = /^SIG[A-Z0-9]{2,10}$/;
-/** An error's type as code names it: anything else is not taken for one. */
-const TYPE_NAME = /^[A-Za-z_$][\w$.]{0,60}$/;
 /** The error and four causes: as many as a report keeps. */
 const MAX_CAUSES = 4;
 
 type Loose = { name?: unknown; message?: unknown; code?: unknown; syscall?: unknown; status?: unknown; signal?: unknown; stack?: unknown; cause?: unknown };
 
-/** What is known of an error for sure: its code, its syscall, its exit status, its signal, as report.ts reads them. */
+/** What is known of an error for sure: its code, its syscall, its exit status, its signal, each on allowed.ts's list. */
 function factsOf(e: Loose): string {
-  const facts: string[] = [];
-  if (typeof e.code === 'string' && ERROR_CODE.test(e.code)) facts.push(`code ${e.code}`);
-  if (typeof e.syscall === 'string' && SYSCALL.test(e.syscall)) facts.push(`syscall ${e.syscall}`);
+  const facts = codeFacts(e);
   // A child process's: exec gives its exit status as `code`, execSync as `status`.
   const exit = typeof e.code === 'number' ? e.code : e.status;
   if (typeof exit === 'number' && Number.isInteger(exit)) facts.push(`exit ${exit}`);
-  if (typeof e.signal === 'string' && SIGNAL.test(e.signal)) facts.push(`signal ${e.signal}`);
-  return facts.join(', ');
+  if (typeof e.signal === 'string') facts.push(`signal ${e.signal}`);
+  return facts.filter(isFact).join(', ');
 }
 
 /**
@@ -231,15 +209,14 @@ function framesAfterMessage(stack: unknown, message: unknown): string[] {
 }
 
 /**
- * The copy of a handled error that the reports are handed: its type, Tars's own fixed sentence when it is one of
- * Tars's errors, else its closed facts (`code ENOENT, syscall open`, `exit 128`) or WITHHELD, the frames after its
- * message, and its causes copied the same way, four at most. Never its words.
+ * The copy of a handled error that the reports are handed: its name when it is on the list, its closed facts (`code
+ * ENOENT, syscall open`, `exit 128`) or WITHHELD, the frames after its message, and its causes copied the same way,
+ * four at most. Never its words.
  */
 export function withoutWords(error: unknown, depth = 0): Error {
   const e: Loose = error !== null && typeof error === 'object' ? error as Loose : {};
-  const name = typeof e.name === 'string' && TYPE_NAME.test(e.name) ? e.name : 'Error';
-  const own = handledValue(name, typeof e.message === 'string' ? e.message : undefined);
-  const message = own !== WITHHELD ? own : (factsOf(e) || WITHHELD);
+  const name = error instanceof Error ? errorName(e.name) : 'Error';
+  const message = factsOf(e) || WITHHELD;
   const cause = depth < MAX_CAUSES && e.cause !== undefined && e.cause !== error ? withoutWords(e.cause, depth + 1) : undefined;
   const copy = cause ? new Error(message, { cause }) : new Error(message);
   copy.name = name;

@@ -11,13 +11,14 @@ import { ReportBudget } from '../../../electron/services/error-reports/budget';
  * of PLAN-RELAIS-SENTRY.md; the design's part B1).
  *
  * Error reports are off unless the user turns them on in Settings. When on,
- * only this leaves: the error's type and message and its stack (function,
- * file, line, column), Tars's version, the system's name and version, the
- * Electron version, the process it came from, and a random id for the
- * installation. The report is BUILT from those fields, not scrubbed from the
- * SDK's event: whatever the SDK or a renderer adds (breadcrumbs, request,
- * user, extra, contexts, the host name) is not copied, so it cannot leak by
- * being forgotten in a deny list.
+ * only what allowed.ts lists leaves (error-report-announced.test.ts holds
+ * that list against the privacy page). The report is BUILT from those fields,
+ * not scrubbed from the SDK's event: whatever the SDK or a renderer adds
+ * (breadcrumbs, request, user, extra, contexts, the host name) is not copied,
+ * so it cannot leak by being forgotten in a deny list.
+ *
+ * Since 2.1.3 a message is not searched for what to hide, it does not leave:
+ * failures 1, 2, 4b and 11 to 14 below are held by that, on the same inputs.
  *
  * How it fails, written before the code (2026-09-28):
  * 1. The home folder travels: in the message, a frame's file name, its
@@ -64,11 +65,11 @@ const HOME = '/Users/somebody';
 const FACTS: ReportFacts = {
   installId: '3b1f6c2e-5d7a-4e8b-9c0d-1a2b3c4d5e6f',
   release: 'tars@1.9.1',
-  home: HOME,
-  host: 'MacBook-Pro-de-Somebody.local',
+  app: `${HOME}/Applications/Tars.app/Contents/Resources/app.asar`,
   os: { name: 'macOS', version: '26.0' },
   electron: '44.4.4',
 };
+const MECHANISM = { type: 'auto.node.onuncaughtexception', handled: false };
 const PROMPT = 'please refactor the billing module for Acme Corp';
 const KEY = 'sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789';
 
@@ -88,7 +89,7 @@ function sdkEvent(overrides: Record<string, unknown> = {}) {
         type: 'Error',
         value: `ENOENT: no such file ${HOME}/clients/acme/notes.md with ${KEY}`,
         module: `${HOME}/tars/electron/dist/services/x`,
-        mechanism: { type: 'onuncaughtexception', handled: false, data: { secret: PROMPT } },
+        mechanism: { type: 'auto.node.onuncaughtexception', handled: false, data: { secret: PROMPT } },
         stacktrace: {
           frames: [{
             filename: `file://${HOME}/Applications/Tars.app/Contents/Resources/app.asar/electron/dist/main.js`,
@@ -133,62 +134,30 @@ function sdkEvent(overrides: Record<string, unknown> = {}) {
 }
 
 describe('the report built from an event', () => {
-  it('1, 2. writes the home folder as ~ and hides the secrets, in the message and in every frame', () => {
+  it('1, 2. sends neither the message nor a file outside Tars, and a file of Tars without its folder', () => {
     const report = toReport(sdkEvent(), FACTS)!;
     const text = JSON.stringify(report);
 
-    expect(text).not.toContain(HOME);
-    expect(text).not.toContain('somebody');
-    expect(text).not.toContain(KEY);
-    expect(report.exception.values[0].value).toBe('ENOENT: no such file ~/clients/acme/notes.md with sk-a[redacted]6789');
-    expect(report.exception.values[0].stacktrace!.frames[0].filename)
-      .toBe('~/Applications/Tars.app/Contents/Resources/app.asar/electron/dist/main.js');
+    for (const absent of [HOME, 'somebody', KEY, 'acme', 'tars-x', '~']) expect(text, absent).not.toContain(absent);
+    expect(report.exception.values[0].value).toBe('(message not sent)');
+    expect(report.exception.values[0].stacktrace!.frames.map(f => f.filename)).toEqual(['electron/dist/main.js']);
   });
 
   it.each([
-    ['followed by a comma', `cwd ${HOME}, exit 1`, 'cwd ~, exit 1'],
-    ['followed by a semicolon', `${HOME};rm`, '~;rm'],
-    ['at the end', `in ${HOME}`, 'in ~'],
-    ['in another case', `open /users/SOMEBODY/notes.md`, 'open ~/notes.md'],
-    ['URL-encoded', `GET /file?p=%2FUsers%2Fsomebody%2Fnotes.md`, 'GET /file?p=~%2Fnotes.md'],
-    ['URL-encoded in lower case', `p=%2fusers%2fsomebody%2fx`, 'p=~%2fx'],
-    ['the user name at a host', `ssh somebody@Somebodys-Mac.local failed`, 'ssh <user>@Somebodys-Mac.local failed'],
-  ])('11. takes the home folder out %s', (_what, value, expected) => {
-    const report = toReport(sdkEvent({ exception: { values: [{ type: 'Error', value }] } }), FACTS)!;
-    expect(report.exception.values[0].value).toBe(expected);
-  });
-
-  it.each([
-    ['12. behind /private', `open /private${HOME}/notes.md`, 'open ~/notes.md'],
-    ['12. behind /private, in another case', `open /PRIVATE/users/somebody`, 'open ~'],
-    ['13. URL-encoded twice', `GET /a?u=%2Fb%3Fp%3D%252FUsers%252Fsomebody%252Fnotes.md`, 'GET /a?u=%2Fb%3Fp%3D~%252Fnotes.md'],
-    ['14. the machine\'s name', 'connect ECONNREFUSED MacBook-Pro-de-Somebody.local:5000', 'connect ECONNREFUSED <host>:5000'],
-    ['14. the machine\'s short name, in another case', 'bonjour name macbook-pro-de-somebody, again', 'bonjour name <host>, again'],
-  ])('takes the machine out: %s', (_what, value, expected) => {
-    const report = toReport(sdkEvent({ exception: { values: [{ type: 'Error', value }] } }), FACTS)!;
-    expect(report.exception.values[0].value).toBe(expected);
-  });
-
-  it('14b. masks a generic machine name only whole', () => {
-    const value = 'not on Mac OS, on Mac.lan';
-    const report = toReport(sdkEvent({ exception: { values: [{ type: 'Error', value }] } }), { ...FACTS, host: 'Mac.lan' })!;
-    expect(report.exception.values[0].value).toBe('not on Mac OS, on <host>');
-  });
-
-  it('14. leaves a longer name that only starts like the machine\'s', () => {
-    const value = 'MacBook-Pro-de-Somebody-2.local and MacBook-Pro';
-    const report = toReport(sdkEvent({ exception: { values: [{ type: 'Error', value }] } }), FACTS)!;
-    expect(report.exception.values[0].value).toBe(value);
-  });
-
-  it('11. leaves a longer name that only starts like the home folder or the user', () => {
-    const report = toReport(sdkEvent({ exception: { values: [{ type: 'Error', value: '/Users/somebodyelse/x and somebodyelse' }] } }), FACTS)!;
-    expect(report.exception.values[0].value).toBe('/Users/somebodyelse/x and somebodyelse');
-  });
-
-  it('1. writes a temp folder of this machine without its random part', () => {
-    const report = toReport(sdkEvent(), FACTS)!;
-    expect(report.exception.values[0].stacktrace!.frames[1].filename).toBe('<tmp>/tars-x/run.js');
+    ['1. the home folder', `cwd ${HOME}, exit 1`],
+    ['11. in another case', 'open /users/SOMEBODY/notes.md'],
+    ['11. URL-encoded', 'GET /file?p=%2FUsers%2Fsomebody%2Fnotes.md'],
+    ['11. the user name at a host', 'ssh somebody@Somebodys-Mac.local failed'],
+    ['12. behind /private', `open /private${HOME}/notes.md`],
+    ['13. URL-encoded twice', 'GET /a?u=%2Fb%3Fp%3D%252FUsers%252Fsomebody%252Fnotes.md'],
+    ["14. the machine's name", 'connect ECONNREFUSED MacBook-Pro-de-Somebody.local:5000'],
+    ['4b. quoted words', `Unexpected token in "${PROMPT}" after 'answer somebody about their invoices'`],
+    ['a name no list of names to hide would hold', 'the termsheet of project bluebird'],
+  ])('a message does not leave: %s', (_what, value) => {
+    for (const mechanism of [MECHANISM, { type: 'tars.logged', handled: true }]) {
+      const report = toReport(sdkEvent({ exception: { values: [{ type: 'Error', value, mechanism }] } }), FACTS)!;
+      expect(report.exception.values).toEqual([{ type: 'Error', value: '(message not sent)', mechanism }]);
+    }
   });
 
   it('3, 4. carries nothing but the fields it names, and no conversation anywhere', () => {
@@ -204,25 +173,12 @@ describe('the report built from an event', () => {
     expect(report.user).toEqual({ id: FACTS.installId });
     expect(report.tags).toEqual({ process: 'renderer' });
     expect(Object.keys(report.exception.values[0]).sort()).toEqual(['mechanism', 'stacktrace', 'type', 'value']);
-    expect(report.exception.values[0].mechanism).toEqual({ type: 'onuncaughtexception', handled: false });
+    expect(report.exception.values[0].mechanism).toEqual(MECHANISM);
     expect(Object.keys(report.exception.values[0].stacktrace!.frames[0]).sort())
       .toEqual(['colno', 'filename', 'function', 'in_app', 'lineno']);
     for (const absent of [PROMPT, 'Acme Corp', 'demo@example.com', '10.0.0.2', 'MacBook', 'Asia/Dubai', 'some-module', 'Bearer', 'cookies']) {
       expect(text, absent).not.toContain(absent);
     }
-  });
-
-  it('4b. replaces quoted words in the message by their length, and keeps a quoted name', () => {
-    const value = `Unexpected token in "${PROMPT}" after 'answer the user about their invoices', see \`${PROMPT}\`; `
-      + `Cannot find module 'discord.js' for "agent:start" in “${PROMPT}”`;
-    const report = toReport(sdkEvent({ exception: { values: [{ type: 'SyntaxError', value }] } }), FACTS)!;
-    const out = report.exception.values[0].value!;
-
-    expect(out).not.toContain('refactor');
-    expect(out).not.toContain('invoices');
-    expect(out).toContain(`"[${PROMPT.length} characters]"`);
-    expect(out).toContain("'[36 characters]'");
-    expect(out).toContain("Cannot find module 'discord.js' for \"agent:start\"");
   });
 
   it('5. is no report for an event without an exception', () => {
@@ -233,13 +189,13 @@ describe('the report built from an event', () => {
     expect(toReport('an error', FACTS)).toBeNull();
   });
 
-  it('6. cuts a huge message, keeps the last 50 frames, and at most 5 linked errors', () => {
-    const frames = Array.from({ length: 200 }, (_, i) => ({ filename: 'app:///x.js', function: `f${i}`, lineno: i, colno: 1, in_app: true }));
-    const values = Array.from({ length: 12 }, () => ({ type: 'Error', value: 'x'.repeat(10_000), stacktrace: { frames } }));
+  it('6. keeps no huge message, the last 50 frames, and at most 5 linked errors', () => {
+    const frames = Array.from({ length: 200 }, (_, i) => ({ filename: 'app://-/_next/static/chunks/x.js', function: `f${i}`, lineno: i, colno: 1, in_app: true }));
+    const values = Array.from({ length: 12 }, () => ({ type: 'Error', value: 'x'.repeat(10_000), mechanism: MECHANISM, stacktrace: { frames } }));
     const report = toReport(sdkEvent({ exception: { values } }), FACTS)!;
 
     expect(report.exception.values).toHaveLength(5);
-    expect(report.exception.values[0].value!.length).toBeLessThanOrEqual(1_000);
+    expect(report.exception.values[0].value!.length).toBeLessThanOrEqual(50);
     expect(report.exception.values[0].stacktrace!.frames).toHaveLength(50);
     // Sentry orders frames oldest first: the ones kept are those nearest the throw.
     expect(report.exception.values[0].stacktrace!.frames.at(-1)!.function).toBe('f199');
@@ -263,7 +219,7 @@ describe('the report built from an event', () => {
   it('names the same error the same way, whatever its event id, time or process', () => {
     const a = toReport(sdkEvent(), FACTS)!;
     const b = toReport(sdkEvent({ event_id: 'c'.repeat(32), timestamp: 1_790_009_999, tags: {} }), FACTS)!;
-    const other = toReport(sdkEvent({ exception: { values: [{ type: 'TypeError', value: 'x is undefined' }] } }), FACTS)!;
+    const other = toReport(sdkEvent({ exception: { values: [{ type: 'TypeError', value: 'x is undefined', mechanism: MECHANISM }] } }), FACTS)!;
     expect(reportFingerprint(a)).toBe(reportFingerprint(b));
     expect(reportFingerprint(a)).not.toBe(reportFingerprint(other));
   });
@@ -286,7 +242,7 @@ describe('the envelope handed to the network', () => {
 
     const kept = keepErrorsOnly(envelope as never, FACTS)!;
 
-    expect(kept[0]).toEqual({ event_id: 'a'.repeat(32), sent_at: '2026-09-28T00:00:00.000Z', sdk: { name: 'sentry.javascript.electron', version: '7.20.0' } });
+    expect(kept[0]).toEqual({ event_id: 'a'.repeat(32), sent_at: '2026-09-28T00:00:00.000Z' });
     expect(kept[1]).toHaveLength(1);
     expect(kept[1][0][0]).toEqual({ type: 'event' });
     expect(JSON.stringify(kept)).not.toContain(PROMPT);

@@ -17,7 +17,8 @@ import { refuseOnFullDisk } from './disk-space';
 import { launchedClaudeVersion, stateModLaunchEnv } from '../services/state-mod';
 import { agentTmpEnvOrNone } from '../services/agent-tmp';
 import { chatsReadEnv } from './chat-inbox';
-import { cliLaunchExit, reportHandledError } from '../services/error-reports/handled';
+import { cliLaunchExit } from '../services/error-reports/handled';
+import { logLocally } from '../services/local-log';
 import { noteCodexLaunch } from '../services/codex-sessions';
 import { piSessionWatch } from '../services/pi-sessions';
 import { ensureCodexProjectTrusted } from '../providers/codex-cli';
@@ -278,7 +279,7 @@ export function spawnAgentPty(opts: {
     const failed = agentId && opts.runsCommand && exitCode !== undefined
       ? cliLaunchExit({ provider: opts.binaryName, exitCode, signal, livedMs: Date.now() - spawnedAt })
       : null;
-    if (failed) reportHandledError(failed);
+    if (failed) logLocally(failed);
   });
   // Before any caller subscribes, so a chunk is in the mirror before it is
   // broadcast. Here for the reason above: every agent terminal needs one. The

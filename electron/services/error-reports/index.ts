@@ -4,9 +4,10 @@ import { app, ipcMain } from 'electron';
 import { DATA_DIR } from '../../constants';
 import { ReportBudget } from './budget';
 import { errorReportOptions } from './options';
-import { randomUUID } from 'crypto';
-import { agentToolEvent, healthEvent, reportFingerprint, toReport, UNKNOWN_TOOL, type AgentToolError, type HealthKind, type ReportFacts } from './report';
+import { agentToolEvent, UNKNOWN_TOOL, type AgentToolError, type ReportFacts } from './report';
+import { LOGGED_MECHANISM } from './allowed';
 import { setReportSinks, watchLoggedErrors, withoutWords } from './handled';
+import { logLocally } from '../local-log';
 import { errorReportsAvailable } from '../../platform/error-reports';
 
 /**
@@ -29,8 +30,7 @@ import { errorReportsAvailable } from '../../platform/error-reports';
  *
  * Since 2.0.4 (F1 to F4 of the maintainer's go of 2026-10-18): the errors Tars
  * handles leave through the same gates (handled.ts: what main logs at error
- * level, an API route's 500, a CLI that exits at its launch), and the agents'
- * tool errors as a kind of their own (report.ts); a line says the reports are
+ * level), and the agents' tool errors as a kind of their own (report.ts); a line says the reports are
  * on, and one per report what Sentry answered, the last answer kept for the
  * window; and the SDK is handed main's onFatalError, so it never shows
  * Electron's error box (core/uncaught-guard.ts).
@@ -46,8 +46,7 @@ function facts(budget: ReportBudget, agentTools?: ReportFacts['agentTools']): Re
     agentTools,
     installId: budget.installId,
     release: `tars@${app.getVersion()}`,
-    home: os.homedir(),
-    host: os.hostname(),
+    app: app.getAppPath(),
     os: {
       name: OS_NAMES[process.platform] ?? process.platform,
       version: typeof process.getSystemVersion === 'function' ? process.getSystemVersion() : os.release(),
@@ -114,24 +113,11 @@ function guardRendererBridge(): void {
   }
 }
 
-/** What a health report's send answers: sent, or why not, in a sentence the window shows as is. */
-export type HealthSendResult = { sent: true } | { sent: false; reason: string };
-
-export const HEALTH_REFUSALS = {
-  windows: 'Error reports are not available on Windows yet.',
-  off: 'Turn on Send error reports in Settings to send a diagnostic.',
-  budget: 'A diagnostic was already sent in the last 24 hours.',
-  unreachable: 'Sentry could not be reached. Nothing was sent.',
-} as const;
-
-/** How long a health report waits for Sentry's answer before it says it could not be reached. */
-const HEALTH_SEND_MS = 10_000;
-
 /** The last report's answer, for the window's Settings line (errorReports:last). */
 export interface LastReportView {
   /** When Sentry answered, ISO. */
   at: string;
-  /** error, handled, agent-tool, abrupt-end or diagnostic. */
+  /** error, handled or agent-tool. */
   kind: string;
   /** Sentry's HTTP status; 0 when none came. */
   status: number;
@@ -143,7 +129,7 @@ export interface ErrorReportWiring {
   onFatalError?: (error: Error) => void;
   /** What an agent tool error may name: Tars's tools and the CLIs it runs. */
   vocabulary?: ReportFacts['agentTools'];
-  /** The IPC channels Tars registered, which a handler's error is reported under. */
+  /** The IPC channels Tars registered, which the local log names when a handler fails. */
   channels?: ReadonlySet<string>;
 }
 
@@ -151,25 +137,13 @@ export interface ErrorReports {
   sync(): Promise<void>;
   /** The last report's answer, kept in error-reports.json; null when none was. Never makes the file. */
   lastReport(): LastReportView | null;
-  /** Why nothing may be sent now (Windows, the switch off), or null. */
-  refusal(): string | null;
-  /**
-   * A report of Tars's health (2.0.3): the abrupt end at the next launch, or
-   * the diagnostic the user sends. Through the same switch and budget as an
-   * error, counted before it leaves and given back when Sentry was not reached.
-   */
-  sendHealth(kind: HealthKind, payload: Record<string, unknown>): Promise<HealthSendResult>;
 }
 
 /** Never on a platform whose build may not send (errorReportsAvailable: not on win32). */
 export function startErrorReports(isEnabled: () => boolean, platform: NodeJS.Platform = process.platform, wiring: ErrorReportWiring = {}): ErrorReports {
   const file = path.join(DATA_DIR, 'error-reports.json');
   let starting: Promise<void> | undefined;
-  let sentryOf: typeof import('@sentry/electron/main') | undefined;
   let budgetOf: ReportBudget | undefined;
-  const preAdmitted = new Set<string>();
-  const healthPayloads = new Map<string, Record<string, unknown>>();
-  const answers = new Map<string, number>();
   const sync = (): Promise<void> => {
     if (starting) return starting;
     if (!errorReportsAvailable(platform) || !isEnabled()) return Promise.resolve();
@@ -185,10 +159,7 @@ export function startErrorReports(isEnabled: () => boolean, platform: NodeJS.Pla
             facts: () => facts(budget, wiring.vocabulary),
             budget,
             makeTransport: sentry.makeElectronTransport as never,
-            preAdmitted,
-            healthPayloads,
-            onSent: (eventId, status, kind) => {
-              answers.set(eventId, status);
+            onSent: (_eventId, status, kind) => {
               // Kept before it is said, so that whoever reads the line finds the answer kept.
               budget.noteAnswer(kind, status);
               console.log(`[error-reports] sent ${/^[aeiou]/.test(kind) ? 'an' : 'a'} ${kind} report: HTTP ${status}${status === 0 ? ' (no answer)' : ''}`);
@@ -207,16 +178,14 @@ export function startErrorReports(isEnabled: () => boolean, platform: NodeJS.Pla
           transportOptions: { headers: { 'Accept-Language': 'en' } },
           skipOpenTelemetrySetup: true,
         } as never);
-        sentryOf = sentry;
         console.log(`[error-reports] error reports on, ${facts(budget).release}`);
         // A handled error is sent as a copy without its words, nor its causes' (handled.ts withoutWords; the Audit's M1).
-        const handled = (error: Error, type: string) => {
+        const handled = (error: Error) => {
           if (!isEnabled()) return;
-          sentry.captureException(withoutWords(error), { data: { mechanism: { type, handled: true } } } as never);
+          sentry.captureException(withoutWords(error), { data: { mechanism: { type: LOGGED_MECHANISM, handled: true } } } as never);
         };
-        watchLoggedErrors(console as unknown as { error: (...args: unknown[]) => void }, error => handled(error, 'tars.logged'), wiring.channels ?? new Set());
+        watchLoggedErrors(console as unknown as { error: (...args: unknown[]) => void }, handled, wiring.channels ?? new Set(), logLocally);
         setReportSinks({
-          handled: error => handled(error, 'tars.handled'),
           agentTool: (error: AgentToolError) => {
             if (!isEnabled()) return;
             const tool = wiring.vocabulary?.tools.has(error.tool) ? error.tool : UNKNOWN_TOOL;
@@ -230,44 +199,10 @@ export function startErrorReports(isEnabled: () => boolean, platform: NodeJS.Pla
     })();
     return starting;
   };
-  const refusal = (): string | null => {
-    if (!errorReportsAvailable(platform)) return HEALTH_REFUSALS.windows;
-    if (!isEnabled()) return HEALTH_REFUSALS.off;
-    return null;
-  };
-  const sendHealth = async (kind: HealthKind, payload: Record<string, unknown>): Promise<HealthSendResult> => {
-    const refused = refusal();
-    if (refused) return { sent: false, reason: refused };
-    await sync();
-    const sentry = sentryOf;
-    const budget = budgetOf;
-    if (!sentry || !budget) return { sent: false, reason: HEALTH_REFUSALS.unreachable };
-    const id = randomUUID().replace(/-/g, '');
-    const event = { ...healthEvent(kind, payload), event_id: id };
-    const report = toReport(event, facts(budget));
-    if (!report) return { sent: false, reason: HEALTH_REFUSALS.unreachable };
-    const fingerprint = reportFingerprint(report);
-    const at = budget.admitAt(fingerprint);
-    if (at === null) return { sent: false, reason: HEALTH_REFUSALS.budget };
-    preAdmitted.add(id);
-    healthPayloads.set(id, payload);
-    try {
-      sentry.captureEvent(event as never, { event_id: id } as never);
-      const flushed = await sentry.flush(HEALTH_SEND_MS);
-      const status = answers.get(id) ?? 0;
-      if (flushed && status >= 200 && status < 300) return { sent: true };
-      budget.refund(fingerprint, at);
-      return { sent: false, reason: HEALTH_REFUSALS.unreachable };
-    } finally {
-      preAdmitted.delete(id);
-      healthPayloads.delete(id);
-      answers.delete(id);
-    }
-  };
   const lastReport = (): LastReportView | null => {
     const last = budgetOf?.last ?? ReportBudget.readLast(file);
     return last ? { at: new Date(last.at).toISOString(), kind: last.kind, status: last.status } : null;
   };
   void sync();
-  return { sync, refusal, sendHealth, lastReport };
+  return { sync, lastReport };
 }
