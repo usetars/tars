@@ -25,6 +25,7 @@ import { privatePath } from '../../../electron/constants';
  * 11. Anything but reads; or a name from the repository ends Tars's line.
  * 12. An account that may not ask whether Actions is on is told of nights that did not come, or of no red either.
  * 13. A repository with no workflow folder is read as an error, and what was told before stays.
+ * 14. A day field with a step, such as */2, is read as unrestricted and changes the longest gap.
  */
 
 const REPO = 'acme/harbor';
@@ -342,6 +343,7 @@ describe('the hours of a schedule', () => {
   it.each<[string[], number | undefined]>([
     [['17 1 * * *'], 24], [['0 3 * * 1'], 168], [['0 3 * * MON'], 168], [['0 3 * * 7'], 168], [['0 5 * * 1-5'], 72], [['0 */6 * * *'], 6], [['0 1,13 * * *'], 12],
     [['0 0 1 * *'], 31 * 24], [['0 0 1 */3 *'], 92 * 24], [['0 0 1,15 * 1'], 168], [['0 3 * * *', '0 14 1 * *'], 24],
+    [['0 0 */2 * 1'], 48], [['0 0 1 * */2'], 48],
     [['61 * * * *'], undefined], [['0 0 31 2 *'], undefined], [['0 3 * *'], undefined], [['@daily'], undefined], [[], undefined], [['17 1 * * *', 'x'], undefined],
   ])('6. %j: %s hours at most between two', (crons, hours) => {
     expect(longestGapMs(crons)).toBe(hours === undefined ? undefined : hours * HOUR);
