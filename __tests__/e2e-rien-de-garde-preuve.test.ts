@@ -37,7 +37,7 @@ import * as path from 'path';
 import { launchSandboxed } from '../e2e/fixture.mjs';
 import { SANS_COMPTE, comptesDe, demandeReelle, essaisDe, estReel, laissesDeCote, motifDesReels } from '../e2e/qa-matrice/essais-reels.mjs';
 import { writeCommand } from '../e2e/global-setup.mjs';
-import { A_RELIRE, RELU_EN_ENTIER, fermerEssai, ouvrirEssai, redactSecrets, refusDe, relire, reprendreLesArrets, tenirOuverts, vraiCompteDans } from '../e2e/qa-matrice/rien-de-garde.mjs';
+import { A_RELIRE, RELU_EN_ENTIER, erreurMasquee, fermerEssai, ouvrirEssai, redactSecrets, refusDe, relire, reprendreLesArrets, tenirOuverts, vraiCompteDans } from '../e2e/qa-matrice/rien-de-garde.mjs';
 
 const faux = (nom: string) => createHash('sha512').update(nom).digest('base64url').replace(/[-_]/g, 'x').slice(0, 48);
 const PHOTO = Buffer.from('89504e470d0a1a0a', 'hex');
@@ -407,4 +407,63 @@ describe('R42: the command of a real run', () => {
     writeCommand(run, ARGS);
     expect(fs.readFileSync(path.join(run, 'command.txt'), 'utf8')).toContain(`npx playwright ${ARGS.join(' ')}`);
   });
+});
+
+describe('R43: only a folder a test read in full is judged', () => {
+  const lire = (d: string) => spawnSync(process.execPath, [path.resolve('e2e', 'matrix-real.mjs'), '--read', d], { encoding: 'utf8' });
+  const refuse = (d: string) => {
+    expect(refusDe(d)).toContain('ESSAI REFUSE');
+    const { status, stdout, stderr } = lire(d);
+    expect(status).toBe(1);
+    expect(stderr).toContain('ESSAI REFUSE');
+    expect(stdout).toBe('');
+  };
+  beforeEach(() => { fs.mkdirSync(run); });
+  it('one that no test opened', () => {
+    ecrire(path.join(run, 'matrix.json'), '[]');
+    refuse(run);
+    expect(fs.readdirSync(run)).toEqual(['matrix.json']);
+  });
+  it('one whose witness was removed', () => {
+    ouvrirEssai(run);
+    ecrire(path.join(run, 'matrix.json'), '[]');
+    fs.rmSync(path.join(run, A_RELIRE));
+    refuse(run);
+  });
+  it('one with a mark that is not a test\'s', () => {
+    ecrire(path.join(run, RELU_EN_ENTIER), 'relu, promis\n');
+    ecrire(path.join(run, 'matrix.json'), '[]');
+    refuse(run);
+  });
+  it('one that is not there: said, not thrown', () => refuse(path.join(home, 'nulle-part')));
+  it('one that was read in full is judged', () => {
+    ouvrirEssai(run);
+    ecrire(path.join(run, 'matrix.json'), '[]');
+    fermerEssai(run);
+    expect(refusDe(run)).toBe('');
+    const { stdout, stderr } = lire(run);
+    expect(stderr).not.toContain('REFUSE');
+    expect(stdout).not.toBe('');
+  });
+});
+
+it('R44: an ordinary run counts each real test it leaves aside as skipped, by name', () => {
+  const r = spawnSync(process.execPath, [path.resolve('node_modules', '@playwright', 'test', 'cli.js'), 'test', '--list', '--reporter=json', 'e2e/real-account-tests.spec.ts'], {
+    encoding: 'utf8', cwd: path.resolve('.'), env: { ...process.env, E2E_REEL: '', E2E_MATRIX: '', TARS_CLI_MATRIX_LIVE: '', TARS_HERMES_LIVE_URL: '', E2E_RUN_DIR: run },
+  });
+  type Suite = { suites?: Suite[]; specs?: { title: string; tests: { expectedStatus: string }[] }[] };
+  const specs = (s: Suite): NonNullable<Suite['specs']> => [...(s.specs ?? []), ...(s.suites ?? []).flatMap(specs)];
+  const dits = specs(JSON.parse(r.stdout) as Suite).filter((s) => s.title.includes('real account'));
+  const attendus = laissesDeCote(['test'], essaisDe(path.resolve('e2e')));
+  expect(attendus.length).toBeGreaterThan(3);
+  expect(dits.map((s) => s.title.split(':')[0]).sort()).toEqual([...attendus].sort());
+  expect(dits.flatMap((s) => s.tests.map((t) => t.expectedStatus)).filter((e) => e !== 'skipped')).toEqual([]);
+}, 60_000);
+
+it('R45: the name of an error is hidden as its message is', () => {
+  const jeton = faux('R45');
+  vi.stubEnv('E2E_R45_KEY', jeton);
+  const err = Object.assign(new Error('refuse'), { name: `Erreur ${jeton}` });
+  expect(erreurMasquee(err).name).toBe('Erreur <secret>');
+  expect(erreurMasquee(new TypeError('x')).name).toBe('TypeError');
 });
