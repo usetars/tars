@@ -590,9 +590,10 @@ the owner has turned Actions back on.
 
 There are two workflows. Both start only when asked, never on a push or a pull request, only read the
 repository, and pin every action by its full hash with its version beside it: `__tests__/scripts/workflows.test.ts`
-refuses anything else. It also refuses what would make a run green with nothing played: a job that stands aside for the
-system it answers for, a condition or a list of machines it cannot read, a system asked for whose tests no job plays,
-and a last job that a failure before it would skip, which GitHub shows as passed.
+refuses anything else. It also refuses what would make a run green with nothing played. Each job carries the one
+condition its system calls for, or none: it stands aside when the other system alone is asked for, and a last job, which
+reads what others left, has `always()` too, because GitHub shows a skipped job as passed. A system asked for whose tests
+no job plays is refused, and so are a list of machines cut or turned round, and a whole job kept in another file.
 
 **Once Actions is on: one run, on the final head.** When QA and the Audit have both signed MERGE on the same head, the project's
 orchestrator starts the run on that pull request's branch, and HQ reads it before it merges:

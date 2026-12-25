@@ -40,10 +40,9 @@ type Block = Record<string, unknown>;
 
 /** An action by its full hash, with its version beside it: a comment, which the reader drops. */
 const PINNED = /^\s+(?:- )?uses: (\w[\w.-]*(?:\/[\w.-]+)+@[0-9a-f]{40}) # v\d+\.\d+\.\d+$/;
-/** When a job may stand aside: the system it names was asked for alone. `always()` is for a job that reads others' reports. */
-const JOB_IF = /^\$\{\{ (?:always\(\)|(?:always\(\) && )?inputs\.system != '(linux|windows)') \}\}$/;
-/** What can be asked of a workflow that lets one choose, and the systems each choice asks for. */
-const ASKED: Record<string, string[]> = { both: ['linux', 'windows'], linux: ['linux'], windows: ['windows'] };
+/** What can be asked of a workflow that lets one choose. */
+const CHOICES = ['both', 'linux', 'windows'];
+const OTHER: Record<string, string> = { linux: 'windows', windows: 'linux' };
 const MACHINES: Record<string, string> = { 'ubuntu-latest': 'linux', 'windows-latest': 'windows' };
 /** The one list of machines that follows what was asked. */
 const MACHINES_ASKED = `\${{ fromJSON(inputs.system == 'linux' && '["ubuntu-latest"]' || inputs.system == 'windows' && '["windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}`;
@@ -70,16 +69,28 @@ function systemOf(jobs: Record<string, Block>, job: Block): string | undefined {
   return theirs.size === 1 ? [...theirs][0] : undefined;
 }
 
-/** The choices with which a system asked for has no job that starts and plays its tests. */
-function unplayed(file: Block, jobs: Record<string, Block>): string[] {
-  const playing = Object.values(jobs).filter(job => ((job.steps ?? []) as Block[]).some(step => PLAYS.test(String(step.run ?? '').trim())));
-  const start = (file.on as Record<string, { inputs?: { system?: { options?: string[] } } } | null> | null)?.workflow_dispatch;
-  const options = start?.inputs?.system?.options;
-  if (!options) return playing.length ? [] : ['no test is played'];
-  if (!isDeepStrictEqual(options, Object.keys(ASKED))) return [`can be asked: ${JSON.stringify(options)}`];
-  return options.flatMap(asked => ASKED[asked]
-    .filter(system => !playing.some(job => systemOf(jobs, job) === system && JOB_IF.exec(String(job.if))?.[1] !== asked))
-    .map(system => `${asked} asked: no test is played on ${system}`));
+/** What one may ask of a workflow, when it lets one choose. */
+function choicesOf(file: Block): string[] | undefined {
+  return (file.on as Record<string, { inputs?: { system?: { options?: string[] } } } | null> | null)?.workflow_dispatch?.inputs?.system?.options;
+}
+
+/**
+ * The one condition a job may carry, none for most. It stands aside when the other system alone is asked for, and a job
+ * that reads what others left runs whatever became of them. Any other, or none where one is due, is refused.
+ */
+function conditionOf(jobs: Record<string, Block>, job: Block, choices: string[] | undefined): string | undefined {
+  const system = choices && systemOf(jobs, job);
+  const says = [...(before(job).length ? ['always()'] : []), ...(system ? [`inputs.system != '${OTHER[system]}'`] : [])];
+  return says.length ? `\${{ ${says.join(' && ')} }}` : undefined;
+}
+
+/** The systems whose tests no job plays when they are asked for: a job counts only under the one condition it may carry. */
+function unplayed(jobs: Record<string, Block>, choices: string[] | undefined): string[] {
+  const playing = Object.values(jobs)
+    .filter(job => job.if === conditionOf(jobs, job, choices))
+    .filter(job => ((job.steps ?? []) as Block[]).some(step => PLAYS.test(String(step.run ?? '').trim())))
+    .map(job => systemOf(jobs, job));
+  return (choices ? ['linux', 'windows'] : ['windows']).filter(system => !playing.includes(system)).map(system => `no test is played on ${system}`);
 }
 
 /** The rules a workflow breaks, in words; none for one that keeps to them. */
@@ -101,17 +112,19 @@ function broken(text: string, which: string): string[] {
 
   const jobs = (file.jobs ?? {}) as Record<string, Block>;
   if (Object.keys(jobs).length === 0) wrong.push('no job');
-  if (TESTS.includes(which)) wrong.push(...unplayed(file, jobs));
+  const choices = choicesOf(file);
+  if (choices && !isDeepStrictEqual(choices, CHOICES)) wrong.push(`can be asked: ${JSON.stringify(choices)}`);
+  if (TESTS.includes(which)) wrong.push(...unplayed(jobs, choices));
   for (const [name, job] of Object.entries(jobs)) {
     if ('permissions' in job) wrong.push(`${name}: rights of its own`);
-    const stands = JOB_IF.exec(String(job.if));
-    const system = systemOf(jobs, job);
-    if ('if' in job && !stands) wrong.push(`${name}: runs only if ${job.if}`);
-    if (stands?.[1] && (!system || stands[1] === system)) wrong.push(`${name}: stands aside when ${stands[1]} is asked, and answers for ${system}`);
-    if (before(job).length && !stands?.[0].includes('always()')) wrong.push(`${name}: skipped, and shown as passed, when a job it waits for fails`);
-    for (const [key, values] of Object.entries(((job.strategy ?? {}) as { matrix?: Block }).matrix ?? {})) {
-      const machines = job['runs-on'] === `\${{ matrix.${key} }}`;
-      const some = machines ? values === MACHINES_ASKED : Array.isArray(values) && values.length > 0;
+    if ('uses' in job) wrong.push(`${name}: its steps are in another file`);
+    const may = conditionOf(jobs, job, choices);
+    if (job.if !== may) wrong.push(`${name}: runs if ${job.if}, not ${may}`);
+    const matrix = Object.entries(((job.strategy ?? {}) as { matrix?: Block }).matrix ?? {});
+    const machines = matrix.find(([key]) => job['runs-on'] === `\${{ matrix.${key} }}`)?.[0];
+    if (!machines && !(String(job['runs-on']) in MACHINES)) wrong.push(`${name}: runs on ${job['runs-on']}`);
+    for (const [key, values] of matrix) {
+      const some = key === machines ? values === MACHINES_ASKED : Array.isArray(values) && values.length > 0;
       if (key === 'exclude' || !some) wrong.push(`${name}: its ${key} is ${JSON.stringify(values)}`);
     }
     const steps = (job.steps ?? []) as Block[];
