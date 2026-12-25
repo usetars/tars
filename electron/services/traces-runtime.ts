@@ -19,7 +19,7 @@ import {
   type TraceStart, type TraceTask, type TurnAuthor, type WireRecord,
 } from './trace-store';
 import { openTraceDb, whenAnswered, type TraceDb } from './trace-db';
-import type { WouldDelete } from './trace-db-local';
+import type { LeftOutKept, WouldDelete } from './trace-db-local';
 import { keepingAll, limitsOf, ownLimits, savedLimits, widest, type OwnLimits, type TraceLimits } from './trace-limits';
 import { InterruptKeys, interruptKeyOf, type InterruptKey } from '../core/interrupt-keys';
 import { setTerminalResumesSink, takeSessionStart, takeTerminalResumes } from '../core/session-start';
@@ -27,7 +27,7 @@ import { hashedFiles, injectedEntry, instructionFilesOf, setOpenSessionSink, sta
 import type { OneTaskQueue, QueueEvent } from '../core/one-task';
 import { liveTaskLedger } from './task-ledger';
 import { chooseGh, prStatesOfProjects, type PrState } from './github-watch';
-import { closedModel, requestDecision, sessionRequestsTraced, traceDecision, type TraceCode, type TraceGateInput } from './trace-gate';
+import { closedModel, requestDecision, sessionRequestsTraced, traceDecision, type ListRules, type TraceCode, type TraceGateInput } from './trace-gate';
 import { carriesHistory, parseRequest, parseResponse, type Surface } from './trace-wire';
 import { RecordingSwitch } from './recording-switch';
 import { clearRequestInFlight, noteRequestInFlight, requestInFlightCount } from './endpoint-activity';
@@ -583,6 +583,8 @@ export function withdrawUploadConsent(deletion?: { owed: boolean; since?: number
   // Training follows the switch: off with it, at once, for the sessions running and, through the install's value
   // owed to the back-office, for the sessions already sent (the owner's decision of 01/12).
   if (t.uploadConsentAt) setTraining(false);
+  // Sharing turned on again gives its number back to no conversation already begun.
+  for (const live of sessions.values()) if (live.numbered) live.numbered = false;
   const dropped = dropConsentFile();
   // A file that stays gives the consent back to a restart before the settings hold, and the note that stays says so
   // (persistSettings clears it once a write holds).
@@ -791,7 +793,7 @@ interface LiveSession extends ProxySession {
   startFiles?: StartContextFile[];
   /** Its CLI reads what a SessionStart hook returns (claude's binary; qwen fires the hook and reads none of it). */
   readsHookContext?: boolean;
-  /** Whether its requests carry its number (X-Session-Id): said at its conversation's first, and kept to the last. */
+  /** Whether its requests carry its number (X-Session-Id): said at its conversation's first, and kept until the last, or until sharing is turned off. */
   numbered?: boolean;
   /** Why it is not recorded, or no longer is, and since when. */
   notRecorded?: { code: NotRecorded; at: number };
@@ -1411,7 +1413,8 @@ function ensureProxy(): void {
     // (trace-upload.ts currentInstallId).
     targetOf: (endpointId) => endpointTarget(d.getSettings(), endpointId, traceUploader().currentInstallId(), !!uploadConsentAt()),
     // Read once the request was judged (onRequest). The agent and the install: as recording stands now. The number: as it
-    // stood at the conversation's first request, since an endpoint keeps a conversation on one machine by it.
+    // stood at the conversation's first request, sharing on then, since an endpoint keeps a conversation on one machine
+    // by it: sharing turned on later gives none.
     namesSession: (traceId) => {
       const live = sessionOfTrace(traceId);
       const agent = mayName(live);
@@ -1425,7 +1428,7 @@ function ensureProxy(): void {
     onRequest: (r) => {
       judgeConversation(r.traceId, r.surface, r.body);
       const asking = sessionOfTrace(r.traceId);
-      if (asking && !asking.waiting) asking.numbered ??= mayName(asking);
+      if (asking && !asking.waiting) asking.numbered = !!uploadConsentAt() && (asking.numbered ?? mayName(asking));
       setImmediate(() => {
         const live = sessionOfTrace(r.traceId);
         if (!store || !live || !recorded(live)) return;
@@ -1451,6 +1454,24 @@ function ensureProxy(): void {
       d.emit('endpoints:waiting', endpointWaits());
     },
   });
+}
+
+/** The owner's list as it stands in memory: a pair taken off counts at once, written or not. */
+function listRules(): ListRules {
+  const { pairs, excludeClosedModels } = traceSettingsOf(deps?.getSettings());
+  return { pairs, excludeClosedModels };
+}
+
+/** The recorded sessions of what the owner's list leaves out now (trace-db-local.ts LeftOutKept): counted, never deleted by itself. */
+export function keptLeftOut(): LeftOutKept[] | Promise<LeftOutKept[]> {
+  if (!store && !fs.existsSync(TRACES_DB_FILE)) return [];
+  return traceStore().keptLeftOut(listRules());
+}
+
+/** Those of one harness and model deleted, on the owner's word: `shown` is the number they were shown. */
+export function removeLeftOut(what: { harness: string; model: string }, shown: number): { deleted: number; kept: LeftOutKept[] } | Promise<{ deleted: number; kept: LeftOutKept[] }> {
+  if (!store && !fs.existsSync(TRACES_DB_FILE)) return { deleted: 0, kept: [] };
+  return traceStore().removeLeftOut(listRules(), what, shown);
 }
 
 /** The trace gate of a live session, as it stands now. */

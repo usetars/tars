@@ -7,7 +7,7 @@ import {
   transportOf, type EndpointView, type ToolCallSupport,
 } from '../services/inference-endpoints';
 import {
-  endpointWaits, gateInputOf, readerTokenStatus, recordingOfAgents, revokeReaderToken, rotateReaderToken, sweepTraces, traceSettingsOf, traceStore,
+  endpointWaits, gateInputOf, keptLeftOut, readerTokenStatus, recordingOfAgents, removeLeftOut, revokeReaderToken, rotateReaderToken, sweepTraces, traceSettingsOf, traceStore,
   sessionsToDelete, withdrawUploadConsent, holdRevoke, setTraining, trainingNote, uploadConsentAt,
 } from '../services/traces-runtime';
 import type { TraceFilter } from '../services/trace-store';
@@ -405,6 +405,20 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
 
   // Whether each agent's conversation is recorded, and why not: 'traces:changed' says when to read it again.
   ipcMain.handle('traces:agentsRecording', () => recordingOfAgents());
+
+  // The sessions already recorded of a model or a pair the owner has since left out: they stay, shown by harness and
+  // model, and go one model at a time, on the owner's word for the number they were shown.
+  ipcMain.handle('traces:keptLeftOut', () => keptLeftOut());
+  ipcMain.handle('traces:removeLeftOut', (_e, raw: unknown, shown: unknown) => {
+    const { harness, model } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    if (typeof harness !== 'string' || typeof model !== 'string') return { ok: false, error: 'Nothing was deleted: Tars does not know what to delete.' };
+    return whenAnswered(removeLeftOut({ harness, model }, typeof shown === 'number' && shown > 0 ? shown : 0), (r) => {
+      const there = r.kept.find(k => k.harness === harness && k.model === model)?.sessions ?? 0;
+      if (!r.deleted && there) return { ok: false, error: `There are ${there} now. Nothing was deleted.`, kept: r.kept };
+      if (r.deleted) tell('traces:changed');
+      return { ok: true, deleted: r.deleted, kept: r.kept };
+    });
+  });
 
   ipcMain.handle('traces:list', (_e, filter: unknown) => traceStore().list(cleanFilter(filter)));
   ipcMain.handle('traces:session', (_e, traceId: unknown) => traceStore().session(String(traceId)));

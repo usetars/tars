@@ -1984,8 +1984,8 @@ reaches, which the owner approved, and never while sharing is off (`endpointTarg
 off, nor for a conversation left out because it ran while recording was off (`namesSession` in
 `services/traces-runtime.ts`). `X-Session-Id` is decided at a conversation's first request in its terminal, and holds to
 its last: begun while recording was on, it keeps its number once recording is off, since an endpoint keeps a
-conversation on one machine by it; begun while recording was off, it never has one. An endpoint has no header switch of
-its own any more.
+conversation on one machine by it; begun while recording or sharing was off, it never has one. Sharing turned off takes
+it away at once, and turned on again does not give it back. An endpoint has no header switch of its own any more.
 
 **Install header** (trace feature A4). An endpoint may keep its own copy of every request it serves, uploaded or not.
 With `X-Agent-Id`, the proxy adds `X-Install-Id` to every request: the install's back-office id, a pseudonymous

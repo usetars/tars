@@ -31,10 +31,13 @@ import type { QueueEvent } from '../../../electron/core/one-task';
  *     lets one through; or an agent whose new conversation began is judged again.
  *  9. What was recorded before is gone, or its session stays open for good.
  * 10. Somebody who never turned recording off is no longer recorded when an agent continues its conversation.
- * 11. A harness and model pair taken off the list while its session runs is still written, or its past is deleted.
+ * 11. A harness and model pair taken off the list while its session runs is still written, or its past is deleted; or
+ *     the window cannot tell how many of its sessions stay.
  * 13. The endpoint is told the agent or the install while recording is off, or of a conversation left out since. Or the
  *     number of a conversation (X-Session-Id) changes on its way: it goes when recording is turned off, it comes when
  *     recording is turned on, or it was not there from the first request of a new one.
+ * 18. (25/12, before its code.) Sharing turned on gives a number to a conversation already begun, or gives one back to a
+ *     conversation it was taken from when sharing was turned off; or a conversation begun after has none.
  * 12. A session deleted while it is open gets the state of its checkout, or words, written again after it; or a check of
  *     its branch, or a gate's links.
  * Added before their code (25/12), one for each write that lands after the event it speaks of:
@@ -95,9 +98,9 @@ vi.mock('../../../electron/services/session-environment', async (orig) => {
 });
 
 import {
-  RECORDING_SWITCH_FILE, TRACES_DB_FILE, applyPrStates, closeEndpointSession, finalizeWorkspaces, holdRevoke, liveTraceOf,
+  RECORDING_SWITCH_FILE, TRACES_DB_FILE, applyPrStates, closeEndpointSession, finalizeWorkspaces, holdRevoke, keptLeftOut, liveTraceOf,
   noteCliInterrupt, notePowerEvent, noteTarsEnding, noteToolCall, noteTypedForTraces, openEndpointSession, recordGateVerdict,
-  recordingOfAgents, recordingSettingsChanged, startTracesRuntime, stopTracesRuntime, traceStore,
+  recordConsent, recordingOfAgents, recordingSettingsChanged, startTracesRuntime, stopTracesRuntime, traceStore, withdrawUploadConsent,
 } from '../../../electron/services/traces-runtime';
 import { nextTerminalResumes, terminalResumes } from '../../../electron/core/session-start';
 import { assertThrowaway } from '../../setup/throwaway-dirs';
@@ -528,6 +531,7 @@ describe('what does not change, and what ends with it', () => {
     const kept = everything();
     expect(kept.requests, 'its past stays').toHaveLength(1);
     expect(mine()).toMatchObject({ recorded: false, code: 'not-on-list' });
+    expect(await keptLeftOut(), 'and is counted for the window').toMatchObject([{ harness: 'qwen-code', model: 'open-coder', sessions: 1 }]);
     proxy.deps!.record!(rec(sessionOf(token).traceId, Date.now(), bodyOf('after')));
     notePowerEvent('sleep');
     noteTypedForTraces({ agentId: agent.id, sender: { kind: 'user', via: 'window' } }, 'typed after');
@@ -540,8 +544,16 @@ describe('what does not change, and what ends with it', () => {
   const ALL = { session: true, agent: true };
   const NUMBER = { session: true, agent: false };
   const NONE = { session: false, agent: false };
+  /** The owner's share switch, as the window turns it. */
+  const share = (on: boolean) => {
+    if (!on) { withdrawUploadConsent(); return; }
+    const at = new Date().toISOString();
+    recordConsent(at);
+    settings = { ...settings, traces: { ...settings.traces!, uploadUrl: 'http://127.0.0.1:9', uploadConsentAt: at } } as AppSettings;
+  };
 
   it('13. recording turned off in the middle of a conversation: its number stays to the last request, the agent goes', async () => {
+    share(true);
     const token = open();
     await exchange(token, 'before');
     expect(names(token), 'while on').toEqual(ALL);
@@ -557,6 +569,7 @@ describe('what does not change, and what ends with it', () => {
   });
 
   it('13. a conversation begun while recording is off never has a number, on again or not', async () => {
+    share(true);
     record(false);
     const token = open();
     await exchange(token, 'the first words');
@@ -568,6 +581,7 @@ describe('what does not change, and what ends with it', () => {
   });
 
   it('13. what counts is the first request, not when the terminal opened', async () => {
+    share(true);
     const token = open();
     record(false);
     await exchange(token, 'the first words');
@@ -577,6 +591,7 @@ describe('what does not change, and what ends with it', () => {
   });
 
   it('13. on again: a conversation continued in a new terminal has no number, a new one has it from its first request', async () => {
+    share(true);
     open();
     offThenOn();
     const continued = open();
@@ -588,6 +603,32 @@ describe('what does not change, and what ends with it', () => {
     expect(names(fresh), 'a new conversation').toEqual(ALL);
     record(false);
     expect(names(fresh), 'and it keeps it').toEqual(NUMBER);
+  });
+
+  it('18. sharing turned on: a conversation already begun gets no number, one begun after has it', async () => {
+    const before = open();
+    await exchange(before, 'the first words');
+    share(true);
+    expect(names(before), 'at once').toEqual({ session: false, agent: true });
+    await exchange(before, 'the next words', HISTORY);
+    expect(names(before), 'its next request').toEqual({ session: false, agent: true });
+    const after = open();
+    await exchange(after, 'new');
+    expect(names(after)).toEqual(ALL);
+  });
+
+  it('18. sharing turned off, then on: the number does not come back, whether the agent worked meanwhile or not', async () => {
+    for (const worked of [true, false]) {
+      share(true);
+      const token = open();
+      await exchange(token, 'the first words');
+      expect(names(token)).toEqual(ALL);
+      share(false);
+      if (worked) await exchange(token, 'while sharing is off', HISTORY);
+      share(true);
+      await exchange(token, 'the next words', HISTORY);
+      expect(names(token), `the agent worked meanwhile: ${worked}`).toEqual({ session: false, agent: true });
+    }
   });
 
   it('12. a session deleted while it is open is not written again', async () => {
