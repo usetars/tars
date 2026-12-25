@@ -25,6 +25,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * W7. The macOS menu of a published build has no Reload, or it leaves the page the window was on, or does not bring the
  *     app back from the page that says the window stopped.
  * W8. Quitting Tars is taken for a stop.
+ * W9. The menu bar's panel, whose own process stopped, is blank each time it is opened, until Tars starts again.
  * Red before the change: W1. The artefact: values.json and a picture of the window at each step.
  */
 
@@ -212,7 +213,38 @@ test('a window whose process stopped says so, Reload brings the app back, and th
     expect(reloaded).toEqual({ path: '/agents', cliRunning: true });
     expect(fromMenu.cliRunning).toBe(true);
 
-    // 6. Quitting is no stop: the log says the four stops made here, and no other (W8).
+    // 6. The menu bar's panel: its process stopped too, it draws the agents again once opened (W9). It hides when it loses
+    //    the focus, so each opening starts from a hidden panel, and what it draws is read whether it is shown or not.
+    const openPanel = () => app.evaluate(async (_electron, { dist }) => {
+      const panel = process.mainModule!.require(`${dist}/core/tray-panel-manager.js`);
+      panel.hideTrayPanel();
+      // Windows takes a click right after the panel lost the focus for the one that closed it.
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      panel.toggleTrayPanel({ x: 600, y: 0, width: 24, height: 24 });
+    }, { dist });
+    const panelText = () => app.evaluate(async ({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('tray-panel'));
+      if (!win || win.webContents.isCrashed() || win.webContents.isLoading()) return '';
+      return Promise.race([
+        win.webContents.executeJavaScript('document.body.innerText').catch(() => ''),
+        new Promise((resolve) => setTimeout(() => resolve(''), 5_000)),
+      ]) as Promise<string>;
+    });
+    await openPanel();
+    await expect.poll(panelText, { timeout: 60_000, message: 'the panel lists the agent' }).toMatch(/Frontend Engineer/i);
+    const panelStopped = await app.evaluate(async ({ BrowserWindow }) => {
+      const { webContents } = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('tray-panel'))!;
+      const gone = new Promise<void>((resolve) => webContents.once('render-process-gone', () => resolve()));
+      webContents.forcefullyCrashRenderer();
+      await gone;
+      return webContents.isCrashed();
+    });
+    expect(panelStopped).toBe(true);
+    await openPanel();
+    await expect.poll(panelText, { timeout: 60_000, message: 'opened again, the panel lists the agent' }).toMatch(/Frontend Engineer/i);
+    recordValues({ panel: { stopped: panelStopped, again: await panelText() }, afterPanel: await stillWorking(first, 'after the panel stopped') });
+
+    // 7. Quitting is no stop: the log says the four stops made here, and no other (W8).
     await expect.poll(saidStopped, { timeout: 10_000 }).toBe(4);
     await app.close();
     closed = true;
