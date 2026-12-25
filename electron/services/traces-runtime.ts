@@ -18,13 +18,14 @@ import {
   type TraceStart, type TraceTask, type TurnAuthor, type WireRecord,
 } from './trace-store';
 import { openTraceDb, whenAnswered, type TraceDb } from './trace-db';
+import type { LeftOutKept } from './trace-db-local';
 import { InterruptKeys, interruptKeyOf, type InterruptKey } from '../core/interrupt-keys';
 import { setTerminalResumesSink, takeSessionStart, takeTerminalResumes } from '../core/session-start';
 import { hashedFiles, injectedEntry, instructionFilesOf, setOpenSessionSink, startContextOf, takePromptInjections, withInjected, type Injected, type StartContextFile, type StartPlaces } from './start-context';
 import type { OneTaskQueue, QueueEvent } from '../core/one-task';
 import { liveTaskLedger } from './task-ledger';
 import { chooseGh, prStatesOfProjects, type PrState } from './github-watch';
-import { closedModel, requestDecision, sessionRequestsTraced, traceDecision, type TraceCode, type TraceGateInput } from './trace-gate';
+import { closedModel, requestDecision, sessionRequestsTraced, traceDecision, type ListRules, type TraceCode, type TraceGateInput } from './trace-gate';
 import { carriesHistory, parseRequest, parseResponse, type Surface } from './trace-wire';
 import { RecordingSwitch } from './recording-switch';
 import { clearRequestInFlight, noteRequestInFlight, requestInFlightCount } from './endpoint-activity';
@@ -1399,6 +1400,24 @@ function ensureProxy(): void {
       d.emit('endpoints:waiting', endpointWaits());
     },
   });
+}
+
+/** The owner's list as it stands in memory: a pair taken off counts at once, written or not. */
+function listRules(): ListRules {
+  const { pairs, excludeClosedModels } = traceSettingsOf(deps?.getSettings());
+  return { pairs, excludeClosedModels };
+}
+
+/** The recorded sessions of what the owner's list leaves out now (trace-db-local.ts LeftOutKept): counted, never deleted by itself. */
+export function keptLeftOut(): LeftOutKept[] | Promise<LeftOutKept[]> {
+  if (!store && !fs.existsSync(TRACES_DB_FILE)) return [];
+  return traceStore().keptLeftOut(listRules());
+}
+
+/** Those of one harness and model deleted, on the owner's word: `shown` is the number they were shown. */
+export function removeLeftOut(what: { harness: string; model: string }, shown: number): { deleted: number; kept: LeftOutKept[] } | Promise<{ deleted: number; kept: LeftOutKept[] }> {
+  if (!store && !fs.existsSync(TRACES_DB_FILE)) return { deleted: 0, kept: [] };
+  return traceStore().removeLeftOut(listRules(), what, shown);
 }
 
 /** The trace gate of a live session, as it stands now. */

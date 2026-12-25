@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as zlib from 'zlib';
 import { createHash, randomBytes } from 'crypto';
+import { modelLeftOut, type ListRules, type RequestModels } from './trace-gate';
 import type { MaskNumber, MaskType } from './trace-scrub';
 import { maskedReport } from '../utils/report-path';
 import {
@@ -2378,6 +2379,22 @@ export class TraceStore {
       const deleted = this.deleteTraces(this.selected(sel), 'user', now);
       return { deleted, bytesFreed: Math.max(0, before - (this.bytes() ?? 0)) };
     }).immediate();
+  }
+
+  /** The sessions kept of what the list leaves out now, oldest first, each with the model that is left out. Reads only. */
+  leftOut(rules: ListRules): Array<{ traceId: string; harness: string; model: string; startedAt: number }> {
+    const requests = new Map<string, RequestModels[]>();
+    for (const r of this.db.prepare('SELECT DISTINCT trace_id, model_requested, model_served FROM requests').all() as Row[]) {
+      const id = String(r.trace_id);
+      const models = { asked: optStr(r.model_requested), served: optStr(r.model_served) };
+      const known = requests.get(id);
+      if (known) known.push(models); else requests.set(id, [models]);
+    }
+    return (this.db.prepare('SELECT trace_id, harness, model, started_at FROM traces ORDER BY started_at, trace_id').all() as Row[]).flatMap((r) => {
+      const [traceId, harness] = [String(r.trace_id), String(r.harness)];
+      const model = modelLeftOut(rules, { harness, model: String(r.model), requests: requests.get(traceId) ?? [] });
+      return model === undefined ? [] : [{ traceId, harness, model, startedAt: num(r.started_at) }];
+    });
   }
 
   /** The sessions a deletion names or selects. */
