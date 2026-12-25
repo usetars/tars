@@ -279,7 +279,7 @@ interface Alert {
   repo: Read;
   pull: Pull | null;
   commit: string;
-  checks: Array<{ name: string; log: string }>;
+  checks: Array<{ name: string; at?: string; log: string }>;
   runs: CiRun[];
   /** Why it is said although it was marked: the commit's line, or the run's own mark. */
   marked: '' | 'line' | 'run';
@@ -314,7 +314,7 @@ function stateOf(repo: Read, pull: Pull | null, commit: Commit, runs: CiRun[], n
   const redRuns = mine.filter(r => r.result === 'red' && due(r.endedAt));
   const notPlayed = mine.filter(r => r.result === 'not_played' && due(r.endedAt));
   const redChecks = checks.filter(c => c.state === 'red' && due(c.began));
-  const ofRun = (r: CiRun) => ({ name: r.check, log: r.log && Array.from(r.log).length <= 300 ? envelopeValue(r.log) : 'not given' });
+  const ofRun = (r: CiRun) => ({ name: r.check, at: new Date(r.endedAt).toISOString(), log: logOf('', repo, pull, commit.oid) });
   const red = [
     ...redChecks.map(c => ({ name: c.name, log: logOf(c.url, repo, pull, commit.oid) })),
     ...redRuns.map(ofRun),
@@ -366,7 +366,7 @@ const named = (value: string): string => {
 
 function textOf(a: Alert, why: string): string {
   const where = a.pull ? `pull request #${a.pull.number} (branch ${named(a.pull.branch)})` : `its branch ${named(a.repo.mainBranch)}`;
-  const shown = a.checks.slice(0, 5).map(c => `- ${named(c.name)}, log: ${c.log}`);
+  const shown = a.checks.slice(0, 5).map(c => `- ${named(c.name)}${c.at ? `, ended ${c.at}` : ''}, log: ${c.log}`);
   if (a.checks.length > 5) shown.push(`- and ${a.checks.length - 5} more`);
   const marked = a.marked === 'line' ? ['Its commit says "Expected-CI: red". That silences a draft only: take the line out, or make the pull request a draft again.']
     : a.marked === 'run' ? ['The run was marked as expected. That silences nothing on this branch.'] : [];

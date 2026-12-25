@@ -104,7 +104,6 @@ export interface CiRun {
   result: 'red' | 'green' | 'not_played';
   expectedRed: boolean;
   throwaway: boolean;
-  log: string;
   endedAt: number;
   /** Who started the run, which is not always who wrote the pull request. Its name is not kept: nothing is decided by it. */
   agentId?: string;
@@ -119,7 +118,7 @@ function runOf(text: string): CiRun | undefined {
   let r: Record<string, unknown>;
   try { r = JSON.parse(text) as Record<string, unknown>; } catch { return undefined; }
   if (!r || typeof r !== 'object' || r.v !== 1) return undefined;
-  const { run, repo, pr, branch, commit, check, result, log, ended, agent } = r;
+  const { run, repo, pr, branch, commit, check, result, ended, agent } = r;
   if (typeof run !== 'string' || !run || typeof branch !== 'string' || typeof check !== 'string' || !check) return undefined;
   if (typeof repo !== 'string' || !/^(?:[A-Za-z0-9_.-]+\/)?[A-Za-z0-9_.-]+$/.test(repo)) return undefined;
   if (pr !== null && !(Number.isSafeInteger(pr) && (pr as number) > 0)) return undefined;
@@ -130,7 +129,7 @@ function runOf(text: string): CiRun | undefined {
   const agentId = agent && typeof agent === 'object' ? (agent as { id?: unknown }).id : undefined;
   return {
     run, repo, pr: pr as number | null, branch, commit, check, result, endedAt,
-    expectedRed: r.expected_red === true, throwaway: r.throwaway === true, log: typeof log === 'string' ? log : '',
+    expectedRed: r.expected_red === true, throwaway: r.throwaway === true,
     ...(typeof agentId === 'string' && agentId ? { agentId } : {}),
   };
 }
