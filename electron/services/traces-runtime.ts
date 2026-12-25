@@ -581,6 +581,8 @@ export function withdrawUploadConsent(deletion?: { owed: boolean; since?: number
   // Training follows the switch: off with it, at once, for the sessions running and, through the install's value
   // owed to the back-office, for the sessions already sent (the owner's decision of 01/12).
   if (t.uploadConsentAt) setTraining(false);
+  // Sharing turned on again gives its number back to no conversation already begun.
+  for (const live of sessions.values()) if (live.numbered) live.numbered = false;
   const dropped = dropConsentFile();
   // A file that stays gives the consent back to a restart before the settings hold, and the note that stays says so
   // (persistSettings clears it once a write holds).
@@ -789,7 +791,7 @@ interface LiveSession extends ProxySession {
   startFiles?: StartContextFile[];
   /** Its CLI reads what a SessionStart hook returns (claude's binary; qwen fires the hook and reads none of it). */
   readsHookContext?: boolean;
-  /** Whether its requests carry its number (X-Session-Id): said at its conversation's first, and kept to the last. */
+  /** Whether its requests carry its number (X-Session-Id): said at its conversation's first, and kept until the last, or until sharing is turned off. */
   numbered?: boolean;
   /** Why it is not recorded, or no longer is, and since when. */
   notRecorded?: { code: NotRecorded; at: number };
@@ -1356,7 +1358,8 @@ function ensureProxy(): void {
     // (trace-upload.ts currentInstallId).
     targetOf: (endpointId) => endpointTarget(d.getSettings(), endpointId, traceUploader().currentInstallId(), !!uploadConsentAt()),
     // Read once the request was judged (onRequest). The agent and the install: as recording stands now. The number: as it
-    // stood at the conversation's first request, since an endpoint keeps a conversation on one machine by it.
+    // stood at the conversation's first request, sharing on then, since an endpoint keeps a conversation on one machine
+    // by it: sharing turned on later gives none.
     namesSession: (traceId) => {
       const live = sessionOfTrace(traceId);
       const agent = mayName(live);
@@ -1370,7 +1373,7 @@ function ensureProxy(): void {
     onRequest: (r) => {
       judgeConversation(r.traceId, r.surface, r.body);
       const asking = sessionOfTrace(r.traceId);
-      if (asking && !asking.waiting) asking.numbered ??= mayName(asking);
+      if (asking && !asking.waiting) asking.numbered = !!uploadConsentAt() && (asking.numbered ?? mayName(asking));
       setImmediate(() => {
         const live = sessionOfTrace(r.traceId);
         if (!store || !live || !recorded(live)) return;
