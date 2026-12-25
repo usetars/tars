@@ -5,6 +5,7 @@ import { randomBytes } from 'crypto';
 import { execFileSync } from 'child_process';
 import { launchSandboxed, listenForErrors, recordValues, removeHome, stepShot } from './fixture.mjs';
 import { writeFakeClis } from './fake-clis.mjs';
+import { startFakeRelay } from '../__tests__/fixtures/fake-tars-relay';
 import { startStandIn, MODEL_ID } from './stand-in-openai-endpoint.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
@@ -21,7 +22,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 3. A restart at 5.5 GiB records again, loses the time of the stop, or notifies again.
  * 4. At 6 GiB the window or the system is not told, or twice, or the next request is not kept.
  * 5. An uncaught error in the page.
- * The artefact: values.json (what the window heard, the notifications, the counts), a screenshot per start, the logs.
+ * 6. The user's phone (a stand-in of Hermes on loopback, its connection saved) hears nothing of the stop, hears it
+ *    twice, or hears the return too.
+ * The artefact: values.json (what the window heard, the notifications, the counts, what the phone got), a screenshot per start, the logs.
  * To run it again: npx playwright test e2e/traces-recording-stops.spec.ts
  */
 
@@ -53,13 +56,14 @@ test('recording stops under 5 GiB, says it once, holds over a restart, and is ba
     createdAt: '2026-12-18T08:00:00.000Z', lastActivity: '2026-12-18T08:00:00.000Z',
   }], null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
-  fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
     autoStartAgentsOnLaunch: false, notificationsEnabled: true, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { qwencode: fakes['qwen-code'] },
     inferenceEndpoints: [{ id: EP, name: 'Local models', baseUrl: standin.baseUrl, models: [MODEL_ID], approved: true, approvedBaseUrl: standin.baseUrl, holdMaxSeconds: 30, extraHeaders: {}, approvedExtraHeaders: {} }],
     traces: { record: true },
   }, null, 2));
 
+  const hermes = await startFakeRelay('e2e-hermes-token');
+  const phone = () => hermes.sends.filter(s => s.text.includes('Session recording')).map(s => s.text);
   const port = apiPort(32082);
   const values: Record<string, unknown> = {};
   const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
@@ -114,8 +118,12 @@ test('recording stops under 5 GiB, says it once, holds over a restart, and is ba
   };
 
   try {
-    // 1. With room, a request is recorded.
+    // 1. With room, a request is recorded. The user's Hermes is connected, as its own page saves it.
     await start(1);
+    await app!.evaluate((_e, { dist, port, token }) => {
+      process.mainModule!.require(`${dist}/services/hermes-config.js`).writeHermesConnection({ mode: 'local', localPort: port, authMode: 'token', token });
+    }, { dist: path.resolve('electron', 'dist'), port: hermes.port, token: hermes.token });
+    await expect.poll(async () => (await api<{ state: string }>('hermes', 'relayStatus')).state, { timeout: 30_000, message: 'Hermes is connected' }).toBe('ready');
     expect((await api<{ ok: boolean }>('endpoints', 'setKey', EP, key)).ok, 'the key set').toBe(true);
     await open();
     await task('Run the probe and report what it printed.');
@@ -128,13 +136,15 @@ test('recording stops under 5 GiB, says it once, holds over a restart, and is ba
     free(4);
     await expect.poll(async () => (await heard()).length, { timeout: 45_000, message: 'the window is told by itself' }).toBe(1);
     await task('Run the probe once more.');
-    const stopped = { heard: await heard(), shown: await shown(), requests: await requests() };
+    await expect.poll(phone, { timeout: 30_000, message: 'the phone hears the stop' }).toHaveLength(1);
+    const stopped = { heard: await heard(), shown: await shown(), requests: await requests(), phone: phone() };
     keep({ recorded, stopped });
     expect(stopped.heard).toHaveLength(1);
     expect(stopped.heard[0]).toMatchObject({ paused: true, freeBytes: 4 * GIB, floorBytes: 5 * GIB, resumeBytes: 6 * GIB });
     const since = stopped.heard[0].since!;
     expect(since, 'the time of the stop').toBeGreaterThanOrEqual(at);
     expect(stopped.shown, 'one notification').toEqual([['Session recording stopped', 'Only 4.0 GB is free on this disk. Your agents keep working, but their sessions are not recorded until 6.0 GB is free.']]);
+    expect(stopped.phone[0]).toContain('Session recording stopped. Only 4.0 GB is free on this disk.');
     expect(stopped.requests, 'nothing recorded while stopped').toBe(recorded);
     await stepShot(page!, '01-stopped');
     await app!.close();
@@ -156,16 +166,18 @@ test('recording stops under 5 GiB, says it once, holds over a restart, and is ba
     await expect.poll(async () => (await heard()).length, { timeout: 45_000, message: 'the window is told of the return' }).toBe(1);
     await task('Run the probe a last time.');
     await expect.poll(requests, { timeout: 30_000, message: 'the next request is kept' }).toBeGreaterThan(recorded);
-    const back = { heard: await heard(), shown: await shown(), requests: await requests() };
+    const back = { heard: await heard(), shown: await shown(), requests: await requests(), phone: phone() };
     keep({ back, pageErrors: errors });
     expect(back.heard).toHaveLength(1);
     expect(back.heard[0]).toMatchObject({ paused: false, freeBytes: 6 * GIB });
     expect(back.shown.map(([title]) => title), 'one notification of the return').toEqual(['Session recording is back']);
+    expect(back.phone, 'the phone heard the stop, once, and nothing since').toEqual(stopped.phone);
     await stepShot(page!, '02-back');
     expect(errors, errors.join('\n')).toEqual([]);
   } finally {
     await app?.close().catch(() => { /* gone */ });
     await standin.close();
+    await hermes.close();
     await removeHome(home);
   }
 });

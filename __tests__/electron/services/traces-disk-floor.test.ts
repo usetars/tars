@@ -31,6 +31,8 @@ import type { WireRecord } from '../../../electron/services/trace-store';
  * 10. A session says nothing of its gap: neither one open at the stop and at the return, nor one opened in between; or
  *     the mark leaves this computer, where the back-office knows only the power events.
  * 11. Telling it fails (no window, no notification), and the request or the check fails with it.
+ * 12. The user's phone hears more than the stop, once: the return too, or a change with no moment; or a phone that
+ *     cannot be reached keeps the window or the system from being told.
  */
 
 const proxy = vi.hoisted(() => ({ deps: undefined as ProxyDeps | undefined }));
@@ -62,7 +64,7 @@ import {
   RECORDING_STOPPED_FILE, TRACES_DB_FILE, liveTraceOf, notePowerEvent, noteToolCall, openEndpointSession,
   startTracesRuntime, stopTracesRuntime, traceRecordingAllowed, traceRecordingState, traceStore,
 } from '../../../electron/services/traces-runtime';
-import { RecordingPause, TRACES_MIN_FREE_BYTES, TRACES_RESUME_FREE_BYTES, nextRecordingPaused, recordingNotice, type RecordingMoment, type RecordingState } from '../../../electron/services/recording-pause';
+import { RecordingPause, TRACES_MIN_FREE_BYTES, TRACES_RESUME_FREE_BYTES, nextRecordingPaused, recordingNotice, tellRecording, type RecordingMoment, type RecordingState } from '../../../electron/services/recording-pause';
 import { sessionDocument } from '../../../electron/services/trace-export';
 import type { TraceStore } from '../../../electron/services/trace-store';
 import { assertThrowaway } from '../../setup/throwaway-dirs';
@@ -346,6 +348,29 @@ describe('the stop itself', () => {
     expect(p.allowed()).toBe(false);
     expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ since: 1000 });
     expect(said).toEqual(['paused']);
+  });
+
+  it('12. the phone hears the stop and nothing else, and never holds the others back', () => {
+    const heard: string[] = [];
+    const to = (phone: (text: string) => void) => ({
+      windows: (s: RecordingState) => { heard.push(`windows ${s.paused}`); },
+      system: (title: string) => { heard.push(`system ${title}`); },
+      phone,
+    });
+    const say = to((text) => { heard.push(`phone ${text}`); });
+    const base = { freeBytes: 4 * GIB, floorBytes: 5 * GIB, resumeBytes: 6 * GIB };
+    const stop = { kind: 'paused', since: 1000, at: 1000 } as const;
+    tellRecording({ ...base, paused: true, since: 1000 }, stop, say);
+    expect(heard).toEqual(['windows true', 'system Session recording stopped', expect.stringMatching(/^phone Session recording stopped\. Only 4\.0 GB is free/)]);
+    heard.length = 0;
+    tellRecording({ ...base, paused: false, freeBytes: 6 * GIB }, { kind: 'resumed', since: 1000, at: 2000 }, say);
+    expect(heard).toEqual(['windows false', 'system Session recording is back']);
+    heard.length = 0;
+    tellRecording({ ...base, paused: false }, undefined, say);
+    expect(heard, 'recording turned off during a stop').toEqual(['windows false']);
+    heard.length = 0;
+    try { tellRecording({ ...base, paused: true, since: 1000 }, stop, to(() => { throw new Error('no phone'); })); } catch { /* the caller logs it (11) */ }
+    expect(heard).toEqual(['windows true', 'system Session recording stopped']);
   });
 
   it('2, 3. the words say how much is free, when it resumes, and how long it was stopped', () => {
