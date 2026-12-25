@@ -34,9 +34,12 @@
  *      judged as Gatekeeper judges a download;
  *   4. write the notes from that changelog entry, and from each one under it
  *      that is newer than the last version published, which never went out;
- *   5. gh release create, on the exact commit built, with copies of the dmg, the
- *      zip and latest-mac.yml that nothing else writes, once each is the file
- *      whose sha256 was taken when the build ended;
+ *   5. a draft, which nobody is offered and which makes no tag, on the exact
+ *      commit built, with copies of the dmg, the zip and latest-mac.yml that
+ *      nothing else writes, once each is the file whose sha256 was taken when
+ *      the build ended (scripts/release-files.mjs); then what the draft holds is
+ *      compared with those sha256, and only then is it made public and the
+ *      latest. Stopped anywhere, it says what is on GitHub and the next step;
  *   6. read back what GitHub serves, against those same sha256: the tag on that
  *      commit, the digest of every asset, latest-mac.yml, and /releases/latest;
  *   7. from a worktree, move (never copy) the build into the main checkout's
@@ -71,11 +74,10 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  constants, copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync,
-  renameSync, rmSync, statSync, writeFileSync,
+  createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync,
+  rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
@@ -84,6 +86,10 @@ import {
 } from './prune-releases.mjs';
 import { finishDmg, preflight as macPreflight, Refusal, verifyQuarantined } from './mac-signing.mjs';
 import { verifyHardening } from './packaged-hardening.mjs';
+import {
+  commands, compareAssets, compareByHand, fingerprints, firstLine, ghJson, lookAt, readBack, tagExists, theFilesBuilt,
+  whatIsThere, withCopies, withoutTokens,
+} from './release-files.mjs';
 import { checkFreshness, stillFresh } from './release-freshness.mjs';
 
 /** A reason to stop (scripts/mac-signing.mjs). Everything else thrown is a bug and is left to crash. */
@@ -109,23 +115,10 @@ const MAC_SIGNING = {
   hardening: ({ app, log }) => verifyHardening({ app, log }),
 };
 
-const firstLine = text => text.trim().split('\n')[0] ?? '';
-
 async function git(root, args) {
   const r = await run('git', args, { cwd: root });
   if (r.code !== 0) throw new Refusal(`git ${args.join(' ')} failed: ${firstLine(r.stderr)}`);
   return r.stdout;
-}
-
-async function ghJson(args) {
-  const r = await run('gh', args);
-  if (r.missing) throw new Refusal('gh is not installed');
-  if (r.code !== 0) throw new Refusal(`gh ${args.slice(0, 2).join(' ')} failed: ${firstLine(r.stderr)}`);
-  try {
-    return JSON.parse(r.stdout);
-  } catch {
-    throw new Refusal(`gh ${args.slice(0, 2).join(' ')} did not answer with JSON`);
-  }
 }
 
 /**
@@ -238,19 +231,16 @@ export async function checkPreconditions({ root, repo, version, building = true 
 
   const electron = building ? checkElectron(root) : undefined;
 
-  const release = await run('gh', ['release', 'view', `v${version}`, '--repo', repo, '--json', 'tagName']);
-  if (release.missing) throw new Refusal('gh is not installed');
-  if (release.code === 0) throw new Refusal(`v${version} is already published on ${repo}: bump the version`);
-  if (!/release not found/i.test(release.stderr)) {
-    throw new Refusal(`could not check whether v${version} is published on ${repo}: ${firstLine(release.stderr)}`);
+  const tag = `v${version}`;
+  const there = await whatIsThere({ repo, tag });
+  if (there.state === 'unknown') throw new Refusal(`could not check whether ${tag} is published on ${repo}: ${there.reason}`);
+  if (there.state === 'draft') throw new Refusal(nextStep({ ...there, repo, tag }));
+  if (there.state === 'public') {
+    throw new Refusal(`${tag} is already published on ${repo}: bump the version. If its release never said that GitHub serves exactly what was built, compare them before announcing it:${lookAt({ repo, tag })}`);
   }
   // A tag with no release would be reused as it is, wherever it points, and the
   // release would not be the commit built.
-  const tag = await run('gh', ['api', `repos/${repo}/git/ref/tags/v${version}`]);
-  if (tag.code === 0) throw new Refusal(`the tag v${version} already exists on ${repo}, without a release`);
-  if (!/HTTP 404/.test(tag.stderr)) {
-    throw new Refusal(`could not check whether the tag v${version} exists on ${repo}: ${firstLine(tag.stderr)}`);
-  }
+  if (await tagExists(repo, tag)) throw new Refusal(`the tag ${tag} already exists on ${repo}, without a release`);
 
   const entries = changelogEntries(root);
   const [top] = entries;
@@ -344,26 +334,6 @@ const recordName = version => `Tars-${version}-built.json`;
 /** The three files a release carries. */
 const carried = version => [`Tars-${version}-arm64.dmg`, `Tars-${version}-arm64-mac.zip`, 'latest-mac.yml'];
 
-/** The fingerprints of the three files a release carries, by name. */
-async function fingerprints({ dmg, zip, yml }) {
-  const found = {};
-  for (const file of [dmg, zip, yml]) found[basename(file)] = `sha256:${await sha256Of(file)}`;
-  return found;
-}
-
-/**
- * The paths in `dir` of the three files a release carries, once each is proven to be the one of `files`, the
- * fingerprints taken when the build ended.
- */
-async function theFilesBuilt({ dir, version, files }) {
-  const paths = carried(version).map(name => join(dir, name));
-  for (const file of paths) {
-    if (!existsSync(file)) throw new Refusal(`${file} does not exist`);
-    if (files[basename(file)] !== `sha256:${await sha256Of(file)}`) throw new Refusal(`${basename(file)} is not the file that was built: build again`);
-  }
-  return paths;
-}
-
 /**
  * The build `--build-only` left in `releaseDir`, once it is proven to be that build: the record is the one it printed
  * the `fingerprint` of, of this version, on the commit HEAD is on, and each file's bytes are the ones recorded. The
@@ -389,7 +359,7 @@ export async function builtAs({ releaseDir, version, head, fingerprint }) {
   if (record.commit !== head) {
     throw new Refusal(`the build in ${releaseDir} was built from ${record.commit.slice(0, 7)}, and main is at ${head.slice(0, 7)}: build again`);
   }
-  await theFilesBuilt({ dir: releaseDir, version, files: record.files });
+  await theFilesBuilt({ dir: releaseDir, files: record.files });
   return record;
 }
 
@@ -502,37 +472,81 @@ export async function moveToCanonical({ fromDir, toDir, version, repo }) {
   return { moved, replaced: replace };
 }
 
-/** Step 6. What GitHub serves, against `files`, the fingerprints taken when the build ended: release/ may have changed since. */
-async function readBack({ repo, version, head, files }) {
-  const ref = await ghJson(['api', `repos/${repo}/git/ref/tags/v${version}`]);
-  let target = ref.object?.sha;
-  if (ref.object?.type === 'tag') target = (await ghJson(['api', `repos/${repo}/git/tags/${target}`])).object?.sha;
-  if (target !== head) throw new Refusal(`v${version} points at ${target}, not at the commit built ${head}`);
+/**
+ * Step 1 and every failure of step 5: what is on GitHub under this tag, and the exact next step. A draft has no tag of
+ * its own, so the command that deletes it asks for none to be deleted. `asked`: its publication was.
+ */
+function nextStep({ state, reason, repo, tag, asked = false }) {
+  if (state === 'none') return `Nothing of ${tag} is on ${repo}: once the cause is gone, run the same command again.`;
+  if (state === 'draft') {
+    return `A draft of ${tag} is on ${repo}, which nobody else sees, left by a release that stopped before it was public. Delete it, then run the same command again:`
+      + commands(`release delete ${tag} --repo ${repo} --yes`);
+  }
+  if (state === 'unknown') {
+    return `What is left of ${tag} on ${repo} is not known (${reason}): ${asked ? 'it may be public, so do not announce it' : 'a draft may be there, which nobody else sees'}. `
+      + 'Once GitHub answers, run the same command again: it says what is there.';
+  }
+  return `${tag} is public on ${repo}, and this release has not proven what it is: do not announce it.${lookAt({ repo, tag })}`;
+}
 
-  for (const name of carried(version)) {
-    let digest;
-    for (let attempt = 0; attempt < 5 && !digest; attempt++) {
-      if (attempt) await new Promise(r => setTimeout(r, 2000));
-      const { assets } = await ghJson(['release', 'view', `v${version}`, '--repo', repo, '--json', 'assets']);
-      digest = assets?.find(a => a.name === name)?.digest;
+/**
+ * Step 5. A draft first, which nobody is offered and which makes no tag: the files go into it and are compared there
+ * with the ones built, and only then does the version become public, its tag on the commit built, and the latest.
+ */
+async function publish({ releaseDir, repo, version, head, files, notes, log }) {
+  const tag = `v${version}`;
+  let asked = false;
+  await withCopies({ dir: releaseDir, files }, async (sent, own) => {
+    const notesFile = join(own, 'notes.md');
+    writeFileSync(notesFile, notes);
+    try {
+      const created = await run('gh', [...createDraft({ repo, version, head, sent }), notesFile]);
+      if (created.code !== 0) throw new Refusal(`gh release create failed: ${firstLine(created.stderr)}`);
+      log(`5a. a draft of ${tag} is on ${repo}, with ${Object.keys(files).join(', ')}`);
+
+      const draft = await compareAssets({ repo, tag, files, manifest: 'latest-mac.yml' });
+      const other = draft.assets.find(a => !(a?.name in files));
+      if (other) throw new Refusal(`the draft of ${tag} also holds ${other.name}, which this build did not make`);
+      if (draft.isDraft !== true) throw new Refusal(`${tag} is no longer a draft, and this release has not published it`);
+      if (draft.targetCommitish !== head) throw new Refusal(`the draft of ${tag} is for ${draft.targetCommitish}, not for the commit built ${head}`);
+      // A tag already there would be taken wherever it points.
+      if (await tagExists(repo, tag)) throw new Refusal(`the tag ${tag} exists on ${repo}, and this release has not made it: find out who did before anything is published`);
+      log(`5b. the draft holds exactly what was built, and the tag ${tag} does not exist yet`);
+
+      asked = true;
+      const edited = await run('gh', publishDraft({ repo, tag }));
+      // The answer can be lost once GitHub has published it: what it says by then decides, and step 6 reads it back.
+      if (edited.code !== 0 && (await whatIsThere({ repo, tag })).state !== 'public') {
+        throw new Refusal(`gh release edit failed: ${firstLine(edited.stderr)}`);
+      }
+    } catch (err) {
+      if (!(err instanceof Refusal)) throw err;
+      throw new Refusal(`${err.message}\n${nextStep({ ...await whatIsThere({ repo, tag }), repo, tag, asked })}`);
     }
-    if (digest !== files[name]) throw new Refusal(`GitHub serves ${name} with ${digest ?? 'no digest'}, the file built is ${files[name]}`);
-  }
+  });
+}
 
-  const dir = mkdtempSync(join(tmpdir(), 'tars-release-served-'));
-  const got = await run('gh', ['release', 'download', `v${version}`, '--repo', repo, '--pattern', 'latest-mac.yml', '--dir', dir]);
-  if (got.code !== 0 || `sha256:${await sha256Of(join(dir, 'latest-mac.yml'))}` !== files['latest-mac.yml']) {
-    throw new Refusal('the latest-mac.yml GitHub serves is not the one checked');
-  }
-  rmSync(dir, { recursive: true, force: true });
+const createDraft = ({ repo, version, head, sent }) => ['release', 'create', `v${version}`, ...sent, '--repo', repo, '--draft',
+  '--target', head, '--title', `Tars ${version}`, '--notes-file'];
+const publishDraft = ({ repo, tag }) => ['release', 'edit', tag, '--repo', repo, '--draft=false', '--latest'];
 
-  const latest = await ghJson(['api', `repos/${repo}/releases/latest`]);
-  if (latest.tag_name !== `v${version}`) throw new Refusal(`/releases/latest is ${latest.tag_name}, not v${version}`);
+/** Step 6, refused: the version is public by then, and what to do about it depends on what GitHub answered. */
+function publicBut(err, { repo, tag, head, files }) {
+  if (err.why === 'latest') {
+    return `${tag} is public and GitHub serves exactly what was built, but ${err.message}: no installed Tars is offered it. Make it the latest:`
+      + commands(`release edit ${tag} --repo ${repo} --latest`);
+  }
+  return `${tag} is public, and what GitHub serves is not proven to be what was built: do not announce it. ${err.message}\n`
+    + (err.why === 'files'
+      ? `Take it back, its tag with it, then run the same command again:${commands(`release delete ${tag} --repo ${repo} --cleanup-tag --yes`)}`
+      : compareByHand({ repo, tag, head, files }));
 }
 
 const OPTIONS = ['--dry-run', '--build-only', '--publish-built'];
 
-export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), log = console.log, signing = MAC_SIGNING, freshness = checkFreshness } = {}) {
+export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), log: print = console.log, signing = MAC_SIGNING, freshness = checkFreshness } = {}) {
+  // Every line goes through here: what gh or git prints may hold a token.
+  const log = line => print(withoutTokens(line));
   const dryRun = argv.includes('--dry-run');
   const buildOnly = argv.includes('--build-only');
   const publishBuilt = argv.includes('--publish-built');
@@ -628,7 +642,7 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
         : `3. no artifacts in ${releaseDir} yet: would check them once built`);
     } else {
       artifacts = await verifyArtifacts(releaseDir, version);
-      files ??= await fingerprints(artifacts);
+      files ??= await fingerprints([artifacts.dmg, artifacts.zip, artifacts.yml]);
       log(`3. artifacts checked: ${basename(artifacts.dmg)}, ${basename(artifacts.zip)} and latest-mac.yml agree, and the app says ${version}`);
       // Pinned to the team of the identity that signed, read from it at run time.
       const judged = await signing.verify({ dmg: artifacts.dmg, team, log: line => log(`3b. ${line}`) });
@@ -646,7 +660,7 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
 
     if (buildOnly) {
       // Last, once every check has passed, and on the files they read: a record is what the publication trusts.
-      await theFilesBuilt({ dir: releaseDir, version, files });
+      await theFilesBuilt({ dir: releaseDir, files });
       const recorded = `${JSON.stringify({ version, commit: head, team, builtAt: new Date().toISOString(), fresh, files }, null, 2)}\n`;
       writeFileSync(record, recorded);
       // electron:build runs npm install in each mcp folder, and the publication refuses a tree that differs from HEAD.
@@ -658,11 +672,9 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
       return 0;
     }
 
-    const create = sent => ['release', 'create', `v${version}`, ...sent, '--repo', repo, '--target', head,
-      '--title', `Tars ${version}`, '--latest', '--notes-file'];
-
     if (dryRun) {
-      log(`5. would run gh ${create(carried(version).map(name => join(releaseDir, name))).join(' ')} <notes>, on copies of these files compared with the ones built`);
+      const sent = carried(version).map(name => join(releaseDir, name));
+      log(`5. would run gh ${createDraft({ repo, version, head, sent }).join(' ')} <notes>, on copies of these files compared with the ones built, compare what the draft holds with them, check that the tag v${version} still does not exist, then run gh ${publishDraft({ repo, tag: `v${version}` }).join(' ')}`);
       log(`6. would check that v${version} points at ${head.slice(0, 7)}, that each asset's digest is the one of the file built, that the served latest-mac.yml is this one, and that /releases/latest is v${version}`);
       log(inMainCheckout
         ? `7. nothing to move: this is the main checkout, and ${releaseDir} is the folder that is kept`
@@ -672,28 +684,15 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
       return 0;
     }
 
-    // Step 3 took a minute or more, and another build may have written here meanwhile. What is compared is what is
-    // sent: copies in a folder only this run writes in (clones on APFS, which take no room).
-    const own = mkdtempSync(join(tmpdir(), 'tars-release-sent-'));
-    try {
-      for (const name of carried(version).filter(n => existsSync(join(releaseDir, n)))) {
-        copyFileSync(join(releaseDir, name), join(own, name), constants.COPYFILE_FICLONE);
-      }
-      const sent = await theFilesBuilt({ dir: own, version, files });
-      const notesFile = join(own, 'notes.md');
-      writeFileSync(notesFile, notes);
-      const created = await run('gh', [...create(sent), notesFile]);
-      if (created.code !== 0) throw new Refusal(`gh release create failed: ${firstLine(created.stderr)}`);
-    } finally {
-      rmSync(own, { recursive: true, force: true });
-    }
+    // Step 3 took a minute or more, and another build may have written here meanwhile: copies are sent, compared first.
+    await publish({ releaseDir, repo, version, head, files, notes, log });
     log(`5. published v${version}`);
 
     try {
-      await readBack({ repo, version, head, files });
+      await readBack({ repo, tag: `v${version}`, head, files, manifest: 'latest-mac.yml' });
     } catch (err) {
       if (!(err instanceof Refusal)) throw err;
-      throw new Refusal(`v${version} is public, and what GitHub serves is not proven to be what was built: do not announce it. ${err.message}`);
+      throw new Refusal(publicBut(err, { repo, tag: `v${version}`, head, files }));
     }
     log('6. GitHub serves exactly what was built');
 

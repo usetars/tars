@@ -33,13 +33,16 @@
  *      the Node hooks, every MCP bundle), and nothing it never loads is
  *      shipped (next, @next/swc, sharp, other platforms' prebuilds);
  *   4. GitHub asked again what step 1 asked of it, since the build takes
- *      minutes; then gh release upload v<version>: the installer, its
- *      blockmap and the zip, then latest.yml, so that no installed Tars reads
- *      a latest.yml whose installer is not there yet; never over a file
- *      already there;
+ *      minutes; then gh release upload v<version>, with copies nothing else
+ *      writes, each the file whose sha256 was taken before step 3
+ *      (scripts/release-files.mjs): the installer, its blockmap and the zip,
+ *      compared on GitHub with those sha256, then latest.yml, so that no
+ *      installed Tars reads a latest.yml whose installer is not proven there;
+ *      never over a file already there. Stopped anywhere, it says which files
+ *      are on GitHub and the commands that make way for the next run;
  *   5. what GitHub serves is read back: the tag still on the commit built, the
- *      digest of every Windows asset, latest.yml byte for byte, and v<version>
- *      still the latest release.
+ *      digest of every Windows asset against those same sha256, latest.yml byte
+ *      for byte, and v<version> still the latest release.
  *
  * `--dry-run` does 1, and 3 when release/ holds a Windows build of this
  * version, and says what the rest would do: nothing is built or published.
@@ -47,14 +50,16 @@
  * Tested in __tests__/scripts/release-win.test.ts.
  */
 import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { npmCommand } from './npm-command.mjs';
-import { publishRepo, run, sha256Of } from './prune-releases.mjs';
+import { publishRepo, run } from './prune-releases.mjs';
+import {
+  commands, compareByHand, fingerprints, firstLine, ghJson, lookAt, readBack, tagTarget, whatIsThere, withCopies, withoutTokens,
+} from './release-files.mjs';
 import { checkElectron, parseLatestMac, Refusal } from './release.mjs';
 
 /** The branch a release is built from, on both platforms. */
@@ -62,8 +67,6 @@ export const RELEASE_BRANCH = 'main';
 const ARCH = 'x64';
 /** What the packaged app runs with node from app.asar.unpacked/hooks on Windows. */
 const NODE_HOOKS = ['tars-hook.mjs', 'tars-hook-lib.mjs', 'statusline.mjs'];
-const firstLine = text => text.trim().split('\n')[0] ?? '';
-
 export function parseArgs(argv) {
   const options = { dryRun: false };
   for (const arg of argv) {
@@ -329,25 +332,6 @@ async function git(root, args) {
   return r.stdout;
 }
 
-async function ghJson(args) {
-  const r = await run('gh', args);
-  if (r.missing) throw new Refusal('gh is not installed');
-  if (r.code !== 0) throw new Refusal(`gh ${args.slice(0, 2).join(' ')} failed: ${firstLine(r.stderr)}`);
-  try {
-    return JSON.parse(r.stdout);
-  } catch {
-    throw new Refusal(`gh ${args.slice(0, 2).join(' ')} did not answer with JSON`);
-  }
-}
-
-/** The commit a tag points at, through an annotated tag object if it is one. */
-async function tagTarget(repo, tag) {
-  const ref = await ghJson(['api', `repos/${repo}/git/ref/tags/${tag}`]);
-  let target = ref.object?.sha;
-  if (ref.object?.type === 'tag') target = (await ghJson(['api', `repos/${repo}/git/tags/${target}`])).object?.sha;
-  return target;
-}
-
 /** Step 1, the checkout. */
 async function checkCheckout(root) {
   const fetched = await run('git', ['fetch', 'origin'], { cwd: root });
@@ -368,21 +352,11 @@ async function checkCheckout(root) {
  */
 async function checkRelease({ repo, version, head, names }) {
   const tag = `v${version}`;
-  const viewed = await run('gh', ['release', 'view', tag, '--repo', repo, '--json', 'assets']);
-  if (viewed.missing) throw new Refusal('gh is not installed');
-  if (viewed.code !== 0) {
-    if (/release not found/i.test(viewed.stderr)) {
-      throw new Refusal(`${tag} is not released on ${repo}: npm run release publishes it first, from a Mac, and the Windows files are added to it`);
-    }
-    throw new Refusal(`could not read ${tag} on ${repo}: ${firstLine(viewed.stderr)}`);
+  const { state, reason, assets } = await whatIsThere({ repo, tag });
+  if (state === 'unknown') throw new Refusal(`could not read ${tag} on ${repo}: ${reason}`);
+  if (state !== 'public') {
+    throw new Refusal(`${tag} is ${state === 'draft' ? 'still a draft' : 'not released'} on ${repo}: npm run release publishes it first, from a Mac, and the Windows files are added to it`);
   }
-  let assets;
-  try {
-    assets = JSON.parse(viewed.stdout).assets;
-  } catch {
-    throw new Refusal('gh release view did not answer with JSON');
-  }
-  if (!Array.isArray(assets)) throw new Refusal(`gh listed no assets for ${tag}`);
 
   const target = await tagTarget(repo, tag);
   if (target !== head) throw new Refusal(`${tag} points at ${target}, not at HEAD ${head}: the Windows build must be the commit macOS was built from`);
@@ -392,41 +366,74 @@ async function checkRelease({ repo, version, head, names }) {
     throw new Refusal(`the latest release on ${repo} is ${latest.tag_name}, not ${tag}: Windows reads the latest release, so build that one`);
   }
 
-  const there = Object.values(names).filter(name => assets.some(a => a?.name === name));
-  if (there.length) {
-    throw new Refusal(`${tag} on ${repo} already carries ${there.join(', ')}: its Windows build is released, or an earlier attempt stopped half way (gh release delete-asset removes what it left)`);
+  const wanted = Object.values(names);
+  const there = wanted.filter(name => assets.some(a => a?.name === name));
+  if (there.length === wanted.length && assets.every(a => !wanted.includes(a?.name) || a.state === 'uploaded')) {
+    throw new Refusal(`${tag} on ${repo} already carries ${there.join(', ')}: its Windows build is released. If npm run release:win never said that GitHub serves exactly what was built, compare them before announcing it:${lookAt({ repo, tag })}`);
   }
+  if (there.length) throw new Refusal(halfThere({ repo, tag, wanted, there }));
 }
 
-/** Step 5. What GitHub serves, against what was built. */
-async function readBack({ repo, version, head, files, yml }) {
+/** The Windows files an attempt left, and the commands that make way for the next one: latest.yml first, which is what offers the version. */
+function halfThere({ repo, tag, wanted, there }) {
+  const missing = wanted.filter(name => !there.includes(name));
+  return `${tag} on ${repo} already carries ${there.join(', ')}${missing.length ? `, and not ${missing.join(', ')}` : ''}, left by an attempt that stopped. Delete what it left, then run npm run release:win again:`
+    + commands(...[...there].reverse().map(name => `release delete-asset ${tag} ${name} --repo ${repo} --yes`));
+}
+
+/** Step 4 refused: which Windows files are on GitHub by then, and the exact next step. */
+async function nextStep({ repo, tag, wanted }) {
+  const { state, reason, assets = [] } = await whatIsThere({ repo, tag });
+  if (state === 'unknown') {
+    return `Which of its Windows files are on ${tag} is not known (${reason}). Once GitHub answers, run npm run release:win again: it says what is there.`;
+  }
+  const there = wanted.filter(name => assets.some(a => a?.name === name));
+  if (there.length) return halfThere({ repo, tag, wanted, there });
+  return `${tag} on ${repo} carries none of its Windows files: once the cause is gone, run npm run release:win again.`;
+}
+
+/**
+ * Step 4. The installer, its blockmap and the zip, compared on GitHub with the ones checked, and only then latest.yml,
+ * the one file that offers the version to an installed Tars.
+ */
+async function upload({ repo, version, head, releaseDir, files, names, log }) {
   const tag = `v${version}`;
-  const target = await tagTarget(repo, tag);
-  if (target !== head) throw new Refusal(`${tag} points at ${target}, not at the commit built ${head}`);
-  for (const file of files) {
-    const local = `sha256:${await sha256Of(file)}`;
-    let digest;
-    for (let attempt = 0; attempt < 5 && !digest; attempt++) {
-      if (attempt) await new Promise(r => setTimeout(r, 2000));
-      const { assets } = await ghJson(['release', 'view', tag, '--repo', repo, '--json', 'assets']);
-      digest = assets?.find(a => a.name === basename(file))?.digest;
+  const send = async (paths) => {
+    const r = await run('gh', uploadArgs({ repo, tag, paths }));
+    if (r.code === 0) return;
+    // The answer can be lost once the files are there: they are compared all the same.
+    const { assets = [] } = await whatIsThere({ repo, tag });
+    if (!paths.every(file => assets.some(a => a?.name === basename(file) && a.state === 'uploaded'))) {
+      throw new Refusal(`gh release upload failed: ${firstLine(r.stderr)}`);
     }
-    if (digest !== local) throw new Refusal(`GitHub serves ${basename(file)} with ${digest ?? 'no digest'}, the local file is ${local}`);
-  }
-  const dir = mkdtempSync(join(tmpdir(), 'tars-release-win-served-'));
-  try {
-    const got = await run('gh', ['release', 'download', tag, '--repo', repo, '--pattern', 'latest.yml', '--dir', dir]);
-    if (got.code !== 0 || !readFileSync(join(dir, 'latest.yml')).equals(readFileSync(yml))) {
-      throw new Refusal('the latest.yml GitHub serves is not the one checked');
+  };
+  await withCopies({ dir: releaseDir, files }, async (sent) => {
+    const [manifest, others] = [sent.filter(f => basename(f) === names.yml), sent.filter(f => basename(f) !== names.yml)];
+    try {
+      await send(others);
+      await readBack({ repo, tag, head, files: Object.fromEntries(others.map(f => [basename(f), files[basename(f)]])) });
+      log(`4a. ${tag} holds ${others.map(f => basename(f)).join(', ')}, exactly as built, on ${head.slice(0, 7)}, the latest release`);
+      await send(manifest);
+    } catch (err) {
+      if (!(err instanceof Refusal)) throw err;
+      throw new Refusal(`${err.message}\n${await nextStep({ repo, tag, wanted: Object.values(names) })}`);
     }
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-  const latest = await ghJson(['api', `repos/${repo}/releases/latest`]);
-  if (latest.tag_name !== tag) throw new Refusal(`/releases/latest is ${latest.tag_name}, not ${tag}`);
+  });
 }
 
-export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), log = console.log, build = runSteps, npmCommand: findNpm = npmCommand } = {}) {
+const uploadArgs = ({ repo, tag, paths }) => ['release', 'upload', tag, ...paths, '--repo', repo];
+
+/** Step 5, refused: latest.yml is up by then, and what to do about it depends on what GitHub answered. */
+function offeredBut(err, { repo, tag, head, files, names }) {
+  if (err.why === 'latest') return `the Windows files of ${tag} are exactly what was built, but ${err.message}: no installed Tars is offered it. There is nothing to delete.`;
+  const wanted = Object.values(names);
+  return `latest.yml is on ${tag}, and what GitHub serves is not proven to be what was built: do not announce it. ${err.message}\n`
+    + (err.why === 'files' ? halfThere({ repo, tag, wanted, there: wanted }) : compareByHand({ repo, tag, head, files }));
+}
+
+export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), log: print = console.log, build = runSteps, npmCommand: findNpm = npmCommand } = {}) {
+  // Every line goes through here: what gh or git prints may hold a token.
+  const log = line => print(withoutTokens(line));
   try {
     const { dryRun } = parseArgs(argv);
     const toplevel = await run('git', ['rev-parse', '--show-toplevel'], { cwd });
@@ -461,22 +468,25 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
     }
 
     let artifacts;
+    // What is sent, and what GitHub then serves, is compared with these. Taken before the checks: a file that changes
+    // while they read it is not the one sent.
+    let files;
     const built = builtVersion(releaseDir);
     if (dryRun && built !== version) {
       log(built
         ? `3. ${releaseDir} holds the Windows build of ${built}: would check the artifacts of ${version} once built`
         : `3. no Windows build in ${releaseDir} yet: would check the artifacts once built`);
     } else {
+      files = await fingerprints(Object.values(names).map(name => join(releaseDir, name)));
       artifacts = await verifyWindowsArtifacts(releaseDir, version, { repo, pkg });
       log(`3. artifacts checked: ${basename(artifacts.setup)} and latest.yml agree, blockmap and zip present, the app says ${version}, feeds from ${repo}, and its native modules, Node hooks and MCP bundles are unpacked`);
     }
 
-    const fileOf = name => (artifacts ? artifacts[name] : join(releaseDir, names[name]));
-    const first = ['release', 'upload', `v${version}`, fileOf('setup'), fileOf('blockmap'), fileOf('zip'), '--repo', repo];
-    const last = ['release', 'upload', `v${version}`, fileOf('yml'), '--repo', repo];
+    const tag = `v${version}`;
     if (dryRun) {
-      log(`4. would run gh ${first.join(' ')}, then gh ${last.join(' ')}`);
-      log(`5. would check that v${version} still points at ${head.slice(0, 7)}, that each Windows asset's digest is the local file's, that the served latest.yml is this one, and that /releases/latest is still v${version}`);
+      const command = (...kinds) => `gh ${uploadArgs({ repo, tag, paths: kinds.map(kind => join(releaseDir, names[kind])) }).join(' ')}`;
+      log(`4. would run ${command('setup', 'blockmap', 'zip')}, on copies of these files, compare what GitHub holds with the ones built, then run ${command('yml')}`);
+      log(`5. would check that v${version} still points at ${head.slice(0, 7)}, that each Windows asset's digest is the one of the file built, that the served latest.yml is this one, and that /releases/latest is still v${version}`);
       return 0;
     }
 
@@ -484,13 +494,15 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
     // to a release that has since stopped being the latest, moved its tag or
     // been given Windows files.
     await checkRelease({ repo, version, head, names });
-    for (const args of [first, last]) {
-      const uploaded = await run('gh', args);
-      if (uploaded.code !== 0) throw new Refusal(`gh ${args.slice(0, 3).join(' ')} failed: ${firstLine(uploaded.stderr)}`);
-    }
-    log(`4. uploaded ${[artifacts.setup, artifacts.blockmap, artifacts.zip, artifacts.yml].map(f => basename(f)).join(', ')} to v${version}`);
+    await upload({ repo, version, head, releaseDir, files, names, log });
+    log(`4. uploaded ${Object.values(names).join(', ')} to ${tag}`);
 
-    await readBack({ repo, version, head, files: [artifacts.setup, artifacts.blockmap, artifacts.zip, artifacts.yml], yml: artifacts.yml });
+    try {
+      await readBack({ repo, tag, head, files, manifest: names.yml });
+    } catch (err) {
+      if (!(err instanceof Refusal)) throw err;
+      throw new Refusal(offeredBut(err, { repo, tag, head, files, names }));
+    }
     log('5. GitHub serves exactly what was built');
     log(`   ${artifacts.setup}`);
     log(`   https://github.com/${repo}/releases/tag/v${version}`);

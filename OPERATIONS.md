@@ -994,12 +994,16 @@ a build of the version being released.
 4. writes the notes from that changelog entry, and from each one under it that is newer than the last version
    published (2.0.7 went out inside 2.1.0): each is then under its version. They end on the footer saying the dmg and the zip are
    signed and notarized, in the form of `v1.7.1`. A long dash stops it;
-5. `gh release create v<version>` with the dmg, the zip and `latest-mac.yml`, on the exact commit
-   built (`--target`), as the latest release. It sends copies nothing else writes, once each has the
-   `sha256` taken when the build ended: one that differs, and nothing is sent;
+5. makes a **draft** of `v<version>` (`gh release create --draft`) with the dmg, the zip and
+   `latest-mac.yml`, on the exact commit built (`--target`). It sends copies nothing else writes, once
+   each has the `sha256` taken when the build ended: one that differs, that is gone, or that is a link,
+   and nothing is sent. Nobody is offered a draft. It then compares what the draft holds with those
+   `sha256`, checks that the tag still does not exist, and only then makes the version public and the
+   latest (`gh release edit --draft=false --latest`), which is what creates the tag;
 6. reads back what GitHub serves: the tag on that commit, the `sha256` digest of every asset
    and of `latest-mac.yml` against the ones taken when the build ended, and `/releases/latest`. A refusal
-   here says that the version is public: do not announce it, nothing is taken back by itself;
+   here says that the version is public: do not announce it, nothing is taken back by itself (*When a
+   release stops*, below);
 7. from a worktree, **moves** (never copies) the dmg, the zip, their blockmaps, `latest-mac.yml`,
    `builder-debug.yml` and `mac-arm64` into the kept folder. It checks again what step 2 checked
    before building: it overwrites no file of this version with other bytes, and replaces the
@@ -1010,6 +1014,23 @@ a build of the version being released.
 
 `latest-mac.yml` must be in the release assets or `electron-updater` throws and every client
 silently drops to the GitHub-API fallback.
+
+#### When a release stops
+
+A cut of the network never leaves a public version incomplete, and nothing is deleted by itself. The last
+lines say what is on GitHub and give the commands, to run as they are printed:
+
+| What it says | What is on GitHub | What to do |
+|---|---|---|
+| Nothing of `v<version>` is on the repository | nothing | the same command again |
+| A draft of `v<version>` is on the repository | a draft, which nobody else sees | `gh release delete v<version> --repo <repo> --yes`, then the same command again |
+| What is left is not known | GitHub did not answer | the same command again once it does: it says what is there, and publishes only over nothing |
+| `v<version>` is public, and not proven to be what was built | a public version with other files, or on another commit | do not announce it; `gh release delete v<version> --repo <repo> --cleanup-tag --yes`, then the same command again. When GitHub only stopped answering, it gives the `sha256` to compare instead |
+| `v<version>` is public and exactly what was built, but not the latest | the right files | `gh release edit v<version> --repo <repo> --latest` |
+
+After the last one, or when the comparison made by hand agrees, the version is out and steps 7 to 9 have not run: a
+build made in a worktree is still in its `release/`. A second run never takes a draft for a published version: only a
+public one asks for the next version number. No token is printed, whatever `gh` answers.
 
 #### What a version goes out with: `npm run check:freshness`
 
@@ -1096,12 +1117,18 @@ npm run release:win                # build, check, and add the Windows files to 
    `resources\app-update.yml` feeds from `build.publish`, node-pty (with `conpty.dll` and
    `OpenConsole.exe`), better-sqlite3, the Node hooks and every MCP bundle are unpacked, and
    nothing the app never loads is shipped;
-4. `gh release upload v<version>` with the installer, its blockmap and the zip, then
-   `latest.yml`, so that no installed Tars reads a `latest.yml` whose installer is not there
-   yet; never over a file already there (an attempt that stopped half way leaves files that
-   `gh release delete-asset` removes);
-5. reads back what GitHub serves: the tag still on the commit built, the `sha256` digest of
-   every Windows asset, `latest.yml` byte for byte, and `/releases/latest` still `v<version>`.
+4. `gh release upload v<version>` with the installer, its blockmap and the zip, compares what
+   GitHub then holds with the `sha256` taken before step 3, and only then sends `latest.yml`,
+   so that no installed Tars reads a `latest.yml` whose installer is not proven there. It
+   sends copies nothing else writes, as on macOS and by the same code
+   (`scripts/release-files.mjs`); never over a file already there;
+5. reads back what GitHub serves, against those same `sha256`: the tag still on the commit
+   built, every Windows asset, `latest.yml` byte for byte, and `/releases/latest` still
+   `v<version>`.
+
+Stopped half way, it names the Windows files on GitHub and gives one `gh release delete-asset`
+per file, `latest.yml` first: run them, then `npm run release:win` again. A second run tells
+half a Windows build from a released one, and refuses a version still a draft.
 
 The dry run does 1, and 3 when `release/` holds a Windows build of this version, and says what
 the rest would do. Until the Windows half is out, every Windows install stays where it is:
