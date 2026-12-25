@@ -10,12 +10,14 @@ import { apiUrl, bearer, curl, headBytes, tarsProvesInstance } from '../tars-hoo
 const ANSWER_BYTES = 4000;
 /** How long one permission question is asked of Tars, at most, across its `pending` answers. */
 const PERMISSION_ASK_MS = 70 * 60_000;
+/** How long kilo has to say it took an answer: Tars waits 10 s for it (electron/services/permission-asks.ts CONFIRM_MS). */
+const TAKEN_MS = 5000;
 
 /**
  * The plugin's hooks for one kilo process. `send(route, body)` posts to Tars and resolves with its JSON answer, or
  * null; `pid` is kilo's, which Tars checks is its terminal's CLI.
  */
-export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
+export function createTarsKilo({ client, env, send, pid, pollMs = 1000, takenMs = TAKEN_MS }) {
   const agentId = env.CLAUDE_AGENT_ID;
   if (!agentId || !env.CLAUDE_MGR_API_TOKEN) return {};
 
@@ -34,6 +36,10 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
   let busy = false;
   /** Permission questions kilo answered meanwhile (its card, or --auto in its TUI): never answered again. */
   const answered = new Set();
+  /** Permission questions Tars holds: it is told how each one closed. */
+  const asked = new Set();
+  /** The answers given to kilo, each until its question closes. */
+  const closing = new Map();
 
   async function register(id, source) {
     root = id;
@@ -101,6 +107,37 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
     await post('/api/hooks/status', { session_id: id, status: 'running', event: 'UserPromptSubmit', hook: 'UserPromptSubmit', ...(prompt ? { current_task: prompt } : {}) });
   }
 
+  /**
+   * Gives Tars's answer to kilo: undefined once kilo's own event said the question closed, else why it did not. The
+   * client a plugin gets has no call for this route, the one that takes a refusal's reason; its raw client posts it
+   * (read in kilo 7.9.0's binary, 24/12). An error comes back as `error`, a question still open as `false`.
+   */
+  async function giveToKilo(p, decision, reason) {
+    let late;
+    const closed = Promise.race([
+      new Promise((r) => { closing.set(p.id, r); }),
+      new Promise((r) => { late = setTimeout(r, takenMs, 'Kilo did not say that it took the answer'); }),
+    ]);
+    const reply = async () => {
+      const r = await client._client.post({
+        url: '/permission/{requestID}/reply',
+        path: { requestID: p.id },
+        body: decision === 'allow' ? { reply: 'once' } : { reply: 'reject', ...(reason ? { message: String(reason) } : {}) },
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (r?.error) return `Kilo answered with an error: ${r.error.name ?? ''} ${r.error.message ?? r.error.data?.message ?? ''}`.trim();
+      return r?.data === false ? 'Kilo refused the answer and still asks' : closed;
+    };
+    try {
+      return await Promise.race([closed, reply()]);
+    } catch (err) {
+      return `Kilo could not be given the answer: ${err?.message ?? err}`;
+    } finally {
+      clearTimeout(late);
+      closing.delete(p.id);
+    }
+  }
+
   async function permissionAsked(id, p) {
     // Every field as text, one that is not text as its JSON, named in json_fields; one with no value left out: the
     // route takes anything else for a question it does not hold whole, and hands it back (hooks-routes.ts askedFields).
@@ -116,7 +153,9 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
     const question = {
       session_id: id, tool: String(p.permission ?? ''), tool_use_id: String(p.id ?? ''), input: fields,
       ...(json.length ? { json_fields: json.sort() } : {}),
+      confirms: true,
     };
+    asked.add(p.id);
     const until = Date.now() + PERMISSION_ASK_MS;
     while (Date.now() < until) {
       const answer = await post('/api/hooks/permission', question);
@@ -128,18 +167,16 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
         continue;
       }
       if (decision === 'allow' || decision === 'deny') {
-        try {
-          await client.permission.reply({
-            requestID: p.id,
-            reply: decision === 'allow' ? 'once' : 'reject',
-            ...(decision === 'deny' && answer.reason ? { message: String(answer.reason) } : {}),
-          });
-        } catch {
-          // Kilo's card stays, and the person answers there.
-        }
-        return;
+        const why = await giveToKilo(p, decision, answer.reason);
+        if (why === undefined || answered.has(p.id)) return;
+        // Kilo still asks: Tars says so to whoever answered, and goes on holding the question.
+        await post('/api/hooks/permission-taken', { session_id: id, tool_use_id: question.tool_use_id, not_taken: why.slice(0, 300) });
+        await new Promise((r) => setTimeout(r, pollMs));
+        if (answered.has(p.id)) return;
+        continue;
       }
       // `ask`, or no Tars: kilo's own card, and the agent waits on it.
+      asked.delete(p.id);
       await post('/api/hooks/status', { session_id: id, status: 'waiting', waiting_reason: 'permission', tool_name: question.tool, tool_input: fields });
       return;
     }
@@ -159,7 +196,13 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
         }
         const id = p.sessionID ?? info?.sessionID ?? p.part?.sessionID;
         if (event.type === 'permission.replied') {
-          if (p.requestID) answered.add(p.requestID);
+          // The one word that a question closed, whoever answered it: Tars closes its own on this, never on its answer.
+          if (!p.requestID) return;
+          answered.add(p.requestID);
+          closing.get(p.requestID)?.();
+          if (asked.delete(p.requestID)) {
+            await post('/api/hooks/permission-taken', { session_id: id, tool_use_id: p.requestID, decision: p.reply === 'reject' ? 'deny' : 'allow' });
+          }
           return;
         }
         if (!id || children.has(id)) return;

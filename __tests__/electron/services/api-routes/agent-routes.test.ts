@@ -68,6 +68,7 @@ import { resetLaunches } from '../../../../electron/core/agent-launch';
 import { agents, saveAgents, killStalePty } from '../../../../electron/core/agent-manager';
 import { ptyProcesses, writeProgrammaticInput } from '../../../../electron/core/pty-manager';
 import { spawnAgentPty } from '../../../../electron/core/agent-pty';
+import { attachTerminalMirror, dialogOnScreen } from '../../../../electron/core/terminal-mirror';
 import { RouteApp, RouteContext, RouteRequest, SendJson } from '../../../../electron/services/api-routes/types';
 import { AgentStatus, AppSettings } from '../../../../electron/types';
 
@@ -585,6 +586,24 @@ describe('agent-routes', () => {
       expect(sendJson.mock.calls[0][1]).toBeUndefined();
       expect(sendJson.mock.calls[0][0]).toMatchObject({ success: true, held: true, heldReason: expect.stringMatching(/shows a dialog/) });
       expect(agent.status).toBe('waiting');
+    });
+
+    // Failure written first: the sender is told that a dialog shows when none is on the screen any more, or that somebody
+    // is typing, and neither is so (core/terminal-mirror.ts questionOutOfSight).
+    it('says that the question is no longer to be seen, when it is not', async () => {
+      const mockPty = liveCliTerminal('pty-1');
+      attachTerminalMirror(mockPty as never, { cols: 80, rows: 24, watchRepaint: false, label: 'a1', cli: 'claude' });
+      const draw = mockPty.onData.mock.calls.at(-1)![0] as (data: string) => void;
+      draw('Select a model\r\n> 1. Default\r\n\r\nenter to select · esc to cancel');
+      expect(dialogOnScreen(mockPty as never)).toBe(true);
+      draw('\x1b[2J\x1b[H');
+      agents.set('a1', makeAgent({ id: 'a1', status: 'idle', ptyId: 'pty-1' }));
+      vi.mocked(writeProgrammaticInput).mockReturnValueOnce('held' as never);
+      const app = makeRouteApp();
+      registerAgentRoutes(app, ctx);
+      const sendJson = vi.fn();
+      await findHandler(app, 'POST', 'dispatch')(makeReq({ params: { id: 'a1' }, body: { message: 'yes go on' } }), sendJson, ctx);
+      expect(sendJson.mock.calls[0][0]).toMatchObject({ held: true, heldReason: expect.stringMatching(/no longer shows.*input field shows/) });
     });
 
     it('does the same for /message: held, not refused', async () => {

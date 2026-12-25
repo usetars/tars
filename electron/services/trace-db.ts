@@ -21,12 +21,15 @@ import type { UploadPayload } from './trace-upload';
 
 type Asked<F> = F extends (...args: infer A) => infer R ? (...args: A) => Promise<R> : never;
 /** The store's calls that only its own thread may make: pieces, transactions and what it is told at its start. */
-type Inside = 'close' | 'inTransaction' | 'setBodiesDropped' | 'waitForLock' | 'scanTotals' | 'sweepStep' | 'counted' | 'counting' | 'sweeping' | 'removing' | 'exporting';
+type Inside = 'close' | 'inTransaction' | 'setBodiesDropped' | 'waitForLock' | 'scanTotals' | 'sweepStep' | 'counted' | 'counting' | 'sweeping' | 'removing' | 'exporting' | 'readingQueued';
 
 export type TraceDb = { [K in Exclude<keyof LocalTraceDb, Inside>]: Asked<LocalTraceDb[K]> } & {
   /** The sessions that may be used to train models, as the private list says now: from the next call on. */
   setTrainable(traceIds: string[]): Promise<void>;
-  /** Every call made so far answered, and those their answers made: true, or false when `ms` ran out first. */
+  /**
+   * Every call made so far answered, and those their answers made: true, or false when `ms` ran out first. A count for
+   * the share state (readQueued) is not waited for: it writes nothing, and lets the others by.
+   */
   idle(ms: number): Promise<boolean>;
   /** What was asked is done, then the store is closed. */
   close(): Promise<void>;
@@ -53,7 +56,7 @@ function inThread(file: string, trainable: string[]): TraceDb {
   const worker = new Worker(WORKER_FILE, { name: 'tars-traces', workerData: { file, trainable } });
   // Never what keeps Tars from ending: the quit waits for it on its own (traces-runtime.ts flushTraces).
   worker.unref();
-  const pending = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>();
+  const pending = new Map<number, { call: string; resolve(v: unknown): void; reject(e: Error): void }>();
   let calls = 0;
   let dead = false;
   let closed: Promise<void> | undefined;
@@ -74,7 +77,7 @@ function inThread(file: string, trainable: string[]): TraceDb {
   const ask = (call: string, args: unknown[]) => new Promise<unknown>((resolve, reject) => {
     if (dead || (closed && call !== 'close')) { reject(new Error('the trace store is closed')); return; }
     const id = ++calls;
-    pending.set(id, { resolve, reject });
+    pending.set(id, { call, resolve, reject });
     try { worker.postMessage({ id, call, args }); } catch (err) { pending.delete(id); reject(err as Error); }
   });
   const own: Record<string, unknown> = {
@@ -83,7 +86,7 @@ function inThread(file: string, trainable: string[]): TraceDb {
       for (let quiet = 0; quiet < 3;) {
         if (Date.now() > until) return false;
         // A few turns with nothing asked: an answer may ask for more.
-        quiet = pending.size ? 0 : quiet + 1;
+        quiet = [...pending.values()].some(p => p.call !== 'readQueued') ? 0 : quiet + 1;
         await new Promise(r => setTimeout(r, 5));
       }
       return true;

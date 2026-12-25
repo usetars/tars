@@ -33,7 +33,7 @@ export function TemplateFactRows({ facts }: { facts: TemplateFacts }) {
             {permissionWord(facts.permissionMode)}
           </span>
         ) : (
-          <p className="text-xs text-foreground">{permissionWord(facts.permissionMode)}</p>
+          <p className="text-xs text-foreground">{permissionWord(facts.permissionMode, facts.neverAsks)}</p>
         )}
       </FactRow>
       <FactRow label="Folders">

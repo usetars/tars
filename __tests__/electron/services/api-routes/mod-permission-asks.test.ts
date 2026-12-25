@@ -578,7 +578,8 @@ describe("the mod's question to Tars", () => {
     const agentApp = makeRouteApp();
     registerAgentRoutes(agentApp, ctx);
     const all = [...agentApp.routes, ...app.routes].map(r => String(r.pattern));
-    expect(all.filter(p => /permission/i.test(p))).toEqual(['/api/hooks/permission']);
+    // permission-taken says that a question closed, and answers no ask (lead-answers-routes.test.ts, 30).
+    expect(all.filter(p => /permission/i.test(p))).toEqual(['/api/hooks/permission', '/api/hooks/permission-taken']);
   });
 });
 

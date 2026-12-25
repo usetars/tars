@@ -70,7 +70,9 @@ export class AntigravityProvider implements CLIProvider {
     }
     // Its mode; never `--effort` (getModels).
     const mode = agyModeArgs(params.permissionMode);
-    command += ` ${mode[0]}${mode.length > 1 ? ` ${shellQuote(mode[1])}` : ''}`;
+    for (let i = 0; i < mode.length; i += 2) {
+      command += ` ${mode[i]}${mode[i + 1] !== undefined ? ` ${shellQuote(mode[i + 1])}` : ''}`;
+    }
     // The conversation to continue, already found on disk (utils/resume-session.ts). Not on a restart's fork: agy
     // continues a conversation under its own id, the one the restart just killed, whose every post Tars refuses
     // (hooks-routes.ts, the tombstone). Such a restart starts a new conversation.

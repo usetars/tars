@@ -9,7 +9,8 @@ import { TraceUploader, type UploadBuild, type UploadPayload } from './trace-upl
  * document, an export, what a session's upload sends).
  *
  * What may take long is cut in pieces (LONG): a deletion by session, a sweep by session, an export by line, the first
- * count of a store 2.1.0 wrote by rows. The thread answers what else waits between two.
+ * count of a store 2.1.0 wrote by rows, the models of the sessions to share by time. The thread answers what else waits
+ * between two.
  */
 
 /** What a piece says when another program held the store: wait a little before the next. */
@@ -17,6 +18,8 @@ export const LOCKED = 'locked';
 type Pieces<T> = Generator<typeof LOCKED | undefined, T, void>;
 /** Tries of one piece refused at a lock, each after better-sqlite3's own wait of 5 s. */
 const LOCKED_TRIES = 24;
+/** The longest the share state, and each piece of what it counts, reads the requests' models before it lets others by. */
+export const VIEW_MS = 200;
 
 export class LocalTraceDb extends TraceStore {
   constructor(file: string, trainable: Trainable) {
@@ -36,6 +39,15 @@ export class LocalTraceDb extends TraceStore {
   /** What a session's upload sends (trace-upload.ts buildPayload), read, scrubbed and cut in batches here. */
   buildUpload(q: UploadBuild): UploadPayload | null {
     return TraceUploader.build(this, q);
+  }
+
+  /** The models uploadView had no time to read, so that its next answer holds the queue. */
+  readQueued(clientVersion: string, since?: number): void {
+    whole(this.readingQueued(clientVersion, since));
+  }
+
+  *readingQueued(clientVersion: string, since?: number): Pieces<void> {
+    while (!this.uploadView(clientVersion, since, VIEW_MS).queue) yield;
   }
 
   *counted(): Pieces<void> {
@@ -98,4 +110,4 @@ function whole<T>(pieces: Pieces<T>): T {
 }
 
 /** The calls cut in pieces, by name, and the generator that does each. */
-export const LONG = { stats: 'counting', sweep: 'sweeping', remove: 'removing', exportTo: 'exporting' } as const;
+export const LONG = { stats: 'counting', sweep: 'sweeping', remove: 'removing', exportTo: 'exporting', readQueued: 'readingQueued' } as const;

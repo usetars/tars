@@ -53,7 +53,7 @@ export default function TerminalsView() {
     stopAgent,
     wakeAgent,
     removeAgent,
-    sendInput,
+    sendLine,
     createAgent,
   } = useElectronAgents();
   const { projects, openFolderDialog } = useElectronFS();
@@ -82,7 +82,6 @@ export default function TerminalsView() {
   const [terminalFontSize, setTerminalFontSize] = useState(11);
   const pendingStartRef = useRef<{ agentId: string; prompt: string; options?: { model?: string; provider?: import('@/types/electron').AgentProvider; localModel?: string } } | null>(null);
   const [terminalTheme, setTerminalTheme] = useState<'dark' | 'light'>('dark');
-  const [terminalSettingsLoaded, setTerminalSettingsLoaded] = useState(!isElectron());
   // Remember last focused agent per custom tab so Ctrl+Tab restores focus where the user left it
   const lastFocusedByTabRef = useRef<Map<string, string>>(new Map());
   // Set by handleCycleTab; consumed by handleTerminalReady once the destination
@@ -95,17 +94,13 @@ export default function TerminalsView() {
 
   // Load terminal settings from app settings
   useEffect(() => {
-    if (!isElectron() || !window.electronAPI?.appSettings) {
-      setTerminalSettingsLoaded(true);
-      return;
-    }
+    if (!isElectron() || !window.electronAPI?.appSettings) return;
     window.electronAPI.appSettings.get().then((settings) => {
       if (settings) {
         if (settings.terminalFontSize) setTerminalFontSize(settings.terminalFontSize);
         if (settings.terminalTheme) setTerminalTheme(settings.terminalTheme);
         setAutoStartOnLaunch(settings.autoStartAgentsOnLaunch !== false);
       }
-      setTerminalSettingsLoaded(true);
     });
   }, []);
 
@@ -307,9 +302,9 @@ export default function TerminalsView() {
   const panelIdsRef = useRef<string[]>([]);
   const hasPanel = useCallback((index: number) => index < panelIdsRef.current.length, []);
 
-  // Core hooks - delay terminal init until settings are loaded to avoid wrong font size
+  // Core hooks. The agents at once, not once the settings are read: a panel has to know whose question is open.
   const multiTerminal = useMultiTerminal({
-    agents: terminalSettingsLoaded ? visibleAgents : [],
+    agents: visibleAgents,
     initialFontSize: terminalFontSize,
     onFontSizeChange: (size) => {
       setTerminalFontSize(size);
@@ -348,8 +343,8 @@ export default function TerminalsView() {
   // sensor/dropData memoization documented in useTerminalDnd.ts and
   // TerminalPanel.tsx.
   const handleSkillDrop = useCallback(async (skillName: string, agentId: string) => {
-    await sendInput(agentId, `use this skill: ${skillName}\n`);
-  }, [sendInput]);
+    await sendLine(agentId, `use this skill: ${skillName}`);
+  }, [sendLine]);
   const dnd = useTerminalDnd({ onSkillDrop: handleSkillDrop });
 
   // ProjectTabBar is memoized and reads a stable `projectPaths` array (see

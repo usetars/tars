@@ -153,6 +153,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('agent:keepPermission', id, fingerprint),
     sendInput: (params: { id: string; input: string }) =>
       ipcRenderer.invoke('agent:input', params),
+    /** A line Tars makes for a gesture, never keys: it waits for a question on the screen to be answered. */
+    sendLine: (params: { id: string; line: string }) =>
+      ipcRenderer.invoke('agent:line', params),
     wake: (id: string) =>
       ipcRenderer.invoke('agent:wake', id),
     setFirstTask: (params: { id: string; task: string | null }) =>
@@ -397,6 +400,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('fs:list-projects'),
     readTextFile: (filePath: string) =>
       ipcRenderer.invoke('fs:read-text-file', filePath),
+    isSvg: (filePath: string) =>
+      ipcRenderer.invoke('fs:is-svg', filePath),
     writeTextFile: (params: { filePath: string; content: string }) =>
       ipcRenderer.invoke('fs:write-text-file', params),
     readProjectFiles: (params: { paths: string[]; relative: string[] }) =>

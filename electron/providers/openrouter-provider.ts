@@ -9,7 +9,7 @@ import type {
   ProviderModel,
   HookConfig,
 } from './cli-provider';
-import { servedPathMatches, roleToolFlags, promptOperand, effortFlag, resumeFlags, shellQuote, keyProviderEnv } from './cli-provider';
+import { servedPathMatches, permissionModeFlag, roleToolFlags, promptOperand, effortFlag, resumeFlags, shellQuote, keyProviderEnv } from './cli-provider';
 import { DATA_DIR, GITHUB_REPO } from '../constants';
 import { addMcpServerToJson, removeMcpServerFromJson } from '../utils/mcp-json';
 
@@ -72,11 +72,7 @@ export class OpenRouterProvider implements CLIProvider {
       command += ' --verbose';
     }
 
-    if (params.permissionMode === 'auto') {
-      command += ' --permission-mode auto';
-    } else if (params.permissionMode === 'bypass') {
-      command += ' --permission-mode bypassPermissions';
-    }
+    command += permissionModeFlag(params.permissionMode);
 
     command += roleToolFlags(params.orchestratorMode);
 

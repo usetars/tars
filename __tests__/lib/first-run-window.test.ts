@@ -74,10 +74,10 @@ describe('W3, W4, W5. the setup list under the folder', () => {
     expect(items.find(i => i.step === 'ci')!.label).toMatch(/CI workflow/i);
     expect(items.find(i => i.step === 'claudeMd')!.label).toBe('A short AGENTS.md: the checks, each agent\'s area, and how a change is delivered.');
   });
-  it('W3. an older Claude Code that does not read the project\'s AGENTS.md is offered the one line that leads it there', () => {
-    const line = setupItems(plain({ claudeMd: { exists: false, preview: '@AGENTS.md\n', file: 'CLAUDE.md', leads: 'AGENTS.md' } })).find(i => i.step === 'claudeMd')!;
-    expect(line.label).toBe('A one-line CLAUDE.md: your version of Claude Code reads AGENTS.md through it.');
-    expect(line.seeIt).toBe('@AGENTS.md\n');
+  it('W3. an older Claude Code that reads no AGENTS.md is offered a full CLAUDE.md, as in 2.1.1', () => {
+    const line = setupItems(plain({ claudeMd: { exists: false, preview: PREVIEW_MD, file: 'CLAUDE.md' } })).find(i => i.step === 'claudeMd')!;
+    expect(line.label).toBe('A short CLAUDE.md: the checks, each agent\'s area, and how a change is delivered.');
+    expect(line.seeIt).toBe(PREVIEW_MD);
   });
   it('W4. the lines that write a file show it: the CI workflow and AGENTS.md, as main would write them', () => {
     const items = setupItems(plain());

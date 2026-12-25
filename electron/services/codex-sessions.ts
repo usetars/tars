@@ -224,6 +224,14 @@ export interface CodexSessionWatchDeps {
   notSignedIn?: (agentId: string, text: string) => void;
 }
 
+/**
+ * What codex has logged of the turn an agent is at: its calls answered, those with no output yet, and which turn it last
+ * stopped or ended. What an answer typed into its dialog did is read here (screen-questions.ts), never off the screen.
+ * `asks`: the command of the one call open, the only one that can be asking; undefined when that is not sure. `readAt`:
+ * when the log was last read to its end, all it holds taken in: codex writes it a little after what it notes happens.
+ */
+export interface CodexLogged { session: string; turn: string; outputs: number; open: number; readAt: number; asks?: string; stopped?: string; ended?: string }
+
 interface Launch {
   agentId: string;
   cwd: string;
@@ -243,6 +251,13 @@ interface Bound {
   asking: boolean;
   /** What codex wrote since its last tool call, in order: the turn's answer is its report (reportOf), not its last line alone. */
   said?: string[];
+  /** What `loggedOf` answers, its calls by their ids, each with its command when it is one. */
+  turn?: { id: string; outputs: number; open: Map<string, string | undefined> };
+  /** codex began an agent or a thread of its own: its questions show in the same terminal, its calls in another log. */
+  spawned?: boolean;
+  stopped?: string;
+  ended?: string;
+  readAt?: number;
   /** Bound as resumed: no session_meta comes, so its registration is posted at its first lines. */
   resumed?: boolean;
 }
@@ -324,6 +339,33 @@ function linesOf(state: { pending: Buffer }, chunk: Buffer): string[] {
   return lines;
 }
 
+/** The command a call runs, whole, or undefined for a call that is none or cannot be read. */
+function commandOf(call: { name?: unknown; arguments?: unknown }): string | undefined {
+  if (call.name !== 'exec_command' || typeof call.arguments !== 'string') return undefined;
+  try {
+    const cmd = (JSON.parse(call.arguments) as { cmd?: unknown } | null)?.cmd;
+    return typeof cmd === 'string' ? cmd : undefined;
+  } catch { return undefined; }
+}
+
+/** Keeps what one line of the session says of its turn (CodexLogged). */
+function noteTurn(b: Bound, entry: unknown): void {
+  const p = (entry as { payload?: { type?: unknown; turn_id?: unknown; call_id?: unknown; name?: unknown; arguments?: unknown } } | null)?.payload;
+  const kind = typeof p?.type === 'string' ? p.type : '';
+  if (typeof p?.turn_id === 'string') {
+    if (kind === 'task_started') b.turn = { id: p.turn_id, outputs: 0, open: new Map() };
+    else if (kind === 'turn_aborted') b.stopped = p.turn_id;
+    else if (kind === 'task_complete') b.ended = p.turn_id;
+  }
+  if (p?.name === 'spawn_agent' || p?.name === 'create_thread') b.spawned = true;
+  if (!b.turn || typeof p?.call_id !== 'string') return;
+  if (kind.endsWith('_call')) b.turn.open.set(p.call_id, commandOf(p));
+  else if (kind.endsWith('_output')) {
+    b.turn.open.delete(p.call_id);
+    b.turn.outputs++;
+  }
+}
+
 export class CodexSessionWatch {
   private launches: Launch[] = [];
   private bound = new Map<string, Bound>();
@@ -364,6 +406,15 @@ export class CodexSessionWatch {
   /** Whether anything is waited on or followed: no codex agent, no reading. */
   get busy(): boolean {
     return this.launches.length > 0 || this.bound.size > 0;
+  }
+
+  /** What codex has logged of this agent's turn, or undefined when Tars follows no turn of it. */
+  loggedOf(agentId: string): CodexLogged | undefined {
+    const b = [...this.bound.values()].find(x => x.agentId === agentId);
+    if (!b?.turn) return undefined;
+    const { id, outputs, open } = b.turn;
+    const asks = open.size === 1 && !b.spawned ? [...open.values()][0] : undefined;
+    return { session: b.sessionId, turn: id, outputs, open: open.size, readAt: b.readAt ?? 0, asks, stopped: b.stopped, ended: b.ended };
   }
 
   /** The rollouts to look at: changed since the oldest launch waited on, in the day folders that can hold them. */
@@ -511,9 +562,14 @@ export class CodexSessionWatch {
   }
 
   private async follow(file: string, b: Bound): Promise<void> {
+    const at = this.deps.now();
     let chunk: Buffer;
     try { chunk = readFrom(file, b.offset); } catch { return; }
-    if (!chunk.length) return;
+    if (chunk.length) await this.takeIn(b, chunk);
+    if (!b.pending.length) b.readAt = at;
+  }
+
+  private async takeIn(b: Bound, chunk: Buffer): Promise<void> {
     b.offset += chunk.length;
     if (b.resumed && !b.registered) {
       b.registered = true;
@@ -524,6 +580,7 @@ export class CodexSessionWatch {
       // Each line parsed once (a command's line holds up to 64 KiB of its output), for its tool call and its event.
       let entry: unknown;
       try { entry = JSON.parse(line); } catch { continue; }
+      noteTurn(b, entry);
       // A tool call's command end or output line, for the agent's traced session (trace feature C1).
       const call = this.deps.toolCall ? codexToolPartOfEntry(entry) : null;
       if (call) this.deps.toolCall!(b.agentId, call);

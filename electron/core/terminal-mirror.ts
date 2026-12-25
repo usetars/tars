@@ -105,6 +105,10 @@ interface Mirror {
   /** The CLI this terminal runs (its binary, `codex`, `agy`, `claude`...), or undefined when nobody said: a dialog of
    *  one CLI is looked for in that CLI's terminal alone (codexDialogOnScreen, agyDialogOnScreen). */
   cli?: string;
+  /** The question seen open here, by which CLI's reader, until that CLI's own field shows that it is over (questionOpen). */
+  asked?: Question;
+  /** When this terminal last took another size (REDRAW_MS). */
+  resizedAt?: number;
   /** The last snapshot, until the next write or resize. A full mirror
    *  serializes on the main process in about 24 ms at rest at 2,500 lines (100
    *  to 230 ms at 5,000 under load, the Audit's gate of #319), and agent:get asks
@@ -183,6 +187,9 @@ function forget(pty: IPty, mirror: Mirror): void {
 export function resizeTerminalMirror(pty: IPty | undefined, cols: number, rows: number): void {
   const mirror = pty && mirrors.get(pty);
   if (!mirror || !isTerminalSize(cols, rows)) return;
+  // Read before the rows go: a question may no longer fit in the new size, and is as open as before.
+  questionOpen(pty);
+  if (cols !== mirror.term.cols || rows !== mirror.term.rows) mirror.resizedAt = Date.now();
   mirror.snapshot = undefined;
   mirror.term.resize(cols, rows);
   // xterm reflows the normal screen into the new width, and leaves each line
@@ -261,11 +268,16 @@ const HELD_PEER_MESSAGE = /^(?:❯\s*)?Deliver\s+this\s+message\s+to\b|\bto\s+al
  * the model), and Qwen Code writes "(esc to cancel, 4s)" in one; a person's keys typed then go into the field, where the
  * draft model must follow them. Read in Claude's terminal alone: Qwen Code's own question ends on "4. No, suggest
  * changes (esc)" and its spinner on "(esc can cancel, 4s)", neither Claude's footer (measured 2026-12-20). `footer` is
- * those rows joined: in a narrow terminal claude cuts a footer between words.
+ * those rows joined: in a narrow terminal claude cuts a footer between words. "enter to confirm ·" before Esc is a
+ * dialog's whatever Esc does there ("esc to decline", 2.1.354, 2026-12-24): the Enter that ends a message answers it.
+ * After a key it does not take, the same dialog, open still, ends on "Not answered yet · ↑/↓ to choose · esc to decline",
+ * and the question which folder to add on "(your text is dropped) · esc to exit" (2.1.354, the same day). Read as the
+ * last words of the screen: said in an answer, others follow them.
  */
 function claudeDialogFooter(footer: string): boolean {
   return /\bEsc\s+to\s+cancel\b/.test(footer) || /·\s*esc\s+to\s+(?:cancel|close|go\s+back)\b|\besc\s+to\s+cancel\s*·/.test(footer)
-    || ACCOUNT_QUESTION_FOOTER.test(footer);
+    || /\benter\s+to\s+confirm\s*·\s*esc\s+to\s+[a-z]/i.test(footer)
+    || /(?:\bnot\s+answered\s+yet\s*·.*·\s*esc\s+to\s+[a-z ]+|·\s*esc\s+to\s+(?:decline|exit))$/i.test(footer);
 }
 
 /**
@@ -302,14 +314,111 @@ const ACCOUNT_QUESTION_TITLE = /^\s*This session belongs to another account\s*$/
  * an orchestrator keeps the channel, and can. Both the footer and that dialog
  * belong to Claude's terminal alone: a codex agent at rest quotes them on the
  * last row of its answer, where they are only words.
+ *
+ * And true from then on, whatever the screen shows, until that CLI's own field
+ * is back on it (questionOpen).
  */
 export function dialogOnScreen(pty: IPty | undefined): boolean {
-  const rows = bottomRows(pty);
-  if (!rows) return false;
-  return (runs(pty, 'claude') && (claudeDialogFooter(joined(rows)) || rows.some(row => HELD_PEER_MESSAGE.test(row))))
-    || (runs(pty, 'agy') && rows.some(row => AGY_PICKER_FOOTER.test(row)))
-    || codexDialogOnScreen(pty) !== undefined || agyDialogOnScreen(pty) !== undefined;
+  return questionOpen(pty) !== undefined;
 }
+
+/** A question on a CLI's screen: whose, and what it asks when its title can be read. */
+interface Question { cli: 'claude' | 'codex' | 'agy'; title?: string }
+
+/** The question the rows of the screen show now. */
+function questionSeen(pty: IPty | undefined): Question | undefined {
+  const rows = bottomRows(pty);
+  if (!rows) return undefined;
+  const codex = codexDialogOnScreen(pty);
+  if (codex !== undefined) return { cli: 'codex', title: codex };
+  const agy = agyDialogOnScreen(pty);
+  if (agy !== undefined) return { cli: 'agy', title: agy };
+  if (runs(pty, 'claude') && (claudeDialogFooter(joined(rows)) || rows.some(row => HELD_PEER_MESSAGE.test(row)))) return { cli: 'claude' };
+  if (runs(pty, 'agy') && rows.some(row => AGY_PICKER_FOOTER.test(row))) return { cli: 'agy' };
+  const form = codexFormShown(pty);
+  if (form !== undefined) return { cli: 'codex', title: form };
+  // What codex keeps of a question its terminal is too short for: the answer it marks, its title cut or gone.
+  if (codexAnswerMarked(pty)) return { cli: 'codex', title: mirrors.get(pty!)?.asked?.title };
+  return undefined;
+}
+
+/**
+ * The question open in the terminal of `pty`: one rule for every CLI whose questions are read from the screen. A
+ * question seen open is over only on a proof, that CLI's own field back on the screen (FIELD_BACK), and never because
+ * its rows are gone: a terminal made too short or too narrow for it, or a long one that scrolls, hides it, and an Enter
+ * would answer it all the same. In doubt it is open: Tars types nothing, and what waits is told of (heldDialogWords).
+ * A screen being drawn again for a new size proves nothing (REDRAW_MS).
+ */
+function questionOpen(pty: IPty | undefined): Question | undefined {
+  const mirror = pty && mirrors.get(pty);
+  if (!mirror) return undefined;
+  const seen = questionSeen(pty);
+  if (seen) mirror.asked = seen;
+  else if (mirror.asked && !redrawing(mirror) && FIELD_BACK[mirror.asked.cli](mirror)) mirror.asked = undefined;
+  return mirror.asked;
+}
+
+/**
+ * How long a CLI may take to draw its screen again for a new size. codex clears it and writes the conversation first, its
+ * messages under the field's own mark, and the question after: 1 to 4 s measured with codex 0.178 on 2026-12-24.
+ */
+export const REDRAW_MS = 5000;
+function redrawing(mirror: Mirror): boolean {
+  return mirror.resizedAt !== undefined && Date.now() - mirror.resizedAt < REDRAW_MS;
+}
+
+/** What the open question asks, as last read while it could be: codex's and agy's, for their agent's status. */
+export function openQuestionTitle(pty: IPty | undefined): string | undefined {
+  return questionOpen(pty)?.title;
+}
+
+/** Whether a question is open of which the screen shows nothing now: Tars cannot say that it is over. */
+export function questionOutOfSight(pty: IPty | undefined): boolean {
+  return questionOpen(pty) !== undefined && questionSeen(pty) === undefined;
+}
+
+/** The CLI of that terminal has ended, or another is launched in it: the question it had open ended with it. */
+export function forgetQuestion(terminal: object | undefined): void {
+  const mirror = terminal && mirrors.get(terminal as IPty);
+  if (mirror) mirror.asked = undefined;
+}
+
+/** An option of any of these questions, the marked one or not. */
+const NUMBERED_OPTION = /^(?:[❯>›]\s*)?\d+\.\s/;
+
+/**
+ * Claude Code's field and the Antigravity CLI's: their mark on a row of its own between two rules, as every recording of
+ * the real Claude Code draws it (`terminal-streams`), or alone near the bottom, nothing typed in it, where the rules are
+ * out of the screen. Never with an option under it: a question's own rows may hold a mark, and its options come last.
+ */
+function fieldUnderRule(mirror: Mirror): boolean {
+  const rows = screenLines(mirror.term).map(line => line.trim().replace(/^│\s*|\s*│$/g, ''));
+  const rule = (row: string | undefined) => /─{4,}/.test(row ?? '');
+  return rows.some((row, at) => {
+    if (!/^[❯>](?:\s|$)/.test(row) || NUMBERED_OPTION.test(row)) return false;
+    const below = rows.slice(at + 1).filter(Boolean);
+    if (below.some(under => NUMBERED_OPTION.test(under))) return false;
+    return (rule(rows[at - 1]) && below.some(rule)) || (row.length === 1 && below.length <= 3);
+  });
+}
+
+/** By what each CLI's screen proves that its question is over: it takes text again. */
+const FIELD_BACK: Record<Question['cli'], (mirror: Mirror) => boolean> = {
+  claude: fieldUnderRule,
+  agy: fieldUnderRule,
+  // codex's field is the last row its mark begins, and codex shows the cursor in it; over a question it hides the
+  // cursor (0.178, its own code), which tells the field from a message of the conversation, drawn with the same mark.
+  // A form that takes text draws that same field, cursor included, under its own count ("Field 1/2", "Question 1/3").
+  codex: (mirror) => {
+    if (mirror.core.coreService.isCursorHidden) return false;
+    const rows = screenLines(mirror.term).map(line => line.trim());
+    const at = lastRow(rows, row => /^[›»]/.test(row));
+    if (at < 0 || NUMBERED_OPTION.test(rows[at])) return false;
+    if (rows.slice(0, at).some(row => /^(?:Field|Question) \d+\/\d+\b/.test(row))) return false;
+    const below = rows.slice(at + 1).filter(Boolean);
+    return below.length <= 3 && !below.some(row => /\besc\s+to\s+cancel\b/i.test(row) || CODEX_DIALOG_ANSWER.test(row));
+  },
+};
 
 /**
  * Whether the terminal of `pty` may run `cli`: it does, or nobody said which CLI it runs. A dialog of one CLI is never
@@ -477,6 +586,15 @@ const CODEX_DIALOG_TITLES = [
 ];
 /** And one of its answers under the title: a sentence in the conversation is not a dialog. */
 const CODEX_DIALOG_ANSWER = /\b(?:Yes, proceed|Yes, just this once|Yes, and don't ask again|No, and tell Codex what to do differently|No, continue without|Run the tool and continue|Cancel this tool call)\b/;
+/**
+ * The answers of its other questions that allow, open or start something: they tell one by the answer it marks where the
+ * cursor does not (codexAnswerMarked; codex says only once that it hides it), and never make one the lead's.
+ */
+const CODEX_ANSWER_NEVER_TYPED = new RegExp(`\\b(?:${[
+  'Run the tool and remember', '(?:Allow|Decline|Cancel) this request', 'Yes, grant', 'Accept without optional fields', 'Decline and continue',
+  'Open link', 'Open sign-in URL', 'Install on ChatGPT', 'I finished', 'I already signed in', 'I already installed it',
+  'Verify and approve', 'Yes, implement this plan', 'Trust all and continue', 'Trust and continue',
+].join('|')})\\b`, 'i');
 /** One of its options, numbered, the selected one marked: never what the dialog asks about. */
 const CODEX_DIALOG_OPTION = /^(?:[›>]\s*)?\d+\.\s/;
 
@@ -500,15 +618,45 @@ export function codexDialogWhole(pty: IPty | undefined): string | undefined {
 }
 
 /**
- * Why codex's dialog on the screen may not be whole, or undefined when it is: codex shortened what it asks about ("…"),
- * or the dialog starts on the screen's first row, so its top may be past it (the Audit's L3 on #926). Such a question
- * is held withheld: it may be refused, never allowed, since nobody saw it whole.
+ * Whether the last row codex marks is an answer of one of its questions. In a terminal too short for a question codex
+ * cuts its title ("[… 4 lines]") and keeps the marked answer in sight. Quoted in the conversation, those words have
+ * codex's own field under them, whose mark comes last.
  */
-export function codexDialogCut(pty: IPty | undefined): string | undefined {
-  return codexDialogRead(pty)?.cut;
+function codexAnswerMarked(pty: IPty | undefined): boolean {
+  const mirror = pty && mirrors.get(pty);
+  if (!mirror || !runs(pty, 'codex')) return false;
+  const rows = screenLines(mirror.term).map(line => line.trim());
+  // Its sign-in menu alone marks with ">", which also begins a quote: with a number after it, no other row.
+  const at = lastRow(rows, row => /^(?:[›»]|>\s+\d+\.\s)/.test(row));
+  if (at < 0 || !CODEX_DIALOG_OPTION.test(rows[at])) return false;
+  // A list of codex 0.178 that marks a numbered choice hides the cursor, which codex shows in its own field: whatever the
+  // list says, an Enter picks from it (a plan to start, hooks to trust, another model, a link to open).
+  if (mirror.core.coreService.isCursorHidden) return true;
+  const answer = rows.slice(at).join(' ');
+  return CODEX_DIALOG_ANSWER.test(answer) || CODEX_ANSWER_NEVER_TYPED.test(answer);
 }
 
-function codexDialogRead(pty: IPty | undefined): { line: string; block: string; cut?: string } | undefined {
+/**
+ * codex's own question ("Question 1/3") or a form of an MCP server ("Field 1/2"), by its count and what it asks, or
+ * undefined: the count, and under it the keys of that form as the last rows of the screen (codex 0.178's own code).
+ * Quoted in the conversation, codex's own field is under them. Only ever a reason to type nothing: no approval, it is
+ * the person's to answer, and codexDialogRead never gives it to the lead or to the window.
+ */
+function codexFormShown(pty: IPty | undefined): string | undefined {
+  const mirror = pty && mirrors.get(pty);
+  if (!mirror || !runs(pty, 'codex')) return undefined;
+  const rows = screenLines(mirror.term).map(line => line.trim()).filter(Boolean);
+  const count = /^(?:Field|Question) \d+\/\d+\b/;
+  const at = lastRow(rows, row => count.test(row));
+  const keys = lastRow(rows, row => /\bto submit\b|\besc to cancel\b/.test(row));
+  if (at < 0 || keys <= at || keys < rows.length - 3 || rows.slice(keys + 1).some(row => /^[›»]/.test(row))) return undefined;
+  // What it asks: what is above its choices or its field, two rows at most ("Server: probe", then the server's words).
+  const asked = rows.slice(at + 1, keys);
+  const answers = asked.findIndex(row => /^[›»]/.test(row) || CODEX_DIALOG_OPTION.test(row));
+  return [count.exec(rows[at])![0], ...asked.slice(0, answers < 0 ? 2 : Math.min(answers, 2))].join(' ');
+}
+
+function codexDialogRead(pty: IPty | undefined): { line: string; block: string } | undefined {
   const mirror = pty && mirrors.get(pty);
   if (!mirror || !runs(pty, 'codex')) return undefined;
   const buffer = mirror.term.buffer.active;
@@ -551,9 +699,7 @@ function codexDialogRead(pty: IPty | undefined): { line: string; block: string; 
     let last = below.length - 1;
     while (last >= 0 && !below[last]) last--;
     const block = lines.slice(at, found.end + 1 + last + 1).map(row => row.trimEnd()).join('\n');
-    const cut = block.includes('…') ? 'codex shortened what it asks about'
-      : at === 0 ? 'the dialog starts at the top of the screen, past which it may go on' : undefined;
-    return { line: subject ? `${title} ${subject.replace(/^[│|]\s*/, '')}` : title, block, ...(cut ? { cut } : {}) };
+    return { line: subject ? `${title} ${subject.replace(/^[│|]\s*/, '')}` : title, block };
   }
   return undefined;
 }

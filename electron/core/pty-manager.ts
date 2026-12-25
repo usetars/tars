@@ -12,7 +12,7 @@ import { killTree } from '../platform/kill-tree';
 import { v4 as uuidv4 } from 'uuid';
 import * as os from 'os';
 import { app, BrowserWindow } from 'electron';
-import { Draft, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, feedDraftSubmitting, isKeystroke, messageEnter, typesText } from './input-draft';
+import { Draft, canAnswer, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, feedDraftSubmitting, isCommandLine, isKeystroke, messageEnter, typesText } from './input-draft';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { envelopeValue } from '../utils/envelope-value';
 import { twoZones } from '../utils/two-zones';
@@ -480,11 +480,26 @@ export function setTurnInProgressProbe(probe: TurnProbe | null): void {
   turnInProgress = probe;
 }
 
-export type DialogProbe = (agentId: string) => boolean;
+/** 'keeps': one is open, and its CLI keeps for its field the words typed at it. */
+export type DialogProbe = (agentId: string) => boolean | 'keeps';
 let dialogProbe: DialogProbe | null = null;
 
 export function setDialogProbe(probe: DialogProbe | null): void {
   dialogProbe = probe;
+}
+
+/**
+ * What the person is told of messages held behind a question for `heldMs`. `outOfSight`: the question is no longer on the
+ * agent's screen and nothing shows that it is over (core/terminal-mirror.ts questionOutOfSight), so Tars does not say
+ * that it is there to answer.
+ */
+export function heldDialogWords(count: number, heldMs: number, outOfSight: boolean): string {
+  const minutes = Math.max(1, Math.round(heldMs / 60_000));
+  const waiting = `${count === 1 ? 'A message has' : `${count} messages have`} been waiting for ${minutes} minute${minutes === 1 ? '' : 's'} behind a question this agent `;
+  const go = count === 1 ? 'the message goes' : 'the messages go';
+  return outOfSight
+    ? `${waiting}asked. Tars no longer sees it on the agent's screen, and cannot tell that it is over. Open the agent, answer it if it is still there: ${go} in once the agent's input field shows.`
+    : `${waiting}asks. Open the agent and answer it: ${go} in right after.`;
 }
 
 /** Tells the person once that a message is still held behind a dialog. */
@@ -528,7 +543,7 @@ function turnRunning(agentId: string): boolean {
   }
 }
 
-function dialogOpenIn(ptyProcess: pty.IPty, state: TerminalInput): boolean {
+function dialogOpenIn(ptyProcess: pty.IPty, state: TerminalInput): boolean | 'keeps' {
   const agentId = state.agentId ?? terminalOwner.get(ptyProcess);
   if (!dialogProbe || !agentId) return false;
   try {
@@ -698,6 +713,11 @@ export interface WriteOrigin {
   /** A note (2.0.6): it hands no work over, so the task ledger records no hand-off from its sender. */
   note?: boolean;
   /**
+   * A line Tars made for a person's gesture in the window (writeWindowLine): the turn it opens is theirs, so no work is
+   * handed over by Tars, and a command among them goes in bare.
+   */
+  gesture?: boolean;
+  /**
    * Called once, if the message has to wait for a person: somebody is typing
    * in the field, or left something there Tars cannot put back. Not when it
    * only waits a moment for Tars's own previous write, which ends by itself.
@@ -783,6 +803,8 @@ interface TerminalInput {
   answering?: Array<{ data: string; raw: boolean }> | null;
   /** When the window last wrote into this terminal, a held write left out, or 0. */
   lastWindowAt?: number;
+  /** The same, reports and replies of the terminal's own left out (windowKeyAt). */
+  windowKeyAt?: number;
   /** Messages waiting for the field, oldest first. */
   queue: Waiting[];
   /** The message taken from the queue, from its first write to its Enter: lost with the terminal, as those behind it. */
@@ -905,6 +927,11 @@ export function holdForAnswer(ptyProcess: pty.IPty): { release: (typed: boolean)
   };
 }
 
+/** When the window last wrote a key or a click into this terminal, or 0: what may have answered a question there. */
+export function windowKeyAt(ptyProcess: pty.IPty): number {
+  return inputOf(ptyProcess).windowKeyAt ?? 0;
+}
+
 /** A raw write from the window into a terminal by its id (pty:write): held, as a key is, while an answer is typed. */
 export function writeWindowRaw(ptyProcess: pty.IPty, data: string): void {
   const state = inputOf(ptyProcess);
@@ -913,6 +940,7 @@ export function writeWindowRaw(ptyProcess: pty.IPty, data: string): void {
     return;
   }
   state.lastWindowAt = Date.now();
+  if (canAnswer(data)) state.windowKeyAt = Date.now();
   ptyProcess.write(data);
 }
 
@@ -1016,6 +1044,7 @@ export function writeHumanInput(ptyProcess: pty.IPty, data: string): void {
     return;
   }
   state.lastWindowAt = Date.now();
+  if (canAnswer(data)) state.windowKeyAt = Date.now();
   // Counted before anything else, held keys included: a line the user types and
   // sends while Tars writes is replayed into the turn, which qwen queues and an
   // Esc moves back into the field (esc-cut-refilled-field.test.ts, F8).
@@ -1027,7 +1056,10 @@ export function writeHumanInput(ptyProcess: pty.IPty, data: string): void {
   // dialog had held back waited for ever (found by the in-app proof). Even
   // while Tars owns the field: a message whose Enter waits out a dialog must
   // not keep the person from answering it (takeField).
-  if (dialogOpenIn(ptyProcess, state)) {
+  const dialog = dialogOpenIn(ptyProcess, state);
+  if (dialog) {
+    // Words are no answer to it, where a digit or a space may be: they stay the person's until they send them.
+    if (dialog === 'keeps' && typesText(data) && !/^[\d ]$/.test(data)) state.draft = { ...state.draft, state: 'unknown' };
     // Told first: the witness notes where the CLI's transcript ends before the CLI can take this key and write its
     // answer there (QA's gate of #884, red on a fast machine when told after).
     tellDialogKeys(state.agentId ?? terminalOwner.get(ptyProcess), data);
@@ -1387,7 +1419,9 @@ function takeField(ptyProcess: pty.IPty, state: TerminalInput, item: Waiting): v
   } catch {
     inTurn = true;
   }
-  const opensTurn = !inTurn;
+  // A command a gesture made runs in the CLI: no turn, and nothing of what the CLI is owed reaches its model by it.
+  const command = !!item.origin?.gesture && isCommandLine(item.data);
+  const opensTurn = !inTurn && !command;
 
   // What the CLI may have put back after a cut turn: Tars's own message, no longer.
   if (refilled !== undefined) write(ptyProcess, state, '\x7f'.repeat(refilled + REFILL_SLACK));
@@ -1395,8 +1429,8 @@ function takeField(ptyProcess: pty.IPty, state: TerminalInput, item: Waiting): v
   // own lines and the channels' stay as their contracts recorded them.
   const taskRef = item.origin?.sender ? item.origin.taskRef : undefined;
   // Spent by the message that goes in, never by one withdrawn or dropped first.
-  const owed = owedToFirstMessage.get(ptyProcess);
-  owedToFirstMessage.delete(ptyProcess);
+  const owed = command ? undefined : owedToFirstMessage.get(ptyProcess);
+  if (!command) owedToFirstMessage.delete(ptyProcess);
   const chars = writeBody(ptyProcess, state, item.data, item.origin?.sender, taskRef, item.origin?.mark, owed);
   if (opensTurn) state.sinceTurnOpened = { chars, keys: '', alone: true };
   else if (state.sinceTurnOpened) state.sinceTurnOpened.alone = false;
@@ -1411,7 +1445,7 @@ function takeField(ptyProcess: pty.IPty, state: TerminalInput, item: Waiting): v
     // Work handed over, for the task the turn it starts opens (task-ledger.ts). A note hands none over: never its
     // sender's task. The turn it opens at rest is Tars's delivery, with no asker, not one the user typed (the Audit's
     // L1 on #561); typed into a turn under way, it leaves nothing for the next turn to take.
-    const handOff = !item.origin ? undefined : !item.origin.note ? handOffFrom(item.origin.sender) : opensTurn ? { source: 'tars' as const } : undefined;
+    const handOff = !item.origin || item.origin.gesture ? undefined : !item.origin.note ? handOffFrom(item.origin.sender) : opensTurn ? { source: 'tars' as const } : undefined;
     if (item.origin && handOff) noteHandOff(item.origin.agentId, { ...handOff, text: item.origin.task ?? item.data, ref: taskRef });
   }
   enterWhenNoDialog(ptyProcess, state);
@@ -1746,7 +1780,9 @@ export function writeProgrammaticInput(
   // break out of, and is exactly the one where a lone carriage return works.
   data = asTypedText(data);
   // Who this is from, for a traced agent's session (services/traces-runtime.ts): the turn it opens is theirs.
-  noteTypedForTraces(origin, data);
+  // A gesture's line is the person's, as one they typed in the pane; a command opens none (feedHumanKeys).
+  if (!origin?.gesture) noteTypedForTraces(origin, data);
+  else if (!isCommandLine(data)) noteTypedForTraces({ agentId: origin.agentId, sender: { kind: 'user', via: 'pane' } }, data);
   if (!bracketPaste) {
     // Plain shell command for a raw bash/zsh prompt: send directly, or through
     // a file when it holds a tab or a newline (shellLine). Nothing
@@ -1785,6 +1821,15 @@ export function writeProgrammaticInput(
   // The pump runs synchronously as far as the write, so the item has left the
   // queue exactly when it went into the terminal, or was given up.
   return state.queue.includes(item) || item.dropped ? 'held' : 'written';
+}
+
+/**
+ * A line Tars makes for a gesture in the window (a folder added to an agent, a skill dropped on it). Text of Tars's
+ * making, so it waits as every message of Tars's does: for the end of a question on the CLI's screen, and for the field.
+ * Only the keys a person types go through writeHumanInput, which writes into an open question on purpose.
+ */
+export function writeWindowLine(ptyProcess: pty.IPty, agentId: string, line: string): WriteOutcome {
+  return writeProgrammaticInput(ptyProcess, line, true, { agentId, from: 'you', gesture: true });
 }
 
 /**

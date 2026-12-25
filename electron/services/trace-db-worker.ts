@@ -1,5 +1,5 @@
 import { parentPort, workerData } from 'worker_threads';
-import { LOCKED, LONG, LocalTraceDb } from './trace-db-local';
+import { LOCKED, LONG, LocalTraceDb, VIEW_MS } from './trace-db-local';
 import { isLocked } from './trace-store';
 
 /**
@@ -82,6 +82,8 @@ async function drain(): Promise<void> {
       try {
         // Told of a lock rather than having the request dropped: it is tried again below.
         if (m.call === 'ingest') args[1] = { locked: 'throw' };
+        // Answered with what it has by then: what waits behind it does not wait for the rest (readQueued).
+        if (m.call === 'uploadView') args[2] = VIEW_MS;
         done(m.id, (store() as unknown as Calls)[m.call](...args));
         break;
       } catch (err) {

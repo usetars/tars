@@ -1943,7 +1943,8 @@ export interface ElectronAPI {
     /** `{ success: false, cliRunning: true }` when a CLI still runs in the agent's terminal: nothing was typed. */
     /** `code: 'no_terminal'` when the machine had no terminal left: `error` says how many of how many and what frees one, and the agent reads 'error' with it (asleep, it stays asleep with it). */
     start: (params: { id: string; prompt: string; options?: { model?: string; resume?: boolean; provider?: AgentProvider; localModel?: string } }) => Promise<{ success: boolean; cliRunning?: boolean; error?: string; code?: 'no_terminal' }>;
-    get: (id: string) => Promise<AgentStatus | null>;
+    /** `cols` and `rows`: the size of the agent's terminal, while it has one. */
+    get: (id: string) => Promise<(AgentStatus & { cols?: number; rows?: number }) | null>;
     list: () => Promise<AgentStatus[]>;
     /** Ends the agent's terminal and everything its CLI started; the agent reads `stopped`, by "you". */
     stop: (id: string, reason?: string) => Promise<{ success: boolean }>;
@@ -1968,7 +1969,12 @@ export interface ElectronAPI {
      * before (answerPermission). False when no such question is held (answered, ended, or another one asked since).
      */
     keepPermission: (id: string, fingerprint: string) => Promise<{ success: boolean; error?: string }>;
-    /** Into the agent's terminal. Asleep, a key wakes it (`woke: true`); a lone Esc or Ctrl+C, a mouse or focus report does nothing. */
+    /**
+     * A line Tars makes for a gesture (a folder added, a skill dropped), into the agent's terminal: a message, which
+     * waits for a question on its screen to be answered (`held`), never keys. What a person types goes by sendInput.
+     */
+    sendLine: (params: { id: string; line: string }) => Promise<{ success: boolean; held?: boolean; woke?: boolean; error?: string }>;
+    /** The keys a person types, and those only. Into the agent's terminal, a question open or not. Asleep, a key wakes it (`woke: true`); a lone Esc or Ctrl+C, a mouse or focus report does nothing. */
     sendInput: (params: { id: string; input: string }) => Promise<{ success: boolean; woke?: boolean; error?: string }>;
     /** An asleep agent's CLI started on its own conversation, nothing typed; refused for one that is not asleep. */
     wake: (id: string) => Promise<{ success: boolean; error?: string }>;
@@ -2100,6 +2106,8 @@ export interface ElectronAPI {
   fs: {
     listProjects: () => Promise<{ path: string; name: string; lastModified?: string; custom?: boolean }[]>;
     readTextFile: (filePath: string) => Promise<{ content: string; error?: string }>;
+    /** Whether a file a page may show is an SVG by its bytes; false for any other file. */
+    isSvg: (filePath: string) => Promise<boolean>;
     writeTextFile: (params: { filePath: string; content: string }) => Promise<{ success: boolean; error?: string }>;
     readProjectFiles: (params: { paths: string[]; relative: string[] }) => Promise<{ files: Record<string, string> }>;
     addCustomProject: (projectPath: string) => Promise<{ success: boolean; projects?: string[]; error?: string }>;
@@ -3149,8 +3157,7 @@ export interface ElectronAPI {
           // repository and publishes it (2.1.0).
           | { state: 'not_a_repository' | 'no_remote'; why: string; preview?: { content: string; checks: string[] } }
           | { state: 'not_github' | 'unknown_stack'; why: string };
-        // `leads`: one line, by which an older Claude Code reads this file the project has (2.1.2).
-        claudeMd: { state: 'offer'; path: string; content: string; leads?: string } | { state: 'present'; path: string };
+        claudeMd: { state: 'offer'; path: string; content: string } | { state: 'present'; path: string };
       }
     >;
     writeCi: (projectPath: string) => Promise<{ success: true; branch: string; worktree: string; file: string; pruned: string[] } | { success: false; error: string; code?: string; left?: string[] }>;
@@ -3835,8 +3842,8 @@ export interface UploadState {
   /** The sessions an upload pass would send now: a change not sent, the trace gate as it is now (project and agent
    *  opted in, the endpoint there and approved, the pair on the list, closed models left out when that is on),
    *  started after the latest deletion's moment. Still counted while the consent, the address or an owed deletion
-   *  stops every session. */
-  pendingSessions: number;
+   *  stops every session. Absent while main is still counting them: say it is being read, never 0. */
+  pendingSessions?: number;
   /** The sessions sent and still on the back-office: those started after the latest deletion's moment. */
   sentSessions: number;
   lastUploadAt?: number;

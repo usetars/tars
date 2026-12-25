@@ -37,7 +37,7 @@ function factsOf(r: Readiness, offer: Offer | null, folder: string): SetupFacts 
     ci: ci?.state === 'offer' ? { preview: { content: ci.content, checks: ci.checks } }
       : ci && (ci.state === 'not_a_repository' || ci.state === 'no_remote') && ci.preview ? { preview: ci.preview }
         : { why: ci && 'why' in ci ? ci.why : 'not read yet' },
-    claudeMd: offer ? (offer.claudeMd.state === 'offer' ? { exists: false, preview: offer.claudeMd.content, file: lastPathPart(offer.claudeMd.path), leads: offer.claudeMd.leads } : { exists: true }) : { exists: true },
+    claudeMd: offer ? (offer.claudeMd.state === 'offer' ? { exists: false, preview: offer.claudeMd.content, file: lastPathPart(offer.claudeMd.path) } : { exists: true }) : { exists: true },
     folder: lastPathPart(folder) || folder,
   };
 }

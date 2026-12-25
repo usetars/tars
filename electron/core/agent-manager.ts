@@ -21,7 +21,7 @@ import { holdsMessages } from './one-task';
 import { deliveryVerdict, sessionTail, taskOnRecord } from './delivery-proof';
 import { oweToFirstMessage, ptyProcesses, setDialogProbe, setCliProbe, setTurnProbe, setTurnInProgressProbe, setRestOnlyProbe, writeProgrammaticInput, type MessageSender } from './pty-manager';
 import { keptSender } from '../services/agent-queues';
-import { dialogOpen, dialogShown } from './agent-launch';
+import { dialogOpen, dialogShown, keepsWhatIsTyped } from './agent-launch';
 import type * as pty from 'node-pty';
 import { cliStoppedIn, spawnAgentPty, agentShell, codexLaunching } from './agent-pty';
 import { ensureAgyProjectTrusted } from '../providers/agy-trust';
@@ -157,7 +157,8 @@ export function wireDialogProbe(): void {
   setCliProbe(ptyProcess => !cliStoppedIn(ptyProcess));
   setDialogProbe(agentId => {
     const agent = agents.get(agentId);
-    return !!agent && dialogShown(agent, agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined);
+    const terminal = agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
+    return !!agent && dialogShown(agent, terminal) && (!keepsWhatIsTyped(agent, terminal) || 'keeps');
   });
   // What a message sent in `queue` mode waits out: the agent's turn, a run of it
   // over ACP, and the tasks waiting their turn before it (core/one-task.ts).

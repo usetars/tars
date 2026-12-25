@@ -122,6 +122,7 @@ export function TeamPanel(props: {
           onPermissionOverride={props.onPermissionOverride}
           startOnDeploy={props.startOnDeploy}
           onToggleStartOnDeploy={props.onToggleStartOnDeploy}
+          providers={props.members.filter((_, i) => props.selected.has(i)).map(m => m.provider)}
         />
       </OptionsRow>
     </div>

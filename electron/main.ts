@@ -71,16 +71,18 @@ import {
   pluginPtyProcesses,
   endAllTerminals,
   setFieldProbe,
+  heldDialogWords,
   setHeldDialogAlert,
   setMessageRecorder,
   writeProgrammaticInput,
   onDialogKeys,
   holdForAnswer,
+  windowKeyAt,
 } from './core/pty-manager';
 import { askDialogOnly, createOwnerAnswers, transcriptFileOf } from './services/owner-answers';
 import { ownerWords } from './services/owner-words';
 import { accountDir } from './services/claude-accounts/registry';
-import { dialogOpen, dialogShown } from './core/agent-launch';
+import { dialogOpen, dialogShown, questionAsked } from './core/agent-launch';
 import { agentInbox } from './services/agent-inbox';
 import { inboxRecorder } from './services/agent-inbox-recorder';
 import { deliverLessonNotice, ensureLessonsKey, flushLessons, setLessonNotifier, startLessonSummaries, type LessonDeliveryDeps } from './services/lessons-runtime';
@@ -167,7 +169,7 @@ import { beginRun, endStep, noteSkipped, noteStep, recordHeld, startNotice, type
 import { endRestartRecovery, startRestartRecovery } from './services/restart-recovery';
 import { startStallWatch, stopStallWatch, readProcesses, cliProcess, processTreeOf } from './services/stall-watch';
 import { filesOpenBy, openFilesReadable } from './platform/open-files';
-import { startCodexSessionWatch, type HookPost } from './services/codex-sessions';
+import { codexSessionWatch, startCodexSessionWatch, type HookPost } from './services/codex-sessions';
 import { startAgyDialogWatch } from './services/agy-dialogs';
 import { startPiSessionWatch, piSessionDir } from './services/pi-sessions';
 import { codexHome, codexSignInGap, loginShellCodexHome } from './providers/codex-cli';
@@ -176,7 +178,7 @@ import { getProvider } from './providers';
 import { scheduleTick } from './utils/agents-tick';
 import { cliPathDirs } from './utils/cli-path-dirs';
 import { terminalTokenOf } from './core/agent-tokens';
-import { agyDialogOnScreen, askQuestionOnScreen, codexDialogOnScreen, screenText } from './core/terminal-mirror';
+import { askQuestionOnScreen, questionOutOfSight, screenText } from './core/terminal-mirror';
 import { startSleepWatch, stopSleepWatch } from './services/agent-sleep';
 import { startStatusWatch, stopStatusWatch } from './services/status-truth';
 import { startBornWatch, stopBornWatch } from './services/born-watch';
@@ -1092,14 +1094,14 @@ app.whenReady().then(async () => {
     post: postAsTerminal('agy-dialogs'),
     dialogTitle: (agentId) => {
       const agent = agents.get(agentId);
-      return agyDialogOnScreen(agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined);
+      return questionAsked(agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined);
     },
   });
   startCodexSessionWatch({
     post: postAsTerminal('codex-sessions'),
     dialogTitle: (agentId) => {
       const agent = agents.get(agentId);
-      return codexDialogOnScreen(agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined);
+      return questionAsked(agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined);
     },
     // codex's turn_aborted, the same (trace feature B3).
     interrupted: (agentId, sessionId) => { if (turnInterrupted(agentId, sessionId)) noteCliInterrupt(agentId); },
@@ -1182,6 +1184,8 @@ app.whenReady().then(async () => {
       if (agent) void holdPermissionAsk(agent, question, askChanged, permissionHoldMs(appSettings), PERMISSION_POLL_MS, opts).catch(() => undefined);
     },
     drop: (agentId) => dropPermissionAsks(agentId),
+    logged: (agentId) => codexSessionWatch.loggedOf(agentId),
+    keyedAt: (pty) => windowKeyAt(pty),
     // Nothing from the window goes into its terminal while the answer is typed (the Audit's M3 on #926).
     holdInput: (pty) => holdForAnswer(pty),
     // The person's keys Tars dropped because it typed the answer meanwhile (the Audit's N1 on #926): said, never lost silently.
@@ -1229,10 +1233,9 @@ app.whenReady().then(async () => {
   setHeldDialogAlert((agentId, count, heldMs) => {
     const agent = agents.get(agentId);
     const name = agent?.name || `Agent ${agentId.slice(0, 6)}`;
-    const minutes = Math.max(1, Math.round(heldMs / 60_000));
     sendNotification(
       `${name} is waiting for your answer`,
-      `${count === 1 ? 'A message has' : `${count} messages have`} been waiting for ${minutes} minute${minutes === 1 ? '' : 's'} behind a question this agent asks. Open the agent and answer it: ${count === 1 ? 'the message goes' : 'the messages go'} in right after.`,
+      heldDialogWords(count, heldMs, questionOutOfSight(agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined)),
       agentId,
       appSettings,
     );

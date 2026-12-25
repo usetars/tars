@@ -5,6 +5,7 @@ import { getAppBasePath } from '../utils';
 import { openExternalUrl, OPENS_WEB } from '../utils/external-url';
 import { API_PORT, MIME_TYPES } from '../constants';
 import { localFileServes } from '../utils/window-file-access';
+import { fileHead, servedType } from '../utils/picture-file';
 import { titleBarOptions } from '../platform/desktop-shell';
 import { installEditContextMenu } from './edit-context-menu';
 import { devToolsAllowed } from './devtools-policy';
@@ -20,6 +21,13 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /** Where `npm run dev` serves the renderer. */
 const DEFAULT_DEV_URL = 'http://localhost:3000';
+
+/**
+ * Blink features Tars does not use, off in every window it opens. XSLT is not used by Tars, it is off.
+ * Electron passes this to the renderer process at launch (webPreferences.disableBlinkFeatures); a name
+ * Chromium does not know is ignored without an error, so e2e/window-blink-features.spec.ts checks the effect.
+ */
+export const WINDOW_DISABLED_BLINK_FEATURES = 'XSLT';
 
 /**
  * Is this an unpackaged (development) run?
@@ -190,6 +198,8 @@ export function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       additionalArguments: windowArguments(),
+      // XSLT is not used by Tars, it is off.
+      disableBlinkFeatures: WINDOW_DISABLED_BLINK_FEATURES,
       // No renderer of ours ever needs to reach out on its own.
       webviewTag: false,
       // An unfocused window is throttled by default, which for a test run
@@ -342,7 +352,7 @@ export function setupProtocolHandler() {
 
       if (filePath && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
         const ext = path.extname(filePath).toLowerCase();
-        const mimeType = MIME_TYPES[ext] || 'application/octet-stream';
+        const mimeType = servedType(fileHead(filePath), MIME_TYPES[ext] || 'application/octet-stream');
         return new Response(await fs.promises.readFile(filePath), {
           headers: { 'Content-Type': mimeType },
         });
