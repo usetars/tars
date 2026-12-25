@@ -23,7 +23,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { COMPTES, SANS_COMPTE, demandeReelle, estReel, laissesDeCote } from '../e2e/qa-matrice/essais-reels.mjs';
-import { A_RELIRE, apprendreSecrets, redactSecrets, refusDe, vraiCompteDans } from '../e2e/qa-matrice/rien-de-garde.mjs';
+import { A_RELIRE, RELU_EN_ENTIER, apprendreSecrets, redactSecrets, refusDe, vraiCompteDans } from '../e2e/qa-matrice/rien-de-garde.mjs';
 import { launchSandboxed } from '../e2e/fixture.mjs';
 
 const E2E = path.resolve('e2e');
@@ -195,7 +195,7 @@ describe('R28, R29, R30, R31: under the real runner', () => {
   it('a picture a step is its text, the values are hidden, and the run is not refused for them', () => {
     const { code, dit } = lancer('enregistreurs');
     expect(code, dit).toBe(0);
-    expect(reste()).toEqual(['etape.txt', 'jeton.txt', 'values.json']);
+    expect(reste()).toEqual([RELU_EN_ENTIER, 'etape.txt', 'jeton.txt', 'values.json']);
     const lu = (nom: string) => fs.readFileSync(path.join(run, fs.readdirSync(run, { recursive: true, encoding: 'utf8' }).find((f) => path.basename(f) === nom)!), 'utf8');
     expect(lu('etape.txt')).toBe('Deux agents au travail');
     expect(lu('jeton.txt')).toContain('non garde');

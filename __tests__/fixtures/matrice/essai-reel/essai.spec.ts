@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { recordValues, stepShot } from '../../../../e2e/fixture.mjs';
-import { apprendreSecrets, erreurMasquee, prefixeDesBacs, suivreBac } from '../../../../e2e/qa-matrice/rien-de-garde.mjs';
+import { apprendreSecrets, erreurMasquee, noterBac, suivreBac } from '../../../../e2e/qa-matrice/rien-de-garde.mjs';
 
 const cas = process.env.ESSAI_CAS;
 const valeur = process.env.ESSAI_VALEUR ?? '';
@@ -28,6 +28,13 @@ test('un essai', async ({}, testInfo) => {
   if (cas === 'image') garder('photo.png', Buffer.from('89504e470d0a1a0a', 'hex'));
   if (cas === 'erreur') throw new Error(`401 pour ${valeur}`);
   if (cas === 'erreur-masquee') throw erreurMasquee(new Error(`401 pour ${valeur}`));
+  if (cas === 'voisin') {
+    // Le nom d'un bac de ce run, numero du lanceur compris, et personne ne l'a note : ce n'est pas le sien.
+    const voisin = fs.mkdtempSync(path.join(os.tmpdir(), `dorothy-e2e-matrix-live-${process.ppid}-`));
+    fs.mkdirSync(path.join(voisin, 'album'));
+    fs.writeFileSync(path.join(voisin, 'album', 'lettre.txt'), 'une lettre');
+    fs.writeFileSync(path.join(voisin, 'photo.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
+  }
   if (cas === 'bac-ailleurs') {
     const ailleurs = path.join(os.tmpdir(), 'ailleurs', 'bac');
     fs.mkdirSync(ailleurs, { recursive: true });
@@ -46,7 +53,8 @@ test('un essai', async ({}, testInfo) => {
   }
   if (cas === 'tue') {
     garder('garde.txt', valeur);
-    const laisse = fs.mkdtempSync(path.join(os.tmpdir(), prefixeDesBacs()));
+    const laisse = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-matrix-live-'));
+    noterBac(laisse);
     fs.mkdirSync(path.join(laisse, '.tars-private'));
     fs.writeFileSync(path.join(laisse, '.tars-private', 'api-token'), valeur);
     lier(laisse);

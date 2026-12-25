@@ -36,7 +36,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as zlib from 'zlib';
 import {
-  A_RELIRE, PROGRAMMES, apprendreSecrets, erreurMasquee, fermerEssai, masquer, ouvrirEssai, programmeDe, redactSecrets, refusDe, relire, surveiller,
+  A_RELIRE, PROGRAMMES, RELU_EN_ENTIER, apprendreSecrets, erreurMasquee, fermerEssai, masquer, ouvrirEssai, programmeDe, redactSecrets, refusDe, relire, surveiller,
 } from '../e2e/qa-matrice/rien-de-garde.mjs';
 import { CLI_DEF, loadMatrice } from '../e2e/qa-matrice/matrix-live';
 import { ecranGarde, writeDiagnostics } from '../e2e/qa-matrice/matrix-run';
@@ -51,7 +51,7 @@ let run = '';
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'rien-'));
   run = path.join(home, 'run');
-  fs.mkdirSync(run);
+  ouvrirEssai(run);
 });
 afterEach(() => { vi.unstubAllEnvs(); fs.rmSync(home, { recursive: true, force: true }); });
 
@@ -347,7 +347,7 @@ describe('R16: a clean run', () => {
     expect(relire(run).refus).toEqual([]);
     expect(relire(run).refus).toEqual([]);
     expect(() => fermerEssai(run)).not.toThrow();
-    expect(fs.readdirSync(run).sort()).toEqual(Object.keys(propres).sort());
+    expect(fs.readdirSync(run).sort()).toEqual([...Object.keys(propres), RELU_EN_ENTIER].sort());
     for (const [nom, texte] of Object.entries(propres)) expect(fs.readFileSync(path.join(run, nom), 'utf8'), nom).toBe(texte);
     expect(refusDe(run)).toBe('');
   });
@@ -441,7 +441,7 @@ describe('R22: around another bench', () => {
   };
   it('a clean one keeps its files and its own code', () => {
     expect(autour(run, `require('fs').writeFileSync(${JSON.stringify(path.join(run, 'ecran.txt'))}, 'rien'); process.exit(3)`).code).toBe(3);
-    expect(fs.readdirSync(run)).toEqual(['ecran.txt']);
+    expect(fs.readdirSync(run).sort()).toEqual([RELU_EN_ENTIER, 'ecran.txt']);
   });
   it('a token renewed twice while it runs is looked for each time, and the value is not said', () => {
     const [un, deux, trois] = ['un', 'deux', 'trois'].map((n) => faux(`R22 ${n}`));
