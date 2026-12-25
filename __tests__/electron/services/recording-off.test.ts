@@ -19,7 +19,7 @@ import type { QueueEvent } from '../../../electron/core/one-task';
  *  1. After the switch is off, something is still written: the state of the checkout, a request, its messages, a tool
  *     call, words typed, a power event, a queue event, an interruption, a pull request's end, a gate's verdict.
  *  2. What was under way at that moment is written once it is ready: a snapshot being taken, git's answer at a start,
- *     the end of a terminal closed just before.
+ *     the end of a terminal closed just before, a gate's verdict being checked.
  *  3. A request in flight at that moment, whose terminal closed before its answer, is kept with its messages.
  *  4. Turned on again in the same terminal, the session goes on: the next request, whose history holds what was said
  *     meanwhile, is recorded, or the one in flight over the two changes is.
@@ -233,6 +233,21 @@ describe('recording turned off', () => {
       expect(r.outcome_json, 'the branch it ended on').toBeNull();
       expect(r.ended_at, 'ended all the same').not.toBeNull();
     }
+  });
+
+  it('2. a gate verdict being checked at that moment is not written', async () => {
+    const say = (pr: number) => recordGateVerdict(
+      { agentId: agent.id, name: 'Coder', role: 'worker', projectPath: project, folder: project } as never,
+      // CI's own, with its branch: neither gh nor git is asked anything here.
+      { gate: 'ci', pr, head: 'a'.repeat(40), verdict: 'merge', branch: 'feat/x' } as never,
+    );
+    expect(await say(8), 'the control: written while on').toMatchObject({ recorded: true });
+    const kept = everything();
+    const checked = say(9);
+    record(false);
+    expect(await checked, 'and it is told').toMatchObject({ recorded: false, refused: 'recording-off' });
+    await settle();
+    expect(everything()).toEqual(kept);
   });
 
   it('3, 4. a request in flight is not kept, its terminal closed or not, nor over an off and an on', async () => {
