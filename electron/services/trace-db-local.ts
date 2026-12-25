@@ -1,5 +1,5 @@
 import * as fs from 'fs';
-import { SCAN_ROWS, TraceStore, isLocked, type TraceFilter, type Trainable } from './trace-store';
+import { SCAN_ROWS, TraceStore, isLocked, type SweepLimits, type TraceFilter, type Trainable } from './trace-store';
 import { sessionDocument, traceExportLines, type SessionDocument } from './trace-export';
 import { TraceUploader, type UploadBuild, type UploadPayload } from './trace-upload';
 
@@ -14,6 +14,8 @@ import { TraceUploader, type UploadBuild, type UploadPayload } from './trace-upl
 
 /** What a piece says when another program held the store: wait a little before the next. */
 export const LOCKED = 'locked';
+/** What a sweep would delete: how many sessions, and the start of the first and of the last (0 with none). */
+export interface WouldDelete { sessions: number; from: number; to: number }
 type Pieces<T> = Generator<typeof LOCKED | undefined, T, void>;
 /** Tries of one piece refused at a lock, each after better-sqlite3's own wait of 5 s. */
 const LOCKED_TRIES = 24;
@@ -58,6 +60,37 @@ export class LocalTraceDb extends TraceStore {
     }
   }
 
+  /**
+   * The sessions a sweep by these limits would delete now, and when the first and the last of them started: nothing is
+   * deleted, or written (BAC-1231). A blob several sessions hold is freed by the last of them to go, so the sessions are
+   * read from the last to the first; that is asked of a store over its cap only.
+   */
+  wouldDelete(o: SweepLimits): WouldDelete {
+    return whole(this.foreseeing(o));
+  }
+
+  *foreseeing(o: SweepLimits): Pieces<WouldDelete> {
+    yield* this.counted();
+    const { ended, open } = yield* this.unlocked(() => this.sweepOrder(o));
+    let going = ended.filter(s => s.expired).length;
+    let left = this.bytes() ?? 0;
+    if (left > o.capBytes) {
+      const others = new Set<string>();
+      const freed = new Map<string, number>();
+      for (const traceId of [...open, ...ended.map(s => s.traceId).reverse()]) {
+        freed.set(traceId, yield* this.unlocked(() => this.freedBy(traceId, others)));
+        yield;
+      }
+      ended.forEach((s, i) => {
+        if (i > going || (i === going && left <= o.capBytes)) return;
+        left -= freed.get(s.traceId) ?? 0;
+        if (i === going) going++;
+      });
+    }
+    const starts = ended.slice(0, going).map(s => s.startedAt);
+    return { sessions: going, from: going ? starts.reduce((a, b) => Math.min(a, b)) : 0, to: going ? starts.reduce((a, b) => Math.max(a, b)) : 0 };
+  }
+
   *removing(sel: Parameters<TraceStore['remove']>[0]): Pieces<ReturnType<TraceStore['remove']>> {
     yield* this.counted();
     const done = { deleted: 0, bytesFreed: 0 };
@@ -98,4 +131,4 @@ function whole<T>(pieces: Pieces<T>): T {
 }
 
 /** The calls cut in pieces, by name, and the generator that does each. */
-export const LONG = { stats: 'counting', sweep: 'sweeping', remove: 'removing', exportTo: 'exporting' } as const;
+export const LONG = { stats: 'counting', sweep: 'sweeping', wouldDelete: 'foreseeing', remove: 'removing', exportTo: 'exporting' } as const;

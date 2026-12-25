@@ -712,6 +712,16 @@ CREATE INDEX IF NOT EXISTS requests_tools ON requests(tools_hash);
  */
 const LINK_BYTES = 235;
 
+/** What a sweep holds the store to. `keepAll`: it deletes no session, whatever the two numbers say (trace-limits.ts). */
+export interface SweepLimits { capBytes: number; retentionDays: number; keepAll?: boolean; now: number }
+
+/**
+ * The order the cap takes ended sessions in (`t`, with its row `u` of uploads): what the back-office holds goes first,
+ * since a session never sent is nowhere else. One sent in part comes between, since deleting it loses less than one
+ * never sent and more than one sent in full. Sequence 0 is a sending only begun (markSending): it counts as never sent.
+ */
+const CAP_ORDER = 'CASE WHEN COALESCE(u.uploaded_seq, 0) = 0 THEN 2 WHEN u.uploaded_seq < t.updated_seq THEN 1 ELSE 0 END, t.started_at ASC';
+
 /** How long after its end a session's branch is still watched for a merge or a deletion (as the PR watch, 14 days). */
 const WORKSPACE_FINAL_DAYS = 14;
 /** After this many checks begun in a row that never ended (Tars died in them), a session's branch is not checked again. */
@@ -942,6 +952,7 @@ function roleOf(message: unknown): string {
 export class TraceStore {
   private db: Database.Database;
   private bodiesDropped = false;
+  private keepsEvery = false;
   /** What makes a stamped session trainable; none given, no session is (it fails closed). */
   private readonly trainable: Trainable;
 
@@ -1005,6 +1016,12 @@ export class TraceStore {
   /** Past the cap with nothing left to delete: metadata only, until a sweep makes room. */
   setBodiesDropped(dropped: boolean): void {
     this.bodiesDropped = dropped;
+  }
+
+  /** Whether every session is kept, from this call on: a sweep under way deletes no other, and requests keep their messages. */
+  keepEvery(on: boolean): void {
+    this.keepsEvery = on;
+    if (on) this.bodiesDropped = false;
   }
 
   private nextSeq(): number {
@@ -2325,6 +2342,13 @@ export class TraceStore {
     for (const h of hashes) drop.run(h);
   }
 
+  /** The hashes of the blobs a session's requests use, each once. */
+  private blobsOf(traceId: string): string[] {
+    return (this.db.prepare(`SELECT message_hash AS h FROM request_messages WHERE request_id IN (SELECT request_id FROM requests WHERE trace_id = ?)
+      UNION SELECT system_hash FROM requests WHERE trace_id = ? AND system_hash IS NOT NULL
+      UNION SELECT tools_hash FROM requests WHERE trace_id = ? AND tools_hash IS NOT NULL`).all(traceId, traceId, traceId) as Array<{ h: string }>).map(r => r.h);
+  }
+
   /**
    * Deletes the sessions, and buries each one that was there: its tombstone, owed to the back-office when the session
    * had been sent there and the reason is the user's or retention's. Called inside a transaction.
@@ -2332,9 +2356,7 @@ export class TraceStore {
   private deleteTraces(ids: string[], reason: TraceDeletionReason, at: number): number {
     let deleted = 0;
     for (const traceId of ids) {
-      const used = (this.db.prepare(`SELECT message_hash AS h FROM request_messages WHERE request_id IN (SELECT request_id FROM requests WHERE trace_id = ?)
-        UNION SELECT system_hash FROM requests WHERE trace_id = ? AND system_hash IS NOT NULL
-        UNION SELECT tools_hash FROM requests WHERE trace_id = ? AND tools_hash IS NOT NULL`).all(traceId, traceId, traceId) as Array<{ h: string }>).map(r => r.h);
+      const used = this.blobsOf(traceId);
       const sent = !!this.db.prepare('SELECT 1 FROM uploads WHERE trace_id = ?').get(traceId);
       this.db.prepare('DELETE FROM request_messages WHERE request_id IN (SELECT request_id FROM requests WHERE trace_id = ?)').run(traceId);
       this.db.prepare('DELETE FROM requests WHERE trace_id = ?').run(traceId);
@@ -2376,10 +2398,11 @@ export class TraceStore {
 
   /**
    * Retention, then the cap: the ended sessions sent whole, then those sent in part, then those never sent, the oldest
-   * first in each. Past the cap with only open sessions, bodies stop. Then the tombstones past TOMBSTONE_DAYS go, but
-   * for those still owed to the back-office.
+   * first in each. Past the cap with only open sessions, bodies stop. With every session kept (`keepAll`), neither
+   * deletes one and bodies never stop. Then the tombstones past TOMBSTONE_DAYS go, but for those still owed to the
+   * back-office.
    */
-  sweep(o: { capBytes: number; retentionDays: number; now: number }): { deleted: number; bodiesDropped: boolean } {
+  sweep(o: SweepLimits): { deleted: number; bodiesDropped: boolean } {
     while (!this.scanTotals(SCAN_ROWS)) { /* the size first: the cap is held on the whole of it */ }
     let deleted = 0;
     for (;;) {
@@ -2393,21 +2416,46 @@ export class TraceStore {
    * One piece of a sweep: one session at most, in its own transaction, so that what else waits for the store goes in
    * between two. `more` until there is nothing left to delete. A size not whole yet holds no cap: only retention runs.
    */
-  sweepStep(o: { capBytes: number; retentionDays: number; now: number }): { deleted: number; bodiesDropped: boolean; more: boolean } {
+  sweepStep(o: SweepLimits): { deleted: number; bodiesDropped: boolean; more: boolean } {
     return this.db.transaction(() => {
       const size = this.bytes();
-      const expired = this.db.prepare('SELECT trace_id FROM traces WHERE ended_at IS NOT NULL AND ended_at < ? LIMIT 1').get(o.now - o.retentionDays * 86_400_000) as Row | undefined;
-      const over = size !== undefined && size > o.capBytes;
-      // What the back-office holds goes first: a session never sent is nowhere else. One sent in part comes between, since
-      // deleting it loses less than one never sent and more than one sent in full. Sequence 0 is a sending only begun
-      // (markSending): it counts as never sent.
+      const keep = o.keepAll === true || this.keepsEvery;
+      const expired = keep ? undefined : this.db.prepare('SELECT trace_id FROM traces WHERE ended_at IS NOT NULL AND ended_at < ? LIMIT 1').get(o.now - o.retentionDays * 86_400_000) as Row | undefined;
+      const over = !keep && size !== undefined && size > o.capBytes;
       const first = !expired && over ? this.db.prepare(`SELECT t.trace_id FROM traces t LEFT JOIN uploads u ON u.trace_id = t.trace_id WHERE t.ended_at IS NOT NULL
-        ORDER BY CASE WHEN COALESCE(u.uploaded_seq, 0) = 0 THEN 2 WHEN u.uploaded_seq < t.updated_seq THEN 1 ELSE 0 END, t.started_at ASC LIMIT 1`).get() as Row | undefined : undefined;
+        ORDER BY ${CAP_ORDER} LIMIT 1`).get() as Row | undefined : undefined;
       const next = expired ?? first;
       if (next) return { deleted: this.deleteTraces([String(next.trace_id)], expired ? 'retention' : 'cap', o.now), bodiesDropped: this.bodiesDropped, more: true };
       this.db.prepare('DELETE FROM tombstones WHERE owed = 0 AND at < ?').run(o.now - TOMBSTONE_DAYS * 86_400_000);
       if (size !== undefined) this.bodiesDropped = over;
       return { deleted: 0, bodiesDropped: this.bodiesDropped, more: false };
     }).immediate();
+  }
+
+  /** The ended sessions as a sweep takes them, those past their days first, and the open ones, which it never takes. */
+  sweepOrder(o: SweepLimits): { ended: Array<{ traceId: string; startedAt: number; expired: boolean }>; open: string[] } {
+    const ended = this.db.prepare(`SELECT t.trace_id, t.started_at, t.ended_at < ? AS expired FROM traces t LEFT JOIN uploads u ON u.trace_id = t.trace_id
+      WHERE t.ended_at IS NOT NULL ORDER BY expired DESC, ${CAP_ORDER}`).all(o.now - o.retentionDays * 86_400_000) as Row[];
+    const open = this.db.prepare('SELECT trace_id FROM traces WHERE ended_at IS NULL').all() as Row[];
+    return { ended: ended.map(r => ({ traceId: String(r.trace_id), startedAt: num(r.started_at), expired: r.expired === 1 })), open: open.map(r => String(r.trace_id)) };
+  }
+
+  /**
+   * What the store's size loses when the session goes and those that hold `others` are still there: its rows, and the
+   * blobs it alone still holds, which are added to `others`.
+   */
+  freedBy(traceId: string, others: Set<string>): number {
+    let freed = 0;
+    for (const [table, bytes] of Object.entries(COUNTED)) {
+      if (table === 'blobs') continue;
+      freed += num((this.db.prepare(`SELECT COALESCE(SUM(${bytes.replaceAll('X.', 'x.')}), 0) AS n FROM ${table} x WHERE x.trace_id = ?`).get(traceId) as Row).n);
+    }
+    const stored = this.db.prepare('SELECT stored FROM blobs WHERE hash = ?');
+    for (const h of this.blobsOf(traceId)) {
+      if (others.has(h)) continue;
+      others.add(h);
+      freed += num((stored.get(h) as Row | undefined)?.stored);
+    }
+    return freed;
   }
 }

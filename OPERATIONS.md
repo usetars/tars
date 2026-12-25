@@ -1649,9 +1649,16 @@ the agents rather than raising the ceiling.
   sessions go in three groups, the oldest first in each: those sent to the back-office in full, then those sent in part,
   then those never sent; a send only begun counts as never sent. Neither the cap nor the retention deletes an open
   session. Past the cap with only open sessions left, request metadata is still written and bodies are not
-  (`bodiesDropped`). The cap counts the contents, 512 bytes per request, the tool calls and the file versions kept, not
+  (`bodiesDropped`). With every session kept (`keepAll`, BAC-1231), neither deletes one and bodies are always written.
+  The cap counts the contents, 512 bytes per request, the tool calls and the file versions kept, not
   the links from each request to its messages, so `traces.db` is larger than the size it is held to; each request keeps
   the weight of its links in `requests.link_bytes`.
+- Every session kept (`services/trace-limits.ts`): `app-settings.json` then holds `keepAll`, two limits no store meets,
+  which an earlier Tars reads and deletes nothing by, and the owner's own two in `limitsBefore`, which come back when
+  the choice is taken back. Taking it back, or lowering a limit, first answers how many sessions would go, and deletes
+  only once that count is confirmed. Each sweep reads the limits from the file again and goes by the widest of the file
+  and the memory; a file that is gone, broken, or silent about the traces deletes nothing. A limit edited in the file
+  by hand holds from the next start.
 - Export: the back-office writes JSONL in the reader's trace format tables (`traces`, `turns`, `requests`,
   `request_messages`, `messages`), each message once.
 - Each session keeps what started it and its task's queue times, the commit it started from, the ledger's tasks it

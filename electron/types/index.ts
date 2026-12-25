@@ -1118,8 +1118,13 @@ export interface TraceSettings {
   record: boolean;
   /** The projects an earlier 2.1.0 build traced: read by nothing since the two switches, kept on disk. */
   projects: string[];
+  /** Every recorded session is kept: Tars deletes none by its days nor by the cap (services/trace-limits.ts). */
+  keepAll: boolean;
+  /** The two limits: so high while `keepAll` that a Tars that knows nothing of it deletes nothing either. */
   capBytes: number;
   retentionDays: number;
+  /** While `keepAll`: the owner's two limits, which come back when it is turned off. */
+  limitsBefore?: { capBytes: number; retentionDays: number };
   /** The harness and model pairs that may be traced, in Advanced: empty (as it ships) lets every one through. */
   pairs: Array<{ harness: string; models: string; note?: string }>;
   /** Leave Claude, GPT, o-series, Gemini and Grok models out (on by default; their terms may forbid training on them). */

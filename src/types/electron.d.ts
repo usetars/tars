@@ -3519,7 +3519,10 @@ export interface ElectronAPI {
      *  (recording turned off, projects opted out, closed models left out) applies at once: ok, with
      *  `unsaved` while it is not written yet (Tars tries again every minute, and shares nothing meanwhile; when the
      *  consent's file can be neither removed nor emptied, the words say a restart would share again instead). */
-    setSettings: (s: { record?: boolean; projects?: string[]; capBytes?: number; retentionDays?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => Promise<{ ok: true; settings: TraceSettingsView; unsaved?: string } | { ok: false; error: string }>;
+    /** `keepAll`: every recorded session is kept, by no days and no cap. Turned off, or with a number lowered, a patch
+     *  that would delete sessions changes nothing: it answers `wouldDelete`. The same patch with `confirmDeletes`, that
+     *  number of sessions, then changes the settings and deletes them; with more to delete by then, it asks again. */
+    setSettings: (s: { record?: boolean; projects?: string[]; keepAll?: boolean; capBytes?: number; retentionDays?: number; confirmDeletes?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => Promise<{ ok: true; settings: TraceSettingsView; unsaved?: string } | { ok: false; error: string; wouldDelete?: TraceWouldDelete }>;
     /** The harness and model pairs that may be traced (empty as Tars ships), and the closed-model default with the
      *  warning to show beside its switch. */
     pairs: () => Promise<TracePairsView>;
@@ -3689,8 +3692,12 @@ export interface TraceSettingsView {
   /** The owner's switch (1): record my agents' sessions on this computer. */
   record: boolean;
   projects: string[];
+  /** Every recorded session is kept: the two limits below are then so high that nothing meets them, not to be shown. */
+  keepAll: boolean;
   capBytes: number;
   retentionDays: number;
+  /** While `keepAll`: the owner's two limits, which come back when it is turned off. */
+  limitsBefore?: { capBytes: number; retentionDays: number };
   pairs: TracePair[];
   /** On by default: Claude, GPT, o-series, Gemini and Grok models are left out. */
   excludeClosedModels: boolean;
@@ -3913,8 +3920,13 @@ export interface TraceRefusedSession {
   at: number;
 }
 
+/** The recorded sessions a change of settings would delete, and when the first and the last of them started (ms). */
+export interface TraceWouldDelete { sessions: number; from: number; to: number }
+
 export interface TraceStats {
   bytes: number;
+  /** Every recorded session is kept: `bytes` is held to no cap. */
+  keepAll: boolean;
   capBytes: number;
   retentionDays: number;
   sessions: number;

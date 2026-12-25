@@ -1958,7 +1958,8 @@ else.
   7 days go whenever the next words are noted, and all of a session's go with it. The upload sends a turn's author by kind and what was done to the turn (its
   interventions: kinds, times, delays), never these words apart from the messages they are.
 - What is kept is bounded: off by default for every project and every agent, a size cap and a retention set in
-  Settings, and a delete in the back-office.
+  Settings, and a delete in the back-office. The owner may choose to keep every session: Tars then deletes none by
+  itself.
 - A deleted session leaves a tombstone: its id, why it went (user, retention, cap) and when, nothing of its content.
   The reader's token lists them at `GET /api/traces/deletions`, so the reader deletes its copies. They are kept 365
   days; one still owed to the back-office stays until it is sent.
