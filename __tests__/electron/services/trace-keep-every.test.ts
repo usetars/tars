@@ -369,6 +369,14 @@ describe('the choice, from the window to the sweep', () => {
     memory = {} as AppSettings;
     runtime.startTracesRuntime(deps());
     expect(runtime.traceSettingsOf(memory).keepAll, 'a new install').toBe(false);
+    // A store the window opened, which holds no session yet, and settings that name no limit.
+    void runtime.traceStore().stats();
+    runtime.stopTracesRuntime();
+    expect(fs.existsSync(runtime.TRACES_DB_FILE)).toBe(true);
+    fs.rmSync(APP_SETTINGS_FILE, { force: true });
+    memory = {} as AppSettings;
+    runtime.startTracesRuntime(deps());
+    expect(runtime.traceSettingsOf(memory).keepAll, 'nothing recorded yet').toBe(false);
     seed('old', 1);
     runtime.stopTracesRuntime();
     held(settings({ retentionDays: 9 }));
