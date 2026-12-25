@@ -1,0 +1,102 @@
+/**
+ * What Tars reads, for free, to know a model may answer again (electron/services/model-check.ts, BAC-1245).
+ *
+ * How it fails, written before the code:
+ * C1 the read is a paid request, or carries a key, a cookie or a body: anything but a bare HEAD of the address;
+ * C2 any answer, a refusal included, is not taken for a network that is back; or no answer is;
+ * C3 an agent is read at another provider's address, or one with no address Tars knows, or a bridge on this
+ *    computer, which always answers, is taken for reachable;
+ * C4 an agent on one of the owner's model servers is read at the vendor's address, not at its server's own list;
+ * C5 the reset of a limit is guessed: a window whose reset is past or unknown, or another provider's limit.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ settings: {} as Record<string, unknown>, health: vi.fn(), usage: {} as Record<string, unknown> }));
+vi.mock('../../../electron/providers', () => ({
+  getProvider: (id: string) => ({ getPtyEnvVars: () => (h.settings[id] ? { ANTHROPIC_BASE_URL: h.settings[id] } : {}) }),
+}));
+vi.mock('../../../electron/providers/cli-provider', () => ({ readAppSettingsFromDisk: () => h.settings }));
+vi.mock('../../../electron/services/inference-endpoints', () => ({ checkHealth: h.health }));
+vi.mock('../../../electron/services/claude-accounts/counters', () => ({ readAccountUsage: () => h.usage }));
+vi.mock('../../../electron/services/claude-accounts/switching', () => ({
+  usageLimitFrom: (_message: string, usage: { fiveHour?: { resetsAt: number } } | undefined, now: number) => ({
+    window: 'fiveHour', resetsAt: usage?.fiveHour && usage.fiveHour.resetsAt * 1000 > now ? usage.fiveHour.resetsAt : Math.floor(now / 1000) + 18_000,
+  }),
+}));
+
+import { modelReachable, limitResetOf } from '../../../electron/services/model-check';
+import type { AgentStatus } from '../../../electron/types';
+
+const agent = (over: Partial<AgentStatus>) => ({ id: 'a', ...over }) as unknown as AgentStatus;
+let fetched: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  h.settings = {};
+  h.usage = {};
+  h.health.mockReset();
+  fetched = vi.fn(async () => new Response(null, { status: 401 }));
+  vi.stubGlobal('fetch', fetched);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('whether the model may answer again', () => {
+  it('C1 and C2: a bare HEAD of the address, whatever it answers', async () => {
+    expect(await modelReachable(agent({ provider: 'claude' }))).toBe(true);
+    const [url, init] = fetched.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://api.anthropic.com');
+    expect(init.method).toBe('HEAD');
+    expect(init.headers).toBeUndefined();
+    expect(init.body).toBeUndefined();
+    expect(init.redirect).toBe('manual');
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('C2: no answer is a network still cut', async () => {
+    fetched.mockRejectedValue(new TypeError('fetch failed'));
+    expect(await modelReachable(agent({ provider: 'claude' }))).toBe(false);
+  });
+
+  it("C3: each at its own provider's address", async () => {
+    h.settings = { deepseek: 'https://api.deepseek.example/anthropic' };
+    await modelReachable(agent({ provider: 'codex' }));
+    await modelReachable(agent({ provider: 'deepseek' }));
+    await modelReachable(agent({}));
+    expect(fetched.mock.calls.map((c) => c[0])).toEqual(['https://chatgpt.com', 'https://api.deepseek.example', 'https://api.anthropic.com']);
+  });
+
+  it('C3: no address known, or a bridge on this computer, says nothing', async () => {
+    h.settings = { venice: 'http://127.0.0.1:31416' };
+    expect(await modelReachable(agent({ provider: 'venice' }))).toBe(false);
+    expect(await modelReachable(agent({ provider: 'pi' }))).toBe(false);
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it("C4: on one of the owner's model servers, its own list of models", async () => {
+    h.health.mockResolvedValueOnce({ health: { ok: true } }).mockResolvedValueOnce({ health: { ok: false } });
+    const on = agent({ provider: 'claude', endpointId: 'ep-00000a' });
+    expect(await modelReachable(on)).toBe(true);
+    expect(await modelReachable(on)).toBe(false);
+    expect(h.health).toHaveBeenCalledWith(h.settings, 'ep-00000a');
+    expect(fetched).not.toHaveBeenCalled();
+  });
+});
+
+describe('C5: when a limit is over', () => {
+  const now = 1_000_000_000;
+  const at = (resetsAt: number) => ({ fiveHour: { usedPercentage: 100, resetsAt } });
+
+  it("the reset Tars read for the agent's own account", () => {
+    h.usage = { default: at(1_000_500), 'acct-aaaaaa': at(1_000_900) };
+    expect(limitResetOf(agent({ provider: 'claude' }), 'x', now)).toBe(1_000_500_000);
+    expect(limitResetOf(agent({ provider: 'claude', claudeAccountId: 'acct-aaaaaa' }), 'x', now)).toBe(1_000_900_000);
+  });
+
+  it('never a guess', () => {
+    expect(limitResetOf(agent({ provider: 'claude' }), 'x', now)).toBeUndefined();
+    h.usage = { default: at(999_000) };
+    expect(limitResetOf(agent({ provider: 'claude' }), 'x', now)).toBeUndefined();
+    h.usage = { default: at(1_000_500) };
+    expect(limitResetOf(agent({ provider: 'codex' }), 'x', now)).toBeUndefined();
+    expect(limitResetOf(agent({ provider: 'claude', endpointId: 'ep-00000a' }), 'x', now)).toBeUndefined();
+  });
+});
