@@ -1,6 +1,8 @@
 import { parentPort, workerData } from 'worker_threads';
-import { LOCKED, LONG, LocalTraceDb } from './trace-db-local';
+import { LOCKED, LONG, LocalTraceDb, driveLinksMigration } from './trace-db-local';
 import { isLocked } from './trace-store';
+import { freeSpace } from '../core/disk-space';
+import { traceMigrationAllowed } from './trace-floor';
 
 /**
  * The thread that owns the trace store (trace-db.ts): the one connection to `~/.tars/traces/traces.db` in Tars. Its
@@ -15,11 +17,14 @@ const port = parentPort!;
 const { file, trainable: ids } = workerData as { file: string; trainable: string[] };
 const LOCK_WAIT_MS = 200;
 const LOCK_FOR_MS = 2 * 60_000;
+const MIGRATION_RETRY_MS = 30_000;
 
 /** The sessions the main thread's private list names (traces-runtime.ts sessionTrainable), sent here as it changes. */
 let trainable = new Set(ids);
 let db: LocalTraceDb | null = null;
 let closing = false;
+let migrating = false;
+let migrationRetry: NodeJS.Timeout | null = null;
 const waiting: Ask[] = [];
 let draining = false;
 
@@ -27,8 +32,53 @@ const wait = (ms: number) => new Promise<void>((r) => { if (ms) setTimeout(r, ms
 
 /** Opened by the first call, and again by the next when it could not be: a disk full or a file locked may pass. */
 function store(): LocalTraceDb {
-  db ??= new LocalTraceDb(file, (traceId) => trainable.has(traceId));
+  if (!db) {
+    db = new LocalTraceDb(file, (traceId) => trainable.has(traceId));
+    startMigration();
+  }
   return db;
+}
+
+/** Whether an older store's links may be converted now: never under the trace floor (5 GiB free). */
+function migrationAllowed(): boolean {
+  return traceMigrationAllowed(freeSpace());
+}
+
+function retryMigration(): void {
+  if (closing || migrationRetry) return;
+  migrationRetry = setTimeout(() => {
+    migrationRetry = null;
+    if (!closing) startMigration();
+  }, MIGRATION_RETRY_MS);
+  migrationRetry.unref?.();
+}
+
+/** Converts an older store's links in the background, one transaction at a time, between the calls that come. */
+function startMigration(): void {
+  if (migrating || closing) return;
+  migrating = true;
+  setImmediate(() => {
+    void (async () => {
+      let retry = false;
+      try {
+        if (closing) return;
+        const outcome = await driveLinksMigration({
+          pieces: store().migratingLinks(),
+          allowed: migrationAllowed,
+          closing: () => closing,
+          wait,
+          lockWaitMs: LOCK_WAIT_MS,
+        });
+        if (outcome === 'waiting') retry = true;
+      } catch (err) {
+        console.error(`[traces] the links of the store were not converted: ${(err as Error).message}`);
+        retry = true;
+      } finally {
+        migrating = false;
+        if (retry) retryMigration();
+      }
+    })();
+  });
 }
 
 /** A Buffer arrives as a plain Uint8Array: a Buffer again, over the same bytes, in a call's arguments and one level down. */
@@ -96,6 +146,7 @@ async function drain(): Promise<void> {
 /** Everything asked before is done by now; what goes on in pieces stops between two of them. */
 function close(id: number): void {
   closing = true;
+  if (migrationRetry) { clearTimeout(migrationRetry); migrationRetry = null; }
   try { db?.close(); } catch (err) { console.error(`[traces] the store did not close: ${(err as Error).message}`); }
   db = null;
   done(id, undefined);

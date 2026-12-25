@@ -1,5 +1,5 @@
 import * as fs from 'fs';
-import { SCAN_ROWS, TraceStore, isLocked, type TraceFilter, type Trainable } from './trace-store';
+import { LINKS_MIGRATION_ROWS, SCAN_ROWS, TraceStore, isLocked, type TraceFilter, type Trainable } from './trace-store';
 import { sessionDocument, traceExportLines, type SessionDocument } from './trace-export';
 import { TraceUploader, type UploadBuild, type UploadPayload } from './trace-upload';
 
@@ -84,6 +84,17 @@ export class LocalTraceDb extends TraceStore {
     return { sessions };
   }
 
+  /** The links of an older store, converted by pieces: one transaction per piece, its cursor with it (BAC-1118). */
+  *migratingLinks(rows = LINKS_MIGRATION_ROWS): Pieces<{ converted: number }> {
+    let converted = 0;
+    for (;;) {
+      const r = yield* this.unlocked(() => this.migrateLinksPiece(rows));
+      converted += r.converted;
+      if (r.done) return { converted };
+      yield;
+    }
+  }
+
   /** One piece, tried again while another program holds the store. */
   private *unlocked<T>(piece: () => T): Pieces<T> {
     for (let tries = 1; ; tries++) {
@@ -97,5 +108,25 @@ function whole<T>(pieces: Pieces<T>): T {
   for (;;) { const r = pieces.next(); if (r.done) return r.value; }
 }
 
+/**
+ * Drives the links' conversion piece by piece, between the calls that come: it stops before a piece while `allowed`
+ * is false (the disk is under its floor) and goes on when the space is back, and stops for good when `closing` is true.
+ */
+export async function driveLinksMigration(o: {
+  pieces: Pieces<{ converted: number }>;
+  allowed: () => boolean;
+  closing: () => boolean;
+  wait: (ms: number) => Promise<void>;
+  lockWaitMs: number;
+}): Promise<'done' | 'waiting' | 'closed'> {
+  for (;;) {
+    if (o.closing()) return 'closed';
+    if (!o.allowed()) return 'waiting';
+    const r = o.pieces.next();
+    if (r.done) return 'done';
+    await o.wait(r.value === LOCKED ? o.lockWaitMs : 0);
+  }
+}
+
 /** The calls cut in pieces, by name, and the generator that does each. */
-export const LONG = { stats: 'counting', sweep: 'sweeping', remove: 'removing', exportTo: 'exporting' } as const;
+export const LONG = { stats: 'counting', sweep: 'sweeping', remove: 'removing', exportTo: 'exporting', migrateLinks: 'migratingLinks' } as const;

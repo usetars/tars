@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Button, DialogShell } from '@/components/ui';
-import type { TraceSettingsView, UploadState } from '@/types/electron';
-import { reasonOf } from '@/lib/traces-format';
+import type { TraceSettingsView, TraceStats, UploadState } from '@/types/electron';
+import { reasonOf, recordingPausedOf } from '@/lib/traces-format';
 import { shareOnLine } from '@/lib/share-traces-line';
 import { runningWord } from '@/lib/upload-words';
 import { tracesApi } from '@/components/Traces/hooks';
@@ -30,6 +30,7 @@ function Value({ text, tone = 'idle', ...data }: { text: string; tone?: Tone } &
 function useRecording() {
   const [settings, setSettings] = useState<TraceSettingsView | null>(null);
   const [upload, setUpload] = useState<UploadState | null>(null);
+  const [stats, setStats] = useState<TraceStats | null>(null);
   const [error, setError] = useState<string | null>(null);
   const read = useCallback(async () => {
     const api = tracesApi();
@@ -37,6 +38,7 @@ function useRecording() {
     try {
       setSettings(await api.settings());
       setUpload(await api.uploadState());
+      setStats(await api.stats().catch(() => null));
       setError(null);
     } catch (e) { setError(reasonOf(e)); }
   }, []);
@@ -47,7 +49,7 @@ function useRecording() {
     const tick = setInterval(() => { void tracesApi()?.uploadState().then(setUpload).catch(() => undefined); }, 10_000);
     return () => { off?.(); clearInterval(tick); };
   }, [read]);
-  return { settings, setSettings, upload, setUpload, error, read };
+  return { settings, setSettings, upload, setUpload, stats, error, read };
 }
 
 /**
@@ -59,7 +61,7 @@ function useRecording() {
  * address sessions are shared with.
  */
 export const SessionRecordingSection = () => {
-  const { settings, setSettings, upload, setUpload, error, read } = useRecording();
+  const { settings, setSettings, upload, setUpload, stats, error, read } = useRecording();
   const [recordError, setRecordError] = useState<string | null>(null);
   const [recordBusy, setRecordBusy] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
@@ -179,6 +181,7 @@ export const SessionRecordingSection = () => {
   const deletionPending = owed || !!deleteValue?.running;
 
   const recordValue: { text: string; tone: Tone } | null = recordError ? { text: `not changed · ${recordError}`, tone: 'error' } : null;
+  const pausedLine = stats && settings?.record ? recordingPausedOf(stats) : null;
 
   const status = upload && shared ? stateWord(upload, settings?.uploadDeletedAt) : null;
   // No address and nothing else to say: one label, and Not available in the control column (frame 5.19).
@@ -203,7 +206,11 @@ export const SessionRecordingSection = () => {
     <>
       <SettingsRow
         label="Record sessions"
-        description={recordValue ? <Value data-record-value="" text={recordValue.text} tone={recordValue.tone} /> : undefined}
+        description={recordValue
+          ? <Value data-record-value="" text={recordValue.text} tone={recordValue.tone} />
+          : pausedLine
+            ? <span data-recording-paused className="block text-[11.5px] leading-tight text-status-waiting">{pausedLine}</span>
+            : undefined}
         control={<Toggle label="Record sessions" enabled={recording} disabled={!settings || recordBusy} onChange={() => { void setRecord(); }} />}
       />
       {shareValue ? (

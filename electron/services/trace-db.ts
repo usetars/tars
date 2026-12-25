@@ -21,7 +21,8 @@ import type { UploadPayload } from './trace-upload';
 
 type Asked<F> = F extends (...args: infer A) => infer R ? (...args: A) => Promise<R> : never;
 /** The store's calls that only its own thread may make: pieces, transactions and what it is told at its start. */
-type Inside = 'close' | 'inTransaction' | 'setBodiesDropped' | 'waitForLock' | 'scanTotals' | 'sweepStep' | 'counted' | 'counting' | 'sweeping' | 'removing' | 'exporting';
+type Inside = 'close' | 'inTransaction' | 'setBodiesDropped' | 'waitForLock' | 'scanTotals' | 'sweepStep' | 'counted' | 'counting' | 'sweeping' | 'removing' | 'exporting'
+  | 'migrateLinks' | 'migrateLinksPiece' | 'migratingLinks';
 
 export type TraceDb = { [K in Exclude<keyof LocalTraceDb, Inside>]: Asked<LocalTraceDb[K]> } & {
   /** The sessions that may be used to train models, as the private list says now: from the next call on. */

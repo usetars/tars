@@ -3920,6 +3920,14 @@ export interface TraceStats {
   oldest?: number;
   /** Past the cap with only open sessions: metadata kept, bodies dropped. */
   bodiesDropped: boolean;
+  /** Recording is paused: less free space than the floor (BAC-1118). */
+  recordingPaused: boolean;
+  /** Bytes free on the disk when the state was last read, or null when it could not be read. */
+  freeBytes: number | null;
+  /** Free space under which recording pauses. */
+  floorBytes: number;
+  /** Free space at which recording resumes once paused (above the floor, so it does not switch every 30 s). */
+  resumeBytes: number;
   byProject: Array<{ projectPath: string; sessions: number; bytes: number }>;
 }
 
