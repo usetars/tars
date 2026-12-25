@@ -20,7 +20,8 @@ import {
  * 2. In an error's name (`error.name` is a plain property: a program writes what it wants there).
  * 3. In the cause of an error, its message or its name, at any depth.
  * 4. In the stack: a file that is not Tars's, a function's name, or a line of the message that reads as a frame (a
- *    child process's own stack trace, in its stderr).
+ *    child process's own stack trace, in its stderr). Or a file named without its folder, `node_modules/x/index.js`,
+ *    which any project has: it is not known to be Tars's.
  * 5. In the address of the page open in the window, which the SDK gives as a file name when an error has no frame: the
  *    path a project's page holds after its `?`. The page's name does not leave either: the privacy page does not say it.
  * 6. In a caught error's code, system call or signal, which are plain properties too.
@@ -121,6 +122,17 @@ describe('nothing the world wrote leaves (1 to 6)', () => {
       { filename: 'node_modules/@scope/lib/index.cjs', function: 'async Client.send', lineno: 8, colno: 1, in_app: false },
       { filename: 'electron/dist/core/agent-manager.js', function: 'saveAgents', lineno: 42, colno: 7, in_app: true },
     ]);
+  });
+
+  it('4. a file named without its folder is not taken for one of Tars\'s, unless Tars named it so itself', () => {
+    const places = (filename: string) => toReport(one('Error', 'x', UNCAUGHT, [{ ...FRAME, filename }]), facts)!
+      .exception.values[0].stacktrace?.frames.map(f => f.filename);
+    for (const file of [`node_modules/${PROJECT}/index.js`, `electron/dist/${PROJECT}.js`, `_next/static/chunks/${PROJECT}.js`, 'node_modules/left-out/index.js']) {
+      expect(places(file), file).toBeUndefined();
+    }
+    // The transport builds again what beforeSend built: the name Tars gave the file is kept there.
+    expect(places(`${APP}/node_modules/left-in/index.js`)).toEqual(['node_modules/left-in/index.js']);
+    expect(places('node_modules/left-in/index.js')).toEqual(['node_modules/left-in/index.js']);
   });
 
   it('4. a message with a line that reads as a frame: the frames cannot be told from it, so none leaves', () => {
