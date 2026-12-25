@@ -16,7 +16,7 @@ import { settleWorktree, lookAtWorktree, listWorktreeFolders } from '../core/age
 import { decidePermission, keepPermission, permissionQuestionOf, type PermissionDecision } from '../services/permission-asks';
 import { decisionsOf, registerLeadsSwitchHandlers } from '../services/lead-answers';
 import { noteWaker, publishedWaking, screenWhileAsleep, wakeAgent, wakesOnKey } from '../core/agent-asleep';
-import { clearSessionStart, noteSessionStart } from '../core/session-start';
+import { clearSessionStart, noteSessionStart, terminalResumes } from '../core/session-start';
 import { publishedWaitingOn } from '../utils/waiting-on';
 import { defaultShell } from '../utils/default-shell';
 import { maskEnv } from '../utils/masked-env';
@@ -877,6 +877,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies, allowNewPrograms: A
     // A fork writes no transcript before its first turn: until it does, the
     // conversation to resume is still this one. See forkedFromSessionId.
     agent.forkedFromSessionId = forkSession ? resumeSessionId ?? undefined : undefined;
+    if (resumeSessionId) terminalResumes(agent.id);
 
     // What this launch passes, read with the command it builds: the shell wait
     // below leaves half a second for a change to land that the command does

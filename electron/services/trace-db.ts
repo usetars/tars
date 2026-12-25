@@ -26,6 +26,8 @@ type Inside = 'close' | 'inTransaction' | 'setBodiesDropped' | 'waitForLock' | '
 export type TraceDb = { [K in Exclude<keyof LocalTraceDb, Inside>]: Asked<LocalTraceDb[K]> } & {
   /** The sessions that may be used to train models, as the private list says now: from the next call on. */
   setTrainable(traceIds: string[]): Promise<void>;
+  /** What was asked so far that records something of a session, and is not done yet, never is: recording was turned off. */
+  dropWaiting(): void;
   /** Every call made so far answered, and those their answers made: true, or false when `ms` ran out first. */
   idle(ms: number): Promise<boolean>;
   /** What was asked is done, then the store is closed. */
@@ -33,6 +35,14 @@ export type TraceDb = { [K in Exclude<keyof LocalTraceDb, Inside>]: Asked<LocalT
   /** The thread ended without being asked to. */
   readonly dead: boolean;
 };
+
+/** The calls that record something of a session: dropWaiting drops those still waiting. Its end is not one of them. */
+const RECORDS: ReadonlySet<string> = new Set<keyof LocalTraceDb>([
+  'openTrace', 'openSession', 'setStart', 'setHarnessVersion', 'setEnvironment', 'addEvent', 'addLostDemand', 'linkTask',
+  'applyPrStates', 'applyHarnessCompactions', 'noteTypedInput', 'ingest', 'addIntervention', 'reviseUnknownCut', 'noteToolCall',
+  'addWorkspacePoint', 'addWorkspaceVersion', 'addWorkspaceRename', 'setTurnWorkspace', 'setSurvival',
+  'recordVerdict', 'addVerdictLinks', 'refreshGates',
+]);
 
 /** Beside this file once compiled, inside app.asar too, where Electron's worker threads read. */
 const WORKER_FILE = path.join(__dirname, 'trace-db-worker.js');
@@ -50,7 +60,9 @@ export function openTraceDb(file: string, trainable: { has(traceId: string): boo
 }
 
 function inThread(file: string, trainable: string[]): TraceDb {
-  const worker = new Worker(WORKER_FILE, { name: 'tars-traces', workerData: { file, trainable } });
+  // Counts the times recording was turned off, read by the thread before each call that records.
+  const drops = new Int32Array(new SharedArrayBuffer(4));
+  const worker = new Worker(WORKER_FILE, { name: 'tars-traces', workerData: { file, trainable, drops } });
   // Never what keeps Tars from ending: the quit waits for it on its own (traces-runtime.ts flushTraces).
   worker.unref();
   const pending = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>();
@@ -75,9 +87,10 @@ function inThread(file: string, trainable: string[]): TraceDb {
     if (dead || (closed && call !== 'close')) { reject(new Error('the trace store is closed')); return; }
     const id = ++calls;
     pending.set(id, { resolve, reject });
-    try { worker.postMessage({ id, call, args }); } catch (err) { pending.delete(id); reject(err as Error); }
+    try { worker.postMessage({ id, call, args, ...(RECORDS.has(call) ? { drops: Atomics.load(drops, 0) } : {}) }); } catch (err) { pending.delete(id); reject(err as Error); }
   });
   const own: Record<string, unknown> = {
+    dropWaiting: () => { Atomics.add(drops, 0, 1); },
     idle: async (ms: number) => {
       const until = Date.now() + ms;
       for (let quiet = 0; quiet < 3;) {
@@ -108,5 +121,5 @@ function inThread(file: string, trainable: string[]): TraceDb {
 
 function inPlace(file: string, trainable: { has(traceId: string): boolean }): TraceDb {
   const db = new LocalTraceDb(file, (traceId) => trainable.has(traceId));
-  return Object.assign(db, { setTrainable: () => undefined, idle: async () => true, dead: false }) as unknown as TraceDb;
+  return Object.assign(db, { setTrainable: () => undefined, dropWaiting: () => undefined, idle: async () => true, dead: false }) as unknown as TraceDb;
 }

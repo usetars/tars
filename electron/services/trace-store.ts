@@ -272,6 +272,8 @@ export interface TypedInput {
   closed: boolean;
   /** The ref of the task these words hand over (core/task-requests.ts): the turn they open served it. */
   taskRef?: string;
+  /** The session open in that terminal: words of one deleted meanwhile are not kept. */
+  traceId?: string;
 }
 
 export interface TraceFilter {
@@ -1136,6 +1138,7 @@ export class TraceStore {
 
   /** The session ended (its terminal exited): its status from its last turn, and what Tars knows of the outcome. */
   endTrace(traceId: string, endedAt: number, outcome?: TraceOutcome): void {
+    if (!this.holds(traceId)) return;
     const last = this.db.prepare('SELECT final_status FROM turns WHERE trace_id = ? ORDER BY turn_index DESC LIMIT 1').get(traceId) as { final_status?: string } | undefined;
     const status = last?.final_status === 'done' ? 'done' : last?.final_status === 'failed' ? 'failed' : last ? 'abandoned' : 'abandoned';
     this.db.transaction(() => {
@@ -1523,8 +1526,14 @@ export class TraceStore {
     }
   }
 
+  /** Whether the session is still there: what comes late for one deleted meanwhile is not written, or it would outlive it. */
+  private holds(traceId: string): boolean {
+    return !!this.db.prepare('SELECT 1 FROM traces WHERE trace_id = ?').get(traceId);
+  }
+
   /** A workspace snapshot's place in the session (turn-workspace.ts). */
   addWorkspacePoint(traceId: string, p: WorkspacePoint): void {
+    if (!this.holds(traceId)) return;
     this.db.prepare(`INSERT OR REPLACE INTO workspace_points (trace_id, idx, at, kind, head, tree, ms, failed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(traceId, p.index, p.at, p.kind, p.head, p.tree, p.ms, p.failed ? 1 : 0);
   }
@@ -1541,6 +1550,7 @@ export class TraceStore {
    * deleted with the session. Past WORKSPACE_KEPT_BYTES for the session its text is not kept (unknown, never 0).
    */
   addWorkspaceVersion(traceId: string, index: number, filePath: string, v: StoredVersion | null): void {
+    if (!this.holds(traceId)) return;
     let data: Buffer | null = null;
     if (v?.text !== undefined) {
       const kept = (this.db.prepare('SELECT COALESCE(SUM(length(data)), 0) AS n FROM workspace_versions WHERE trace_id = ?').get(traceId) as { n: number }).n;
@@ -1586,6 +1596,7 @@ export class TraceStore {
 
   /** Writes the fields given of the turn that began at `startedAt` (null included: unknown), the others untouched. */
   setTurnWorkspace(traceId: string, startedAt: number, fields: Partial<TurnWorkspaceView>): void {
+    if (!this.holds(traceId)) return;
     const keys = Object.keys(fields).filter(k => k in WORKSPACE_COLUMNS) as Array<keyof TurnWorkspaceView>;
     const value = (k: keyof TurnWorkspaceView) => { const v = fields[k]; return typeof v === 'boolean' ? (v ? 1 : 0) : v ?? null; };
     this.db.prepare(`INSERT INTO workspace_turns (trace_id, started_at) VALUES (?, ?) ON CONFLICT(trace_id, started_at) DO NOTHING`).run(traceId, startedAt);
@@ -1830,6 +1841,7 @@ export class TraceStore {
 
   /** A file renamed whole at a boundary (the same blob under another path): its lines are followed through it. */
   addWorkspaceRename(traceId: string, index: number, from: string, to: string): void {
+    if (!this.holds(traceId)) return;
     this.db.prepare('INSERT OR REPLACE INTO workspace_renames (trace_id, idx, from_path, to_path) VALUES (?, ?, ?, ?)').run(traceId, index, from, to);
   }
 
@@ -1841,7 +1853,7 @@ export class TraceStore {
   /** What Tars typed into an agent's terminal, and from whom: the authorship a turn is matched to. */
   noteTypedInput(t: TypedInput): void {
     const text = norm(t.text);
-    if (!text) return;
+    if (!text || (t.traceId !== undefined && !this.holds(t.traceId))) return;
     this.db.prepare('INSERT INTO typed_inputs (agent_id, at, author, author_detail, text_norm, closed, task_ref) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(t.agentId, t.at, t.author, t.authorDetail ?? null, text, t.closed ? 1 : 0, t.taskRef ?? null);
     this.db.prepare('DELETE FROM typed_inputs WHERE at < ?').run(t.at - 7 * 86_400_000);

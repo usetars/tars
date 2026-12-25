@@ -394,8 +394,18 @@ below). A session is traced only when all of these hold (`trace-gate.ts`):
   outputs.
 - and these rules are applied to each request as well (`requestDecision`, 2.1.0): the model it asks for and the
   model that serves it. A request refused is not recorded; a main one stops the session's recording and removes what
-  was kept, and at sending every request of a session is checked again. Recording turned off is no such refusal: the
-  session stops being recorded at its next request and what it recorded stays, ended there.
+  was kept, and at sending every request of a session is checked again.
+
+Recording turned off holds at once (`recordingSettingsChanged` in `services/traces-runtime.ts`), for the sessions
+already open too: each ends there, what it recorded stays, and nothing more is written of it, neither a request, a
+message, a tool call, typed words, an interruption, a gate's verdict nor the state of its checkout. What was being read
+at that moment is not written once read, and what waited on the store's thread is dropped (`dropWaiting`). Only the
+moment is kept (`~/.tars/traces/recording-switch.json`, `services/recording-switch.ts`). Turned on again, recording
+goes on from there and catches up with nothing. A request carries its conversation's whole past, so one that ran while
+recording was off is not recorded, in the same terminal or continued in another, until a new one begins: an agent's
+first request with its tools says which it is, unless Tars resumed the conversation itself. `traces:agentsRecording`
+tells the window, for each agent on an endpoint, whether its conversation is recorded, and why not. A model or a pair
+the owner leaves out stops its running sessions the same way.
 
 The trace store lives on a thread of its own (`trace-db.ts`, `trace-db-worker.ts`), which alone opens
 `~/.tars/traces/traces.db`: the main thread sends it one message per call and never waits for it, so the window answers

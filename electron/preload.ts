@@ -1269,6 +1269,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ackDeletionCleared: () => ipcRenderer.invoke('traces:ackDeletionCleared'),
     offer: (q: { provider: string; model?: string; endpointId?: string; projectPath?: string }) => ipcRenderer.invoke('traces:offer', q),
     stats: () => ipcRenderer.invoke('traces:stats'),
+    agentsRecording: () => ipcRenderer.invoke('traces:agentsRecording'),
     list: (filter: Record<string, unknown>) => ipcRenderer.invoke('traces:list', filter),
     session: (traceId: string) => ipcRenderer.invoke('traces:session', traceId),
     requestMessages: (requestId: string) => ipcRenderer.invoke('traces:requestMessages', requestId),

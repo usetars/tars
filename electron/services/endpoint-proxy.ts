@@ -283,6 +283,9 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
       try { deps.onRequest?.({ traceId: session.traceId, agentId: session.agentId, surface, startedAt, body }); } catch { /* never the request's concern */ }
     }
 
+    // As the request goes on: one that left while its session was not recorded is not recorded once it is.
+    const recorded = session.traced;
+
     const upstreamUrl = new URL(`${target.baseUrl.replace(/\/+$/, '')}${pathname.slice('/v1'.length)}${url.search}`);
     const headers: http.OutgoingHttpHeaders = {};
     for (const [name, value] of Object.entries(req.headers)) {
@@ -451,7 +454,7 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
     }
 
     function record(upstream: http.IncomingMessage | null, responseBody: Buffer, firstByteAt: number | undefined, error?: string, upstreamRequestId?: string, marks: number[] = [], cancel?: WireRecord['cancel']): void {
-      if (!session!.traced || !surface || !deps.record) return;
+      if (!recorded || !session!.traced || !surface || !deps.record) return;
       const gaveUp = cancel?.by === 'harness' || cancel?.by === 'tars';
       const rec: WireRecord = {
         traceId: session!.traceId, agentId: session!.agentId, surface, startedAt, firstByteAt, endedAt: now(),

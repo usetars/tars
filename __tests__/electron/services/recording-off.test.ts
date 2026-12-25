@@ -63,10 +63,11 @@ vi.mock('../../../electron/services/session-environment', async (orig) => {
 });
 
 import {
-  RECORDING_SWITCH_FILE, TRACES_DB_FILE, applyPrStates, closeEndpointSession, holdRevoke, liveTraceOf, nextTerminalResumes,
+  RECORDING_SWITCH_FILE, TRACES_DB_FILE, applyPrStates, closeEndpointSession, holdRevoke, liveTraceOf,
   noteCliInterrupt, notePowerEvent, noteTarsEnding, noteToolCall, noteTypedForTraces, openEndpointSession, recordGateVerdict,
-  recordingOfAgents, recordingSettingsChanged, startTracesRuntime, stopTracesRuntime, terminalResumes, traceStore,
+  recordingOfAgents, recordingSettingsChanged, startTracesRuntime, stopTracesRuntime, traceStore,
 } from '../../../electron/services/traces-runtime';
+import { nextTerminalResumes, terminalResumes } from '../../../electron/core/session-start';
 import { assertThrowaway } from '../../setup/throwaway-dirs';
 
 assertThrowaway({ TRACES_DB_FILE, RECORDING_SWITCH_FILE });

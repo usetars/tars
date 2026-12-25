@@ -7,7 +7,7 @@ import {
   transportOf, type EndpointView, type ToolCallSupport,
 } from '../services/inference-endpoints';
 import {
-  endpointWaits, gateInputOf, readerTokenStatus, revokeReaderToken, rotateReaderToken, sweepTraces, traceSettingsOf, traceStore,
+  endpointWaits, gateInputOf, readerTokenStatus, recordingOfAgents, revokeReaderToken, rotateReaderToken, sweepTraces, traceSettingsOf, traceStore,
   withdrawUploadConsent, holdRevoke, setTraining, trainingNote, uploadConsentAt,
 } from '../services/traces-runtime';
 import type { TraceFilter } from '../services/trace-store';
@@ -386,6 +386,9 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     const t = traceSettingsOf(deps.getAppSettings());
     return whenAnswered(traceStore().stats(), s => ({ bytes: s.bytes, capBytes: t.capBytes, retentionDays: t.retentionDays, sessions: s.sessions, requests: s.requests, oldest: s.oldest, bodiesDropped: s.bodiesDropped, byProject: s.byProject }));
   });
+
+  // Whether each agent's conversation is recorded, and why not: 'traces:changed' says when to read it again.
+  ipcMain.handle('traces:agentsRecording', () => recordingOfAgents());
 
   ipcMain.handle('traces:list', (_e, filter: unknown) => traceStore().list(cleanFilter(filter)));
   ipcMain.handle('traces:session', (_e, traceId: unknown) => traceStore().session(String(traceId)));

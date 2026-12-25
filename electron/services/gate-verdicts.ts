@@ -54,9 +54,10 @@ export interface RecordResult {
   recorded: boolean;
   /**
    * Why it was not: a commit one of the recorder's own traced turns made is the judged head or an ancestor of it
-   * (`own-work`), or that check did not finish within the deadline (`unchecked`).
+   * (`own-work`), that check did not finish within the deadline (`unchecked`), or the owner records no session
+   * (`recording-off`), and a verdict is part of what is recorded.
    */
-  refused?: 'own-work' | 'unchecked';
+  refused?: 'own-work' | 'unchecked' | 'recording-off';
   changed: boolean;
   linked: Array<{ traceId: string; turnIndex: number }>;
   /** Ancestors left unchecked at the deadline. */

@@ -1623,6 +1623,13 @@ the agents rather than raising the ceiling.
   row that went (`terminalShell`) is cleared, so terminals get the detected shell again. Recording, the cap, the retention and
   the sessions stay. Recorded in `~/.tars-private/hidden-settings-reset.json`; until every write holds, the
   next start does it again.
+- Turning recording off stops the sessions already open at once: what they recorded stays, and nothing more is written.
+  Turned on again, a conversation that ran meanwhile stays out, since each of its requests holds all that was said:
+  start a new conversation for that agent to be recorded again. The moment is kept in
+  `~/.tars/traces/recording-switch.json`; a file that cannot be read leaves every running conversation out until a new
+  one begins, and a missing one reads as a switch that never moved. Two limits: an old conversation reopened from
+  inside a CLI (its own `/resume`) in a session already recorded is recorded as part of it, and a write the store had
+  begun at that moment is finished.
 - The list of CLI and model pairs ships empty, which lets every pair through; the window no longer shows it.
 - Closed models (Claude, GPT, o-series, Gemini, Grok, and a router's own choice) are left out by default, judged at each
   request on the model asked for and the model that served it. The window no longer shows that switch.
