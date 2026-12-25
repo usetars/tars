@@ -4,7 +4,7 @@ import { dialogShown, sessionStarting } from '../core/agent-launch';
 import { agents } from '../core/agent-manager';
 import { cliStoppedIn } from '../core/agent-pty';
 import { fieldInUse, ptyProcesses, writeProgrammaticInput } from '../core/pty-manager';
-import { claudeFieldShown } from '../core/terminal-mirror';
+import { claudeFieldEmpty } from '../core/terminal-mirror';
 import { toolsHeardIn } from '../core/tools-heard';
 import { getProvider } from '../providers';
 import type { AgentStatus } from '../types';
@@ -20,8 +20,11 @@ import { SHARED_MCP_SERVERS, sharedMcpTarget } from './mcp-shared';
  * Claude Code tries a server that stopped answering five times, about 80 s in all, then never again in that session
  * (measured on 2.1.358, 2026-12-25). Its own `/mcp reconnect all` (2.1.284) tries every failed server again and keeps
  * the conversation. So once Tars answers again after more than OUTAGE_MS, that command is typed into each open Claude
- * Code that has Tars's tools: at rest, its field empty and on the screen, nothing asked there; in doubt nothing is
+ * Code that has Tars's tools: at rest, its field empty on the screen itself and nothing asked there; in doubt nothing is
  * typed and the next look decides. MAX_TRIES per return, each in ~/.tars/logs/tools.log, then the window is told.
+ *
+ * AT_ONCE agents at a time, those not tried yet first: thirty at rest have it within a minute when their tools come
+ * back, and within three minutes, second tries included, when none does.
  *
  * What proves the tools: every server the agent uses has answered since; or the command is on record and each server it
  * asked answered. Tars is up by then, so a command that asked for nothing had nothing to reconnect.
@@ -37,6 +40,11 @@ const OTHERS_WAIT_MS = 30_000;
 /** How long a try has to bring the tools back. */
 const TRY_WAIT_MS = 60_000;
 const MAX_TRIES = 2;
+/** How many agents reconnect at a time, each for as long as its tools have not answered: three looks at most (TURN_MS). */
+const AT_ONCE = 5;
+const TURN_MS = 3 * LOOK_EVERY_MS - 1_000;
+/** A look later than this comes after Tars was held: keys, and what the CLIs drew, may still wait to be read. */
+const LATE_MS = 250;
 const COMMAND = '/mcp reconnect all';
 const COMMAND_SINCE = '2.1.284';
 
@@ -81,21 +89,26 @@ function toolsAnswer(terminal: pty.IPty, agent: AgentStatus, o: Owed): boolean {
 
 /** Nothing runs, is typed, asked or shown there but the CLI's own empty field. */
 const free = (agent: AgentStatus, terminal: pty.IPty): boolean =>
-  agent.status !== 'running' && !sessionStarting(agent) && !dialogShown(agent, terminal) && claudeFieldShown(terminal) && !fieldInUse(terminal);
+  agent.status !== 'running' && !sessionStarting(agent) && !dialogShown(agent, terminal) && claudeFieldEmpty(terminal) && !fieldInUse(terminal);
 
-function look(terminal: pty.IPty, o: Owed): void {
+/** Those whose tools answer, or whose CLI is gone, are owed nothing more. */
+function settle(terminal: pty.IPty, o: Owed): void {
   const agent = agents.get(o.agentId);
-  if (!agent || terminalOf(agent) !== terminal || cliStoppedIn(terminal) || toolsAnswer(terminal, agent, o)) {
-    say(o, null);
-    owed.delete(terminal);
-    return;
-  }
+  if (agent && terminalOf(agent) === terminal && !cliStoppedIn(terminal) && !toolsAnswer(terminal, agent, o)) return;
+  say(o, null);
+  owed.delete(terminal);
+}
+
+const reconnecting = () => [...owed.values()].filter(o => o.typedAt !== undefined && Date.now() - o.typedAt < TURN_MS).length;
+
+function look(terminal: pty.IPty, o: Owed, late: boolean): void {
+  const agent = agents.get(o.agentId)!;
   if (o.state !== 'waiting' || (o.typedAt !== undefined && Date.now() - o.typedAt < TRY_WAIT_MS)) return;
   if (o.tries >= MAX_TRIES) return say(o, 'cut');
   // Seen free twice in a row: a turn that has just ended may still be ending, or the next about to begin.
   const before = o.atRest;
-  o.atRest = free(agent, terminal);
-  if (!before || !o.atRest) return;
+  o.atRest = !late && free(agent, terminal);
+  if (!before || !o.atRest || reconnecting() >= AT_ONCE) return;
   o.atRest = false;
   o.typedAt = Date.now();
   o.tries++;
@@ -134,7 +147,8 @@ export function startToolsComeBack({ power, apiAnswers, now = () => performance.
   power.on('resume', () => { asleep = false; last = now(); });
   const timer = setInterval(() => {
     const at = now();
-    const held = !asleep && at - last - LOOK_EVERY_MS > OUTAGE_MS;
+    const late = at - last - LOOK_EVERY_MS;
+    const held = !asleep && late > OUTAGE_MS;
     last = at;
     if (held) back = { at, whole: true };
     for (const name of ['api', ...SHARED_MCP_SERVERS]) {
@@ -149,7 +163,8 @@ export function startToolsComeBack({ power, apiAnswers, now = () => performance.
       comeBack(back.whole);
       back = undefined;
     }
-    for (const [terminal, o] of [...owed]) look(terminal, o);
+    for (const [terminal, o] of [...owed]) settle(terminal, o);
+    for (const [terminal, o] of [...owed].sort((a, b) => a[1].tries - b[1].tries)) look(terminal, o, late > LATE_MS);
   }, LOOK_EVERY_MS);
   return () => { clearInterval(timer); owed.clear(); };
 }
