@@ -153,6 +153,9 @@ describe('R35: only a folder a test opened is emptied', () => {
     expect(fs.readdirSync(run)).toEqual([A_RELIRE]);
     fs.mkdirSync(path.join(home, 'vide'));
     expect(autour(path.join(home, 'vide'), bac, '0').code).toBe(0);
+    // Playwright's own note, all that is left of a run that was refused before it opened.
+    ecrire(path.join(home, 'refuse', '.last-run.json'), '{}');
+    expect(autour(path.join(home, 'refuse'), bac, '0').code).toBe(0);
   });
 });
 

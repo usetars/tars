@@ -232,9 +232,11 @@ describe('R28, R29, R30, R31: under the real runner', () => {
 describe('R32: a key given by a variable', () => {
   const noms = [...new Set(LIVE.concat('hermes-one-session.spec.ts').flatMap((f) => [...fs.readFileSync(path.join(E2E, f), 'utf8').matchAll(/process\.env\.(\w*(?:KEY|TOKEN|PASSWORD|SECRET)(?:_\d+)?)\b/g)].map((m) => m[1])))].filter((n) => n !== 'CLAUDE_MGR_API_TOKEN');
   it('has some to look for', () => expect(noms).toEqual(expect.arrayContaining(['E2E_REAL_KEY', 'TARS_TESTS_KEY_1', 'TARS_HERMES_LIVE_PASSWORD'])));
-  it.each(noms)('%s is hidden, even short', (nom) => {
+  it.each(noms)('%s is hidden, even short, even a plain word', (nom) => {
     vi.stubEnv(nom, 'court9x7');
     expect(redactSecrets('avant court9x7 apres')).toBe('avant <secret> apres');
+    vi.stubEnv(nom, 'unsimplemot');
+    expect(redactSecrets('avant unsimplemot apres')).toBe('avant <secret> apres');
   });
   it('the address it is for is hidden too, without refusing a run for it', () => {
     vi.stubEnv('E2E_REAL_BASE_URL', 'https://endroit.invalid/v1');

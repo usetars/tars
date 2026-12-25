@@ -321,10 +321,10 @@ export function sansPreuve(dossier) {
   return [A_RELIRE, RELU_EN_ENTIER].some((nom) => porte(path.join(dossier, nom))) ? '' : 'aucun essai n a ouvert ce dossier';
 }
 
-/** Pourquoi un essai ne s'ouvre pas dans ce dossier, ou vide : il est neuf, vide, ou deja a un essai. @param {string} dossier */
+/** Pourquoi un essai ne s'ouvre pas dans ce dossier, ou vide : il est neuf, vide (la note que Playwright y laisse ne compte pas), ou deja a un essai. @param {string} dossier */
 export function nonOuvrable(dossier) {
   const etat = fs.lstatSync(path.resolve(dossier), { throwIfNoEntry: false });
-  return !etat || (etat.isDirectory() && !fs.readdirSync(dossier).length) ? '' : sansPreuve(dossier);
+  return !etat || (etat.isDirectory() && fs.readdirSync(dossier).every((n) => n === '.last-run.json')) ? '' : sansPreuve(dossier);
 }
 
 /** Ajoute des lignes au temoin, refait avec sa preuve s'il a du etre efface. @param {string} dossier @param {string} lignes */
