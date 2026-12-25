@@ -445,6 +445,36 @@ not be re-baselining thirty.
 The HTML report is written to `e2e/report/` (gitignored); open `e2e/report/index.html`.
 Traces are `retain-on-failure`.
 
+### A test on a real account
+
+A `*.live.spec.ts`, in any folder of `e2e/` and under any extension Playwright plays, is taken for a test on a real account until
+`SANS_COMPTE` (`e2e/qa-matrice/essais-reels.mjs`) names it with what answers instead of one. A new one is therefore held to the
+rule before anyone thinks of it. Play it by its name, alone:
+
+```bash
+E2E_LIVE=1 E2E_CODEX=<codex> npx playwright test e2e/codex-real.live.spec.ts --reporter=list
+```
+
+- **It keeps text only**, read again before each of its processes ends (`rien-de-garde.mjs`, below): no trace, video or
+  picture, whatever `E2E_TRACE` says, `stepShot` writes the page's text, and `recordValues` hides the tokens it knows. A file that
+  holds a token is removed and the run refused. A process that dies before it read again leaves nothing.
+- **It empties only a folder that a test opened.** The run directory is new, empty, or one whose `A-RELIRE.txt` or `RELU.txt` was
+  put there by a test; a link, or any other folder, is refused before Playwright clears it. A sandbox is removed because the run
+  noted it when it was made, never for its name.
+- **A launcher that is killed reads nothing again**, so the next real run started from the same checkout empties what it kept and
+  removes its sandboxes. `command.txt` says which options and tests a real run had, and not their values.
+- **A report is refused** before anything is played (`--reporter=list,json`, `html`): nothing reads one again.
+- **It shares a run with no other kind.** `npm run e2e`, a folder or a part of a name leaves the real ones aside and says which.
+  The whole suite's report lists them as skipped, each by its name (`e2e/real-account-tests.spec.ts`): today
+  `chrome-without-asking`, `codex-real`, `qwen-code` and `tars-rules-read-first`. Every other test keeps its traces and pictures,
+  the live ones on a stand-in included.
+- **A test that keeps its traces does not start on a real account**: `launchSandboxed` refuses a sandbox that leads out of
+  it by a link, or that holds a key of the launcher's environment, or a sign-in file, anywhere in it, without the mark of the made-up
+  ones. What has no mark is taken for real: nobody's own sign-in is opened to compare. A test that needs a made-up one writes it with
+  `connexionInventee()` (`e2e/qa-matrice/rien-de-garde.mjs`), which marks every value. A key in a program's settings has no mark to bear:
+  only one of the launcher's environment is seen there. A variable is a key by
+  its name, or by its value when its name says nothing.
+
 ### The CLI matrix: `npm run e2e:matrix`
 
 ```bash
@@ -453,7 +483,27 @@ npm run e2e:matrix                                               # both shells, 
 E2E_MATRIX_ONLY=claude,amp,grok npm run e2e:matrix               # the pairs of these CLIs only
 E2E_MATRIX_SHELL=classic npm run e2e:matrix                      # one shell (classic or new)
 TARS_CLI_MATRIX_LIVE=1 npm run e2e:matrix -- e2e/cli-matrix.live.spec.ts   # the real CLIs, on purpose only
+npm run e2e:matrix:real                                          # the whole real matrix, and its one verdict
+npm run e2e:matrix:real -- --read <run directory> [...]          # the verdict over runs already played, nothing started
 ```
+
+**The whole real matrix** (`e2e/matrix-real.mjs`) builds, checks which instruction files each CLI hands its model
+(`e2e/qa-matrice/regles-lues/`, 44 cases, no account), plays the live bench, then judges. It passes only when every line of
+every CLI is green, every pair of CLIs was played, and each file is read as expected. A line nobody played is not green, and
+says why; a red stays red whatever a later run says.
+
+- **What it may use** comes from variables, listed at the top of `e2e/qa-matrice/matrix-live.ts` and of
+  `regles-lues/mesure.mjs`. Without one, its lines are "not played". No sign-in is copied.
+- **No token stays behind** (`e2e/qa-matrice/rien-de-garde.mjs`, one rule for every test on a real account). Such a run keeps text only:
+  no trace, video, picture, archive or HTML report. When it ends, each file it kept is compared with the sign-ins of the programs
+  and searched for the forms tokens have. A file that holds one, or that cannot be read as text, is removed and the run is
+  refused, naming the file and nothing of what it held. `A-RELIRE.txt` in a run directory means it was refused, or stopped before
+  it was read again: `--read` does not judge it. `RELU.txt` replaces it once everything was read and nothing refused; a folder with neither is not judged either. Another bench gets the same rule, unchanged itself, from
+  `node e2e/qa-matrice/relire.mjs <its output> <its sandbox home> -- <its command>`, whose output is a new or an empty folder. To read
+  one again without a command, a test must have opened it: any other folder is refused, wherever it is.
+- **Two machines**: the CLIs whose sign-in stays on a Mac are played there, the others on the PC. Bring each run directory
+  (`test-results/matrice-reelle/<date>`) into a checkout of the version and give them all to `--read`. A run of any other
+  code is refused: each one keeps the fingerprint of what it played.
 
 `e2e/cli-matrix.spec.ts` starts nine agents in one project, one per CLI Tars drives, each on a stand-in faithful to
 its CLI where Tars depends on it (`e2e/fake-clis.mjs`, `e2e/fake-codex.mjs`). It makes each in turn the orchestrator

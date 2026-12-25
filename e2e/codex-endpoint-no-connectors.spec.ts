@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { launchSandboxed, recordValues, removeHome } from './fixture.mjs';
+import { MARQUE, connexionInventee } from './qa-matrice/rien-de-garde.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
@@ -41,9 +42,9 @@ function madeUpLogin(): string {
   const part = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const jwt = `${part({ alg: 'none', typ: 'JWT' })}.${part({
     exp: 4102444800, iat: 1700000000, email: 'made-up@example.com',
-    'https://api.openai.com/auth': { chatgpt_plan_type: 'pro', chatgpt_account_id: 'acct-made-up', chatgpt_user_id: 'user-made-up', user_id: 'user-made-up' },
+    'https://api.openai.com/auth': { chatgpt_plan_type: 'pro', chatgpt_account_id: `acct-${MARQUE}`, chatgpt_user_id: 'user-made-up', user_id: 'user-made-up' },
   })}.c2ln`;
-  return JSON.stringify({ auth_mode: 'chatgpt', OPENAI_API_KEY: null, tokens: { id_token: jwt, access_token: jwt, refresh_token: 'made-up', account_id: 'acct-made-up' }, last_refresh: new Date().toISOString() });
+  return connexionInventee({ auth_mode: 'chatgpt', OPENAI_API_KEY: null, tokens: { id_token: jwt, access_token: jwt, refresh_token: 'made-up', account_id: `acct-${MARQUE}` }, last_refresh: new Date().toISOString() });
 }
 
 const listen = async (server: http.Server) => {

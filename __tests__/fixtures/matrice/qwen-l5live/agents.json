@@ -1,0 +1,25 @@
+{
+  "version": 3,
+  "agents": [
+    {
+      "id": "mx-qwen-code-l2-bas",
+      "currentSessionId": "42c0cf07-4d05-416a-8a61-34ff31eceacb",
+      "resumableSessionId": "42c0cf07-4d05-416a-8a61-34ff31eceacb"
+    },
+    {
+      "id": "mx-qwen-code-l2-milieu",
+      "currentSessionId": "57ebba64-1180-4689-8a4d-69105bde924a",
+      "resumableSessionId": "57ebba64-1180-4689-8a4d-69105bde924a"
+    },
+    {
+      "id": "mx-qwen-code-lead",
+      "currentSessionId": "b218323d-63a4-4ef3-8fb4-58d2d9381a95",
+      "resumableSessionId": "b218323d-63a4-4ef3-8fb4-58d2d9381a95"
+    },
+    {
+      "id": "mx-qwen-code-worker",
+      "currentSessionId": "856a9615-8a3d-4c39-a0ab-28e7c5e20308",
+      "resumableSessionId": "856a9615-8a3d-4c39-a0ab-28e7c5e20308"
+    }
+  ]
+}
