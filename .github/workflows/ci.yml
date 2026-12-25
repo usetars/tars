@@ -6,14 +6,24 @@ on:
   push:
     branches: [main]
 
+# The unit tests run in parts, one machine each: vitest splits the test files by
+# itself (--shard), and nothing else changes from `npm test` on one machine. Each
+# system then has one last job, under the name its single job had, which reads
+# what every part played and refuses a file of the repository that is missing or
+# was played twice, and a part that is missing, cut, empty or red
+# (scripts/check-test-parts.mjs). To change the number of parts, change the
+# matrix and the number given to the check: they refuse to disagree.
 jobs:
-  test:
-    name: Run Tests
+  test-parts:
+    name: Unit tests (Linux, part ${{ matrix.part }} of ${{ strategy.job-total }})
     runs-on: ubuntu-latest
 
     strategy:
+      # A red part never stops the others: one run says everything that fails.
+      fail-fast: false
       matrix:
         node-version: [22]
+        part: [1, 2, 3, 4]
 
     steps:
       - name: Checkout code
@@ -53,21 +63,67 @@ jobs:
           done
           exit 1
 
+      # vitest adds the github-actions reporter by itself, but only while no
+      # reporter is named: it is named here to keep its annotations.
       - name: Run tests
-        run: npm test
+        id: tests
+        run: >-
+          npm test -- --shard=${{ matrix.part }}/${{ strategy.job-total }}
+          --reporter=default --reporter=github-actions
+          --reporter=json --outputFile=vitest-linux-${{ matrix.part }}.json
+
+      - name: Note how the tests ended
+        if: always()
+        shell: bash
+        run: echo "${{ steps.tests.outcome }}" > vitest-linux-${{ matrix.part }}.outcome
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-linux-${{ matrix.part }}
+          path: vitest-linux-${{ matrix.part }}.*
+          if-no-files-found: warn
+          overwrite: true
+
+  # `always()`: a job skipped because a part failed would show as passed.
+  test:
+    name: Run Tests (22)
+    needs: test-parts
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download the reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: vitest-linux-*
+          path: reports
+          merge-multiple: true
+
+      - name: Every test file played once, every part green
+        run: node scripts/check-test-parts.mjs reports linux 4
 
   # Tars ships for macOS only, and the code stays portable: this keeps work done
   # on Windows from breaking there unseen. Not blocking yet: its first runs list
   # what fails on Windows, so that each failure is sorted (a test POSIX by
   # nature skips there, with its reason; a real defect goes to the Backend).
   # It becomes blocking once every remaining failure is understood.
-  test-windows:
-    name: Run Tests (Windows, measuring)
+  test-windows-parts:
+    name: Unit tests (Windows, measuring, part ${{ matrix.part }} of ${{ strategy.job-total }})
     runs-on: windows-latest
     continue-on-error: true
     # A test that hangs on Windows (run 2 sat silent for eight minutes) ends
     # the job instead of holding a runner for the six-hour default.
     timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
 
     steps:
       # Git for Windows checks text out with CRLF line endings; the tests read
@@ -95,12 +151,41 @@ jobs:
         run: npm ci
 
       - name: Run tests
-        run: npm test -- --reporter=default --reporter=json --outputFile=vitest-windows.json
+        id: tests
+        run: npm test -- --shard=${{ matrix.part }}/${{ strategy.job-total }} --reporter=default --reporter=json --outputFile=vitest-windows-${{ matrix.part }}.json
+
+      - name: Note how the tests ended
+        if: always()
+        shell: bash
+        run: echo "${{ steps.tests.outcome }}" > vitest-windows-${{ matrix.part }}.outcome
 
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: vitest-windows
-          path: vitest-windows.json
+          name: vitest-windows-${{ matrix.part }}
+          path: vitest-windows-${{ matrix.part }}.*
           if-no-files-found: warn
+          overwrite: true
+
+  # Reads the Windows reports, on Linux. Not blocking either, for the same reason.
+  test-windows:
+    name: Run Tests (Windows, measuring)
+    needs: test-windows-parts
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    continue-on-error: true
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download the reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: vitest-windows-*
+          path: reports
+          merge-multiple: true
+
+      - name: Every test file played once, every part green
+        run: node scripts/check-test-parts.mjs reports windows 8

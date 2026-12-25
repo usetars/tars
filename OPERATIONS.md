@@ -587,18 +587,25 @@ anything Tars says to an agent, a model or the window.
 `.github/workflows/ci.yml` runs on PRs to `main` and pushes to `main`: `ubuntu-latest`,
 Node 22, `npm ci`, Electron's binary (`npx install-electron`, from a cache keyed on its version,
 three tries when it has to download: GitHub answered that download 500 or 503 twice on 2026-10-01),
-`npm test`. **That is all the ubuntu job does**: no lint, no design lint, no E2E, no
+`npm test`, in 4 parts, one machine each. **That is all the ubuntu jobs do**: no lint, no design lint, no E2E, no
 build. The macOS E2E suite needs a display and a Mac; run it locally before you merge anything
 visual.
 
-**Windows is measured, not gated**, the way the `test-windows` job of `ci.yml` runs `npm test`
+**The unit tests run in parts**, 4 on Linux and 8 on Windows, each the same `npm test` with
+`--shard=<n>/<parts>`: vitest splits the files by a hash of their paths, with no list to keep. The
+last job of each system, `Run Tests (22)` and `Run Tests (Windows, measuring)`, runs
+`node scripts/check-test-parts.mjs <folder> <system> <parts>` over the parts' reports: a test file git
+tracks that no part played, or that two did, is red, and so is a part that is missing, cut, empty or
+red. To play one part here: `npm test -- --shard=2/8`.
+
+**Windows is measured, not gated**, the way the `test-windows` jobs of `ci.yml` run `npm test`
 on `windows-latest` without blocking, until every Windows failure is understood.
 `.github/workflows/ci-windows.yml` adds two jobs on the same events, both `continue-on-error`,
 each run whatever the other did: `checks` (both `tsc`, `npm run lint`, `npm run lint:design`,
 `npm run check:dashes`, `npm run e2e:guard`, each run even when one before it failed) and `e2e`
 (`npx playwright test` against `e2e/__screenshots__/win32/`, on a display set to 1920x1080
 first by `.github/scripts/display-resolution.ps1`, with `E2E_TRACE=on`). `npm test` runs once on
-Windows, in `test-windows`. A red Windows job shows in the run and fails nothing; read it as a
+Windows, in the parts of `test-windows-parts`. A red Windows job shows in the run and fails nothing; read it as a
 finding, as the Linux job is read. When the E2E job fails, the Playwright report and the run
 directories are uploaded with the run (`playwright-report-windows`, `e2e-runs-windows`).
 
