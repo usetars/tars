@@ -20,3 +20,20 @@ export async function breatheIfDue(): Promise<void> {
   lastBreath = now;
   await new Promise<void>(resolve => setImmediate(resolve));
 }
+
+/** Work written as steps, done while the rest of Tars runs: what it reads may change between two of them. */
+export async function inSlices<T>(work: Generator<void, T>): Promise<T> {
+  let step = work.next();
+  while (!step.done) {
+    await breatheIfDue();
+    step = work.next();
+  }
+  return step.value;
+}
+
+/** The same work in one go, for a decision that must hold when it is acted on. */
+export function atOnce<T>(work: Generator<void, T>): T {
+  let step = work.next();
+  while (!step.done) step = work.next();
+  return step.value;
+}

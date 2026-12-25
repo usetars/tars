@@ -1,5 +1,5 @@
 import { safeGit } from '../utils/safe-git';
-import { breatheIfDue } from '../core/breath';
+import { atOnce, breatheIfDue, inSlices } from '../core/breath';
 import * as fs from 'fs';
 import * as os from 'os';
 import { transcriptPath, transcriptRoots } from '../utils/resume-session';
@@ -476,10 +476,7 @@ function* readBackground(file: string, chunkBytes: number): Generator<void, Back
 }
 
 function backgroundFactsOf(file: string): BackgroundFact[] | undefined {
-  const reading = readBackground(file, CHUNK_BYTES);
-  let step = reading.next();
-  while (!step.done) step = reading.next();
-  return step.value;
+  return atOnce(readBackground(file, CHUNK_BYTES));
 }
 
 const readingAhead = new Map<string, Promise<void>>();
@@ -501,8 +498,7 @@ export async function readBackgroundAhead(agent: { currentSessionId?: string; pr
     let running = readingAhead.get(file);
     if (!running) {
       running = lastAhead.then(async () => {
-        const reading = readBackground(file, AHEAD_BYTES);
-        while (!reading.next().done) await breatheIfDue();
+        await inSlices(readBackground(file, AHEAD_BYTES));
         await breatheIfDue();
       }).catch(() => undefined).finally(() => readingAhead.delete(file));
       lastAhead = running;
