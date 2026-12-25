@@ -32,8 +32,9 @@ import type { QueueEvent } from '../../../electron/core/one-task';
  *  9. What was recorded before is gone, or its session stays open for good.
  * 10. Somebody who never turned recording off is no longer recorded when an agent continues its conversation.
  * 11. A harness and model pair taken off the list while its session runs is still written, or its past is deleted.
- * 13. The endpoint is told the session's ids while recording is off, or of a conversation left out since; or no longer of
- *     one that is recorded.
+ * 13. The endpoint is told the agent or the install while recording is off, or of a conversation left out since. Or the
+ *     number of a conversation (X-Session-Id) changes on its way: it goes when recording is turned off, it comes when
+ *     recording is turned on, or it was not there from the first request of a new one.
  * 12. A session deleted while it is open gets the state of its checkout, or words, written again after it; or a check of
  *     its branch, or a gate's links.
  * Added before their code (25/12), one for each write that lands after the event it speaks of:
@@ -543,21 +544,59 @@ describe('what does not change, and what ends with it', () => {
     expect(everything()).toEqual(kept);
   });
 
-  it('13. an endpoint is told the ids of a session only while recording is on, and never of a conversation left out', async () => {
-    const names = (token: string) => proxy.deps!.namesSession!(sessionOf(token).traceId);
+  /** What the endpoint is told of a session's next request: its number, and the agent with the install. */
+  const names = (token: string) => proxy.deps!.namesSession!(sessionOf(token).traceId);
+  const ALL = { session: true, agent: true };
+  const NUMBER = { session: true, agent: false };
+  const NONE = { session: false, agent: false };
+
+  it('13. recording turned off in the middle of a conversation: its number stays to the last request, the agent goes', async () => {
     const token = open();
-    expect(names(token), 'while on').toBe(true);
+    await exchange(token, 'before');
+    expect(names(token), 'while on').toEqual(ALL);
     record(false);
-    expect(names(token), 'while off').toBe(false);
-    expect(names(open()), 'opened while off').toBe(false);
+    expect(names(token), 'at once').toEqual(NUMBER);
+    await exchange(token, 'while off', HISTORY);
+    expect(names(token), 'while off').toEqual(NUMBER);
     record(true);
-    expect(names(token), 'on again, the same conversation').toBe(false);
+    await exchange(token, 'on again', HISTORY);
+    expect(names(token), 'on again, the same conversation, which is not recorded').toEqual(NUMBER);
+    record(false);
+    expect(names(token), 'off a second time').toEqual(NUMBER);
+  });
+
+  it('13. a conversation begun while recording is off never has a number, on again or not', async () => {
+    record(false);
+    const token = open();
+    await exchange(token, 'the first words');
+    expect(names(token), 'while off').toEqual(NONE);
+    record(true);
+    expect(names(token), 'on again').toEqual(NONE);
+    await exchange(token, 'the next words', HISTORY);
+    expect(names(token), 'its next request').toEqual(NONE);
+  });
+
+  it('13. what counts is the first request, not when the terminal opened', async () => {
+    const token = open();
+    record(false);
+    await exchange(token, 'the first words');
+    expect(names(token), 'opened while on, begun while off').toEqual(NONE);
+    record(true);
+    expect(names(token)).toEqual(NONE);
+  });
+
+  it('13. on again: a conversation continued in a new terminal has no number, a new one has it from its first request', async () => {
+    open();
+    offThenOn();
     const continued = open();
     await exchange(continued, 'go on', HISTORY);
-    expect(names(continued), 'continued in a new terminal').toBe(false);
+    expect(names(continued)).toEqual(NONE);
     const fresh = open();
+    expect(names(fresh), 'not known yet').toEqual(NONE);
     await exchange(fresh, 'new');
-    expect(names(fresh), 'a new conversation').toBe(true);
+    expect(names(fresh), 'a new conversation').toEqual(ALL);
+    record(false);
+    expect(names(fresh), 'and it keeps it').toEqual(NUMBER);
   });
 
   it('17. turned off during a stop for the disk, the end of the gap is not written', async () => {

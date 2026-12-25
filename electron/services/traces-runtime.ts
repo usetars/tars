@@ -825,6 +825,8 @@ interface LiveSession extends ProxySession {
   startFiles?: StartContextFile[];
   /** Its CLI reads what a SessionStart hook returns (claude's binary; qwen fires the hook and reads none of it). */
   readsHookContext?: boolean;
+  /** Whether its requests carry its number (X-Session-Id): said at its conversation's first, and kept to the last. */
+  numbered?: boolean;
   /** Why it is not recorded, or no longer is, and since when. */
   notRecorded?: { code: NotRecorded; at: number };
   /**
@@ -1425,6 +1427,12 @@ export function startTracesRuntime(d: TracesDeps): void {
   uploadPass();
 }
 
+/** Whether an endpoint may be told whose session this is: not while recording is off, nor of a conversation it left out, nor before that is known. */
+function mayName(live: LiveSession | undefined): boolean {
+  const code = live?.notRecorded?.code;
+  return recordingOn() && !live?.waiting && code !== 'recording-off' && code !== 'lived-while-off';
+}
+
 /**
  * The proxy on its port. It binds at launch when an approved endpoint exists, and when one is approved in the window
  * (ensureEndpointProxy): an install with no endpoint binds no port of it (the Audit's I2 on #596). An endpoint terminal
@@ -1441,12 +1449,12 @@ function ensureProxy(): void {
     // and the install header goes with them while the install is registered, never once it is deleted
     // (trace-upload.ts currentInstallId).
     targetOf: (endpointId) => endpointTarget(d.getSettings(), endpointId, traceUploader().currentInstallId(), !!uploadConsentAt()),
-    // Not while recording is off, nor for a conversation it left out, nor before that is known: read once the request
-    // was judged (onRequest).
+    // Read once the request was judged (onRequest). The agent and the install: as recording stands now. The number: as it
+    // stood at the conversation's first request, since an endpoint keeps a conversation on one machine by it.
     namesSession: (traceId) => {
       const live = sessionOfTrace(traceId);
-      const code = live?.notRecorded?.code;
-      return recordingOn() && !live?.waiting && code !== 'recording-off' && code !== 'lived-while-off';
+      const agent = mayName(live);
+      return { session: live?.numbered ?? agent, agent };
     },
     liveSessions: liveTracedSessions,
     cutOf: (agentId, startedAt, at) => cutOf(agentId, startedAt, at),
@@ -1455,6 +1463,8 @@ function ensureProxy(): void {
     // the answer's tools, after), the turn's start and the previous turn's end. Off the request's path: next tick.
     onRequest: (r) => {
       judgeConversation(r.traceId, r.surface, r.body);
+      const asking = sessionOfTrace(r.traceId);
+      if (asking && !asking.waiting) asking.numbered ??= mayName(asking);
       setImmediate(() => {
         const live = sessionOfTrace(r.traceId);
         if (!store || !live || !recorded(live) || !traceRecordingAllowed()) return;
