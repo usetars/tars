@@ -158,6 +158,27 @@ describe('POST /dispatch into a terminal that is not free', () => {
     expect(written, 'nothing reached the terminal').toEqual([]);
   });
 
+  // BAC-1149, how it can fail, written before the change: one sentence that names several reasons, so its reader cannot
+  // tell which holds the message; or the wrong one, once the typing has stopped.
+  it('says which it is: somebody types, a text was left there, or Tars cannot tell', async () => {
+    const reasonAfter = async (pauseMs: number) => {
+      vi.advanceTimersByTime(pauseMs);
+      return String((await call('POST', '/api/agents/worker/dispatch', { message: 'run the suite' }, 'orch'))?.data.heldReason);
+    };
+    writeHumanInput(terminal as never, 'left there');
+    const typing = await reasonAfter(0);
+    const draft = await reasonAfter(TYPING_PAUSE_MS);
+    writeHumanInput(terminal as never, '\x1b[A');
+    const unsure = await reasonAfter(TYPING_PAUSE_MS);
+
+    expect(typing).toMatch(/^Somebody is typing/);
+    expect(typing).not.toMatch(/left|panel/);
+    expect(draft).toMatch(/was left there/);
+    expect(draft).not.toMatch(/typing|panel/);
+    expect(unsure).toMatch(/cannot tell/);
+    expect(new Set([typing, draft, unsure]).size).toBe(3);
+  });
+
   it('names the sender in the notice, so the panel can say who is waiting', async () => {
     anUnfollowableKey();
 
