@@ -291,13 +291,17 @@ Windows; "No terminal can be opened", in Agents and PTYs). To see
 the swap climb during a run: `jq -c '[.at, .machine.swapUsedMb, .machine.swapGrowthMbPerMin]'
 ~/.tars/health-samples.jsonl`. 24 hours rolling, 256 KB at most: numbers, with the names of Tars's own calls and pages, no
 content, no file path, no name (`services/health/`). To see how a session
-went before a crash, read that file; nothing in it leaves unless error reports are on (SPECS.md,
-Error reports).
+went before a crash, read that file; nothing in it leaves (SPECS.md, Error reports).
+
+**What Tars met and sends nobody** is in `~/.tars/logs/tars.log` (`0600`, moved to `.1` past 256 KB), on or off:
+a CLI that exited at its launch (`[agent]`), a task that never started (`[agent]`), an API route's 500 (`[api]`), a
+run that ended without quitting (`[health]`, with its last sample), and while the error reports are on the channel of
+an IPC handler that failed (`[ipc]`). To see the last ones: `tail -20 ~/.tars/logs/tars.log`.
 
 **Are the error reports going out?** With "Send error reports" on, main logs
 `[error-reports] error reports on, tars@<version>` once, at start or when the switch is turned on, and
-`[error-reports] sent a <kind> report: HTTP <status>` for each report (`error`, `handled`, `agent-tool`,
-`abrupt-end`, `diagnostic`; HTTP 0 when no answer came). The last answer is kept in
+`[error-reports] sent a <kind> report: HTTP <status>` for each report (`error`, `handled` or `agent-tool`;
+HTTP 0 when no answer came). The last answer is kept in
 `~/.tars/error-reports.json` (`last`). On and no `sent`
 line: nothing reportable happened, or the day's budget is spent (`sent` in that file: 20 in 24 hours, the
 agents' tool errors 10 of them, the same error once). A `[uncaught]` line is an uncaught exception in

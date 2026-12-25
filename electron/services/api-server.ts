@@ -42,7 +42,8 @@ const KEEP_ALIVE_GRACE_MS = 55_000;
 export { emitAgentStatus } from './agent-events';
 import { agentStatusEmitter } from './agent-events';
 import { inApiCall } from './api-routes/call-context';
-import { apiAnswerReports, reportAgentToolError, reportHandledError } from './error-reports/handled';
+import { apiAnswerReports, reportAgentToolError } from './error-reports/handled';
+import { logLocally } from './local-log';
 import { TOOL_TOPIC } from './agent-guide';
 import { agents } from '../core/agent-manager';
 import { getProvider } from '../providers';
@@ -487,7 +488,7 @@ export function startApiServer(
         method: req.method ?? '', route: matched, status: answered.status, bodyCode: answered.bodyCode, threw,
         agent: agent ? { provider: getProvider(agent.provider).id } : undefined, fromMcp, tool, tools: TOOL_NAMES,
       });
-      if (reports.handled) reportHandledError(reports.handled);
+      if (reports.failure) logLocally(reports.failure);
       if (reports.agentTool) reportAgentToolError(reports.agentTool);
     }
   });
