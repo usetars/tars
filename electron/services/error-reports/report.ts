@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import {
-  AGENT_TOOL_MECHANISM, codePlace, errorName, isFunctionName, kindOf, onlyAnnounced, saidBy, type ReportKindName,
+  AGENT_TOOL_MECHANISM, codeFacts, codePlace, errorName, isFunctionName, kindOf, onlyAnnounced, saidBy, WITHHELD, type ReportKindName,
 } from './allowed';
 
 /**
@@ -19,8 +19,8 @@ import {
  *   release              `tars@<version>`
  *   exception.values[]   at most 5 (an error and its causes):
  *     type               the error's name when it is on the list, else OtherError
- *     value              for an error nobody caught, one of Tars's own fixed texts; for one Tars caught, its closed
- *                        facts (`code ENOENT, syscall open`); else `(message not sent)`
+ *     value              for an error nobody caught, one of Tars's own fixed texts, or the system's code its message says
+ *                        (`code ENOSPC, syscall write`); for one Tars caught, its closed facts; else `(message not sent)`
  *     mechanism          { type, handled }, on the error thrown only
  *     stacktrace.frames  the 50 nearest the throw in Tars's own files: filename from Tars's folder, function, lineno,
  *                        colno, in_app; none when no frame is in one
@@ -103,9 +103,29 @@ function toFrame(raw: unknown, app: string): ReportFrame | null {
 /** A line of a message that reads as a frame: a child process's own stack trace, which its stderr puts there. */
 const FRAME_LINE = /^\s*at\s/m;
 
-function toException(raw: Loose, kind: ReportKindName, app: string): ReportException {
+/** The errors read for their codes: an error, its causes, and the ones an AggregateError holds. */
+const MAX_ERRORS_READ = 20;
+
+/** The system's code of the error with this message, among the one nobody caught and its causes; empty when it has none. */
+function codeOf(original: unknown, message: string): string {
+  try {
+    const errors: unknown[] = [original];
+    for (let i = 0; i < errors.length && i < MAX_ERRORS_READ; i++) {
+      const error = errors[i];
+      if (!(error instanceof Error)) continue;
+      if (error.message === message) return codeFacts(error, message).join(', ');
+      const { cause, errors: held } = error as { cause?: unknown; errors?: unknown };
+      errors.push(cause, ...(Array.isArray(held) ? held.slice(0, MAX_ERRORS_READ) : []));
+    }
+  } catch { /* an error that cannot be read has no code */ }
+  return '';
+}
+
+function toException(raw: Loose, kind: ReportKindName, app: string, original: unknown): ReportException {
   const value = text(raw.value);
-  const out: ReportException = { type: errorName(raw.type), value: saidBy(kind, value) };
+  let said = saidBy(kind, value);
+  if (said === WITHHELD && kind === 'error' && value !== undefined) said = codeOf(original, value) || WITHHELD;
+  const out: ReportException = { type: errorName(raw.type), value: said };
   const frames = record(raw.stacktrace)?.frames;
   // The SDK reads the frames from the whole stack, the message included: with such a line in it, they cannot be told apart.
   if (Array.isArray(frames) && !(value !== undefined && FRAME_LINE.test(value))) {
@@ -117,9 +137,10 @@ function toException(raw: Loose, kind: ReportKindName, app: string): ReportExcep
 
 /**
  * The report for an SDK event, or null for anything that is not an error of a listed kind: a message, a transaction,
- * an event with no exception, a mechanism nobody listed.
+ * an event with no exception, a mechanism nobody listed. `original` is the error the SDK made the event of, which has
+ * the system's code; the transport has the report only, its codes in it already.
  */
-export function toReport(raw: unknown, facts: ReportFacts): ErrorReport | null {
+export function toReport(raw: unknown, facts: ReportFacts, original?: unknown): ErrorReport | null {
   const event = record(raw);
   if (!event || (event.type !== undefined && event.type !== 'event')) return null;
   const values = record(event.exception)?.values;
@@ -141,7 +162,7 @@ export function toReport(raw: unknown, facts: ReportFacts): ErrorReport | null {
     exceptions = [{ type: AGENT_TOOL_TYPE, value: agentToolValue(error) }];
   } else {
     // Sentry lists the causes first and the error thrown last: the last five are kept.
-    exceptions = thrown.slice(-MAX_EXCEPTIONS).map(v => toException(v, kind, facts.app));
+    exceptions = thrown.slice(-MAX_EXCEPTIONS).map(v => toException(v, kind, facts.app, original));
   }
   exceptions[exceptions.length - 1].mechanism = { type: String(mechanism.type), handled: mechanism.handled === true };
 

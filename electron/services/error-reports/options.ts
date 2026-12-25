@@ -76,9 +76,9 @@ export function errorReportOptions(deps: ErrorReportDeps) {
     maxBreadcrumbs: 0,
     beforeBreadcrumb: () => null,
     beforeSendTransaction: () => null,
-    beforeSend(event: unknown) {
+    beforeSend(event: unknown, hint?: { originalException?: unknown }) {
       if (!deps.isEnabled()) return null;
-      const report = toReport(event, deps.facts());
+      const report = toReport(event, deps.facts(), hint?.originalException);
       if (!report) return null;
       if (!deps.budget.admit(reportFingerprint(report), reportKind(report))) return null;
       return report as never;
@@ -95,7 +95,7 @@ export function errorReportOptions(deps: ErrorReportDeps) {
     tracesSampler?: undefined;
     beforeBreadcrumb: () => null;
     beforeSendTransaction: () => null;
-    beforeSend: (event: unknown) => never | null;
+    beforeSend: (event: unknown, hint?: { originalException?: unknown }) => never | null;
     transport: (options: never) => never;
   };
 }

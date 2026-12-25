@@ -180,18 +180,38 @@ const SYSCALLS: ReadonlySet<string> = new Set([
   'rename', 'rmdir', 'scandir', 'shutdown', 'spawn', 'stat', 'statfs', 'symlink', 'unlink', 'utime', 'uv_cwd', 'watch', 'write',
 ]);
 
+/** Said for a code or a system call on no list: both are plain properties, and a library writes what it wants there. */
+const OTHER = 'other';
+
+/**
+ * The system's code of an error and the call that failed, each from its list or `other`; never what the call was given,
+ * which Node writes after it (`spawn /usr/local/bin/x`). With `message`, a word it does not say is `other` too.
+ */
+export function codeFacts(error: { code?: unknown; syscall?: unknown }, message?: string): string[] {
+  const words = message === undefined ? undefined : new Set(message.split(/[^A-Za-z0-9_]+/));
+  const said = (word: string, list: ReadonlySet<string>) => (list.has(word) && (!words || words.has(word)) ? word : OTHER);
+  const facts: string[] = [];
+  if (typeof error.code === 'string') facts.push(`code ${said(error.code, CODES)}`);
+  if (typeof error.syscall === 'string') facts.push(`syscall ${said(error.syscall.split(' ')[0], SYSCALLS)}`);
+  return facts;
+}
+
 /** One thing known of an error for sure: `code ENOENT`, `syscall open`, `exit 128`, `signal SIGTERM`. */
 export function isFact(fact: string): boolean {
   if (/^exit -?\d{1,10}$/.test(fact)) return true;
   const [what, word, more] = fact.split(' ');
   if (word === undefined || more !== undefined) return false;
-  return (what === 'code' && CODES.has(word)) || (what === 'syscall' && SYSCALLS.has(word)) || (what === 'signal' && SIGNALS.has(word));
+  return (what === 'code' && (CODES.has(word) || word === OTHER)) || (what === 'syscall' && (SYSCALLS.has(word) || word === OTHER))
+    || (what === 'signal' && SIGNALS.has(word));
 }
 
-/** What an error says when it leaves: one of Tars's own texts when nobody caught it, its facts when Tars did. */
+/** `code ENOSPC, syscall write`: what an error nobody caught may say of the system, and no more. */
+const isSystemCode = (value: string) => value.split(', ').every(fact => /^(?:code|syscall) /.test(fact) && isFact(fact));
+
+/** What an error says when it leaves: one of Tars's own texts or the system's code when nobody caught it, its facts when Tars did. */
 export function saidBy(kind: ReportKindName, value: unknown): string {
   if (typeof value !== 'string') return WITHHELD;
-  const listed = kind === 'error' ? FIXED_MESSAGES.has(value) : value.split(', ').every(isFact);
+  const listed = kind === 'error' ? FIXED_MESSAGES.has(value) || isSystemCode(value) : value.split(', ').every(isFact);
   return listed ? value : WITHHELD;
 }
 

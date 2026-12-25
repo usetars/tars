@@ -1,4 +1,4 @@
-import { errorName, isFact, WITHHELD } from './allowed';
+import { codeFacts, errorName, isFact, WITHHELD } from './allowed';
 import { UNKNOWN_TOOL, type AgentToolError } from './report';
 
 /**
@@ -183,10 +183,7 @@ type Loose = { name?: unknown; message?: unknown; code?: unknown; syscall?: unkn
 
 /** What is known of an error for sure: its code, its syscall, its exit status, its signal, each on allowed.ts's list. */
 function factsOf(e: Loose): string {
-  const facts: string[] = [];
-  if (typeof e.code === 'string') facts.push(`code ${e.code}`);
-  // Node writes the program after it: `spawn /usr/local/bin/x`.
-  if (typeof e.syscall === 'string') facts.push(`syscall ${e.syscall.split(' ')[0]}`);
+  const facts = codeFacts(e);
   // A child process's: exec gives its exit status as `code`, execSync as `status`.
   const exit = typeof e.code === 'number' ? e.code : e.status;
   if (typeof exit === 'number' && Number.isInteger(exit)) facts.push(`exit ${exit}`);
