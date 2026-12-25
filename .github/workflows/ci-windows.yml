@@ -9,8 +9,9 @@ name: CI - Windows
 #   guard, each run even when one before it failed. The unit tests are not run
 #   here: test-windows in ci.yml runs `npm test` on Windows, with its report.
 # - e2e: the Playwright suite driving the real app, compared against
-#   e2e/__screenshots__/win32/, the Windows references. When it fails, the run
-#   directories are uploaded (artifact e2e-runs-windows): each surface whose
+#   e2e/__screenshots__/win32/, the Windows references, in twelve parts, each
+#   on a machine of its own (e2e/parts.mjs). When a part fails, its run
+#   directory is uploaded (artifact e2e-runs-windows-<part>): each surface whose
 #   picture differs leaves <name>-actual.png beside <name>-diff.png there. To
 #   take a change of design into the Windows references, check the diff, then
 #   copy <name>-actual.png over e2e/__screenshots__/win32/<name>.png; or, on a
@@ -88,10 +89,15 @@ jobs:
         run: npm run e2e:guard
 
   e2e:
-    name: E2E (windows-latest, measuring)
+    name: E2E ${{ matrix.part }} (windows-latest, measuring)
     runs-on: windows-latest
     continue-on-error: true
     timeout-minutes: 60
+    strategy:
+      # A red part never stops the others: each one's tests are played.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 
     steps:
       - name: Keep line endings and long paths as committed
@@ -131,6 +137,15 @@ jobs:
       - name: Build the main process
         run: npx tsc -p electron/tsconfig.json
 
+      # The specs start these servers, and e2e/preflight.mjs refuses a run in
+      # which one of them is not built.
+      - name: Build the MCP servers
+        shell: bash
+        run: |
+          for server in kanban memory orchestrator socialdata vault x; do
+            (cd "mcp-$server" && npm ci --no-audit --no-fund && npm run build)
+          done
+
       # The runner's display is 1024x768; the specs that capture and click the
       # real screen need their window on it (.github/scripts/display-resolution.ps1).
       - name: A 1920x1080 display
@@ -142,13 +157,15 @@ jobs:
       - name: Run E2E
         env:
           E2E_TRACE: 'on'
-        run: npx playwright test
+          # The part has the machine to itself: the suites' own ports.
+          E2E_PORT_OFFSET: '0'
+        run: npm run e2e:part -- ${{ matrix.part }}/${{ strategy.job-total }}
 
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: playwright-report-windows
+          name: playwright-report-windows-${{ matrix.part }}
           path: e2e/report/
           retention-days: 14
 
@@ -158,6 +175,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: e2e-runs-windows
+          name: e2e-runs-windows-${{ matrix.part }}
           path: test-results/runs/**
           retention-days: 14

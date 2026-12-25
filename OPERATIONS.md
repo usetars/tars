@@ -266,6 +266,21 @@ once, whatever its port. Before its first spec a run looks at what the specs ask
 (`e2e/preflight.mjs`) and refuses, naming it, a port already taken or an MCP server's bundle that
 is not built. No suite takes the ports of the installed Tars (31415 to 31417): `apiPort` refuses them.
 
+**The suite in parts** (`e2e/parts.mjs`), each played at the same time as the others, by a machine or a
+worktree of its own:
+
+```bash
+npm run e2e:part -- 3/8             # the third of eight parts; what follows is handed to Playwright
+npm run e2e:part -- 3/8 --files     # its files, nothing played
+npm run e2e:part -- --check 8       # the test names of the whole suite against the eight parts', nothing played
+```
+
+Every spec file is in one part and one only, balanced by the seconds in `e2e/durations.json`. A file that is
+not in it counts as an average one, so a new spec needs no entry. `surfaces` and `chat-rooms` stay in the same
+part: `known-errors.spec.ts`, which runs behind every part, judges only a run in which both recorded, and says
+"not judged" in the others. Part n takes `E2E_PORT_OFFSET` (n - 1) x 1000 and a run directory named after it,
+unless the caller set them; on a machine of its own, set `E2E_PORT_OFFSET=0`.
+
 Stand-ins a spec may point the app at, read only under `DOROTHY_E2E=1`: `TARS_CHAT_RAM_GB` (the RAM the
 chats' limit is computed from), `DOROTHY_HEALTH_EVERY_MS` (how often the health samples are taken,
 200 ms at least; `e2e/health-reports.spec.ts` takes one a second), `DOROTHY_DIALOG_HOLD_ALERT_MS` (how long a message
@@ -412,7 +427,7 @@ input through `e2e/win32-desktop.ps1`, which needs the window wholly on the scre
 **Refreshing the Windows references.** They are recorded on Windows, never on a Mac. A design
 change that moves a surface turns its Windows picture red in the `e2e` job of `ci-windows.yml`
 as it turns the macOS one red locally. Either take the new pictures from that run: download
-its `e2e-runs-windows` artifact, look at each `<name>-diff.png`, and copy `<name>-actual.png`
+the `e2e-runs-windows-<part>` artifact of the part that holds `surfaces`, look at each `<name>-diff.png`, and copy `<name>-actual.png`
 over `e2e/__screenshots__/win32/<name>.png` for the surfaces the change was meant to move. Or,
 on a Windows machine, run `npm run e2e:update` (with `npx tsc -p electron/tsconfig.json` first)
 and review `git diff --stat e2e/__screenshots__/win32/` as below.
@@ -596,11 +611,11 @@ on `windows-latest` without blocking, until every Windows failure is understood.
 `.github/workflows/ci-windows.yml` adds two jobs on the same events, both `continue-on-error`,
 each run whatever the other did: `checks` (both `tsc`, `npm run lint`, `npm run lint:design`,
 `npm run check:dashes`, `npm run e2e:guard`, each run even when one before it failed) and `e2e`
-(`npx playwright test` against `e2e/__screenshots__/win32/`, on a display set to 1920x1080
+(the suite in twelve parts, `npm run e2e:part`, against `e2e/__screenshots__/win32/`, on a display set to 1920x1080
 first by `.github/scripts/display-resolution.ps1`, with `E2E_TRACE=on`). `npm test` runs once on
 Windows, in `test-windows`. A red Windows job shows in the run and fails nothing; read it as a
-finding, as the Linux job is read. When the E2E job fails, the Playwright report and the run
-directories are uploaded with the run (`playwright-report-windows`, `e2e-runs-windows`).
+finding, as the Linux job is read. When a part of the E2E fails, its Playwright report and its run
+directory are uploaded with the run (`playwright-report-windows-<part>`, `e2e-runs-windows-<part>`).
 
 **It runs, and it is the only check made on Linux.** Measured on 2026-09-17, it had never run:
 Actions stay off on a fork until somebody enables them. They are on now, and
