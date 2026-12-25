@@ -17,9 +17,10 @@
  *      version is already published; then the mac signing preflight
  *      (scripts/mac-signing.mjs): a Developer ID Application identity and
  *      notary credentials that answer, or nothing is built (never ad hoc).
- *      In between, 1a: the electron locked is recent enough, and npm has no
- *      high or critical advisory for what the locks hold, or nothing is built
- *      (scripts/release-freshness.mjs, which stops too when it gets no answer);
+ *      In between, 1a: the electron locked misses no severe fix out for more
+ *      than 14 days, and npm has no high or critical advisory for what ships,
+ *      or nothing is built (scripts/release-freshness.mjs, which stops too when
+ *      it gets no answer, and only warns of the rest);
  *   2. npm run electron:build, without CI, GH_TOKEN or GITHUB_TOKEN, so
  *      electron-builder never publishes anything by itself, and only once
  *      nothing it would write over is a build GitHub does not prove published:
@@ -552,6 +553,7 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
       fresh = await freshness({ root });
       log(`1a. electron ${fresh.electron} and the packages of every lock are recent enough`);
       for (const line of fresh.accepted) log(`1a. ${line}`);
+      for (const line of fresh.warned) log(`1a. warning: ${line}`);
       const env = { ...process.env };
       for (const key of ['CI', 'GH_TOKEN', 'GITHUB_TOKEN']) delete env[key];
       signed = await signing.preflight(env);
