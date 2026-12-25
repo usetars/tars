@@ -157,6 +157,23 @@ describe('the shared servers in claude\'s config', () => {
     expect(read(role('mcp.json')).mcpServers['claude-mgr-vault']).toEqual({ type: 'stdio', command: 'node', args: ['/my/own/vault.js'] });
   });
 
+  it('G9. a server that comes back healthy gets its shared entries back, replacing claude\'s copy', () => {
+    fs.writeFileSync(role('mcp-worker.json'), JSON.stringify({ mcpServers: {} }));
+    writeSharedMcpEntries(API, files);
+    dropSharedMcpEntries(['claude-mgr-kanban', 'dorothy-x'], files);
+    writeClaudeCopy('claude-mgr-kanban', '/Users/x/.tars/bin/tars-mcp-node', [bundle('mcp-kanban')], files);
+    writeClaudeCopy('dorothy-x', '/Users/x/.tars/bin/tars-mcp-node', [bundle('mcp-x')], files);
+    expect(read(role('mcp.json')).mcpServers['claude-mgr-kanban']).toEqual({ command: '/Users/x/.tars/bin/tars-mcp-node', args: [bundle('mcp-kanban')] });
+    expect(read(role('mcp-worker.json')).mcpServers['claude-mgr-kanban']).toEqual({ command: '/Users/x/.tars/bin/tars-mcp-node', args: [bundle('mcp-kanban')] });
+    expect(read(role('mcp-worker.json')).mcpServers['dorothy-x']).toBeUndefined();
+    expect(writeSharedMcpEntries(API, files, ['claude-mgr-kanban', 'dorothy-x'])).toBe('written');
+    expect(read(role('mcp.json')).mcpServers['claude-mgr-kanban']).toEqual(sharedMcpEntry(API, 'claude-mgr-kanban'));
+    expect(read(role('mcp-worker.json')).mcpServers['claude-mgr-kanban']).toEqual(sharedMcpEntry(API, 'claude-mgr-kanban'));
+    expect(read(role('mcp.json')).mcpServers['dorothy-x']).toEqual(sharedMcpEntry(API, 'dorothy-x'));
+    expect(read(role('mcp-worker.json')).mcpServers['dorothy-x']).toBeUndefined();
+    expect(read(files.claudeJson).mcpServers['claude-mgr-kanban']).toBeUndefined();
+  });
+
   it('G7. a server that ends five times in a minute after its start is given up, and the registration is told', async () => {
     const script = path.join(dir, 'dies.cjs');
     fs.writeFileSync(script, "process.stdout.write('listening 1\\n'); setTimeout(() => process.exit(3), 50);\n");
