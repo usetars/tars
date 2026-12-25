@@ -108,13 +108,14 @@ export class ShareStateLog {
   private failing = new Set<string>();
   constructor(private write: (line: string) => void) {}
 
-  /** The reason stops before a path or a quotation: nothing recorded, no project and no title is in the log. */
+  /** The reason stops before a path or a quotation, and a code is one: nothing recorded, no project, no title is in the log. */
   failed(what: string, err: unknown): void {
     if (this.failing.has(what)) return;
     this.failing.add(what);
-    const e = err as { message?: string; code?: string } | undefined;
+    const e = err as { message?: string; code?: unknown } | undefined;
+    const code = typeof e?.code === 'string' && /^[A-Z0-9_]+$/.test(e.code) ? e.code : '';
     const reason = String(e?.message ?? '').replace(/(^|[\s(:=])(["'`~\\/]|[A-Za-z]:[\\/])[\s\S]*$/, '').replace(/\s+/g, ' ').trim().slice(0, 200);
-    this.write(`[traces] ${what}: failed, ${[reason, e?.code].filter(Boolean).join(', ') || 'no reason given'}`);
+    this.write(`[traces] ${what}: failed, ${[reason, code].filter(Boolean).join(', ') || 'no reason given'}`);
   }
 
   worked(what: string): void {
