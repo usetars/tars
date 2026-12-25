@@ -158,6 +158,7 @@ npm test                                 # vitest, __tests__/**/*.test.ts
 npm run lint                             # eslint
 npm run lint:design                      # radius / shadows / gradients / raw palette / hex
 npm run check:names                      # no private name, from the list outside the repo; without it, it fails (--no-list where none can be)
+npm run check:expected-ci                # the last commit is no witness (`Expected-CI: red`); in a tree with no .git, -- --message <file> (OPERATIONS.md)
 npm run e2e:guard                        # every inventory page is covered by the manifest
 npm run e2e                              # Playwright drives the real Electron app, 43 surfaces
 ```

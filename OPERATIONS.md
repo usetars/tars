@@ -583,6 +583,31 @@ What replaces a name: JeanBrasse, or "the maintainer", in prose; a neutral home 
 (`/Users/demo`, `C:\Users\owner`, `C:\Users\Sam Lee` where a test needs a space); the user in
 anything Tars says to an agent, a model or the window.
 
+### A commit that expects a red CI: `npm run check:expected-ci`
+
+```bash
+npm run check:expected-ci                          # the last commit of this checkout
+npm run check:expected-ci -- --commit <head>       # another one: the pull request's head
+npm run check:expected-ci -- --message <file>      # in a copy of the tree with no repository
+```
+
+A line `Expected-CI: red` in a commit's message marks a witness, a commit made to show a check turn red. QA plays
+this at each gate, on the exact head: exit 1 when that commit carries the line, a draft's included. It reads the line by
+the CI watch's own rule (`EXPECTED_LINE`, `services/ci-watch.ts`). It stops nothing by itself: no branch rule asks for it.
+
+**Never silent.** When it cannot read (no repository, no commit, a file missing or cut, a copy lying inside another
+repository) it prints `NOT CHECKED` and exits 2. That is not a pass.
+
+A tree sent to another machine has no `.git`. Where the repository is, save the commit with its message, and send the
+file with the tree:
+
+```bash
+git log -1 --format=%H%n%B <head> > head-commit.txt      # beside the tree, not in it
+npm run check:expected-ci -- --message /path/to/head-commit.txt     # there
+```
+
+It prints the commit it read: compare it with the head under the gate, since a file cannot tell which tree it came with.
+
 ### CI
 
 `.github/workflows/ci.yml` runs on PRs to `main` and pushes to `main`: `ubuntu-latest`,

@@ -24,6 +24,7 @@
     "e2e:matrix": "node e2e/matrix.mjs",
     "check:dashes": "node scripts/check-dashes.mjs",
     "check:names": "node scripts/check-private-names.mjs",
+    "check:expected-ci": "node scripts/check-expected-ci.mjs",
     "sandbox": "bash scripts/sandbox.sh",
     "build:renderer": "node scripts/build-renderer.mjs",
     "lint:design": "node scripts/design-lint.mjs"
