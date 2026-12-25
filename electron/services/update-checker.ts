@@ -1,7 +1,7 @@
 import { autoUpdater, UpdateInfo } from 'electron-updater';
 import { BrowserWindow, app } from 'electron';
 import { GITHUB_REPO } from '../constants';
-import { installerAssetFor, feedHasFileFor, systemName } from '../platform';
+import { installerAssetFor, feedHasFileFor, isNewer, systemName } from '../platform';
 
 // Don't download until user clicks "Download"
 autoUpdater.autoDownload = false;
@@ -35,8 +35,11 @@ async function releaseNotesOf(version: string): Promise<string> {
   }
 }
 
-/** The architecture whose files this machine runs: an Intel Tars on Apple silicon can take that Mac's own. */
-const machineArch = () => (app.runningUnderARM64Translation ? 'arm64' : process.arch);
+/**
+ * The architecture whose files this app can take: an Intel Tars on Apple silicon takes that Mac's own too. Windows on
+ * ARM says it translates as well, and there the x64 app keeps to its own installer.
+ */
+const machineArch = () => (process.platform === 'darwin' && app.runningUnderARM64Translation ? 'arm64' : process.arch);
 
 /** A newer version is out and has no file for this system: said as it is, never as "Up to date". */
 function sayNoFile(window: BrowserWindow | null, currentVersion: string, latestVersion: string) {
@@ -49,7 +52,8 @@ function sayNoFile(window: BrowserWindow | null, currentVersion: string, latestV
 
 export function initAutoUpdater(getMainWindow: () => BrowserWindow | null) {
   autoUpdater.on('update-available', async (info: UpdateInfo) => {
-    if (info.files && !feedHasFileFor(info.files, process.platform, machineArch())) {
+    // No list is no file: what cannot be named cannot be downloaded.
+    if (!feedHasFileFor(info.files ?? [], process.platform, machineArch())) {
       sayNoFile(getMainWindow(), autoUpdater.currentVersion.version, info.version);
       return;
     }
@@ -109,18 +113,10 @@ async function checkGitHubRelease(mainWindow: BrowserWindow | null) {
 
   const data = await response.json();
   const tagName: string = data.tag_name || '';
-  if (!/^v?\d+(\.\d+)+/.test(tagName)) return null;
+  if (!/^v?\d+(\.\d+)+$/.test(tagName)) return null;
   const latestVersion = tagName.replace(/^v/, '');
 
-  const pa = currentVersion.split('.').map(Number);
-  const pb = latestVersion.split('.').map(Number);
-  let hasUpdate = false;
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const na = pa[i] || 0;
-    const nb = pb[i] || 0;
-    if (nb > na) { hasUpdate = true; break; }
-    if (na > nb) break;
-  }
+  const hasUpdate = isNewer(latestVersion, currentVersion);
 
   // This platform's own file, since one release carries every system's side by side.
   let installer: { name: string; browser_download_url?: string } | undefined;
@@ -156,8 +152,13 @@ export function setMainWindowGetter(fn: () => BrowserWindow | null) {
   _getMainWindow = fn;
 }
 
+/** Whether the last check failed: Settings asks when it opens, since an automatic check can fail before it is there to hear it. */
+let lastFailed = false;
+export const lastCheckFailed = () => lastFailed;
+
 /** The window is told of every check that failed, the automatic ones too: an "Up to date" on the screen is not known any more. */
 function checkFailed() {
+  lastFailed = true;
   _getMainWindow?.()?.webContents.send('app:update-check-failed');
   return { error: true };
 }
@@ -171,6 +172,7 @@ export async function checkForUpdates() {
       if (!app.isPackaged) return { devMode: true, currentVersion: app.getVersion() };
       throw new Error('it does not update this kind of install');
     }
+    lastFailed = false;
     return { devMode: false };
   } catch (err) {
     // autoUpdater failed (e.g. a release with no feed file for this system).
@@ -180,6 +182,7 @@ export async function checkForUpdates() {
       const mainWindow = _getMainWindow?.() ?? null;
       const info = await checkGitHubRelease(mainWindow);
       if (!info) return checkFailed();
+      lastFailed = false;
       return { devMode: false, fallback: true };
     } catch (fallbackErr) {
       console.error('GitHub API fallback also failed:', fallbackErr);

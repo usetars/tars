@@ -57,10 +57,13 @@ export function UpdateRow() {
         setCheckedAt(clock(new Date()));
       }));
     }
-    // What a check that failed leaves unknown is "Up to date" alone: an update found, or on its way, is still there.
+    // A check that failed is said over "Up to date", which is not known any more, and over a row that says nothing yet:
+    // an update found, or on its way, is still there.
     if (updates.onUpdateCheckFailed) {
-      unsubs.push(updates.onUpdateCheckFailed(() => setState(s => (s === 'checking' || s === 'up-to-date' ? 'check-failed' : s))));
+      unsubs.push(updates.onUpdateCheckFailed(() => setState(s => (s === 'idle' || s === 'checking' || s === 'up-to-date' ? 'check-failed' : s))));
     }
+    // The automatic check may have failed before this row was there.
+    updates.lastCheckFailed?.().then(failed => { if (failed) setState(s => (s === 'idle' ? 'check-failed' : s)); }).catch(() => {});
     return () => unsubs.forEach(fn => fn());
   }, []);
 

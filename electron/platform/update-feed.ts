@@ -19,36 +19,57 @@ type ReleaseAsset = { name: string; browser_download_url?: string; state?: strin
 const WINDOWS_ZIP = /^Tars-Windows-.*\.zip$/i;
 
 const FOR_ARM = /arm64|aarch64/i;
+const FOR_X64 = /x64|x86_64|amd64/i;
+
+/** The architecture a file names, or undefined: made for every one. */
+const archNamed = (name: string) => (FOR_ARM.test(name) ? 'arm64' : FOR_X64.test(name) ? 'x64' : undefined);
 
 /**
  * The asset of a release this platform installs, and nothing rather than another
- * platform's file. win32: the setup .exe, this architecture's first. linux: this
- * architecture's AppImage. darwin: the .dmg, then the .zip that is not the Windows
- * one; an Intel Mac runs nothing made for Apple silicon, which runs both.
+ * platform's file. win32: the setup .exe, this architecture's first, then one that
+ * names none, never another's. linux: this architecture's AppImage. darwin: the .dmg,
+ * then the .zip that is not the Windows one; an Intel Mac runs nothing made for Apple
+ * silicon, which runs both and takes its own first.
  */
 export function installerAssetFor<T extends ReleaseAsset>(assets: T[], platform: NodeJS.Platform, arch: string): T | undefined {
   const there = assets.filter(a => a.state === undefined || a.state === 'uploaded');
   if (platform === 'win32') {
     const setups = there.filter(a => /setup/i.test(a.name) && /\.exe$/i.test(a.name));
-    return setups.find(a => a.name.toLowerCase().includes(arch.toLowerCase())) ?? setups[0];
+    return setups.find(a => archNamed(a.name) === arch) ?? setups.find(a => !archNamed(a.name));
   }
   if (platform === 'linux') {
     return there.find(a => /\.AppImage$/i.test(a.name) && FOR_ARM.test(a.name) === (arch === 'arm64'));
   }
-  const runs = there.filter(a => arch === 'arm64' || !FOR_ARM.test(a.name));
-  const dmgAsset = runs.find(a => a.name.endsWith('.dmg'));
-  const zipAsset = runs.find(a => a.name.endsWith('.zip') && !WINDOWS_ZIP.test(a.name));
-  return dmgAsset || zipAsset;
+  const macFile = (files: T[]) => files.find(a => a.name.endsWith('.dmg'))
+    ?? files.find(a => a.name.endsWith('.zip') && !WINDOWS_ZIP.test(a.name));
+  const forAppleSilicon = arch === 'arm64' ? macFile(there.filter(a => FOR_ARM.test(a.name))) : undefined;
+  return forAppleSilicon ?? macFile(there.filter(a => !FOR_ARM.test(a.name)));
 }
 
 /**
- * Whether the update electron-updater found can be installed here. Its feed is one
- * per system, so only a Mac can be given files it cannot run: electron-updater
- * announces the update, then finds nothing to download (MacUpdater.js,
- * filterFilesForArch).
+ * Whether the update electron-updater found can be installed here, by the rules of
+ * installerAssetFor: electron-updater announces a version whatever files its feed
+ * lists, then takes one that does not run here (Provider.js, findFile), or none
+ * (MacUpdater.js, filterFilesForArch).
  */
 export function feedHasFileFor(files: ReadonlyArray<{ url: string }>, platform: NodeJS.Platform, arch: string): boolean {
-  return platform !== 'darwin' || arch === 'arm64' || files.some(f => !FOR_ARM.test(f.url));
+  return installerAssetFor(files.map(f => ({ name: f.url.slice(f.url.lastIndexOf('/') + 1) })), platform, arch) !== undefined;
+}
+
+/**
+ * Whether `latest`, the version of a release (numbers and dots), is newer than the
+ * installed one, which can be a test version: 2.1.4-beta.1 comes before 2.1.4, and
+ * after 2.1.3.
+ */
+export function isNewer(latest: string, installed: string): boolean {
+  const numbers = (version: string) => version.split(/[-+]/)[0].split('.').map(Number);
+  const theirs = numbers(latest);
+  const ours = numbers(installed);
+  for (let i = 0; i < Math.max(theirs.length, ours.length); i++) {
+    const apart = (theirs[i] || 0) - (ours[i] || 0);
+    if (apart !== 0) return apart > 0;
+  }
+  return /^[\d.]+-/.test(installed);
 }
 
 /** The system a release has no file for, as the window names it. */

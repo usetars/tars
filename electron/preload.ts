@@ -1017,6 +1017,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Updates
   updates: {
     check: () => ipcRenderer.invoke('app:checkForUpdates'),
+    lastCheckFailed: () => ipcRenderer.invoke('app:lastUpdateCheckFailed'),
     download: () => ipcRenderer.invoke('app:downloadUpdate'),
     quitAndInstall: () => ipcRenderer.invoke('app:quitAndInstall'),
     openExternal: (url: string) => ipcRenderer.invoke('app:openExternal', url),

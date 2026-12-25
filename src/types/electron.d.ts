@@ -3291,6 +3291,8 @@ export interface ElectronAPI {
   // Updates
   updates?: {
     check: () => Promise<{ devMode?: boolean; error?: boolean; fallback?: boolean; currentVersion?: string } | null>;
+    /** Whether the last check failed, for a page opened after it: `onUpdateCheckFailed` says the ones that fail from then on. */
+    lastCheckFailed: () => Promise<boolean>;
     download: () => Promise<unknown>;
     quitAndInstall: () => Promise<{ started: boolean; error?: string }>;
     openExternal: (url: string) => Promise<{ success: boolean }>;

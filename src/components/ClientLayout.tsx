@@ -4,7 +4,7 @@ import { useStore } from '@/store';
 import { Brand, BrandMark } from '@/components/Brand';
 import Sidebar from './Sidebar';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Menu, X, AlertCircle } from 'lucide-react';
+import { Menu, X, AlertCircle, RotateCcw } from 'lucide-react';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import NewShell from '@/components/NewShell/NewShell';
@@ -55,7 +55,7 @@ interface UpdateInfo {
   releaseUrl?: string;
 }
 
-type UpdateFlowState = 'available' | 'downloading' | 'ready' | 'restarting' | 'restart-failed';
+type UpdateFlowState = 'available' | 'downloading' | 'download-failed' | 'ready' | 'restarting' | 'restart-failed';
 
 const VAULT_READ_DOCS_KEY = 'vault-read-docs';
 /** Kept in sync with the pre-hydration script in app/layout.tsx. */
@@ -109,6 +109,7 @@ function ClientLayoutInner({ children }: { children: React.ReactNode }) {
   const [updateFlowState, setUpdateFlowState] = useState<UpdateFlowState>('available');
   const [downloadPercent, setDownloadPercent] = useState(0);
   const [downloadSpeed, setDownloadSpeed] = useState(0);
+  const [downloadError, setDownloadError] = useState('');
   const downloadClickedRef = useRef(false);
   /** The version the panel was last opened for, so a repeat check does not
    *  reopen a banner the user closed. */
@@ -155,8 +156,9 @@ function ClientLayoutInner({ children }: { children: React.ReactNode }) {
     }
 
     if (window.electronAPI.updates.onUpdateError) {
-      unsubs.push(window.electronAPI.updates.onUpdateError(() => {
-        setUpdateFlowState('available');
+      unsubs.push(window.electronAPI.updates.onUpdateError((error) => {
+        setDownloadError(error);
+        setUpdateFlowState('download-failed');
         downloadClickedRef.current = false;
       }));
     }
@@ -333,6 +335,7 @@ function ClientLayoutInner({ children }: { children: React.ReactNode }) {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
               transition={{ duration: 0.2 }}
+              data-update-panel
               className="bg-card border border-border rounded-lg max-w-md w-full p-6"
               onClick={(e) => e.stopPropagation()}
             >
@@ -378,6 +381,11 @@ function ClientLayoutInner({ children }: { children: React.ReactNode }) {
                 </div>
               )}
 
+              {/* The words and the Retry of Settings (UpdateRow.tsx). */}
+              {updateFlowState === 'download-failed' && (
+                <p data-update-line="error" className="mb-4 text-[11.5px] text-status-error">{downloadError}</p>
+              )}
+
               {/* Why nothing happened, when nothing happened. Left unsaid, the
                   panel sat on "Restarting" and the user had no idea the
                   handover had been refused. */}
@@ -399,6 +407,13 @@ function ClientLayoutInner({ children }: { children: React.ReactNode }) {
                 {updateFlowState === 'available' && (
                   <Button variant="primary" className="flex-1" onClick={handleDownloadUpdate}>
                     {isFallbackUpdate ? 'Download in Browser' : 'Download Update'}
+                  </Button>
+                )}
+
+                {updateFlowState === 'download-failed' && (
+                  <Button variant="primary" className="flex-1" onClick={handleDownloadUpdate}>
+                    <RotateCcw className="w-3 h-3" />
+                    Retry
                   </Button>
                 )}
 
