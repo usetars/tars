@@ -7,6 +7,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    id: 68,
+    version: '2.1.3',
+    date: '2026-12-24',
+    updates: [
+      'Electron is updated to 44.13.3.',
+    ],
+  },
+  {
     id: 67,
     version: '2.1.2',
     date: '2026-12-21',
