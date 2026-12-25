@@ -569,5 +569,9 @@ describe('what does not change, and what ends with it', () => {
     closeEndpointSession(token);
     await settle();
     expect(everything()).toEqual(kept);
+    // A verdict that was finding its turns meanwhile: kept, without them.
+    await store.recordVerdict({ projectPath: project, gate: 'qa', pr: 7, head: 'a'.repeat(40), verdict: 'merge', at: 5, by: agent.id }, [{ traceId, startedAt: 2 }]);
+    expect(count('verdicts')).toBe(1);
+    expect(count('verdict_links')).toBe(0);
   });
 });
