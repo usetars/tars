@@ -107,10 +107,13 @@ export interface WireRecord {
   cancel?: RequestCancel;
 }
 
-/** Something that happened to the computer during a session (Electron's powerMonitor, traces-runtime.ts). */
+/**
+ * Something that happened to the computer during a session: its power (Electron's powerMonitor, traces-runtime.ts), or
+ * recording stopped for the disk's free space, and back (recording-pause.ts): what came in between is not in the session.
+ */
 export interface TraceEvent {
   at: number;
-  kind: 'sleep' | 'wake' | 'battery' | 'ac';
+  kind: 'sleep' | 'wake' | 'battery' | 'ac' | 'recording-stopped' | 'recording-resumed';
 }
 
 /**
@@ -1134,7 +1137,7 @@ export class TraceStore {
     }).immediate();
   }
 
-  /** A power event, on a session still open: a change, so it is sent again. An ended session takes none. */
+  /** An event of the computer, on a session still open: a change, so it is sent again. An ended session takes none. */
   addEvent(traceId: string, event: TraceEvent): void {
     this.db.transaction(() => {
       const row = this.db.prepare('SELECT events_json FROM traces WHERE trace_id = ? AND ended_at IS NULL').get(traceId) as Row | undefined;

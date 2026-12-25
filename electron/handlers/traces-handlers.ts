@@ -8,7 +8,7 @@ import {
 } from '../services/inference-endpoints';
 import {
   endpointWaits, gateInputOf, readerTokenStatus, recordingOfAgents, revokeReaderToken, rotateReaderToken, sweepTraces, traceSettingsOf, traceStore,
-  sessionsToDelete, withdrawUploadConsent, holdRevoke, setTraining, trainingNote, uploadConsentAt,
+  sessionsToDelete, traceRecordingState, withdrawUploadConsent, holdRevoke, setTraining, trainingNote, uploadConsentAt,
 } from '../services/traces-runtime';
 import type { TraceFilter } from '../services/trace-store';
 import { CLOSED_MODELS_WARNING, traceDecision } from '../services/trace-gate';
@@ -405,6 +405,9 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
 
   // Whether each agent's conversation is recorded, and why not: 'traces:changed' says when to read it again.
   ipcMain.handle('traces:agentsRecording', () => recordingOfAgents());
+
+  // Recording stopped for the disk's free space, and since when: each change is sent on 'traces:recording' (main.ts).
+  ipcMain.handle('traces:recordingState', () => traceRecordingState());
 
   ipcMain.handle('traces:list', (_e, filter: unknown) => traceStore().list(cleanFilter(filter)));
   ipcMain.handle('traces:session', (_e, traceId: unknown) => traceStore().session(String(traceId)));

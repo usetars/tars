@@ -44,7 +44,9 @@ export function sessionDocument(store: TraceStore, traceId: string, seen: Set<st
       endpoint_name: x.endpointName ?? null, model: x.model, started_at: x.startedAt, ended_at: x.endedAt ?? null,
       turn_count: x.turnCount, request_count: x.requestCount, tokens_in: x.tokensIn, tokens_cached: x.tokensCached,
       tokens_out: x.tokensOut, final_status: x.finalStatus, mixed: x.mixed, unknown_turns: x.unknownTurns, outcome: s.outcome ?? null,
-      native_session_id: x.nativeSessionId ?? null, environment: x.environment ?? null, events: x.events ?? [],
+      native_session_id: x.nativeSessionId ?? null, environment: x.environment ?? null,
+      // The gaps of recording stay on this computer: the back-office and the readers know the power events only.
+      events: (x.events ?? []).filter(e => e.kind !== 'recording-stopped' && e.kind !== 'recording-resumed'),
       rtt_median_ms: x.rttMedianMs ?? null, clock_offset_ms: x.clockOffsetMs ?? null,
       // What started it and its queue times, and the tasks that left its agent's queue never to start (A3).
       start: s.start ?? null, lost_demand: s.lostDemand ?? [], lost_demand_omitted: s.lostDemandOmitted ?? 0,

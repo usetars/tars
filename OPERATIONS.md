@@ -1667,6 +1667,14 @@ the agents rather than raising the ceiling.
   only once that count is confirmed. Each sweep reads the limits from the file again and goes by the widest of the file
   and the memory; a file that is gone, broken, or silent about the traces deletes nothing. A limit edited in the file
   by hand holds from the next start.
+- The free-space floor (BAC-1118, `services/recording-pause.ts`): recording stops when the disk the home is on has less
+  than 5 GiB free, and is back by itself at 6 GiB. The space is read at each write and every 30 seconds. Agents get
+  their answers all the same: a request is answered and not recorded. Every window hears each change
+  (`traces:recording`), the system shows one notification for the stop and one for the return, and the user's phone
+  hears the stop alone, once, through their Hermes when it is connected. `~/.tars/traces/recording-stopped.json`
+  holds the time of the stop while it lasts: a restart between 5 and 6 GiB stays stopped. A session open then says so in its events (`recording-stopped`,
+  `recording-resumed`), which stay on this computer. What stays written under the floor is small: a session's opening
+  and its end. A free space that cannot be read changes nothing.
 - Export: the back-office writes JSONL in the reader's trace format tables (`traces`, `turns`, `requests`,
   `request_messages`, `messages`), each message once.
 - Each session keeps what started it and its task's queue times, the commit it started from, the ledger's tasks it

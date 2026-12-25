@@ -3585,6 +3585,10 @@ export interface ElectronAPI {
     revokeReaderToken: () => Promise<{ ok: true } | { ok: false; error: string }>;
     /** Throttled to once a second. */
     onChanged: (cb: () => void) => () => void;
+    /** Whether recording is stopped for the disk's free space, read now. */
+    recordingState: () => Promise<TraceRecordingState>;
+    /** Hears the stop and the return, in every window, as soon as Tars sees them (30 seconds at most). */
+    onRecordingState: (cb: (state: TraceRecordingState) => void) => () => void;
   };
   localApi: {
     /**
@@ -3938,6 +3942,17 @@ export interface TraceRefusedSession {
 /** The recorded sessions a change of settings would delete, and when the first and the last of them started (ms). */
 export interface TraceWouldDelete { sessions: number; from: number; to: number }
 
+/** Recording stops under `floorBytes` free on the disk and is back by itself at `resumeBytes` (BAC-1118). */
+export interface TraceRecordingState {
+  paused: boolean;
+  /** When it stopped (ms), while it is stopped: kept over a restart. */
+  since?: number;
+  /** Free space as last read, or null when it could not be. */
+  freeBytes: number | null;
+  floorBytes: number;
+  resumeBytes: number;
+}
+
 export interface TraceStats {
   bytes: number;
   /** Every recorded session is kept: `bytes` is held to no cap. */
@@ -4003,6 +4018,9 @@ export interface TraceSessionSummary {
   unknownTurns: number;
   /** Whether the session may be used to train models: false once the switch was off at any moment while it ran. */
   consent: { training: boolean };
+  /** What happened to the computer while it ran. Between 'recording-stopped' and 'recording-resumed', or the session's
+   *  end, nothing of it was recorded. */
+  events?: Array<{ at: number; kind: 'sleep' | 'wake' | 'battery' | 'ac' | 'recording-stopped' | 'recording-resumed' }>;
 }
 
 /** What Tars knows of how a session ended: what is not known is absent. */

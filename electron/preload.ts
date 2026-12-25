@@ -1283,6 +1283,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('traces:changed', listener);
       return () => ipcRenderer.removeListener('traces:changed', listener);
     },
+    recordingState: () => ipcRenderer.invoke('traces:recordingState'),
+    onRecordingState: (callback: (state: unknown) => void) => {
+      const listener = (_: unknown, state: unknown) => callback(state);
+      ipcRenderer.on('traces:recording', listener);
+      return () => ipcRenderer.removeListener('traces:recording', listener);
+    },
   },
 
   // The local API's state, the process holding its port, and Retry (handlers/api-state-handlers.ts). Not `api`:

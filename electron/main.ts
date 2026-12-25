@@ -105,6 +105,7 @@ import { getEndpointProxyState, endpointProxyEmitter } from './services/endpoint
 import { registerEndpointProxyStateHandlers } from './handlers/endpoint-proxy-state-handlers';
 import { startOpenAIBridgeServer, stopOpenAIBridgeServer } from './services/openai-bridge';
 import { ensureEndpointProxy, flushTraces, noteCliInterrupt, noteToolCall, recordingSettingsChanged, startTracesRuntime, stopTracesRuntime } from './services/traces-runtime';
+import { tellRecording } from './services/recording-pause';
 import {
   initSlackBot,
   getSlackApp,
@@ -552,6 +553,12 @@ function initApiServer() {
     packaged: app.isPackaged,
     queue: oneTaskQueue,
     emit: (channel, payload) => { const w = getMainWindow(); if (w && !w.isDestroyed()) w.webContents.send(channel, payload); },
+    // The phone through the user's own Hermes: with no connection saved, nothing is sent (hermes-relay.ts).
+    onRecording: (state, moment) => tellRecording(state, moment, {
+      windows: s => broadcastToAllWindows('traces:recording', s),
+      system: (title, body) => sendNotification(title, body, undefined, appSettings),
+      phone: text => { tellUser(text).catch((err: unknown) => console.warn(`[traces] the stop of recording did not reach the phone: ${(err as Error).message}`)); },
+    }),
     startupSweep: {
       skip: skipsStartupStep('traces-sweep'),
       begin: () => { noteStep('traces-sweep'); maybeKillInStartupStep('traces-sweep'); },
