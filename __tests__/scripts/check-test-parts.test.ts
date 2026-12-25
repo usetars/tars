@@ -98,6 +98,21 @@ describe('check-test-parts', () => {
     expect(r.out).toContain('part 2 left no report');
   });
 
+  it.each<[string, (root: string) => void]>([
+    ['the folder is empty', () => {}],
+    ['there is no folder', (root: string) => fs.rmdirSync(path.join(root, 'reports'))],
+    ['only the other system left reports', (root: string) => part(root, 1, report(FILES), { system: 'windows' })],
+  ])('2. refuses when no part left anything: %s', (_what, leave) => {
+    const root = repo();
+    leave(root);
+
+    const r = check(root);
+
+    expect(r.status, r.out).toBe(1);
+    expect(r.out).toContain('part 1 left no report');
+    expect(r.out).toContain('part 2 left no report');
+  });
+
   it('3. refuses a file of the repository no part played, and names it', () => {
     const root = repo();
     part(root, 1, report([FILES[0]]));
