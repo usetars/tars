@@ -281,6 +281,12 @@ part: `known-errors.spec.ts`, which runs behind every part, judges only a run in
 "not judged" in the others. Part n takes `E2E_PORT_OFFSET` (n - 1) x 1000 and a run directory named after it,
 unless the caller set them; on a machine of its own, set `E2E_PORT_OFFSET=0`.
 
+Parts played together on one machine each need a checkout, an account and, on Linux, a display of their own
+(`DISPLAY`: the command opens none). On Linux, also start the ports the system lends above theirs
+(`net.ipv4.ip_local_port_range`, 32768 by default, which part 2 already reaches). The specs that read the whole
+machine's processes, memory or load, and those that time an answer, still see the other parts: a red that shows only
+then is a separation to complete or a part too many, never a threshold to raise.
+
 Stand-ins a spec may point the app at, read only under `DOROTHY_E2E=1`: `TARS_CHAT_RAM_GB` (the RAM the
 chats' limit is computed from), `DOROTHY_HEALTH_EVERY_MS` (how often the health samples are taken,
 200 ms at least; `e2e/health-reports.spec.ts` takes one a second), `DOROTHY_DIALOG_HOLD_ALERT_MS` (how long a message
