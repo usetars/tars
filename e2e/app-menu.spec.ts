@@ -7,8 +7,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
  * Tars's menu (the owner's decision of 11/12, "Le menu de Tars", frame 68-69b of the chapter 1 board;
- * core/devtools-policy.ts): on macOS Tars, Edit, View, Window and Help, Settings... on Cmd+comma, and no Reload nor
- * Developer Tools in a build without them; on Windows and Linux no menu at all, in any build (the parity decision, in
+ * core/devtools-policy.ts): on macOS Tars, Edit, View, Window and Help, Settings... on Cmd+comma, and no Force Reload nor
+ * Developer Tools in a build without them, its View having a Reload with no key (2.1.3); on Windows and Linux no menu at all, in any build (the parity decision, in
  * devtools-policy.ts). A test build reaches the published rule with DOROTHY_E2E_PACKAGED=1.
  *
  * macOS's menu is read twice: the one the app shows, where the spec runs on macOS, and, on every system, the one the
@@ -19,8 +19,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * A1. The menu on screen is not this system's: on macOS not the frame's list, on Windows or Linux a menu at all.
  * A2. macOS's menu, as the running app builds it, is not the frame's: its five menus, Tars's own items and their order,
  *     Settings... on Command+comma; or Electron refuses to build it.
- * A3. Under the published rule, Reload, Force Reload or Toggle Developer Tools is in it, or Developer Tools open when
- *     code asks; in a development build, macOS's View lost them.
+ * A3. Under the published rule, Force Reload or Toggle Developer Tools is in it, Reload is missing or has a key, or
+ *     Developer Tools open when code asks; in a development build, macOS's View lost them.
  * A4. Settings... does not open Settings, or opens it by loading the window again (the terminals' screens and every
  *     draft would go with it).
  * A5. A page error is thrown.
@@ -124,7 +124,8 @@ for (const publishedRule of [true, false]) {
       if (publishedRule) {
         expect(devTools).toBe(false);
         expect(viewRoles).toEqual(['resetzoom', 'zoomin', 'zoomout', 'togglefullscreen']);
-        expect(JSON.stringify([shown, mac])).not.toMatch(/devtools|reload/i);
+        expect(JSON.stringify([shown, mac])).not.toMatch(/devtools|force.?reload/i);
+        expect(menu('View').filter((i) => /reload/i.test(i.label))).toEqual([expect.objectContaining({ label: 'Reload', role: '', accelerator: '' })]);
       } else {
         expect(devTools).toBe(true);
         expect(viewRoles).toEqual(['resetzoom', 'zoomin', 'zoomout', 'togglefullscreen', 'reload', 'forcereload', 'toggledevtools']);
