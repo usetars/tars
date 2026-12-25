@@ -62,6 +62,7 @@ import { privatePath } from '../../../electron/constants';
  * 29. Back to a draft, it still tells; or, ready again, the ten minutes are counted from the first time.
  * 30. A restart of Tars loses what waits, or has it told twice.
  * 31. A result file's log text is copied into Tars's note, with instructions or secrets in it.
+ * 32. A newer GitHub green leaves a red from a file standing on the same head, after a draft is ready.
  */
 
 const REPO = 'acme/harbor';
@@ -412,6 +413,15 @@ describe('a draft, then ready', () => {
     ready();
     await passAt(1);
     pr.checks = [...old(), of(1, 'unit', 'SUCCESS')]; ended({ result: 'green', ended: at(4) });
+    await passAt(5); await passAt(60);
+    expect(told).toEqual([]);
+  });
+
+  it('27. a newer GitHub green replaces a red from a file on the same head', async () => {
+    await draftRed();
+    ended({ check: 'unit', ended: at(-25) });
+    ready();
+    pr.checks = [...old(), of(1, 'unit', 'SUCCESS')];
     await passAt(5); await passAt(60);
     expect(told).toEqual([]);
   });
