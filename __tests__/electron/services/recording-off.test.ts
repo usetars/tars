@@ -31,7 +31,8 @@ import type { QueueEvent } from '../../../electron/core/one-task';
  *     lets one through; or an agent whose new conversation began is judged again.
  *  9. What was recorded before is gone, or its session stays open for good.
  * 10. Somebody who never turned recording off is no longer recorded when an agent continues its conversation.
- * 11. A harness and model pair taken off the list while its session runs is still written, or its past is deleted.
+ * 11. A harness and model pair taken off the list while its session runs is still written, or its past is deleted; or
+ *     the window cannot tell how many of its sessions stay.
  * 13. The endpoint is told the agent or the install while recording is off, or of a conversation left out since. Or the
  *     number of a conversation (X-Session-Id) changes on its way: it goes when recording is turned off, it comes when
  *     recording is turned on, or it was not there from the first request of a new one.
@@ -97,7 +98,7 @@ vi.mock('../../../electron/services/session-environment', async (orig) => {
 });
 
 import {
-  RECORDING_SWITCH_FILE, TRACES_DB_FILE, applyPrStates, closeEndpointSession, finalizeWorkspaces, holdRevoke, liveTraceOf,
+  RECORDING_SWITCH_FILE, TRACES_DB_FILE, applyPrStates, closeEndpointSession, finalizeWorkspaces, holdRevoke, keptLeftOut, liveTraceOf,
   noteCliInterrupt, notePowerEvent, noteTarsEnding, noteToolCall, noteTypedForTraces, openEndpointSession, recordGateVerdict,
   recordConsent, recordingOfAgents, recordingSettingsChanged, startTracesRuntime, stopTracesRuntime, traceStore, withdrawUploadConsent,
 } from '../../../electron/services/traces-runtime';
@@ -530,6 +531,7 @@ describe('what does not change, and what ends with it', () => {
     const kept = everything();
     expect(kept.requests, 'its past stays').toHaveLength(1);
     expect(mine()).toMatchObject({ recorded: false, code: 'not-on-list' });
+    expect(await keptLeftOut(), 'and is counted for the window').toMatchObject([{ harness: 'qwen-code', model: 'open-coder', sessions: 1 }]);
     proxy.deps!.record!(rec(sessionOf(token).traceId, Date.now(), bodyOf('after')));
     notePowerEvent('sleep');
     noteTypedForTraces({ agentId: agent.id, sender: { kind: 'user', via: 'window' } }, 'typed after');
