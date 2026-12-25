@@ -15,6 +15,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
  * 6. An agent with no session, or no transcript, makes it fail.
  * 7. Nothing reads ahead for an agent that works, so its first rest reads everything at once (task-watch.ts); the minute's
  *    look at who may sleep is in agent-sleep-held.test.ts.
+ * 8. Many agents at work are read ahead at once, each taking its slice in the same turn of the loop: the slices add up.
  */
 
 const { tmpHome } = vi.hoisted(() => ({
@@ -81,6 +82,17 @@ describe('the background work of a long transcript', () => {
     expect(await longestHold(() => { answers = fleet.map(pending); })).toBeLessThan(HOLD_MAX_MS);
     expect(answers).toEqual(fleet.map(() => ['b2']));
   }, 180_000);
+
+  it('8. sixty agents read ahead at once share the loop as one does', async () => {
+    const { file } = agentWith(8, [started('b1')]);
+    const fleet = Array.from({ length: 60 }, (_, i) => {
+      const currentSessionId = `ba83bbbb-7262-4068-ba83-${String(i).padStart(12, '0')}`;
+      fs.linkSync(file, path.join(dir, `${currentSessionId}.jsonl`));
+      return { currentSessionId, projectPath: PROJECT };
+    });
+    expect(await longestHold(() => Promise.all(fleet.map(agent => readBackgroundAhead(agent))))).toBeLessThan(HOLD_MAX_MS);
+    expect(fleet.map(pending)).toEqual(fleet.map(() => ['b1']));
+  }, 120_000);
 
   it('4. asked in the middle of a read ahead, it answers for the whole transcript, and goes on from there', async () => {
     const { agent, file } = agentWith(30, [started('b1'), started('b2'), done('b1')]);
