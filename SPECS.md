@@ -604,7 +604,9 @@ begun counts as never sent.
   transcript line (among its 64 newest); one no log names stays, from the wire. A session keeps its newest 200
   compactions and counts the rest (`compactionsOmitted`).
 
-Retention and a size cap come from Settings. The back-office reads it through `window.electronAPI.traces`. An external
+Retention and a size cap come from Settings, or the owner keeps every session and Tars deletes none by itself. What
+may delete recorded sessions (a limit lowered, that choice taken back) is counted first and waits for a confirmation
+of the count (`services/trace-limits.ts`, `services/trace-db-local.ts` `wouldDelete`). The back-office reads it through `window.electronAPI.traces`. An external
 reader reads it through `GET /api/traces/*`, with its own token, as the reader's trace format tables.
 
 A deleted session leaves a tombstone, written in the same transaction as the delete: its id, why it went (`user`,

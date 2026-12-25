@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { randomBytes, timingSafeEqual } from 'crypto';
-import { API_TOKEN_FILE, BRIDGE_TOKEN_FILE, DATA_DIR, ENDPOINT_PROXY_PORT, TRACES_UPLOAD_URL, privatePath } from '../constants';
+import { API_TOKEN_FILE, APP_SETTINGS_FILE, BRIDGE_TOKEN_FILE, DATA_DIR, ENDPOINT_PROXY_PORT, TRACES_UPLOAD_URL, privatePath } from '../constants';
 import type { AgentStatus, AppSettings, InferenceEndpoint, TraceSettings } from '../types';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
 import { hasOrchestratorPowers } from '../core/agent-role';
@@ -10,6 +10,7 @@ import { ModelServersNotReady, notApprovedWords, notReadyWords } from '../core/m
 import { isQuitting } from '../core/quit-state';
 import { safeGit } from '../utils/safe-git';
 import { updateSharedJsonSync } from '../utils/shared-file';
+import { readRegularText } from '../utils/regular-file';
 import { endpointProxySettled, isEndpointProxyListening, startEndpointProxy, stopEndpointProxy, type HoldEvent, type ProxySession } from './endpoint-proxy';
 import { endpointLaunchFor, piModelsWithEndpoint, type EndpointLaunch } from './endpoint-harness';
 import { ENDPOINT_HARNESSES, endpointTarget, ensureDropFolder, transportOf } from './inference-endpoints';
@@ -18,6 +19,8 @@ import {
   type TraceStart, type TraceTask, type TurnAuthor, type WireRecord,
 } from './trace-store';
 import { openTraceDb, whenAnswered, type TraceDb } from './trace-db';
+import type { WouldDelete } from './trace-db-local';
+import { keepingAll, limitsOf, ownLimits, savedLimits, widest, type OwnLimits, type TraceLimits } from './trace-limits';
 import { InterruptKeys, interruptKeyOf, type InterruptKey } from '../core/interrupt-keys';
 import { takeSessionStart } from '../core/session-start';
 import { hashedFiles, injectedEntry, instructionFilesOf, setOpenSessionSink, startContextOf, takePromptInjections, withInjected, type Injected, type StartContextFile, type StartPlaces } from './start-context';
@@ -68,7 +71,6 @@ import { approvalsNotHeldAtBoot } from './endpoint-approvals';
 export const TRACES_DB_FILE = path.join(DATA_DIR, 'traces', 'traces.db');
 export const TRACES_READER_TOKEN_FILE = privatePath('traces-reader-token');
 export const PROXY_BASE = `http://127.0.0.1:${ENDPOINT_PROXY_PORT}/v1`;
-const GIB = 1024 ** 3;
 
 export interface TracesDeps {
   getSettings(): AppSettings;
@@ -791,9 +793,9 @@ const sessions = new Map<string, LiveSession>();
 const waits = new Map<string, Extract<HoldEvent, { since: number }>>();
 
 /**
- * The trace settings with their defaults: recording off, 5 GiB, 30 days, closed models left out, the default upload
- * address (TRACES_UPLOAD_URL) unless the user named one or emptied it, and no consent: nothing is recorded until the
- * owner turns recording on, and nothing leaves until the owner shares.
+ * The trace settings with their defaults: recording off, 5 GiB and 30 days (trace-limits.ts), closed models left out,
+ * the default upload address (TRACES_UPLOAD_URL) unless the user named one or emptied it, and no consent: nothing is
+ * recorded until the owner turns recording on, and nothing leaves until the owner shares.
  *
  * `record` never written (settings an earlier 2.1.0 build wrote) is off, whatever projects were opted in (the
  * orchestrator's decision of 18/12, after the Audit's B1 on #956): turning it on for them would widen what is recorded
@@ -807,8 +809,7 @@ export function traceSettingsOf(settings: Partial<AppSettings> | undefined): Tra
   return {
     record: t?.record === true,
     projects,
-    capBytes: typeof t?.capBytes === 'number' && t.capBytes > 0 ? t.capBytes : 5 * GIB,
-    retentionDays: typeof t?.retentionDays === 'number' && t.retentionDays > 0 ? t.retentionDays : 30,
+    ...limitsOf(t),
     pairs,
     excludeClosedModels: t?.excludeClosedModels !== false,
     // Never named: the default address (constants TRACES_UPLOAD_URL). Emptied by the user: none.
@@ -1043,21 +1044,74 @@ function sweepByItself(): void {
   if (!deps?.startupSweep?.skip) void sweepTraces();
 }
 
+/** The limits the settings file says now, or null when it says none that can be read. */
+function limitsOnDisk(): TraceLimits | null {
+  try {
+    return savedLimits(readRegularText(APP_SETTINGS_FILE));
+  } catch (err) {
+    console.error(`[traces] the settings could not be read: ${describeSecretFileError(err)}`);
+    return null;
+  }
+}
+
+/** From a start whose settings say no limit, until the store has said whether it holds a session: nothing is deleted. */
+let limitsUnknown = false;
+
+/**
+ * What a sweep may delete by, read again for each one: the widest of what the settings say on disk and in memory. A
+ * file that says nothing readable is not the owner's word for deleting, so every session is kept (BAC-1231).
+ */
+function sweepLimits(d: TracesDeps): TraceLimits {
+  const inMemory = traceSettingsOf(d.getSettings());
+  const saved = limitsUnknown ? null : limitsOnDisk();
+  return saved ? widest(saved, inMemory) : keepingAll(ownLimits(inMemory));
+}
+
+/**
+ * At a start whose settings file says no limit (gone, broken, or silent about the traces) while sessions are recorded:
+ * every session is kept, in memory too, or the defaults held there would be written with the next setting saved and
+ * delete by themselves. A store with no session holds nobody to it: a new install keeps its defaults.
+ */
+function keepAllWithoutSettings(): void {
+  if (!fs.existsSync(TRACES_DB_FILE) || limitsOnDisk()) return;
+  limitsUnknown = true;
+  ask('the recorded sessions were not counted, so none is deleted', () => traceStore().stats(), (s) => {
+    if (!deps || !limitsUnknown) return;
+    limitsUnknown = false;
+    if (!s.sessions) return;
+    console.error('[traces] the settings say nothing of what to delete: every recorded session is kept');
+    const settings = deps.getSettings();
+    const t = traceSettingsOf(settings);
+    deps.setSettings({ ...settings, traces: { ...t, ...keepingAll(ownLimits(t)) } });
+    // Written over the defaults only: a file nobody can read is left as it is.
+    if (limitsOnDisk()) persistSettings();
+    changed();
+  });
+}
+
+/** What a sweep by these limits would delete now, without deleting it. */
+export function sessionsToDelete(limits: OwnLimits): WouldDelete | Promise<WouldDelete> {
+  if (!store && !fs.existsSync(TRACES_DB_FILE)) return { sessions: 0, from: 0, to: 0 };
+  return traceStore().wouldDelete({ capBytes: limits.capBytes, retentionDays: limits.retentionDays, now: Date.now() });
+}
+
 export function sweepTraces(): Promise<void> {
   // Nothing to sweep for a user who has never traced a session: the store is not created for that (the Audit's I2).
   if (!deps || (!store && !fs.existsSync(TRACES_DB_FILE))) return Promise.resolve();
+  const t = sweepLimits(deps);
+  // Said before anything else, so that a sweep under way stops there too.
+  ask('keeping every session was not said to the store', () => traceStore().keepEvery(t.keepAll));
   if (sweeping !== 'no') {
     sweeping = 'again';
     return new Promise<void>((resolve) => { sweepWaiters.push(resolve); });
   }
-  const t = traceSettingsOf(deps.getSettings());
   if (++sweepsUnderWay === 1) deps.startupSweep?.begin();
   const settleWaiters = () => { const waiters = sweepWaiters; sweepWaiters = []; for (const resolve of waiters) resolve(); };
   sweeping = 'once';
   const swept = new Promise<void>((resolve) => {
     let done = false;
     const finish = () => { if (done) return; done = true; resolve(); };
-    ask('', () => traceStore().sweep({ capBytes: t.capBytes, retentionDays: t.retentionDays, now: Date.now() }), (r) => {
+    ask('', () => traceStore().sweep({ keepAll: t.keepAll, capBytes: t.capBytes, retentionDays: t.retentionDays, now: Date.now() }), (r) => {
       if (r.deleted) changed();
       // The private list of sessions whose training is off keeps only the sessions the store still holds.
       pruneAllowed();
@@ -1136,6 +1190,7 @@ export function startTracesRuntime(d: TracesDeps): void {
   prTimer.unref?.();
   sweepTimer = setInterval(sweepByItself, 3600_000);
   sweepTimer.unref?.();
+  keepAllWithoutSettings();
   if (d.startupSweep?.skip) d.startupSweep.skipped();
   else void sweepTraces();
   uploadTimer = setInterval(uploadPass, 5 * 60_000);
@@ -1305,6 +1360,7 @@ export function stopTracesRuntime(): void {
   workspace = null;
   sweeping = 'no';
   sweepsUnderWay = 0;
+  limitsUnknown = false;
   // What was asked before is done first, then its thread closes the file (flushTraces waited for it at a quit).
   void store?.close();
   store = null;
