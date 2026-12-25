@@ -110,8 +110,9 @@ export async function readNights(repo: string, branch: string, gh: (args: string
   const repository = obj(files.data).repository;
   if (!repository) throw new Error('GitHub gave no repository');
   const folder = obj(repository).object;
+  if (!folder || typeof folder !== 'object') return [];
   const crons = new Map<string, string[]>();
-  for (const entry of folder ? list(obj(folder).entries, 'workflow file') : []) {
+  for (const entry of list(obj(folder).entries, 'workflow file')) {
     const found = cronsOf(str(obj(entry.object).text));
     if (found) crons.set(`.github/workflows/${str(entry.name)}`, found);
   }
