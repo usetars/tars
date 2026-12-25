@@ -21,7 +21,12 @@ import { hasPlanMode, modeForProvider, noPlanReason, templateModeOf } from '../.
  * 8. an agent in plan saved as a template hands the template plan, which a
  *    template cannot keep, or a template's manual, auto or bypass changes
  *    (added with the template caller tsc found, after the first seven; shown
- *    to bite by its mutant, plan handed through).
+ *    to bite by its mutant, plan handed through);
+ * 9. Claude Code on a model server keeps auto, which the app refuses there, or
+ *    gets another mode than manual, bypass above all;
+ * 10. on a server, another mode of Claude Code changes, or auto changes for a
+ *    program that runs it there; or auto changes for Claude Code on its own
+ *    models.
  */
 
 describe('hasPlanMode', () => {
@@ -62,6 +67,18 @@ describe('modeForProvider', () => {
       expect(modeForProvider(mode, 'codex')).toBe(mode);
       expect(modeForProvider(mode, 'claude')).toBe(mode);
     }
+  });
+});
+
+describe('modeForProvider, on a model server', () => {
+  it('turns auto into manual for Claude Code (9)', () => {
+    expect(modeForProvider('auto', 'claude', 'ep-1')).toBe('normal');
+  });
+
+  it('keeps every other mode, and auto everywhere else (10)', () => {
+    for (const mode of ['plan', 'normal', 'bypass'] as const) expect(modeForProvider(mode, 'claude', 'ep-1')).toBe(mode);
+    for (const id of ['codex', 'pi', 'qwen-code', 'opencode', 'kilo']) expect(modeForProvider('auto', id, 'ep-1'), id).toBe('auto');
+    for (const none of [null, undefined]) expect(modeForProvider('auto', 'claude', none)).toBe('auto');
   });
 });
 

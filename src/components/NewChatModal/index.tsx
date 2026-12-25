@@ -118,7 +118,7 @@ export default function NewChatModal({
   // the same project holds it is asked first (ReplaceOrchestratorDialog), and
   // the answer goes ahead with the save it interrupted.
   const [pendingReplace, setPendingReplace] = useState<PendingReplace | null>(null);
-  // The model server an open harness runs on (its traces flag kept as loaded: no switch here); why a save would be refused.
+  // The model server the agent runs on (its traces flag kept as loaded: no switch here); why a save would be refused.
   const [endpointChoice, setEndpointChoice] = useState<EndpointChoice>({ endpointId: null, traces: false });
   const [endpointBlocked, setEndpointBlocked] = useState<string | null>(null);
   const { endpoints, harnesses } = useEndpoints();
@@ -350,6 +350,11 @@ export default function NewChatModal({
     try {
       if (isEditMode && editAgent && onUpdate) {
         setSaveRefusal(null);
+        // Its server is sent only when the user changed it. Left as it was, what an agent on a server runs on is not
+        // sent at all: the app would check again, and could refuse, a choice nobody touched.
+        const serverChanged = endpointChoice.endpointId !== (editAgent.endpointId ?? null);
+        const sameRun = !!editAgent.endpointId && !serverChanged
+          && provider === (editAgent.provider || 'claude') && model === (editAgent.model || 'default');
         const result = await onUpdate(editAgent.id, {
           projectPath,
           skills: selectedSkills,
@@ -357,12 +362,11 @@ export default function NewChatModal({
           effort: effort || undefined,
           name: finalName,
           character: agentCharacter,
-          model: (model && model !== 'default') ? model : null,
-          provider,
+          ...(sameRun ? {} : { model: (model && model !== 'default') ? model : null, provider }),
           savedPrompt: prompt.trim() || null,
           role: isOrchestrator ? 'orchestrator' : 'worker',
           cliPath: cliPath || null,
-          endpointId: runsOnEndpoints(provider) ? endpointChoice.endpointId : null,
+          ...(serverChanged ? { endpointId: endpointChoice.endpointId } : {}),
           traces: endpointChoice.traces,
         });
         if (result === false) return;
@@ -620,7 +624,7 @@ export default function NewChatModal({
               ownProvider={editAgent?.provider}
               onProviderChange={(next) => {
                 setProvider(next);
-                // Only the five open harnesses run on an endpoint: another provider runs on its own account.
+                // Another program than those that run on a server (EndpointFields.tsx) runs on its own account.
                 if (!runsOnEndpoints(next)) setEndpointChoice({ endpointId: null, traces: false });
                 // Plan runs on Claude Code only: another CLI keeps manual (frame: Permissions · plan mode · states).
                 setPermissionMode(mode => modeForProvider(mode, next));
@@ -646,7 +650,11 @@ export default function NewChatModal({
               cliPath={cliPath}
               onCliPathChange={setCliPath}
               endpointChoice={endpointChoice}
-              onEndpointChoiceChange={setEndpointChoice}
+              onEndpointChoiceChange={(choice) => {
+                setEndpointChoice(choice);
+                // On a server only: back on the program's own models, the mode shown stays.
+                if (choice.endpointId) setPermissionMode(mode => modeForProvider(mode, provider, choice.endpointId));
+              }}
               onEndpointBlocked={setEndpointBlocked}
               endpoints={endpoints}
               harnesses={harnesses}

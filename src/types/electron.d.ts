@@ -3611,7 +3611,7 @@ export interface ElectronAPI {
   apiPort: number | null;
 }
 
-export type HarnessId = 'codex' | 'pi' | 'qwen-code' | 'opencode' | 'kilo';
+export type HarnessId = import('../../electron/services/inference-endpoints').EndpointHarness;
 
 export interface EndpointHealth { ok: boolean; status?: number; latencyMs?: number; at: string; error?: string }
 
