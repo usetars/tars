@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import {
   CI_SWITCH_FILE, ciWatchPass, loadCiSwitch, registerCiSwitchHandlers, resetCiWatch, setTellsAgentsOfRedCi, tellsAgentsOfRedCi, type CiDeps,
 } from '../../../electron/services/ci-watch';
-import { ciAuthors, ciRepos, readCiResults } from '../../../electron/services/ci-watch-sources';
+import { ciAuthors, ciRepos, readCiResults, repositoriesIn } from '../../../electron/services/ci-watch-sources';
 import { oneGhAtATime } from '../../../electron/core/gh-queue';
 import { privatePath } from '../../../electron/constants';
 
@@ -63,6 +63,11 @@ import { privatePath } from '../../../electron/constants';
  * 30. A restart of Tars loses what waits, or has it told twice.
  * 31. A result file's log text is copied into Tars's note, with instructions or secrets in it.
  * 32. A newer GitHub green leaves a red from a file standing on the same head, after a draft is ready.
+ *
+ * A folder of results nobody empties (written before that rule's code, 25/12):
+ * 33. The rest of Tars waits while the files are looked at, or while a project's folders are.
+ * 34. The files looked at, or read, have no bound; or the newest results are not the ones read.
+ * 35. What is left out is not said, or is said again at every read; or, back under the bound then past it, it is not said.
  */
 
 const REPO = 'acme/harbor';
@@ -505,7 +510,7 @@ describe('a project at a time', () => {
     turn('/p/harbor', false);
     pr.checks = red; ended({});
     let files = 0;
-    await pass({ results: () => { files += 1; return []; } });
+    await pass({ results: async () => { files += 1; return []; } });
     expect({ read, calls, files, told }).toEqual({ read: [], calls: [], files: 0, told: [] });
   });
 
@@ -620,31 +625,103 @@ describe('the files the CI writes', () => {
     expect(text).toContain(HEAD);
   });
 
-  it('15. one that cannot be read is left there, and hides no other', () => {
+  it('15. one that cannot be read is left there, and hides no other', async () => {
     const bad = { half: '{"v":1,"run"', other: '{"v":2}', list: '[]', commit: JSON.stringify({ v: 1, run: 'x', repo: 'harbor', pr: 1, branch: 'b', commit: 'nope', check: 'c', result: 'red', log: '', ended: '2026-12-24T12:00:00Z' }) };
     const folder = path.join(results, 'harbor');
     for (const [name, text] of Object.entries(bad)) fs.writeFileSync(path.join(folder, `${name}.json`), text);
     fs.mkdirSync(path.join(folder, 'folder.json'));
     ended({});
-    expect(readCiResults(results, [REPO]).map(r => r.run)).toEqual(['r1']);
+    expect((await readCiResults(results, [REPO])).map(r => r.run)).toEqual(['r1']);
     expect(fs.readdirSync(folder).sort()).toEqual(['commit.json', 'folder.json', 'half.json', 'list.json', 'other.json', 'r1.json']);
   });
 
-  it('15. no folder, one that is not there, or a relative one: nothing', () => {
-    for (const folder of [undefined, '', path.join(results, 'gone'), 'results']) expect(readCiResults(folder, [REPO])).toEqual([]);
+  it('15. no folder, one that is not there, or a relative one: nothing', async () => {
+    for (const folder of [undefined, '', path.join(results, 'gone'), 'results']) expect(await readCiResults(folder, [REPO])).toEqual([]);
   });
 
-  it('18. only the folders of the repositories asked for are opened', () => {
+  it('18. only the folders of the repositories asked for are opened', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     ended({});
     // Each is no result: opened, it would be named in Tars's log.
     fs.mkdirSync(path.join(results, 'pier'));
     fs.writeFileSync(path.join(results, 'pier', 'x.json'), '{');
     fs.writeFileSync(path.join(results, 'y.json'), '{');
-    expect(readCiResults(results, [REPO]).map(r => r.run)).toEqual(['r1']);
-    expect(readCiResults(results, [])).toEqual([]);
-    expect(readCiResults(path.join(results, 'pier'), ['acme/..'])).toEqual([]);
+    expect((await readCiResults(results, [REPO])).map(r => r.run)).toEqual(['r1']);
+    expect(await readCiResults(results, [])).toEqual([]);
+    expect(await readCiResults(path.join(results, 'pier'), ['acme/..'])).toEqual([]);
     expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  /** How many times the rest of Tars had its turn while this was done. */
+  async function turnsDuring(work: () => unknown): Promise<number> {
+    let turns = 0;
+    let going = true;
+    const next = () => { turns += 1; if (going) setImmediate(next); };
+    setImmediate(next);
+    try { await work(); } finally { going = false; }
+    return turns;
+  }
+
+  /** `count` results, r1 the oldest, a second apart. */
+  function many(count: number, now = Date.now()) {
+    written = 0;
+    for (let i = 1; i <= count; i++) {
+      ended({});
+      const at = (now - (count - i) * 1000) / 1000;
+      fs.utimesSync(path.join(results, 'harbor', `r${i}.json`), at, at);
+    }
+  }
+
+  it('33. the rest of Tars has its turn between two files, and between two folders of a project', async () => {
+    many(200);
+    let read: string[] = [];
+    expect(await turnsDuring(async () => { read = (await readCiResults(results, [REPO])).map(r => r.run); })).toBeGreaterThan(100);
+    expect(read).toHaveLength(200);
+    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-ci-project-'));
+    for (let i = 0; i < 200; i++) fs.mkdirSync(path.join(project, `folder-${i}`));
+    for (const name of ['folder-7', 'folder-150']) fs.mkdirSync(path.join(project, name, '.git'));
+    let found: string[] = [];
+    expect(await turnsDuring(async () => { found = await repositoriesIn(project); })).toBeGreaterThan(100);
+    expect(found).toEqual(['folder-150', 'folder-7'].map(name => path.join(project, name)));
+  });
+
+  it('34 and 35. past the bound on what is read, the newest are, and the rest is said once for as long as it lasts', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const said = () => warn.mock.calls.map(call => String(call[0])).filter(line => line.startsWith('[ci]'));
+    many(5);
+    const bounds = { looked: 100, read: 3 };
+    for (let pass = 0; pass < 2; pass++) expect((await readCiResults(results, [REPO], bounds)).map(r => r.run)).toEqual(['r5', 'r4', 'r3']);
+    expect(said()).toHaveLength(1);
+    expect(said()[0]).toContain('the 3 newest');
+    fs.rmSync(path.join(results, 'harbor', 'r1.json'));
+    fs.rmSync(path.join(results, 'harbor', 'r2.json'));
+    expect(await readCiResults(results, [REPO], bounds)).toHaveLength(3);
+    expect(said()).toHaveLength(1);
+    many(5);
+    await readCiResults(results, [REPO], bounds);
+    expect(said()).toHaveLength(2);
+    warn.mockRestore();
+  });
+
+  it('34 and 35. past the bound on what is looked at in one repository\'s folder, no more is, it is said once, and another\'s is read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const said = () => warn.mock.calls.map(call => String(call[0])).filter(line => line.startsWith('[ci]'));
+    many(5);
+    fs.mkdirSync(path.join(results, 'pier'));
+    fs.renameSync(path.join(results, 'harbor', 'r5.json'), path.join(results, 'pier', 'r5.json'));
+    const looked = vi.spyOn(fs.promises, 'lstat');
+    const bounds = { looked: 3, read: 100 };
+    for (let pass = 0; pass < 2; pass++) {
+      looked.mockClear();
+      const runs = (await readCiResults(results, [REPO, 'acme/pier'], bounds)).map(r => r.run);
+      expect(runs).toHaveLength(4);
+      expect(runs).toContain('r5');
+      expect(looked.mock.calls.length).toBeLessThanOrEqual(4);
+    }
+    expect(said()).toHaveLength(1);
+    expect(said()[0]).toMatch(/"harbor".*3 files/);
+    looked.mockRestore();
     warn.mockRestore();
   });
 });

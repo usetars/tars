@@ -72,7 +72,7 @@ const deps = (over: Partial<CiDeps> = {}): CiDeps => ({
   projects: () => ['/p/harbor'],
   repos: async () => [{ repo: REPO, projects: ['/p/harbor'] }],
   gh: async (args) => { calls.push(args); if (gone === 'down') throw new Error('TLS handshake timeout'); return JSON.stringify(github(args)); },
-  results: () => [],
+  results: async () => [],
   authors: async () => [],
   agent: () => undefined,
   tellAgent: async () => { throw new Error('no agent but the orchestrator is told of a night'); },
