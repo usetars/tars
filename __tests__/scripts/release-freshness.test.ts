@@ -147,10 +147,11 @@ afterEach(() => {
   fs.rmSync(path.dirname(list), { recursive: true, force: true });
 });
 
-/** The refusal of a check, or what it returned instead. */
+/** The refusal of a check. One that passes gives nothing of what it returned: a warning would read as the refusal. */
 async function refusal(run: () => unknown): Promise<string> {
   try {
-    return `not refused: ${JSON.stringify(await run())}`;
+    await run();
+    return 'not refused';
   } catch (err) {
     expect(err).toBeInstanceOf(Refusal);
     return (err as Error).message;
