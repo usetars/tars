@@ -24,6 +24,7 @@ import { privatePath } from '../../../electron/constants';
  * 10. A project that is off is read; or, on again, its pause counts as nights that did not come.
  * 11. Anything but reads; or a name from the repository ends Tars's line.
  * 12. An account that may not ask whether Actions is on is told of nights that did not come, or of no red either.
+ * 13. A repository with no workflow folder is read as an error, and what was told before stays.
  */
 
 const REPO = 'acme/harbor';
@@ -38,6 +39,7 @@ let files: Record<string, string>;
 let states: Record<string, string>;
 let names: Record<string, string>;
 let enabled: boolean | 'refused';
+let folderGone: boolean;
 let gone: '' | 'down' | 'error';
 let calls: string[][];
 let told: string[];
@@ -51,7 +53,7 @@ const watch = { data: { viewer: { login: 'ours' }, r0: { nameWithOwner: REPO, vi
 function github(args: string[]): unknown {
   if (args[1] === 'graphql') {
     if (!args[3].includes('.github/workflows')) return watch;
-    return { data: { repository: { object: { entries: Object.entries(files).map(([name, text]) => ({ name, object: { text } })) } } } };
+    return { data: { repository: { object: folderGone ? null : { entries: Object.entries(files).map(([name, text]) => ({ name, object: { text } })) } } } };
   }
   const asked = new URL(args[1], 'https://api.github.com/');
   const at = asked.pathname.replace(`/repos/${REPO}/actions/`, '');
@@ -89,7 +91,7 @@ beforeEach(async () => {
   loadCiSwitch();
   setTellsAgentsOfRedCi('/p/harbor', true);
   runs = [green(10, -8)]; files = { 'ci.yml': scheduled('17 1 * * *') }; states = {}; names = {};
-  enabled = true; gone = ''; calls = []; told = []; answers = 'typed';
+  enabled = true; folderGone = false; gone = ''; calls = []; told = []; answers = 'typed';
   await at(0);
 });
 
@@ -260,6 +262,20 @@ describe('a scheduled run that did not come', () => {
     expect(told).toEqual([]);
     await twice(151);
     expect(told).toHaveLength(1);
+  });
+
+  it('13. a repository with no workflow folder is no schedule, and what was told before is forgotten', async () => {
+    runs.push(red(11, 14));
+    await at(15);
+    expect(told).toHaveLength(1);
+    folderGone = true;
+    await at(100);
+    expect(told).toHaveLength(1);
+    folderGone = false;
+    await at(101);
+    runs.push(red(12, 102));
+    await at(103);
+    expect(told).toHaveLength(2);
   });
 
   it.each(['down', 'error'] as const)('8. GitHub %s: nobody is told, nothing is lost', async (how) => {
