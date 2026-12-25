@@ -55,7 +55,8 @@
  *
  * `--publish-built` publishes that build, and never builds, signs, or asks for
  * the signing identity. It does 1 again (but for the electron installed, which nothing
- * uses, and 1a, whose date it reads in the record: 7 days at most), refuses unless
+ * uses, and 1a, whose date it reads in the record: 7 days at most, with nothing
+ * accepted then that has ended since), refuses unless
  * HEAD is the commit built and the three files are the ones recorded, does 3 again,
  * then 4 to 9. So main takes no merge between the two, or the build is no longer
  * what main holds and is made again.
@@ -548,6 +549,7 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
     if (publishBuilt) {
       ({ team, fresh } = await builtAs({ releaseDir, version, head }));
       stillFresh(fresh);
+      for (const line of fresh.accepted ?? []) log(`1a. ${line}`);
       log(`1b. the build in ${releaseDir} is the one made from ${head.slice(0, 7)}: its dmg, its zip and its latest-mac.yml are the files recorded then`);
     } else {
       fresh = await freshness({ root });
