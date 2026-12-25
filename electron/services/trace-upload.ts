@@ -100,6 +100,28 @@ export interface UploadPreview {
 }
 export interface UploadPayload { blobs: Map<string, Buffer>; batches: Array<{ id: string; body: Buffer }>; counts: Record<string, number> }
 
+/**
+ * What the log keeps of a reading of the share state: one line when it starts to fail, one when it works again, however
+ * many are asked in between. It outlives the uploader, which is made anew on a store opened again.
+ */
+export class ShareStateLog {
+  private failing = new Set<string>();
+  constructor(private write: (line: string) => void) {}
+
+  /** The reason stops before a path or a quotation: nothing recorded, no project and no title is in the log. */
+  failed(what: string, err: unknown): void {
+    if (this.failing.has(what)) return;
+    this.failing.add(what);
+    const e = err as { message?: string; code?: string } | undefined;
+    const reason = String(e?.message ?? '').replace(/(^|[\s(:=])(["'`~\\/]|[A-Za-z]:[\\/])[\s\S]*$/, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    this.write(`[traces] ${what}: failed, ${[reason, e?.code].filter(Boolean).join(', ') || 'no reason given'}`);
+  }
+
+  worked(what: string): void {
+    if (this.failing.delete(what)) this.write(`[traces] ${what}: works again`);
+  }
+}
+
 export interface UploaderDeps {
   store: TraceDb;
   /** Builds what a session's upload sends on the store's own thread; without it, here. */
@@ -144,9 +166,14 @@ export interface UploaderDeps {
   trainingSent(value: boolean): void;
   /** A batch's body, compressed, at most (4 MiB: half the back-office's 8 MiB, the margin it advises). */
   maxBatchBytes?: number;
+  shareLog?: ShareStateLog;
   fetch?: typeof fetch;
   now?: () => number;
 }
+
+/** The two readings behind the share state, as its log names them. */
+const READING = 'reading the share state';
+const COUNTING = 'counting the sessions to send';
 
 interface Install { url: string; installId: string; token: string; secret: string; registeredAt: number }
 
@@ -583,9 +610,8 @@ export class TraceUploader {
     if (this.reading) return this.reading;
     const state = this.readState();
     if (state instanceof Promise) {
-      const ended = () => { this.reading = undefined; };
       this.reading = state;
-      state.then(ended, (err: unknown) => { ended(); this.sayNotRead(err); });
+      state.then(() => { this.reading = undefined; this.deps.shareLog?.worked(READING); }, (err: unknown) => { this.reading = undefined; this.deps.shareLog?.failed(READING, err); });
     }
     return state;
   }
@@ -607,16 +633,10 @@ export class TraceUploader {
   private countQueue(since: number | undefined): void {
     if (this.counting) return;
     this.counting = true;
-    this.deps.store.readQueued(this.deps.client.version, since).then(() => { this.counting = false; }, (err: unknown) => {
+    this.deps.store.readQueued(this.deps.client.version, since).then(() => { this.counting = false; this.deps.shareLog?.worked(COUNTING); }, (err: unknown) => {
       this.counting = false;
-      this.sayNotRead(err);
+      this.deps.shareLog?.failed(COUNTING, err);
     });
-  }
-
-  /** One line for a reading that failed, whoever asked: when, and the store's own reason, which holds nothing recorded. */
-  private sayNotRead(err: unknown): void {
-    const reason = String((err as Error)?.message ?? err).replace(/\s+/g, ' ').slice(0, 200);
-    console.error(`[traces] the share state was not read, ${new Date(this.now()).toISOString()}: ${reason}`);
   }
 
   private stateOf(view: ReturnType<TraceStore['uploadView']>): UploadStateView {
