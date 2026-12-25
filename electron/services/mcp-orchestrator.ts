@@ -134,17 +134,26 @@ export async function setupMcpOrchestrator(appSettings?: AppSettings): Promise<v
     const listed = new Set(mcpServers.map(s => s.name));
     const sharedHere = SHARED_MCP_SERVERS.filter(n => listed.has(n));
     // A shared server that gives up after its start: its entries go, and claude gets its per-agent copy back where
-    // they were, in the role files, never in ~/.claude.json (the Audit's L1 and L2 on #541). Agents already running
-    // keep failing on it until their restart.
+    // they were, in the role files, never in ~/.claude.json (the Audit's L1 and L2 on #541). Agents already open keep
+    // the HTTP entry they loaded: they get 503 while it is down, and work again as soon as it answers. Agents started
+    // during the wait use the per-agent copy. Once it has stayed healthy long enough, comeBack puts the shared entry
+    // back, replacing the copy for the next agents started.
     const giveUp = (name: string) => {
       dropSharedMcpEntries([name]);
       const served = mcpServers.find(s => s.name === name);
       if (served) writeClaudeCopy(name, mcpNodeCommand(), [served.serverPath]);
     };
+    const comeBack = (name: string) => {
+      const outcome = writeSharedMcpEntries(apiUrl, undefined, [name]);
+      if (outcome === 'unreadable' || outcome === 'busy' || outcome === 'refused') {
+        console.warn(`[mcp] ${name} is healthy again, but its shared entry was not written (${outcome}): claude keeps its per-agent copy`);
+      }
+    };
     const shared = new Set(await ensureSharedMcp(
       Object.fromEntries(mcpServers.filter(s => sharedHere.includes(s.name)).map(s => [s.name, s.serverPath])),
       { apiUrl, instanceId: tarsInstanceId() },
       giveUp,
+      comeBack,
     ));
     const notShared = sharedHere.filter(n => !shared.has(n));
     if (notShared.length) dropSharedMcpEntries(notShared);
