@@ -32,6 +32,8 @@ import type { QueueEvent } from '../../../electron/core/one-task';
  *  9. What was recorded before is gone, or its session stays open for good.
  * 10. Somebody who never turned recording off is no longer recorded when an agent continues its conversation.
  * 11. A harness and model pair taken off the list while its session runs is still written, or its past is deleted.
+ * 13. The endpoint is told the session's ids while recording is off, or of a conversation left out since; or no longer of
+ *     one that is recorded.
  * 12. A session deleted while it is open gets the state of its checkout, or words, written again after it.
  */
 
@@ -392,6 +394,23 @@ describe('what does not change, and what ends with it', () => {
     noteTypedForTraces({ agentId: agent.id, sender: { kind: 'user', via: 'window' } }, 'typed after');
     await settle();
     expect(everything()).toEqual(kept);
+  });
+
+  it('13. an endpoint is told the ids of a session only while recording is on, and never of a conversation left out', async () => {
+    const names = (token: string) => proxy.deps!.namesSession!(sessionOf(token).traceId);
+    const token = open();
+    expect(names(token), 'while on').toBe(true);
+    record(false);
+    expect(names(token), 'while off').toBe(false);
+    expect(names(open()), 'opened while off').toBe(false);
+    record(true);
+    expect(names(token), 'on again, the same conversation').toBe(false);
+    const continued = open();
+    await exchange(continued, 'go on', HISTORY);
+    expect(names(continued), 'continued in a new terminal').toBe(false);
+    const fresh = open();
+    await exchange(fresh, 'new');
+    expect(names(fresh), 'a new conversation').toBe(true);
   });
 
   it('12. a session deleted while it is open is not written again', async () => {
