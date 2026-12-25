@@ -5,6 +5,8 @@
  *
  *   npm run release:win -- --dry-run   the checks, the artifacts of this version if built; nothing else
  *   npm run release:win                build on Windows and add the Windows files to v<version>
+ *   npm run release:win -- --build-only                           build and check them, and send nothing
+ *   npm run release:win -- --publish-built <folder> <fingerprint>  send the files --build-only made
  *
  * A version is released once, for both platforms. `npm run release`, on a
  * Mac, publishes v<version> with the dmg, the zip and latest-mac.yml. This,
@@ -44,6 +46,24 @@
  * `--dry-run` does 1, and 3 when release/ holds a Windows build of this
  * version, and says what the rest would do: nothing is built or published.
  *
+ * In two steps, when the machine that builds has no right to write on GitHub:
+ *
+ * `--build-only` does 1 but for what it asks of GitHub, then 2 and 3, and stops
+ * there. It never runs gh, so it needs neither gh nor an account, and has
+ * nothing to send with. It writes Tars-Windows-<version>-built.json beside the
+ * build (the commit, the repository it feeds from, the size and the sha256 of
+ * the four files), and prints them with the record's own sha256, the
+ * fingerprint. No record is left beside a build that failed a check.
+ *
+ * `--publish-built` takes the folder those four files and their record were
+ * received in, and the fingerprint as the build printed it, by another way than
+ * the files: whoever could change a file on its way could change its record too.
+ * It builds nothing. It does 1 again (but for the electron installed, which
+ * nothing uses), refuses unless the record is the one printed, of this version,
+ * this commit and this repository, each file is the one recorded, and
+ * latest.yml agrees with the installer; then 4 and 5. What 3 reads inside the
+ * app was read by the build, before it wrote its record.
+ *
  * Tested in __tests__/scripts/release-win.test.ts.
  */
 import { spawnSync } from 'node:child_process';
@@ -51,7 +71,7 @@ import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, r
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { npmCommand } from './npm-command.mjs';
 import { publishRepo, run, sha256Of } from './prune-releases.mjs';
@@ -65,12 +85,13 @@ const NODE_HOOKS = ['tars-hook.mjs', 'tars-hook-lib.mjs', 'statusline.mjs'];
 const firstLine = text => text.trim().split('\n')[0] ?? '';
 
 export function parseArgs(argv) {
-  const options = { dryRun: false };
-  for (const arg of argv) {
-    if (arg === '--dry-run') options.dryRun = true;
-    else throw new Refusal(`unknown argument ${arg}: release:win takes --dry-run and nothing else`);
+  const [option, folder, record] = argv;
+  if (argv.every(arg => arg === '--dry-run')) return { dryRun: argv.length > 0 };
+  if (option === '--build-only' && argv.length === 1) return { dryRun: false, buildOnly: true };
+  if (option === '--publish-built' && argv.length === 3 && /^[0-9a-f]{64}$/.test(record)) {
+    return { dryRun: false, publishBuilt: { folder, record } };
   }
-  return options;
+  throw new Refusal(`cannot take ${argv.join(' ')}: release:win takes --dry-run, --build-only, --publish-built <folder> <the fingerprint --build-only printed>, or nothing for the whole release`);
 }
 
 function readPackage(root) {
@@ -258,9 +279,8 @@ function builtVersion(releaseDir) {
   return existsSync(yml) ? parseLatestMac(readFileSync(yml, 'utf8')).version : undefined;
 }
 
-/** Step 3. Returns the files the release gets, in the order they are uploaded. */
-export async function verifyWindowsArtifacts(releaseDir, version, { repo, pkg }) {
-  const names = artifactNames(pkg, version);
+/** Step 3, the four files: latest.yml is the installer's. Returns them, in the order they are uploaded. */
+function verifyFiles(releaseDir, version, names) {
   const yml = join(releaseDir, names.yml);
   if (!existsSync(yml)) throw new Refusal(`${yml} does not exist`);
   const manifest = parseLatestMac(readFileSync(yml, 'utf8'));
@@ -279,6 +299,12 @@ export async function verifyWindowsArtifacts(releaseDir, version, { repo, pkg })
   if (!existsSync(blockmap)) throw new Refusal(`${names.blockmap} does not exist: the update would be downloaded whole every time`);
   const zip = join(releaseDir, names.zip);
   if (!existsSync(zip)) throw new Refusal(`${zip} does not exist`);
+  return { setup, blockmap, zip, yml };
+}
+
+/** Step 3. Returns the files the release gets, in the order they are uploaded. */
+export async function verifyWindowsArtifacts(releaseDir, version, { repo, pkg }) {
+  const files = verifyFiles(releaseDir, version, artifactNames(pkg, version));
 
   const app = join(releaseDir, 'win-unpacked');
   const resources = join(app, 'resources');
@@ -320,7 +346,42 @@ export async function verifyWindowsArtifacts(releaseDir, version, { repo, pkg })
     if (!(e.filter ?? []).includes('dist/bundle.js')) continue;
     if (!existsSync(join(resources, e.to, 'dist', 'bundle.js'))) throw new Refusal(`resources/${e.to}/dist/bundle.js is missing: that MCP server cannot start`);
   }
-  return { setup, blockmap, zip, yml };
+  return files;
+}
+
+/** The record --build-only writes beside the four files, and --publish-built trusts. */
+const recordName = version => `Tars-Windows-${version}-built.json`;
+
+/**
+ * The four files `--build-only` made, received in `folder`, once they are proven to be them. The fingerprint proves the
+ * record, the record each file, and latest.yml the installer an update downloads.
+ */
+async function receivedBuild({ folder, fingerprint, version, head, repo, names }) {
+  const path = join(folder, recordName(version));
+  if (!existsSync(path)) throw new Refusal(`no record of a Windows build of ${version} in ${folder}: npm run release:win -- --build-only makes one`);
+  const printed = await sha256Of(path);
+  if (printed !== fingerprint) throw new Refusal(`${path} is not the record the build printed: its sha256 is ${printed}, not ${fingerprint}`);
+  let record;
+  try {
+    record = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    record = undefined;
+  }
+  const files = Object.values(names);
+  if ([record?.version, record?.commit, record?.repo, ...files.map(name => record?.files?.[name]?.sha256)].some(v => typeof v !== 'string')) {
+    throw new Refusal(`${path} cannot be read as the record of a build: build again`);
+  }
+  if (record.version !== version) throw new Refusal(`${path} is of ${record.version}, not ${version}`);
+  if (record.commit !== head) throw new Refusal(`the build in ${folder} was built from ${record.commit.slice(0, 7)}, and HEAD is ${head.slice(0, 7)}: build again`);
+  if (record.repo !== repo) throw new Refusal(`the build in ${folder} was built for ${record.repo}, not ${repo}`);
+  for (const name of files) {
+    const file = join(folder, name);
+    if (!existsSync(file)) throw new Refusal(`${file} does not exist`);
+    if (record.files[name].size !== statSync(file).size || record.files[name].sha256 !== await sha256Of(file)) {
+      throw new Refusal(`${name} is not the file that was built: receive it again, or build again`);
+    }
+  }
+  return verifyFiles(folder, version, names);
 }
 
 async function git(root, args) {
@@ -348,8 +409,8 @@ async function tagTarget(repo, tag) {
   return target;
 }
 
-/** Step 1, the checkout. */
-async function checkCheckout(root) {
+/** Step 1, the checkout. `building` false: nothing is built with the electron installed. */
+async function checkCheckout(root, { building = true } = {}) {
   const fetched = await run('git', ['fetch', 'origin'], { cwd: root });
   if (fetched.code !== 0) throw new Refusal(`git fetch origin failed: ${firstLine(fetched.stderr)}`);
   const head = (await git(root, ['rev-parse', 'HEAD'])).trim();
@@ -359,7 +420,7 @@ async function checkCheckout(root) {
   }
   const dirty = (await git(root, ['status', '--porcelain', '--untracked-files=no'])).trim();
   if (dirty) throw new Refusal(`tracked files differ from HEAD, so the build would not be the commit:\n${dirty}`);
-  return { head, electron: checkElectron(root) };
+  return { head, electron: building ? checkElectron(root) : undefined };
 }
 
 /**
@@ -426,9 +487,59 @@ async function readBack({ repo, version, head, files, yml }) {
   if (latest.tag_name !== tag) throw new Refusal(`/releases/latest is ${latest.tag_name}, not ${tag}`);
 }
 
+/** Step 2. */
+async function buildWindows({ root, pkg, version, build, findNpm, log }) {
+  log('2. build for Windows, without CI, GH_TOKEN or GITHUB_TOKEN:');
+  const steps = buildSteps(root, { npmCommand: findNpm });
+  // The record of an earlier build is not this one's.
+  rmSync(join(root, 'release', recordName(version)), { force: true });
+  mkdirSync(join(root, 'build'), { recursive: true });
+  writeFileSync(join(root, WINDOWS_CONFIG_FILE), `${JSON.stringify(windowsBuilderConfig(pkg), null, 2)}\n`);
+  await build(steps, { root, env: buildEnv(process.env), log });
+}
+
+/** `--build-only`, once built and checked: the record, and what to say of the files. It never runs gh. */
+async function recordBuild({ artifacts, releaseDir, version, head, repo, log }) {
+  const files = {};
+  for (const file of Object.values(artifacts)) files[basename(file)] = { size: statSync(file).size, sha256: await sha256Of(file) };
+  const path = join(releaseDir, recordName(version));
+  writeFileSync(path, `${JSON.stringify({ version, commit: head, repo, files }, null, 2)}\n`);
+  log(`4. v${version} is built for Windows from ${head}, and nothing was sent: five files to hand over, from ${releaseDir}`);
+  for (const [name, { size, sha256 }] of Object.entries(files)) log(`   ${name}  ${size} bytes  sha256 ${sha256}`);
+  log(`   ${basename(path)}, their record`);
+  log('   to send them, from a checkout of that commit signed in to GitHub, with nothing merged into main meanwhile:');
+  log(`   npm run release:win -- --publish-built <folder> ${await sha256Of(path)}`);
+}
+
+/** Steps 4 and 5. */
+async function publish({ artifacts, repo, version, head, names, log }) {
+  // The build took minutes, or was made elsewhere: GitHub is asked again, so
+  // that nothing goes up to a release that has since stopped being the latest,
+  // moved its tag or been given Windows files.
+  await checkRelease({ repo, version, head, names });
+  for (const args of uploads({ version, repo, fileOf: name => artifacts[name] })) {
+    const uploaded = await run('gh', args);
+    if (uploaded.code !== 0) throw new Refusal(`gh ${args.slice(0, 3).join(' ')} failed: ${firstLine(uploaded.stderr)}`);
+  }
+  log(`4. uploaded ${[artifacts.setup, artifacts.blockmap, artifacts.zip, artifacts.yml].map(f => basename(f)).join(', ')} to v${version}`);
+
+  await readBack({ repo, version, head, files: [artifacts.setup, artifacts.blockmap, artifacts.zip, artifacts.yml], yml: artifacts.yml });
+  log('5. GitHub serves exactly what was built');
+  log(`   ${artifacts.setup}`);
+  log(`   https://github.com/${repo}/releases/tag/v${version}`);
+}
+
+/** The two uploads, latest.yml last. */
+function uploads({ version, repo, fileOf }) {
+  return [
+    ['release', 'upload', `v${version}`, fileOf('setup'), fileOf('blockmap'), fileOf('zip'), '--repo', repo],
+    ['release', 'upload', `v${version}`, fileOf('yml'), '--repo', repo],
+  ];
+}
+
 export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), log = console.log, build = runSteps, npmCommand: findNpm = npmCommand } = {}) {
   try {
-    const { dryRun } = parseArgs(argv);
+    const { dryRun, buildOnly, publishBuilt } = parseArgs(argv);
     const toplevel = await run('git', ['rev-parse', '--show-toplevel'], { cwd });
     if (toplevel.code !== 0) throw new Refusal(`${cwd} is not inside a git checkout`);
     const root = toplevel.stdout.trim();
@@ -441,10 +552,26 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
       throw new Refusal(err.message);
     }
     const names = artifactNames(pkg, version);
-    log(`release:win: the Windows build of v${version}, added to its release on ${repo}, from ${root}${dryRun ? ', dry run' : ''}`);
+    log(`release:win: the Windows build of v${version}, added to its release on ${repo}, from ${root}${dryRun ? ', dry run' : buildOnly ? ', building only' : publishBuilt ? ', publishing the build already made' : ''}`);
 
     // The checkout first: what package.json says only counts once it is the commit.
-    const { head, electron } = await checkCheckout(root);
+    const { head, electron } = await checkCheckout(root, { building: !publishBuilt });
+    if (publishBuilt) {
+      const folder = resolve(cwd, publishBuilt.folder);
+      const artifacts = await receivedBuild({ folder, fingerprint: publishBuilt.record, version, head, repo, names });
+      log(`1. checks passed: HEAD ${head.slice(0, 7)} is origin/${RELEASE_BRANCH}, tracked tree clean, and the files in ${folder} are the ones built from it, by the record printed then`);
+      await publish({ artifacts, repo, version, head, names, log });
+      return 0;
+    }
+    if (buildOnly) {
+      log(`1. checks passed: HEAD ${head.slice(0, 7)} is origin/${RELEASE_BRANCH}, tracked tree clean, electron ${electron} installed as locked; GitHub is not asked about v${version}`);
+      await buildWindows({ root, pkg, version, build, findNpm, log });
+      const releaseDir = join(root, 'release');
+      const artifacts = await verifyWindowsArtifacts(releaseDir, version, { repo, pkg });
+      log('3. artifacts checked');
+      await recordBuild({ artifacts, releaseDir, version, head, repo, log });
+      return 0;
+    }
     await checkRelease({ repo, version, head, names });
     log(`1. checks passed: HEAD ${head.slice(0, 7)} is origin/${RELEASE_BRANCH}, tracked tree clean, electron ${electron} installed as locked, v${version} released on that commit, the latest release, without the Windows files`);
 
@@ -453,11 +580,7 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
       log('2. would build for Windows, without CI, GH_TOKEN or GITHUB_TOKEN:');
       for (const step of buildSteps(root, { npmCommand: findNpm })) log(`   ${step.label}`);
     } else {
-      log('2. build for Windows, without CI, GH_TOKEN or GITHUB_TOKEN:');
-      const steps = buildSteps(root, { npmCommand: findNpm });
-      mkdirSync(join(root, 'build'), { recursive: true });
-      writeFileSync(join(root, WINDOWS_CONFIG_FILE), `${JSON.stringify(windowsBuilderConfig(pkg), null, 2)}\n`);
-      await build(steps, { root, env: buildEnv(process.env), log });
+      await buildWindows({ root, pkg, version, build, findNpm, log });
     }
 
     let artifacts;
@@ -471,29 +594,14 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
       log(`3. artifacts checked: ${basename(artifacts.setup)} and latest.yml agree, blockmap and zip present, the app says ${version}, feeds from ${repo}, and its native modules, Node hooks and MCP bundles are unpacked`);
     }
 
-    const fileOf = name => (artifacts ? artifacts[name] : join(releaseDir, names[name]));
-    const first = ['release', 'upload', `v${version}`, fileOf('setup'), fileOf('blockmap'), fileOf('zip'), '--repo', repo];
-    const last = ['release', 'upload', `v${version}`, fileOf('yml'), '--repo', repo];
     if (dryRun) {
+      const [first, last] = uploads({ version, repo, fileOf: name => (artifacts ? artifacts[name] : join(releaseDir, names[name])) });
       log(`4. would run gh ${first.join(' ')}, then gh ${last.join(' ')}`);
       log(`5. would check that v${version} still points at ${head.slice(0, 7)}, that each Windows asset's digest is the local file's, that the served latest.yml is this one, and that /releases/latest is still v${version}`);
       return 0;
     }
 
-    // The build took minutes: GitHub is asked again, so that nothing goes up
-    // to a release that has since stopped being the latest, moved its tag or
-    // been given Windows files.
-    await checkRelease({ repo, version, head, names });
-    for (const args of [first, last]) {
-      const uploaded = await run('gh', args);
-      if (uploaded.code !== 0) throw new Refusal(`gh ${args.slice(0, 3).join(' ')} failed: ${firstLine(uploaded.stderr)}`);
-    }
-    log(`4. uploaded ${[artifacts.setup, artifacts.blockmap, artifacts.zip, artifacts.yml].map(f => basename(f)).join(', ')} to v${version}`);
-
-    await readBack({ repo, version, head, files: [artifacts.setup, artifacts.blockmap, artifacts.zip, artifacts.yml], yml: artifacts.yml });
-    log('5. GitHub serves exactly what was built');
-    log(`   ${artifacts.setup}`);
-    log(`   https://github.com/${repo}/releases/tag/v${version}`);
+    await publish({ artifacts, repo, version, head, names, log });
     return 0;
   } catch (err) {
     if (err instanceof Refusal) {
