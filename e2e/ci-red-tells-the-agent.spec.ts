@@ -31,6 +31,11 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * `forget` when the switch changes (6: told the red of the pause); with every project taken as on once one is
  * (7: the other's repository is read); with a draft that is told, or its red told as soon as it is ready (8).
  *
+ * And a scheduled run of the default branch (electron/services/ci-nights.ts), in an app of its own whose alert has been
+ * on for three days: a green night tells nobody, a red one tells the orchestrator once, across a restart of Tars; the
+ * next green ends the outage, and none for 31 hours is told once. Red without `night.told = ` in ci-watch.ts (told again
+ * and again), and with the margin at 100 days (never told missing).
+ *
  * Skipped on Windows: the stand-in gh is a script, which execFile cannot run there, and the stand-in agents start
  * through ConPTY. ci-watch.test.ts holds the rules on every platform. The artefact: values.json (the notes typed, what
  * gh was asked), gh-calls.jsonl.
@@ -269,6 +274,98 @@ test('a red check on a pull request is told once to the agent that wrote it, acr
     }
     keep({ atTheEnd: all() });
     expect(all()).toEqual({ lead: 1, author: 3, other: 0, off: 0 });
+  } finally {
+    recordValues(values);
+    await app.close().catch(() => undefined);
+    await removeHome(home);
+  }
+});
+
+test('a red night and a night that does not come are told once each to the orchestrator, across a restart of Tars', async () => {
+  test.setTimeout(6 * 60_000);
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-ci-night-')));
+  const project = path.join(home, 'projects', 'harbor');
+  const logs = path.join(home, 'typed');
+  const own = path.join(home, '.tars-private');
+  for (const d of [project, logs, own, path.join(home, '.tars')]) fs.mkdirSync(d, { recursive: true });
+  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: project });
+  execFileSync('git', ['remote', 'add', 'origin', `https://github.com/${REPO}.git`], { cwd: project });
+  const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+
+  // The alert has been on for three days, and this repository read since.
+  const WORKFLOW = '.github/workflows/ci.yml';
+  fs.writeFileSync(path.join(own, 'owner-switches.json'), JSON.stringify({ tellsAgentsOfRedCi: [project] }));
+  fs.writeFileSync(path.join(own, 'ci-watch.json'), JSON.stringify({ repos: { [REPO]: [project] }, told: {}, rows: {}, nights: { [REPO]: { [WORKFLOW]: { since: Date.now() - 72 * 3_600_000 } } } }));
+
+  // What GitHub says: the nights that ended, the last first. Everything else is asked and stays the same.
+  const says = path.join(home, 'nights.json');
+  const nights = (...runs: Array<{ id: number; conclusion: string; endedHoursAgo: number }>) => fs.writeFileSync(says, JSON.stringify({ workflow_runs:
+    runs.map(r => ({ id: r.id, status: 'completed', conclusion: r.conclusion, updated_at: ago(r.endedHoursAgo), head_sha: MAIN })) }));
+  nights({ id: 501, conclusion: 'success', endedHoursAgo: 2 });
+  const repository = { nameWithOwner: REPO, viewerPermission: 'ADMIN', defaultBranchRef: { name: 'main', target: { history: { nodes: [] } } }, pullRequests: { nodes: [] } };
+  const file = { name: 'ci.yml', object: { text: "on:\n  schedule:\n    - cron: '17 1 * * *'\n" } };
+  const ghLog = test.info().outputPath('gh-night-calls.jsonl');
+  fs.mkdirSync(path.dirname(ghLog), { recursive: true });
+  const gh = writeNodeCli(path.join(home, 'gh-stand-in.cjs'), [
+    "const fs = require('fs');",
+    'const args = process.argv.slice(2);',
+    `fs.appendFileSync(${JSON.stringify(ghLog)}, JSON.stringify(args) + '\\n');`,
+    'const say = answer => { process.stdout.write(typeof answer === "string" ? answer : JSON.stringify(answer)); process.exit(0); };',
+    `if (args[1] === 'graphql' && args[3].includes('.github/workflows')) say(${JSON.stringify({ data: { repository: { object: { entries: [file] } } } })});`,
+    `if (args[1] === 'graphql') say(${JSON.stringify({ data: { viewer: { login: 'e2e-owner' }, r0: repository } })});`,
+    "if (args[1].endsWith('/actions/permissions')) say({ enabled: true });",
+    `if (args[1].includes('/actions/workflows?')) say(${JSON.stringify({ workflows: [{ id: 7, path: WORKFLOW, name: 'ci', state: 'active' }] })});`,
+    `if (args[1].includes('/actions/workflows/7/runs?')) say(fs.readFileSync(${JSON.stringify(says)}, 'utf8'));`,
+    "process.stderr.write('stand-in gh: not something this spec answers'); process.exit(1);", '',
+  ].join('\n'));
+  const lines = (of: string) => (fs.existsSync(of) ? fs.readFileSync(of, 'utf8').trim().split('\n').filter(Boolean) : []);
+  const nightReads = () => lines(ghLog).filter(l => l.includes('/runs?')).length;
+
+  fs.writeFileSync(path.join(home, '.tars', 'agents.json'), JSON.stringify([{
+    id: AGENTS.lead, name: 'Harbor Lead', character: 'robot', provider: 'claude', status: 'idle', role: 'orchestrator', projectPath: project, skills: [],
+    cliPath: writeNodeCli(path.join(home, 'cli-agent.cjs'), standInAgent(logs)), createdAt: '2026-12-25T08:00:00.000Z', lastActivity: '2026-12-25T08:00:00.000Z',
+  }], null, 2));
+  fs.writeFileSync(path.join(home, '.tars', 'projects.json'), JSON.stringify([project]));
+  fs.writeFileSync(path.join(home, '.tars', 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
+  const notes = () => lines(path.join(logs, `${AGENTS.lead}.jsonl`)).map(l => JSON.parse(l) as string).join('').split('Message from Tars').slice(1).filter(n => n.includes(REPO));
+  const values: Record<string, unknown> = {};
+  const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
+  /** Three more reads of the nights: a note that is owed is typed by then, the second look included. */
+  const quiet = async (step: string, expected: number) => {
+    const from = nightReads();
+    await expect.poll(nightReads, { timeout: 60_000, message: `${step}: the nights read three more times` }).toBeGreaterThanOrEqual(from + 3);
+    keep({ [step]: notes().length });
+    expect(notes(), step).toHaveLength(expected);
+  };
+
+  const open = async (times: number): Promise<ElectronApplication> => {
+    const app = await launchSandboxed(electron, home, { env: {
+      NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31610), DOROTHY_E2E: '1', DOROTHY_CI_EVERY_MS: '200', DOROTHY_E2E_GH: gh,
+    } }) as ElectronApplication;
+    const page = await app.firstWindow();
+    await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI);
+    await page.evaluate(id => (window as unknown as Api).electronAPI.agent.start({ id, prompt: '' }), AGENTS.lead);
+    await expect.poll(() => lines(path.join(logs, `${AGENTS.lead}.jsonl.ready`)).length, { timeout: 60_000, message: 'the orchestrator at rest' }).toBe(times);
+    return app;
+  };
+
+  let app = await open(1);
+  try {
+    await quiet('greenNight', 0);
+    nights({ id: 502, conclusion: 'failure', endedHoursAgo: 1 }, { id: 501, conclusion: 'success', endedHoursAgo: 25 });
+    await expect.poll(() => notes()[0] ?? '', { timeout: 60_000, message: 'the red night told' }).toContain('/actions/runs/502');
+    keep({ redNote: notes()[0] });
+    await quiet('redNight', 1);
+    await app.close();
+    app = await open(2);
+    await quiet('afterRestart', 1);
+    // The next night was green, and none has ended since.
+    nights({ id: 503, conclusion: 'success', endedHoursAgo: 31 }, { id: 502, conclusion: 'failure', endedHoursAgo: 55 });
+    await expect.poll(() => notes()[1] ?? '', { timeout: 60_000, message: 'the missing night told' }).toContain('/actions/runs/503');
+    keep({ missingNote: notes()[1] });
+    expect(notes()[1]).toContain('No scheduled run');
+    await quiet('missingNight', 2);
   } finally {
     recordValues(values);
     await app.close().catch(() => undefined);
