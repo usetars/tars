@@ -52,6 +52,7 @@ import {
   isDevBuild,
   revealMainWindow,
   openPageInMainWindow,
+  reloadMainWindow,
 } from './core/window-manager';
 import { claimSingleInstance, installDesktopShell } from './core/desktop-lifecycle';
 import { openExternalUrl, OPENS_HTTPS } from './utils/external-url';
@@ -799,6 +800,7 @@ app.whenReady().then(async () => {
     },
     openRepository: () => { openExternalUrl(`https://github.com/${GITHUB_REPO}`, OPENS_HTTPS, 'the Help menu'); },
     reportIssue: () => { openExternalUrl(`https://github.com/${GITHUB_REPO}/issues/new`, OPENS_HTTPS, 'the Help menu'); },
+    reloadWindow: reloadMainWindow,
   });
   createWindow();
   uncaught.windowOpened();
