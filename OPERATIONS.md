@@ -446,7 +446,8 @@ npx tsc -p electron/tsconfig.json && (cd mcp-orchestrator && npm run build)
 npm run e2e:matrix                                               # both shells, one after the other, 17 minutes each
 npm run e2e:matrix -- --workers=2                                # both at once on this machine
 E2E_MATRIX_ONLY=claude,amp,grok npm run e2e:matrix               # the pairs of these CLIs only
-E2E_MATRIX_SHELL=classic npm run e2e:matrix                      # one shell (classic or new), the other elsewhere
+E2E_MATRIX_SHELL=partial-classic npm run e2e:matrix              # one shell (partial-classic or partial-new), the other elsewhere
+node e2e/matrix-both.mjs <run> <run>                             # the two together: green, or why not
 TARS_CLI_MATRIX_LIVE=1 npm run e2e:matrix -- e2e/cli-matrix.live.spec.ts   # the real CLIs, on purpose only
 ```
 
@@ -455,12 +456,13 @@ its CLI where Tars depends on it (`e2e/fake-clis.mjs`, `e2e/fake-codex.mjs`). It
 and has it delegate to, message and hear back from every other: 90 ordered pairs, five cells each.
 
 **One shell per process.** The two shells are two tests with a home, a run folder and three ports each (31422 to
-31424, and 31429 to 31431). On two machines, give each its `E2E_MATRIX_SHELL`: the matrix is green when both are, and
-a word that names neither shell stops the run, as does an `E2E_MATRIX_ONLY` that names no CLI of the matrix or one
-alone, with no pair to play. A shell skipped, or a run in which nothing played, is red and says which
-(`e2e/matrix-played.mjs`). On one, `--workers=2` plays both at once behind one `next dev`. Two separate commands in
-one worktree do not work: Next locks the folder, and the first to end stops the server of the other. The live twin's
-two shells always run one after the other.
+31424, and 31429 to 31431). On two machines, give each its `E2E_MATRIX_SHELL`, then bring the two run folders together:
+`e2e/matrix-both.mjs` is green when both shells passed, with every CLI, on the same code. Half a matrix says `PARTIAL`
+and is never the matrix. A run is red, and says why (`e2e/matrix-played.mjs`), when a shell was skipped, when a filter
+such as `--grep` left one out, or when nothing played. A word that names neither shell stops it, as does an
+`E2E_MATRIX_ONLY` that names no CLI of the matrix or one alone, with no pair to play. On one machine, `--workers=2`
+plays both at once behind one `next dev`. Two separate commands in one worktree do not work: Next locks the folder, and
+the first to end stops the server of the other. The live twin's two shells always run one after the other.
 
 **Its own project, `matrix`, out of the default suite since 19/10.** Its two shells take 34 minutes one after the other, which nearly
 doubled `npm run e2e`. The project exists only with `E2E_MATRIX=1`, which `npm run e2e:matrix` sets

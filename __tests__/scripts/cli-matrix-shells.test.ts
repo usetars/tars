@@ -144,7 +144,7 @@ describe('a matrix that played nothing', () => {
     const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { cwd: root });
     git('init', '-q');
     git('add', 'playwright.config.js', 'cli-matrix.spec.js', 'cli-matrix.live.spec.js');
-    git('commit', '-q', '--no-verify', '-m', 'the matrix');
+    git('commit', '-q', '-m', 'the matrix');
     const env: NodeJS.ProcessEnv = { ...process.env, PW_TEST_REPORTER: RULE };
     delete env.E2E_MATRIX_SHELL;
     delete env.E2E_MATRIX_ONLY;

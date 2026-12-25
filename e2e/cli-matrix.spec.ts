@@ -60,7 +60,8 @@ const AGENTS: Agent[] = [
 // The label names an agent in the cells and the table: both grok agents share the provider `grok`.
 const labelOf = (a: Agent) => a.label ?? a.provider;
 // To reproduce a few cells only: E2E_MATRIX_ONLY=claude,codex (providers or labels; `grok` runs both grok agents),
-// E2E_MATRIX_SHELL=classic or new, which is also how each shell is given a machine of its own.
+// E2E_MATRIX_SHELL=partial-classic or partial-new, which is also how each shell is given a machine of its own. The word
+// says it: a shell alone is no green matrix, e2e/matrix-both.mjs reads the two together.
 const ONLY = process.env.E2E_MATRIX_ONLY ? new Set(process.env.E2E_MATRIX_ONLY.split(',')) : null;
 const RUN = ONLY ? AGENTS.filter((a) => ONLY.has(a.provider) || ONLY.has(labelOf(a))) : AGENTS;
 // A name that is no CLI, or one CLI alone, leaves no pair: not one cell to be red.
@@ -69,7 +70,7 @@ if (UNKNOWN.length) throw new Error(`E2E_MATRIX_ONLY names no CLI of the matrix:
 if (RUN.length < 2) throw new Error('E2E_MATRIX_ONLY takes two CLIs at least: the matrix plays pairs');
 const SHELL = process.env.E2E_MATRIX_SHELL;
 // Any other word would leave both shells out, and the run green with nothing played.
-if (SHELL && SHELL !== 'classic' && SHELL !== 'new') throw new Error(`E2E_MATRIX_SHELL must be classic or new, not ${JSON.stringify(SHELL)}`);
+if (SHELL && SHELL !== 'partial-classic' && SHELL !== 'partial-new') throw new Error(`E2E_MATRIX_SHELL must be partial-classic or partial-new, not ${JSON.stringify(SHELL)}`);
 const STEPS = ['delegate.reaches', 'delegate.answer', 'turn', 'message', 'reply'] as const;
 type Step = (typeof STEPS)[number];
 type Cell = { from: string; to: string; step: Step | 'starts'; result: 'green' | 'red'; detail: string };
@@ -104,7 +105,7 @@ test.describe.configure({ mode: 'parallel' });
 
 for (const newInterface of [false, true]) {
   const shell = newInterface ? 'new' : 'classic';
-  if (SHELL && SHELL !== shell) continue;
+  if (SHELL && SHELL !== `partial-${shell}`) continue;
   test(`every cli delegates to, messages and hears back from every other${newInterface ? ' (new interface)' : ''}`, async () => {
     test.setTimeout(40 * 60_000);
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-cli-matrix-'));
@@ -274,7 +275,7 @@ for (const newInterface of [false, true]) {
         '',
       ].join('\n'));
       for (const f of ['fake-cli.jsonl', 'fake-codex.jsonl']) if (fs.existsSync(path.join(home, f))) fs.copyFileSync(path.join(home, f), path.join(out, f));
-      fs.writeFileSync(path.join(out, 'reproduce.txt'), `npx tsc -p electron/tsconfig.json && (cd mcp-orchestrator && npm run build) && E2E_MATRIX_SHELL=${shell} E2E_TRACE=on npm run e2e:matrix -- e2e/cli-matrix.spec.ts\n`);
+      fs.writeFileSync(path.join(out, 'reproduce.txt'), `npx tsc -p electron/tsconfig.json && (cd mcp-orchestrator && npm run build) && E2E_MATRIX_SHELL=partial-${shell} E2E_TRACE=on npm run e2e:matrix -- e2e/cli-matrix.spec.ts\n`);
       await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(1_500);
       await stepShot(page, newInterface ? 'cli-matrix-agents-after-new-interface' : 'cli-matrix-agents-after');
