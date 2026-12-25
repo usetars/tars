@@ -108,6 +108,21 @@ describe('pruning old builds', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  it('keeps a version GitHub holds as a draft, with the very same files: nobody can download it', () => {
+    // What a release stopped before its publication leaves (scripts/release.mjs), under a version given up since.
+    const versions = ['1.6.1', '1.6.2', '1.6.3', '1.6.4'];
+    const { dir, release } = checkoutWith(versions);
+    const state = allPublished(versions);
+    state.releases!['v1.6.2'].draft = true;
+    gh.setState(state);
+
+    const out = execFileSync(process.execPath, [script, '--release-dir', 'release'], { cwd: dir, stdio: 'pipe', encoding: 'utf8' });
+
+    expect(versionsIn(release).sort()).toEqual(['1.6.2', '1.6.3', '1.6.4']);
+    expect(out).toContain('v1.6.2 on acme/tars is a draft');
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
   it('does not fail when there is nothing built', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-prune-'));
     fs.writeFileSync(path.join(dir, 'package.json'), PACKAGE);
@@ -137,8 +152,8 @@ describe('the gh the scripts run', () => {
 
     // Asked of the two older than the two it keeps (1.9.3), newest first.
     expect(gh.calls()).toEqual([
-      ['release', 'view', 'v1.6.2', '--repo', 'acme/tars', '--json', 'assets'],
-      ['release', 'view', 'v1.6.1', '--repo', 'acme/tars', '--json', 'assets'],
+      ['release', 'view', 'v1.6.2', '--repo', 'acme/tars', '--json', 'isDraft,assets'],
+      ['release', 'view', 'v1.6.1', '--repo', 'acme/tars', '--json', 'isDraft,assets'],
     ]);
   });
 
@@ -151,8 +166,8 @@ describe('the gh the scripts run', () => {
 
     // Asked of the two older than the two it keeps (1.9.3), newest first.
     expect(gh.calls()).toEqual([
-      ['release', 'view', 'v1.6.2', '--repo', 'acme/tars', '--json', 'assets'],
-      ['release', 'view', 'v1.6.1', '--repo', 'acme/tars', '--json', 'assets'],
+      ['release', 'view', 'v1.6.2', '--repo', 'acme/tars', '--json', 'isDraft,assets'],
+      ['release', 'view', 'v1.6.1', '--repo', 'acme/tars', '--json', 'isDraft,assets'],
     ]);
   });
 

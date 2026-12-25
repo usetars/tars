@@ -17,6 +17,11 @@ import { createHash } from 'node:crypto';
  * from another test. An upload over an asset already there is refused as gh
  * refuses it without --clobber, before anything is sent.
  *
+ * A release is made as gh makes it (cli/cli pkg/cmd/release/create/create.go): a draft, the files sent into it, then,
+ * without --draft, its publication; when a file does not go through, gh deletes the draft it was not asked for, if it
+ * still can. A draft makes no tag, is found by its tag's name all the same, and `release edit --draft=false`
+ * publishes it. `cut` stops any of it before, during or after a file, or around the whole call.
+ *
  * It also answers `repo set-default --view` and `repo set-default <slug>`, so
  * a checkout's default repository can be driven without the network.
  */
@@ -38,6 +43,15 @@ export type FakeGhState = {
   /** Per tag, a failure that is neither "not found" nor an outage. */
   failFor?: Record<string, string>;
   releases?: Record<string, FakeRelease>;
+  /**
+   * The network goes, once: around the sending of `file`, or around the whole call without one. `during`, GitHub lists
+   * the file and does not have it. `stays`: every call after it fails too. `says`: what gh prints instead of an outage.
+   */
+  cut?: { call: 'create' | 'upload' | 'edit'; file?: string; when: 'before' | 'during' | 'after'; stays?: boolean; says?: string };
+  /** The commit GitHub gives as a draft's, instead of the one it was made for. */
+  retarget?: string;
+  /** Files written as `release upload` starts, before it reads what it sends. */
+  writeAsUploadStarts?: Record<string, string>;
   /** Files written as `release create` starts, before it reads what it sends: a folder that changes under an upload. */
   writeAsCreateStarts?: Record<string, string>;
   /** Tags that exist with no release. */
@@ -54,6 +68,8 @@ export type FakeGhState = {
    * GitHub that changes under a release between its upload and its read-back.
    */
   serveAfterUpload?: { target?: string; digests?: Record<string, string>; manifest?: string; latest?: string };
+  /** What `serve` becomes once a version is public. */
+  serveAfterPublish?: { target?: string; digests?: Record<string, string>; manifest?: string; latest?: string };
   /** Every tag is an annotated tag object, which `git/tags/<sha>` resolves to its commit. */
   annotatedTags?: boolean;
   /** The default repository `repo set-default --view` reports; absent: none is set. */
@@ -75,6 +91,43 @@ const fail = (text, code) => { process.stderr.write(text + '\\n'); process.exit(
 const outage = () => fail('error connecting to api.github.com\\ncheck your internet connection or https://githubstatus.com', 1);
 const option = name => { const i = args.indexOf(name); return i === -1 ? undefined : args[i + 1]; };
 const [cmd, sub] = args;
+const save = () => fs.writeFileSync(process.env.FAKE_GH_STATE, JSON.stringify(state));
+const mayPublish = () => { if (!fs.existsSync(path.join(home, 'publishing-allowed'))) fail('fake gh: this test did not allow publishing: ' + args.join(' '), 99); };
+const cutAt = (when, file) => !!state.cut && state.cut.call === sub && state.cut.when === when && state.cut.file === file;
+const cutNow = () => {
+  const { stays, says } = state.cut;
+  delete state.cut;
+  if (stays) state.offline = true;
+  save();
+  if (says) fail(says, 1);
+  outage();
+};
+const filesGiven = () => {
+  const files = [];
+  for (let i = 3; i < args.length && !args[i].startsWith('--'); i++) files.push(args[i]);
+  return files;
+};
+/** Sends each file into the release, or stops where the network goes: \`undo\` is what gh does about it when it still can. */
+const send = (release, files, undo) => {
+  const uploads = path.join(home, 'uploads', args[2]);
+  fs.mkdirSync(uploads, { recursive: true });
+  for (const file of files) {
+    const name = path.basename(file);
+    const stop = () => { if (undo && !state.cut.stays) undo(); cutNow(); };
+    if (cutAt('before', name)) stop();
+    release.assets = release.assets.filter(a => a.name !== name);
+    if (cutAt('during', name)) { release.assets.push({ name, size: 0, digest: null, state: 'open' }); stop(); }
+    const bytes = fs.readFileSync(file);
+    fs.writeFileSync(path.join(uploads, name), bytes);
+    release.assets.push({ name, size: bytes.length, digest: 'sha256:' + crypto.createHash('sha256').update(bytes).digest('hex'), state: 'uploaded' });
+    if (cutAt('after', name)) stop();
+  }
+};
+const publish = tag => {
+  state.releases[tag].draft = false;
+  if (args.includes('--latest')) state.latest = tag;
+  if (state.serveAfterPublish) { state.serve = state.serveAfterPublish; delete state.serveAfterPublish; }
+};
 if (cmd === 'repo' && sub === 'set-default') {
   if (state.offline) outage();
   if (state.hang === (args.includes('--view') ? 'view' : 'set')) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000);
@@ -96,7 +149,14 @@ if (cmd === 'release' && sub === 'view') {
   const release = state.releases && state.releases[tag];
   if (!release) fail('release not found', 1);
   const served = a => (serve.digests && serve.digests[a.name] ? { digest: serve.digests[a.name] } : {});
-  process.stdout.write(JSON.stringify({ tagName: tag, assets: release.assets.map(a => Object.assign({ state: 'uploaded' }, a, served(a))) }));
+  const known = {
+    tagName: tag, isDraft: release.draft === true, targetCommitish: state.retarget || release.target || 'main',
+    assets: release.assets.map(a => Object.assign({ state: 'uploaded' }, a, served(a))),
+  };
+  const asked = (option('--json') || '').split(',');
+  const unknown = asked.find(field => !(field in known));
+  if (unknown !== undefined) fail('Unknown JSON field: "' + unknown + '"', 1);
+  process.stdout.write(JSON.stringify(Object.fromEntries(asked.map(field => [field, known[field]]))));
   process.exit(0);
 }
 if (cmd === 'release' && sub === 'list') {
@@ -105,50 +165,71 @@ if (cmd === 'release' && sub === 'list') {
   process.exit(0);
 }
 if (cmd === 'release' && sub === 'create') {
-  if (!fs.existsSync(path.join(home, 'publishing-allowed'))) fail('fake gh: this test did not allow publishing: ' + args.join(' '), 99);
+  mayPublish();
   if (state.offline) outage();
   const tag = args[2];
   state.releases = state.releases || {};
-  if (state.releases[tag]) fail('a release with the same tag name already exists: ' + tag, 1);
+  if (state.releases[tag] && !state.releases[tag].draft) fail('a release with the same tag name already exists: ' + tag, 1);
+  if (cutAt('before')) cutNow();
   for (const [file, content] of Object.entries(state.writeAsCreateStarts || {})) fs.writeFileSync(file, content);
-  const files = [];
-  for (let i = 3; i < args.length && !args[i].startsWith('--'); i++) files.push(args[i]);
-  const uploads = path.join(home, 'uploads', tag);
-  fs.mkdirSync(uploads, { recursive: true });
-  const assets = files.map(file => {
-    const bytes = fs.readFileSync(file);
-    fs.writeFileSync(path.join(uploads, path.basename(file)), bytes);
-    return { name: path.basename(file), size: bytes.length, digest: 'sha256:' + crypto.createHash('sha256').update(bytes).digest('hex'), state: 'uploaded' };
-  });
-  state.releases[tag] = { assets, target: option('--target'), title: option('--title'), notes: fs.readFileSync(option('--notes-file'), 'utf8') };
-  if (args.includes('--latest')) state.latest = tag;
-  fs.writeFileSync(process.env.FAKE_GH_STATE, JSON.stringify(state));
+  state.releases[tag] = { assets: [], target: option('--target'), title: option('--title'), notes: fs.readFileSync(option('--notes-file'), 'utf8'), draft: true };
+  const asDraft = args.includes('--draft');
+  send(state.releases[tag], filesGiven(), asDraft ? undefined : () => { delete state.releases[tag]; });
+  if (!asDraft) publish(tag);
+  if (cutAt('after')) cutNow();
+  save();
   process.stdout.write('https://github.com/' + option('--repo') + '/releases/tag/' + tag + '\\n');
   process.exit(0);
 }
-if (cmd === 'release' && sub === 'upload') {
-  if (!fs.existsSync(path.join(home, 'publishing-allowed'))) fail('fake gh: this test did not allow publishing: ' + args.join(' '), 99);
+if (cmd === 'release' && sub === 'edit') {
+  mayPublish();
+  if (state.offline) outage();
+  const tag = args[2];
+  if (!(state.releases && state.releases[tag])) fail('release not found', 1);
+  if (cutAt('before')) cutNow();
+  if (args.includes('--draft=false')) publish(tag);
+  else if (args.includes('--latest')) { state.latest = tag; if (state.serve) delete state.serve.latest; }
+  if (cutAt('after')) cutNow();
+  save();
+  process.exit(0);
+}
+if (cmd === 'release' && (sub === 'delete' || sub === 'delete-asset')) {
+  mayPublish();
   if (state.offline) outage();
   const tag = args[2];
   const release = state.releases && state.releases[tag];
   if (!release) fail('release not found', 1);
-  const files = [];
-  for (let i = 3; i < args.length && !args[i].startsWith('--'); i++) files.push(args[i]);
+  if (!args.includes('--yes')) fail('--yes required when not running interactively', 1);
+  if (sub === 'delete-asset') {
+    if (!release.assets.some(a => a.name === args[3])) fail('asset ' + args[3] + ' not found in release ' + tag, 1);
+    release.assets = release.assets.filter(a => a.name !== args[3]);
+  } else {
+    const cleanup = args.includes('--cleanup-tag');
+    delete state.releases[tag];
+    delete state.serve;
+    if (state.latest === tag) delete state.latest;
+    // The tag of a version that was public stays unless it is asked for too; a draft has none to delete.
+    if (!release.draft && !cleanup) state.tags = [...(state.tags || []), tag];
+    if (release.draft && cleanup) { save(); fail('HTTP 422: Reference does not exist', 1); }
+  }
+  save();
+  process.exit(0);
+}
+if (cmd === 'release' && sub === 'upload') {
+  mayPublish();
+  if (state.offline) outage();
+  const release = state.releases && state.releases[args[2]];
+  if (!release) fail('release not found', 1);
+  const files = filesGiven();
   const dupes = files.map(file => path.basename(file)).filter(name => release.assets.some(a => a.name === name));
   if (dupes.length && !args.includes('--clobber')) fail('asset under the same name already exists: [' + dupes.join(' ') + ']', 1);
-  const uploads = path.join(home, 'uploads', tag);
-  fs.mkdirSync(uploads, { recursive: true });
-  for (const file of files) {
-    const bytes = fs.readFileSync(file);
-    fs.writeFileSync(path.join(uploads, path.basename(file)), bytes);
-    release.assets = release.assets.filter(a => a.name !== path.basename(file));
-    release.assets.push({ name: path.basename(file), size: bytes.length, digest: 'sha256:' + crypto.createHash('sha256').update(bytes).digest('hex'), state: 'uploaded' });
-  }
+  for (const [file, content] of Object.entries(state.writeAsUploadStarts || {})) fs.writeFileSync(file, content);
+  send(release, files);
   if (state.serveAfterUpload) {
     state.serve = state.serveAfterUpload;
     delete state.serveAfterUpload;
   }
-  fs.writeFileSync(process.env.FAKE_GH_STATE, JSON.stringify(state));
+  save();
   process.exit(0);
 }
 if (cmd === 'release' && sub === 'download') {
@@ -167,7 +248,7 @@ if (cmd === 'api') {
   const ref = /^repos\\/[^/]+\\/[^/]+\\/git\\/ref\\/tags\\/(.+)$/.exec(args[1] || '');
   if (ref) {
     const release = state.releases && state.releases[ref[1]];
-    if ((state.tags || []).includes(ref[1]) || release) {
+    if ((state.tags || []).includes(ref[1]) || (release && !release.draft)) {
       const commit = serve.target || (release && release.target) || '0'.repeat(40);
       const object = state.annotatedTags ? { type: 'tag', sha: 'tag-object-of-' + commit } : { type: 'commit', sha: commit };
       process.stdout.write(JSON.stringify({ object }));
