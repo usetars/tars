@@ -1,6 +1,5 @@
-import * as path from 'path';
 import type * as pty from 'node-pty';
-import { DATA_DIR } from '../constants';
+import { dataPath } from '../constants';
 import { dialogShown, sessionStarting } from '../core/agent-launch';
 import { agents } from '../core/agent-manager';
 import { cliStoppedIn } from '../core/agent-pty';
@@ -38,23 +37,21 @@ const OTHERS_WAIT_MS = 30_000;
 /** How long a try has to bring the tools back. */
 const TRY_WAIT_MS = 60_000;
 const MAX_TRIES = 2;
-const API = 'api';
 const COMMAND = '/mcp reconnect all';
 const COMMAND_SINCE = '2.1.284';
 
 /** `waiting`: Tars is bringing them back. `cut`: it could not. `unknown`: a CLI that says nothing of them. */
-export type ToolsState = 'waiting' | 'cut' | 'unknown';
-export interface AgentTools { agentId: string; state: ToolsState }
+export interface AgentTools { agentId: string; state: 'waiting' | 'cut' | 'unknown' }
 type Owed = AgentTools & { backAt: number; tries: number; typedAt?: number; atRest?: boolean };
 
 const owed = new Map<pty.IPty, Owed>();
 const log = (agent: AgentStatus | undefined, id: string, what: string) =>
-  retentionLog(`[tools] ${agent?.name || 'an agent'} (${id}): ${what}`, path.join(DATA_DIR, 'logs', 'tools.log'));
+  retentionLog(`[tools] ${agent?.name || 'an agent'} (${id}): ${what}`, dataPath('logs/tools.log'));
 const terminalOf = (agent: AgentStatus | undefined) => (agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined);
 const canReconnect = (terminal: pty.IPty) => versionAtLeast(toolsHeardIn(terminal)?.version ?? '0.0.0', COMMAND_SINCE);
 
 /** The agent's tools as the window and the log have them: null once they are back, or its CLI is gone. */
-function say(o: Owed, state: ToolsState | null): void {
+function say(o: Owed, state: AgentTools['state'] | null): void {
   if (state) o.state = state;
   broadcastToAllWindows('agent:tools', { agentId: o.agentId, state });
   log(agents.get(o.agentId), o.agentId, state ?? 'back, or its CLI has ended');
@@ -83,9 +80,8 @@ function toolsAnswer(terminal: pty.IPty, agent: AgentStatus, o: Owed): boolean {
 }
 
 /** Nothing runs, is typed, asked or shown there but the CLI's own empty field. */
-function free(agent: AgentStatus, terminal: pty.IPty): boolean {
-  return agent.status !== 'running' && !sessionStarting(agent) && !dialogShown(agent, terminal) && claudeFieldShown(terminal) && !fieldInUse(terminal);
-}
+const free = (agent: AgentStatus, terminal: pty.IPty): boolean =>
+  agent.status !== 'running' && !sessionStarting(agent) && !dialogShown(agent, terminal) && claudeFieldShown(terminal) && !fieldInUse(terminal);
 
 function look(terminal: pty.IPty, o: Owed): void {
   const agent = agents.get(o.agentId);
@@ -103,53 +99,50 @@ function look(terminal: pty.IPty, o: Owed): void {
   o.atRest = false;
   o.typedAt = Date.now();
   o.tries++;
-  const outcome = writeProgrammaticInput(terminal, COMMAND, true, { agentId: agent.id, from: 'Tars', gesture: true, settles: true });
-  log(agent, agent.id, `${COMMAND} ${outcome}, try ${o.tries} of ${MAX_TRIES}`);
+  log(agent, agent.id, `${COMMAND}, try ${o.tries} of ${MAX_TRIES}`);
+  writeProgrammaticInput(terminal, COMMAND, true, { agentId: agent.id, from: 'Tars', gesture: true, settles: true });
 }
 
 /** What the window shows of each agent whose tools are not known to work; an agent absent from it has them. */
-export function toolsStates(): AgentTools[] {
-  return [...owed.values()].map(({ agentId, state }) => ({ agentId, state }));
-}
+export const toolsStates = (): AgentTools[] => [...owed.values()].map(({ agentId, state }) => ({ agentId, state }));
 
 /** The window's button: two more tries, at rest as ever. `restart`: this CLI has no such command, a restart does it. */
 export function retryTools(agentId: string): { success: boolean; restart?: true } {
   const terminal = terminalOf(agents.get(agentId));
   const o = terminal && owed.get(terminal);
-  if (!o) return { success: false };
+  if (!terminal || !o) return { success: false };
   if (!canReconnect(terminal)) return { success: false, restart: true };
   Object.assign(o, { tries: 0, typedAt: undefined, atRest: false });
   say(o, 'waiting');
   return { success: true };
 }
 
-export function startToolsComeBack(opts: {
+export function startToolsComeBack({ power, apiAnswers, now = () => performance.now() }: {
   /** Electron's powerMonitor: the computer asleep stops the agents with Tars, so its sleep is no absence. */
   power: { on(event: 'suspend' | 'resume', listener: () => void): unknown };
   /** Whether Tars's API listens: every CLI's tools go through it. */
   apiAnswers: () => boolean;
   now?: () => number;
 }): () => void {
-  const now = opts.now ?? (() => performance.now());
   let last = now();
   let asleep = false;
   let back: { at: number; whole: boolean } | undefined;
   /** The API and each shared server that answered once and does not now, since when. */
   const away = new Map<string, number>();
   const answered = new Set<string>();
-  opts.power.on('suspend', () => { asleep = true; });
-  opts.power.on('resume', () => { asleep = false; last = now(); });
+  power.on('suspend', () => { asleep = true; });
+  power.on('resume', () => { asleep = false; last = now(); });
   const timer = setInterval(() => {
     const at = now();
     const held = !asleep && at - last - LOOK_EVERY_MS > OUTAGE_MS;
     last = at;
     if (held) back = { at, whole: true };
-    for (const name of [API, ...SHARED_MCP_SERVERS]) {
+    for (const name of ['api', ...SHARED_MCP_SERVERS]) {
       const since = away.get(name);
-      if (name === API ? opts.apiAnswers() : sharedMcpTarget(name)) {
+      if (name === 'api' ? apiAnswers() : sharedMcpTarget(name)) {
         answered.add(name);
         away.delete(name);
-        if (since !== undefined && at - since > OUTAGE_MS) back ??= { at, whole: name === API };
+        if (since !== undefined && at - since > OUTAGE_MS) back ??= { at, whole: name === 'api' };
       } else if (answered.has(name) && since === undefined) away.set(name, at);
     }
     if (back && !held && (!away.size || at - back.at >= OTHERS_WAIT_MS)) {
@@ -158,6 +151,5 @@ export function startToolsComeBack(opts: {
     }
     for (const [terminal, o] of [...owed]) look(terminal, o);
   }, LOOK_EVERY_MS);
-  timer.unref?.();
   return () => { clearInterval(timer); owed.clear(); };
 }

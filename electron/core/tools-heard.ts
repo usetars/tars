@@ -39,6 +39,4 @@ export function noteToolsCall(agent: Asking): void {
   if (known) known.calledAt = Date.now();
 }
 
-export function toolsHeardIn(terminal: pty.IPty): ToolsHeard | undefined {
-  return heard.get(terminal);
-}
+export const toolsHeardIn = (terminal: pty.IPty): ToolsHeard | undefined => heard.get(terminal);

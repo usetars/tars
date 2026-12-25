@@ -402,10 +402,7 @@ export interface AgentMessageWaiting {
  * bringing them back, at the agent's next rest; `cut`: it could not; `unknown`: its CLI says nothing of them until one
  * is used.
  */
-export interface AgentTools {
-  agentId: string;
-  state: 'waiting' | 'cut' | 'unknown';
-}
+export interface AgentTools { agentId: string; state: 'waiting' | 'cut' | 'unknown' }
 
 /**
  * What a restart that applies a changed launch setting waits on

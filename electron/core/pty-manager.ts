@@ -1388,15 +1388,13 @@ function pump(ptyProcess: pty.IPty): void {
     return;
   }
 
-  if (state.settlingSince !== undefined) {
-    const owner = state.agentId ?? terminalOwner.get(ptyProcess);
-    const recorded = owner ? fieldProbe?.(owner) ?? 0 : 0;
-    if (recorded < state.settlingSince && Date.now() - state.settlingSince < COMMAND_SETTLE_MS) {
-      state.timer = setTimeout(() => { state.timer = undefined; pump(ptyProcess); }, FIELD_PROBE_MS);
-      return;
-    }
-    state.settlingSince = undefined;
+  // A command Tars typed may still run, its panel where the field was: what comes next waits for it (WriteOrigin.settles).
+  const owner = state.agentId ?? terminalOwner.get(ptyProcess) ?? '';
+  if (state.settlingSince && Date.now() - state.settlingSince < COMMAND_SETTLE_MS && (fieldProbe?.(owner) ?? 0) < state.settlingSince) {
+    state.timer = setTimeout(() => { state.timer = undefined; pump(ptyProcess); }, FIELD_PROBE_MS);
+    return;
   }
+  state.settlingSince = undefined;
 
   // Asked again now: the CLI may have stopped while the message waited, and
   // the shell would run what is typed. Nothing goes; each sender is told.

@@ -42,6 +42,7 @@ const { fleet } = vi.hoisted(() => ({
   ]),
 }));
 vi.mock('../../../../electron/core/agent-manager', () => ({ agents: fleet }));
+vi.mock('../../../../electron/core/pty-manager', () => ({ ptyProcesses: new Map() }));
 vi.mock('../../../../electron/core/chat-inbox', () => ({ chatsReadEnv: (id: string) => (id === 'o' ? { TARS_CHATS_READ: '1' } : {}) }));
 vi.mock('../../../../electron/core/agent-role', () => ({ hasOrchestratorPowers: (a: { role?: string }) => a.role === 'orchestrator' }));
 
