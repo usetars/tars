@@ -7,6 +7,7 @@ import { updateSharedTextSync, writeSharedJsonSync } from '../utils/shared-file'
 import { removeTomlTable } from '../utils/toml-tables';
 import { parse as parseToml } from 'smol-toml';
 import { maskEnv, unmaskEnv } from '../utils/masked-env';
+import { newServer, type AllowNewPrograms } from '../services/new-program-question';
 
 // Tars-managed MCP servers, hidden from the Custom MCP UI
 const DOROTHY_MANAGED_MCPS = new Set([
@@ -392,9 +393,12 @@ function envToWrite(provider: string, name: string, sent: unknown, renamedFrom?:
   return unmaskEnv(sent, stored) as { env: Record<string, string> } | { error: string };
 }
 
+/** The CLI whose file a provider's servers are saved in: Claude Code's for every provider that runs its binary. */
+const CLI_NAMES: Record<string, string> = { codex: 'Codex', gemini: 'Gemini CLI', grok: 'Grok', opencode: 'OpenCode', pi: 'Pi', antigravity: 'Antigravity' };
+
 // ── IPC Registration ────────────────────────────────────────────────
 
-export function registerMcpConfigHandlers(): void {
+export function registerMcpConfigHandlers(allowNewPrograms: AllowNewPrograms): void {
   ipcMain.handle('mcp:list', async (_event, params: { provider: string }) => {
     try {
       const servers = listServers(params.provider).map(server => ({ ...server, env: maskEnv(server.env) as Record<string, string> }));
@@ -405,7 +409,7 @@ export function registerMcpConfigHandlers(): void {
     }
   });
 
-  ipcMain.handle('mcp:update', async (_event, params: {
+  ipcMain.handle('mcp:update', async (event, params: {
     provider: string;
     name: string;
     command: string;
@@ -417,6 +421,9 @@ export function registerMcpConfigHandlers(): void {
     try {
       const env = envToWrite(params.provider, params.name, params.env, typeof params.renamedFrom === 'string' ? params.renamedFrom : undefined);
       if ('error' in env) return { success: false, error: env.error };
+      const found = newServer(CLI_NAMES[params.provider] ?? 'Claude Code', { command: params.command, args: params.args, env: env.env }, listServers(params.provider));
+      const refused = found.length > 0 ? await allowNewPrograms(event, found) : null;
+      if (refused) return { success: false, error: refused };
       updateServer(params.provider, {
         name: params.name,
         command: params.command,

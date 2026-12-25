@@ -10,8 +10,7 @@ import * as path from 'path';
  *  S1. settings:get answers an env value in clear; or masks what is not the env (the other keys come as they are).
  *  S2. The page saves the snapshot it got, masks and all: the file then holds the mask, and Claude Code runs with eight
  *      dots as its key.
- *  S3. Over-correction: a value the user typed is not written; a mask edited in part is written (refused, nothing
- *      written); a mask for a key with nothing saved is written (refused).
+ *  S3. An env typed in the window is written: since 2.1.3 settings:save takes includeCoAuthoredBy alone.
  */
 
 // Named before the mocks, which vitest hoists above everything else in this
@@ -66,13 +65,16 @@ function deps(): IpcHandlerDependencies {
 
 const KEY = 'sk-ant-e2e-secret';
 const onDisk = () => JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf-8')) as Record<string, unknown>;
-const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!({}, ...args) as Promise<Record<string, unknown>>;
+const mainFrame = {};
+const webContents = { mainFrame };
+const win = { isDestroyed: () => false, webContents };
+const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!({ sender: webContents, senderFrame: mainFrame }, ...args) as Promise<Record<string, unknown>>;
 
 beforeEach(() => {
   handlers.clear();
   fs.mkdirSync(path.join(tmpHome, '.claude'), { recursive: true });
   fs.writeFileSync(SETTINGS_PATH, JSON.stringify({ model: 'opus', env: { ANTHROPIC_API_KEY: KEY, DEBUG: '' }, permissions: { allow: ['Bash(ls)'], deny: [] } }, null, 2));
-  registerIpcHandlers(deps());
+  registerIpcHandlers(Object.assign(deps(), { getMainWindow: () => win }) as never);
 });
 
 afterAll(() => {
@@ -88,21 +90,10 @@ describe('Claude Code\'s settings file, as the window gets it and saves it', () 
     expect(JSON.stringify(got)).not.toContain(KEY);
   });
 
-  it('S2. a save of the snapshot it got keeps the key', async () => {
-    const got = await call('settings:get');
-    expect((await call('settings:save', got)).success).toBe(true);
-    expect((onDisk().env as Record<string, string>).ANTHROPIC_API_KEY).toBe(KEY);
-    expect(JSON.stringify(onDisk())).not.toContain(SECRET_MASK);
-  });
-
-  it('S3. a typed value is written; an edited mask or a mask with nothing saved is refused, nothing written', async () => {
-    expect((await call('settings:save', { env: { ANTHROPIC_API_KEY: 'sk-new', DEBUG: '1' } })).success).toBe(true);
-    expect(onDisk().env).toEqual({ ANTHROPIC_API_KEY: 'sk-new', DEBUG: '1' });
+  it('S2, S3. a save that carries an env, masked or typed, is refused and nothing is written', async () => {
     const before = fs.readFileSync(SETTINGS_PATH, 'utf-8');
-    for (const env of [{ ANTHROPIC_API_KEY: `${SECRET_MASK}x` }, { OTHER_TOKEN: SECRET_MASK }]) {
-      const answer = await call('settings:save', { env });
-      expect(answer.success).toBe(false);
-      expect(String(answer.error)).toMatch(/ANTHROPIC_API_KEY|OTHER_TOKEN/);
+    for (const sent of [await call('settings:get'), { env: { ANTHROPIC_API_KEY: 'sk-new' } }, { env: { ANTHROPIC_API_KEY: SECRET_MASK } }]) {
+      expect((await call('settings:save', sent)).success).toBe(false);
       expect(fs.readFileSync(SETTINGS_PATH, 'utf-8')).toBe(before);
     }
   });

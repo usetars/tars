@@ -143,7 +143,7 @@ import {
 import { registerIpcHandlers, IpcHandlerDependencies } from './handlers/ipc-handlers';
 import { startLoadWatch } from './handlers/load-handlers';
 import { noteApiPhase } from './core/api-listening';
-import { registerCLIPathsHandlers } from './handlers/cli-paths-handlers';
+import { detectedPrograms, registerCLIPathsHandlers } from './handlers/cli-paths-handlers';
 import { registerBusHandlers } from './handlers/bus-handlers';
 import { registerChatHandlers } from './handlers/chat-handlers';
 import { flushBus } from './services/bus-store';
@@ -199,6 +199,7 @@ import { sentryTokenOutOf, settingsToSave } from './services/sentry-token';
 import { SECRETS_FILE, migrateSecrets, readSecrets, saveSettingsSplit } from './services/settings-secrets';
 import { approvalsAsHeld } from './services/endpoint-approvals';
 import { loadChromeSwitch } from './services/chrome-without-asking';
+import { loadAcceptedPrograms, newProgramQuestion } from './services/new-program-question';
 import { loadLeadsSwitch, onDecision } from './services/lead-answers';
 import { dropPermissionAsks, endPermissionAsks, holdPermissionAsk, permissionHoldMs, PERMISSION_POLL_MS, setPermissionNotices } from './services/permission-asks';
 import { startScreenQuestions } from './services/screen-questions';
@@ -708,6 +709,8 @@ app.whenReady().then(async () => {
   loadChromeSwitch();
   // And the owner's switch, leads answer their workers' questions (BAC-906), the same way and for the same reason.
   loadLeadsSwitch();
+  // And the programs the user allowed (services/new-program-question.ts), the same way and for the same reason.
+  loadAcceptedPrograms();
   // A worker's question now its lead's: the lead is told to read it with its tool; refused at the delay, the lead
   // and the person are told (services/lead-answers.ts). Each decision reaches the window as it is written.
   setPermissionNotices({
@@ -837,6 +840,7 @@ app.whenReady().then(async () => {
     getAppSettings: () => appSettings,
     setAppSettings: (settings) => { appSettings = settings; void errorReports.sync(); keepAwake.sync(); },
     saveAppSettings: saveAppSettingsToFile,
+    allowNewPrograms: newProgramQuestion(getMainWindow, () => detectedPrograms(appSettings.cliPaths)),
   });
 
   // Register agent template handlers (no deps, self-contained)

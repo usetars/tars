@@ -28,7 +28,7 @@ import { registerMcpConfigHandlers } from '../../../electron/handlers/mcp-config
 const server = { name: 'docs', command: 'node', args: ['docs.js'], env: {} };
 const qwenCodeDir = () => path.join(os.homedir(), '.qwen-code');
 
-beforeAll(() => registerMcpConfigHandlers());
+beforeAll(() => registerMcpConfigHandlers(async () => null));
 beforeEach(() => {
   fs.rmSync(qwenCodeDir(), { recursive: true, force: true });
   fs.rmSync(path.join(os.homedir(), '.claude', 'mcp.json'), { force: true });

@@ -70,7 +70,7 @@ const read = (file: string) => fs.readFileSync(file, 'utf8');
 /** What a CLI does when it keeps a setting of its own: a table added at the file's end. */
 const cliAppends = (file: string) => fs.appendFileSync(file, '[notice]\nhide_full_access_warning = true\n');
 
-beforeAll(() => registerMcpConfigHandlers());
+beforeAll(() => registerMcpConfigHandlers(async () => null));
 beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});

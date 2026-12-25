@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { parse as parseToml } from 'smol-toml';
-import { launchSandboxed, recordValues, removeHome, stepShot } from './fixture.mjs';
+import { answerNewPrograms, launchSandboxed, recordValues, removeHome, stepShot } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
@@ -68,6 +68,8 @@ for (const newInterface of [false, true]) {
       env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: port, DOROTHY_E2E: '1' },
     });
     try {
+      // The server saved in 2 is new, so Tars asks (new-program-question.spec.ts).
+      await answerNewPrograms(app, ['Allow']);
       const page = await app.firstWindow();
       await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI);

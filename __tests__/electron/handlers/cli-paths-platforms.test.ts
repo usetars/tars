@@ -86,7 +86,7 @@ vi.mock('child_process', () => ({
 
 async function register() {
   const mod = await import('../../../electron/handlers/cli-paths-handlers');
-  mod.registerCLIPathsHandlers({ getAppSettings: () => ({}) as never, setAppSettings: () => {}, saveAppSettings: () => {} });
+  mod.registerCLIPathsHandlers({ getAppSettings: () => ({}) as never, setAppSettings: () => {}, saveAppSettings: () => {}, allowNewPrograms: async () => null });
   return mod;
 }
 
