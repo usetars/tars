@@ -36,7 +36,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as zlib from 'zlib';
 import {
-  A_RELIRE, PROGRAMMES, apprendreSecrets, erreurMasquee, fermerEssai, masquer, ouvrirEssai, programmeDe, redactSecrets, refusDe, relire, relireEssai, surveiller,
+  A_RELIRE, PROGRAMMES, apprendreSecrets, erreurMasquee, fermerEssai, masquer, ouvrirEssai, programmeDe, redactSecrets, refusDe, relire, surveiller,
 } from '../e2e/qa-matrice/rien-de-garde.mjs';
 import { CLI_DEF, loadMatrice } from '../e2e/qa-matrice/matrix-live';
 import { ecranGarde, writeDiagnostics } from '../e2e/qa-matrice/matrix-run';
@@ -345,7 +345,7 @@ describe('R16: a clean run', () => {
   it('passes, and each of its files stays as it was', () => {
     ouvrirEssai(run);
     expect(relire(run).refus).toEqual([]);
-    expect(() => relireEssai(run)).not.toThrow();
+    expect(relire(run).refus).toEqual([]);
     expect(() => fermerEssai(run)).not.toThrow();
     expect(fs.readdirSync(run).sort()).toEqual(Object.keys(propres).sort());
     for (const [nom, texte] of Object.entries(propres)) expect(fs.readFileSync(path.join(run, nom), 'utf8'), nom).toBe(texte);
@@ -370,7 +370,7 @@ describe('R17: read again, or not judged', () => {
     apprendre(valeur);
     ouvrirEssai(run);
     garde('x.txt', valeur);
-    expect(() => relireEssai(run)).toThrow('x.txt');
+    expect(relire(run).refus).toHaveLength(1);
     expect(relire(run).refus).toEqual([]);
     expect(() => fermerEssai(run)).toThrow('x.txt');
     expect(refusDe(path.dirname(run))).toContain('x.txt');
@@ -384,7 +384,7 @@ describe('R5, R18, R19: under the real runner', () => {
   const lancer = (cas: string, env: Record<string, string> = {}, ...args: string[]) => {
     ecrire(path.join(home, 'bac', '.codex', 'auth.json'), JSON.stringify({ tokens: { access_token: valeur } }));
     const r = spawnSync(process.execPath, [path.resolve('node_modules', '@playwright', 'test', 'cli.js'), 'test', '-c', path.join(FIXTURE, 'playwright.config.ts'), ...args], {
-      encoding: 'utf8', cwd: path.resolve('.'), env: { ...process.env, ESSAI_CAS: cas, ESSAI_BAC: path.join(home, 'bac'), ESSAI_VALEUR: valeur, ESSAI_SORTIE: run, TMPDIR: home, TEMP: home, TMP: home,
+      encoding: 'utf8', cwd: path.resolve('.'), env: { ...process.env, E2E_REEL: '1', ESSAI_CAS: cas, ESSAI_BAC: path.join(home, 'bac'), ESSAI_VALEUR: valeur, ESSAI_SORTIE: run, TMPDIR: home, TEMP: home, TMP: home,
         PLAYWRIGHT_HTML_OPEN: 'never', PLAYWRIGHT_HTML_OUTPUT_DIR: path.join(home, 'rapport'), PLAYWRIGHT_BLOB_OUTPUT_DIR: path.join(home, 'rapport'), ...env },
     });
     return { code: r.status, dit: `${r.stdout}${r.stderr}` };
@@ -473,7 +473,7 @@ describe('R22: around another bench', () => {
 
 describe('R18: the project\'s own configuration', () => {
   const lue = async (env: Record<string, string>) => {
-    for (const [k, v] of Object.entries({ E2E_MATRIX: '1', E2E_RUN_DIR: run, TARS_CLI_MATRIX_LIVE: '', ...env })) vi.stubEnv(k, v);
+    for (const [k, v] of Object.entries({ E2E_REEL: '', E2E_MATRIX: '1', E2E_RUN_DIR: run, TARS_CLI_MATRIX_LIVE: '', ...env })) vi.stubEnv(k, v);
     vi.resetModules();
     return (await import('../playwright.config')).default;
   };

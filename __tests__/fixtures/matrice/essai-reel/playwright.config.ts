@@ -1,5 +1,9 @@
-// A run with a real program, without one: the real runner, the run's own setup, and a test that leaves what ESSAI_CAS says.
+// A run on a real account, without one: the real runner, the run's own setup, and a test that leaves what ESSAI_CAS says.
 import { defineConfig } from '@playwright/test';
+import { relireEnSortant } from '../../../../e2e/qa-matrice/rien-de-garde.mjs';
+
+process.env.E2E_REEL ||= '1';
+relireEnSortant();
 
 export default defineConfig({
   testDir: '.',
