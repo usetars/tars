@@ -1,3 +1,5 @@
+// First: the home's guard, before anything loads electron/constants (throwaway-home.ts).
+import '../setup/throwaway-home';
 import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -6,9 +8,14 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { TraceStore } from '../../electron/services/trace-store';
-import { TraceUploader, type UploaderDeps, type UploadStateView } from '../../electron/services/trace-upload';
+import { ShareStateLog, TraceUploader, type UploaderDeps, type UploadStateView } from '../../electron/services/trace-upload';
+import { DATA_DIR, PRIVATE_DIR } from '../../electron/constants';
 import { sessionRequestsTraced, type TracePair } from '../../electron/services/trace-gate';
 import type { TraceDb } from '../../electron/services/trace-db';
+import { assertThrowaway } from '../setup/throwaway-dirs';
+
+// The log's own test writes and removes ~/.tars/logs/traces.log: only in a throwaway home.
+assertThrowaway({ DATA_DIR, PRIVATE_DIR });
 
 /**
  * The share state Settings shows is read at once whatever the store holds, and holds nothing else back: a session
@@ -32,8 +39,12 @@ import type { TraceDb } from '../../electron/services/trace-db';
  *  8. What was read before is kept past a change: a request recorded since is not looked at, or a deleted session stays.
  *  9. Read in several goes, with sessions changing between two, the number differs from the one read in one go.
  * 10. A deletion made during a reading: the state counts from the moment before it.
- * 11. A reading or a count that fails leaves no line in the log, one per asker, or a line without its reason or its time,
- *     or one that runs over several lines.
+ * 11. A reading or a count that fails leaves no line in ~/.tars/logs/traces.log, where an installed Tars keeps it, or a
+ *     line without its reason or its time, or one that runs over several lines.
+ * 12. A failure that lasts writes a line at each ask, or at each new uploader; its end is not said; or a count that
+ *     fails and a state that is read say each other's end in turn.
+ * 13. The line holds a path, a quotation, or anything after one.
+ * 14. A reading cut by a quit is written as a failure.
  */
 
 const VERSION = '2.1.2-test';
@@ -49,7 +60,7 @@ const eligible: UploaderDeps['eligible'] = (q) => sessionRequestsTraced({
   recording: true, excludeClosedModels, pairs,
 }, q.requests ?? []);
 
-function uploaderOn(store: unknown): TraceUploader {
+function uploaderOn(store: unknown, shareLog?: ShareStateLog): TraceUploader {
   return new TraceUploader({
     store: store as TraceDb,
     installFile: path.join(os.tmpdir(), 'trace-share-state-no-install.json'),
@@ -61,6 +72,7 @@ function uploaderOn(store: unknown): TraceUploader {
     withdrawConsent: () => {},
     training: () => ({ value: false, owed: false }),
     trainingSent: () => {},
+    shareLog,
   });
 }
 
@@ -101,22 +113,43 @@ describe('one reading at a time', () => {
     expect(store.asked).toHaveLength(2);
   });
 
-  /** The one line a failure leaves in the log: what was not read, when, and why. */
-  const LINE = /^\[traces\] the share state was not read, \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z: disk I\/O error$/;
-
-  it('2 and 11: a reading that fails is told to every asker and once in the log, and the next ask reads again', async () => {
-    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+  it('2, 11 and 12: a reading that fails is told to every asker, its log says it once while it lasts, and once when it is over', async () => {
+    const lines: string[] = [];
+    const log = new ShareStateLog(line => { lines.push(line); });
     const store = held();
-    const u = uploaderOn(store);
-    const states = [u.state(), u.state()].map(s => Promise.resolve(s).then(() => 'answered', (e: Error) => e.message));
-    expect(store.asked).toHaveLength(1);
-    store.asked[0].reject(new Error('disk I/O error'));
-    expect(await Promise.all(states)).toEqual(['disk I/O error', 'disk I/O error']);
-    expect(said.mock.calls).toEqual([[expect.stringMatching(LINE)]]);
-    const again = u.state();
-    expect(store.asked).toHaveLength(2);
-    store.asked[1].resolve(EMPTY);
-    expect(await again).toMatchObject({ pendingSessions: 0 });
+    let u = uploaderOn(store, log);
+    const fail = async () => {
+      const states = [u.state(), u.state()].map(s => Promise.resolve(s).then(() => 'answered', (e: Error) => e.message));
+      store.asked.at(-1)!.reject(Object.assign(new Error('disk I/O\n error'), { code: 'SQLITE_IOERR_READ' }));
+      expect(await Promise.all(states)).toEqual(['disk I/O\n error', 'disk I/O\n error']);
+    };
+    await fail();
+    await fail();
+    // As the runtime makes one on a store opened again.
+    u = uploaderOn(store, log);
+    await fail();
+    expect(store.asked).toHaveLength(3);
+    expect(lines).toEqual(['[traces] reading the share state: failed, disk I/O error, SQLITE_IOERR_READ']);
+    for (let i = 0; i < 2; i++) {
+      const again = u.state();
+      store.asked.at(-1)!.resolve(EMPTY);
+      expect(await again).toMatchObject({ pendingSessions: 0 });
+    }
+    expect(lines.slice(1)).toEqual(['[traces] reading the share state: works again']);
+    await fail();
+    expect(lines).toHaveLength(3);
+  });
+
+  it('13: the line has the reason up to a path or a quotation, and nothing after it', () => {
+    const said = (e: unknown) => { let line = ''; new ShareStateLog(l => { line = l; }).failed('reading the share state', e); return line.replace('[traces] reading the share state: failed, ', ''); };
+    expect(said(Object.assign(new Error("ENOENT: no such file or directory, open '/work/project-a/a title.db'"), { code: 'ENOENT' }))).toBe('ENOENT: no such file or directory, open, ENOENT');
+    expect(said(new Error('unable to open C:\\work\\project-a now'))).toBe('unable to open');
+    expect(said(new Error('unable to open /work/project-a now'))).toBe('unable to open');
+    expect(said(new Error(`Unexpected token 'g', "go on" is not valid JSON`))).toBe('Unexpected token');
+    expect(said(new Error("the trace store's thread stopped: out of memory"))).toBe("the trace store's thread stopped: out of memory");
+    expect(said(new Error('"go on" is not valid JSON'))).toBe('no reason given');
+    expect(said(undefined)).toBe('no reason given');
+    expect(said(new Error('x'.repeat(5000))).length).toBe(200);
   });
 
   it('10: a deletion made during a reading: the state is read from its moment', async () => {
@@ -159,15 +192,49 @@ describe('one reading at a time', () => {
     expect(store.counts).toHaveLength(0);
   });
 
-  it('2 and 11: a count that fails is said once in the log, and the next ask starts another', async () => {
-    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+  it('2, 11 and 12: a count that fails is said once while it lasts, whatever states are read, and the next ask starts another', async () => {
+    const lines: string[] = [];
     const store = unread();
-    const u = uploaderOn(store);
+    const u = uploaderOn(store, new ShareStateLog(line => { lines.push(line); }));
+    for (let i = 0; i < 3; i++) {
+      await u.state();
+      expect(store.counts).toHaveLength(i + 1);
+      store.counts[i].reject(new Error('disk I/O error'));
+      await new Promise(r => setTimeout(r, 5));
+    }
+    expect(lines).toEqual(['[traces] counting the sessions to send: failed, disk I/O error']);
     await u.state();
-    store.counts[0].reject(new Error('disk I/O\n error'));
-    await vi.waitFor(() => expect(said.mock.calls).toEqual([[expect.stringMatching(LINE)]]));
-    await u.state();
-    expect(store.counts).toHaveLength(2);
+    store.counts[3].resolve();
+    await vi.waitFor(() => expect(lines.slice(1)).toEqual(['[traces] counting the sessions to send: works again']));
+  });
+});
+
+describe('the log an installed Tars keeps', () => {
+  const LOG = path.join(DATA_DIR, 'logs', 'traces.log');
+  afterEach(() => { fs.rmSync(LOG, { force: true }); });
+
+  it('11, 12 and 14: ~/.tars/logs/traces.log has the time and the reason, once, and nothing of a quit', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const runtime = await import('../../electron/services/traces-runtime');
+    const { beginQuit } = await import('../../electron/core/quit-state');
+    const written = () => (fs.existsSync(LOG) ? fs.readFileSync(LOG, 'utf8').split('\n').filter(Boolean) : []);
+    try {
+      const read = vi.spyOn(runtime.traceStore() as unknown as { uploadView(): Promise<unknown> }, 'uploadView');
+      const ask = () => Promise.resolve(runtime.traceUploader().state()).then(() => 'answered', () => 'failed');
+      read.mockRejectedValue(new Error('disk I/O error'));
+      expect([await ask(), await ask()]).toEqual(['failed', 'failed']);
+      expect(written()).toEqual([expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \[traces\] reading the share state: failed, disk I\/O error$/)]);
+      read.mockResolvedValue({ counts: { sent: 0 }, refused: [], queue: [] });
+      expect(await ask()).toBe('answered');
+      expect(written()).toHaveLength(2);
+      beginQuit();
+      read.mockRejectedValue(new Error('the trace store is closed'));
+      expect(await ask()).toBe('failed');
+      expect(written()).toHaveLength(2);
+    } finally {
+      runtime.stopTracesRuntime();
+      fs.rmSync(path.dirname(runtime.TRACES_DB_FILE), { recursive: true, force: true });
+    }
   });
 });
 
@@ -351,14 +418,16 @@ describe('on the store\'s own thread', () => {
     expect(first.all[0].pendingSessions, 'written before the count ended').toBeUndefined();
     let slowest = 0;
     let state = first.all[0];
-    while (state.pendingSessions === undefined && since() < 10 * 60_000) {
+    while (state.pendingSessions === undefined && since() < 5 * 60_000) {
       await new Promise(r => setTimeout(r, 100));
       const asked = performance.now();
       state = await u.state();
       slowest = Math.max(slowest, performance.now() - asked);
     }
-    console.log(`${SESSIONS} sessions, ${SESSIONS * REQUESTS} requests: the state in ${first.ms} ms, the session written in ${writtenMs} ms, the number in ${since()} ms, the slowest state after it ${Math.round(slowest)} ms`);
+    const numberMs = since();
+    console.log(`${SESSIONS} sessions, ${SESSIONS * REQUESTS} requests: the state in ${first.ms} ms, the session written in ${writtenMs} ms, the number in ${numberMs} ms, the slowest state after it ${Math.round(slowest)} ms`);
     expect(state.pendingSessions).toBe(SENDABLE + 1);
+    expect(numberMs, 'the number, within two minutes').toBeLessThan(120_000);
     expect(slowest).toBeLessThan(1000);
   }, 15 * 60_000);
 
@@ -373,7 +442,6 @@ describe('on the store\'s own thread', () => {
       ask(db.openTrace(session(`tr_quit_${i}`)));
       for (let k = 0; k < 5; k++) ask(db.ingest(request(`tr_quit_${i}`, 'open-coder-1', 'open-coder-1')));
     }
-    vi.spyOn(console, 'error').mockImplementation(() => {});
     const began = performance.now();
     // What a quit does (traces-runtime.ts flushTraces, then stopTracesRuntime).
     const finished = await db.idle(3000);
