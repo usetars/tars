@@ -1012,15 +1012,24 @@ silently drops to the GitHub-API fallback.
 Run it when a version starts, while there is time to update: `npm run release` asks the same thing at step 1a, dry run
 included, and stops there. `scripts/release-freshness.mjs` reads `package-lock.json` and each MCP server's, and refuses:
 
-- **an Electron that is behind**: a newer release of its major has been out for more than 14 days, or Electron no longer
-  follows that major (it follows its three newest). npm's advisories do not cover what an Electron release takes from
-  Chromium, so its age is the only sign;
-- **a package with a high or critical advisory** at npm, what builds and tests Tars included. The line says which, its
-  version and where it is: `the app`, `build and tests`, or the MCP server;
-- **no answer**: a service that is down, a list that stopped, an answer it cannot read whole. Each time it also asks npm
-  about a package known to have an advisory: if that one does not come back, neither would the others.
+- **an Electron that misses a severe fix**: a release of the same major that has it has been out for more than 14 days.
+  Electron's list of releases (releases.electronjs.org) gives the dates. The fixes come from Electron's own advisories on
+  GitHub, high and critical, from npm's on Electron, and from the notes of each release missed: "Backported fixes from
+  upstream ..." or "Updated Chromium to ...". Electron gives these no severity, so each counts as severe;
+- **an Electron no fix would come for**: a severe advisory that no release of its major fixes, or a major Electron no
+  longer follows (it follows its three newest);
+- **a high or critical advisory on a package that ships**. The line says which, its version and where it is: `the app` or
+  the MCP server. What ships is what npm does not mark `dev` in the lock, plus what the app's own code imports all the
+  same; a package counted in doubt is counted as shipped;
+- **no answer**: a service that is down, a list that stopped, an answer it cannot read whole, or a month of releases whose
+  notes name no fix, which means Electron writes them another way. Each time it also asks npm about a package known to
+  have an advisory: if that one does not come back, neither would the others. GitHub answers 60 questions an hour without
+  a sign-in, and a check asks one, plus one per release missed until the first fix.
 
-What cannot be updated yet is accepted by name, for 60 days at most, by the owner's decision. The list is private, as
+It warns, and passes, for an Electron that is only behind, for a fix out for 14 days or less, and for a high or critical
+advisory on what only builds or tests Tars (`build and tests`). A warning needs no acceptance.
+
+What is refused and cannot be updated yet is accepted by name, for 60 days at most, by the owner's decision. The list is private, as
 `check:names`'s is: `~/.tars-private/release-exceptions.json` (`TARS_RELEASE_EXCEPTIONS` names another file), and nothing
 of it is written in the repository, a commit or a pull request. Without it the check refuses; `[]` accepts nothing. The
 release says each package it accepted and until when, never the reason, and an advisory that is not named there still
@@ -1030,7 +1039,7 @@ stops it. An invented example:
 [{ "package": "some-package", "ids": ["GHSA-xxxx-xxxx-xxxx"], "reason": "why it can wait", "until": "2027-01-15" }]
 ```
 
-For Electron the ids are `behind` and `unsupported`. `npm run release:win` does not ask: it adds files to a version
+For Electron an id is an advisory's, `behind` (fixes from Chromium) or `unsupported`. `npm run release:win` does not ask: it adds files to a version
 already published, from the same commit. The landing site has its own lock and its own deployment, and is not read.
 
 #### Windows: `npm run release:win`
