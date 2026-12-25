@@ -27,11 +27,11 @@ import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
  * Reproduce: npx tsc -p electron/tsconfig.json && npx playwright test e2e/up-to-date-is-true.spec.ts
  */
 const SYSTEM = process.platform === 'win32' ? 'Windows' : process.platform === 'linux' ? 'Linux' : process.arch === 'x64' ? 'Intel Mac' : 'Mac';
-/** A release's files for the systems other than this one. */
 /** The file this system installs, as a release names it. */
 const OWN = process.platform === 'win32' ? 'Tars-Setup-99.0.0.exe'
   : process.platform === 'linux' ? `Tars-99.0.0-${process.arch === 'arm64' ? 'arm64' : 'x86_64'}.AppImage`
     : `Tars-99.0.0${process.arch === 'arm64' ? '-arm64' : ''}-mac.zip`;
+/** A release's files for the systems other than this one. */
 const OTHERS = process.platform === 'darwin' ? ['Tars-Setup-99.0.0.exe', 'latest.yml'] : ['Tars-99.0.0-arm64.dmg', 'Tars-99.0.0-arm64-mac.zip', 'latest-mac.yml'];
 
 test('the update row says "Up to date" only when it is', async () => {
