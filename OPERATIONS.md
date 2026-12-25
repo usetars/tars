@@ -441,8 +441,9 @@ Traces are `retain-on-failure`.
 
 ### A test on a real account
 
-A `*.live.spec.ts`, in any folder of `e2e/` and under any extension Playwright plays, is taken for a test on a real account until `SANS_COMPTE` (`e2e/qa-matrice/essais-reels.mjs`) names it with
-what answers instead of one. A new one is therefore held to the rule before anyone thinks of it. Play it by its name, alone:
+A `*.live.spec.ts`, in any folder of `e2e/` and under any extension Playwright plays, is taken for a test on a real account until
+`SANS_COMPTE` (`e2e/qa-matrice/essais-reels.mjs`) names it with what answers instead of one. A new one is therefore held to the
+rule before anyone thinks of it. Play it by its name, alone:
 
 ```bash
 E2E_LIVE=1 E2E_CODEX=<codex> npx playwright test e2e/codex-real.live.spec.ts --reporter=list
@@ -458,7 +459,9 @@ E2E_LIVE=1 E2E_CODEX=<codex> npx playwright test e2e/codex-real.live.spec.ts --r
   removes its sandboxes. `command.txt` says which options and tests a real run had, and not their values.
 - **A report is refused** before anything is played (`--reporter=list,json`, `html`): nothing reads one again.
 - **It shares a run with no other kind.** `npm run e2e`, a folder or a part of a name leaves the real ones aside and says which.
-  Every other test keeps its traces and pictures, the live ones on a stand-in included.
+  The whole suite's report lists them as skipped, each by its name (`e2e/real-account-tests.spec.ts`): today
+  `chrome-without-asking`, `codex-real`, `qwen-code` and `tars-rules-read-first`. Every other test keeps its traces and pictures,
+  the live ones on a stand-in included.
 - **A test that keeps its traces does not start on a real account**: `launchSandboxed` refuses a sandbox whose sign-in is a link
   out of it, or that holds a copy of the sign-in of the one who launches it, or a key of their environment. A variable is a key by
   its name, or by its value when its name says nothing.
@@ -486,7 +489,7 @@ says why; a red stays red whatever a later run says.
   no trace, video, picture, archive or HTML report. When it ends, each file it kept is compared with the sign-ins of the programs
   and searched for the forms tokens have. A file that holds one, or that cannot be read as text, is removed and the run is
   refused, naming the file and nothing of what it held. `A-RELIRE.txt` in a run directory means it was refused, or stopped before
-  it was read again: `--read` does not judge it. `RELU.txt` replaces it once everything was read and nothing refused. Another bench gets the same rule, unchanged itself, from
+  it was read again: `--read` does not judge it. `RELU.txt` replaces it once everything was read and nothing refused; a folder with neither is not judged either. Another bench gets the same rule, unchanged itself, from
   `node e2e/qa-matrice/relire.mjs <its output> <its sandbox home> -- <its command>`, whose output is a new or an empty folder. To read
   one again without a command, a test must have opened it: any other folder is refused, wherever it is.
 - **Two machines**: the CLIs whose sign-in stays on a Mac are played there, the others on the PC. Bring each run directory

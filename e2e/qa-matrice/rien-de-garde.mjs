@@ -200,7 +200,7 @@ export function masquer(v) {
 /** Une erreur que Playwright peut ecrire : son message et sa pile, masques, et rien de ce qu'elle portait. @param {unknown} err */
 export function erreurMasquee(err) {
   const sue = new Error(redactSecrets(err instanceof Error ? err.message : String(err)));
-  if (err instanceof Error) { sue.name = err.name; sue.stack = redactSecrets(err.stack ?? ''); }
+  if (err instanceof Error) { sue.name = redactSecrets(String(err.name)); sue.stack = redactSecrets(err.stack ?? ''); }
   return sue;
 }
 
@@ -397,11 +397,13 @@ export function avantDeJouer(dossier) {
   reprendreLesArrets();
 }
 
-/** Pourquoi ce dossier ne se juge pas, ou vide : un refus, ou un essai arrete avant d'avoir ete relu. @param {string} dossier */
+/** Pourquoi ce dossier ne se juge pas, ou vide : un refus, un essai arrete avant d'avoir ete relu, ou rien qui dise qu'il l'a ete. @param {string} dossier */
 export function refusDe(dossier) {
-  const temoins = temoinsDe(dossier);
+  const pourquoi = sansPreuve(dossier);
+  const temoins = fs.lstatSync(path.resolve(dossier), { throwIfNoEntry: false })?.isDirectory() ? temoinsDe(dossier) : [];
   const lignes = [...new Set(temoins.flatMap((t) => fs.readFileSync(t, 'utf8').split('\n').filter((l) => l.startsWith(REFUSE))))];
   if (temoins.length && !lignes.length) lignes.push(`${REFUSE}l'essai s'est arrete avant d'avoir ete relu : rien n'en est efface`);
+  if (pourquoi && !lignes.length) lignes.push(`${REFUSE}${pourquoi}, donc rien ne dit qu'il a ete relu : rien n'en est efface`);
   return lignes.length ? direTout(lignes) : '';
 }
 /** Les temoins de ce dossier et de ceux qu'il contient, sans suivre un lien. */
