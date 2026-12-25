@@ -40,7 +40,7 @@ function readSwitches(): Record<string, unknown> {
 }
 
 /** One owner's switch written, the file's other switches kept: Chrome's and this one share the file. */
-export function writeOwnerSwitch(key: string, value: boolean): void {
+export function writeOwnerSwitch(key: string, value: boolean | string[]): void {
   writeSecretFileSync(LEADS_SWITCH_FILE, `${JSON.stringify({ ...readSwitches(), [key]: value }, null, 2)}\n`);
 }
 

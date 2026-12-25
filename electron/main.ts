@@ -149,7 +149,7 @@ import { registerChatHandlers } from './handlers/chat-handlers';
 import { flushBus } from './services/bus-store';
 import { registerVaultHandlers } from './handlers/vault-handlers';
 import { registerVaultProjectFilesHandlers } from './handlers/vault-project-files-handlers';
-import { registerReviewHandlers } from './handlers/review-handlers';
+import { knownProjects, registerReviewHandlers } from './handlers/review-handlers';
 import { registerAgentQueueHandlers } from './handlers/agent-queue-handlers';
 import { registerTemplateHandlers } from './handlers/template-handlers';
 import { registerTeamTemplateHandlers } from './handlers/team-template-handlers';
@@ -714,7 +714,7 @@ app.whenReady().then(async () => {
   loadChromeSwitch();
   // And the owner's switch, leads answer their workers' questions (BAC-906), the same way and for the same reason.
   loadLeadsSwitch();
-  // And the owner's switch, agents are told of a red CI (services/ci-watch.ts).
+  // And the owner's switch, agents are told of a red CI, a project at a time (services/ci-watch.ts).
   loadCiSwitch();
   // A worker's question now its lead's: the lead is told to read it with its tool; refused at the delay, the lead
   // and the person are told (services/lead-answers.ts). Each decision reaches the window as it is written.
@@ -1346,15 +1346,16 @@ app.whenReady().then(async () => {
   // `gh` while the reports go out (the relay is on), for the user's event reports.
   startGithubWatch(() => [...agents.values()].map(agent => agent.projectPath).filter(Boolean), reportsOn);
 
-  // A check that turns red on main or on a pull request, told once to the agent that can repair it, while the owner's
-  // switch is on (services/ci-watch.ts).
+  // A check that turns red on main or on a pull request, told once to the agent that can repair it, for the
+  // projects the owner turned on (services/ci-watch.ts).
   chooseGh(app.isPackaged);
   const ciAgent = (agent: AgentStatus) => ({ id: agent.id, projectPath: agent.projectPath, folder: agent.worktreePath || agent.projectPath });
   startCiWatch(ciEveryMs(), {
-    repos: () => ciRepos([...agents.values()].map(agent => agent.projectPath).filter(Boolean)),
+    projects: () => [...agents.values()].map(agent => agent.projectPath).filter(Boolean),
+    repos: (on) => ciRepos(on, knownProjects()),
     gh: readGhAnswer,
-    results: () => readCiResults(appSettings.ciResultsFolder),
-    authors: (repos, branch, commit) => ciAuthors([...agents.values()].map(ciAgent), repos, branch, commit),
+    results: (repos) => readCiResults(appSettings.ciResultsFolder, repos),
+    authors: (on, repos, branch, commit) => ciAuthors([...agents.values()].filter(agent => on.includes(agent.projectPath)).map(ciAgent), repos, branch, commit),
     agent: (id) => { const agent = agents.get(id); return agent && ciAgent(agent); },
     tellAgent: (id, text) => { const agent = agents.get(id); return agent ? tellAgentAsTars(agent, text) : Promise.resolve('gone'); },
     tellOrchestrator: tellOrchestratorAsTars,

@@ -205,7 +205,7 @@ export function registerIpcHandlers(deps: IpcHandlerDependencies): void {
   registerChromeSwitchHandlers(ipcMain);
   // The owner's switch, leads answer their workers' questions (BAC-906): its own channel, kept in ~/.tars-private.
   registerLeadsSwitchHandlers(ipcMain);
-  // The owner's switch, agents are told of a red CI: its own channel, kept in ~/.tars-private.
+  // The owner's switch, agents are told of a red CI, a project at a time: its own channel, kept in ~/.tars-private.
   registerCiSwitchHandlers(ipcMain);
   registerTrayHandlers(deps);
   registerTracesHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, writeAppSettings: deps.writeAppSettings, bindEndpointProxy: ensureEndpointProxy });

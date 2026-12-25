@@ -26,7 +26,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *
  * Red on four mutants of ci-watch.ts: without `state.told[key] = now` after a note is typed (3: told again and again);
  * with 'CANCELLED' in RED, which is what reading the state of the whole gives (4: told of a cancellation); without
- * `forget(project)` when the switch changes (6: told the red of the pause); with every project taken as on once one is
+ * `forget` when the switch changes (6: told the red of the pause); with every project taken as on once one is
  * (7: the other's repository is read).
  *
  * Skipped on Windows: the stand-in gh is a script, which execFile cannot run there, and the stand-in agents start

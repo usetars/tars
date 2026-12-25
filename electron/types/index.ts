@@ -538,8 +538,9 @@ export interface AppSettings {
    */
   lessonSummaryAt?: { weekday: number; hour: number };
   /**
-   * The folder where a CI of the user's own writes one JSON file per check that ended, an absolute path: read by the CI
-   * watch beside GitHub's checks (services/ci-watch-sources.ts readCiResults). Unset, nothing is read.
+   * The folder where a CI of the user's own writes one JSON file per check that ended, in a folder named after the
+   * repository (`<this>/<repository>/<run>.json`), an absolute path: read by the CI watch beside GitHub's checks, for the
+   * repositories of the projects that are on (services/ci-watch-sources.ts readCiResults). Unset, nothing is read.
    */
   ciResultsFolder?: string;
   /**

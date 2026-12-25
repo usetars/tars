@@ -2824,13 +2824,17 @@ it, with the tars-relay plugin installed on Hermes, and send again." and sends n
   polling, reports nothing.
 
 **A red CI told to the agent that can repair it** (`services/ci-watch.ts`, SPECS.md; the owner's switch
-`tellsAgentsOfRedCi`, off by default, the relay not needed). It needs `gh` signed in, and reads GitHub every 2 minutes: 30
-reads an hour for up to five repositories. Until Settings has a switch: quit Tars, add `"tellsAgentsOfRedCi": true` to
-the object in `~/.tars-private/owner-switches.json`, start Tars. For a CI of your own, `ciResultsFolder` in
-`~/.tars/app-settings.json` names the folder it writes its results in, an absolute path. Tars never removes a file
-there. A red of yours that is meant to be: a line `Expected-CI: red` in the draft's last commit. What it did is in
-Tars's log under `[ci]`; what it told, in `~/.tars-private/ci-watch.json` (remove it, Tars closed, and the next read is a
-first one, which tells nothing).
+`tellsAgentsOfRedCi`, a project at a time, each off by default, the relay not needed). It needs `gh` signed in, and reads
+GitHub every 2 minutes, for the projects that are on and no other: 30 reads an hour for up to five repositories, none
+with every project off. Until the window has a switch: quit Tars, add
+`"tellsAgentsOfRedCi": ["/absolute/path/of/a/project"]` to the object in `~/.tars-private/owner-switches.json`, the path
+as the project's agents have it, start Tars. A project moved to another folder is off there until it is turned on. For a
+CI of your own, `ciResultsFolder` in `~/.tars/app-settings.json` names the folder it writes its results in, an absolute
+path, each repository's in a folder of its own named after it (`<ciResultsFolder>/<repository>/<run>.json`): a file
+anywhere else is not read. Tars never removes a file there. A red of yours that is meant to be: a line
+`Expected-CI: red` in the draft's last commit. What it did is in Tars's log under `[ci]`; what it
+told, in `~/.tars-private/ci-watch.json` (remove it, Tars closed, and the next read is a first one, which tells
+nothing).
 
 What the relay keeps, all in `~/.tars-private` (`0600`): `hermes-token` (the dashboard token, moved out of
 `~/.dorothy/hermes-connection.json` at the first read), `relay-sent.json` (what it sent: the list a reply is checked

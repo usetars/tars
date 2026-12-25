@@ -39,9 +39,10 @@ function repositoriesIn(project: string): string[] {
 /**
  * The GitHub repositories of these projects, each once with the projects that hold it. A project is often a folder of
  * several repositories and is none itself. A project whose own folder is the repository comes before one that only
- * holds a copy of it: its orchestrator is told first.
+ * holds a copy of it: its orchestrator is told first. Only these projects are read: a folder inside one of them that is
+ * itself another project of `known` (every project Tars knows) is that project's, and is left to it.
  */
-export async function ciRepos(projects: string[]): Promise<CiRepo[]> {
+export async function ciRepos(projects: string[], known: string[] = projects): Promise<CiRepo[]> {
   const found = new Map<string, CiRepo>();
   const add = async (folder: string, project: string) => {
     const repo = await originOf(folder);
@@ -51,8 +52,11 @@ export async function ciRepos(projects: string[]): Promise<CiRepo[]> {
     found.set(repo.toLowerCase(), entry);
   };
   const all = [...new Set(projects)];
+  const others = known.filter(p => !all.some(q => samePath(p, q)));
   for (const project of all) await add(project, project);
-  for (const project of all) for (const folder of repositoriesIn(project)) await add(folder, project);
+  for (const project of all) {
+    for (const folder of repositoriesIn(project)) if (!others.some(p => samePath(p, folder))) await add(folder, project);
+  }
   return [...found.values()];
 }
 
@@ -132,24 +136,26 @@ function runOf(text: string): CiRun | undefined {
 }
 
 /**
- * The results a CI of the user's own left in this folder, one JSON file per check that ended, of the last 7 days. No
- * folder, no result. Nothing is written or removed there: a file that cannot be read is left as it is, named once in
- * Tars's own log, and read again at the next pass, since it may be half written.
+ * The results a CI of the user's own left for these repositories, in a folder of `folder` named after each
+ * (`<folder>/harbor/` for `acme/harbor`): one JSON file per check that ended, of the last 7 days. The folder of any
+ * other repository is not opened. No folder, no result. Nothing is written or removed there: a file that cannot be read
+ * is left as it is, named once in Tars's own log, and read again at the next pass, since it may be half written.
  */
-export function readCiResults(folder: string | undefined): CiRun[] {
+export function readCiResults(folder: string | undefined, repos: string[]): CiRun[] {
   if (!folder || !path.isAbsolute(folder)) return [];
   const files: Array<{ file: string; name: string; at: number }> = [];
-  try {
-    for (const name of fs.readdirSync(folder)) {
+  for (const repo of new Set(repos.map(r => r.split('/')[1] ?? ''))) {
+    if (!/^[A-Za-z0-9_.-]+$/.test(repo) || /^\.+$/.test(repo)) continue;
+    let names: string[] = [];
+    try { names = fs.readdirSync(path.join(folder, repo)); } catch { /* none written for it */ }
+    for (const name of names) {
       if (!name.endsWith('.json')) continue;
-      const file = path.join(folder, name);
+      const file = path.join(folder, repo, name);
       try {
         const st = fs.lstatSync(file);
         if (st.isFile() && Date.now() - st.mtimeMs <= RESULT_AGE_MS) files.push({ file, name, at: st.mtimeMs });
       } catch { /* gone since it was listed */ }
     }
-  } catch {
-    return [];
   }
   const runs: CiRun[] = [];
   for (const { file, name } of files.sort((a, b) => b.at - a.at).slice(0, MAX_RESULTS)) {
