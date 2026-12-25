@@ -2,11 +2,12 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { problemsOf } from '../../e2e/matrix-both.mjs';
 
 /**
  * The CLI matrix's two shells (e2e/cli-matrix.spec.ts), played one at a time on a machine each
- * (`E2E_MATRIX_SHELL=classic` or `new`) or both at once on one (`npm run e2e:matrix -- --workers=2`). Playwright is
+ * (`E2E_MATRIX_SHELL=partial-classic` or `partial-new`) or both at once on one (`npm run e2e:matrix -- --workers=2`). Playwright is
  * asked for the list of what it would play: no app is started.
  *
  * How it can fail, written before the change (2026-12-25):
@@ -27,6 +28,12 @@ import { spawnSync } from 'node:child_process';
  *    twin skipped, or a mere list of the tests.
  * 10. The rule exists and the matrix's project does not have it; or the default suite gets it, whose specs skip
  *     themselves for reasons of their own.
+ *
+ * Added the same day, before the change: half a matrix was called green.
+ * 11. One shell alone is green under a name that does not say it is partial: the words that chose it, or a filter
+ *     that leaves the other out (--grep, a line, a shard).
+ * 12. Two halves pass for a matrix when one is missing, red, played twice in place of the other, cut to some CLIs, or
+ *     was played on other code; or when nothing could be read. Or a whole one is refused.
  */
 
 const REPO = path.resolve(__dirname, '..', '..');
@@ -52,8 +59,8 @@ function list(args: string[], shell?: string, only?: string): { status: number |
 describe('the CLI matrix, one shell per process', () => {
   it('1. the two shells apart are the whole matrix, each test once', () => {
     const whole = list([SPEC]);
-    const classic = list([SPEC], 'classic');
-    const fresh = list([SPEC], 'new');
+    const classic = list([SPEC], 'partial-classic');
+    const fresh = list([SPEC], 'partial-new');
 
     expect(whole.titles, whole.out).toHaveLength(2);
     expect(classic.titles, classic.out).toHaveLength(1);
@@ -61,11 +68,11 @@ describe('the CLI matrix, one shell per process', () => {
     expect([...classic.titles, ...fresh.titles].sort()).toEqual(whole.titles);
   }, 120_000);
 
-  it('2. refuses a shell it does not know, and names the two it does', () => {
-    const r = list([], 'clasic');
+  it.each(['clasic', 'classic', 'new'])('2, 11. refuses %s, and names the two words that say a run is partial', word => {
+    const r = list([], word);
 
     expect(r.status, r.out).not.toBe(0);
-    expect(r.out).toContain('E2E_MATRIX_SHELL must be classic or new');
+    expect(r.out).toContain('E2E_MATRIX_SHELL must be partial-classic or partial-new');
   }, 60_000);
 
   it('3. the two shells and the live twin never take the same port', () => {
@@ -122,27 +129,37 @@ describe('a matrix that played nothing', () => {
   const made: string[] = [];
   afterEach(() => { for (const dir of made.splice(0)) fs.rmSync(dir, { recursive: true, force: true }); });
 
+  const TITLES = ['every cli', 'every cli (new interface)'];
   /** Real Playwright, on two files named as the matrix's whose tests open nothing, with the matrix's rule. */
-  function play(shells: Array<'plays' | 'is skipped'>, args: string[] = []): { status: number | null; out: string } {
+  function play(shells: Array<'plays' | 'is skipped'>, args: string[] = [], shell?: string): { status: number | null; out: string; run: string } {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-matrix-played-'));
     made.push(root);
     fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(root, 'node_modules'), 'junction');
     fs.writeFileSync(path.join(root, 'playwright.config.js'), "module.exports = { testDir: '.', testIgnore: '**/node_modules/**', reporter: 'list' };\n");
     const test = (title: string, how: string) => `test${how === 'plays' ? '' : '.skip'}('${title}', () => {});\n`;
     const head = "const { test } = require('@playwright/test');\n";
-    fs.writeFileSync(path.join(root, 'cli-matrix.spec.js'), head + shells.map((how, i) => test(`shell ${i + 1}`, how)).join(''));
+    const asked = (i: number) => `if ([undefined, '${['partial-classic', 'partial-new'][i]}'].includes(process.env.E2E_MATRIX_SHELL)) `;
+    fs.writeFileSync(path.join(root, 'cli-matrix.spec.js'), head + shells.map((how, i) => asked(i) + test(TITLES[i], how)).join(''));
     fs.writeFileSync(path.join(root, 'cli-matrix.live.spec.js'), head + test('live', 'is skipped'));
+    const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { cwd: root });
+    git('init', '-q');
+    git('add', 'playwright.config.js', 'cli-matrix.spec.js', 'cli-matrix.live.spec.js');
+    git('commit', '-q', '--no-verify', '-m', 'the matrix');
+    const env: NodeJS.ProcessEnv = { ...process.env, PW_TEST_REPORTER: RULE };
+    delete env.E2E_MATRIX_SHELL;
+    delete env.E2E_MATRIX_ONLY;
+    if (shell) env.E2E_MATRIX_SHELL = shell;
     const cli = path.join(REPO, 'node_modules', '@playwright', 'test', 'cli.js');
-    const r = spawnSync(process.execPath, [cli, 'test', ...args], { cwd: root, env: { ...process.env, PW_TEST_REPORTER: RULE }, encoding: 'utf8' });
-    return { status: r.status, out: `${r.stdout}${r.stderr}` };
+    const r = spawnSync(process.execPath, [cli, 'test', ...args], { cwd: root, env, encoding: 'utf8' });
+    return { status: r.status, out: `${r.stdout}${r.stderr}`, run: path.join(root, 'test-results') };
   }
 
   it('7. is red when one of the two shells was skipped, and names it', () => {
     const r = play(['plays', 'is skipped']);
 
     expect(r.status, r.out).toBe(1);
-    expect(r.out).toContain('[matrix] played nothing: shell 2');
-    expect(r.out).not.toContain('played nothing: shell 1');
+    expect(r.out).toContain(`[matrix] played nothing: ${TITLES[1]}`);
+    expect(r.out).not.toContain(`played nothing: ${TITLES[0]}\n`);
   }, 60_000);
 
   it('8. is red when every test was skipped', () => {
@@ -167,6 +184,61 @@ describe('a matrix that played nothing', () => {
     expect(played.status, played.out).toBe(0);
     expect(listed.status, listed.out).toBe(0);
   }, 60_000);
+
+  it.each([
+    ['--grep', ['--grep', 'new interface'], 'classic'],
+    ['--grep-invert', ['--grep-invert', 'new interface'], 'new'],
+  ])('11. is red when %s leaves a shell out, and names it', (_what, args, left) => {
+    const r = play(['plays', 'plays'], args);
+
+    expect(r.status, r.out).toBe(1);
+    expect(r.out).toContain(`[matrix] not in this run: the ${left} shell`);
+  }, 60_000);
+
+  it('11, 12. a shell played alone says it is partial, and only the two together are the matrix', () => {
+    const halves = [play(['plays', 'plays'], [], 'partial-classic'), play(['plays', 'plays'], [], 'partial-new')];
+    const both = (...runs: string[]) => {
+      const r = spawnSync(process.execPath, [path.join(REPO, 'e2e', 'matrix-both.mjs'), ...runs], { encoding: 'utf8' });
+      return { status: r.status, out: `${r.stdout}${r.stderr}` };
+    };
+
+    for (const half of halves) {
+      expect(half.status, half.out).toBe(0);
+      expect(half.out).toContain('[matrix] PARTIAL');
+    }
+    const [classic, fresh] = halves.map(half => half.run);
+    const together = both(classic, fresh);
+    expect(together.status, together.out).toBe(0);
+    for (const runs of [[classic], [fresh], [classic, classic], [], [classic, `${fresh}-gone`]]) {
+      const r = both(...runs);
+      expect(r.status, `${runs.length} run(s): ${r.out}`).toBe(1);
+      expect(r.out).not.toContain('green');
+    }
+  }, 120_000);
+
+  type Result = { tree: string | null; only: string | null; status: string; shells: Record<string, string> };
+  const half = (shell: string, more: Partial<Result> = {}): Result => ({ tree: 'a1', only: null, status: 'passed', shells: { [shell]: 'passed' }, ...more });
+
+  it('12. takes two green halves of the same code, or one whole run', () => {
+    expect(problemsOf([half('classic'), half('new')])).toEqual([]);
+    expect(problemsOf([half('classic', { shells: { classic: 'passed', new: 'passed' } })])).toEqual([]);
+  });
+
+  it.each<[string, Array<Result | null>, string]>([
+    ['nothing', [], 'the classic shell was not played'],
+    ['one half', [half('new')], 'the classic shell was not played'],
+    ['the same half twice', [half('classic'), half('classic')], 'the new shell was not played'],
+    ['a half more, red', [half('classic'), half('new'), half('new', { status: 'failed', shells: { new: 'failed' } })], 'run 3 ended failed'],
+    ['a red half', [half('classic'), half('new', { status: 'failed', shells: { new: 'failed' } })], 'the new shell ended failed'],
+    ['a half cut short', [half('classic'), half('new', { status: 'interrupted' })], 'run 2 ended interrupted'],
+    ['a skipped half', [half('classic'), half('new', { shells: { new: 'skipped' } })], 'the new shell ended skipped'],
+    ['a half for some CLIs only', [half('classic', { only: 'claude,codex' }), half('new')], 'run 1 played only claude,codex'],
+    ['halves of two codes', [half('classic'), half('new', { tree: 'b2' })], 'not played on the same code'],
+    ['a half whose code is unknown', [half('classic', { tree: null }), half('new', { tree: null })], 'run 1 does not say what code it played'],
+    ['a run that cannot be read', [half('classic'), null], 'run 2 left no result'],
+  ])('12. refuses %s', (_what, results, said) => {
+    expect(problemsOf(results).join('\n')).toContain(said);
+  });
 
   it('10. the matrix has the rule, and the default suite does not', async () => {
     const before = { ...process.env };

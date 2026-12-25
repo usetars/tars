@@ -260,10 +260,10 @@ async function e2eAuto(cwd: string, env: Record<string, string> = {}) {
   made.push(bin);
   const calls = path.join(bin, 'calls');
   // With E2E_MATRIX when it is set: without it the matrix's project does not exist (playwright.config.ts).
-  fs.writeFileSync(path.join(bin, 'npx'), `#!/bin/sh\necho "$*\${E2E_MATRIX:+ E2E_MATRIX=$E2E_MATRIX}" >> "${calls}"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'npx'), `#!/bin/sh\necho "$*\${E2E_MATRIX:+ E2E_MATRIX=$E2E_MATRIX}\${E2E_MATRIX_ONLY:+ cut to some CLIs}\${E2E_MATRIX_SHELL:+ cut to one shell}" >> "${calls}"\n`, { mode: 0o755 });
   // On Windows the script runs npx as node <npm's bin>\npx-cli.js (scripts/npm-command.mjs), found
   // through npm_execpath: the same fake, in JavaScript. macOS and Linux still take `npx` off the PATH.
-  fs.writeFileSync(path.join(bin, 'npx-cli.js'), `require('fs').appendFileSync(${JSON.stringify(calls)}, process.argv.slice(2).join(' ') + (process.env.E2E_MATRIX ? ' E2E_MATRIX=' + process.env.E2E_MATRIX : '') + '\\n');\n`);
+  fs.writeFileSync(path.join(bin, 'npx-cli.js'), `require('fs').appendFileSync(${JSON.stringify(calls)}, process.argv.slice(2).join(' ') + (process.env.E2E_MATRIX ? ' E2E_MATRIX=' + process.env.E2E_MATRIX : '') + (process.env.E2E_MATRIX_ONLY ? ' cut to some CLIs' : '') + (process.env.E2E_MATRIX_SHELL ? ' cut to one shell' : '') + '\\n');\n`);
   const childEnv: NodeJS.ProcessEnv = { ...gitEnv, PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}` };
   delete childEnv.SCOPE_BASE;
   // Every spelling: a worker can hold NPM_EXECPATH, and Windows would hand the child that one, the real npm.
@@ -427,6 +427,17 @@ describe.concurrent('the base a branch is compared against', { timeout: 30_000 }
     expect(run.output).toContain('SKIPPING the end to end suite.');
     expect(run.output).toContain('Running the CLI matrix: 1 changed file(s) can reach a delegation.');
     expect(run.output).toContain('mcp-orchestrator/src/tools/agents.ts: can reach a delegation, or is unclassified');
+    expect(run.suite).toBe('playwright test --project=matrix E2E_MATRIX=1');
+  });
+
+  // Left in a terminal by somebody who was reproducing one pair, they would cut the matrix and leave it green.
+  it('runs the whole CLI matrix, whatever cut of it the terminal still names', async ({ expect }) => {
+    const repo = await cloneBehindOrigin('fresh');
+    write(repo.dir, 'mcp-orchestrator/src/tools/agents.ts', 'export const delegated = 2;\n');
+    await commitAll(repo.dir, 'an MCP server change');
+
+    const run = await e2eAuto(repo.dir, { E2E_MATRIX_ONLY: 'claude,codex', E2E_MATRIX_SHELL: 'partial-classic' });
+
     expect(run.suite).toBe('playwright test --project=matrix E2E_MATRIX=1');
   });
 
