@@ -1,4 +1,6 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
+import * as fs from 'fs';
+import * as path from 'path';
 
 /**
  * After Tars or one of its shared tool servers was away for more than 45 s, each open agent has its tools again without
@@ -11,19 +13,23 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  * 2. an absence of 45 s or less, or the computer's own sleep, types something;
  * 3. it is typed during a turn, right at a turn's end, over a text the person began, just after one of their keys, with
  *    a question, a menu or another view on the screen, into a CLI that starts, or where Tars cannot see the screen;
+ *    or over a text the field shows and Tars never saw typed, or while keys typed as Tars was held may still wait;
+ *    or the grey hint Claude Code draws in its empty field is taken for a text, and it is never typed;
  * 4. one return types it more than once: two servers back one after the other, or a second return while one waits; or
  *    it is typed though the agent's tools have all answered since;
  * 5. it is typed into an agent with no terminal, into a Claude Code older than 2.1.284 or of a version nobody said, or
  *    into an agent that never asked for Tars's tools;
  * 6. a third try is typed; or two tries without the tools leave the window unaware; or tools that answer, or a command
  *    that found nothing to reconnect, are told as cut; or an agent stays told as cut once its tools answer;
- * 7. a try leaves no line in the log with the agent and the try;
+ * 7. a try leaves no line in the log with its time, the agent and the try;
  * 8. another CLI is typed into, or nothing is known of it;
  * 9. asked again from the window, nothing is tried, or it goes over what the person is doing; or a CLI Tars has no
  *    command for is said to be tried;
  * 10. a message sent right behind the command goes in before the command is done, or never goes in;
  * 11. the command goes in as a message: a sender's line before it, or what the CLI is owed spent on it;
- * 12. a stream left open, or a request refused, is read as tools that answer.
+ * 12. a stream left open, or a request refused, is read as tools that answer;
+ * 13. many agents at rest get it at the same instant, or the last of them waits without end, or those that wait their
+ *     turn come after another agent's second try.
  */
 
 const { tmpHome, record, log, told } = vi.hoisted(() => ({
@@ -47,10 +53,10 @@ vi.mock('electron', () => ({
 vi.mock('../../../electron/utils/broadcast', () => ({
   broadcastToAllWindows: (channel: string, data: { agentId: string; state: string | null }) => { if (channel === 'agent:tools') told.push(data); },
 }));
-vi.mock('../../../electron/services/agent-tmp', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../../../electron/services/agent-tmp')>(),
-  retentionLog: (line: string) => { log.push(line); },
-}));
+vi.mock('../../../electron/services/agent-tmp', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../electron/services/agent-tmp')>();
+  return { ...actual, retentionLog: (line: string, file?: string) => { log.push(line); actual.retentionLog(line, file); } };
+});
 vi.mock('../../../electron/services/agent-truth', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../electron/services/agent-truth')>(),
   lastLocalCommandAt: () => record.at,
@@ -72,7 +78,10 @@ import type { AgentStatus } from '../../../electron/types';
 const COMMAND = '\x1b[200~/mcp reconnect all\x1b[201~';
 const UA = 'claude-code/2.1.358 (cli)';
 const RULE = '─'.repeat(100);
-const FIELD = ['● Done.', '', RULE, '❯ ', RULE, '  ? for shortcuts'];
+/** Claude Code's field as its recordings draw it (fixtures/terminal-streams): its mark, a hard space, then its caret in reverse video. */
+const CARET = '\x1b[7m \x1b[27m';
+const field = (...rows: string[]) => ['● Done.', '', RULE, ...rows, RULE, '  ? for shortcuts'];
+const FIELD = field(`❯\u00a0${CARET}`);
 const KANBAN = 'claude-mgr-kanban';
 const VAULT = 'claude-mgr-vault';
 const UP = { port: 1, secret: 's' };
@@ -150,6 +159,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+afterAll(() => { fs.rmSync(tmpHome, { recursive: true, force: true }); });
+
 describe('when the tools come back after an absence', () => {
   it('1, 7, 11. held more than 45 s, Tars types the command once at rest, bare, and logs it', async () => {
     const t = open('a');
@@ -161,6 +172,20 @@ describe('when the tools come back after an absence', () => {
     const tries = log.filter(l => l.includes('/mcp reconnect all'));
     expect(tries).toHaveLength(1);
     expect(tries[0]).toMatch(/Agent a.*\(a\).*1 of 2/);
+  });
+
+  it('7. the log file has the time of each try, the agent and the try', async () => {
+    const t = open('timed');
+    asked('timed');
+    held(60_000);
+    const from = Date.now();
+    await entered(t);
+    const lines = fs.readFileSync(path.join(tmpHome, '.tars', 'logs', 'tools.log'), 'utf8').split('\n');
+    const line = lines.find(l => l.includes('(timed)') && l.includes('/mcp reconnect all'));
+    expect(line).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z \[tools\] Agent timed \(timed\): .*1 of 2$/);
+    const at = Date.parse(line!.split(' ')[0]);
+    expect(at).toBeGreaterThan(from);
+    expect(at).toBeLessThan(Date.now());
   });
 
   it('1. every open agent on Claude Code gets it, whatever provider runs it', async () => {
@@ -294,6 +319,70 @@ describe('what the person or the agent is doing', () => {
     expect(t.written).toEqual([]);
     t.show(FIELD);
     await pass(30_000);
+    expect(commands(t)).toBe(1);
+  });
+
+  it.each([
+    ['a text recalled from the history', field(`❯\u00a0fix the build${CARET}`)],
+    ['a text with the caret back at its start', field('❯\u00a0\x1b[7mf\x1b[27mix the build')],
+    ['one letter under the caret', field('❯\u00a0\x1b[7mx\x1b[27m')],
+    ['a text whose first line is empty', field('❯\u00a0', `  fix the build${CARET}`)],
+    ['a new line and nothing else', field('❯\u00a0', `  ${CARET}`)],
+    ['spaces', field(`❯\u00a0   ${CARET}`)],
+    ['a dictated text, dim until it is sure', field(`❯\u00a0\x1b[2mfix the build\x1b[22m${CARET}`)],
+    ['a hint beside a text', field('❯\u00a0\x1b[7mf\x1b[27mix \x1b[2mthe build\x1b[22m')],
+    ['a grey Tars does not know for a hint', field('❯\u00a0\x1b[7mT\x1b[27m\x1b[38;5;246mry "fix the build"\x1b[39m')],
+    ['no caret in the field', field('❯\u00a0')],
+    ['a mark with no field around it', ['● Done.', '', `❯\u00a0${CARET}`, '  ? for shortcuts']],
+  ])('3. with %s in the field shown, though Tars saw no key, it types nothing until that field is empty', async (_what, rows) => {
+    const t = open('a');
+    asked('a');
+    t.show(rows);
+    held(60_000);
+    await pass(300_000);
+    expect(t.written).toEqual([]);
+    expect(stateOf('a')).toBe('waiting');
+    t.show(FIELD);
+    await pass(30_000);
+    expect(commands(t)).toBe(1);
+  });
+
+  it.each([
+    ['the hint Claude Code draws in it: its first letter under the caret, the rest dim', field('❯\u00a0\x1b[7mT\x1b[27m\x1b[2mry "fix the build"\x1b[22m')],
+    ['the terminal\'s own caret in it', [...field('❯\u00a0').slice(0, -1), '  ? for shortcuts\x1b[4;3H']],
+  ])('3. an empty field is empty with %s', async (_what, rows) => {
+    const t = open('a');
+    asked('a');
+    t.show(rows);
+    held(60_000);
+    await pass(30_000);
+    expect(commands(t)).toBe(1);
+  });
+
+  it('3. keys typed while Tars was held a moment are read before anything is typed', async () => {
+    const t = open('a');
+    asked('a');
+    held(60_000);
+    await pass(12_000);
+    expect(t.written).toEqual([]);
+    // Held 2 s just before the look that would type: its timer runs before the keys that waited.
+    held(2_000);
+    await pass(3_000);
+    expect(t.written).toEqual([]);
+    writeHumanInput(t as never, 'my own words');
+    await pass(300_000);
+    expect(t.written).toEqual(['my own words']);
+  });
+
+  it('3. held a moment with no key waiting, it is typed a little later', async () => {
+    const t = open('a');
+    asked('a');
+    held(60_000);
+    await pass(12_000);
+    held(2_000);
+    await pass(3_000);
+    expect(t.written).toEqual([]);
+    await pass(12_000);
     expect(commands(t)).toBe(1);
   });
 
@@ -494,6 +583,57 @@ describe('how many times, and what the window is told', () => {
     await pass(600_000);
     expect(commands(t)).toBe(2);
     expect(stateOf('a')).toBe('cut');
+  });
+});
+
+describe('many agents at rest', () => {
+  const IDS = Array.from({ length: 30 }, (_, i) => `n${i}`);
+  /** Thirty agents after a return, looked at every second for `seconds`: each command typed, by which agent and at which second. */
+  async function thirty(seconds: number, whenTyped?: (id: string) => void) {
+    const fleet = IDS.map(id => ({ id, t: open(id), seen: 0 }));
+    for (const id of IDS) asked(id);
+    held(60_000);
+    const typed: Array<{ id: string; second: number }> = [];
+    for (let second = 1; second <= seconds; second++) {
+      await pass(1_000);
+      for (const one of fleet) {
+        if (commands(one.t) === one.seen) continue;
+        one.seen++;
+        typed.push({ id: one.id, second });
+        whenTyped?.(one.id);
+      }
+    }
+    return typed;
+  }
+  const mostWithin = (typed: Array<{ second: number }>, seconds: number) =>
+    Math.max(...typed.map(a => typed.filter(b => b.second >= a.second && b.second < a.second + seconds).length));
+
+  it('13. tools that come back: five at a time, the thirtieth within a minute', async () => {
+    const typed = await thirty(60, id => asked(id));
+    expect(mostWithin(typed, 5)).toBe(5);
+    expect(new Set(typed.map(x => x.id)).size).toBe(30);
+    expect(typed).toHaveLength(30);
+    expect(toolsStates()).toEqual([]);
+  });
+
+  it('13. tools that never answer: five in any 15 s, every first try before any second one, all of them within four minutes', async () => {
+    const typed = await thirty(240);
+    expect(mostWithin(typed, 15)).toBe(5);
+    expect(new Set(typed.slice(0, 30).map(x => x.id)).size).toBe(30);
+    expect(typed).toHaveLength(60);
+  });
+
+  it('13. an agent that is busy keeps no other from its turn', async () => {
+    const t = open('free');
+    for (const id of ['b0', 'b1', 'b2', 'b3', 'b4', 'b5']) {
+      open(id);
+      asked(id);
+      agents.get(id)!.status = 'running';
+    }
+    asked('free');
+    held(60_000);
+    await pass(30_000);
+    expect(commands(t)).toBe(1);
   });
 });
 
