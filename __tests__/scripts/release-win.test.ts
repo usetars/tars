@@ -42,7 +42,17 @@ import { Refusal } from '../../scripts/release.mjs';
  *    its commit;
  *  - GitHub changing during the minutes of the build (a newer release, a
  *    Windows file, the tag moved) and the upload going ahead regardless;
- *  - npm not found to run the build reported as a crash rather than a refusal.
+ *  - npm not found to run the build reported as a crash rather than a refusal;
+ *  - `--build-only`, for a machine with no right to write on GitHub: anything
+ *    sent, even with a token there and a release waiting for the files; gh
+ *    needed at all; a build that failed a check left with a record that says it
+ *    passed, its own or an earlier one's; the sizes and fingerprints not said;
+ *  - `--publish-built`, for the files that came from there: a file missing,
+ *    changed or of another build sent; the record itself changed with the files,
+ *    or of another version, commit or repository; a check of the release (the
+ *    tag, the latest, a Windows file already there) left out; latest.yml sent
+ *    first; something built, or electron asked for; one file sent when another
+ *    is refused.
  * No test runs electron-builder or reaches GitHub: the build is a function that
  * lays files out, and gh is the fake.
  */
@@ -61,6 +71,16 @@ describe('what it is asked', () => {
     expect(parseArgs([])).toEqual({ dryRun: false });
     expect(parseArgs(['--dry-run'])).toEqual({ dryRun: true });
     for (const argv of [['--publish'], ['--n', '3'], ['--dry']]) expect(() => parseArgs(argv)).toThrow(Refusal);
+  });
+
+  it('reads --build-only and --publish-built alone, the second with its folder and its record\'s sha256', () => {
+    const record = 'a'.repeat(64);
+    expect(parseArgs(['--build-only'])).toEqual({ dryRun: false, buildOnly: true });
+    expect(parseArgs(['--publish-built', 'received', record])).toEqual({ dryRun: false, publishBuilt: { folder: 'received', record } });
+    for (const argv of [
+      ['--build-only', '--dry-run'], ['--dry-run', '--build-only'], ['--build-only', '--publish-built', 'received', record],
+      ['--publish-built'], ['--publish-built', 'received'], ['--publish-built', 'received', 'abc'], ['--publish-built', record, 'received'],
+    ]) expect(() => parseArgs(argv), argv.join(' ')).toThrow(Refusal);
   });
 
   it('hands electron-builder the Windows config, for Windows, never publishing by itself, and no version of its own', () => {
@@ -589,6 +609,167 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
       expect(out).toContain('release:win: stopped. cannot find npm-cli.js to run npm without a shell');
     }
     expect(built).toEqual([]);
+    expect(writes()).toEqual([]);
+  });
+
+  // ── Built on one machine, sent from another ──────────────────────────────
+
+  const RECORD = `Tars-Windows-${VERSION}-built.json`;
+  const hex = (bytes: Buffer) => sha256(bytes).slice('sha256:'.length);
+
+  it('--build-only: builds, checks, says the sizes and fingerprints, and sends nothing, with a token and a release there to take the files', async () => {
+    const { dir, head } = co();
+    gh.setState(releasedOnMac(head));
+    gh.allowPublishing();
+    const refs = git(dir, 'ls-remote', 'origin');
+    process.env.GH_TOKEN = 'a-token-that-could-write';
+    process.env.GITHUB_TOKEN = 'a-token-that-could-write';
+
+    const { code, out } = await releaseWin(dir, '--build-only');
+
+    expect(code).toBe(0);
+    // gh is not run at all, to write or to read: the machine needs neither gh nor an account.
+    expect(gh.calls()).toEqual([]);
+    expect(git(dir, 'ls-remote', 'origin')).toBe(refs);
+    expect(gh.state()).toEqual(releasedOnMac(head));
+    expect(built).toHaveLength(1);
+    expect(built[0].env).not.toHaveProperty('GH_TOKEN');
+    expect(built[0].env).not.toHaveProperty('GITHUB_TOKEN');
+
+    const release = path.join(dir, 'release');
+    const recorded = fs.readFileSync(path.join(release, RECORD));
+    const files = Object.fromEntries(WINDOWS_FILES.map(name => {
+      const bytes = fs.readFileSync(path.join(release, name));
+      return [name, { size: bytes.length, sha256: hex(bytes) }];
+    }));
+    expect(JSON.parse(recorded.toString())).toEqual({ version: VERSION, commit: head, repo: REPO, files });
+    for (const [name, { size, sha256: print }] of Object.entries(files)) expect(out).toContain(`${name}  ${size} bytes  sha256 ${print}`);
+    expect(out).toContain(`--publish-built <folder> ${hex(recorded)}`);
+  });
+
+  it('--build-only: a build that fails a check leaves no record, not even an earlier build\'s', async () => {
+    const { dir } = co();
+    expect((await releaseWin(dir, '--build-only')).code).toBe(0);
+    const record = path.join(dir, 'release', RECORD);
+    expect(fs.existsSync(record)).toBe(true);
+    duringBuild = () => winBuild(path.join(dir, 'release'), VERSION, { noConpty: true });
+
+    const { code, out } = await releaseWin(dir, '--build-only');
+
+    expect(code).toBe(1);
+    expect(out).toMatch(/conpty\.dll/);
+    expect(fs.existsSync(record)).toBe(false);
+  });
+
+  it('--build-only: refuses a HEAD that is not origin/main', async () => {
+    const { dir } = co();
+    fs.writeFileSync(path.join(dir, 'README.md'), 'not pushed\n');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'local only');
+    const { code, out } = await releaseWin(dir, '--build-only');
+    expect(code).toBe(1);
+    expect(out).toContain('is not origin/main');
+    expect(built).toEqual([]);
+  });
+
+  /** A Windows build made with --build-only, received in a folder of its own beside a checkout that never built. */
+  async function received() {
+    const { root, dir, head } = co();
+    gh.setState(releasedOnMac(head));
+    gh.allowPublishing();
+    expect((await releaseWin(dir, '--build-only')).code).toBe(0);
+    const folder = path.join(root, 'received');
+    fs.mkdirSync(folder);
+    for (const name of [...WINDOWS_FILES, RECORD]) fs.copyFileSync(path.join(dir, 'release', name), path.join(folder, name));
+    fs.rmSync(path.join(dir, 'release'), { recursive: true });
+    built = [];
+    const print = () => hex(fs.readFileSync(path.join(folder, RECORD)));
+    return {
+      root, dir, head, folder, print,
+      /** Writes the record again, as someone who changes the files would. */
+      record(change: (record: { version: string; commit: string; repo: string; files: Record<string, { size: number; sha256: string }> }) => void) {
+        const record = JSON.parse(fs.readFileSync(path.join(folder, RECORD), 'utf8'));
+        change(record);
+        fs.writeFileSync(path.join(folder, RECORD), JSON.stringify(record));
+      },
+    };
+  }
+
+  it('--publish-built: sends the four files received, latest.yml last, and builds nothing', async () => {
+    const { root, dir, head, folder, print } = await received();
+    // The machine that sends does not build: electron is not asked for.
+    fs.rmSync(path.join(root, 'node_modules'), { recursive: true });
+
+    const { code, out } = await releaseWin(dir, '--publish-built', folder, print());
+
+    expect(out).toContain('GitHub serves exactly what was built');
+    expect(code).toBe(0);
+    expect(built).toEqual([]);
+    const [setup, blockmap, zip, yml] = WINDOWS_FILES.map(name => path.join(folder, name));
+    expect(writes()).toEqual([
+      ['release', 'upload', `v${VERSION}`, setup, blockmap, zip, '--repo', REPO],
+      ['release', 'upload', `v${VERSION}`, yml, '--repo', REPO],
+    ]);
+    expect(gh.state().releases![`v${VERSION}`].target).toBe(head);
+  });
+
+  type Received = Awaited<ReturnType<typeof received>>;
+  const flip = (file: string) => {
+    const bytes = fs.readFileSync(file);
+    bytes[bytes.length - 1] ^= 1;
+    fs.writeFileSync(file, bytes);
+  };
+  it.each<[string, (r: Received) => string | void, RegExp]>([
+    ...WINDOWS_FILES.flatMap((name): [string, (r: Received) => void, RegExp][] => [
+      [`${name} missing`, r => fs.rmSync(path.join(r.folder, name)), /does not exist/],
+      [`${name} with one bit changed`, r => flip(path.join(r.folder, name)), /is not the file that was built/],
+      [`${name} left out of the record`, r => r.record(record => { delete record.files[name]; }), /cannot be read as the record/],
+    ]),
+    ['no record', r => { const print = r.print(); fs.rmSync(path.join(r.folder, RECORD)); return print; }, /no record of a Windows build/],
+    ['a record that is not the one the build printed', r => {
+      const print = r.print();
+      flip(path.join(r.folder, `Tars-Setup-${VERSION}.exe`));
+      r.record(record => { record.files[`Tars-Setup-${VERSION}.exe`].sha256 = hex(fs.readFileSync(path.join(r.folder, `Tars-Setup-${VERSION}.exe`))); });
+      return print;
+    }, /is not the record the build printed/],
+    ['a record that is not JSON', r => fs.writeFileSync(path.join(r.folder, RECORD), 'x'), /cannot be read as the record/],
+    ['a record of another version', r => r.record(record => { record.version = '1.9.5'; }), /is of 1\.9\.5, not 1\.9\.6/],
+    ['a record of another commit', r => r.record(record => { record.commit = 'f'.repeat(40); }), /was built from fffffff/],
+    ['a record of another repository', r => r.record(record => { record.repo = 'someone-else/tars'; }), /was built for someone-else\/tars/],
+    ['a latest.yml that is not the installer\'s, recorded as it is', r => {
+      const yml = path.join(r.folder, 'latest.yml');
+      fs.writeFileSync(yml, fs.readFileSync(yml, 'utf8').replace(/sha512: .*/g, `sha512: ${sha512('other')}`));
+      r.record(record => { record.files['latest.yml'] = { size: fs.statSync(yml).size, sha256: hex(fs.readFileSync(yml)) }; });
+    }, /sha512 in latest\.yml is not that of/],
+    ['a version macOS has not released', () => gh.setState({}), /is not released on acme\/tars/],
+    ['a release whose tag is on another commit', () => gh.setState(releasedOnMac('f'.repeat(40))), /points at f{40}, not at HEAD/],
+    ['a release that is no longer the latest', r => gh.setState(releasedOnMac(r.head, { latest: 'v1.9.7' })), /the latest release on acme\/tars is v1\.9\.7/],
+    ['a release that already carries a Windows file', r => {
+      const state = releasedOnMac(r.head);
+      state.releases![`v${VERSION}`].assets.push({ name: 'latest.yml', size: 1, digest: sha256('w') });
+      gh.setState(state);
+    }, /already carries latest\.yml/],
+    ['a GitHub it cannot ask', () => gh.setState({ offline: true }), /could not read v1\.9\.6/],
+  ])('--publish-built: sends nothing at all with %s', async (_what, breakIt, message) => {
+    const r = await received();
+    const print = breakIt(r) || r.print();
+
+    const { code, out } = await releaseWin(r.dir, '--publish-built', r.folder, print);
+
+    expect(code).toBe(1);
+    expect(out).toMatch(message);
+    expect(writes()).toEqual([]);
+  });
+
+  it('--publish-built: refuses a checkout that has moved on from the commit built', async () => {
+    const { dir, folder, print } = await received();
+    fs.writeFileSync(path.join(dir, 'README.md'), 'merged since\n');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'merged since');
+    git(dir, 'push', '-q', 'origin', 'main');
+    const { code, out } = await releaseWin(dir, '--publish-built', folder, print());
+    expect(code).toBe(1);
+    expect(out).toMatch(/was built from [0-9a-f]{7}, and HEAD is/);
     expect(writes()).toEqual([]);
   });
 });
