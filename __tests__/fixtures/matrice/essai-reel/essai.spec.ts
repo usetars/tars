@@ -6,7 +6,8 @@ import { recordValues, stepShot } from '../../../../e2e/fixture.mjs';
 import { apprendreSecrets, erreurMasquee, noterBac, suivreBac } from '../../../../e2e/qa-matrice/rien-de-garde.mjs';
 
 const cas = process.env.ESSAI_CAS;
-const valeur = process.env.ESSAI_VALEUR ?? '';
+// Dans un fichier : d'une variable, la regle l'apprendrait, et rien ne dirait plus ce que le reste sait voir.
+const valeur = process.env.ESSAI_VALEUR_DANS ? fs.readFileSync(process.env.ESSAI_VALEUR_DANS, 'utf8') : '';
 const bac = process.env.ESSAI_BAC ?? '';
 
 test('un essai', async ({}, testInfo) => {

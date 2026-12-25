@@ -383,8 +383,9 @@ describe('R5, R18, R19: under the real runner', () => {
   const valeur = faux('R18');
   const lancer = (cas: string, env: Record<string, string> = {}, ...args: string[]) => {
     ecrire(path.join(home, 'bac', '.codex', 'auth.json'), JSON.stringify({ tokens: { access_token: valeur } }));
+    ecrire(path.join(home, 'valeur.txt'), valeur);
     const r = spawnSync(process.execPath, [path.resolve('node_modules', '@playwright', 'test', 'cli.js'), 'test', '-c', path.join(FIXTURE, 'playwright.config.ts'), ...args], {
-      encoding: 'utf8', cwd: path.resolve('.'), env: { ...process.env, E2E_REEL: '1', ESSAI_CAS: cas, ESSAI_BAC: path.join(home, 'bac'), ESSAI_VALEUR: valeur, ESSAI_SORTIE: run, TMPDIR: home, TEMP: home, TMP: home,
+      encoding: 'utf8', cwd: path.resolve('.'), env: { ...process.env, E2E_REEL: '1', ESSAI_CAS: cas, ESSAI_BAC: path.join(home, 'bac'), ESSAI_VALEUR_DANS: path.join(home, 'valeur.txt'), ESSAI_SORTIE: run, TMPDIR: home, TEMP: home, TMP: home,
         PLAYWRIGHT_HTML_OPEN: 'never', PLAYWRIGHT_HTML_OUTPUT_DIR: path.join(home, 'rapport'), PLAYWRIGHT_BLOB_OUTPUT_DIR: path.join(home, 'rapport'), ...env },
     });
     return { code: r.status, dit: `${r.stdout}${r.stderr}` };

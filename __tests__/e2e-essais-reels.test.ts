@@ -22,12 +22,12 @@ import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { COMPTES, SANS_COMPTE, demandeReelle, estReel, laissesDeCote } from '../e2e/qa-matrice/essais-reels.mjs';
+import { COMPTES, SANS_COMPTE, demandeReelle, essaisDe, estReel, laissesDeCote } from '../e2e/qa-matrice/essais-reels.mjs';
 import { A_RELIRE, RELU_EN_ENTIER, apprendreSecrets, redactSecrets, refusDe, vraiCompteDans } from '../e2e/qa-matrice/rien-de-garde.mjs';
 import { launchSandboxed } from '../e2e/fixture.mjs';
 
 const E2E = path.resolve('e2e');
-const ESSAIS = fs.readdirSync(E2E).filter((f) => f.endsWith('.spec.ts')).sort();
+const ESSAIS = essaisDe(E2E).map((f) => path.relative(E2E, f)).sort();
 const LIVE = ESSAIS.filter((f) => f.endsWith('.live.spec.ts'));
 const CHEMINS = ESSAIS.map((f) => path.join(E2E, f));
 const REELS = ['chrome-without-asking.live.spec.ts', 'cli-matrix.live.spec.ts', 'codex-real.live.spec.ts', 'qwen-code.live.spec.ts', 'tars-rules-read-first.live.spec.ts'];
@@ -134,7 +134,7 @@ describe('R23, R26: the project\'s own configuration', () => {
   const joues = (c: Awaited<ReturnType<typeof lue>>, projet: string) => {
     const p = c.projects!.find((x) => x.name === projet);
     const va = (motifs: unknown, f: string) => [motifs].flat().some((m) => (m as RegExp).test(f));
-    return p ? CHEMINS.filter((f) => (p.testMatch ? va(p.testMatch, f) : true) && !(p.testIgnore && va(p.testIgnore, f))).map((f) => path.basename(f)) : [];
+    return p ? CHEMINS.filter((f) => (p.testMatch ? va(p.testMatch, f) : true) && !(p.testIgnore && va(p.testIgnore, f))).map((f) => path.relative(E2E, f)) : [];
   };
   it('a real run: the real tests alone, no trace, no video, no picture, no report, and read again', async () => {
     const c = await lue({ E2E_REEL: '1' });
@@ -169,8 +169,9 @@ describe('R28, R29, R30, R31: under the real runner', () => {
   const valeur = faux('R28');
   const lancer = (cas: string, ...args: string[]) => {
     ecrire(path.join(home, 'bac', '.codex', 'auth.json'), JSON.stringify({ tokens: { access_token: valeur } }));
+    ecrire(path.join(home, 'valeur.txt'), valeur);
     const r = spawnSync(process.execPath, [path.resolve('node_modules', '@playwright', 'test', 'cli.js'), 'test', '-c', path.join(FIXTURE, 'playwright.config.ts'), ...args], {
-      encoding: 'utf8', cwd: path.resolve('.'), env: { ...process.env, E2E_REEL: '1', ESSAI_CAS: cas, ESSAI_BAC: path.join(home, 'bac'), ESSAI_VALEUR: valeur, ESSAI_SORTIE: run, TMPDIR: home, TEMP: home, TMP: home,
+      encoding: 'utf8', cwd: path.resolve('.'), env: { ...process.env, E2E_REEL: '1', ESSAI_CAS: cas, ESSAI_BAC: path.join(home, 'bac'), ESSAI_VALEUR_DANS: path.join(home, 'valeur.txt'), ESSAI_SORTIE: run, TMPDIR: home, TEMP: home, TMP: home,
         PLAYWRIGHT_JSON_OUTPUT_FILE: path.join(home, 'rapport.json') },
     });
     const dit = `${r.stdout}${r.stderr}`;
