@@ -1980,7 +1980,9 @@ their outputs.
 **Session headers.** `X-Session-Id` and `X-Agent-Id` name the agent and its session to the endpoint. They follow the
 owner's one share switch (the owner's decision of 01/12): the proxy adds them while sharing is on, to every endpoint it
 reaches, which the owner approved, and never while sharing is off (`endpointTarget` in
-`services/inference-endpoints.ts`). An endpoint has no header switch of its own any more.
+`services/inference-endpoints.ts`). They do not go either while recording is off, nor for a conversation left out
+because it ran while recording was off (`namesSession` in `services/traces-runtime.ts`): the install header stays
+behind with them. An endpoint has no header switch of its own any more.
 
 **Install header** (trace feature A4). An endpoint may keep its own copy of every request it serves, uploaded or not.
 With the session headers, the proxy adds `X-Install-Id` to every request: the install's back-office id, a pseudonymous

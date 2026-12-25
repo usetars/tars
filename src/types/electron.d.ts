@@ -3518,7 +3518,9 @@ export interface ElectronAPI {
      *  them is the other switch, giveUploadConsent / stopSharing. A change that takes away from recording or sharing
      *  (recording turned off, projects opted out, closed models left out) applies at once: ok, with
      *  `unsaved` while it is not written yet (Tars tries again every minute, and shares nothing meanwhile; when the
-     *  consent's file can be neither removed nor emptied, the words say a restart would share again instead). */
+     *  consent's file can be neither removed nor emptied, the words say a restart would share again instead).
+     *  Recording turned off stops the sessions already open too, and nothing more of them is written; turned on again,
+     *  a conversation that ran meanwhile stays out until a new one begins (agentsRecording). */
     /** `keepAll`: every recorded session is kept, by no days and no cap. Turned off, or with a number lowered, a patch
      *  that would delete sessions changes nothing: it answers `wouldDelete`. The same patch with `confirmDeletes`, that
      *  number of sessions, then changes the settings and deletes them; with more to delete by then, it asks again. */
@@ -3565,6 +3567,8 @@ export interface ElectronAPI {
      *  main). No project or agent decides it since the two switches (18/12): `projectOptedIn` is always true. */
     offer: (q: { provider: string; model?: string; endpointId?: string; projectPath?: string }) => Promise<{ offered: boolean; code: TraceOfferCode; reason: string; projectOptedIn: boolean }>;
     stats: () => Promise<TraceStats>;
+    /** Every agent whose terminal runs on an endpoint; read again on onChanged. */
+    agentsRecording: () => Promise<TraceAgentRecording[]>;
     list: (f: TraceFilter) => Promise<TraceList>;
     session: (traceId: string) => Promise<{ session: TraceSessionSummary; outcome?: TraceOutcome; turns: TraceTurnView[] } | null>;
     requestMessages: (requestId: string) => Promise<{ system?: unknown; tools?: unknown[]; input: TraceMessageView[]; output: TraceMessageView[] } | null>;
@@ -3685,6 +3689,17 @@ export interface EndpointWait {
  *  Advanced, is not empty and does not hold this one. `project-off` and `agent-off` never come since the two switches
  *  (18/12); kept for a window that still words them. */
 export type TraceOfferCode = 'traced' | 'recording-off' | 'no-endpoint' | 'endpoint-not-approved' | 'project-off' | 'agent-off' | 'closed-model' | 'not-on-list';
+
+/** Whether an agent's conversation is recorded now. `recorded`; `waiting`: its first request says whether it is a new
+ *  conversation; `recording-off`: the owner's switch is off, since `since`; `lived-while-off`: recording is on again,
+ *  but this conversation ran while it was off (since `since`, absent when Tars does not know): it is not recorded, and
+ *  the next new one is; any other code as TraceOfferCode, since `since`. An agent on no endpoint is not listed. */
+export interface TraceAgentRecording {
+  agentId: string;
+  recorded: boolean;
+  code: 'recorded' | 'waiting' | 'lived-while-off' | Exclude<TraceOfferCode, 'traced' | 'project-off' | 'agent-off'>;
+  since?: number;
+}
 
 export interface TracePair { harness: string; models: string; note?: string }
 export interface TracePairsView { pairs: TracePair[]; excludeClosedModels: boolean; closedModelsWarning: string }
