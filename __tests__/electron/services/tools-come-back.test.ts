@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  *
  * This drives the real module, the real terminals' writer and the real screen mirror. How it can fail, written before
  * the code:
- * 1. after an absence of more than 45 s nothing is typed, or it is typed while a shared server is still starting;
+ * 1. after an absence of more than 45 s (Tars held, its API or a shared server away) nothing is typed, or it is typed while a shared server is still starting;
  * 2. an absence of 45 s or less, or the computer's own sleep, types something;
  * 3. it is typed during a turn, right at a turn's end, over a text the person began, just after one of their keys, with
  *    a question, a menu or another view on the screen, into a CLI that starts, or where Tars cannot see the screen;
@@ -26,7 +26,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  * 12. a stream left open, or a request refused, is read as tools that answer.
  */
 
-const { tmpHome, record } = vi.hoisted(() => ({
+const { tmpHome, record, log, told } = vi.hoisted(() => ({
+  log: [] as string[],
+  told: [] as Array<{ agentId: string; state: string | null }>,
   tmpHome: process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:os').tmpdir(), `tars-tools-back-${process.pid}-${Date.now()}`),
   record: { at: undefined as number | undefined },
 }));
@@ -41,6 +43,13 @@ vi.mock('electron', () => ({
   BrowserWindow: Object.assign(vi.fn(), { getAllWindows: () => [] }),
   Notification: vi.fn(),
   ipcMain: { handle: vi.fn() },
+}));
+vi.mock('../../../electron/utils/broadcast', () => ({
+  broadcastToAllWindows: (channel: string, data: { agentId: string; state: string | null }) => { if (channel === 'agent:tools') told.push(data); },
+}));
+vi.mock('../../../electron/services/agent-tmp', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../electron/services/agent-tmp')>(),
+  retentionLog: (line: string) => { log.push(line); },
 }));
 vi.mock('../../../electron/services/agent-truth', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../electron/services/agent-truth')>(),
@@ -70,10 +79,9 @@ const UP = { port: 1, secret: 's' };
 
 type Terminal = { write: (data: string) => void; show: (rows: string[]) => void; written: string[] };
 let skew = 0;
+let api = true;
 let power: EventEmitter;
 let stop: () => void;
-let log: string[];
-let told: Array<{ agentId: string; state: string | null }>;
 const terminals: Terminal[] = [];
 
 function open(id: string, opts: { provider?: string; cli?: string; mirror?: boolean } = {}): Terminal {
@@ -112,8 +120,9 @@ const stateOf = (id: string) => toolsStates().find(s => s.agentId === id)?.state
 beforeEach(async () => {
   vi.useFakeTimers();
   skew = 0;
-  log = [];
-  told = [];
+  api = true;
+  log.length = 0;
+  told.length = 0;
   record.at = undefined;
   power = new EventEmitter();
   agents.clear();
@@ -123,8 +132,7 @@ beforeEach(async () => {
   setFieldProbe(() => record.at);
   servers(true);
   stop = startToolsComeBack({
-    power: power as never, now: () => performance.now() + skew, log: line => { log.push(line); },
-    tell: change => { told.push(change); },
+    power: power as never, apiAnswers: () => api, now: () => performance.now() + skew,
   });
   await pass(10_000);
 });
@@ -174,6 +182,20 @@ describe('when the tools come back after an absence', () => {
     servers(true, [KANBAN]);
     await pass(30_000);
     expect(commands(t)).toBe(1);
+  });
+
+  it('1. Tars\'s API away more than 45 s, then back, is a return for every CLI', async () => {
+    const t = open('a');
+    const codex = open('b', { provider: 'codex', cli: 'codex' });
+    asked('a');
+    api = false;
+    await pass(120_000);
+    expect(t.written).toEqual([]);
+    api = true;
+    await pass(30_000);
+    expect(commands(t)).toBe(1);
+    expect(codex.written).toEqual([]);
+    expect(stateOf('b')).toBe('unknown');
   });
 
   it('1. a shared server still starting when Tars is back is waited for', async () => {

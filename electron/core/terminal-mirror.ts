@@ -402,6 +402,12 @@ function fieldUnderRule(mirror: Mirror): boolean {
   });
 }
 
+/** Whether Claude Code's own field is on the screen of `pty` now: false under a menu or another view, and in any doubt. */
+export function claudeFieldShown(pty: IPty | undefined): boolean {
+  const mirror = pty && mirrors.get(pty);
+  return !!mirror && runs(pty, 'claude') && !redrawing(mirror) && fieldUnderRule(mirror);
+}
+
 /** By what each CLI's screen proves that its question is over: it takes text again. */
 const FIELD_BACK: Record<Question['cli'], (mirror: Mirror) => boolean> = {
   claude: fieldUnderRule,

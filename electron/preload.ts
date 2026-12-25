@@ -246,6 +246,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('agent:message-waiting', listener);
       return () => ipcRenderer.removeListener('agent:message-waiting', listener);
     },
+    toolsStates: () => ipcRenderer.invoke('agent:toolsStates'),
+    toolsRetry: (id: string) => ipcRenderer.invoke('agent:toolsRetry', id),
+    onTools: (callback: (tools: { agentId: string; state: 'waiting' | 'cut' | 'unknown' | null }) => void) => {
+      const listener = (_: unknown, data: unknown) => callback(data as Parameters<typeof callback>[0]);
+      ipcRenderer.on('agent:tools', listener);
+      return () => ipcRenderer.removeListener('agent:tools', listener);
+    },
     /**
      * Restart the agent's CLI now, continuing its conversation. What a panel's
      * `restart` calls: a stop then a start begins a new conversation.

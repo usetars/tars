@@ -45,12 +45,15 @@ import { inApiCall } from './api-routes/call-context';
 import { apiAnswerReports, reportAgentToolError, reportHandledError } from './error-reports/handled';
 import { TOOL_TOPIC } from './agent-guide';
 import { agents } from '../core/agent-manager';
+import { noteToolsCall } from '../core/tools-heard';
 import { getProvider } from '../providers';
 import { apiAnswerForError } from '../core/pty-pool';
 import { findPortHolder, holderWords, type PortHolder } from './port-holder';
 export { agentStatusEmitter };
 
 let apiServer: http.Server | null = null;
+/** Whether the local API listens now. */
+export const apiAnswers = (): boolean => apiServer?.listening === true;
 let apiToken: string | null = null;
 
 const RETRY_DELAYS_MS = retryDelaysMs();
@@ -471,6 +474,7 @@ export function startApiServer(
           hermesGateway: caller.ok ? caller.hermesGateway : undefined,
           traceReader: caller.ok ? caller.traceReader === true : false,
         };
+        if (fromMcp && callerAgent) noteToolsCall(agents.get(callerAgent));
         await inApiCall({ tool, fromMcp, agentId: callerAgent }, () => route.handler(routeReq, sendJson, ctx));
         return;
       }
