@@ -105,6 +105,7 @@ import { getEndpointProxyState, endpointProxyEmitter } from './services/endpoint
 import { registerEndpointProxyStateHandlers } from './handlers/endpoint-proxy-state-handlers';
 import { startOpenAIBridgeServer, stopOpenAIBridgeServer } from './services/openai-bridge';
 import { ensureEndpointProxy, flushTraces, noteCliInterrupt, noteToolCall, startTracesRuntime, stopTracesRuntime } from './services/traces-runtime';
+import { recordingNotice } from './services/recording-pause';
 import {
   initSlackBot,
   getSlackApp,
@@ -552,6 +553,14 @@ function initApiServer() {
     packaged: app.isPackaged,
     queue: oneTaskQueue,
     emit: (channel, payload) => { const w = getMainWindow(); if (w && !w.isDestroyed()) w.webContents.send(channel, payload); },
+    // Every window at once, then the system and the user's phone, once for the stop and once for the return.
+    onRecording: (state, moment) => {
+      broadcastToAllWindows('traces:recording', state);
+      if (!moment) return;
+      const { title, body } = recordingNotice(state, moment);
+      tellUser(`${title}. ${body}`).catch((err: unknown) => console.warn(`[traces] the change of recording did not reach the phone: ${(err as Error).message}`));
+      sendNotification(title, body, undefined, appSettings);
+    },
     startupSweep: {
       skip: skipsStartupStep('traces-sweep'),
       begin: () => { noteStep('traces-sweep'); maybeKillInStartupStep('traces-sweep'); },

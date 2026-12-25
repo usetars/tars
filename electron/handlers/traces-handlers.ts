@@ -8,7 +8,7 @@ import {
 } from '../services/inference-endpoints';
 import {
   endpointWaits, gateInputOf, readerTokenStatus, revokeReaderToken, rotateReaderToken, sweepTraces, traceSettingsOf, traceStore,
-  withdrawUploadConsent, holdRevoke, setTraining, trainingNote, uploadConsentAt,
+  traceRecordingState, withdrawUploadConsent, holdRevoke, setTraining, trainingNote, uploadConsentAt,
 } from '../services/traces-runtime';
 import type { TraceFilter } from '../services/trace-store';
 import { CLOSED_MODELS_WARNING, traceDecision } from '../services/trace-gate';
@@ -386,6 +386,9 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     const t = traceSettingsOf(deps.getAppSettings());
     return whenAnswered(traceStore().stats(), s => ({ bytes: s.bytes, capBytes: t.capBytes, retentionDays: t.retentionDays, sessions: s.sessions, requests: s.requests, oldest: s.oldest, bodiesDropped: s.bodiesDropped, byProject: s.byProject }));
   });
+
+  // Recording stopped for the disk's free space, and since when: each change is sent on 'traces:recording' (main.ts).
+  ipcMain.handle('traces:recordingState', () => traceRecordingState());
 
   ipcMain.handle('traces:list', (_e, filter: unknown) => traceStore().list(cleanFilter(filter)));
   ipcMain.handle('traces:session', (_e, traceId: unknown) => traceStore().session(String(traceId)));

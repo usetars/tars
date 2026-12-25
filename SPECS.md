@@ -426,7 +426,8 @@ begun counts as never sent.
   session id (codex's `session-id`, kept raw in the store, the export and the local read API), the system's name,
   version, kernel and architecture, the machine's model, chip,
   cores and memory, exact, read by each system's own means, Tars's version, the locale, the time zone and its offset,
-  and whether it ran on battery (`session-environment.ts`); and the sleeps, wakes and changes of power during it.
+  and whether it ran on battery (`session-environment.ts`); and the sleeps, wakes and changes of power during it, with
+  the gap when recording stopped for the disk's free space (`recording-pause.ts`), which is not sent.
   Never the computer's name, the user's, a serial number or an address;
 - each request keeps how many traced sessions were live on this computer when it was sent;
 - from the endpoint's `Server-Timing` (W3C: `recv` and `send` as epoch ms on its clock, `queue` and `upstream` as

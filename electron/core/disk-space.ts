@@ -13,15 +13,38 @@ import * as os from 'os';
 export const LAUNCH_MIN_FREE_BYTES = 2 * 1024 ** 3;
 
 let reader: (() => number | null) | undefined;
+let testFile: string | undefined;
 
 /** Test seam: what the free space reads as. */
 export function setFreeSpaceReader(fn: (() => number | null) | undefined): void {
   reader = fn;
 }
 
+/**
+ * A test run's free space, read from a file on every call (DOROTHY_E2E_FREE_BYTES_FILE, under DOROTHY_E2E only, never
+ * in a packaged build): a value can change while the app runs.
+ */
+export function enableTestFreeSpace(packaged: boolean): void {
+  if (packaged || process.env.DOROTHY_E2E !== '1') return;
+  const file = process.env.DOROTHY_E2E_FREE_BYTES_FILE?.trim();
+  if (file) testFile = file;
+}
+
+function testFreeSpace(): number | null | undefined {
+  if (!testFile) return undefined;
+  try {
+    const n = Number(fs.readFileSync(testFile, 'utf8').trim());
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Bytes free to the user on the disk the home is on, or null when it cannot be read. */
 export function freeSpace(): number | null {
   if (reader) return reader();
+  const test = testFreeSpace();
+  if (test !== undefined) return test;
   try {
     const stat = fs.statfsSync(os.homedir());
     return Number(stat.bavail) * Number(stat.bsize);
