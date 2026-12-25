@@ -35,6 +35,11 @@ import {
  *     a text Tars never wrote.
  * 12. Over-correction: the report no longer says what failed, where in Tars's code, in which version, on which system.
  *     Or the budget takes two different errors for one.
+ * 13. The system's code of an error nobody caught (2.1.3, its own commits): a full disk, a missing file and a refused
+ *     access all read the same without it. A code or a call a library made up leaves as it is written, an email address
+ *     or a path in it; or the path, the argument or the program the call was given leaves with it; or a code the
+ *     error's message does not say leaves, when the page announces the message and nothing more for such an error; or a
+ *     message that reads as a frame gives its frames back once the code stands in its place.
  */
 
 const ROOT = path.join(__dirname, '..', '..', '..');
@@ -333,6 +338,61 @@ describe("Tars's own words (11)", () => {
   });
 });
 
+describe("the system's code of an error nobody caught (13)", () => {
+  /** The error as Node makes it, and the event the SDK makes of it. */
+  const failed = (message: string, props: Record<string, unknown>, more: Record<string, unknown> = {}) => {
+    const error = Object.assign(new Error(message, 'cause' in more ? { cause: more.cause } : undefined), props);
+    return { error, said: (mechanism: Record<string, unknown> = UNCAUGHT) => toReport(one('Error', message, mechanism), facts, error)!.exception.values[0].value };
+  };
+
+  it('13. says why: a full disk, a missing program, a port taken', () => {
+    expect(failed(`ENOSPC: no space left on device, write '${FOLDER}/x'`, { code: 'ENOSPC', syscall: 'write', path: FOLDER }).said()).toBe('code ENOSPC, syscall write');
+    expect(failed(`spawn ${FOLDER}/bin/codex ENOENT`, { code: 'ENOENT', syscall: `spawn ${FOLDER}/bin/codex`, path: FOLDER, spawnargs: [EMAIL] }).said()).toBe('code ENOENT, syscall spawn');
+    expect(failed('listen EADDRINUSE: address already in use 127.0.0.1:31415', { code: 'EADDRINUSE', syscall: 'listen' }).said()).toBe('code EADDRINUSE, syscall listen');
+  });
+
+  it('13. a made-up code or call leaves as one fixed word, whatever it holds', () => {
+    for (const code of [EMAIL, FOLDER, PROJECT, `${EMAIL} ${FOLDER}`, 'EACME', 'ERR_ACME_MERGER', 'ENOENT ', 'enoent', '']) {
+      const { error, said } = failed(`${code}: ${WORLD}`, { code, syscall: `${PROJECT} ${FOLDER}` });
+      expect(said(), code).toBe('code other, syscall other');
+      expect(JSON.stringify(toReport(one('Error', error.message, UNCAUGHT), facts, error)), code).not.toMatch(PRIVATE);
+    }
+    expect(failed(`ENOENT: ${WORLD}`, { code: 'ENOENT', syscall: EMAIL }).said()).toBe('code ENOENT, syscall other');
+  });
+
+  it('13. a code the message does not say is not said: the page announces the message', () => {
+    expect(failed('something failed', { code: 'ENOENT', syscall: 'open' }).said()).toBe('code other, syscall other');
+    // A number is a child process's exit status, or a DOM code: not a system code.
+    expect(failed(`Command failed: ${WORLD}`, { code: 128 }).said()).toBe(WITHHELD);
+    expect(failed(WORLD, {}).said()).toBe(WITHHELD);
+  });
+
+  it("13. each cause says its own, one of Tars's own texts stays, and an error Tars caught gains none", () => {
+    const cause = Object.assign(new Error(`EACCES: permission denied, open '${FOLDER}'`), { code: 'EACCES', syscall: 'open' });
+    const thrown = new Error('Tars is quitting.', { cause });
+    const raw = event([{ type: 'Error', value: cause.message, mechanism: { type: 'chained', handled: true } }, { type: 'Error', value: thrown.message, mechanism: UNCAUGHT }]);
+    const report = toReport(raw, facts, thrown)!;
+    expect(report.exception.values.map(v => v.value)).toEqual(['code EACCES, syscall open', 'Tars is quitting.']);
+    expect(toReport(report, facts), 'the transport, which has the report only').toEqual(report);
+    expect(toReport(one('Error', cause.message, LOGGED), facts, cause)!.exception.values[0].value).toBe(WITHHELD);
+  });
+
+  it('13. a message that reads as a frame still gives none, its code said or not', () => {
+    const error = Object.assign(new Error(`ENOENT: x, open 'x'\n    at acmeMerger (${APP}/electron/dist/main.js:3:9)`), { code: 'ENOENT', syscall: 'open' });
+    const [sent] = toReport(one('Error', error.message, UNCAUGHT), facts, error)!.exception.values;
+    expect(sent).toEqual({ type: 'Error', value: 'code ENOENT, syscall open', mechanism: UNCAUGHT });
+  });
+
+  it('13. an error that throws when it is read, or loops, or is none, gives none and breaks nothing', () => {
+    const trap = Object.defineProperty(new Error('x'), 'code', { get() { throw new Error(EMAIL); } });
+    const loop = new Error('another');
+    (loop as { cause?: unknown }).cause = loop;
+    for (const original of [trap, loop, null, 'ENOENT', { code: 'ENOENT' }]) {
+      expect(toReport(one('Error', 'x', UNCAUGHT), facts, original)!.exception.values[0].value).toBe(WITHHELD);
+    }
+  });
+});
+
 describe('what is left still says what broke (12)', () => {
   it('12. its type, its place, the version, the system, the install', () => {
     const report = toReport(one('TypeError', "Cannot read properties of undefined (reading 'id')", UNCAUGHT), facts)!;
@@ -410,6 +470,18 @@ describe('through the real client, byte for byte', () => {
     const report = JSON.parse(sent[0].trim().split('\n')[2]);
     expect(report.exception.values.map((v: { type: string }) => v.type)).toEqual([OTHER_ERROR, OTHER_ERROR]);
     expect(report.exception.values.at(-1).stacktrace.frames).toEqual([{ filename: 'electron/dist/core/agent-manager.js', function: 'saveAgents', lineno: 42, colno: 7, in_app: true }]);
+  });
+
+  it("13. the system's code reaches the bytes, for the error and its cause, and nothing it was given", async () => {
+    const { c, scope } = client();
+    const cause = Object.assign(new Error(`${EMAIL}: refused ${FOLDER}`), { code: `${EMAIL} ${FOLDER}`, syscall: FOLDER });
+    const error = Object.assign(new Error(`ENOSPC: no space left on device, write '${FOLDER}/x'`, { cause }), { code: 'ENOSPC', syscall: 'write', path: FOLDER });
+    scope.captureException(error, { mechanism: { type: 'auto.node.onunhandledrejection', handled: false } } as never);
+    await c.flush(2_000);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).not.toMatch(PRIVATE);
+    const report = JSON.parse(sent[0].trim().split('\n')[2]);
+    expect(report.exception.values.map((v: { value: string }) => v.value)).toEqual(['code other, syscall other', 'code ENOSPC, syscall write']);
   });
 
   it('8. an error captured with no kind of its own does not leave', async () => {

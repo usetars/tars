@@ -268,8 +268,8 @@ describe("what a handled error is sent as (12, 13, the Audit's M1 on #474)", () 
     const named = made(new Error('x'));
     named.name = 'Acme merger failed';
     expect(withoutWords(named).name).toBe('OtherError');
-    // A code, a call and a signal are plain properties too: only the system's own are said.
-    expect(withoutWords(made(new Error('x'), { code: 'EACME', syscall: 'acme', signal: 'SIGACME' })).message).toBe('(message not sent)');
+    // A code, a call and a signal are plain properties too: only the system's own are said, another code or call as `other`.
+    expect(withoutWords(made(new Error('x'), { code: 'jdoe@acme.example /Users/jdoe', syscall: 'acme', signal: 'SIGACME' })).message).toBe('code other, syscall other');
     expect(withoutWords(made(new Error('x'), { code: 'ENOENT', syscall: 'spawn /Users/jdoe/clients/acme/run.sh' })).message).toBe('code ENOENT, syscall spawn');
   });
 });
