@@ -18,6 +18,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
  * 5. The tree is a copy inside another repository, and that repository's last commit is the one read.
  * 6. A mistyped option is ignored, and the check passes on something else than what was asked.
  * 7. It does not say which commit it read, so nobody can compare it with the head under the gate.
+ * 8. A message file with CRLF or CR line endings hides the witness line and passes.
  */
 
 const ROOT = path.join(__dirname, '../..');
@@ -75,6 +76,13 @@ describe('check:expected-ci', () => {
     commit('repaired');
     expect(check().code).toBe(0);
     expect(check(['--commit', witness]).code).toBe(1);
+  });
+
+  it.each([['Windows CRLF', '\r\n'], ['CR', '\r']])('8. a message file with %s line endings still finds the witness line', (_name, eol) => {
+    const head = SHA;
+    const r = check(saved(`${head}${eol}${eol}a witness${eol}${eol}Expected-CI: red${eol}`));
+    expect(r).toMatchObject({ code: 1 });
+    expect(r.said).toContain(head);
   });
 
   it('4. no commit yet, an unknown one, or no repository: not checked', () => {
