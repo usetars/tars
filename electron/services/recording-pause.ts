@@ -28,12 +28,28 @@ export function nextRecordingPaused(paused: boolean, free: number | null): boole
 const gb = (bytes: number): string => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`);
 const time = (ms: number): string => new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-/** The words of a moment, for the system's notification and the user's phone. */
+/** The words of a moment, for the system's notification, and the stop's for the user's phone. */
 export function recordingNotice(state: RecordingState, moment: RecordingMoment): { title: string; body: string } {
   const free = gb(state.freeBytes ?? 0);
   return moment.kind === 'paused'
     ? { title: 'Session recording stopped', body: `Only ${free} is free on this disk. Your agents keep working, but their sessions are not recorded until ${gb(state.resumeBytes)} is free.` }
     : { title: 'Session recording is back', body: `${free} is free on this disk. Sessions were not recorded from ${time(moment.since)} to ${time(moment.at)}.` };
+}
+
+/**
+ * A change, told: every window at once, then the system for the stop and for the return. The user's phone hears the
+ * stop alone, once, and last: one that cannot be reached holds nobody else back.
+ */
+export function tellRecording(state: RecordingState, moment: RecordingMoment | undefined, to: {
+  windows(state: RecordingState): void;
+  system(title: string, body: string): void;
+  phone(text: string): void;
+}): void {
+  to.windows(state);
+  if (!moment) return;
+  const { title, body } = recordingNotice(state, moment);
+  to.system(title, body);
+  if (moment.kind === 'paused') to.phone(`${title}. ${body}`);
 }
 
 export interface RecordingPauseDeps {

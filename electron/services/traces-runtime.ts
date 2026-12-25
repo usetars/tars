@@ -81,7 +81,7 @@ export interface TracesDeps {
   getAgent(id: string): AgentStatus | undefined;
   /** Tells the window: 'traces:changed', 'endpoints:waiting', 'endpoints:changed'. */
   emit(channel: string, payload?: unknown): void;
-  /** Recording stopped for the disk's free space, or is back: for every window, the system and the user's phone. */
+  /** Recording stopped for the disk's free space, or is back: told by recording-pause.ts tellRecording. */
   onRecording?(state: RecordingState, moment?: RecordingMoment): void;
   /** Tars's version, sent when the install registers with a back-office, and kept with each traced session. */
   clientVersion?: string;
