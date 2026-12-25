@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -18,6 +18,15 @@ import { spawnSync } from 'node:child_process';
  *    Playwright keeps in one worker unless the file says otherwise.
  * 5. The live twin's two shells are played at once with them: each puts back the codex sign-in it refreshed, and two
  *    at a time would sign the real codex out.
+ *
+ * Added the same day, before the change: a matrix that played nothing was green.
+ * 6. E2E_MATRIX_ONLY names a CLI the matrix does not have, or leaves one alone: there is no pair, no cell, no red.
+ * 7. One of the two shells is skipped, and the other's green stands for both. Playwright ends at 0 on a skipped test.
+ * 8. Every test is skipped (the live twin is, unless asked for), and the run is green.
+ * 9. The rule is lost when the command names a reporter of its own; or it turns red a matrix that did play, its live
+ *    twin skipped, or a mere list of the tests.
+ * 10. The rule exists and the matrix's project does not have it; or the default suite gets it, whose specs skip
+ *     themselves for reasons of their own.
  */
 
 const REPO = path.resolve(__dirname, '..', '..');
@@ -25,11 +34,12 @@ const SPEC = 'e2e/cli-matrix.spec.ts';
 const LIVE = 'e2e/cli-matrix.live.spec.ts';
 
 /** The titles Playwright would play in the matrix's project, or the error it stops on. */
-function list(args: string[], shell?: string): { status: number | null; titles: string[]; out: string } {
+function list(args: string[], shell?: string, only?: string): { status: number | null; titles: string[]; out: string } {
   const env: NodeJS.ProcessEnv = { ...process.env, E2E_MATRIX: '1', E2E_RUN_DIR: path.join(os.tmpdir(), 'tars-matrix-list') };
   delete env.E2E_MATRIX_SHELL;
   delete env.E2E_MATRIX_ONLY;
   if (shell !== undefined) env.E2E_MATRIX_SHELL = shell;
+  if (only !== undefined) env.E2E_MATRIX_ONLY = only;
   const cli = path.join(REPO, 'node_modules', '@playwright', 'test', 'cli.js');
   const r = spawnSync(process.execPath, [cli, 'test', '--project=matrix', ...args, '--list', '--reporter=json'], { cwd: REPO, env, encoding: 'utf8' });
   const titles: string[] = [];
@@ -87,4 +97,94 @@ describe('the CLI matrix, one shell per process', () => {
 
     expect(parts.sort()).toEqual([0, 2]);
   }, 120_000);
+});
+
+describe('a matrix that played nothing', () => {
+  it.each([
+    ['a CLI it does not have', 'claud', 'no CLI of the matrix: claud'],
+    ['one it has and one it does not', 'claude,codx', 'no CLI of the matrix: codx'],
+    ['one CLI alone', 'claude', 'takes two CLIs at least'],
+  ])('6. is refused when asked for %s', (_what, only, said) => {
+    const r = list([SPEC], undefined, only);
+
+    expect(r.status, r.out).not.toBe(0);
+    expect(r.out).toContain(said);
+  }, 60_000);
+
+  it('6. plays the pair asked for', () => {
+    const r = list([SPEC], undefined, 'claude,codex');
+
+    expect(r.status, r.out).toBe(0);
+    expect(r.titles).toHaveLength(2);
+  }, 60_000);
+
+  const RULE = path.join(REPO, 'e2e', 'matrix-played.mjs');
+  const made: string[] = [];
+  afterEach(() => { for (const dir of made.splice(0)) fs.rmSync(dir, { recursive: true, force: true }); });
+
+  /** Real Playwright, on two files named as the matrix's whose tests open nothing, with the matrix's rule. */
+  function play(shells: Array<'plays' | 'is skipped'>, args: string[] = []): { status: number | null; out: string } {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-matrix-played-'));
+    made.push(root);
+    fs.symlinkSync(path.join(REPO, 'node_modules'), path.join(root, 'node_modules'), 'junction');
+    fs.writeFileSync(path.join(root, 'playwright.config.js'), "module.exports = { testDir: '.', testIgnore: '**/node_modules/**', reporter: 'list' };\n");
+    const test = (title: string, how: string) => `test${how === 'plays' ? '' : '.skip'}('${title}', () => {});\n`;
+    const head = "const { test } = require('@playwright/test');\n";
+    fs.writeFileSync(path.join(root, 'cli-matrix.spec.js'), head + shells.map((how, i) => test(`shell ${i + 1}`, how)).join(''));
+    fs.writeFileSync(path.join(root, 'cli-matrix.live.spec.js'), head + test('live', 'is skipped'));
+    const cli = path.join(REPO, 'node_modules', '@playwright', 'test', 'cli.js');
+    const r = spawnSync(process.execPath, [cli, 'test', ...args], { cwd: root, env: { ...process.env, PW_TEST_REPORTER: RULE }, encoding: 'utf8' });
+    return { status: r.status, out: `${r.stdout}${r.stderr}` };
+  }
+
+  it('7. is red when one of the two shells was skipped, and names it', () => {
+    const r = play(['plays', 'is skipped']);
+
+    expect(r.status, r.out).toBe(1);
+    expect(r.out).toContain('[matrix] played nothing: shell 2');
+    expect(r.out).not.toContain('played nothing: shell 1');
+  }, 60_000);
+
+  it('8. is red when every test was skipped', () => {
+    const both = play(['is skipped', 'is skipped']);
+    const liveOnly = play(['plays'], ['cli-matrix.live.spec.js']);
+
+    expect(both.status, both.out).toBe(1);
+    expect(liveOnly.status, liveOnly.out).toBe(1);
+    expect(liveOnly.out).toContain('[matrix] no test was played');
+  }, 60_000);
+
+  it('9. is red whatever reporter the command names', () => {
+    const r = play(['plays', 'is skipped'], ['--reporter=dot']);
+
+    expect(r.status, r.out).toBe(1);
+  }, 60_000);
+
+  it('9. is no red for a matrix that played, its live twin skipped, nor for a list', () => {
+    const played = play(['plays', 'plays']);
+    const listed = play(['plays', 'is skipped'], ['--list']);
+
+    expect(played.status, played.out).toBe(0);
+    expect(listed.status, listed.out).toBe(0);
+  }, 60_000);
+
+  it('10. the matrix has the rule, and the default suite does not', async () => {
+    const before = { ...process.env };
+    const ruleOf = async (matrix?: string) => {
+      delete process.env.PW_TEST_REPORTER;
+      if (matrix === undefined) delete process.env.E2E_MATRIX; else process.env.E2E_MATRIX = matrix;
+      vi.resetModules();
+      await import('../../playwright.config');
+      return process.env.PW_TEST_REPORTER;
+    };
+    try {
+      expect(await ruleOf('1')).toBe(RULE);
+      expect(await ruleOf()).toBeUndefined();
+    } finally {
+      for (const name of ['PW_TEST_REPORTER', 'E2E_MATRIX', 'E2E_RUN_DIR']) {
+        if (before[name] === undefined) delete process.env[name]; else process.env[name] = before[name];
+      }
+      vi.resetModules();
+    }
+  });
 });
