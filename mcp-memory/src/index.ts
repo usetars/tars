@@ -13,7 +13,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { serveShared, SHARED_TRANSPORT_OPTIONS } from "../../mcp-shared/src/shared-host.js";
+import { serveShared, SHARED_SERVER_OPTIONS, SHARED_TRANSPORT_OPTIONS } from "../../mcp-shared/src/shared-host.js";
 import { z } from "zod";
 import { text } from "../../mcp-shared/src/tools.js";
 import { apiRequest, getCallerIdentity } from "./utils/api.js";
@@ -23,7 +23,7 @@ function createServer(): McpServer {
   const server = new McpServer({
     name: "tars-memory",
     version: "1.0.0",
-  });
+  }, SHARED_SERVER_OPTIONS);
 
   interface MemoryHit {
     source: string;
