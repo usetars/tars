@@ -480,7 +480,7 @@ describe('R18: the project\'s own configuration', () => {
   };
   it('a live run reads itself again, keeps no report, and plays nothing else', async () => {
     const c = await lue({ TARS_CLI_MATRIX_LIVE: '1' });
-    expect(c.globalSetup).toEqual(['./e2e/global-setup.mjs', './e2e/qa-matrice/rien-de-garde-run.ts']);
+    expect(c.globalSetup).toEqual(['./e2e/qa-matrice/rien-de-garde-run.ts', './e2e/global-setup.mjs']);
     expect(c.reporter).toEqual([['list']]);
     const motif = c.projects!.find((p) => p.name === 'matrix')!.testMatch as RegExp;
     expect(motif.test('cli-matrix.live.spec.ts')).toBe(true);

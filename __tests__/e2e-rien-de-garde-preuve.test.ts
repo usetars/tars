@@ -29,13 +29,15 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { spawnSync } from 'child_process';
+import { pathToFileURL } from 'url';
 import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { launchSandboxed } from '../e2e/fixture.mjs';
 import { SANS_COMPTE, comptesDe, demandeReelle, essaisDe, estReel, laissesDeCote, motifDesReels } from '../e2e/qa-matrice/essais-reels.mjs';
-import { A_RELIRE, RELU_EN_ENTIER, fermerEssai, ouvrirEssai, redactSecrets, relire, vraiCompteDans } from '../e2e/qa-matrice/rien-de-garde.mjs';
+import { writeCommand } from '../e2e/global-setup.mjs';
+import { A_RELIRE, RELU_EN_ENTIER, fermerEssai, ouvrirEssai, redactSecrets, refusDe, relire, reprendreLesArrets, tenirOuverts, vraiCompteDans } from '../e2e/qa-matrice/rien-de-garde.mjs';
 
 const faux = (nom: string) => createHash('sha512').update(nom).digest('base64url').replace(/[-_]/g, 'x').slice(0, 48);
 const PHOTO = Buffer.from('89504e470d0a1a0a', 'hex');
@@ -275,5 +277,134 @@ describe('R40: a secret given by a variable of any name', () => {
     ecrire(path.join(run, 'agents.json'), nom);
     expect(redactSecrets(nom)).toBe('<secret>');
     expect(relire(run).refus).toEqual([]);
+  });
+});
+
+describe('R41: a launcher that was killed', () => {
+  const MODULE = pathToFileURL(path.resolve('e2e', 'qa-matrice', 'rien-de-garde.mjs')).href;
+  /** A launcher that opens this folder, keeps a file in it, leaves a sandbox, and is killed before it reads anything again. */
+  const tuer = (dossier: string, bac: string) => {
+    ecrire(path.join(bac, '.tars-private', 'api-token'), faux('R41 bac'));
+    const code = `import fs from 'node:fs'; import path from 'node:path'; import { noterBac, ouvrirEssai, tenirOuverts } from ${JSON.stringify(MODULE)};
+      const d = ${JSON.stringify(dossier)};
+      tenirOuverts([d], ${JSON.stringify(home)}); ouvrirEssai(d); noterBac(${JSON.stringify(bac)}, [d]);
+      fs.writeFileSync(path.join(d, 'app.log'), 'un texte que personne n a relu');
+      process.kill(process.pid, 'SIGKILL');`;
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' });
+    expect(r.status, r.stderr).not.toBe(0);
+    expect(fs.readdirSync(dossier)).toContain('app.log');
+  };
+  // A sandbox is straight in the temporary folder.
+  const bacs: string[] = [];
+  const nouveauBac = () => { const b = fs.mkdtempSync(path.join(os.tmpdir(), 'bac-r41-')); bacs.push(b); return b; };
+  beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => undefined); });
+  afterEach(() => { vi.restoreAllMocks(); for (const b of bacs.splice(0)) fs.rmSync(b, { recursive: true, force: true }); });
+
+  it('the next start empties its folder, says why, and removes its sandbox and not what a link there leads to', () => {
+    const [bac, compte] = [nouveauBac(), path.join(home, 'compte.txt')];
+    ecrire(compte, 'la connexion de quelqu un');
+    if (process.platform !== 'win32') fs.symlinkSync(compte, path.join(bac, 'lien'));
+    tuer(run, bac);
+    reprendreLesArrets(home);
+    expect(fs.readdirSync(run)).toEqual([A_RELIRE]);
+    expect(refusDe(run)).toContain('lanceur');
+    expect(fs.existsSync(bac)).toBe(false);
+    expect(fs.readFileSync(compte, 'utf8')).toBe('la connexion de quelqu un');
+    // Once: what someone puts there afterwards is no longer that run's.
+    ecrire(path.join(run, 'note.txt'), 'plus tard');
+    reprendreLesArrets(home);
+    expect(fs.readdirSync(run).sort()).toEqual([A_RELIRE, 'note.txt']);
+  });
+  it('a run that is still going is left alone, and so is the one that holds it, until it ends', () => {
+    tuer(run, nouveauBac());
+    const dedans = path.join(run, 'live');
+    const lacher = tenirOuverts([dedans], home);
+    ouvrirEssai(dedans);
+    ecrire(path.join(dedans, 'app.log'), 'en cours');
+    reprendreLesArrets(home);
+    expect(fs.readdirSync(run).sort()).toEqual([A_RELIRE, 'app.log', 'live']);
+    expect(fs.readdirSync(dedans).sort()).toEqual([A_RELIRE, 'app.log']);
+    lacher();
+    reprendreLesArrets(home);
+    expect(fs.readdirSync(run)).toEqual([A_RELIRE]);
+  });
+  it('one inside a run that goes on: it alone is emptied, and the other is refused for it', () => {
+    ouvrirEssai(run);
+    const lacher = tenirOuverts([run], home);
+    ecrire(path.join(run, 'regles.json'), '{}');
+    const [dedans, bac] = [path.join(run, 'live'), nouveauBac()];
+    tuer(dedans, bac);
+    reprendreLesArrets(home);
+    expect(fs.existsSync(bac)).toBe(false);
+    expect(fs.readdirSync(dedans)).toEqual([A_RELIRE]);
+    expect(fs.existsSync(path.join(run, 'regles.json'))).toBe(true);
+    expect(() => fermerEssai(run)).toThrow('lanceur');
+    lacher();
+  });
+  it('two, one inside the other: the sandboxes of both go', () => {
+    const [un, deux] = [nouveauBac(), nouveauBac()];
+    tuer(run, un);
+    tuer(path.join(run, 'live'), deux);
+    reprendreLesArrets(home);
+    expect([un, deux].filter((b) => fs.existsSync(b))).toEqual([]);
+    expect(fs.readdirSync(run)).toEqual([A_RELIRE]);
+  });
+  it.each(['a folder', 'a link'])('%s without the proof where its folder was: nothing in it moves', (quoi) => {
+    tuer(run, nouveauBac());
+    fs.rmSync(run, { recursive: true });
+    const d = chezQuelquUn(quoi === 'a link' ? 'Pictures' : 'run');
+    if (quoi === 'a link') fs.symlinkSync(d, run, process.platform === 'win32' ? 'junction' : 'dir');
+    reprendreLesArrets(home);
+    intact(d);
+  });
+  it('the machine started again since: its number, given to another process, does not keep it', () => {
+    ouvrirEssai(run);
+    ecrire(path.join(run, 'app.log'), 'x');
+    tenirOuverts([run], home);
+    const fiches = path.join(home, 'test-results', 'essais-ouverts');
+    const [fiche] = fs.readdirSync(fiches);
+    fs.renameSync(path.join(fiches, fiche), path.join(fiches, `${process.pid}-1000.json`));
+    reprendreLesArrets(home);
+    expect(fs.readdirSync(run)).toEqual([A_RELIRE]);
+  });
+  it('under the real runner', () => {
+    expect(lancer('lanceur-tue').code).not.toBe(0);
+    expect(fs.readdirSync(run, { recursive: true, encoding: 'utf8' }).map((f) => path.basename(f))).toContain('garde.txt');
+    expect(fs.existsSync(path.join(home, 'bac'))).toBe(true);
+    const autre = path.join(home, 'autre');
+    // Its own sandbox is made again by the next launch: another one is asked for.
+    const r = spawnSync(process.execPath, [path.resolve('e2e', 'qa-matrice', 'relire.mjs'), autre, home, '--', process.execPath, '-e', '0'], { encoding: 'utf8', cwd: path.resolve('.') });
+    expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
+    expect(fs.readdirSync(run)).toEqual([A_RELIRE]);
+    expect(fs.existsSync(path.join(home, 'bac'))).toBe(false);
+    expect(fs.readFileSync(path.join(home, 'compte-lie.txt'), 'utf8')).toBe('la connexion de quelqu un');
+  }, 60_000);
+  it('a run in the very folder the killed one had: its sandbox goes before Playwright clears the folder', () => {
+    const laisse = path.join(home, 'laisse');
+    fs.mkdirSync(laisse);
+    expect(lancer('lanceur-tue', { ESSAI_BAC: laisse }).code).not.toBe(0);
+    const { code, dit } = lancer('sain');
+    expect(code, dit).toBe(0);
+    expect(fs.existsSync(laisse)).toBe(false);
+  }, 60_000);
+});
+
+describe('R42: the command of a real run', () => {
+  const ARGS = ['test', '--config', 'x-court9x7', 'e2e/codex-real.live.spec.ts:36', '--grep=court9x7', '-gcourt9x7', '--reporter=list', '--headed', 'court9x7'];
+  it('keeps the names of its options and its tests, and no value', () => {
+    vi.stubEnv('E2E_REEL', '1');
+    vi.stubEnv('E2E_LIVE', '1');
+    vi.stubEnv('DOROTHY_DEV_URL', 'http://moi:court9x7@127.0.0.1:3100');
+    fs.mkdirSync(run);
+    writeCommand(run, ARGS);
+    const dit = fs.readFileSync(path.join(run, 'command.txt'), 'utf8');
+    expect(dit).not.toContain('court9x7');
+    expect(dit).toContain('E2E_LIVE=1 DOROTHY_DEV_URL=<value> npx playwright test --config <value> e2e/codex-real.live.spec.ts:36 --grep=<value> -g<value> --reporter=<value> --headed <value>');
+  });
+  it('of any other run is as it was typed', () => {
+    vi.stubEnv('E2E_REEL', '0');
+    fs.mkdirSync(run);
+    writeCommand(run, ARGS);
+    expect(fs.readFileSync(path.join(run, 'command.txt'), 'utf8')).toContain(`npx playwright ${ARGS.join(' ')}`);
   });
 });

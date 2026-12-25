@@ -142,7 +142,7 @@ describe('R23, R26: the project\'s own configuration', () => {
     expect(c.projects!.map((p) => p.name)).toEqual(['reel', 'known-errors']);
     expect(c.use).toEqual({ trace: 'off', video: 'off', screenshot: 'off' });
     expect(c.reporter).toEqual([['list']]);
-    expect(c.globalSetup).toEqual(['./e2e/global-setup.mjs', './e2e/qa-matrice/rien-de-garde-run.ts']);
+    expect(c.globalSetup).toEqual(['./e2e/qa-matrice/rien-de-garde-run.ts', './e2e/global-setup.mjs']);
   });
   it('any other run: no real test, all the others, and their traces', async () => {
     const c = await lue({});

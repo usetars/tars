@@ -52,6 +52,14 @@ test('un essai', async ({}, testInfo) => {
     garder('garde.txt', 'rien qu on sache y trouver');
     process.kill(process.pid, 'SIGKILL');
   }
+  if (cas === 'lanceur-tue') {
+    // Le lanceur, puis ce processus : personne ne relit, et le bac reste avec sa cle.
+    garder('garde.txt', valeur);
+    noterBac(bac);
+    lier(bac);
+    process.kill(process.ppid, 'SIGKILL');
+    process.kill(process.pid, 'SIGKILL');
+  }
   if (cas === 'tue') {
     garder('garde.txt', valeur);
     const laisse = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-matrix-live-'));
