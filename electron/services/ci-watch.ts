@@ -393,7 +393,7 @@ export interface CiDeps {
   /** gh, for one read-only query. */
   gh: (args: string[]) => Promise<string>;
   /** What the user's own CI wrote of these repositories. */
-  results: (repos: string[]) => CiRun[];
+  results: (repos: string[]) => Promise<CiRun[]>;
   /** The agents of these projects that wrote this commit of this branch, by the repository's names (ci-watch-sources.ts ciAuthors). */
   authors: (on: string[], repos: string[], branch: string, commit: string) => Promise<Array<Pick<CiAgent, 'id' | 'projectPath'>>>;
   agent: (id: string) => Pick<CiAgent, 'id' | 'projectPath'> | undefined;
@@ -515,7 +515,7 @@ export async function ciWatchPass(deps: CiDeps, now: number = Date.now(), nights
   if (!projects.length) return;
   const reads: Read[] = [];
   const repos = await deps.repos(projects);
-  const runs = deps.results(repos.map(r => r.repo));
+  const runs = await deps.results(repos.map(r => r.repo));
   for (let i = 0; i < repos.length; i += REPOS_A_READ) {
     try {
       reads.push(...await readRepos(repos.slice(i, i + REPOS_A_READ), runs, deps.gh));
