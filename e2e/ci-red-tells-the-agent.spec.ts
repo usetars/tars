@@ -1,0 +1,213 @@
+import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { execFileSync } from 'child_process';
+import { launchSandboxed, recordValues, removeHome, writeNodeCli } from './fixture.mjs';
+import { DEV_URL, apiPort } from './ports.mjs';
+
+/**
+ * A check that turns red on a pull request is told once, to the agent that wrote it (electron/services/ci-watch.ts).
+ * The real app, three stand-in agents of one project (its orchestrator, the one on the pull request's branch, another
+ * on a branch of its own), each logging what is typed into it, and a stand-in gh (DOROTHY_E2E_GH) that answers from a
+ * file this spec writes: nothing reaches GitHub. The CI is read every 500 ms (DOROTHY_CI_EVERY_MS). The repository, its
+ * pull request and its commits are made up.
+ *
+ * Asserted:
+ * 1. with the switch off, as it is by default, gh is not asked; on from the window, a green tells nobody;
+ * 2. the red is told to the agent on the branch, with the check, the commit and the log, and to nobody else;
+ * 3. not again at the next reads, nor once Tars was closed and opened again, the switch still on;
+ * 4. a later commit whose checks were cancelled tells nobody, though GitHub calls the whole of them a FAILURE;
+ * 5. main's red is told to the orchestrator, once;
+ * 6. gh is asked one read-only query a read.
+ *
+ * Red on two mutants of ci-watch.ts: without `state.told[key] = now` after a note is typed (3: told again and again);
+ * with 'CANCELLED' in RED, which is what reading the state of the whole gives (4: told of a cancellation).
+ *
+ * Skipped on Windows: the stand-in gh is a script, which execFile cannot run there, and the stand-in agents start
+ * through ConPTY. ci-watch.test.ts holds the rules on every platform. The artefact: values.json (the notes typed, what
+ * gh was asked), gh-calls.jsonl.
+ */
+
+test.skip(process.platform === 'win32', 'the stand-in gh is a script, which execFile cannot run there; ci-watch.test.ts holds the rules on every platform');
+
+const REPO = 'e2e-owner/e2e-harbor';
+const GREEN = '1'.repeat(40);
+const RED = '2'.repeat(40);
+const CANCELLED = '3'.repeat(40);
+const MAIN = '4'.repeat(40);
+const MAIN_RED = '5'.repeat(40);
+const LOG = `https://github.com/${REPO}/actions/runs/100/job/200`;
+const AGENTS = { lead: 'aaaa1111-0000-4000-8000-0000000000c1', author: 'bbbb2222-0000-4000-8000-0000000000c1', other: 'cccc3333-0000-4000-8000-0000000000c1' };
+
+type Api = { electronAPI: {
+  agent: { start(p: { id: string; prompt: string }): Promise<unknown> };
+  redCiAlerts: { get(): Promise<{ on: boolean }>; set(on: boolean): Promise<{ success: boolean; on: boolean }> };
+} };
+
+/** A claude that registers its session, logs what is typed into it, and says a turn began and ended (memory-guard.spec.ts). */
+const standInAgent = (logs: string) => [
+  "const fs = require('fs');",
+  "if (process.argv.includes('--version')) { console.log('2.1.312 (Claude Code)'); process.exit(0); }",
+  "const session = require('crypto').randomUUID();",
+  `const log = require('path').join(${JSON.stringify(logs)}, process.env.CLAUDE_AGENT_ID + '.jsonl');`,
+  "const post = body => fetch(process.env.CLAUDE_MGR_API_URL + '/api/hooks/status', {",
+  "  method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.CLAUDE_MGR_API_TOKEN },",
+  "  body: JSON.stringify({ agent_id: process.env.CLAUDE_AGENT_ID, session_id: session, ...body }),",
+  "}).catch(() => {});",
+  'let pasting = false;',
+  "process.stdin.on('data', b => {",
+  "  fs.appendFileSync(log, JSON.stringify(b.toString('utf8')) + '\\n');",
+  '  let enter = false;',
+  "  for (const piece of b.toString('utf8').split(/(\\x1b\\[20[01]~)/)) {",
+  "    if (piece === '\\x1b[200~') pasting = true;",
+  "    else if (piece === '\\x1b[201~') pasting = false;",
+  '    else if (!pasting && /[\\r\\n]/.test(piece)) enter = true;',
+  '  }',
+  '  if (!enter) return;',
+  "  void post({ hook: 'UserPromptSubmit', event: 'UserPromptSubmit', status: 'running' }).then(() => setTimeout(() => void post({ hook: 'Stop', status: 'idle' }), 300));",
+  '});',
+  "void post({ status: 'idle', source: 'startup' }).then(() => fs.appendFileSync(log + '.ready', 'ready\\n'));",
+  "process.stdout.write('stand-in ready\\r\\n');",
+  'process.stdin.resume();', '',
+].join('\n');
+
+test('a red check on a pull request is told once to the agent that wrote it, across a restart of Tars, and a cancelled one to nobody', async () => {
+  test.setTimeout(6 * 60_000);
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-ci-red-')));
+  const project = path.join(home, 'projects', 'harbor');
+  const dir = path.join(home, '.tars');
+  const logs = path.join(home, 'typed');
+  for (const d of [project, dir, logs]) fs.mkdirSync(d, { recursive: true });
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8', env: { ...process.env, HOME: home, GIT_AUTHOR_NAME: 'e2e', GIT_AUTHOR_EMAIL: 'e2e@example.invalid', GIT_COMMITTER_NAME: 'e2e', GIT_COMMITTER_EMAIL: 'e2e@example.invalid' } });
+  git('init', '-q', '-b', 'main');
+  git('commit', '-q', '--allow-empty', '-m', 'first');
+  git('remote', 'add', 'origin', `https://github.com/${REPO}.git`);
+  const folderOf = { author: path.join(project, '.worktrees', 'quay'), other: path.join(project, '.worktrees', 'dock') };
+  git('worktree', 'add', '-q', '-b', 'feat/quay', folderOf.author);
+  git('worktree', 'add', '-q', '-b', 'feat/dock', folderOf.other);
+
+  // What GitHub says now, in the shape of the one query. The state of the whole is given too, as GitHub words it: a
+  // cancelled check makes it a FAILURE. Tars does not ask for it.
+  const says = path.join(home, 'github.json');
+  const commit = (oid: string, conclusion: string) => ({ oid, message: 'a change', statusCheckRollup: {
+    state: conclusion === 'SUCCESS' ? 'SUCCESS' : 'FAILURE',
+    contexts: { nodes: [{ __typename: 'CheckRun', name: 'unit', status: 'COMPLETED', conclusion, detailsUrl: LOG }] },
+  } });
+  const github = (pull: [string, string], main: Array<[string, string]>) => fs.writeFileSync(says, JSON.stringify({ data: { viewer: { login: 'e2e-owner' }, r0: {
+    nameWithOwner: REPO, viewerPermission: 'ADMIN',
+    defaultBranchRef: { name: 'main', target: { history: { nodes: main.map(c => commit(...c)) } } },
+    pullRequests: { nodes: [{ number: 42, state: 'OPEN', isDraft: true, isCrossRepository: false, headRefName: 'feat/quay', author: { login: 'e2e-owner' },
+      commits: { nodes: [{ commit: commit(...pull) }] } }] },
+  } } }));
+  github([GREEN, 'SUCCESS'], [[MAIN, 'SUCCESS']]);
+  const ghLog = test.info().outputPath('gh-calls.jsonl');
+  fs.mkdirSync(path.dirname(ghLog), { recursive: true });
+  const gh = writeNodeCli(path.join(home, 'gh-stand-in.cjs'), [
+    "const fs = require('fs');",
+    'const args = process.argv.slice(2);',
+    `fs.appendFileSync(${JSON.stringify(ghLog)}, JSON.stringify(args) + '\\n');`,
+    "if (args[0] !== 'api' || args[1] !== 'graphql') { process.stderr.write('stand-in gh: not something this spec answers'); process.exit(1); }",
+    `process.stdout.write(fs.readFileSync(${JSON.stringify(says)}, 'utf8'));`, '',
+  ].join('\n'));
+  const lines = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').filter(Boolean) : []);
+  const reads = () => lines(ghLog).map(l => JSON.parse(l) as string[]).filter(a => a[0] === 'api');
+
+  const cli = writeNodeCli(path.join(home, 'cli-agent.cjs'), standInAgent(logs));
+  const agent = (id: string, name: string, extra: Record<string, unknown>) => ({
+    id, name, character: 'robot', provider: 'claude', status: 'idle', projectPath: project, skills: [], cliPath: cli,
+    createdAt: '2026-12-25T08:00:00.000Z', lastActivity: '2026-12-25T08:00:00.000Z', ...extra,
+  });
+  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([
+    agent(AGENTS.lead, 'Harbor Lead', { role: 'orchestrator' }),
+    agent(AGENTS.author, 'Quay', { role: 'worker', worktreePath: folderOf.author, branchName: 'feat/quay' }),
+    agent(AGENTS.other, 'Dock', { role: 'worker', worktreePath: folderOf.other, branchName: 'feat/dock' }),
+  ], null, 2));
+  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
+
+  const notes = (who: keyof typeof AGENTS) => lines(path.join(logs, `${AGENTS[who]}.jsonl`)).map(l => JSON.parse(l) as string)
+    .join('').split('Message from Tars').slice(1).filter(n => n.includes(REPO));
+  const all = () => ({ lead: notes('lead').length, author: notes('author').length, other: notes('other').length });
+  const values: Record<string, unknown> = {};
+  const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
+  /** Six more reads of the CI: a note that is owed is typed by then, the agents being at rest. */
+  const sixReads = async () => {
+    const from = reads().length;
+    await expect.poll(() => reads().length, { timeout: 60_000, message: 'the CI read six more times' }).toBeGreaterThanOrEqual(from + 6);
+  };
+
+  const launch = () => launchSandboxed(electron, home, { env: {
+    NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31610), DOROTHY_E2E: '1', DOROTHY_CI_EVERY_MS: '500', DOROTHY_E2E_GH: gh,
+  } }) as Promise<ElectronApplication>;
+  const open = async (app: ElectronApplication): Promise<Page> => {
+    const page = await app.firstWindow();
+    await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI);
+    return page;
+  };
+  const startAll = async (page: Page, times: number) => {
+    for (const id of Object.values(AGENTS)) await page.evaluate(i => (window as unknown as Api).electronAPI.agent.start({ id: i, prompt: '' }), id);
+    for (const id of Object.values(AGENTS)) {
+      await expect.poll(() => lines(path.join(logs, `${id}.jsonl.ready`)).length, { timeout: 60_000, message: `${id} at rest` }).toBe(times);
+    }
+  };
+
+  let app = await launch();
+  try {
+    let page = await open(app);
+    await startAll(page, 1);
+    // 1. Off: gh is not asked. On: a green tells nobody.
+    expect(await page.evaluate(() => (window as unknown as Api).electronAPI.redCiAlerts.get())).toEqual({ on: false });
+    await page.waitForTimeout(2_000);
+    keep({ readsWhileOff: reads().length });
+    expect(reads()).toHaveLength(0);
+    expect(await page.evaluate(() => (window as unknown as Api).electronAPI.redCiAlerts.set(true))).toEqual({ success: true, on: true });
+    await sixReads();
+    keep({ afterGreen: all() });
+    expect(all()).toEqual({ lead: 0, author: 0, other: 0 });
+
+    // 2. The red, to the agent on the branch and to nobody else.
+    github([RED, 'FAILURE'], [[MAIN, 'SUCCESS']]);
+    await expect.poll(() => notes('author')[0] ?? '', { timeout: 60_000, message: 'the red told to its author' }).toContain('Do not merge anything');
+    keep({ note: notes('author')[0] });
+    for (const part of [REPO, '#42', '"unit"', RED, LOG]) expect(notes('author')[0]).toContain(part);
+    // 3. Not again, nor after a restart.
+    await sixReads();
+    keep({ afterRed: all() });
+    expect(all()).toEqual({ lead: 0, author: 1, other: 0 });
+    await app.close();
+    app = await launch();
+    page = await open(app);
+    await startAll(page, 2);
+    expect(await page.evaluate(() => (window as unknown as Api).electronAPI.redCiAlerts.get())).toEqual({ on: true });
+    await sixReads();
+    keep({ afterRestart: all() });
+    expect(all()).toEqual({ lead: 0, author: 1, other: 0 });
+
+    // 4. A later commit, its checks cancelled.
+    github([CANCELLED, 'CANCELLED'], [[MAIN, 'SUCCESS']]);
+    await sixReads();
+    keep({ afterCancelled: all() });
+    expect(all()).toEqual({ lead: 0, author: 1, other: 0 });
+
+    // 5. main's red, to the orchestrator.
+    github([CANCELLED, 'CANCELLED'], [[MAIN_RED, 'FAILURE'], [MAIN, 'SUCCESS']]);
+    await expect.poll(() => notes('lead')[0] ?? '', { timeout: 60_000, message: "main's red told to the orchestrator" }).toContain(MAIN_RED);
+    await sixReads();
+    keep({ afterMain: all(), mainNote: notes('lead')[0] });
+    expect(all()).toEqual({ lead: 1, author: 1, other: 0 });
+
+    // 6. One read-only query each time.
+    keep({ asked: reads()[0], reads: reads().length });
+    for (const args of reads()) {
+      expect(args.slice(0, 3)).toEqual(['api', 'graphql', '-f']);
+      expect(args).toHaveLength(4);
+      expect(args[3]).toMatch(/^query=query \{/);
+    }
+  } finally {
+    recordValues(values);
+    await app.close().catch(() => undefined);
+    await removeHome(home);
+  }
+});
