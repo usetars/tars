@@ -1,6 +1,6 @@
 /**
- * Aucun essai avec un vrai programme ne laisse un jeton derriere lui : la regle, une seule fois, pour les huit programmes de la
- * matrice. Trois temps :
+ * Aucun essai sur un vrai compte ne laisse un jeton derriere lui : la regle, une seule fois, pour les huit programmes de la
+ * matrice et pour tout essai reel (./essais-reels.mjs dit lesquels). Trois temps :
  *  - apprendre, en memoire seulement, les valeurs a ne jamais garder : `PROGRAMMES` dit ou chaque programme range sa connexion,
  *    relue tout au long de l'essai parce qu'un jeton se renouvelle ;
  *  - les masquer dans ce que le banc ecrit ;
@@ -14,6 +14,7 @@
  * jeton que personne ne lui a appris, quand sa forme n'est pas dans FORMES ou que la coupure tombe dans ses premieres lettres.
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 /**
@@ -111,9 +112,14 @@ function texteDe(fichier, qui) {
   }
 }
 
-/** Apprend ce que les programmes et Tars ont sous ce dossier personnel, et dans les comptes pretes. @param {string} [home] */
-export function apprendreSecrets(home) {
+/**
+ * Apprend ce que les programmes et Tars ont sous ce dossier personnel, et dans les comptes pretes. `seulement` : le dossier est celui
+ * de quelqu'un, et rien n'y est lu que la connexion de ces programmes.
+ * @param {string} [home] @param {string[]} [seulement]
+ */
+export function apprendreSecrets(home, seulement) {
   for (const [cli, p] of Object.entries(PROGRAMMES)) {
+    if (seulement && !seulement.includes(cli)) continue;
     const prete = p.compte && (process.env[p.compte.env] ?? '').trim();
     for (const f of [...p.connexion, ...p.reglages]) {
       const chemins = [...(home ? [path.join(home, f)] : []), ...(prete && p.compte ? [path.join(prete, path.posix.relative(p.compte.dossier, f))] : [])];
@@ -123,7 +129,7 @@ export function apprendreSecrets(home) {
       }
     }
   }
-  if (!home) return;
+  if (!home || seulement) return;
   const prive = path.join(home, '.tars-private');
   for (const nom of fs.existsSync(prive) ? fs.readdirSync(prive) : []) {
     const fichier = path.join(prive, nom);
@@ -137,9 +143,12 @@ export function apprendreSecrets(home) {
   }
 }
 
-/** Reapprend jusqu'a ce qu'on l'arrete : un jeton peut se renouveler deux fois dans un essai. Rend de quoi l'arreter. @param {string} home @param {number} [chaqueMs] */
-export function surveiller(home, chaqueMs = 500) {
-  const relever = () => { try { apprendreSecrets(home); } catch { /* le bac est en train de changer : au prochain tour */ } };
+/**
+ * Reapprend jusqu'a ce qu'on l'arrete : un jeton peut se renouveler deux fois dans un essai. Rend de quoi l'arreter.
+ * @param {string} home @param {number} [chaqueMs] @param {string[]} [chezLui] Les programmes connectes dans le dossier de qui lance l'essai.
+ */
+export function surveiller(home, chaqueMs = 500, chezLui) {
+  const relever = () => { try { apprendreSecrets(home); if (chezLui) apprendreSecrets(os.userInfo().homedir, chezLui); } catch { /* le bac est en train de changer : au prochain tour */ } };
   relever();
   const minuteur = setInterval(relever, chaqueMs);
   minuteur.unref();
@@ -150,18 +159,15 @@ export function surveiller(home, chaqueMs = 500) {
 
 /** Une variable nommee comme un secret en est un ; celles du banc, meme courtes. L'adresse et le nom de l'endpoint se masquent, sans refuser un essai. */
 const VARIABLE_SECRETE = /(?:^|_)(?:API_?KEY|ACCESS_KEY|SECRET_KEY|TOKEN|SECRET|PASSWORD)$/i;
-const VARIABLE_DU_BANC = /^TARS_(?:CLI_MATRIX_(?:ENDPOINT_KEY|CLAUDE_TOKEN)|TESTS_KEY_\d+)$/;
-const DISCRETES = ['TARS_CLI_MATRIX_ENDPOINT_URL', 'TARS_CLI_MATRIX_ENDPOINT_ID'];
+const VARIABLE_DU_BANC = /^(?:TARS|E2E)_\w*(?:KEY|TOKEN|SECRET|PASSWORD)(?:_\d+)?$/;
+const DISCRETES = ['TARS_CLI_MATRIX_ENDPOINT_URL', 'TARS_CLI_MATRIX_ENDPOINT_ID', 'E2E_REAL_BASE_URL'];
 
-/** Les valeurs connues, celles des variables lues a l'instant. */
-function secrets() {
-  const v = new Set(appris.valeurs);
-  for (const [nom, brut] of Object.entries(process.env)) {
-    const valeur = (brut ?? '').trim();
-    if (VARIABLE_DU_BANC.test(nom) ? valeur.length >= LONGUEUR_MIN : VARIABLE_SECRETE.test(nom) && valeur.length >= 16 && !LISIBLE.test(valeur)) v.add(valeur);
-  }
-  return [...v];
-}
+/** Les cles que donne l'environnement, lues a l'instant : [nom, valeur]. */
+const variablesSecretes = () => Object.entries(process.env).map(([nom, brut]) => [nom, (brut ?? '').trim()])
+  .filter(([nom, valeur]) => (VARIABLE_DU_BANC.test(nom) ? valeur.length >= LONGUEUR_MIN : VARIABLE_SECRETE.test(nom) && valeur.length >= 16 && !LISIBLE.test(valeur)));
+
+/** Les valeurs connues, celles des variables comprises. */
+const secrets = () => [...new Set([...appris.valeurs, ...variablesSecretes().map(([, valeur]) => valeur)])];
 
 /** Ce que leurs emetteurs donnent a leurs jetons : OpenAI et Anthropic et ceux qui les suivent, Codex, xAI, Google, GitHub, un jeton signe. */
 const FORMES = /\b(?:sk-|rt[_.])(?=[\w.-]*[A-Za-z0-9]{12})[\w.-]{20,}|\bxai-[\w-]{20,}|\bya29\.[\w-]{20,}|\b1\/\/0[\w-]{19,}|\bAIza[\w-]{30,}|\b(?:gh[opusr]_|github_pat_)\w{30,}|\beyJ[\w-]{15,}\.[\w-]{15,}(?:\.[\w-]{10,})?/g;
@@ -344,12 +350,6 @@ export function ouvrirEssai(dossier) {
   if (!fs.existsSync(path.join(dossier, A_RELIRE))) fs.writeFileSync(path.join(dossier, A_RELIRE), 'Cet essai n a pas encore ete relu en entier : ne rien en garder, ne pas le juger.\n');
 }
 
-/** Relit, et echoue s'il a fallu refuser. @param {string} dossier */
-export function relireEssai(dossier) {
-  const { refus } = relire(dossier);
-  if (refus.length) throw new Error(direTout(refus.map(direUn)));
-}
-
 /** Pourquoi ce dossier ne se juge pas, ou vide : un refus, ou un essai arrete avant d'avoir ete relu. @param {string} dossier */
 export function refusDe(dossier) {
   const temoins = temoinsDe(dossier);
@@ -363,11 +363,109 @@ const temoinsDe = (/** @type {string} */ dossier) => fs.readdirSync(dossier, { r
 export function fermerEssai(dossier) {
   const temoin = path.join(dossier, A_RELIRE);
   relire(dossier);
+  viderSiUnProcessusEstMort(dossier);
   const pose = fs.existsSync(temoin);
   const propre = pose && !fs.readFileSync(temoin, 'utf8').includes(REFUSE);
   if (propre) fs.rmSync(temoin);
   const refus = pose ? refusDe(dossier) : direTout([`${REFUSE}le temoin de cet essai n'est plus la`]);
   if (refus) throw new Error(refus);
+}
+
+// ---- Tout au long d'un run reel, dans chacun de ses processus
+
+/** Ce que les processus d'un run notent dans son temoin, pour qui le ferme. */
+const OUVERT = 'PROCESSUS OUVERT : ';
+const RELU = 'PROCESSUS RELU : ';
+const BAC = 'BAC : ';
+const lignesDe = (/** @type {string} */ temoin, /** @type {string} */ debut) => (fs.existsSync(temoin) ? fs.readFileSync(temoin, 'utf8').split('\n').filter((l) => l.startsWith(debut)).map((l) => l.slice(debut.length)) : []);
+
+/** Les dossiers que ce run garde : rien-de-garde-run.ts les dit a ses processus, `--output` compris. */
+const VARIABLE_DES_DOSSIERS = 'E2E_A_RELIRE';
+/** @param {string[]} dossiers */
+export const direLesDossiers = (dossiers) => { process.env[VARIABLE_DES_DOSSIERS] = JSON.stringify(dossiers); };
+/** @returns {string[]} */
+const dossiersDuRun = () => JSON.parse(process.env[VARIABLE_DES_DOSSIERS] || '[]');
+
+/**
+ * Appele par la configuration, que chaque processus de Playwright charge : dans un processus d'essai d'un run reel, tout ce qu'il
+ * dit a Playwright est masque, et tout ce que le run garde est relu a sa toute fin, par celui qui a vu passer chaque valeur, meme
+ * celle qu'un renouvellement a remplacee. Ailleurs, ne fait rien.
+ */
+export function relireEnSortant() {
+  if (process.env.E2E_REEL !== '1' || process.env.TEST_WORKER_INDEX === undefined || (/** @type {any} */ (appris)).enSortant) return;
+  const dossiers = dossiersDuRun();
+  if (!dossiers.length) throw new Error('un run reel n\'a pas ete ouvert par rien-de-garde-run.ts : rien ne s\'y joue');
+  (/** @type {any} */ (appris)).enSortant = true;
+  const moi = `${process.pid}-${Date.now()}`;
+  for (const d of dossiers) fs.appendFileSync(path.join(d, A_RELIRE), `${OUVERT}${moi}\n`);
+  // Playwright imprime les erreurs, et les met dans ses rapports, telles que ce processus les lui envoie.
+  const envoyer = process.send?.bind(process);
+  if (envoyer) process.send = (/** @type {any} */ message, /** @type {any[]} */ ...suite) => envoyer(masquer(message), ...suite);
+  process.on('exit', () => {
+    for (const d of dossiers) {
+      relire(d);
+      fs.appendFileSync(path.join(d, A_RELIRE), `${RELU}${moi}\n`);
+    }
+  });
+}
+
+/**
+ * Suit le bac d'un essai reel (launchSandboxed, e2e/fixture.mjs) : ses jetons sont appris jusqu'a ce qu'on l'arrete, et il est note,
+ * pour que rien-de-garde-run.ts l'efface s'il reste. @param {string} bac @param {string[]} [chezLui] @param {string[]} [dossiers]
+ */
+export function suivreBac(bac, chezLui, dossiers = dossiersDuRun()) {
+  for (const d of dossiers) if (!lignesDe(path.join(d, A_RELIRE), BAC).includes(bac)) fs.appendFileSync(path.join(d, A_RELIRE), `${BAC}${bac}\n`);
+  return surveiller(bac, 500, chezLui);
+}
+
+/**
+ * Les bacs que le run a laisses : leurs jetons sont appris, puis ils sont effaces. Un compte n'y est que par un lien : le lien part,
+ * pas ce qu'il montre. Un bac est fait droit dans le dossier temporaire ; ce qui est ailleurs est dit, et laisse. @param {string} dossier
+ */
+export function effacerLesBacs(dossier) {
+  const temoin = path.join(dossier, A_RELIRE);
+  const reel = (/** @type {string} */ d) => { try { return fs.realpathSync(d); } catch { return ''; } };
+  const temporaires = [os.tmpdir(), ...(process.platform === 'win32' ? [] : ['/tmp'])].map(reel).filter(Boolean);
+  for (const bac of new Set(lignesDe(temoin, BAC))) {
+    const etat = fs.lstatSync(bac, { throwIfNoEntry: false });
+    if (!etat) continue;
+    try {
+      apprendreSecrets(bac);
+      if (!etat.isDirectory() || !temporaires.includes(reel(path.dirname(bac)))) throw new Error('ailleurs');
+      fs.rmSync(bac, { recursive: true, force: true, maxRetries: 5 });
+    } catch { fs.appendFileSync(temoin, `${direUn({ nom: redactSecrets(bac), pourquoi: 'est un bac reste avec ses cles', reste: true })}\n`); }
+  }
+}
+
+/** Un processus mort sans avoir relu : ce qu'il etait seul a savoir n'est compare a rien, donc rien ne se garde. @param {string} dossier */
+function viderSiUnProcessusEstMort(dossier) {
+  const temoin = path.join(dossier, A_RELIRE);
+  const relus = lignesDe(temoin, RELU);
+  if (lignesDe(temoin, OUVERT).every((p) => relus.includes(p))) return;
+  let reste = false;
+  for (const nom of fs.readdirSync(dossier).filter((n) => n !== A_RELIRE)) try { effacer(path.join(dossier, nom)); } catch { reste = true; }
+  fs.appendFileSync(temoin, `${direUn({ nom: 'tout ce que ce run gardait', pourquoi: 'un de ses processus s est arrete avant d\'avoir relu', reste })}\n`);
+}
+
+/**
+ * Pourquoi un essai qui garde ses traces ne doit pas se lancer, ou vide : son bac mene a la connexion de quelqu'un, par un lien, ou
+ * porte une cle que lui donne l'environnement de qui le lance. Aucune connexion de quelqu'un n'est ouverte pour le savoir.
+ * @param {string} bac @param {Record<string, string | undefined>} [env] Ce que l'essai donne a l'app.
+ */
+export function vraiCompteDans(bac, env = {}) {
+  if (!fs.existsSync(bac)) return '';
+  const racine = fs.realpathSync(bac);
+  const textes = Object.values(env).map((v) => String(v ?? ''));
+  const lire = (/** @type {string} */ f) => {
+    const vrai = (() => { try { return fs.realpathSync(path.join(bac, f)); } catch { return ''; } })();
+    if (vrai && !vrai.startsWith(racine + path.sep)) return false;
+    if (vrai && fs.statSync(vrai).isFile()) textes.push(fs.readFileSync(vrai, 'utf8'));
+    return true;
+  };
+  for (const [cli, p] of Object.entries(PROGRAMMES)) if (![...p.connexion, ...p.reglages].every(lire)) return `la connexion de ${cli} y mene hors du bac`;
+  for (const f of ['.tars/app-settings.json', '.tars-private/settings-secrets.json']) if (!lire(f)) return 'les reglages de Tars y menent hors du bac';
+  const donnee = variablesSecretes().find(([, valeur]) => textes.some((t) => t.includes(valeur)));
+  return donnee ? `la cle de ${donnee[0]} y est` : '';
 }
 
 /** Le debut du nom des bacs de cet essai, pose par rien-de-garde-run.ts : ce qu'un arret brutal en laisse se retrouve et s'efface. */

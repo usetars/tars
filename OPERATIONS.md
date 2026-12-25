@@ -439,6 +439,24 @@ not be re-baselining thirty.
 The HTML report is written to `e2e/report/` (gitignored); open `e2e/report/index.html`.
 Traces are `retain-on-failure`.
 
+### A test on a real account
+
+A `*.live.spec.ts` is taken for a test on a real account until `SANS_COMPTE` (`e2e/qa-matrice/essais-reels.mjs`) names it with
+what answers instead of one. A new one is therefore held to the rule before anyone thinks of it. Play it by its name, alone:
+
+```bash
+E2E_LIVE=1 E2E_CODEX=<codex> npx playwright test e2e/codex-real.live.spec.ts --reporter=list
+```
+
+- **It keeps text only**, read again before each of its processes ends (`rien-de-garde.mjs`, below): no trace, video or
+  picture, whatever `E2E_TRACE` says, `stepShot` writes the page's text, and `recordValues` hides the tokens it knows. A file that
+  holds a token is removed and the run refused. A process that dies before it read again leaves nothing.
+- **A report is refused** before anything is played (`--reporter=list,json`, `html`): nothing reads one again.
+- **It shares a run with no other kind.** `npm run e2e`, a folder or a part of a name leaves the real ones aside and says which.
+  Every other test keeps its traces and pictures, the live ones on a stand-in included.
+- **A test that keeps its traces does not start on a real account**: `launchSandboxed` refuses a sandbox whose sign-in is a link
+  out of it, or that holds a key of the environment it is launched from.
+
 ### The CLI matrix: `npm run e2e:matrix`
 
 ```bash
@@ -458,7 +476,7 @@ says why; a red stays red whatever a later run says.
 
 - **What it may use** comes from variables, listed at the top of `e2e/qa-matrice/matrix-live.ts` and of
   `regles-lues/mesure.mjs`. Without one, its lines are "not played". No sign-in is copied.
-- **No token stays behind** (`e2e/qa-matrice/rien-de-garde.mjs`, one rule for the eight programs). A live run keeps text only:
+- **No token stays behind** (`e2e/qa-matrice/rien-de-garde.mjs`, one rule for every test on a real account). Such a run keeps text only:
   no trace, video, picture, archive or HTML report. When it ends, each file it kept is compared with the sign-ins of the programs
   and searched for the forms tokens have. A file that holds one, or that cannot be read as text, is removed and the run is
   refused, naming the file and nothing of what it held. `A-RELIRE.txt` in a run directory means it was refused, or stopped before

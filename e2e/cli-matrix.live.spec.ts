@@ -1,7 +1,6 @@
 import { test, expect, _electron as electron } from '@playwright/test';
 import { echecDuRun, loadMatrice, neverGreen } from './qa-matrice/matrix-live';
 import { matrixEnv, runCli, selectedClis } from './qa-matrice/matrix-run';
-import { relireEssai } from './qa-matrice/rien-de-garde.mjs';
 
 /**
  * Le banc live de la matrice 2.1.1, avec de vraies CLI et de vrais modeles : les cas sont dans e2e/qa-matrice/matrice.json.
@@ -27,7 +26,7 @@ import { relireEssai } from './qa-matrice/rien-de-garde.mjs';
  * dans le dossier de sortie de Playwright, les secrets du bac remplaces par <secret>. Le summary.txt a la racine de ce
  * dossier est celui du run entier ; sa premiere ligne nomme les CLI que le run n'a pas verifiees, meme quand il passe.
  *
- * Rien de ce qu'il garde ne porte un jeton (qa-matrice/rien-de-garde.mjs, une regle pour les huit programmes) : ni trace, ni
+ * Rien de ce qu'il garde ne porte un jeton (qa-matrice/rien-de-garde.mjs, une regle pour tout essai reel) : ni trace, ni
  * video, ni photo, ni rapport, et l'ecran d'un terminal seulement sans compte prete (grok, antigravity). A la fin, chaque fichier
  * est relu ; celui qui porte un jeton, ou qui ne se relit pas, est efface, et l'essai refuse en disant son seul nom. Ne jamais
  * joindre screens.txt a une PR sans l'avoir regarde : rien n'y masque le nom ou l'adresse du compte qu'une CLI affiche.
@@ -71,7 +70,3 @@ test('live: matrice 2.1.1, au moins une CLI a joue', () => {
   // Un echec plus haut relance le processus et remet ce compte a zero : le run est deja rouge.
   expect(jouees, 'CLI jouees').toBeGreaterThan(0);
 });
-
-// Dans ce processus, qui a vu passer chaque valeur, meme celle qu'un renouvellement a remplacee ; apres le dernier fichier que
-// Playwright ecrit d'un test. rien-de-garde-run.ts relit encore, une fois tout arrete.
-test.afterAll(({}, testInfo) => { if (env.live) relireEssai(testInfo.project.outputDir); });
