@@ -1970,6 +1970,14 @@ export interface ElectronAPI {
     keepPermission: (id: string, fingerprint: string) => Promise<{ success: boolean; error?: string }>;
     /** Into the agent's terminal. Asleep, a key wakes it (`woke: true`); a lone Esc or Ctrl+C, a mouse or focus report does nothing. */
     sendInput: (params: { id: string; input: string }) => Promise<{ success: boolean; woke?: boolean; error?: string }>;
+    /**
+     * A text and its Enter, into the agent's terminal: for whatever the window types and sends for the person, never
+     * `sendInput` with both in one string, which Codex keeps in its field. `text` carries no line end: Tars sends the
+     * Enter, once the CLI has read the text. `success` says the text was typed; `error` says why not: a question is
+     * open in the terminal (it would have answered it), the text is empty, the agent has no terminal, or it was asleep
+     * (`woke: true`: it is waking up, and the text is not kept).
+     */
+    sendLine: (params: { id: string; text: string }) => Promise<{ success: boolean; woke?: boolean; error?: string }>;
     /** An asleep agent's CLI started on its own conversation, nothing typed; refused for one that is not asleep. */
     wake: (id: string) => Promise<{ success: boolean; error?: string }>;
     /**
