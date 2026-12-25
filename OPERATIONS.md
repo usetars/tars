@@ -1024,20 +1024,21 @@ npm run release                # the release
 **In two steps, when the signed build itself is to be tried before anyone gets it:**
 
 ```bash
-npm run release -- --build-only      # steps 1 to 4 below: built, signed, notarized and checked, published nowhere
-npm run release -- --publish-built   # that very build published: steps 1, 3 and 4 again, then 5 to 9
+npm run release -- --build-only                    # steps 1 to 4 below: built, signed, notarized and checked, published nowhere
+npm run release -- --publish-built <fingerprint>   # that very build published: steps 1, 3 and 4 again, then 5 to 9
 ```
 
 - `--build-only` writes `release/Tars-<version>-built.json` beside the build once every check has passed: the commit
   built, the team that signed, the date of check 1a with what it accepted, and the sha256 of the dmg, the zip and
-  `latest-mac.yml`.
+  `latest-mac.yml`. It prints the command that publishes it, with the record's own sha256: the fingerprint. **Take it
+  from the build's output, not from `release/`**: whoever could change a file there could change its record too.
 - **Try that app through the sandbox script only:** `bash scripts/sandbox.sh release/mac-arm64/Tars.app`. Never open it
   from the Finder, nor the one in the dmg: it is the real Tars, so with the installed one closed it would run on your
   real agents, settings and sign-ins.
 - `--publish-built` never builds, signs or asks the keychain for the signing identity. It refuses when `HEAD` is not
-  `origin/main` or not the commit built, when one of the three files is not the one recorded, when check 1a was made
-  more than 7 days ago, when an exception it used has ended since, and when the version is on GitHub already. It does
-  not ask 1a again: `npm run check:freshness` just before says what is new since the build.
+  `origin/main` or not the commit built, when the record is not the one printed, when one of the three files is not
+  the one recorded, when check 1a was made more than 7 days ago, when an exception it used has ended since, and when
+  the version is on GitHub already. It does not ask 1a again: `npm run check:freshness` just before says what is new since the build.
 - **Nothing is merged into `main` between the two**: the build would no longer be what `main` holds, and it is made
   again. The Windows half comes after the publication, from the same commit, so `main` waits for it too.
 - A build that fails a check leaves no record. `--build-only` again, or `npm run release`, writes over a build of the
@@ -1083,10 +1084,16 @@ a build of the version being released.
 4. writes the notes from that changelog entry, and from each one under it that is newer than the last version
    published (2.0.7 went out inside 2.1.0): each is then under its version. They end on the footer saying the dmg and the zip are
    signed and notarized, in the form of `v1.7.1`. A long dash stops it;
-5. `gh release create v<version>` with the dmg, the zip and `latest-mac.yml`, on the exact commit
-   built (`--target`), as the latest release;
+5. makes a **draft** of `v<version>` (`gh release create --draft`) with the dmg, the zip and
+   `latest-mac.yml`, on the exact commit built (`--target`). It sends copies nothing else writes, once
+   each has the `sha256` taken when the build ended: one that differs, that is gone, or that is a link,
+   and nothing is sent. Nobody is offered a draft. It then compares what the draft holds with those
+   `sha256`, checks that the tag still does not exist, and only then makes the version public and the
+   latest (`gh release edit --draft=false --latest`), which is what creates the tag;
 6. reads back what GitHub serves: the tag on that commit, the `sha256` digest of every asset
-   against the local file, `latest-mac.yml` byte for byte, and `/releases/latest`;
+   and of `latest-mac.yml` against the ones taken when the build ended, and `/releases/latest`. A refusal
+   here says that the version is public: do not announce it, nothing is taken back by itself (*When a
+   release stops*, below);
 7. from a worktree, **moves** (never copies) the dmg, the zip, their blockmaps, `latest-mac.yml`,
    `builder-debug.yml` and `mac-arm64` into the kept folder. It checks again what step 2 checked
    before building: it overwrites no file of this version with other bytes, and replaces the
@@ -1097,6 +1104,23 @@ a build of the version being released.
 
 `latest-mac.yml` must be in the release assets or `electron-updater` throws and every client
 silently drops to the GitHub-API fallback.
+
+#### When a release stops
+
+A cut of the network never leaves a public version incomplete, and nothing is deleted by itself. The last
+lines say what is on GitHub and give the commands, to run as they are printed:
+
+| What it says | What is on GitHub | What to do |
+|---|---|---|
+| Nothing of `v<version>` is on the repository | nothing | the same command again |
+| A draft of `v<version>` is on the repository | a draft, which nobody else sees | `gh release delete v<version> --repo <repo> --yes`, then the same command again |
+| What is left is not known | GitHub did not answer | the same command again once it does: it says what is there, and publishes only over nothing |
+| `v<version>` is public, and not proven to be what was built | a public version with other files, or on another commit | do not announce it; `gh release delete v<version> --repo <repo> --cleanup-tag --yes`, then the same command again. When GitHub only stopped answering, it gives the `sha256` to compare instead |
+| `v<version>` is public and exactly what was built, but not the latest | the right files | `gh release edit v<version> --repo <repo> --latest` |
+
+After the last one, or when the comparison made by hand agrees, the version is out and steps 7 to 9 have not run: a
+build made in a worktree is still in its `release/`. A second run never takes a draft for a published version: only a
+public one asks for the next version number. No token is printed, whatever `gh` answers.
 
 #### What a version goes out with: `npm run check:freshness`
 
@@ -1183,12 +1207,18 @@ npm run release:win                # build, check, and add the Windows files to 
    `resources\app-update.yml` feeds from `build.publish`, node-pty (with `conpty.dll` and
    `OpenConsole.exe`), better-sqlite3, the Node hooks and every MCP bundle are unpacked, and
    nothing the app never loads is shipped;
-4. `gh release upload v<version>` with the installer, its blockmap and the zip, then
-   `latest.yml`, so that no installed Tars reads a `latest.yml` whose installer is not there
-   yet; never over a file already there (an attempt that stopped half way leaves files that
-   `gh release delete-asset` removes);
-5. reads back what GitHub serves: the tag still on the commit built, the `sha256` digest of
-   every Windows asset, `latest.yml` byte for byte, and `/releases/latest` still `v<version>`.
+4. `gh release upload v<version>` with the installer, its blockmap and the zip, compares what
+   GitHub then holds with the `sha256` taken before step 3, and only then sends `latest.yml`,
+   so that no installed Tars reads a `latest.yml` whose installer is not proven there. It
+   sends copies nothing else writes, as on macOS and by the same code
+   (`scripts/release-files.mjs`); never over a file already there;
+5. reads back what GitHub serves, against those same `sha256`: the tag still on the commit
+   built, every Windows asset, `latest.yml` byte for byte, and `/releases/latest` still
+   `v<version>`.
+
+Stopped half way, it names the Windows files on GitHub and gives one `gh release delete-asset`
+per file, `latest.yml` first: run them, then the command it names, the one that stopped. A second run tells
+half a Windows build from a released one, and refuses a version still a draft.
 
 **In two steps, when the Windows machine has no right to write on GitHub:**
 
@@ -1200,7 +1230,8 @@ npm run release:win -- --publish-built <folder> <fingerprint>  # anywhere signed
 - `--build-only` does 1 without asking GitHub, then 2 and 3. It never runs `gh`, so it needs neither `gh` nor an
   account, and it can run before macOS has published the version. It writes `release/Tars-Windows-<version>-built.json`
   (the commit, the repository, the size and sha256 of the four files) and prints all of it, with the record's own
-  sha256: the fingerprint. A build that fails a check leaves no record.
+  sha256: the fingerprint. A build that fails a check leaves no record, nor does one whose files change while they are
+  checked.
 - Its steps run npm's packages, so each is handed a closed list of variables (`BUILD_VARIABLES` in the script; a build
   that needs one more names it there), an empty home, a `gh` that refuses and a `git` that reaches no remote. They still
   run as the account that builds, and can read its files by their full path: **sign in to nothing on that machine**.
@@ -1211,8 +1242,8 @@ npm run release:win -- --publish-built <folder> <fingerprint>  # anywhere signed
   is not the one printed or is of another version or repository, when a file is missing or is not the one recorded, and
   when `latest.yml` is not the installer's; a link or a folder in a file's place is refused too, and what else the folder
   holds is never sent. What it checks and sends is a copy of its own, so a file changed in `<folder>` meanwhile changes
-  nothing. Then it asks GitHub what step 1 asks, uploads as step 4 does, `latest.yml` last, and reads back as step 5
-  does, against the record. Stopped once it has begun to send, it says which files are on the release and which are not.
+  nothing. Then it asks GitHub what step 1 asks, and does 4 and 5 by the same code, against the record's `sha256`. Stopped once it
+  has begun to send, it says the same as above, and names its own command, which sends the same files and builds nothing.
   `<folder>` is read from the folder the command is run in, the checkout's root for `npm run`, unless it is a full path.
 - **Nothing is merged into `main` between the two**, as for macOS.
 
