@@ -67,7 +67,7 @@ import { skipOnWindows } from '../setup/platform-limits';
  * How the check of what the version goes out with (scripts/release-freshness.mjs, its own failures in
  * release-freshness.test.ts) fails inside the release, written before the code (25/12):
  * F1. It refuses, or gets no answer, and the release signs or builds anyway; or the dry run does not ask.
- * F2. What it accepted for a while is not in the release's output.
+ * F2. What it accepted for a while, or warns about, is not in the release's output.
  * F3. The record of a build does not say when it was checked; or --publish-built publishes one that does not say it, or
  *     says it was more than 7 days ago.
  * F4. --publish-built asks again: an advisory of the night would stop a build already tried, for which no exception can
@@ -155,7 +155,7 @@ function standInPlutil(): () => void {
 
 beforeEach(() => {
   signing = passingSigning();
-  freshness = async () => ({ at: new Date().toISOString(), electron: '44.4.4', accepted: [] });
+  freshness = async () => ({ at: new Date().toISOString(), electron: '44.4.4', accepted: [], warned: [] });
   gh = fakeGh(BEFORE);
   gh.install();
   removePlutil = standInPlutil();
@@ -810,12 +810,12 @@ describe('what the version goes out with is checked before anything is signed or
     expect(writesToGitHub()).toEqual([]);
   });
 
-  it('F2. says what was checked, and what was accepted for a while', async () => {
+  it('F2. says what was checked, what was accepted for a while and what it warns about', async () => {
     const { dir } = checkout();
     const given: unknown[] = [];
     freshness = async (options) => {
       given.push(fs.realpathSync(options.root));
-      return { at: new Date().toISOString(), electron: '44.4.4', accepted: ['ws 8.21.3: accepted until 2027-01-15'] };
+      return { at: new Date().toISOString(), electron: '44.4.4', accepted: ['ws 8.21.3: accepted until 2027-01-15'], warned: ['vite 8.3.5: a build tool'] };
     };
 
     const { code, out } = await release(dir, '--dry-run');
@@ -824,6 +824,7 @@ describe('what the version goes out with is checked before anything is signed or
     expect(given).toEqual([fs.realpathSync(dir)]);
     expect(out).toContain('1a. electron 44.4.4 and the packages of every lock are recent enough');
     expect(out).toContain('1a. ws 8.21.3: accepted until 2027-01-15');
+    expect(out).toContain('1a. warning: vite 8.3.5: a build tool');
   });
 });
 
