@@ -454,11 +454,13 @@ TARS_CLI_MATRIX_LIVE=1 npm run e2e:matrix -- e2e/cli-matrix.live.spec.ts   # the
 its CLI where Tars depends on it (`e2e/fake-clis.mjs`, `e2e/fake-codex.mjs`). It makes each in turn the orchestrator
 and has it delegate to, message and hear back from every other: 90 ordered pairs, five cells each.
 
-**One shell per process.** The two shells are two tests with a home, a run folder and three ports each (31422 to 31424,
-and 31429 to 31431). On two machines, give each its `E2E_MATRIX_SHELL`: the matrix is green when both are, and a word
-that names neither shell stops the run. On one, `--workers=2` plays both at once behind one `next dev`. Two separate
-commands in one worktree do not work: Next locks the folder, and the first to end stops the server of the other. The
-live twin's two shells always run one after the other.
+**One shell per process.** The two shells are two tests with a home, a run folder and three ports each (31422 to
+31424, and 31429 to 31431). On two machines, give each its `E2E_MATRIX_SHELL`: the matrix is green when both are, and
+a word that names neither shell stops the run, as does an `E2E_MATRIX_ONLY` that names no CLI of the matrix or one
+alone, with no pair to play. A shell skipped, or a run in which nothing played, is red and says which
+(`e2e/matrix-played.mjs`). On one, `--workers=2` plays both at once behind one `next dev`. Two separate commands in
+one worktree do not work: Next locks the folder, and the first to end stops the server of the other. The live twin's
+two shells always run one after the other.
 
 **Its own project, `matrix`, out of the default suite since 19/10.** Its two shells take 34 minutes one after the other, which nearly
 doubled `npm run e2e`. The project exists only with `E2E_MATRIX=1`, which `npm run e2e:matrix` sets

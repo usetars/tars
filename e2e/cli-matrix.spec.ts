@@ -63,6 +63,10 @@ const labelOf = (a: Agent) => a.label ?? a.provider;
 // E2E_MATRIX_SHELL=classic or new, which is also how each shell is given a machine of its own.
 const ONLY = process.env.E2E_MATRIX_ONLY ? new Set(process.env.E2E_MATRIX_ONLY.split(',')) : null;
 const RUN = ONLY ? AGENTS.filter((a) => ONLY.has(a.provider) || ONLY.has(labelOf(a))) : AGENTS;
+// A name that is no CLI, or one CLI alone, leaves no pair: not one cell to be red.
+const UNKNOWN = [...(ONLY ?? [])].filter((name) => !AGENTS.some((a) => a.provider === name || labelOf(a) === name));
+if (UNKNOWN.length) throw new Error(`E2E_MATRIX_ONLY names no CLI of the matrix: ${UNKNOWN.join(', ')}`);
+if (RUN.length < 2) throw new Error('E2E_MATRIX_ONLY takes two CLIs at least: the matrix plays pairs');
 const SHELL = process.env.E2E_MATRIX_SHELL;
 // Any other word would leave both shells out, and the run green with nothing played.
 if (SHELL && SHELL !== 'classic' && SHELL !== 'new') throw new Error(`E2E_MATRIX_SHELL must be classic or new, not ${JSON.stringify(SHELL)}`);
@@ -275,6 +279,8 @@ for (const newInterface of [false, true]) {
       await page.waitForTimeout(1_500);
       await stepShot(page, newInterface ? 'cli-matrix-agents-after-new-interface' : 'cli-matrix-agents-after');
 
+      // Every cell was played: a missing one is neither green nor red, and the table below would not see it.
+      expect(cells.length, 'cells played: one start per CLI, five per ordered pair').toBe(RUN.length + RUN.length * (RUN.length - 1) * STEPS.length);
       // Against the table of what is red on main, and why.
       const unexpected = cells.filter((c) => c.result === 'red' && !expectedRed(c));
       const nowGreen = cells.filter((c) => c.result === 'green' && expectedRed(c));

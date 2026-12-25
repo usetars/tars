@@ -9,6 +9,10 @@ import { DEV_PORT } from './e2e/ports.mjs';
 // E2E_RUN_DIR names it outright.
 process.env.E2E_RUN_DIR ||= path.join('test-results', 'runs', new Date().toISOString().replace(/[:.]/g, '-'));
 
+// The matrix's rule: a shell skipped, or nothing played, is red (e2e/matrix-played.mjs). Given through Playwright's
+// variable and not in `reporter` below, which a `--reporter` on the command line replaces.
+if (process.env.E2E_MATRIX === '1') process.env.PW_TEST_REPORTER = path.resolve('e2e', 'matrix-played.mjs');
+
 export default defineConfig({
   testDir: './e2e',
   // One Electron instance drives every surface — keep it serial.
