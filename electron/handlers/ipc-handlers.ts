@@ -2026,8 +2026,9 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies, allowNewProgr
   // claude:getData. `daily` and `oldest` cover the whole file whatever
   // sinceDays says, so the page can cut the same window from them as from the
   // transcripts' days. A row's costKnown says whether its cost is all known.
-  ipcMain.handle('usage:by-provider', async (_event, { sinceDays }: { sinceDays?: number } = {}) =>
-    usageWithTerminalTasks(sinceDays));
+  // One reading at a time, one per period, as usage:tasks below.
+  const readByProvider = oneReadingAtATime((sinceDays: number | undefined) => usageWithTerminalTasks(sinceDays), (sinceDays) => String(sinceDays));
+  ipcMain.handle('usage:by-provider', async (_event, { sinceDays }: { sinceDays?: number } = {}) => readByProvider(sinceDays));
 
   // What each task cost, with who handed it over and the tasks handed on from
   // it, priced from the transcripts when asked (services/task-watch.ts).

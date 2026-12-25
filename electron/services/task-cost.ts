@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { readGainedUsageLines, knownPricingFor, costOf, diff, add, type Counts, type Pricing, type UsageLine } from './transcript-usage';
+import { breatheIfDue } from '../core/breath';
 import { transcriptPath, transcriptRoots } from '../utils/resume-session';
 import { QWEN_PROVIDER_ID, qwenTranscriptPath } from './qwen-code';
 import { ANTIGRAVITY_PROVIDER_ID, AGY_CONVERSATION_ID, agyPricing, agyTranscriptPath, agyUsageLine } from './antigravity';
@@ -138,10 +139,10 @@ async function timedLinesOf(file: string, now: number, lineOf?: LineOf): Promise
 const CODEX_PROVIDER_ID = 'codex';
 
 /** The session's transcript and its subagents', under the first folder that holds it. */
-function filesOfSession(task: TaskRecord, sessionId: string, homeDir: string, codexDir: string): string[] {
+function filesOfSession(task: TaskRecord, sessionId: string, homeDir: string, codexDir: string, codexListed: Map<string, string[]>): string[] {
   // codex's rollout, under $CODEX_HOME/sessions, by its session id alone (codex-cli.ts codexRolloutOf).
   if (task.provider === CODEX_PROVIDER_ID) {
-    const file = codexRolloutOf(sessionId, codexDir);
+    const file = codexRolloutOf(sessionId, codexDir, codexListed);
     return file ? [file] : [];
   }
   // agy's, under ~/.gemini/antigravity-cli, by its conversation alone (services/antigravity.ts).
@@ -193,6 +194,8 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
   /** The sessions whose transcript was read. */
   const foundSessions = new Set<string>();
   const files: Array<{ file: string; sessionId: string; lineOf?: LineOf; codex?: boolean }> = [];
+  /** codex's folders this pass has listed: each is read once, however many sessions are looked for. */
+  const codexListed = new Map<string, string[]>();
   for (const task of tasks) {
     if (task.acp) {
       out.set(task.id, {
@@ -206,13 +209,14 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
       continue;
     }
     for (const sessionId of task.sessionIds) {
+      await breatheIfDue();
       let list = sessions.get(sessionId);
       if (!list) {
         list = [];
         sessions.set(sessionId, list);
         const codex = task.provider === CODEX_PROVIDER_ID;
         const lineOf = task.provider === ANTIGRAVITY_PROVIDER_ID ? (line: string) => agyUsageLine(line, sessionId) : codex ? codexUsageLine : undefined;
-        for (const file of filesOfSession(task, sessionId, homeDir, codexDir)) files.push({ file, sessionId, lineOf, codex });
+        for (const file of filesOfSession(task, sessionId, homeDir, codexDir, codexListed)) files.push({ file, sessionId, lineOf, codex });
       }
       list.push(task);
     }
@@ -237,9 +241,11 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
   const applied = new Map<string, { taskId: string; counts: Counts }>();
   /** What each task's replies used, per session, per model. */
   const perTask = new Map<string, Map<string, Map<string, Counts>>>();
+  let filed = 0;
   for (const { sessionId, lines } of read) {
     const owners = sessions.get(sessionId) ?? [];
     for (const line of lines) {
+      if ((++filed & 255) === 0) await breatheIfDue();
       const prior = applied.get(line.key);
       let taskId = prior?.taskId;
       if (!taskId) {
@@ -278,6 +284,7 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
   const turnCounts = (t: TurnTokens): Counts => ({ ...ZERO, input: t.input, output: t.output, cacheRead: t.cacheRead, cacheWrite: t.cacheWrite, write5m: t.cacheWrite });
   for (const task of tasks) {
     if (task.acp) continue;
+    await breatheIfDue();
     // Per session (the Audit's L1 on #333): its transcript where it is, its
     // turns where it is gone, and a session with neither makes the task partial.
     const counted = new Map<string, Counts>();
@@ -451,18 +458,29 @@ export function taskReport(tasks: TaskRecord[], costs: Map<string, TaskCost>, qu
     list.push(t);
     children.set(t.parentTaskId, list);
   }
-  const totalOf = (id: string, seen: Set<string>): { cost: number; partial: boolean } => {
+  type Total = { cost: number; partial: boolean };
+  // Each task's total, added up once: the tasks above it take it from here. Not for tasks that name each other as
+  // parent, whose total leaves out the one it started from (`cut`): theirs is added up from each of them.
+  const totals = new Map<string, Total>();
+  const totalOf = (id: string, seen: Set<string>): Total & { cut?: boolean } => {
+    const known = totals.get(id);
+    if (known) return known;
     seen.add(id);
+    let cut = false;
     const own = costs.get(id)?.costUSD ?? null;
     let cost = own ?? 0;
     let partial = own === null || costs.get(id)?.partial === true;
     for (const child of children.get(id) ?? []) {
-      if (seen.has(child.id)) continue;
+      if (seen.has(child.id)) { cut = true; continue; }
       const sub = totalOf(child.id, seen);
       cost += sub.cost;
       partial ||= sub.partial;
+      cut ||= sub.cut === true;
     }
-    return { cost, partial };
+    if (cut) return { cost, partial, cut };
+    const total = { cost, partial };
+    totals.set(id, total);
+    return total;
   };
 
   const views: TaskView[] = selectTasks(tasks, query, now)
