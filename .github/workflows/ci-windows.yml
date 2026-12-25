@@ -15,11 +15,11 @@ name: CI - Windows
 #   take a change of design into the Windows references, check the diff, then
 #   copy <name>-actual.png over e2e/__screenshots__/win32/<name>.png; or, on a
 #   Windows machine, run npm run e2e:update (OPERATIONS.md, E2E on Windows).
+#
+# Started when asked, when a change needs the app itself driven on Windows:
+#
+#   gh workflow run ci-windows.yml --ref <branch>
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
