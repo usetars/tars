@@ -17,7 +17,9 @@ import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
  * How it can fail:
  *  1. a newer release holds no file for the system the app runs on, and the row says "Up to date";
  *  2. GitHub does not answer, and the row stays on a dead button, or says "Up to date";
- *  3. the installed version is the latest, and the row does not say "Up to date".
+ *  3. the installed version is the latest, and the row does not say "Up to date";
+ *  4. an automatic check fails later, and the row keeps the "Up to date" of the check before it;
+ *  5. the download of an update fails, and the row stays on its percentage, or Retry checks instead of downloading.
  *
  * Reproduce: npx tsc -p electron/tsconfig.json && npx playwright test e2e/up-to-date-is-true.spec.ts
  */
@@ -41,8 +43,8 @@ test('the update row says "Up to date" only when it is', async () => {
       const g = globalThis as unknown as { fetch: typeof fetch; release: unknown };
       const real = g.fetch;
       g.fetch = (async (url: unknown, init?: RequestInit) => {
-        if (!String(url).endsWith('/releases/latest')) return real(url as string, init);
-        if (!g.release) throw new Error('offline');
+        if (!String(url).includes('/repos/usetars/tars/releases/')) return real(url as string, init);
+        if (!g.release || !String(url).endsWith('/releases/latest')) throw new Error('offline');
         return new Response(JSON.stringify(g.release), { status: 200 });
       }) as typeof fetch;
       return tars.getVersion();
@@ -68,7 +70,7 @@ test('the update row says "Up to date" only when it is', async () => {
     // 1. A newer release, with the other systems' files only. Retry is a new check.
     await release('v99.0.0');
     await updates.getByRole('button', { name: 'Retry', exact: true }).click();
-    await expect(line).toHaveText(`99.0.0 is out, with no ${SYSTEM} file yet`, { timeout: 15_000 });
+    await expect(line).toHaveText(`99.0.0 is out, with no ${SYSTEM} file`, { timeout: 15_000 });
     const box = await line.evaluate(el => ({ shown: el.clientWidth, needed: el.scrollWidth }));
     const noFile = await line.textContent();
     await stepShot(page, 'no-file');
@@ -78,6 +80,33 @@ test('the update row says "Up to date" only when it is', async () => {
     await check.click();
     await expect(line).toHaveText('Up to date', { timeout: 15_000 });
     await stepShot(page, 'up-to-date');
+
+    // 4. The automatic check, as main.ts runs it, once GitHub no longer answers: nobody clicked.
+    const dist = path.resolve('electron', 'dist');
+    const answered = await app.evaluate(async (_electron, folder) => {
+      (globalThis as unknown as { release: unknown }).release = null;
+      return process.mainModule!.require(`${folder}/services/update-checker.js`).checkForUpdates();
+    }, dist);
+    expect(answered).toEqual({ error: true });
+    await expect(line).toHaveText('the check failed', { timeout: 15_000 });
+    await stepShot(page, 'automatic-check-failed');
+
+    // 5. electron-updater finds an update this system can install, and its download fails, twice.
+    await app.evaluate(() => {
+      const { autoUpdater } = process.mainModule!.require('electron-updater');
+      const g = globalThis as unknown as { downloads: number };
+      g.downloads = 0;
+      autoUpdater.downloadUpdate = async () => { g.downloads += 1; throw new Error('net::ERR_CONNECTION_RESET'); };
+      autoUpdater.emit('update-available', { version: '99.0.0', files: [{ url: 'Tars-99.0.0-mac.zip' }] });
+    });
+    const downloads = () => app.evaluate(() => (globalThis as unknown as { downloads: number }).downloads);
+    await updates.getByRole('button', { name: 'Update to 99.0.0', exact: true }).click();
+    await expect(line).toHaveText('the download failed', { timeout: 15_000 });
+    expect(await downloads()).toBe(1);
+    await stepShot(page, 'download-failed');
+    await updates.getByRole('button', { name: 'Retry', exact: true }).click();
+    await expect.poll(downloads, { timeout: 15_000 }).toBe(2);
+    await expect(line).toHaveText('the download failed', { timeout: 15_000 });
 
     const { fatal } = splitPageErrors(errors);
     recordValues({ system: SYSTEM, version, noFile, box, errors });

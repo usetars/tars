@@ -17,17 +17,20 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  *     download can only fail. A Mac with Apple silicon that runs the Intel app can take either.
  *  7. electron-updater does not look at all in a packaged app (on Linux, one that is not an AppImage): Tars takes it
  *     for a development run.
+ *  8. A check that fails, the automatic one among them, is not said to the window: an "Up to date" from an earlier
+ *     check stays on the screen, when Tars no longer knows.
+ *  9. A download that fails is not said to the window, which stays on its percentage, or rejects into the page.
  */
 
 const { updater, electronApp } = vi.hoisted(() => ({
-  updater: { on: vi.fn(), checkForUpdates: vi.fn(), currentVersion: { version: '2.1.2' } },
+  updater: { on: vi.fn(), checkForUpdates: vi.fn(), downloadUpdate: vi.fn(), currentVersion: { version: '2.1.2' } },
   electronApp: { getVersion: () => '2.1.2', isPackaged: true, runningUnderARM64Translation: false },
 }));
 vi.mock('electron-updater', () => ({ autoUpdater: updater }));
 vi.mock('electron', () => ({ BrowserWindow: vi.fn(), app: electronApp }));
 vi.mock('../../electron/constants', () => ({ GITHUB_REPO: 'usetars/tars' }));
 
-import { checkForUpdates, initAutoUpdater, setMainWindowGetter } from '../../electron/services/update-checker';
+import { checkForUpdates, downloadUpdate, initAutoUpdater, setMainWindowGetter } from '../../electron/services/update-checker';
 
 const SYSTEMS = [
   ['darwin', 'arm64', 'Mac', 'Tars-2.1.3-arm64.dmg'],
@@ -99,10 +102,10 @@ describe.each(SYSTEMS)('on %s %s', (system, cpu, named, file) => {
     ['no version', () => answer({ message: 'Moved' })],
     ['a version that is not one', () => answer(release('engine-latest', []))],
     ['no list of files', () => answer(release('v2.1.3', undefined))],
-  ])('4. %s: a failed check, and nothing said to the window', async (_, github) => {
+  ])('4 and 8. %s: a failed check, said as one to the window and as nothing else', async (_, github) => {
     github();
     expect(await checkForUpdates()).toEqual({ error: true });
-    expect(send).not.toHaveBeenCalled();
+    expect(send.mock.calls).toEqual([['app:update-check-failed']]);
   });
 
   it.each(['v2.1.2', 'v2.1.1', 'v2.0.9'])('5. %s is the latest release, without its file: nothing is missed', async tag => {
@@ -145,5 +148,19 @@ describe('6. what electron-updater found in its own feed', () => {
     runOn(system, cpu);
     electronApp.runningUnderARM64Translation = translated;
     expect((await found(...urls))[0]).toBe('app:update-available');
+  });
+});
+
+describe('9. a download', () => {
+  it('that fails is said to the window, in words of its own, and never rejects into the page', async () => {
+    updater.downloadUpdate.mockRejectedValue(new Error('net::ERR_CONNECTION_RESET\n    at SimpleURLLoaderWrapper'));
+    await expect(downloadUpdate()).resolves.toBeUndefined();
+    expect(send.mock.calls).toEqual([['app:update-error', 'the download failed']]);
+  });
+
+  it('that goes through says nothing of a failure', async () => {
+    updater.downloadUpdate.mockResolvedValue(['Tars-2.1.3-arm64-mac.zip']);
+    await downloadUpdate();
+    expect(send).not.toHaveBeenCalled();
   });
 });
