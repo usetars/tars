@@ -278,14 +278,15 @@ npm run e2e:part -- --check 8       # the test names of the whole suite against 
 Every spec file is in one part and one only, balanced by the seconds in `e2e/durations.json`. A file that is
 not in it counts as an average one, so a new spec needs no entry. `surfaces` and `chat-rooms` stay in the same
 part: `known-errors.spec.ts`, which runs behind every part, judges only a run in which both recorded, and says
-"not judged" in the others. Part n takes `E2E_PORT_OFFSET` (n - 1) x 1000 and a run directory named after it,
-unless the caller set them; on a machine of its own, set `E2E_PORT_OFFSET=0`.
+"not judged" in the others. Part n takes `E2E_PORT_OFFSET` (n - 1) x -1000 and a run directory named after it,
+unless the caller set them. The offset is negative because Linux lends the ports from 32768 up to any
+connection: the suites' ports go down, and `next dev`'s goes up, so twenty parts never reach them. On a machine
+of its own a part can keep the usual ports, with `E2E_PORT_OFFSET=0`.
 
 Parts played together on one machine each need a checkout, an account and, on Linux, a display of their own
-(`DISPLAY`: the command opens none). On Linux, also start the ports the system lends above theirs
-(`net.ipv4.ip_local_port_range`, 32768 by default, which part 2 already reaches). The specs that read the whole
-machine's processes, memory or load, and those that time an answer, still see the other parts: a red that shows only
-then is a separation to complete or a part too many, never a threshold to raise.
+(`DISPLAY`: the command opens none). The specs that read the whole machine's processes, memory or load, and those
+that time an answer, still see the other parts: a red that shows only then is a separation to complete or a part
+too many, never a threshold to raise.
 
 Stand-ins a spec may point the app at, read only under `DOROTHY_E2E=1`: `TARS_CHAT_RAM_GB` (the RAM the
 chats' limit is computed from), `DOROTHY_HEALTH_EVERY_MS` (how often the health samples are taken,

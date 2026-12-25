@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -23,6 +23,9 @@ import { RECORDING_SUITES } from '../../e2e/surfaces.mjs';
  *     chose is not kept.
  * 11. The comparison of names passes with a test missing, played twice, added, or with known-errors behind some
  *     parts only.
+ * 12. A port of one of the first twenty parts is one Linux lends to any connection (32768 to 60999 by default), and is
+ *     taken now and then: a red that comes and goes. Or it is the installed Tars's, or another part's. Or the offset
+ *     that keeps clear of them is refused, or moves `next dev` below the ports an account may take.
  */
 
 const REPO = path.resolve(__dirname, '..', '..');
@@ -125,8 +128,42 @@ describe('what a part runs with', () => {
     const all = [1, 2, 3, 4].map(part => settingsOf({ part, count: 4 }, {}, 'now'));
     expect(new Set(all.map(s => s.E2E_PORT_OFFSET)).size).toBe(4);
     expect(new Set(all.map(s => s.E2E_RUN_DIR)).size).toBe(4);
-    // Every suite's ports sit within 1000 of each other: two offsets that far apart never meet.
-    expect(all.map(s => Number(s.E2E_PORT_OFFSET))).toEqual([0, 1000, 2000, 3000]);
+    expect(all[0].E2E_PORT_OFFSET).toBe('0');
+  });
+
+  it('12. for twenty parts, no port Linux lends, none of the installed Tars, none of another part', async () => {
+    // Every base a spec names: apiPort(31498), 31966 + PORT_OFFSET, and the `port: 31557` handed to apiPort.
+    const bases = new Set<number>();
+    for (const file of fs.readdirSync(path.join(REPO, 'e2e')).filter(f => f.endsWith('.spec.ts'))) {
+      for (const line of fs.readFileSync(path.join(REPO, 'e2e', file), 'utf8').split('\n')) {
+        if (/^\s*(\*|\/\/)/.test(line) || !/apiPort\(|PORT_OFFSET|\bport: \d/.test(line)) continue;
+        for (const [port] of line.matchAll(/\b3[12]\d{3}\b/g)) bases.add(Number(port));
+      }
+    }
+    expect(bases.size).toBeGreaterThan(150);
+
+    const before = process.env.E2E_PORT_OFFSET;
+    const owner = new Map<number, number>();
+    const wrong: string[] = [];
+    try {
+      for (let part = 1; part <= 20; part++) {
+        process.env.E2E_PORT_OFFSET = settingsOf({ part, count: 20 }, {}, 'now').E2E_PORT_OFFSET;
+        vi.resetModules();
+        const { PORT_OFFSET, DEV_PORT } = await import('../../e2e/ports.mjs');
+        // The app takes the two ports after its own as well.
+        const mine = new Set([DEV_PORT, ...[...bases].flatMap(base => [0, 1, 2].map(n => base + PORT_OFFSET + n))]);
+        for (const port of mine) {
+          if (port < 1024 || port >= 32768) wrong.push(`part ${part}: ${port} is not a port to take`);
+          if (port >= 31415 && port <= 31417 && part > 1) wrong.push(`part ${part}: ${port} is the installed Tars's`);
+          if (owner.has(port)) wrong.push(`part ${part}: ${port} is part ${owner.get(port)}'s`);
+          owner.set(port, part);
+        }
+      }
+    } finally {
+      if (before === undefined) delete process.env.E2E_PORT_OFFSET; else process.env.E2E_PORT_OFFSET = before;
+      vi.resetModules();
+    }
+    expect(wrong).toEqual([]);
   });
 
   it('10. what the caller set is kept, 0 too', () => {

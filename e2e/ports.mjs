@@ -8,6 +8,10 @@
  * offset that is not a whole number is refused rather than read as 0, which
  * would put the run on another run's ports.
  *
+ * A negative offset moves the suites' ports down, and `next dev` up all the
+ * same. Up, the suites soon reach 32768, where Linux starts lending ports to
+ * any connection: one is then taken now and then. e2e/parts.mjs goes down.
+ *
  * Read by playwright.config.ts, the global setup and every spec, so the
  * server the config starts and the URL the specs open are the same one.
  */
@@ -15,8 +19,8 @@
 function readOffset() {
   const raw = process.env.E2E_PORT_OFFSET;
   if (raw === undefined || raw === '') return 0;
-  if (!/^\d+$/.test(raw) || Number(raw) > 20_000) {
-    throw new Error(`E2E_PORT_OFFSET must be a whole number from 0 to 20000, not ${JSON.stringify(raw)}`);
+  if (!/^-?\d+$/.test(raw) || Math.abs(Number(raw)) > 20_000) {
+    throw new Error(`E2E_PORT_OFFSET must be a whole number from -20000 to 20000, not ${JSON.stringify(raw)}`);
   }
   return Number(raw);
 }
@@ -24,7 +28,7 @@ function readOffset() {
 export const PORT_OFFSET = readOffset();
 
 /** Where `next dev` listens for this run. */
-export const DEV_PORT = 3100 + PORT_OFFSET;
+export const DEV_PORT = 3100 + Math.abs(PORT_OFFSET);
 
 /** The renderer every spec opens: DOROTHY_DEV_URL when the caller set one, else this run's `next dev`. */
 export const DEV_URL = process.env.DOROTHY_DEV_URL || `http://localhost:${DEV_PORT}`;

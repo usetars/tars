@@ -30,8 +30,11 @@ export const SUITE_LEAVES_OUT = /(known-errors|\.bench|cli-matrix(\.live)?)\.spe
 /** The suites that record page errors (RECORDING_SUITES, surfaces.mjs), which known-errors.spec.ts judges together. */
 export const TOGETHER = ['chat-rooms.spec.ts', 'surfaces.spec.ts'];
 
-/** Between two parts' ports: every suite's port is within 1000 of the others' (ports.mjs moves them all). */
-const PORT_STEP = 1000;
+/**
+ * Between two parts' ports: every suite's port is within 1000 of the others' (ports.mjs moves them all). Down, away
+ * from 32768, where Linux starts lending ports to any connection.
+ */
+const PORT_STEP = -1000;
 
 /** Every spec file of the default suite, as paths from e2e/, sorted. */
 export function suiteFiles(root) {
