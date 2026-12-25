@@ -18,6 +18,7 @@ import * as path from 'path';
  *  6. A red is shown as green: a job says `continue-on-error`.
  *  7. A condition is written in a form this check does not read, or a system is added that it does not know, and it
  *     passes without having been judged.
+ *  8. A part that left no report says so in a warning nobody reads, and the red comes only from the job after it.
  * The check's own answer to an empty folder is in check-test-parts.test.ts (2).
  */
 
@@ -73,6 +74,7 @@ function wrong(text: string): string[] {
       } catch (error) { found.push(String(error)); }
     }
     const count = /^ {8}part: \[(.*)\]$/m.exec(parts)?.[1].split(',').length;
+    if (!parts.includes('\n          if-no-files-found: error\n')) found.push(`${system}: a part with no report is not red`);
     const steps = last.slice(last.indexOf('\n    steps:'));
     const runs = steps.split('\n').filter(line => /^\s*(- )?run:/.test(line)).map(line => line.trim());
     if (runs.join('\n') !== `run: node scripts/check-test-parts.mjs reports ${system} ${count}`) found.push(`${system}: the last job runs ${runs.join(', ') || 'nothing'}`);
@@ -107,6 +109,7 @@ describe('the unit tests in parts, asked for one system or for both', () => {
     ["4. a last job that takes the other system's reports", 'pattern: vitest-linux-*', 'pattern: vitest-*', 'linux: the last job takes other reports'],
     ['5. a run that does not say what was asked', /^run-name: .*\n/m, '', 'a run does not say which system was asked'],
     ['6. a job shown as green when red', LAST_WINDOWS, `continue-on-error: true\n    ${LAST_WINDOWS}`, 'a red shown as green: continue-on-error: true'],
+    ['8. a part whose missing report is a warning', 'if-no-files-found: error', 'if-no-files-found: warn', 'linux: a part with no report is not red'],
     ['7. a condition it does not read', LAST_LINUX, "if: ${{ always() || inputs.system != 'windows' }}", 'a condition this check does not read'],
     ['7. a system it does not know', 'options: [both, linux, windows]', 'options: [both, linux, windows, macos]', 'what can be asked: both, linux, windows, macos'],
   ])('refuses %s', (_, from, to, said) => {
