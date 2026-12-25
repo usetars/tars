@@ -617,7 +617,10 @@ suite needs a display and a Mac; run it locally before you merge anything visual
 last job of each system, `Run Tests (22)` and `Run Tests (Windows, measuring)`, runs
 `node scripts/check-test-parts.mjs <folder> <system> <parts>` over the parts' reports: a test file git
 tracks that no part played, or that two did, is red, and so is a part that is missing, cut, empty or
-red. To play one part here: `npm test -- --shard=2/8`.
+red. To play one part here: `npm test -- --shard=2/8`. The jobs of a system nobody asked for are skipped, that last
+job too: neither red for reports nobody made, nor green. GitHub counts a skipped job as passed, so a run says in its
+title what was asked, `CI - Tests (both)`: a run of one system says nothing of the other.
+`__tests__/scripts/ci-test-parts.test.ts` holds this.
 
 **Windows is measured, not gated**, until every Windows failure is understood. That is a rule for whoever reads the
 run, never a colour: a failure on Windows is red, in its job and in the run, and nothing hides it

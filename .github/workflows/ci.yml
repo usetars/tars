@@ -1,4 +1,6 @@
 name: CI - Tests
+# In the list of runs: a run asked for one system must not pass for a run of both.
+run-name: CI - Tests (${{ inputs.system }})
 
 # Started when asked, never by a push or a pull request: once, on a pull
 # request's final head (OPERATIONS.md, CI, says who and when). The app's own
@@ -26,6 +28,9 @@ permissions:
 # was played twice, and a part that is missing, cut, empty or red
 # (scripts/check-test-parts.mjs). To change the number of parts, change the
 # matrix and the number given to the check: they refuse to disagree.
+#
+# The jobs of a system nobody asked for are skipped, its last one too: it would
+# be red for reports nobody made. __tests__/scripts/ci-test-parts.test.ts holds it.
 jobs:
   types:
     name: Types (${{ matrix.os }})
@@ -59,6 +64,7 @@ jobs:
 
   test-parts:
     name: Unit tests (Linux, part ${{ matrix.part }} of ${{ strategy.job-total }})
+    if: ${{ inputs.system != 'windows' }}
     runs-on: ubuntu-latest
 
     strategy:
@@ -133,7 +139,7 @@ jobs:
   test:
     name: Run Tests (22)
     needs: test-parts
-    if: ${{ always() }}
+    if: ${{ always() && inputs.system != 'windows' }}
     runs-on: ubuntu-latest
 
     steps:
@@ -157,6 +163,7 @@ jobs:
   # what a red Windows job means for a merge.
   test-windows-parts:
     name: Unit tests (Windows, measuring, part ${{ matrix.part }} of ${{ strategy.job-total }})
+    if: ${{ inputs.system != 'linux' }}
     runs-on: windows-latest
     # A test that hangs on Windows (run 2 sat silent for eight minutes) ends
     # the job instead of holding a runner for the six-hour default.
@@ -214,7 +221,7 @@ jobs:
   test-windows:
     name: Run Tests (Windows, measuring)
     needs: test-windows-parts
-    if: ${{ always() }}
+    if: ${{ always() && inputs.system != 'linux' }}
     runs-on: ubuntu-latest
 
     steps:
