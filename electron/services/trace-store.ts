@@ -1127,6 +1127,7 @@ export class TraceStore {
     }).immediate();
   }
 
+  /** Whether the session is still there: what comes late for one deleted meanwhile is not written, or it would outlive it. */
   hasTrace(traceId: string): boolean {
     return !!this.db.prepare('SELECT 1 FROM traces WHERE trace_id = ?').get(traceId);
   }
@@ -1138,7 +1139,7 @@ export class TraceStore {
 
   /** The session ended (its terminal exited): its status from its last turn, and what Tars knows of the outcome. */
   endTrace(traceId: string, endedAt: number, outcome?: TraceOutcome): void {
-    if (!this.holds(traceId)) return;
+    if (!this.hasTrace(traceId)) return;
     const last = this.db.prepare('SELECT final_status FROM turns WHERE trace_id = ? ORDER BY turn_index DESC LIMIT 1').get(traceId) as { final_status?: string } | undefined;
     const status = last?.final_status === 'done' ? 'done' : last?.final_status === 'failed' ? 'failed' : last ? 'abandoned' : 'abandoned';
     this.db.transaction(() => {
@@ -1526,14 +1527,9 @@ export class TraceStore {
     }
   }
 
-  /** Whether the session is still there: what comes late for one deleted meanwhile is not written, or it would outlive it. */
-  private holds(traceId: string): boolean {
-    return !!this.db.prepare('SELECT 1 FROM traces WHERE trace_id = ?').get(traceId);
-  }
-
   /** A workspace snapshot's place in the session (turn-workspace.ts). */
   addWorkspacePoint(traceId: string, p: WorkspacePoint): void {
-    if (!this.holds(traceId)) return;
+    if (!this.hasTrace(traceId)) return;
     this.db.prepare(`INSERT OR REPLACE INTO workspace_points (trace_id, idx, at, kind, head, tree, ms, failed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(traceId, p.index, p.at, p.kind, p.head, p.tree, p.ms, p.failed ? 1 : 0);
   }
@@ -1550,7 +1546,7 @@ export class TraceStore {
    * deleted with the session. Past WORKSPACE_KEPT_BYTES for the session its text is not kept (unknown, never 0).
    */
   addWorkspaceVersion(traceId: string, index: number, filePath: string, v: StoredVersion | null): void {
-    if (!this.holds(traceId)) return;
+    if (!this.hasTrace(traceId)) return;
     let data: Buffer | null = null;
     if (v?.text !== undefined) {
       const kept = (this.db.prepare('SELECT COALESCE(SUM(length(data)), 0) AS n FROM workspace_versions WHERE trace_id = ?').get(traceId) as { n: number }).n;
@@ -1596,7 +1592,7 @@ export class TraceStore {
 
   /** Writes the fields given of the turn that began at `startedAt` (null included: unknown), the others untouched. */
   setTurnWorkspace(traceId: string, startedAt: number, fields: Partial<TurnWorkspaceView>): void {
-    if (!this.holds(traceId)) return;
+    if (!this.hasTrace(traceId)) return;
     const keys = Object.keys(fields).filter(k => k in WORKSPACE_COLUMNS) as Array<keyof TurnWorkspaceView>;
     const value = (k: keyof TurnWorkspaceView) => { const v = fields[k]; return typeof v === 'boolean' ? (v ? 1 : 0) : v ?? null; };
     this.db.prepare(`INSERT INTO workspace_turns (trace_id, started_at) VALUES (?, ?) ON CONFLICT(trace_id, started_at) DO NOTHING`).run(traceId, startedAt);
@@ -1659,10 +1655,12 @@ export class TraceStore {
   /**
    * A check is about to run: counted, and its next turn pushed forward, before it does, so a process that dies in it
    * leaves both on disk and the next launch does not pick the same session up at once. False, and the session never
-   * checked again, once FINAL_MAX_TRIES checks in a row began and never ended. A check that ends, whatever it found,
-   * takes its own off that count (noteFinalCheck): `tries` counts them all, and only spaces them.
+   * checked again, once FINAL_MAX_TRIES checks in a row began and never ended; false too for one deleted. A check
+   * that ends, whatever it found, takes its own off that count (noteFinalCheck): `tries` counts them all, and only
+   * spaces them.
    */
   beginFinalCheck(traceId: string, now: number): boolean {
+    if (!this.hasTrace(traceId)) return false;
     const old = this.workspaceFinal(traceId);
     if (old && old.unfinished >= FINAL_MAX_TRIES) {
       this.db.prepare(`UPDATE workspace_final SET state = 'never', checked_at = ?, reason = ? WHERE trace_id = ?`)
@@ -1681,6 +1679,7 @@ export class TraceStore {
    * hour on, doubling to a day, until the session is WORKSPACE_FINAL_DAYS old (workspaceToFinalize).
    */
   noteFinalCheck(traceId: string, result: string, now: number): void {
+    if (!this.hasTrace(traceId)) return;
     const tries = Math.max(1, this.workspaceFinal(traceId)?.tries ?? 1);
     const state = result === 'merged' || result === 'deleted' || result === 'done' ? 'done'
       : result === 'default-branch' || result === 'no-branch' ? 'never' : 'waiting';
@@ -1718,6 +1717,7 @@ export class TraceStore {
 
   /** Turns of one session added to a verdict's links (none taken away); how many were new. */
   addVerdictLinks(verdictId: number, traceId: string, startedAts: number[]): number {
+    if (!this.hasTrace(traceId)) return 0;
     const add = this.db.prepare('INSERT OR IGNORE INTO verdict_links (verdict_id, trace_id, turn_started_at) VALUES (?, ?, ?)');
     let added = 0;
     for (const at of startedAts) added += add.run(verdictId, traceId, at).changes;
@@ -1753,6 +1753,7 @@ export class TraceStore {
     const before = this.db.prepare('SELECT trace_id, turn_started_at FROM verdict_links WHERE verdict_id = ?').all(verdictId) as Row[];
     const key = (t: string, s: number) => `${t}\0${s}`;
     const old = new Set(before.map(r => key(String(r.trace_id), num(r.turn_started_at))));
+    links = links.filter(l => this.hasTrace(l.traceId));
     const next = new Set(links.map(l => key(l.traceId, l.startedAt)));
     const moved = new Set<string>();
     for (const k of old) if (!next.has(k)) moved.add(k.split('\0')[0]);
@@ -1841,7 +1842,7 @@ export class TraceStore {
 
   /** A file renamed whole at a boundary (the same blob under another path): its lines are followed through it. */
   addWorkspaceRename(traceId: string, index: number, from: string, to: string): void {
-    if (!this.holds(traceId)) return;
+    if (!this.hasTrace(traceId)) return;
     this.db.prepare('INSERT OR REPLACE INTO workspace_renames (trace_id, idx, from_path, to_path) VALUES (?, ?, ?, ?)').run(traceId, index, from, to);
   }
 
@@ -1853,7 +1854,7 @@ export class TraceStore {
   /** What Tars typed into an agent's terminal, and from whom: the authorship a turn is matched to. */
   noteTypedInput(t: TypedInput): void {
     const text = norm(t.text);
-    if (!text || (t.traceId !== undefined && !this.holds(t.traceId))) return;
+    if (!text || (t.traceId !== undefined && !this.hasTrace(t.traceId))) return;
     this.db.prepare('INSERT INTO typed_inputs (agent_id, at, author, author_detail, text_norm, closed, task_ref) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(t.agentId, t.at, t.author, t.authorDetail ?? null, text, t.closed ? 1 : 0, t.taskRef ?? null);
     this.db.prepare('DELETE FROM typed_inputs WHERE at < ?').run(t.at - 7 * 86_400_000);

@@ -1077,7 +1077,7 @@ let workspace: WorkspaceRecorder | null = null;
 export function turnWorkspace(): WorkspaceRecorder {
   const own = traceStore();
   // A session stopped since its snapshot was asked is not written with it.
-  if (!workspace) workspace = new WorkspaceRecorder({ store: own, may: (traceId) => recordingOn() && sessionOfTrace(traceId)?.traced !== false });
+  if (!workspace) workspace = new WorkspaceRecorder({ store: own, may: (traceId, ended) => recordingOn() && (ended === true || sessionOfTrace(traceId)?.traced !== false) });
   return workspace;
 }
 

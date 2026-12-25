@@ -141,8 +141,11 @@ export interface RecorderDeps {
   /** Tests: held before a boundary's counts, to show a slow one keeps its place. */
   delay?: (boundary: number) => Promise<void>;
   now?: () => number;
-  /** Whether this session may still be written, asked before each write: a snapshot taken takes time (always, by default). */
-  may?: (traceId: string) => boolean;
+  /**
+   * Whether this session may still be written, asked before each write: a snapshot taken takes time (always, by
+   * default). `ended`: for a check of its branch, long after it ended.
+   */
+  may?: (traceId: string, ended?: boolean) => boolean;
   /** finalize's git calls (safeGit), a seam for the tests: a runner that refuses what Windows would. */
   git?: (dir: string, args: string[], opts: { timeout: number }) => Promise<{ stdout: string }>;
 }
@@ -191,7 +194,7 @@ export class WorkspaceRecorder {
   private readonly blob: (dir: string, id: string) => Promise<Buffer | null>;
   private readonly now: () => number;
   private readonly git: NonNullable<RecorderDeps['git']>;
-  private readonly may: (traceId: string) => boolean;
+  private readonly may: (traceId: string, ended?: boolean) => boolean;
 
   constructor(private readonly deps: RecorderDeps) {
     this.snap = deps.snapshot ?? ((dir) => snapshotWorkspace(dir));
@@ -328,7 +331,7 @@ export class WorkspaceRecorder {
       const s = blind ? { changed: null, survived: null, reverted: null } : results[k];
       return { startedAt: t.at, changedLines: s.changed, survivedLines: s.survived, reverted: s.reverted };
     });
-    return this.may(traceId) ? store.setSurvival(traceId, rows, basis, this.now()) : false;
+    return this.may(traceId, basis !== 'session_end') ? store.setSurvival(traceId, rows, basis, this.now()) : false;
   }
 
   /**
@@ -402,9 +405,10 @@ export class WorkspaceRecorder {
   async finalizeDue(dirOf: (s: { traceId: string; agentId: string; projectPath: string }) => string | undefined, limit = 10, now = this.now()): Promise<Array<{ traceId: string; result: FinalizeResult }>> {
     const out: Array<{ traceId: string; result: FinalizeResult }> = [];
     for (const s of await this.deps.store.workspaceToFinalize(limit, now)) {
-      if (!this.may(s.traceId)) break;
+      if (!this.may(s.traceId, true)) break;
       if (!await this.deps.store.beginFinalCheck(s.traceId, now)) continue;
       const result = await this.finalize(s.traceId, dirOf(s) ?? s.projectPath);
+      if (!this.may(s.traceId, true)) break;
       await this.deps.store.noteFinalCheck(s.traceId, result, now);
       out.push({ traceId: s.traceId, result });
     }
