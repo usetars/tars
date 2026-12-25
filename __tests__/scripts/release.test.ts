@@ -64,6 +64,14 @@ import { skipOnWindows } from '../setup/platform-limits';
  * N4. A draft on GitHub counts as a version published, so its lines never reach anyone.
  * N5. The rule against a long dash is applied to the top entry alone.
  * N6. With nothing published at all, the notes hold the whole history.
+ * How the check of what the version goes out with (scripts/release-freshness.mjs, its own failures in
+ * release-freshness.test.ts) fails inside the release, written before the code (25/12):
+ * F1. It refuses, or gets no answer, and the release signs or builds anyway; or the dry run does not ask.
+ * F2. What it accepted for a while is not in the release's output.
+ * F3. The record of a build does not say when it was checked; or --publish-built publishes one that does not say it, or
+ *     says it was more than 7 days ago.
+ * F4. --publish-built asks again: an advisory of the night would stop a build already tried, for which no exception can
+ *     be written without another commit, so another build.
  * B12. The build changes a tracked file (npm install in each mcp folder), and nobody hears of it before the publication
  *     refuses the tree.
  */
@@ -99,6 +107,9 @@ function passingSigning(): NonNullable<Signing> {
   };
 }
 let signing: NonNullable<Signing>;
+type Freshness = NonNullable<Parameters<typeof main>[1]>['freshness'];
+/** The check of what the version goes out with, passing and asking nobody: no test of the release reaches the network. */
+let freshness: NonNullable<Freshness>;
 
 /**
  * plutil, where the machine has none. release.mjs reads the built app's version
@@ -144,6 +155,7 @@ function standInPlutil(): () => void {
 
 beforeEach(() => {
   signing = passingSigning();
+  freshness = async () => ({ at: new Date().toISOString(), electron: '44.4.4', accepted: [] });
   gh = fakeGh(BEFORE);
   gh.install();
   removePlutil = standInPlutil();
@@ -280,7 +292,7 @@ function buildable(dir: string) {
 
 async function release(cwd: string, ...argv: string[]): Promise<{ code: number; out: string }> {
   const lines: string[] = [];
-  const code = await main(argv, { cwd, log: (line: string) => lines.push(line), signing });
+  const code = await main(argv, { cwd, log: (line: string) => lines.push(line), signing, freshness });
   return { code, out: lines.join('\n') };
 }
 
@@ -780,6 +792,41 @@ describe('npm run release, signed and notarized on a Mac', { timeout: 30_000 }, 
   });
 });
 
+describe('what the version goes out with is checked before anything is signed or built', { timeout: 30_000 }, () => {
+  it.each([[[]], [['--dry-run']], [['--build-only']]])('F1. a refusal stops the release, with %j', async (argv) => {
+    const { dir } = checkout();
+    buildable(dir);
+    gh.allowPublishing();
+    let asked = false;
+    signing.preflight = async () => { asked = true; throw new Refusal('the keychain was asked'); };
+    freshness = async () => { throw new Refusal('registry.npmjs.org gave no answer to read (HTTP 503)'); };
+
+    const { code, out } = await release(dir, ...argv);
+
+    expect(out).toContain('release: stopped. registry.npmjs.org gave no answer');
+    expect(code).toBe(1);
+    expect(asked, 'the signing preflight ran').toBe(false);
+    expect(fs.existsSync(path.join(dir, 'BUILD_ENV')), 'it built').toBe(false);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it('F2. says what was checked, and what was accepted for a while', async () => {
+    const { dir } = checkout();
+    const given: unknown[] = [];
+    freshness = async (options) => {
+      given.push(fs.realpathSync(options.root));
+      return { at: new Date().toISOString(), electron: '44.4.4', accepted: ['ws 8.21.3: accepted until 2027-01-15'] };
+    };
+
+    const { code, out } = await release(dir, '--dry-run');
+
+    expect(code, out).toBe(0);
+    expect(given).toEqual([fs.realpathSync(dir)]);
+    expect(out).toContain('1a. electron 44.4.4 and the packages of every lock are recent enough');
+    expect(out).toContain('1a. ws 8.21.3: accepted until 2027-01-15');
+  });
+});
+
 /** What a build is fingerprinted by: the three files a release carries. */
 const CARRIED = [`Tars-${VERSION}-arm64.dmg`, `Tars-${VERSION}-arm64-mac.zip`, 'latest-mac.yml'];
 const RECORD = `Tars-${VERSION}-built.json`;
@@ -998,6 +1045,33 @@ describe('npm run release in two steps: one build, tried, then published as it i
     const { code, out } = await release(dir, '--publish-built');
 
     expect(out).toContain(`v${VERSION} is already published on ${REPO}`);
+    expect(code).toBe(1);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it.skipIf(noPlutil())('F3, F4. publishes on the check the record holds, without asking again', async () => {
+    const { dir, record } = await built();
+    expect(Date.parse(JSON.parse(fs.readFileSync(record, 'utf8')).fresh.at)).not.toBeNaN();
+    freshness = async () => { throw new Refusal('asked again'); };
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built');
+
+    expect(out).toContain('6. GitHub serves exactly what was built');
+    expect(code).toBe(0);
+  });
+
+  it.skipIf(noPlutil()).each([
+    ['none', undefined, 'holds no check'],
+    ['one of 8 days ago', { at: new Date(Date.now() - 8 * 86_400_000).toISOString() }, '8 days ago'],
+  ])('F3. refuses to publish a build whose record holds %s', async (_, fresh, refusal) => {
+    const { dir, record } = await built();
+    fs.writeFileSync(record, JSON.stringify({ ...JSON.parse(fs.readFileSync(record, 'utf8')), fresh }));
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built');
+
+    expect(out).toContain(refusal);
     expect(code).toBe(1);
     expect(writesToGitHub()).toEqual([]);
   });
