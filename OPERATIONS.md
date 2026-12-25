@@ -939,14 +939,15 @@ npm run release -- --publish-built   # that very build published: steps 1, 3 and
 ```
 
 - `--build-only` writes `release/Tars-<version>-built.json` beside the build once every check has passed: the commit
-  built, the team that signed, the date of check 1a, and the sha256 of the dmg, the zip and `latest-mac.yml`.
+  built, the team that signed, the date of check 1a with what it accepted, and the sha256 of the dmg, the zip and
+  `latest-mac.yml`.
 - **Try that app through the sandbox script only:** `bash scripts/sandbox.sh release/mac-arm64/Tars.app`. Never open it
   from the Finder, nor the one in the dmg: it is the real Tars, so with the installed one closed it would run on your
   real agents, settings and sign-ins.
 - `--publish-built` never builds, signs or asks the keychain for the signing identity. It refuses when `HEAD` is not
   `origin/main` or not the commit built, when one of the three files is not the one recorded, when check 1a was made
-  more than 7 days ago, and when the version is on GitHub already. It does not ask 1a again: `npm run check:freshness`
-  just before says what is new since the build.
+  more than 7 days ago, when an exception it used has ended since, and when the version is on GitHub already. It does
+  not ask 1a again: `npm run check:freshness` just before says what is new since the build.
 - **Nothing is merged into `main` between the two**: the build would no longer be what `main` holds, and it is made
   again. The Windows half comes after the publication, from the same commit, so `main` waits for it too.
 - A build that fails a check leaves no record. `--build-only` again, or `npm run release`, writes over a build of the
@@ -1024,23 +1025,40 @@ included, and stops there. `scripts/release-freshness.mjs` reads `package-lock.j
 - **no answer**: a service that is down, a list that stopped, an answer it cannot read whole, or a month of releases whose
   notes name no fix, which means Electron writes them another way. Each time it also asks npm about a package known to
   have an advisory: if that one does not come back, neither would the others. GitHub answers 60 questions an hour without
-  a sign-in, and a check asks one, plus one per release missed until the first fix.
+  a sign-in, and a check asks one, plus one per release missed until the first fix out for 14 days or less.
 
 It warns, and passes, for an Electron that is only behind, for a fix out for 14 days or less, and for a high or critical
 advisory on what only builds or tests Tars (`build and tests`). A warning needs no acceptance.
 
-What is refused and cannot be updated yet is accepted by name, for 60 days at most, by the owner's decision. The list is private, as
-`check:names`'s is: `~/.tars-private/release-exceptions.json` (`TARS_RELEASE_EXCEPTIONS` names another file), and nothing
-of it is written in the repository, a commit or a pull request. Without it the check refuses; `[]` accepts nothing. The
-release says each package it accepted and until when, never the reason, and an advisory that is not named there still
-stops it. An invented example:
+**Updating Electron is a regular task, every two weeks, not a race on the day of a release.** Each major gets fixes from
+Chromium about that often, so an Electron left alone for a month is refused. Run the check every two weeks: a fix out for
+14 days or less is only a warning, and that is the time to update.
+
+**The way out, for a fix of ours that cannot wait.** What is refused can go out with a written exception, dated and signed
+by the Audit. The list is private, as `check:names`'s is: `~/.tars-private/release-exceptions.json`
+(`TARS_RELEASE_EXCEPTIONS` names another file), and nothing of it is written in the repository, a commit or a pull
+request. Without it the check refuses; `[]` accepts nothing. An invented example:
 
 ```json
-[{ "package": "some-package", "ids": ["GHSA-xxxx-xxxx-xxxx"], "reason": "why it can wait", "until": "2027-01-15" }]
+[{
+  "package": "some-package", "version": "1.2.3", "ids": ["GHSA-xxxx-xxxx-xxxx"],
+  "reason": "why it can wait", "until": "2027-01-15",
+  "signedBy": "who of the Audit", "review": "/whole/path/of/what/they/wrote.md"
+}]
 ```
 
-For Electron an id is an advisory's, `behind` (fixes from Chromium) or `unsupported`. `npm run release:win` does not ask: it adds files to a version
-already published, from the same commit. The landing site has its own lock and its own deployment, and is not read.
+- **Every field is needed**, and the review must be there: an entry that lacks one stops the check, used or not.
+- **It ends**: 60 days from now at most, 30 for Electron. The day after, the check refuses again, and `--publish-built`
+  refuses a build that used it.
+- **It covers what it names**: that exact version, and those ids. An id is the advisory's. For Electron it is also the
+  release that has the fixes from Chromium (`44.13.4`), or `unsupported` for a major no longer followed. The fixes of a
+  later release, or a new advisory, refuse again.
+- **It is never silent**: the check, `npm run release` and `--publish-built` each say every exception used, its end, its
+  reason and who signed it. Do not paste those lines in public.
+- The check cannot prove who wrote an entry. It asks for a name and a review: whoever says "go" reads that review.
+
+`npm run release:win` does not ask: it adds files to a version already published, from the same commit. The landing site
+has its own lock and its own deployment, and is not read.
 
 #### Windows: `npm run release:win`
 

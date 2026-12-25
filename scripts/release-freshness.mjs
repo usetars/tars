@@ -18,20 +18,23 @@
  * It warns, and passes, for an Electron that is only behind, for a fix out for 14 days or less, and for an advisory on a
  * package that only builds or tests Tars.
  *
- * What is refused and cannot be updated yet is accepted by name, for 60 days at most, in a list kept outside the
- * repository, which is public: ~/.tars-private/release-exceptions.json (TARS_RELEASE_EXCEPTIONS names another), as
- * check-private-names.mjs keeps its own.
- *   [{ "package": "some-package", "ids": ["GHSA-xxxx-xxxx-xxxx"], "reason": "why it can wait", "until": "2027-01-15" }]
- * An id is the advisory's; for Electron it is also "behind" (fixes from Chromium) or "unsupported". An advisory that is
- * not named there still refuses. Never silent: without the list the check refuses, and `[]` is a list that accepts
- * nothing. The reason is never printed.
+ * The way out, for a fix that cannot wait: what is refused is accepted by name, for 60 days at most and 30 for Electron,
+ * once the Audit has written that it can be, in a list kept outside the repository, which is public:
+ * ~/.tars-private/release-exceptions.json (TARS_RELEASE_EXCEPTIONS names another), as check-private-names.mjs keeps its
+ * own.
+ *   [{ "package": "some-package", "version": "1.2.3", "ids": ["GHSA-xxxx-xxxx-xxxx"], "reason": "why it can wait",
+ *      "until": "2027-01-15", "signedBy": "who of the Audit", "review": "/path/of/what/they/wrote.md" }]
+ * An id is the advisory's; for Electron it is also the release that has the fixes from Chromium ("44.13.4"), or
+ * "unsupported". It covers that version and those ids: anything else still refuses, the fixes of a later release included.
+ * Never silent: without the list the check refuses, and `[]` is a list that accepts nothing; each exception used is said
+ * whole. The check cannot tell who wrote an entry: it asks for a name, and for a review that is there.
  *
  * It sends npm the names and versions of the locks, as `npm audit` does, and nothing else to anyone.
  */
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Refusal } from './mac-signing.mjs';
 import { compareVersions } from './prune-releases.mjs';
@@ -45,7 +48,9 @@ const FOLLOWED_MAJORS = 3;
 const LIST_DAYS = 30;
 /** The same for fixes from Chromium: no major went 15 days without one from October to December 2026. */
 const NOTES_DAYS = 30;
+/** How long what is refused can be accepted: an Electron with a known hole, half as long. */
 const ACCEPTED_DAYS = 60;
+const ACCEPTED_ELECTRON_DAYS = 30;
 /** How long the check of a build holds for its publication. */
 const BUILD_DAYS = 7;
 
@@ -219,7 +224,7 @@ function fixesChromium(answer, version) {
  * What is wrong with the Electron locked: from Electron's list of releases, the notes of those it misses, Electron's
  * advisories, and the ones npm has on it (`known`, as npm gives them).
  * @param {{ version: string, now: number, ask: (url: string) => Promise<any>, known?: any[] }} options
- * @returns {Promise<Array<{ package: string, id: string, text: string, refused: boolean }>>}
+ * @returns {Promise<Array<{ package: string, versions: string[], id: string, text: string, refused: boolean }>>}
  */
 export async function electronFindings({ version, now, ask, known = [] }) {
   const releases = await ask(ELECTRON_RELEASES);
@@ -236,7 +241,7 @@ export async function electronFindings({ version, now, ask, known = [] }) {
   const major = majorOf(version);
   const followed = [...new Set(stable.map(r => majorOf(r.version)))].sort((a, b) => b - a).slice(0, FOLLOWED_MAJORS);
   const findings = [];
-  const add = (id, refused, text) => findings.push({ package: 'electron', id, refused, text: `electron ${version}: ${text}` });
+  const add = (id, refused, text) => findings.push({ package: 'electron', versions: [version], id, refused, text: `electron ${version}: ${text}` });
   if (!followed.includes(major)) add('unsupported', true, `Electron follows ${followed.join(', ')}, and no longer ${major}`);
 
   const missed = stable.filter(r => majorOf(r.version) === major && compareVersions(r.version, version) < 0).sort((a, b) => a.at - b.at);
@@ -253,18 +258,18 @@ export async function electronFindings({ version, now, ask, known = [] }) {
     else add(id, true, `${severity}, ${title}, and no release of ${major} fixes it, ${url}`);
   }
 
-  let fix;
-  // One question each, the oldest first: it stops at the first answer that names a fix.
+  let fixed = false;
+  // One question each, the oldest first, and one finding for each release that has a fix, so that accepting one never
+  // hides the next. It stops at the first that is not late: those after it are not either.
   for (const release of missed) {
     if (!fixesChromium(await ask(`${ELECTRON}/releases/tags/v${release.version}`), release.version)) continue;
-    fix = release;
-    break;
+    fixed = true;
+    add(release.version, late(release), `it misses fixes from Chromium that are in ${since(release)}, https://github.com/electron/electron/releases/tag/v${release.version}`);
+    if (!late(release)) break;
   }
-  if (fix) {
-    add('behind', late(fix), `it misses fixes from Chromium that are in ${since(fix)}, https://github.com/electron/electron/releases/tag/v${fix.version}`);
-  } else if (missed.length && now - missed[0].at > NOTES_DAYS * DAY) {
+  if (!fixed && missed.length && now - missed[0].at > NOTES_DAYS * DAY) {
     throw new Refusal(`the notes of Electron ${missed[0].version}, out for ${days(now - missed[0].at)} days, and of every ${major} since name no fix from Chromium: they are no longer written as this check reads them. Lock ${last}, or read them and correct the check`);
-  } else if (missed.length && !findings.length) {
+  } else if (!fixed && missed.length && !findings.length) {
     add('behind', false, `${last} is the newest ${major}, and the first release missed came out ${days(now - missed[0].at)} days ago; no severe fix is known in between`);
   }
   return findings;
@@ -304,8 +309,9 @@ export function advisoryFindings({ packages, answer }) {
       // npm only names what it was asked about: when the range says none of it, the range was read wrong.
       const copies = covered.length ? covered : held;
       const where = copies.map(([version, places]) => `${version} (${[...places].join(', ')})`).join(' and ');
-      const refused = copies.some(([, places]) => [...places].some(place => place !== TOOL));
-      (refused ? refusals : warnings).set(`${name} ${id}`, { package: name, id, refused, text: `${name} ${where}: ${severity}, ${title}, ${url}` });
+      const versions = copies.filter(([, places]) => [...places].some(place => place !== TOOL)).map(([version]) => version);
+      const refused = versions.length > 0;
+      (refused ? refusals : warnings).set(`${name} ${id}`, { package: name, versions, id, refused, text: `${name} ${where}: ${severity}, ${title}, ${url}` });
     }
   }
   const byTool = Map.groupBy(warnings.values(), finding => finding.package);
@@ -315,7 +321,7 @@ export function advisoryFindings({ packages, answer }) {
   ];
 }
 
-/** The entries of the private list, each whole and ending within 60 days. */
+/** The entries of the private list, each whole, signed, and ending within 60 days, or 30 for Electron. */
 function exceptions(list, now) {
   if (!existsSync(list)) {
     throw new Refusal(`no private list of what is accepted (${list}): run it where the list is, or write [] there to accept nothing`);
@@ -327,18 +333,25 @@ function exceptions(list, now) {
     const until = Date.parse(`${entry?.until}T00:00:00Z`);
     // Written back and compared: 2027-02-31 would otherwise read as a day of March.
     const day = Number.isNaN(until) ? undefined : new Date(until).toISOString().slice(0, 10);
-    if (!text(entry?.package) || !text(entry.reason) || !Array.isArray(entry.ids) || !entry.ids.length || !entry.ids.every(text) || day !== entry.until) {
-      throw new Refusal(`entry ${i + 1} of ${list} needs a package, its ids, a reason and a day (until, as 2027-01-15)`);
+    if (!['package', 'reason', 'signedBy', 'review'].every(field => text(entry?.[field])) || !isAbsolute(entry.review)
+      || !/^\d+\.\d+\.\d+(-[\w.-]+)?$/.test(entry.version) || !Array.isArray(entry.ids) || !entry.ids.length || !entry.ids.every(text) || day !== entry.until) {
+      throw new Refusal(`entry ${i + 1} of ${list} needs a package, its exact version, its ids, a reason, a day (until, as 2027-01-15), who of the Audit signed it (signedBy) and the whole path of what they wrote (review)`);
     }
-    if (until - now > ACCEPTED_DAYS * DAY) throw new Refusal(`entry ${i + 1} of ${list} (${entry.package}) ends more than ${ACCEPTED_DAYS} days from now`);
+    const most = entry.package === 'electron' ? ACCEPTED_ELECTRON_DAYS : ACCEPTED_DAYS;
+    if (until - now > most * DAY) throw new Refusal(`entry ${i + 1} of ${list} (${entry.package}) ends more than ${most} days from now`);
+    let review = '';
+    try { review = readFileSync(entry.review, 'utf8'); } catch { /* said below */ }
+    if (!review.trim()) throw new Refusal(`entry ${i + 1} of ${list} (${entry.package}) is signed by a review that cannot be read, or is empty: ${entry.review}`);
     return { ...entry, over: now >= until + DAY };
   });
 }
 
 /**
- * Asks the services about the checkout in `root`. Returns when it asked, the Electron locked, what was accepted and what
- * it warns about; throws a Refusal that lists everything refused, not the first thing met.
+ * Asks the services about the checkout in `root`. Returns when it asked, the Electron locked, what was accepted (each with
+ * its end, its reason and who signed it), the first day one of those ends, and what it warns about; throws a Refusal that
+ * lists everything refused, not the first thing met.
  * @param {{ root: string, list?: string, now?: number, ask?: (url: string, options?: { body?: unknown }) => Promise<any> }} options
+ * @returns {Promise<{ at: string, electron: string, accepted: string[], until?: string, warned: string[] }>}
  */
 export async function checkFreshness({ root, list = privateList(), now = Date.now(), ask = askJson }) {
   const packages = lockedPackages(root);
@@ -357,6 +370,7 @@ export async function checkFreshness({ root, list = privateList(), now = Date.no
 
   const refused = [];
   const said = [];
+  const ends = [];
   const warned = [];
   for (const finding of findings) {
     if (!finding.refused) {
@@ -364,18 +378,24 @@ export async function checkFreshness({ root, list = privateList(), now = Date.no
       continue;
     }
     const entries = accepted.filter(e => e.package === finding.package && e.ids.includes(finding.id));
-    const entry = entries.find(e => !e.over);
-    if (entry) said.push(`${finding.text}; accepted until ${entry.until}`);
-    else refused.push(`${finding.text}${entries.length ? `; it was accepted until ${entries[0].until}` : ''}`);
+    // Each version of it that ships, by an entry of its own.
+    const used = finding.versions.map(version => entries.find(e => e.version === version && !e.over));
+    if (used.every(Boolean)) {
+      ends.push(...used.map(e => e.until));
+      said.push(`${finding.text}; ${used.map(e => `accepted until ${e.until}, signed by ${e.signedBy} (${e.review}): ${e.reason}`).join('; ')}`);
+    } else {
+      refused.push(`${finding.text}${entries.length ? `; accepted only for ${entries.map(e => `${e.package} ${e.version} until ${e.until}`).join(', ')}` : ''}`);
+    }
   }
   if (refused.length) {
-    throw new Refusal(`this version would go out with what is below. Update it, or accept it for a while in ${list}:\n${refused.map(line => `  - ${line}`).join('\n')}`);
+    throw new Refusal(`this version would go out with what is below. Update it, or have the Audit sign that it can wait, in ${list}:\n${refused.map(line => `  - ${line}`).join('\n')}`);
   }
-  return { at: new Date(now).toISOString(), electron, accepted: said, warned };
+  return { at: new Date(now).toISOString(), electron, accepted: said, until: ends.sort()[0], warned };
 }
 
 /**
- * Throws a Refusal unless a build's record holds a check of the last 7 days (`fresh`, as checkFreshness returned it).
+ * Throws a Refusal unless a build's record holds a check of the last 7 days (`fresh`, as checkFreshness returned it), and
+ * nothing it accepted has ended since.
  * @param {any} fresh
  * @param {number} [now]
  */
@@ -383,6 +403,9 @@ export function stillFresh(fresh, now = Date.now()) {
   const at = Date.parse(fresh?.at);
   if (Number.isNaN(at) || at > now) throw new Refusal('the record of the build holds no check of what it goes out with: build again');
   if (now - at > BUILD_DAYS * DAY) throw new Refusal(`what the build goes out with was checked ${days(now - at)} days ago, ${BUILD_DAYS} at most: build again`);
+  // Without a day it can read, NaN: refused.
+  const over = fresh.accepted?.length ? Date.parse(`${fresh.until}T00:00:00Z`) + DAY : Infinity;
+  if (!(now < over)) throw new Refusal(`part of what the build goes out with was accepted until ${fresh.until}: update it, or have it signed again, then build again`);
 }
 
 function invokedDirectly() {
