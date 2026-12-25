@@ -50,7 +50,12 @@
  *
  * `--build-only` does 1 but for what it asks of GitHub, then 2 and 3, and stops
  * there. It never runs gh, so it needs neither gh nor an account, and has
- * nothing to send with. It writes Tars-Windows-<version>-built.json beside the
+ * nothing to send with. Its steps run npm's packages, so each is handed a
+ * closed list of variables (BUILD_VARIABLES), an empty home, a gh that refuses
+ * and a git that reaches no remote: a token, a login or a key of whoever builds
+ * is not handed to them. They still run as that account, which can read its
+ * own files by their full path: the machine that must not be able to write is
+ * one where nobody is signed in. It writes Tars-Windows-<version>-built.json beside the
  * build (the commit, the repository it feeds from, the size and the sha256 of
  * the four files), and prints them with the record's own sha256, the
  * fingerprint. No record is left beside a build that failed a check.
@@ -59,15 +64,20 @@
  * received in, and the fingerprint as the build printed it, by another way than
  * the files: whoever could change a file on its way could change its record too.
  * It builds nothing. It does 1 again (but for the electron installed, which
- * nothing uses), refuses unless the record is the one printed, of this version,
- * this commit and this repository, each file is the one recorded, and
- * latest.yml agrees with the installer; then 4 and 5. What 3 reads inside the
- * app was read by the build, before it wrote its record.
+ * nothing uses), copies the four files into a folder of its own, and refuses
+ * unless the record is the one printed, of this version, this commit and this
+ * repository, each copy is the file recorded, and latest.yml agrees with the
+ * installer; then 4 and 5, from those copies, and against the record. Stopped
+ * once an upload has begun, it says what is on the release. What 3 reads inside
+ * the app was read by the build, before it wrote its record.
  *
  * Tested in __tests__/scripts/release-win.test.ts.
  */
 import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  closeSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync,
+  statSync, writeFileSync,
+} from 'node:fs';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -103,6 +113,13 @@ export function artifactNames(pkg, version) {
   const expand = (pattern, ext) => pattern.replace(/\$\{version\}/g, version).replace(/\$\{arch\}/g, ARCH).replace(/\$\{ext\}/g, ext);
   const setup = expand(pkg.build.nsis.artifactName, 'exe');
   return { setup, blockmap: `${setup}.blockmap`, zip: expand(pkg.build.win.artifactName, 'zip'), yml: 'latest.yml' };
+}
+
+/** Built here and sent from elsewhere, the files are found by name in a folder: a name that leads out of it is refused. */
+function plainNames(names) {
+  for (const name of Object.values(names)) {
+    if (!/^\w[\w.-]*$/.test(name)) throw new Refusal(`package.json names ${name}, which is not a plain file name`);
+  }
 }
 
 /**
@@ -189,6 +206,50 @@ export function buildEnv(env) {
   for (const key of ['CI', 'GH_TOKEN', 'GITHUB_TOKEN']) delete out[key];
   return out;
 }
+
+/** All that a step of `--build-only` is handed of the environment: what Windows, node and electron-builder's cache need. */
+const BUILD_VARIABLES = [
+  'PATH', 'TMPDIR', 'TEMP', 'TMP', 'LANG', 'LC_ALL', 'LOCALAPPDATA', 'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'PATHEXT', 'OS',
+  'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE',
+];
+
+/**
+ * The environment of a step of `--build-only`. A list of what goes in, not of what stays out: the next service's token
+ * has a name nobody here knows. `bin` holds the gh that refuses, `home` is empty; git is allowed no protocol, since its
+ * own system settings can name a store of logins. Windows writes a variable's name in any case.
+ */
+export function closedEnv(env, { bin, home }, platform = process.platform) {
+  const windows = platform === 'win32';
+  const kept = Object.fromEntries(Object.entries(env)
+    .map(([name, value]) => [windows ? name.toUpperCase() : name, value])
+    .filter(([name]) => BUILD_VARIABLES.includes(name)));
+  return { ...kept, PATH: `${bin}${windows ? ';' : ':'}${kept.PATH ?? ''}`, HOME: home, USERPROFILE: home, APPDATA: home, GIT_ALLOW_PROTOCOL: 'none' };
+}
+
+/** The empty home and the gh that refuses, in a folder of their own, removed with the build. */
+function closedPlace() {
+  const dir = mkdtempSync(join(tmpdir(), 'tars-release-win-build-'));
+  const place = { dir, bin: join(dir, 'bin'), home: join(dir, 'home') };
+  mkdirSync(place.bin);
+  mkdirSync(place.home);
+  if (process.platform === 'win32') {
+    // A program is found there by the name gh.exe alone, so this is node under that name: it takes gh's command for a
+    // script to run, finds none and exits 1.
+    const gh = join(place.bin, 'gh.exe');
+    try {
+      linkSync(process.execPath, gh);
+    } catch {
+      // Another volume, or a file system without hard links.
+      copyFileSync(process.execPath, gh);
+    }
+  } else {
+    writeFileSync(join(place.bin, 'gh'), '#!/bin/sh\necho "gh: refused, --build-only sends nothing" >&2\nexit 1\n', { mode: 0o755 });
+  }
+  return place;
+}
+
+/** Windows may still hold a program a moment after its last run has exited. */
+const removeOwn = dir => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 
 /** Runs the steps in order, and stops at the first that fails. */
 export async function runSteps(steps, { env, log = console.log }) {
@@ -352,18 +413,24 @@ export async function verifyWindowsArtifacts(releaseDir, version, { repo, pkg })
 /** The record --build-only writes beside the four files, and --publish-built trusts. */
 const recordName = version => `Tars-Windows-${version}-built.json`;
 
+/** A file itself: not a link, which can lead elsewhere a moment later, nor a folder. */
+const isFileItself = path => lstatSync(path, { throwIfNoEntry: false })?.isFile() === true;
+
 /**
- * The four files `--build-only` made, received in `folder`, once they are proven to be them. The fingerprint proves the
- * record, the record each file, and latest.yml the installer an update downloads.
+ * The four files `--build-only` made, received in `folder`: copied into `own`, a folder only this run writes in, and
+ * proven to be them there. The fingerprint proves the record, the record each copy, and latest.yml the installer an
+ * update downloads. Returns the copies, which are what is sent, and what the record says of each: whatever becomes of
+ * `folder` after this, nothing reads it again.
  */
-async function receivedBuild({ folder, fingerprint, version, head, repo, names }) {
+async function receivedBuild({ folder, own, fingerprint, version, head, repo, names }) {
   const path = join(folder, recordName(version));
-  if (!existsSync(path)) throw new Refusal(`no record of a Windows build of ${version} in ${folder}: npm run release:win -- --build-only makes one`);
-  const printed = await sha256Of(path);
+  if (!isFileItself(path)) throw new Refusal(`no record of a Windows build of ${version} in ${folder}: npm run release:win -- --build-only makes one`);
+  const bytes = readFileSync(path);
+  const printed = createHash('sha256').update(bytes).digest('hex');
   if (printed !== fingerprint) throw new Refusal(`${path} is not the record the build printed: its sha256 is ${printed}, not ${fingerprint}`);
   let record;
   try {
-    record = JSON.parse(readFileSync(path, 'utf8'));
+    record = JSON.parse(bytes.toString('utf8'));
   } catch {
     record = undefined;
   }
@@ -376,12 +443,14 @@ async function receivedBuild({ folder, fingerprint, version, head, repo, names }
   if (record.repo !== repo) throw new Refusal(`the build in ${folder} was built for ${record.repo}, not ${repo}`);
   for (const name of files) {
     const file = join(folder, name);
-    if (!existsSync(file)) throw new Refusal(`${file} does not exist`);
-    if (record.files[name].size !== statSync(file).size || record.files[name].sha256 !== await sha256Of(file)) {
+    if (!isFileItself(file)) throw new Refusal(`${file} does not exist as a file: a link or a folder in its place is not taken`);
+    const copy = join(own, name);
+    writeFileSync(copy, readFileSync(file));
+    if (record.files[name].size !== statSync(copy).size || record.files[name].sha256 !== await sha256Of(copy)) {
       throw new Refusal(`${name} is not the file that was built: receive it again, or build again`);
     }
   }
-  return verifyFiles(folder, version, names);
+  return { artifacts: verifyFiles(own, version, names), recorded: record.files };
 }
 
 async function git(root, args) {
@@ -459,25 +528,26 @@ async function checkRelease({ repo, version, head, names }) {
   }
 }
 
-/** Step 5. What GitHub serves, against what was built. */
-async function readBack({ repo, version, head, files, yml }) {
+/** Step 5. What GitHub serves, against what was built: the record of it when there is one, else the files. */
+async function readBack({ repo, version, head, files, yml, recorded }) {
   const tag = `v${version}`;
+  const digestOf = async file => `sha256:${recorded ? recorded[basename(file)].sha256 : await sha256Of(file)}`;
   const target = await tagTarget(repo, tag);
   if (target !== head) throw new Refusal(`${tag} points at ${target}, not at the commit built ${head}`);
   for (const file of files) {
-    const local = `sha256:${await sha256Of(file)}`;
+    const local = await digestOf(file);
     let digest;
     for (let attempt = 0; attempt < 5 && !digest; attempt++) {
       if (attempt) await new Promise(r => setTimeout(r, 2000));
       const { assets } = await ghJson(['release', 'view', tag, '--repo', repo, '--json', 'assets']);
       digest = assets?.find(a => a.name === basename(file))?.digest;
     }
-    if (digest !== local) throw new Refusal(`GitHub serves ${basename(file)} with ${digest ?? 'no digest'}, the local file is ${local}`);
+    if (digest !== local) throw new Refusal(`GitHub serves ${basename(file)} with ${digest ?? 'no digest'}, the ${recorded ? 'file built' : 'local file'} is ${local}`);
   }
   const dir = mkdtempSync(join(tmpdir(), 'tars-release-win-served-'));
   try {
     const got = await run('gh', ['release', 'download', tag, '--repo', repo, '--pattern', 'latest.yml', '--dir', dir]);
-    if (got.code !== 0 || !readFileSync(join(dir, 'latest.yml')).equals(readFileSync(yml))) {
+    if (got.code !== 0 || `sha256:${await sha256Of(join(dir, 'latest.yml'))}` !== await digestOf(yml)) {
       throw new Refusal('the latest.yml GitHub serves is not the one checked');
     }
   } finally {
@@ -488,14 +558,24 @@ async function readBack({ repo, version, head, files, yml }) {
 }
 
 /** Step 2. */
-async function buildWindows({ root, pkg, version, build, findNpm, log }) {
-  log('2. build for Windows, without CI, GH_TOKEN or GITHUB_TOKEN:');
+async function buildWindows({ root, pkg, build, findNpm, log, env = buildEnv(process.env), without = 'CI, GH_TOKEN or GITHUB_TOKEN' }) {
+  log(`2. build for Windows, without ${without}:`);
   const steps = buildSteps(root, { npmCommand: findNpm });
-  // The record of an earlier build is not this one's.
-  rmSync(join(root, 'release', recordName(version)), { force: true });
   mkdirSync(join(root, 'build'), { recursive: true });
   writeFileSync(join(root, WINDOWS_CONFIG_FILE), `${JSON.stringify(windowsBuilderConfig(pkg), null, 2)}\n`);
-  await build(steps, { root, env: buildEnv(process.env), log });
+  await build(steps, { root, env, log });
+}
+
+/** Step 2 of `--build-only`, each step closed off from the account of whoever builds. */
+async function buildClosed({ version, ...o }) {
+  // The record of an earlier build is not this one's.
+  rmSync(join(o.root, 'release', recordName(version)), { force: true });
+  const place = closedPlace();
+  try {
+    await buildWindows({ ...o, env: closedEnv(process.env, place), without: 'an account, a token or gh' });
+  } finally {
+    removeOwn(place.dir);
+  }
 }
 
 /** `--build-only`, once built and checked: the record, and what to say of the files. It never runs gh. */
@@ -512,20 +592,47 @@ async function recordBuild({ artifacts, releaseDir, version, head, repo, log }) 
 }
 
 /** Steps 4 and 5. */
-async function publish({ artifacts, repo, version, head, names, log }) {
+async function publish({ artifacts, recorded, repo, version, head, names, log }) {
   // The build took minutes, or was made elsewhere: GitHub is asked again, so
   // that nothing goes up to a release that has since stopped being the latest,
   // moved its tag or been given Windows files.
   await checkRelease({ repo, version, head, names });
+  try {
+    await send({ artifacts, recorded, repo, version, head, log });
+  } catch (err) {
+    if (!recorded || !(err instanceof Refusal)) throw err;
+    throw new Refusal(`${err.message}\n   ${await leftOnRelease({ repo, version, names })}`);
+  }
+}
+
+/** What an attempt that stopped once it had begun to send left on the release, as GitHub says it. */
+async function leftOnRelease({ repo, version, names }) {
+  const tag = `v${version}`;
+  let assets;
+  try {
+    ({ assets } = await ghJson(['release', 'view', tag, '--repo', repo, '--json', 'assets']));
+  } catch (err) {
+    if (!(err instanceof Refusal)) throw err;
+  }
+  if (!Array.isArray(assets)) return `Some of the four files may be on ${tag}, and GitHub did not say which: look at the release before trying again.`;
+  const isThere = name => assets.some(a => a?.name === name);
+  const there = Object.values(names).filter(isThere);
+  if (!there.length) return `On ${tag} now: none of the four files.`;
+  const missing = Object.values(names).filter(name => !isThere(name));
+  return `On ${tag} now: ${there.join(', ')}. Not there: ${missing.join(', ') || 'none'}. gh release delete-asset removes them, latest.yml first, before another attempt.`;
+}
+
+/** Steps 4 and 5, once GitHub has been asked. */
+async function send({ artifacts, recorded, repo, version, head, log }) {
   for (const args of uploads({ version, repo, fileOf: name => artifacts[name] })) {
     const uploaded = await run('gh', args);
     if (uploaded.code !== 0) throw new Refusal(`gh ${args.slice(0, 3).join(' ')} failed: ${firstLine(uploaded.stderr)}`);
   }
   log(`4. uploaded ${[artifacts.setup, artifacts.blockmap, artifacts.zip, artifacts.yml].map(f => basename(f)).join(', ')} to v${version}`);
 
-  await readBack({ repo, version, head, files: [artifacts.setup, artifacts.blockmap, artifacts.zip, artifacts.yml], yml: artifacts.yml });
+  await readBack({ repo, version, head, files: [artifacts.setup, artifacts.blockmap, artifacts.zip, artifacts.yml], yml: artifacts.yml, recorded });
   log('5. GitHub serves exactly what was built');
-  log(`   ${artifacts.setup}`);
+  if (!recorded) log(`   ${artifacts.setup}`);
   log(`   https://github.com/${repo}/releases/tag/v${version}`);
 }
 
@@ -552,20 +659,26 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
       throw new Refusal(err.message);
     }
     const names = artifactNames(pkg, version);
+    if (buildOnly || publishBuilt) plainNames(names);
     log(`release:win: the Windows build of v${version}, added to its release on ${repo}, from ${root}${dryRun ? ', dry run' : buildOnly ? ', building only' : publishBuilt ? ', publishing the build already made' : ''}`);
 
     // The checkout first: what package.json says only counts once it is the commit.
     const { head, electron } = await checkCheckout(root, { building: !publishBuilt });
     if (publishBuilt) {
       const folder = resolve(cwd, publishBuilt.folder);
-      const artifacts = await receivedBuild({ folder, fingerprint: publishBuilt.record, version, head, repo, names });
-      log(`1. checks passed: HEAD ${head.slice(0, 7)} is origin/${RELEASE_BRANCH}, tracked tree clean, and the files in ${folder} are the ones built from it, by the record printed then`);
-      await publish({ artifacts, repo, version, head, names, log });
+      const own = mkdtempSync(join(tmpdir(), 'tars-release-win-sent-'));
+      try {
+        const received = await receivedBuild({ folder, own, fingerprint: publishBuilt.record, version, head, repo, names });
+        log(`1. checks passed: HEAD ${head.slice(0, 7)} is origin/${RELEASE_BRANCH}, tracked tree clean, and the files in ${folder} are the ones built from it, by the record printed then`);
+        await publish({ ...received, repo, version, head, names, log });
+      } finally {
+        removeOwn(own);
+      }
       return 0;
     }
     if (buildOnly) {
       log(`1. checks passed: HEAD ${head.slice(0, 7)} is origin/${RELEASE_BRANCH}, tracked tree clean, electron ${electron} installed as locked; GitHub is not asked about v${version}`);
-      await buildWindows({ root, pkg, version, build, findNpm, log });
+      await buildClosed({ root, pkg, version, build, findNpm, log });
       const releaseDir = join(root, 'release');
       const artifacts = await verifyWindowsArtifacts(releaseDir, version, { repo, pkg });
       log('3. artifacts checked');
@@ -580,7 +693,7 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
       log('2. would build for Windows, without CI, GH_TOKEN or GITHUB_TOKEN:');
       for (const step of buildSteps(root, { npmCommand: findNpm })) log(`   ${step.label}`);
     } else {
-      await buildWindows({ root, pkg, version, build, findNpm, log });
+      await buildWindows({ root, pkg, build, findNpm, log });
     }
 
     let artifacts;

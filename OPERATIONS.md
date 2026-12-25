@@ -1056,13 +1056,19 @@ npm run release:win -- --publish-built <folder> <fingerprint>  # anywhere signed
   account, and it can run before macOS has published the version. It writes `release/Tars-Windows-<version>-built.json`
   (the commit, the repository, the size and sha256 of the four files) and prints all of it, with the record's own
   sha256: the fingerprint. A build that fails a check leaves no record.
+- Its steps run npm's packages, so each is handed a closed list of variables (`BUILD_VARIABLES` in the script; a build
+  that needs one more names it there), an empty home, a `gh` that refuses and a `git` that reaches no remote. They still
+  run as the account that builds, and can read its files by their full path: **sign in to nothing on that machine**.
 - Hand over the four files and the record together, and **take the fingerprint from the build's output, not from the
   folder**: whoever could change a file on its way could change its record too. The Windows builds are not signed, so
   this is what says the files are the ones built.
 - `--publish-built` builds nothing. It refuses when `HEAD` is not `origin/main` or not the commit built, when the record
   is not the one printed or is of another version or repository, when a file is missing or is not the one recorded, and
-  when `latest.yml` is not the installer's; then it asks GitHub what step 1 asks, uploads as step 4 does, `latest.yml`
-  last, and reads back as step 5 does. `<folder>` is read from the checkout's root unless it is a full path.
+  when `latest.yml` is not the installer's; a link or a folder in a file's place is refused too, and what else the folder
+  holds is never sent. What it checks and sends is a copy of its own, so a file changed in `<folder>` meanwhile changes
+  nothing. Then it asks GitHub what step 1 asks, uploads as step 4 does, `latest.yml` last, and reads back as step 5
+  does, against the record. Stopped once it has begun to send, it says which files are on the release and which are not.
+  `<folder>` is read from the folder the command is run in, the checkout's root for `npm run`, unless it is a full path.
 - **Nothing is merged into `main` between the two**, as for macOS.
 
 The dry run does 1, and 3 when `release/` holds a Windows build of this version, and says what
