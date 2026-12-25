@@ -275,7 +275,8 @@ set against its CLI's record, 200 ms at least) and `DOROTHY_SLEEP_AFTER_MS` (the
 both in `e2e/status-from-events.spec.ts`). `DOROTHY_TELEGRAM_API_URL`, a stand-in of Telegram's Bot API that 2.0.4's
 bot read, is read by nothing since the bot went in 2.0.5: `e2e/telegram-through-hermes.spec.ts` still sets it, to show
 that nothing asks the stand-in anything. `DOROTHY_E2E_GH`, an absolute path to a stand-in of gh (never read by a
-packaged Tars), answers the load window's question whether a repository is public (`e2e/load-window-approval.spec.ts`).
+packaged Tars), answers the load window's question whether a repository is public (`e2e/load-window-approval.spec.ts`) and the CI
+watch (`e2e/ci-red-tells-the-agent.spec.ts`, with `DOROTHY_CI_EVERY_MS`, how often the CI is read, 200 ms at least).
 And one read by any development run,
 never by a packaged Tars (`app.isPackaged`): `DOROTHY_ERROR_REPORTS_DSN`, where error reports go, a
 stand-in of Sentry that records the envelopes (`e2e/health-reports.spec.ts`,
@@ -2822,7 +2823,16 @@ it, with the tars-relay plugin installed on Hermes, and send again." and sends n
   most, and the next day's first says how many were held. A repository's first poll, or one after an hour without
   polling, reports nothing.
 
-What it keeps, all in `~/.tars-private` (`0600`): `hermes-token` (the dashboard token, moved out of
+**A red CI told to the agent that can repair it** (`services/ci-watch.ts`, SPECS.md; the owner's switch
+`tellsAgentsOfRedCi`, off by default, the relay not needed). It needs `gh` signed in, and reads GitHub every 2 minutes: 30
+reads an hour for up to five repositories. Until Settings has a switch: quit Tars, add `"tellsAgentsOfRedCi": true` to
+the object in `~/.tars-private/owner-switches.json`, start Tars. For a CI of your own, `ciResultsFolder` in
+`~/.tars/app-settings.json` names the folder it writes its results in, an absolute path. Tars never removes a file
+there. A red of yours that is meant to be: a line `Expected-CI: red` in the draft's last commit. What it did is in
+Tars's log under `[ci]`; what it told, in `~/.tars-private/ci-watch.json` (remove it, Tars closed, and the next read is a
+first one, which tells nothing).
+
+What the relay keeps, all in `~/.tars-private` (`0600`): `hermes-token` (the dashboard token, moved out of
 `~/.dorothy/hermes-connection.json` at the first read), `relay-sent.json` (what it sent: the list a reply is checked
 against), `relay-outbox.json` (what waits for Hermes), `relay-state.json` (the last reply taken, and the id of the plugin's store it came from),
 `user-questions.json`, `event-reports.json`, `github-watch.json`.
