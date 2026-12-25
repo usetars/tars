@@ -1,14 +1,15 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { cannotSymlink } from '../setup/symlink-privilege';
 import { fakeGh, publishedAssets, sha256, type FakeGh, type FakeGhState } from './fake-gh';
 import {
-  artifactNames, buildEnv, builderArgs, buildSteps, main, NEVER_LOADED, parseArgs, readAsarFile,
-  verifyWindowsArtifacts, windowsBuilderConfig,
+  artifactNames, buildEnv, builderArgs, buildSteps, closedEnv, main, NEVER_LOADED, parseArgs, readAsarFile,
+  runSteps, verifyWindowsArtifacts, windowsBuilderConfig,
 } from '../../scripts/release-win.mjs';
 import { publishRepo } from '../../scripts/prune-releases.mjs';
 import { Refusal } from '../../scripts/release.mjs';
@@ -47,12 +48,21 @@ import { Refusal } from '../../scripts/release.mjs';
  *    sent, even with a token there and a release waiting for the files; gh
  *    needed at all; a build that failed a check left with a record that says it
  *    passed, its own or an earlier one's; the sizes and fingerprints not said;
+ *    a step of the build handed a token, the account's home or a gh that is
+ *    signed in, or able to push; a variable Windows cannot build without left
+ *    out, because Windows writes it in another case;
  *  - `--publish-built`, for the files that came from there: a file missing,
  *    changed or of another build sent; the record itself changed with the files,
  *    or of another version, commit or repository; a check of the release (the
  *    tag, the latest, a Windows file already there) left out; latest.yml sent
  *    first; something built, or electron asked for; one file sent when another
- *    is refused.
+ *    is refused; a file changed between its check and its upload, sent; what
+ *    GitHub serves compared with the file as it has become, not as it was built;
+ *    a link or a folder taken for a file; a name in package.json that leads out
+ *    of the folder; an upload that stopped half way, or a read-back that failed,
+ *    without a word on what is on the release; the copy it sends from left behind;
+ *  - without an option: anything of the above changing the release it always
+ *    made, its steps, their environment, or what it asks of GitHub.
  * No test runs electron-builder or reaches GitHub: the build is a function that
  * lays files out, and gh is the fake.
  */
@@ -175,6 +185,16 @@ describe('the build it runs', () => {
   it('runs without CI, GH_TOKEN or GITHUB_TOKEN, and keeps the rest', () => {
     const env = buildEnv({ CI: '1', GH_TOKEN: 't', GITHUB_TOKEN: 't', PATH: 'p', USERPROFILE: 'u' });
     expect(env).toEqual({ PATH: 'p', USERPROFILE: 'u' });
+  });
+
+  it('--build-only hands a step a closed list, with a home of its own and the gh that refuses first on the PATH', () => {
+    const own = { bin: 'own-bin', home: 'own-home' };
+    const closed = { HOME: 'own-home', USERPROFILE: 'own-home', APPDATA: 'own-home', GIT_ALLOW_PROTOCOL: 'none' };
+    // Windows names them in any case: `Path`, `SystemRoot`, `ComSpec`.
+    expect(closedEnv({ Path: 'p', SystemRoot: 'r', ComSpec: 'c', LocalAppData: 'l', UserProfile: 'u', AppData: 'a', Npm_Token: 't', Anything: 'x' }, own, 'win32'))
+      .toEqual({ PATH: 'own-bin;p', SYSTEMROOT: 'r', COMSPEC: 'c', LOCALAPPDATA: 'l', ...closed });
+    expect(closedEnv({ PATH: 'p', TMPDIR: 't', HOME: 'h', path: 'another', SSH_AUTH_SOCK: 's' }, own, 'linux'))
+      .toEqual({ PATH: 'own-bin:p', TMPDIR: 't', ...closed });
   });
 });
 
@@ -383,9 +403,14 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     return releaseWinWith(cwd, argv, {});
   }
 
-  async function releaseWinWith(cwd: string, argv: string[], deps: { npmCommand?: () => never }) {
+  /** `onLog` runs as each line is said: between two steps of the script, which nothing else can reach. */
+  async function releaseWinWith(cwd: string, argv: string[], { onLog, ...deps }: { npmCommand?: () => never; build?: typeof build; onLog?: (line: string) => void }) {
     const lines: string[] = [];
-    const code = await main(argv, { cwd, log: (line: string) => lines.push(line), build, ...deps });
+    const log = (line: string) => {
+      lines.push(line);
+      onLog?.(line);
+    };
+    const code = await main(argv, { cwd, log, build, ...deps });
     return { code, out: lines.join('\n') };
   }
 
@@ -399,6 +424,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     duringBuild = undefined;
   });
   afterEach(() => {
+    vi.unstubAllEnvs();
     gh.uninstall();
     for (const r of roots) fs.rmSync(r, { recursive: true, force: true });
   });
@@ -612,9 +638,44 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     expect(writes()).toEqual([]);
   });
 
+  const RECORD = `Tars-Windows-${VERSION}-built.json`;
+
+  it('without an option, is the release it was before --build-only: the same steps, environment and questions to GitHub', async () => {
+    const { dir, head } = co();
+    gh.setState(releasedOnMac(head));
+    gh.allowPublishing();
+    vi.stubEnv('A_SETTING_OF_THE_MACHINE', 'kept');
+    const record = path.join(dir, 'release', RECORD);
+    fs.mkdirSync(path.dirname(record));
+    fs.writeFileSync(record, 'of an earlier --build-only');
+    let labels: string[] = [];
+
+    const { code } = await releaseWinWith(dir, [], {
+      build: async (steps: { args: string[]; label?: string }[], on) => {
+        labels = steps.map(s => s.label ?? '');
+        await build(steps, on);
+      },
+    });
+
+    expect(code).toBe(0);
+    expect(labels).toEqual([
+      'app icon: node scripts/make-app-ico.mjs', 'npm run build:renderer', 'tsc -p electron/tsconfig.json',
+      ...MCPS.flatMap((mcp: string) => [`${mcp}: npm install`, `${mcp}: npm run build`]),
+      `electron-builder --config ${path.join('build', 'electron-builder-win.json')} --win --x64 --publish never -c.npmRebuild=false`,
+    ]);
+    expect(built[0].env).toEqual(buildEnv(process.env));
+    expect(built[0].env).toHaveProperty('A_SETTING_OF_THE_MACHINE', 'kept');
+    expect(fs.readFileSync(record, 'utf8')).toBe('of an earlier --build-only');
+    // Asked before the build and again after it, since before --build-only existed.
+    const asked = ['release view', `api repos/${REPO}/git/ref/tags/v${VERSION}`, `api repos/${REPO}/releases/latest`];
+    expect(gh.calls().map(args => args.slice(0, 2).join(' '))).toEqual([
+      ...asked, ...asked, 'release upload', 'release upload',
+      asked[1], ...WINDOWS_FILES.map(() => 'release view'), 'release download', asked[2],
+    ]);
+  });
+
   // ── Built on one machine, sent from another ──────────────────────────────
 
-  const RECORD = `Tars-Windows-${VERSION}-built.json`;
   const hex = (bytes: Buffer) => sha256(bytes).slice('sha256:'.length);
 
   it('--build-only: builds, checks, says the sizes and fingerprints, and sends nothing, with a token and a release there to take the files', async () => {
@@ -645,6 +706,67 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     expect(JSON.parse(recorded.toString())).toEqual({ version: VERSION, commit: head, repo: REPO, files });
     for (const [name, { size, sha256: print }] of Object.entries(files)) expect(out).toContain(`${name}  ${size} bytes  sha256 ${print}`);
     expect(out).toContain(`--publish-built <folder> ${hex(recorded)}`);
+  });
+
+  /** A step of the build that takes what it can: the credentials it was handed, its home, gh, a push. */
+  const PROBE = `
+    const fs = require('fs'), os = require('os'), path = require('path');
+    const { spawnSync } = require('child_process');
+    const gh = process.platform === 'win32' ? 'gh.exe' : 'gh';
+    fs.writeFileSync(process.argv[2], JSON.stringify({
+      credentials: Object.keys(process.env).filter(name => process.env[name] === 'a-credential').sort(),
+      home: fs.readdirSync(os.homedir()),
+      gh: process.env.PATH.split(path.delimiter).map(dir => path.join(dir, gh)).find(file => fs.existsSync(file)),
+      upload: spawnSync('gh', ['release', 'upload', 'v0.0.0', 'x']).status,
+      push: spawnSync('git', ['push', 'origin', 'HEAD:refs/heads/from-the-build']).status,
+    }));
+  `;
+
+  it('--build-only: a step of the build finds no token, no account, no gh and no way to push', async () => {
+    const { root, dir } = co();
+    const onWindows = process.platform === 'win32';
+    // The account of whoever builds: a home with a login in it, and a gh that says when it is reached.
+    const account = path.join(root, 'account');
+    const reached = path.join(root, 'gh-was-reached');
+    fs.mkdirSync(path.join(account, 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(account, 'bin', onWindows ? 'gh.exe' : 'gh'), `#!/bin/sh\necho reached > '${reached}'\n`, { mode: 0o755 });
+    const credentials = ['GH_ENTERPRISE_TOKEN', 'GIT_ASKPASS', 'NODE_AUTH_TOKEN', 'NPM_TOKEN', 'SOME_OTHER_SERVICE', 'SSH_AUTH_SOCK'];
+    for (const name of credentials) vi.stubEnv(name, 'a-credential');
+    for (const name of ['HOME', 'USERPROFILE', 'APPDATA']) vi.stubEnv(name, account);
+    vi.stubEnv('PATH', `${path.join(account, 'bin')}${path.delimiter}${process.env.PATH}`);
+    const probe = path.join(root, 'probe.cjs');
+    const seen = path.join(root, 'seen.json');
+    fs.writeFileSync(probe, PROBE);
+    const step = { label: 'a step of the build', cwd: dir, command: process.execPath, args: [probe, seen] };
+    const refs = git(dir, 'ls-remote', 'origin');
+
+    const { code } = await releaseWinWith(dir, ['--build-only'], {
+      build: async (steps, on) => {
+        await build(steps, on);
+        await runSteps([step], on);
+      },
+    });
+
+    expect(code).toBe(0);
+    const found = JSON.parse(fs.readFileSync(seen, 'utf8'));
+    expect(found.credentials).toEqual([]);
+    expect(found.home).not.toContain('bin');
+    expect([path.join(account, 'bin'), gh.bin]).not.toContain(path.dirname(found.gh));
+    expect(found.upload).not.toBe(0);
+    expect(fs.existsSync(reached)).toBe(false);
+    expect(found.push).not.toBe(0);
+    expect(git(dir, 'ls-remote', 'origin')).toBe(refs);
+    // What it was given in their place goes with the build.
+    expect(fs.existsSync(found.gh)).toBe(false);
+
+    // The same step, run as a build without the option runs it, does reach all of it: the probe can see.
+    await runSteps([step], { env: buildEnv(process.env), log: () => {} });
+    const open = JSON.parse(fs.readFileSync(seen, 'utf8'));
+    expect(open.credentials).toEqual(credentials);
+    expect(open.home).toContain('bin');
+    expect(path.dirname(open.gh)).toBe(path.join(account, 'bin'));
+    expect(open.push).toBe(0);
+    if (!onWindows) expect(fs.existsSync(reached)).toBe(true);
   });
 
   it('--build-only: a build that fails a check leaves no record, not even an earlier build\'s', async () => {
@@ -705,8 +827,9 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     expect(out).toContain('GitHub serves exactly what was built');
     expect(code).toBe(0);
     expect(built).toEqual([]);
-    const [setup, blockmap, zip, yml] = WINDOWS_FILES.map(name => path.join(folder, name));
-    expect(writes()).toEqual([
+    const [setup, blockmap, zip, yml] = WINDOWS_FILES;
+    expect(writes().flat().filter(arg => arg.startsWith(folder))).toEqual([]);
+    expect(writes().map(args => args.map(arg => (path.isAbsolute(arg) ? path.basename(arg) : arg)))).toEqual([
       ['release', 'upload', `v${VERSION}`, setup, blockmap, zip, '--repo', REPO],
       ['release', 'upload', `v${VERSION}`, yml, '--repo', REPO],
     ]);
@@ -714,6 +837,8 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
   });
 
   type Received = Awaited<ReturnType<typeof received>>;
+  /** Where this account may make one. */
+  const LINKS: [string, RegExp][] = cannotSymlink() ? [] : [[WINDOWS_FILES[0], /does not exist as a file/], [RECORD, /no record of a Windows build/]];
   const flip = (file: string) => {
     const bytes = fs.readFileSync(file);
     bytes[bytes.length - 1] ^= 1;
@@ -725,6 +850,17 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
       [`${name} with one bit changed`, r => flip(path.join(r.folder, name)), /is not the file that was built/],
       [`${name} left out of the record`, r => r.record(record => { delete record.files[name]; }), /cannot be read as the record/],
     ]),
+    [`a folder in place of ${WINDOWS_FILES[0]}`, r => {
+      fs.rmSync(path.join(r.folder, WINDOWS_FILES[0]));
+      fs.mkdirSync(path.join(r.folder, WINDOWS_FILES[0]));
+    }, /does not exist as a file/],
+    ...LINKS.map(([name, message]): [string, (r: Received) => string, RegExp] => [`a link in place of ${name}`, r => {
+      const print = r.print();
+      const file = path.join(r.folder, name);
+      fs.renameSync(file, `${file}.elsewhere`);
+      fs.symlinkSync(`${file}.elsewhere`, file);
+      return print;
+    }, message]),
     ['no record', r => { const print = r.print(); fs.rmSync(path.join(r.folder, RECORD)); return print; }, /no record of a Windows build/],
     ['a record that is not the one the build printed', r => {
       const print = r.print();
@@ -758,6 +894,91 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
 
     expect(code).toBe(1);
     expect(out).toMatch(message);
+    expect(writes()).toEqual([]);
+  });
+
+  const CHECKED = '1. checks passed';
+  const servedDigests = () => Object.fromEntries(gh.state().releases![`v${VERSION}`].assets
+    .filter(a => WINDOWS_FILES.includes(a.name)).map(a => [a.name, a.digest]));
+
+  it('--publish-built: sends the files it checked, whatever the folder holds a moment later', async () => {
+    const { dir, folder, print } = await received();
+    const { files } = JSON.parse(fs.readFileSync(path.join(folder, RECORD), 'utf8'));
+
+    const { code } = await releaseWinWith(dir, ['--publish-built', folder, print()], {
+      onLog: line => {
+        if (line.startsWith(CHECKED)) for (const name of [...WINDOWS_FILES, RECORD]) fs.writeFileSync(path.join(folder, name), 'changed since');
+      },
+    });
+
+    expect(code).toBe(0);
+    expect(servedDigests()).toEqual(Object.fromEntries(WINDOWS_FILES.map(name => [name, `sha256:${files[name].sha256}`])));
+  });
+
+  it.each([WINDOWS_FILES[0], 'latest.yml'])('--publish-built: compares what GitHub serves with the record, so %s changed in its own copy is not passed', async name => {
+    const { root, dir, folder, print } = await received();
+    const tmp = path.join(root, 'tmp');
+    fs.mkdirSync(tmp);
+    for (const variable of ['TMPDIR', 'TEMP', 'TMP']) vi.stubEnv(variable, tmp);
+    let copies: string[] = [];
+
+    const { code, out } = await releaseWinWith(dir, ['--publish-built', folder, print()], {
+      onLog: line => {
+        if (!line.startsWith(CHECKED)) return;
+        copies = fs.readdirSync(tmp);
+        if (process.platform !== 'win32') expect(fs.statSync(path.join(tmp, copies[0])).mode & 0o077).toBe(0);
+        fs.writeFileSync(path.join(tmp, copies[0], name), 'changed since');
+      },
+    });
+
+    expect(copies).toHaveLength(1);
+    expect(code).toBe(1);
+    expect(out).toContain(`GitHub serves ${name} with ${sha256('changed since')}, the file built is sha256:`);
+    expect(out).not.toContain('GitHub serves exactly what was built');
+    // The copy goes, however it ended.
+    expect(fs.readdirSync(tmp)).toEqual([]);
+  });
+
+  const [SETUP, BLOCKMAP, ZIP, YML] = WINDOWS_FILES;
+  it.each<[string, FakeGhState, string]>([
+    ['the first file', { failUpload: { at: SETUP } }, `On v${VERSION} now: none of the four files.`],
+    ['the second file', { failUpload: { at: BLOCKMAP } }, `On v${VERSION} now: ${SETUP}. Not there: ${BLOCKMAP}, ${ZIP}, ${YML}.`],
+    ['latest.yml', { failUpload: { at: YML } }, `On v${VERSION} now: ${SETUP}, ${BLOCKMAP}, ${ZIP}. Not there: ${YML}.`],
+    ['latest.yml, with GitHub gone', { failUpload: { at: YML, offline: true } }, `Some of the four files may be on v${VERSION}, and GitHub did not say which`],
+    ['the read-back', { serve: { digests: { [SETUP]: sha256('other bytes') } } }, `On v${VERSION} now: ${WINDOWS_FILES.join(', ')}. Not there: none.`],
+  ])('--publish-built: says what is on the release when it stops at %s', async (_what, change, said) => {
+    const { dir, head, folder, print } = await received();
+    gh.setState(releasedOnMac(head, change));
+    const { code, out } = await releaseWin(dir, '--publish-built', folder, print());
+    expect(code).toBe(1);
+    expect(out).toContain(said);
+  });
+
+  it('--publish-built: what else the folder or the record holds is not sent', async () => {
+    const { dir, folder, print, record } = await received();
+    fs.writeFileSync(path.join(folder, 'another.exe'), 'x');
+    record(r => { r.files['another.exe'] = { size: 1, sha256: hex(Buffer.from('x')) }; });
+    const { code } = await releaseWin(dir, '--publish-built', folder, print());
+    expect(code).toBe(0);
+    expect(gh.state().releases![`v${VERSION}`].assets.map(a => a.name)).not.toContain('another.exe');
+    expect(Object.keys(servedDigests())).toEqual(WINDOWS_FILES);
+  });
+
+  it.each(['../Tars.exe', 'sub/Tars.exe', 'sub\\Tars.exe', '/Tars.exe', '.hidden.exe'])('--build-only and --publish-built refuse package.json naming the installer %s', async name => {
+    const { root, dir, head } = co();
+    gh.setState(releasedOnMac(head));
+    gh.allowPublishing();
+    const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+    pkg.build.nsis.artifactName = name;
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify(pkg));
+    git(dir, 'commit', '-q', '-a', '-m', 'another name');
+    git(dir, 'push', '-q', 'origin', 'main');
+    for (const argv of [['--build-only'], ['--publish-built', root, 'a'.repeat(64)]]) {
+      const { code, out } = await releaseWin(dir, ...argv);
+      expect(code).toBe(1);
+      expect(out).toContain(`package.json names ${name}, which is not a plain file name`);
+    }
+    expect(built).toEqual([]);
     expect(writes()).toEqual([]);
   });
 

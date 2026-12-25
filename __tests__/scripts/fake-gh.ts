@@ -52,6 +52,8 @@ export type FakeGhState = {
    * GitHub that changes under a release between its upload and its read-back.
    */
   serveAfterUpload?: { target?: string; digests?: Record<string, string>; manifest?: string; latest?: string };
+  /** `release upload` stops at this asset, the ones before it already up; with `offline`, GitHub answers nothing more after that. */
+  failUpload?: { at: string; offline?: boolean };
   /** Every tag is an annotated tag object, which `git/tags/<sha>` resolves to its commit. */
   annotatedTags?: boolean;
   /** The default repository `repo set-default --view` reports; absent: none is set. */
@@ -136,6 +138,11 @@ if (cmd === 'release' && sub === 'upload') {
   const uploads = path.join(home, 'uploads', tag);
   fs.mkdirSync(uploads, { recursive: true });
   for (const file of files) {
+    if (state.failUpload && state.failUpload.at === path.basename(file)) {
+      if (state.failUpload.offline) state.offline = true;
+      fs.writeFileSync(process.env.FAKE_GH_STATE, JSON.stringify(state));
+      fail('HTTP 502: Bad Gateway (https://uploads.github.com/)', 1);
+    }
     const bytes = fs.readFileSync(file);
     fs.writeFileSync(path.join(uploads, path.basename(file)), bytes);
     release.assets = release.assets.filter(a => a.name !== path.basename(file));
