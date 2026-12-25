@@ -202,6 +202,12 @@ const CODE_FILE = /^(?:electron\/dist|node_modules|_next\/static)(?:\/@?[\w~-][\
 /** An address in the window: the packaged app's, or the dev server's. */
 const WINDOW_URL = /^(?:app:\/\/-|https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?)(\/[^?#]*)?(?:[?#].*)?$/s;
 
+/**
+ * The files codePlace named in this run. A report is built twice (beforeSend, then the transport), so the second time a
+ * file has no folder any more; any other file without one could be of the user's project, and is not taken for Tars's.
+ */
+const placed = new Set<string>();
+
 /** A path with one kind of slash, and no `file://` before it. */
 const plain = (file: string) => file.replace(/^file:\/\/(?:\/(?=[A-Za-z]:))?/, '').replace(/\\/g, '/');
 
@@ -214,12 +220,11 @@ export function codePlace(file: string, app: string): string | null {
   const url = WINDOW_URL.exec(file);
   let at = url ? (url[1] ?? '').slice(1) : plain(file);
   const root = plain(app);
-  if (root) {
-    for (const folder of [`${root}/`, `${root}.unpacked/`]) {
-      if (at.startsWith(folder)) at = at.slice(folder.length);
-    }
-  }
-  return CODE_FILE.test(at) ? at : null;
+  const folder = url || !root ? undefined : [`${root}/`, `${root}.unpacked/`].find(f => at.startsWith(f));
+  if (folder) at = at.slice(folder.length);
+  if (!CODE_FILE.test(at) || !(url || folder || placed.has(at))) return null;
+  placed.add(at);
+  return at;
 }
 
 /** A function's name as code writes one: `saveAgents`, `async Client.send`, `new Foo`, `Object.<anonymous>`. */
