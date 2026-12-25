@@ -63,7 +63,7 @@ function readCommit() {
 }
 
 const rule = readRule();
-const [first, ...lines] = readCommit().split('\n');
+const [first, ...lines] = readCommit().replace(/\r\n?/g, '\n').split('\n');
 const commit = first.trim();
 const message = lines.join('\n');
 if (!/^[0-9a-f]{40}$/.test(commit)) notChecked('the first line is not a commit: save it with git log -1 --format=%H%n%B');
