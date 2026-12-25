@@ -63,7 +63,7 @@ function cronOf(line: string): Cron | undefined {
   if (!minute || !hour || !date || !month || !weekday) return undefined;
   if (weekday.has(7)) weekday.add(0);
   // Cron's own rule: a date and a weekday both given, either one will do.
-  const either = !fields[2].startsWith('*') && !fields[4].startsWith('*');
+  const either = fields[2] !== '*' && fields[4] !== '*';
   return {
     minutes: [...hour].flatMap(h => [...minute].map(m => h * 60 + m)),
     on: (day) => {
