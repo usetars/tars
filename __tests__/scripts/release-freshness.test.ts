@@ -35,11 +35,16 @@ import { Refusal } from '../../scripts/mac-signing.mjs';
  * N4. This computer's clock is behind the list: every release looks recent.
  * N5. An advisory with a severity or an address this does not know is skipped.
  * N6. A lock is missing or unreadable, or a package in it has no version, and the rest is taken for the whole.
- * Accepted for a while (scripts/release-exceptions.json):
+ * Accepted for a while, in a list kept outside the repository (~/.tars-private/release-exceptions.json, as check:names
+ * keeps its own), which is public:
  * A1. An accepted advisory still refuses; or accepting one on a package hides another on the same package.
  * A2. One accepted until a day that has passed still counts; or one is accepted for ever.
  * A3. A file that cannot be read, or an entry without its reason, counts as accepting nothing, or everything.
  * A4. What was accepted is not said.
+ * A5. The list is missing, and that reads as nothing to accept: a version prepared on another computer would be refused
+ *     for what is accepted, or worse, checked by a rule nobody sees is gone. It is a refusal, which says where it looks.
+ * A6. A list in the repository is read: what we accept, and why, would be published.
+ * A7. The reason written in the list reaches the screen, on a pass, a refusal or a broken entry.
  * The build tried, then published:
  * R1. A build made without the check, or more than 7 days after it, or with a date in the future, is published.
  */
@@ -78,6 +83,8 @@ function services({ list = LIST as unknown, npm = {} as Record<string, unknown>,
 }
 
 let root: string;
+/** The list of what is accepted, outside the checkout. */
+let list: string;
 const write = (file: string, content: unknown) => {
   fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
   fs.writeFileSync(path.join(root, file), typeof content === 'string' ? content : JSON.stringify(content));
@@ -86,6 +93,8 @@ const lock = (packages: Record<string, unknown>) => ({ name: 'tars', lockfileVer
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-freshness-'));
+  list = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tars-freshness-list-')), 'release-exceptions.json');
+  fs.writeFileSync(list, '[]');
   write('package-lock.json', lock({
     'node_modules/electron': { version: '44.13.3', dev: true },
     'node_modules/ws': { version: '8.21.3' },
@@ -96,7 +105,10 @@ beforeEach(() => {
   // As the repository has it: a folder of shared sources, with no dependency and no lock.
   write('mcp-shared/package.json', { name: 'mcp-shared' });
 });
-afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
+afterEach(() => {
+  fs.rmSync(root, { recursive: true, force: true });
+  fs.rmSync(path.dirname(list), { recursive: true, force: true });
+});
 
 /** The refusal of a check, or what it returned instead. */
 async function refusal(run: () => unknown): Promise<string> {
@@ -107,7 +119,7 @@ async function refusal(run: () => unknown): Promise<string> {
     return (err as Error).message;
   }
 }
-const check = (options: Parameters<typeof services>[0] = {}) => checkFreshness({ root, now: NOW, ask: services(options).ask });
+const check = (options: Parameters<typeof services>[0] = {}) => checkFreshness({ root, list, now: NOW, ask: services(options).ask });
 
 describe('Electron', () => {
   const found = (version: string, list: unknown = LIST) => electronFindings({ version, releases: list, now: NOW });
@@ -181,7 +193,7 @@ describe('the packages', () => {
       'node_modules/short': { name: 'the-real-name', version: '2.0.0' },
     }));
     const { ask, asked } = services();
-    await checkFreshness({ root, now: NOW, ask });
+    await checkFreshness({ root, list, now: NOW, ask });
     const body = asked.map(a => a.body as Record<string, string[]> | undefined).find(b => b && 'ws' in b)!;
     expect([...body.ws].sort()).toEqual(['7.5.0', '8.21.3']);
     expect(body['@scope/b']).toEqual(['1.0.0']);
@@ -226,15 +238,15 @@ describe('the packages', () => {
 describe('accepted for a while', () => {
   const HIGH = { ws: [advisory('GHSA-aaaa-bbbb-cccc', 'high'), advisory('GHSA-dddd-eeee-ffff', 'high')] };
   const both = ['GHSA-aaaa-bbbb-cccc', 'GHSA-dddd-eeee-ffff'];
-  const accept = (...entries: unknown[]) => write('scripts/release-exceptions.json', entries);
+  const accept = (...entries: unknown[]) => fs.writeFileSync(list, JSON.stringify(entries));
 
-  it('A1, A4. passes with what is accepted, and says it', async () => {
-    accept({ package: 'ws', ids: both, reason: 'Tars never opens that door', until: '2027-01-15' });
+  it('A1, A4, A7. passes with what is accepted, and says it without its reason', async () => {
+    accept({ package: 'ws', ids: both, reason: 'a reason of ours', until: '2027-01-15' });
     const passed = await check({ npm: HIGH });
     expect(passed.accepted).toHaveLength(2);
     expect(passed.accepted[0]).toContain('ws 8.21.3');
     expect(passed.accepted[0]).toContain('2027-01-15');
-    expect(passed.accepted[0]).toContain('Tars never opens that door');
+    expect(JSON.stringify(passed)).not.toContain('a reason of ours');
   });
 
   it('A1. accepting one advisory hides no other, on that package or elsewhere', async () => {
@@ -263,15 +275,61 @@ describe('accepted for a while', () => {
     expect(await refusal(() => check({ npm: HIGH }))).toContain('60 days');
   });
 
-  it('A3. a file or an entry it cannot read is a refusal, with nothing to accept too', async () => {
-    write('scripts/release-exceptions.json', '[');
-    expect(await refusal(() => check())).toContain('release-exceptions.json');
-    write('scripts/release-exceptions.json', { ws: true });
-    expect(await refusal(() => check())).toContain('release-exceptions.json');
-    const whole = { package: 'ws', ids: both, reason: 'r', until: '2027-01-15' };
+  it('A7. a refusal says neither the reason of one that ended, nor of one too long', async () => {
+    for (const until of ['2026-12-24', '2027-02-24']) {
+      accept({ package: 'ws', ids: both, reason: 'a reason of ours', until });
+      const said = await refusal(() => check({ npm: HIGH }));
+      expect(said).not.toMatch(/^not refused/);
+      expect(said).not.toContain('a reason of ours');
+    }
+  });
+
+  it('A5. no list is a refusal that says where it looked, with nothing to accept too', async () => {
+    fs.rmSync(list);
+    for (const npm of [{}, HIGH]) {
+      const said = await refusal(() => check({ npm }));
+      expect(said).toContain('no private list');
+      expect(said).toContain(list);
+    }
+  });
+
+  it('A5. the list is the one TARS_RELEASE_EXCEPTIONS names, else the one in ~/.tars-private', async () => {
+    const before = { ...process.env };
+    try {
+      accept({ package: 'ws', ids: both, reason: 'r', until: '2027-01-15' });
+      process.env.TARS_RELEASE_EXCEPTIONS = list;
+      expect((await checkFreshness({ root, now: NOW, ask: services({ npm: HIGH }).ask })).accepted).toHaveLength(2);
+      delete process.env.TARS_RELEASE_EXCEPTIONS;
+      process.env.HOME = process.env.USERPROFILE = root;
+      expect(await refusal(() => checkFreshness({ root, now: NOW, ask: services().ask }))).toContain(path.join(root, '.tars-private', 'release-exceptions.json'));
+    } finally {
+      for (const name of ['TARS_RELEASE_EXCEPTIONS', 'HOME', 'USERPROFILE']) {
+        if (before[name] === undefined) delete process.env[name];
+        else process.env[name] = before[name];
+      }
+    }
+  });
+
+  it('A6. a list in the repository accepts nothing', async () => {
+    write('scripts/release-exceptions.json', [{ package: 'ws', ids: both, reason: 'r', until: '2027-01-15' }]);
+    expect(await refusal(() => check({ npm: HIGH }))).toContain('GHSA-aaaa-bbbb-cccc');
+  });
+
+  it('A3. a list or an entry it cannot read is a refusal, with nothing to accept too', async () => {
+    for (const text of ['', '[', '{"ws":true}', 'null']) {
+      fs.writeFileSync(list, text);
+      expect(await refusal(() => check()), text).toContain('release-exceptions.json');
+    }
+    fs.rmSync(list);
+    fs.mkdirSync(list);
+    expect(await refusal(() => check())).toMatch(/release-exceptions\.json cannot be read/);
+    fs.rmdirSync(list);
+    const whole = { package: 'ws', ids: both, reason: 'a reason of ours', until: '2027-01-15' };
     for (const broken of [{ package: '' }, { ids: [] }, { ids: 'all' }, { ids: [''] }, { reason: ' ' }, { until: 'soon' }, { until: '2027-02-31' }, { until: undefined }]) {
       accept({ ...whole, ...broken });
-      expect(await refusal(() => check()), JSON.stringify(broken)).toContain('release-exceptions.json');
+      const said = await refusal(() => check());
+      expect(said, JSON.stringify(broken)).toContain('release-exceptions.json');
+      expect(said).not.toContain('a reason of ours');
     }
   });
 });
