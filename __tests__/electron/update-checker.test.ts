@@ -31,7 +31,8 @@ vi.mock('../../electron/constants', () => ({
 
 vi.stubGlobal('fetch', mockFetch);
 
-// The macOS and Linux feed, whatever runs the tests: Windows is update-checker-win32.test.ts.
+// The macOS feed, whatever runs the tests: Windows is update-checker-win32.test.ts, and a release with no file for
+// the system, on each of them, update-checker-no-file.test.ts.
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
 beforeAll(() => Object.defineProperty(process, 'platform', { ...platform, value: 'darwin' }));
 afterAll(() => Object.defineProperty(process, 'platform', platform));
@@ -293,7 +294,7 @@ describe('update-checker', () => {
           tag_name: 'v1.2.2',
           html_url: 'https://github.com/test/releases/tag/v1.2.2',
           body: '',
-          assets: [],
+          assets: [{ name: 'Tars.dmg', browser_download_url: 'https://example.com/Tars.dmg' }],
         }),
       });
 
@@ -315,7 +316,7 @@ describe('update-checker', () => {
           tag_name: 'v1.3.0',
           html_url: '',
           body: '',
-          assets: [],
+          assets: [{ name: 'Tars.dmg', browser_download_url: 'https://example.com/Tars.dmg' }],
         }),
       });
 
@@ -358,7 +359,7 @@ describe('update-checker', () => {
           tag_name: 'v3.0.0',
           html_url: '',
           body: '',
-          assets: [],
+          assets: [{ name: 'Tars.dmg', browser_download_url: 'https://example.com/Tars.dmg' }],
         }),
       });
 
@@ -416,7 +417,7 @@ describe('update-checker', () => {
       }));
     });
 
-    it('falls back to html_url when no assets', async () => {
+    it('offers nothing when the release has no file at all, and says which version is out', async () => {
       const win = makeMockWindow();
       setMainWindowGetter(() => win);
 
@@ -432,8 +433,10 @@ describe('update-checker', () => {
 
       await checkForUpdates();
 
-      expect(win.webContents.send).toHaveBeenCalledWith('app:update-available', expect.objectContaining({
-        downloadUrl: 'https://github.com/releases/v2.0.0',
+      expect(win.webContents.send).toHaveBeenCalledWith('app:update-not-available', expect.objectContaining({
+        currentVersion: '1.2.1',
+        latestVersion: '2.0.0',
+        noFileFor: expect.stringMatching(/Mac$/),
       }));
     });
   });
