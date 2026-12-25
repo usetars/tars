@@ -20,6 +20,7 @@ import { Refusal } from '../../scripts/mac-signing.mjs';
  *     in the release's notes (what it takes from Chromium, which Electron gives no severity: it counts as severe), or in
  *     an advisory.
  * E2. The days are counted from the newest release, or the first missed, not from the first one with a fix.
+ * E10. Several releases missed have a fix, and only the first is said: once it is accepted, nobody hears of the next.
  * E3. One that is only behind is refused, or so is one whose fix has been out for 14 days or less; or either passes
  *     without a word; or the newest of its major is warned about.
  * E4. A pre-release or another major counts as the release missed; or versions are compared as text (44.9.1, 44.10.0).
@@ -56,15 +57,22 @@ import { Refusal } from '../../scripts/mac-signing.mjs';
  * Accepted for a while, in a list kept outside the repository (~/.tars-private/release-exceptions.json, as check:names
  * keeps its own), which is public:
  * A1. An accepted advisory still refuses; or accepting one on a package hides another on the same package.
- * A2. One accepted until a day that has passed still counts; or one is accepted for ever.
+ * A2. One accepted until a day that has passed still counts; or one is accepted for ever, or for more than 60 days.
  * A3. A file that cannot be read, or an entry without its reason, counts as accepting nothing, or everything.
- * A4. What was accepted is not said; or what is only warned about needs accepting.
+ * A4. What was accepted is not said, with the day it ends and its reason; or what is only warned about needs accepting.
  * A5. The list is missing, and that reads as nothing to accept: a version prepared on another computer would be refused
  *     for what is accepted, or worse, checked by a rule nobody sees is gone. It is a refusal, which says where it looks.
  * A6. A list in the repository is read: what we accept, and why, would be published.
- * A7. The reason written in the list reaches the screen, on a pass, a refusal or a broken entry.
+ * A7. The reason of an exception that lets nothing through is on the screen: in a refusal, or for a broken entry.
+ * And once HQ asked for a way out for an urgent fix, written, dated and signed by the Audit (25/12):
+ * A8. An entry without the version, the name of who signed it or the path of their review counts; or the review is not
+ *     there, or is empty.
+ * A9. What is accepted at one version counts at another; or two versions ship and one acceptance lets both through.
+ * A10. Electron: a missed fix, or a major no longer followed, cannot be accepted; or it can for more than 30 days; or
+ *     accepting one missed fix hides that of a later release, or an advisory.
  * The build tried, then published:
  * R1. A build made without the check, or more than 7 days after it, or with a date in the future, is published.
+ * R2. A build that needed an exception is published after the exception ended.
  */
 
 const DAY = 86_400_000;
@@ -166,18 +174,25 @@ describe('Electron', () => {
   it('E1, E2. refuses one that misses a release with fixes from Chromium for more than 14 days, and says both', async () => {
     // 44.10.1 fixes nothing: the days are those of the first release that does, not of the first missed or the newest.
     const [late, ...rest] = await found('44.10.0', { notes: { '44.13.2': BACKPORTS, '44.13.3': BACKPORTS }, list: out('44.13.2', 15) });
-    expect(rest).toEqual([]);
-    expect(late).toMatchObject({ package: 'electron', id: 'behind', refused: true });
+    expect(rest, 'the next fix, still recent').toMatchObject([{ id: '44.13.3', refused: false }]);
+    expect(late).toMatchObject({ package: 'electron', id: '44.13.2', refused: true });
     expect(late.text).toContain('44.13.2, out for 15 days');
     expect(late.text).toContain('44.13.3');
     expect(late.text).toContain('https://github.com/electron/electron/releases/tag/v44.13.2');
+  });
+
+  it('E10. refuses for each release missed whose fix is late, and warns once of those that are not', async () => {
+    const notes = Object.fromEntries(['44.10.0', '44.10.1', '44.13.2', '44.13.3'].map(v => [v, BACKPORTS]));
+    expect(await found('44.9.1', { notes })).toMatchObject([
+      { id: '44.10.0', refused: true }, { id: '44.10.1', refused: true }, { id: '44.13.2', refused: false },
+    ]);
   });
 
   it('E3. warns while the fix has been out for 14 days or less', async () => {
     for (const days of [13, 14]) {
       const [soon, ...rest] = await found('44.13.2', { notes: { '44.13.3': BACKPORTS }, list: out('44.13.3', days) });
       expect(rest).toEqual([]);
-      expect(soon).toMatchObject({ id: 'behind', refused: false });
+      expect(soon).toMatchObject({ id: '44.13.3', refused: false });
       expect(soon.text).toContain(`44.13.3, out for ${days} days`);
     }
     expect(await found('44.13.2', { notes: { '44.13.3': BACKPORTS }, list: out('44.13.3', 15) })).toMatchObject([{ refused: true }]);
@@ -418,47 +433,105 @@ describe('accepted for a while', () => {
   const HIGH = { ws: [advisory('GHSA-aaaa-bbbb-cccc', 'high'), advisory('GHSA-dddd-eeee-ffff', 'high')] };
   const both = ['GHSA-aaaa-bbbb-cccc', 'GHSA-dddd-eeee-ffff'];
   const accept = (...entries: unknown[]) => fs.writeFileSync(list, JSON.stringify(entries));
+  /** What the Audit wrote about it, beside the list. */
+  let review: string;
+  /** A whole entry, but for what a case changes. */
+  const entry = (over: Record<string, unknown> = {}) =>
+    ({ package: 'ws', version: '8.21.3', ids: both, reason: 'a reason of ours', until: '2027-01-15', signedBy: 'the Audit of ours', review, ...over });
+  const electronAt = (version: string) => write('package-lock.json', lock({ 'node_modules/electron': { version, dev: true } }));
 
-  it('A1, A4, A7. passes with what is accepted, and says it without its reason', async () => {
-    accept({ package: 'ws', ids: both, reason: 'a reason of ours', until: '2027-01-15' });
+  beforeEach(() => {
+    review = path.join(path.dirname(list), 'review.md');
+    fs.writeFileSync(review, 'It can wait.\n');
+  });
+
+  it('A1, A4, A7. passes with what is accepted, and says until when, why, and who signed it where', async () => {
+    accept(entry());
     const passed = await check({ npm: HIGH });
     expect(passed.accepted).toHaveLength(2);
-    expect(passed.accepted[0]).toContain('ws 8.21.3');
-    expect(passed.accepted[0]).toContain('2027-01-15');
-    expect(JSON.stringify(passed)).not.toContain('a reason of ours');
+    for (const [i, id] of both.entries()) {
+      for (const part of ['ws 8.21.3', id, '2027-01-15', 'a reason of ours', 'the Audit of ours', review]) expect(passed.accepted[i]).toContain(part);
+    }
   });
 
   it('A1. accepting one advisory hides no other, on that package or elsewhere', async () => {
-    accept({ package: 'ws', ids: both.slice(0, 1), reason: 'r', until: '2027-01-15' });
+    accept(entry({ ids: both.slice(0, 1) }));
     const said = await refusal(() => check({ npm: { ...HIGH, zod: [advisory('GHSA-aaaa-bbbb-cccc', 'high')] } }));
     expect(said).toContain('GHSA-dddd-eeee-ffff');
     expect(said).toContain('zod');
     expect(said).not.toMatch(/ws .*GHSA-aaaa-bbbb-cccc/);
   });
 
-  it('A1. an Electron that is behind can be accepted the same way', async () => {
-    write('package-lock.json', lock({ 'node_modules/electron': { version: '44.10.0', dev: true } }));
-    const late = { notes: { '44.10.1': BACKPORTS } };
-    expect(await refusal(() => check(late))).toContain('electron 44.10.0');
-    accept({ package: 'electron', ids: ['behind'], reason: 'r', until: '2026-12-26' });
-    expect((await check(late)).accepted).toHaveLength(1);
-  });
-
   it('A2. it ends with its day, which is at most 60 days away', async () => {
-    accept({ package: 'ws', ids: both, reason: 'r', until: '2026-12-25' });
+    accept(entry({ until: '2026-12-25' }));
     expect((await check({ npm: HIGH })).accepted).toHaveLength(2);
     // Over for one day, on a package that ships.
-    accept({ package: 'ws', ids: both, reason: 'r', until: '2026-12-24' });
+    accept(entry({ until: '2026-12-24' }));
     const said = await refusal(() => check({ npm: HIGH }));
     expect(said).toContain('GHSA-aaaa-bbbb-cccc');
     expect(said).toContain('2026-12-24');
-    accept({ package: 'ws', ids: both, reason: 'r', until: '2099-01-01' });
+    accept(entry({ until: '2027-02-23' }));
+    expect((await check({ npm: HIGH })).accepted).toHaveLength(2);
+    accept(entry({ until: '2027-02-24' }));
     expect(await refusal(() => check({ npm: HIGH }))).toContain('60 days');
   });
 
-  it('A7. a refusal says neither the reason of one that ended, nor of one too long', async () => {
+  it('A9. counts for the version it names and no other', async () => {
+    accept(entry({ version: '8.21.2' }));
+    const said = await refusal(() => check({ npm: HIGH }));
+    expect(said).toContain('GHSA-aaaa-bbbb-cccc');
+    expect(said).toContain('ws 8.21.2 until 2027-01-15');
+  });
+
+  it('A9. each version that ships needs its own, and one that only builds needs none', async () => {
+    write('package-lock.json', lock({
+      'node_modules/electron': { version: '44.13.3', dev: true },
+      'node_modules/ws': { version: '8.21.3' },
+      'node_modules/vite/node_modules/ws': { version: '6.0.0', dev: true },
+    }));
+    accept(entry());
+    expect((await check({ npm: HIGH })).accepted).toHaveLength(2);
+    write('mcp-kanban/package-lock.json', lock({ 'node_modules/ws': { version: '7.5.0' } }));
+    expect(await refusal(() => check({ npm: HIGH }))).toContain('ws 8.21.3 until 2027-01-15');
+    accept(entry(), entry({ version: '7.5.0', reason: 'another reason', until: '2027-01-10' }));
+    const [first] = (await check({ npm: HIGH })).accepted;
+    for (const part of ['a reason of ours', 'another reason', '2027-01-15', '2027-01-10']) expect(first).toContain(part);
+  });
+
+  it('A10. an Electron that misses a fix is accepted by the release that has it, and a later one still refuses', async () => {
+    electronAt('44.10.0');
+    const late = { notes: { '44.10.1': BACKPORTS } };
+    expect(await refusal(() => check(late))).toContain('electron 44.10.0');
+    accept(entry({ package: 'electron', version: '44.10.0', ids: ['44.10.1'], until: '2027-01-10' }));
+    expect((await check(late)).accepted).toEqual([expect.stringMatching(/44\.10\.1.*2027-01-10.*a reason of ours/)]);
+
+    const more = { notes: { ...late.notes, '44.13.2': BACKPORTS } };
+    expect((await check(more)).warned, 'out for 13 days: said, and not refused yet').toEqual([expect.stringContaining('44.13.2, out for 13 days')]);
+    const said = await refusal(() => check({ ...more, list: out('44.13.2', 15) }));
+    expect(said).toContain('that are in 44.13.2');
+    expect(said).not.toContain('that are in 44.10.1');
+  });
+
+  it('A10. a major Electron no longer follows is accepted by name, which hides no advisory on it', async () => {
+    electronAt('42.9.0');
+    expect(await refusal(() => check())).toContain('no longer 42');
+    accept(entry({ package: 'electron', version: '42.9.0', ids: ['unsupported'], until: '2027-01-10' }));
+    expect((await check()).accepted).toEqual([expect.stringContaining('no longer 42')]);
+    const said = await refusal(() => check({ own: [ownAdvisory('GHSA-aaaa-bbbb-cccc', 'high', '< 45.1.0')] }));
+    expect(said).toContain('GHSA-aaaa-bbbb-cccc');
+    expect(said).not.toContain('no longer 42');
+  });
+
+  it('A10. for Electron it ends at most 30 days away, used or not', async () => {
+    accept(entry({ package: 'electron', version: '44.13.3', ids: ['unsupported'], until: '2027-01-24' }));
+    expect((await check()).accepted).toEqual([]);
+    accept(entry({ package: 'electron', version: '44.13.3', ids: ['unsupported'], until: '2027-01-25' }));
+    expect(await refusal(() => check())).toContain('30 days');
+  });
+
+  it('A7. a refusal does not say the reason of one that ended, nor of one too long', async () => {
     for (const until of ['2026-12-24', '2027-02-24']) {
-      accept({ package: 'ws', ids: both, reason: 'a reason of ours', until });
+      accept(entry({ until }));
       const said = await refusal(() => check({ npm: HIGH }));
       expect(said).not.toMatch(/^not refused/);
       expect(said).not.toContain('a reason of ours');
@@ -477,7 +550,7 @@ describe('accepted for a while', () => {
   it('A5. the list is the one TARS_RELEASE_EXCEPTIONS names, else the one in ~/.tars-private', async () => {
     const before = { ...process.env };
     try {
-      accept({ package: 'ws', ids: both, reason: 'r', until: '2027-01-15' });
+      accept(entry());
       process.env.TARS_RELEASE_EXCEPTIONS = list;
       expect((await checkFreshness({ root, now: NOW, ask: services({ npm: HIGH }).ask })).accepted).toHaveLength(2);
       delete process.env.TARS_RELEASE_EXCEPTIONS;
@@ -492,11 +565,11 @@ describe('accepted for a while', () => {
   });
 
   it('A6. a list in the repository accepts nothing', async () => {
-    write('scripts/release-exceptions.json', [{ package: 'ws', ids: both, reason: 'r', until: '2027-01-15' }]);
+    write('scripts/release-exceptions.json', [entry()]);
     expect(await refusal(() => check({ npm: HIGH }))).toContain('GHSA-aaaa-bbbb-cccc');
   });
 
-  it('A3. a list or an entry it cannot read is a refusal, with nothing to accept too', async () => {
+  it('A3, A8. a list or an entry it cannot read, or that lacks a field, is a refusal, with nothing to accept too', async () => {
     for (const text of ['', '[', '{"ws":true}', 'null']) {
       fs.writeFileSync(list, text);
       expect(await refusal(() => check()), text).toContain('release-exceptions.json');
@@ -505,13 +578,32 @@ describe('accepted for a while', () => {
     fs.mkdirSync(list);
     expect(await refusal(() => check())).toMatch(/release-exceptions\.json cannot be read/);
     fs.rmdirSync(list);
-    const whole = { package: 'ws', ids: both, reason: 'a reason of ours', until: '2027-01-15' };
-    for (const broken of [{ package: '' }, { ids: [] }, { ids: 'all' }, { ids: [''] }, { reason: ' ' }, { until: 'soon' }, { until: '2027-02-31' }, { until: undefined }]) {
-      accept({ ...whole, ...broken });
+    for (const broken of [
+      { package: '' }, { ids: [] }, { ids: 'all' }, { ids: [''] }, { reason: ' ' }, { reason: undefined },
+      { until: 'soon' }, { until: '2027-02-31' }, { until: undefined },
+      { version: undefined }, { version: '' }, { version: '*' }, { version: '^8.21.3' }, { version: '8.21' }, { version: '8.21.3 || 9.0.0' },
+      { signedBy: undefined }, { signedBy: ' ' }, { review: undefined }, { review: 'review.md' },
+    ]) {
+      accept(entry(broken));
       const said = await refusal(() => check());
-      expect(said, JSON.stringify(broken)).toContain('release-exceptions.json');
+      expect(said, JSON.stringify(broken)).toContain('entry 1 of ');
       expect(said).not.toContain('a reason of ours');
     }
+  });
+
+  it('A8. the review of the Audit is a file that is there and says something', async () => {
+    const empty = path.join(path.dirname(list), 'empty.md');
+    fs.writeFileSync(empty, ' \n');
+    for (const at of [path.join(path.dirname(list), 'gone.md'), empty, path.dirname(list)]) {
+      accept(entry({ review: at }));
+      expect(await refusal(() => check({ npm: HIGH })), at).toContain(at);
+    }
+  });
+
+  it('R2. gives the first day one of those it used ends, and none when it used none', async () => {
+    accept(entry({ ids: both.slice(0, 1) }), entry({ ids: both.slice(1), until: '2027-01-02' }), entry({ package: 'zod', version: '3.25.76', until: '2026-12-26' }));
+    expect((await check({ npm: HIGH })).until).toBe('2027-01-02');
+    expect((await check()).until).toBeUndefined();
   });
 });
 
@@ -565,6 +657,13 @@ describe('R1. a build tried, then published', () => {
     expect(() => stillFresh({ at: daysAgo(0) }, NOW)).not.toThrow();
     expect(() => stillFresh({ at: daysAgo(7) }, NOW)).not.toThrow();
     expect(await refusal(() => stillFresh({ at: daysAgo(8) }, NOW))).toContain('8 days');
+  });
+  it('R2. passes through the last day of what was accepted, and no longer', async () => {
+    const fresh = { at: daysAgo(3), accepted: ['ws 8.21.3: accepted'], until: '2026-12-25' };
+    expect(() => stillFresh(fresh, NOW)).not.toThrow();
+    expect(await refusal(() => stillFresh({ ...fresh, until: '2026-12-24' }, NOW))).toContain('2026-12-24');
+    for (const until of [undefined, 'soon']) expect(await refusal(() => stillFresh({ ...fresh, until }, NOW)), String(until)).toContain('build again');
+    expect(() => stillFresh({ at: daysAgo(3), accepted: [] }, NOW)).not.toThrow();
   });
   it('refuses a build with no check, or a date it cannot believe', async () => {
     for (const fresh of [undefined, null, {}, { at: 'soon' }, { at: daysAgo(-1) }]) {

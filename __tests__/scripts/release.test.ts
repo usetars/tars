@@ -72,6 +72,7 @@ import { skipOnWindows } from '../setup/platform-limits';
  *     says it was more than 7 days ago.
  * F4. --publish-built asks again: an advisory of the night would stop a build already tried, for which no exception can
  *     be written without another commit, so another build.
+ * F5. A build that needed an exception is published without a word of it, or after the exception ended.
  * B12. The build changes a tracked file (npm install in each mcp folder), and nobody hears of it before the publication
  *     refuses the tree.
  */
@@ -1062,10 +1063,23 @@ describe('npm run release in two steps: one build, tried, then published as it i
     expect(code).toBe(0);
   });
 
+  it.skipIf(noPlutil())('F5. says again, as it publishes, what the build needed accepted', async () => {
+    const accepted = ['ws 8.21.3: high; accepted until 2099-01-15'];
+    freshness = async () => ({ at: new Date().toISOString(), electron: '44.4.4', accepted, until: '2099-01-15', warned: [] });
+    const { dir } = await built();
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built');
+
+    expect(out).toContain(`1a. ${accepted[0]}`);
+    expect(code).toBe(0);
+  });
+
   it.skipIf(noPlutil()).each([
     ['none', undefined, 'holds no check'],
+    ['what was accepted until the day before yesterday', { at: new Date().toISOString(), accepted: ['ws'], until: new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10) }, 'was accepted until'],
     ['one of 8 days ago', { at: new Date(Date.now() - 8 * 86_400_000).toISOString() }, '8 days ago'],
-  ])('F3. refuses to publish a build whose record holds %s', async (_, fresh, refusal) => {
+  ])('F3, F5. refuses to publish a build whose record holds %s', async (_, fresh, refusal) => {
     const { dir, record } = await built();
     fs.writeFileSync(record, JSON.stringify({ ...JSON.parse(fs.readFileSync(record, 'utf8')), fresh }));
     gh.allowPublishing();
