@@ -3842,8 +3842,8 @@ export interface UploadState {
   /** The sessions an upload pass would send now: a change not sent, the trace gate as it is now (project and agent
    *  opted in, the endpoint there and approved, the pair on the list, closed models left out when that is on),
    *  started after the latest deletion's moment. Still counted while the consent, the address or an owed deletion
-   *  stops every session. */
-  pendingSessions: number;
+   *  stops every session. Absent while main is still counting them: say it is being read, never 0. */
+  pendingSessions?: number;
   /** The sessions sent and still on the back-office: those started after the latest deletion's moment. */
   sentSessions: number;
   lastUploadAt?: number;

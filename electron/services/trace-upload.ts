@@ -167,9 +167,11 @@ export interface UploadStateView {
    * The sessions a pass would send now, by its own rule: a change not sent yet, the trace gate as it is at this
    * moment (the project and the agent opted in, the endpoint there, approved and allowing traces, the pair on the
    * list, closed models left out when that is on), and started after the latest deletion's moment. A session held
-   * back by the consent, the address or an owed deletion still counts here: those stop every session alike.
+   * back by the consent, the address or an owed deletion still counts here: those stop every session alike. Absent
+   * while it is not known yet (a large store read for the first time), never a part of it: a later state has it, and
+   * with sharing off, when no number is shown, nothing is read for it alone.
    */
-  pendingSessions: number;
+  pendingSessions?: number;
   /** The sessions sent and still on the back-office: those started after the latest deletion's moment. */
   sentSessions: number;
   lastUploadAt?: number;
@@ -436,6 +438,10 @@ export class TraceUploader {
   private lastError?: string;
   private notice?: UploadStateView['notice'];
   private running = false;
+  /** The share state being read, which everyone who asks meanwhile gets. */
+  private reading?: Promise<UploadStateView>;
+  /** The models of the sessions to send are being read (readQueued): one count at a time. */
+  private counting = false;
   /** The pass under way, which a deletion stops and waits for before it deletes anything. */
   private pass?: Promise<unknown>;
   private abort?: AbortController;
@@ -574,20 +580,46 @@ export class TraceUploader {
 
   /** The share state, once the store's thread has answered (a promise, but for a store that answers in place). */
   state(): UploadStateView | Promise<UploadStateView> {
+    if (this.reading) return this.reading;
+    const state = this.readState();
+    if (state instanceof Promise) {
+      const ended = () => { this.reading = undefined; };
+      this.reading = state;
+      state.then(ended, ended);
+    }
+    return state;
+  }
+
+  private readState(): UploadStateView | Promise<UploadStateView> {
     // What the pass would send, by the pass's own rule. The deletion's moment is in the query, so what it holds back
-    // is not read; the trace gate is not (it reads the settings and the fleet), so the rest of the queue is read in
-    // full on each call: one row per session with a change not sent (the Audit's I-4 at c447c1ceb).
-    return whenAnswered(this.deps.store.uploadView(this.deps.client.version, this.deps.settings().since), v => this.stateOf(v));
+    // is not read; the trace gate is not (it reads the settings and the fleet), so the store gives the rest of the queue
+    // by what the gate reads of it (the Audit's I-4 at c447c1ceb).
+    const since = this.deps.settings().since;
+    return whenAnswered(this.deps.store.uploadView(this.deps.client.version, since), (view): UploadStateView | Promise<UploadStateView> => {
+      // A deletion made meanwhile: what was read counts from the moment before it.
+      if (this.deps.settings().since !== since) return this.readState();
+      if (!view.queue && this.deps.settings().consentAt) this.countQueue(since);
+      return this.stateOf(view);
+    });
+  }
+
+  /** The rest of what the number needs, read between the store's other calls: a later state has it. */
+  private countQueue(since: number | undefined): void {
+    if (this.counting) return;
+    this.counting = true;
+    this.deps.store.readQueued(this.deps.client.version, since).then(() => { this.counting = false; }, (err: unknown) => {
+      this.counting = false;
+      console.error(`[traces] the sessions to share were not counted: ${(err as Error).message}`);
+    });
   }
 
   private stateOf(view: ReturnType<TraceStore['uploadView']>): UploadStateView {
     const owed = this.owed();
     const s = this.deps.settings();
     const counts = view.counts;
-    const everyRefused = refusedViews(view.refused);
-    const refused = everyRefused.slice(0, 50);
-    const passedOver = new Set(everyRefused.map(r => r.sessionId));
-    const pending = view.queue.filter(q => this.sendable(q, s.since) && !passedOver.has(q.traceId)).length;
+    const refused = refusedViews(view.refused);
+    // sendable's rule: the store has left out the sessions of before the deletion, and the refused ones.
+    const pending = view.queue?.reduce((n, q) => n + (this.deps.eligible(q) ? q.sessions : 0), 0);
     const install = this.readInstall();
     return {
       configured: !!s.url, consentAt: s.consentAt, registered: !!install && install.url === s.url,
