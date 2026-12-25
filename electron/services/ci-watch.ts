@@ -300,8 +300,9 @@ function stateOf(repo: Read, pull: Pull | null, commit: Commit, runs: CiRun[], n
   const readyAt = pull?.readyAt;
   const ofDraft = (at?: number) => readyAt !== undefined && at !== undefined && at < readyAt;
   const waits = readyAt !== undefined && now - readyAt < READY_WAIT_MS;
+  const fresh = commit.checks.filter(c => c.state !== 'none' && !ofDraft(c.began));
   // GitHub lists the draft's run beside the one begun since, which replaces it, unless it was skipped or cancelled whole.
-  const again = new Set(commit.checks.filter(c => c.state !== 'none' && !ofDraft(c.began)).map(c => c.of));
+  const again = new Set(fresh.map(c => c.of));
   const checks = commit.checks.filter(c => !ofDraft(c.began) || !again.has(c.of));
   const last = new Map<string, CiRun>();
   for (const run of runs) {
@@ -309,7 +310,10 @@ function stateOf(repo: Read, pull: Pull | null, commit: Commit, runs: CiRun[], n
     if (run.commit !== commit.oid || run.throwaway || (run.expectedRed && pull)) continue;
     if ((last.get(run.check)?.endedAt ?? -Infinity) < run.endedAt) last.set(run.check, run);
   }
-  const mine = [...last.values()];
+  // A new GitHub check of the same name replaces a draft file run; a newer GitHub green replaces a file red.
+  const replaced = (r: CiRun) => fresh.some(c => c.name === r.check && c.began !== undefined
+    && (ofDraft(r.endedAt) || (c.state === 'green' && c.began > r.endedAt)));
+  const mine = [...last.values()].filter(r => !replaced(r));
   const due = (at?: number) => !waits || !ofDraft(at);
   const redRuns = mine.filter(r => r.result === 'red' && due(r.endedAt));
   const notPlayed = mine.filter(r => r.result === 'not_played' && due(r.endedAt));
