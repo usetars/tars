@@ -939,13 +939,14 @@ npm run release -- --publish-built   # that very build published: steps 1, 3 and
 ```
 
 - `--build-only` writes `release/Tars-<version>-built.json` beside the build once every check has passed: the commit
-  built, the team that signed, and the sha256 of the dmg, the zip and `latest-mac.yml`.
+  built, the team that signed, the date of check 1a, and the sha256 of the dmg, the zip and `latest-mac.yml`.
 - **Try that app through the sandbox script only:** `bash scripts/sandbox.sh release/mac-arm64/Tars.app`. Never open it
   from the Finder, nor the one in the dmg: it is the real Tars, so with the installed one closed it would run on your
   real agents, settings and sign-ins.
 - `--publish-built` never builds, signs or asks the keychain for the signing identity. It refuses when `HEAD` is not
-  `origin/main` or not the commit built, when one of the three files is not the one recorded, and when the version is
-  on GitHub already.
+  `origin/main` or not the commit built, when one of the three files is not the one recorded, when check 1a was made
+  more than 7 days ago, and when the version is on GitHub already. It does not ask 1a again: `npm run check:freshness`
+  just before says what is new since the build.
 - **Nothing is merged into `main` between the two**: the build would no longer be what `main` holds, and it is made
   again. The Windows half comes after the publication, from the same commit, so `main` waits for it too.
 - A build that fails a check leaves no record. `--build-only` again, or `npm run release`, writes over a build of the
@@ -965,7 +966,8 @@ a build of the version being released.
    installed under a `^44.4.4`; the fix is `npm ci` then `npx install-electron`),
    `v<version>` exists on GitHub neither as a release nor as a tag, the top entry of the
    changelog is that version, and no newer version is published. A GitHub it cannot ask is a
-   refusal, not a pass. Then the signing preflight (*Signing and notarization*): a Developer ID
+   refusal, not a pass. Then (1a) what the version goes out with is recent enough (*What a version goes
+   out with*, below). Then the signing preflight (*Signing and notarization*): a Developer ID
    Application identity and notary credentials that answer, or it stops before building;
 2. runs `npm run electron:build` in this checkout (a worktree is fine), without `CI`, `GH_TOKEN`
    or `GITHUB_TOKEN`, so `electron-builder` never publishes anything by itself, and with the
@@ -1004,6 +1006,32 @@ a build of the version being released.
 
 `latest-mac.yml` must be in the release assets or `electron-updater` throws and every client
 silently drops to the GitHub-API fallback.
+
+#### What a version goes out with: `npm run check:freshness`
+
+Run it when a version starts, while there is time to update: `npm run release` asks the same thing at step 1a, dry run
+included, and stops there. `scripts/release-freshness.mjs` reads `package-lock.json` and each MCP server's, and refuses:
+
+- **an Electron that is behind**: a newer release of its major has been out for more than 14 days, or Electron no longer
+  follows that major (it follows its three newest). npm's advisories do not cover what an Electron release takes from
+  Chromium, so its age is the only sign;
+- **a package with a high or critical advisory** at npm, what builds and tests Tars included. The line says which, its
+  version and where it is: `the app`, `build and tests`, or the MCP server;
+- **no answer**: a service that is down, a list that stopped, an answer it cannot read whole. Each time it also asks npm
+  about a package known to have an advisory: if that one does not come back, neither would the others.
+
+What cannot be updated yet is accepted by name, for 60 days at most, by the owner's decision. The list is private, as
+`check:names`'s is: `~/.tars-private/release-exceptions.json` (`TARS_RELEASE_EXCEPTIONS` names another file), and nothing
+of it is written in the repository, a commit or a pull request. Without it the check refuses; `[]` accepts nothing. The
+release says each package it accepted and until when, never the reason, and an advisory that is not named there still
+stops it. An invented example:
+
+```json
+[{ "package": "some-package", "ids": ["GHSA-xxxx-xxxx-xxxx"], "reason": "why it can wait", "until": "2027-01-15" }]
+```
+
+For Electron the ids are `behind` and `unsupported`. `npm run release:win` does not ask: it adds files to a version
+already published, from the same commit. The landing site has its own lock and its own deployment, and is not read.
 
 #### Windows: `npm run release:win`
 
