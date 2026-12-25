@@ -398,6 +398,13 @@ export interface AgentMessageWaiting {
 }
 
 /**
+ * An agent's tools after Tars was away more than 45 s (electron/services/tools-come-back.ts). `waiting`: Tars is
+ * bringing them back, at the agent's next rest; `cut`: it could not; `unknown`: its CLI says nothing of them until one
+ * is used.
+ */
+export interface AgentTools { agentId: string; state: 'waiting' | 'cut' | 'unknown' }
+
+/**
  * What a restart that applies a changed launch setting waits on
  * (electron/core/agent-restart.ts):
  * - `turn`: the turn in progress ends.
@@ -2013,6 +2020,12 @@ export interface ElectronAPI {
      *  put back as it was. Pushed on every change, `waiting: 0` when it is
      *  over. Mirror of `agent:message-waiting` in electron/preload.ts. */
     onMessageWaiting?: (callback: (waiting: AgentMessageWaiting) => void) => () => void;
+    /** The agents whose tools are not known to work after Tars was away; one absent from the list has them. */
+    toolsStates?: () => Promise<{ success: boolean; agents: AgentTools[] }>;
+    /** Try again to bring an agent's tools back, at rest. `restart`: its CLI has no command for it, only `restart` does. */
+    toolsRetry?: (id: string) => Promise<{ success: boolean; restart?: true }>;
+    /** Pushed on every change, `state: null` once the tools are back. */
+    onTools?: (callback: (tools: { agentId: string; state: AgentTools['state'] | null }) => void) => () => void;
     /** Restart the agent's CLI now, continuing its conversation under a new
      *  session id, whatever it is doing. A stop then a start begins a new
      *  conversation instead. Mirror of `agent:restart`. */

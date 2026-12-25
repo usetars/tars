@@ -99,7 +99,7 @@ import { ptyTestMax, terminalsNearFullNote } from './core/pty-pool';
 import { readFleetResources } from './services/fleet-resources-runtime';
 
 // Services
-import { startApiServer, stopApiServer, getApiServerState, apiServerEmitter } from './services/api-server';
+import { apiAnswers, startApiServer, stopApiServer, getApiServerState, apiServerEmitter } from './services/api-server';
 import { registerApiStateHandlers } from './handlers/api-state-handlers';
 import { getEndpointProxyState, endpointProxyEmitter } from './services/endpoint-proxy';
 import { registerEndpointProxyStateHandlers } from './handlers/endpoint-proxy-state-handlers';
@@ -208,6 +208,7 @@ import { agentStatusEmitter, emitAgentStatus } from './services/agent-events';
 import { createKeepAwake } from './services/keep-awake';
 import { endAcpRunsOnQuit, agentsRunningOverAcp } from './services/acp/delegate';
 import { retentionLog, startTmpRetention } from './services/agent-tmp';
+import { startToolsComeBack } from './services/tools-come-back';
 import { sweepRunTokenFolders } from './services/acp/run-token-file';
 import { describeSecretFileError, ensureSecretFileMode, narrowDataDir, closeSecretsToOtherAccounts } from './utils/secret-file';
 import { HERMES_CONNECTION_FILE, configuredHermesConnection } from './services/hermes-config';
@@ -1244,6 +1245,8 @@ app.whenReady().then(async () => {
       appSettings,
     );
   });
+  // An agent open while Tars was away more than 45 s has its tools again, or the window is told (tools-come-back.ts).
+  startToolsComeBack({ power: powerMonitor, apiAnswers });
   // And the keys the window types into a dialog witness the owner's answer to an orchestrator's AskUserQuestion,
   // which Tars then reads in the transcript and records as the owner's words (services/owner-answers.ts, BAC-625).
   const ownerAnswers = createOwnerAnswers({

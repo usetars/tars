@@ -2,6 +2,7 @@ import * as http from 'http';
 import { agents } from '../../core/agent-manager';
 import { chatsReadEnv } from '../../core/chat-inbox';
 import { hasOrchestratorPowers } from '../../core/agent-role';
+import { noteToolsRequest } from '../../core/tools-heard';
 import { ORCHESTRATOR_ONLY_MCP, SHARED_MCP_SERVERS, sharedMcpTarget } from '../mcp-shared';
 import type { RouteApp, RouteRequest, SendJson } from './types';
 
@@ -34,6 +35,7 @@ function proxy(req: RouteRequest, sendJson: SendJson): void {
     sendJson({ error: `${name} is an orchestrator's server` }, 403);
     return;
   }
+  req.res.on('finish', () => noteToolsRequest(agent, name, req.method, req.res.statusCode, req.raw.headers['user-agent']));
   const target = sharedMcpTarget(name);
   if (!target) {
     sendJson({ error: `${name} is not running in Tars right now` }, 503);
