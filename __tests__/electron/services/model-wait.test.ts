@@ -11,7 +11,7 @@
  * W4 an empty queue is paused, and what is sent to the agent later waits where nothing shows it; or a queue emptied
  *    while it waits stays paused;
  * W5 the network is back and the queue stays paused; or it goes on while the network is still cut;
- * W6 the account's reset is known and the queue goes on before it, or not after it; its reset is not known and it goes on;
+ * W6 the account's reset is known and the queue goes on before it (an agent whose turn was still open answers), or not after it; its reset is not known and it goes on;
  * W7 an answer received by another agent on the same model and account does not let the queue go on; or one on another
  *    model, account, endpoint or provider does;
  * W8 an outage that lasts empties the queue one task per check: after one try by itself, the queue goes on only once
@@ -22,8 +22,6 @@
  * W11 a check that throws stops the others.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { oneTaskQueue } from '../../../electron/core/one-task';
-import { checkModelWaits, modelAnswered, modelFailed, startModelWait, stopModelWait, workCut } from '../../../electron/services/model-wait';
 import type { AgentStatus } from '../../../electron/types';
 
 const NETWORK = ['server_error', 'API Error: Unable to connect to API (ENOTFOUND)'] as const;
@@ -31,6 +29,12 @@ const REFUSED = ['server_error', 'API Error: Repeated 529 Overloaded errors.'] a
 const LIMIT = ['rate_limit', "You've hit your session limit · resets 3:45pm"] as const;
 const OWN = ['invalid_request', 'API Error: 400 the request is not valid'] as const;
 
+// Fresh at each test: what waits is kept in the module.
+let oneTaskQueue: typeof import('../../../electron/core/one-task').oneTaskQueue;
+let wait: typeof import('../../../electron/services/model-wait');
+const checkModelWaits = (now?: number) => wait.checkModelWaits(now);
+const modelAnswered = (agent: AgentStatus) => wait.modelAnswered(agent);
+const workCut = (agent: AgentStatus) => wait.workCut(agent);
 let n = 0;
 let reachable: ReturnType<typeof vi.fn>;
 let resetOf: ReturnType<typeof vi.fn>;
@@ -48,14 +52,16 @@ function withQueue(over: Partial<AgentStatus> = {}): AgentStatus {
 function fails(agent: AgentStatus, [kind, message]: readonly [string, string], now?: number): void {
   agent.status = 'error';
   agent.error = message;
-  modelFailed(agent, kind, message, now);
+  wait.modelFailed(agent, kind, message, now);
 }
 
-beforeEach(() => {
-  stopModelWait();
+beforeEach(async () => {
+  vi.resetModules();
+  ({ oneTaskQueue } = await import('../../../electron/core/one-task'));
+  wait = await import('../../../electron/services/model-wait');
   reachable = vi.fn(async () => false);
   resetOf = vi.fn(() => undefined);
-  startModelWait({ reachable, resetOf } as never);
+  wait.startModelWait({ modelReachable: reachable, limitResetOf: resetOf } as never);
 });
 
 describe('a turn cut because the model does not answer', () => {
@@ -134,6 +140,7 @@ describe('the queue goes on', () => {
     resetOf.mockReturnValue(1_000_000);
     fails(agent, LIMIT, 1_000);
     await checkModelWaits(1_000_000);
+    modelAnswered(agentOf());
     expect(paused(agent)).toBeDefined();
     await checkModelWaits(1_000_000 + 60_000);
     expect(paused(agent)).toBeUndefined();

@@ -23,7 +23,6 @@ import { registerHooksRoutes } from '../../../../electron/services/api-routes/ho
 import { agents } from '../../../../electron/core/agent-manager';
 import { oneTaskQueue } from '../../../../electron/core/one-task';
 import { agentStatusEmitter } from '../../../../electron/services/agent-events';
-import { stopModelWait } from '../../../../electron/services/model-wait';
 import type { RouteApp, RouteContext, RouteRequest } from '../../../../electron/services/api-routes/types';
 import type { AgentStatus, AppSettings } from '../../../../electron/types';
 import { sid } from '../../../fixtures/session-id';
@@ -34,7 +33,6 @@ let n = 0;
 
 beforeEach(() => {
   agents.clear();
-  stopModelWait();
   h.moving = false;
   const settings = {} as AppSettings;
   const ctx = {

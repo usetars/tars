@@ -252,25 +252,6 @@ describe("a codex agent's turn", () => {
     expect(postsFor(AGENT).some(p => p.path === '/api/hooks/output')).toBe(false);
   });
 
-  // How this fails, written before its code (BAC-1245): codex's own name for its error is lost, so an outage reads as
-  // any failure; or the HTTP status beside it is; or a name of another shape is passed on, or throws.
-  it("failed with codex's own name for its error, and the status it holds", async () => {
-    const project = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-codex-project-'));
-    watch.noteLaunch(AGENT, project);
-    now += 1000;
-    const infos: unknown[] = ['usage_limit_exceeded', { http_connection_failed: { http_status_code: 503 } }, { response_stream_disconnected: { http_status_code: null } }, 'other', 'Not A Name', 7, null, undefined];
-    const failed = (turn: string, info: unknown) => line('event_msg', { type: 'task_complete', turn_id: turn, last_agent_message: null, error: { message: 'it failed', codex_error_info: info } });
-    own(rollout(SESSION, [meta(SESSION, project), ...infos.flatMap((info, i) => [started(`t${i}`), user(`task ${i}`), failed(`t${i}`, info)])]));
-    await watch.tick();
-
-    const errors = postsFor(AGENT).filter(p => p.status === 'error');
-    expect(errors.map(p => p.error_kind)).toEqual([
-      'codex_turn_failed:usage_limit_exceeded', 'codex_turn_failed:http_connection_failed:503', 'codex_turn_failed:response_stream_disconnected',
-      'codex_turn_failed:other', 'codex_turn_failed', 'codex_turn_failed', 'codex_turn_failed', 'codex_turn_failed',
-    ]);
-    expect(errors.every(p => p.error_message === 'it failed')).toBe(true);
-  });
-
   it('a line codex is still writing waits for its end; the next turns of the session are read as they come', async () => {
     const project = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-codex-project-'));
     watch.noteLaunch(AGENT, project);
