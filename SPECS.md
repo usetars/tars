@@ -349,8 +349,10 @@ The proxy:
 - passes chat completions, Responses, Anthropic Messages and `/v1/models` unchanged, streams included, chunk by chunk.
 
 **Pause, not fail.** Before any byte has reached the harness, a 503 or 429, which an endpoint answers before the
-request reaches its engine, or a refused connection is held, for any method. A 502 or a reset is held for a GET only:
-either can come once a POST reached the engine, so sending it again could run the generation twice. A held request is
+request reaches its engine, or a connection that could not be made is held, for any method: refused, no network, a name
+that does not resolve, or none after 30 s, a time Tars itself was held not counted. What decides is the connection,
+never the error's name: once it is up, a byte of the request may have left, and a 502 or any cut is held for a GET
+only, since sending a POST again could run and bill the generation twice. A held request is
 tried again as `Retry-After` says, up to the endpoint's `holdMaxSeconds` (120 by default: several standard 503 or 429
 answers, under the harnesses' own request timeouts), and the window shows the wait.
 
