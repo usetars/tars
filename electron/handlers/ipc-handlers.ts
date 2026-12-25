@@ -25,7 +25,7 @@ import { agentProgram, newPaths, newProgramQuestion, programsKnown, type AllowNe
 import { detectedPrograms } from './cli-paths-handlers';
 import { openTerminal } from '../utils/open-terminal';
 import { openExternalUrl, OPENS_HTTPS } from '../utils/external-url';
-import { checkForUpdates, downloadUpdate, quitAndInstall } from '../services/update-checker';
+import { checkForUpdates, downloadUpdate, lastCheckFailed, quitAndInstall } from '../services/update-checker';
 import { registerMemoryHandlers } from './memory-handlers';
 import { registerObsidianHandlers } from './obsidian-handlers';
 import { registerGwsHandlers } from './gws-handlers';
@@ -2373,6 +2373,8 @@ function registerUpdateHandlers(): void {
   ipcMain.handle('app:checkForUpdates', async () => {
     return checkForUpdates();
   });
+
+  ipcMain.handle('app:lastUpdateCheckFailed', async () => lastCheckFailed());
 
   ipcMain.handle('app:downloadUpdate', async () => {
     return downloadUpdate();

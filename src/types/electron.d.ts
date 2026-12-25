@@ -3304,6 +3304,8 @@ export interface ElectronAPI {
   // Updates
   updates?: {
     check: () => Promise<{ devMode?: boolean; error?: boolean; fallback?: boolean; currentVersion?: string } | null>;
+    /** Whether the last check failed, for a page opened after it: `onUpdateCheckFailed` says the ones that fail from then on. */
+    lastCheckFailed: () => Promise<boolean>;
     download: () => Promise<unknown>;
     quitAndInstall: () => Promise<{ started: boolean; error?: string }>;
     openExternal: (url: string) => Promise<{ success: boolean }>;
@@ -3315,10 +3317,14 @@ export interface ElectronAPI {
       downloadUrl?: string;
       releaseUrl?: string;
     }) => void) => () => void;
+    /** `noFileFor`: `latestVersion` is newer and has no file for this system, named here. Without it, nothing newer. */
     onUpdateNotAvailable: (callback: (info: {
       currentVersion: string;
       latestVersion: string;
+      noFileFor?: string;
     }) => void) => () => void;
+    /** A check that failed, asked for or automatic: whether Tars is up to date is not known. */
+    onUpdateCheckFailed: (callback: () => void) => () => void;
     onDownloadProgress: (callback: (progress: {
       percent: number;
       bytesPerSecond: number;

@@ -1024,6 +1024,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Updates
   updates: {
     check: () => ipcRenderer.invoke('app:checkForUpdates'),
+    lastCheckFailed: () => ipcRenderer.invoke('app:lastUpdateCheckFailed'),
     download: () => ipcRenderer.invoke('app:downloadUpdate'),
     quitAndInstall: () => ipcRenderer.invoke('app:quitAndInstall'),
     openExternal: (url: string) => ipcRenderer.invoke('app:openExternal', url),
@@ -1032,10 +1033,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('app:update-available', listener);
       return () => ipcRenderer.removeListener('app:update-available', listener);
     },
-    onUpdateNotAvailable: (callback: (info: { currentVersion: string; latestVersion: string }) => void) => {
+    onUpdateNotAvailable: (callback: (info: { currentVersion: string; latestVersion: string; noFileFor?: string }) => void) => {
       const listener = (_: unknown, info: Parameters<typeof callback>[0]) => callback(info);
       ipcRenderer.on('app:update-not-available', listener);
       return () => ipcRenderer.removeListener('app:update-not-available', listener);
+    },
+    onUpdateCheckFailed: (callback: () => void) => {
+      const listener = () => callback();
+      ipcRenderer.on('app:update-check-failed', listener);
+      return () => ipcRenderer.removeListener('app:update-check-failed', listener);
     },
     onDownloadProgress: (callback: (progress: { percent: number; bytesPerSecond: number; transferred: number; total: number }) => void) => {
       const listener = (_: unknown, progress: Parameters<typeof callback>[0]) => callback(progress);

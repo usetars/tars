@@ -8,18 +8,19 @@ interface UpdateInfo {
   currentVersion: string;
   latestVersion: string;
   hasUpdate: boolean;
+  noFileFor?: string;
   downloadUrl?: string;
   releaseUrl?: string;
 }
 
-type UpdateState = 'idle' | 'checking' | 'up-to-date' | 'update-available' | 'downloading' | 'downloaded' | 'error';
+type UpdateState = 'idle' | 'checking' | 'up-to-date' | 'no-file' | 'update-available' | 'downloading' | 'downloaded' | 'check-failed' | 'error';
 
 const clock = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
 /**
  * The Tars version and its update, in one row of General › Updates (frames 5.02 and 5.05 to 5.08 of
  * design/settings-1812/c5-general.pen). The row itself says where the update is, and never opens a window:
- * out (Update to x.y.z), downloading in %, stopped with its reason (Retry), ready (Restart to update).
+ * out (Update to x.y.z), out with no file for this system, downloading in %, stopped with its reason (Retry), ready (Restart to update).
  * The state sits in the row, right of the label, never under it. The logic is System's update checker as it was.
  */
 export function UpdateRow() {
@@ -51,11 +52,18 @@ export function UpdateRow() {
     }
     if (updates.onUpdateNotAvailable) {
       unsubs.push(updates.onUpdateNotAvailable(available => {
-        setInfo({ currentVersion: available.currentVersion, latestVersion: available.latestVersion, hasUpdate: false });
-        setState('up-to-date');
+        setInfo({ currentVersion: available.currentVersion, latestVersion: available.latestVersion, hasUpdate: false, noFileFor: available.noFileFor });
+        setState(available.noFileFor ? 'no-file' : 'up-to-date');
         setCheckedAt(clock(new Date()));
       }));
     }
+    // A check that failed is said over "Up to date", which is not known any more, and over a row that says nothing yet:
+    // an update found, or on its way, is still there.
+    if (updates.onUpdateCheckFailed) {
+      unsubs.push(updates.onUpdateCheckFailed(() => setState(s => (s === 'idle' || s === 'checking' || s === 'up-to-date' ? 'check-failed' : s))));
+    }
+    // The automatic check may have failed before this row was there.
+    updates.lastCheckFailed?.().then(failed => { if (failed) setState(s => (s === 'idle' ? 'check-failed' : s)); }).catch(() => {});
     return () => unsubs.forEach(fn => fn());
   }, []);
 
@@ -106,6 +114,9 @@ export function UpdateRow() {
     case 'up-to-date':
       line = { text: 'Up to date', tone: 'text-text-muted', title: checkedAt ? `checked ${checkedAt}` : undefined };
       break;
+    case 'no-file':
+      line = { text: `${latest} is out, with no ${info?.noFileFor} file`, tone: 'text-text-muted' };
+      break;
     case 'update-available':
       control = (
         <div className="flex items-center gap-2">
@@ -121,6 +132,10 @@ export function UpdateRow() {
       break;
     case 'downloaded':
       control = <Button size="sm" variant="primary" onClick={() => window.electronAPI?.updates?.quitAndInstall()}>Restart to update</Button>;
+      break;
+    case 'check-failed':
+      line = { text: 'the check failed', tone: 'text-status-error' };
+      control = <Button size="sm" onClick={check}><RotateCcw className="w-3 h-3" />Retry</Button>;
       break;
     case 'error':
       line = { text: error || 'the update failed', tone: 'text-status-error' };
