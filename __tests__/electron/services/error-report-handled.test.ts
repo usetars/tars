@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-  LAUNCH_WINDOW_MS, apiAnswerReports, cliLaunchExit, isHandlerRefusal, reportAgentToolError, reportHandledError,
+  LAUNCH_WINDOW_MS, apiAnswerReports, cliLaunchExit, isHandlerRefusal, reportAgentToolError, taskNeverStarted,
   routeName, setReportSinks, watchLoggedErrors, withoutWords,
 } from '../../../electron/services/error-reports/handled';
 
@@ -15,26 +15,27 @@ import {
  * 3. A handler's own refusal is reported: a plain Error thrown from electron/handlers/ is how a handler answers the
  *    window ("There is no such account.", "Invalid model name: <what was typed>"). Or, over-corrected, a fault met in a
  *    handler is not: a TypeError thrown there, an Error from deeper code, a system error passed through.
- * 4. Electron's line for an IPC handler that threw loses the channel; or it carries a channel Tars did not register.
+ * 4. The channel of an IPC handler that threw is in the report (2.1.3: the privacy page does not announce it), or is not
+ *    noted on this computer; or a channel Tars did not register is noted.
  * 5. The log line no longer prints, or prints differently; a report that throws breaks the line; a report that itself
  *    logs an error loops.
  * 6. The hook cannot be taken off.
  * 7. An API route is named with what the request carried (an id, a query) rather than the route.
- * 8. A route that answers 500 without throwing is not reported; one that threw is reported twice (its log line is
- *    reported already); a 4xx answer is taken for Tars's fault.
+ * 8. A route that answers 500 without throwing makes no line for the local log; one that threw is said twice (its log
+ *    line says it already); a 4xx answer is taken for Tars's fault.
  * 9. An agent's MCP call answered 400 or more is not an agent tool error; or one is made for a caller that is no
  *    agent (the shared token, the window), for what is not the MCP server's (a hook), or under 400; a tool named in the
  *    header that is not one of Tars's own is carried (it is `unknown`); the CLI is not the calling agent's provider;
  *    the code is not the status with the code Tars's answer carries (`403 worker_may_not_order`), or carries
  *    something else from the answer than one of Tars's own codes.
- * 10. An agent's CLI that exits with a failure code within 30 s of its launch is not reported; one that exits 0, that
+ * 10. An agent's CLI that exits with a failure code within 30 s of its launch makes no line for the local log; one that exits 0, that
  *     was ended by a signal, that the user interrupted (130) or that ran longer is.
  * 11. A report with no sink set, or a sink that throws, breaks the code that met the error.
  * And from the Audit's gate of #474 (M1, written red on 106e1f41, 2026-10-19):
  * 12. A handled error leaves with its message, or its cause's: the world's words (a command line, a path, a file's
  *     start, a URL, a prompt). What it is sent as is a copy: its type, its closed facts (an errno code and its
- *     syscall, an exit status, a signal, one of Tars's own codes), its frames, and its causes the same way; Tars's own
- *     fixed sentences are kept. A 500's message is its route and status, never the route's error.
+ *     syscall, an exit status, a signal), its frames, and its causes the same way. A 500's line is its route and
+ *     status, never the route's error.
  * 13. The copy breaks on what is not an Error, or on a cause that loops.
  * And from the Audit's re-check of #474 (L2, written red on f087392f, 2026-10-19):
  * 14. Lines of the message that look like frames are kept as frames: a child process's stderr is in its error's
@@ -66,7 +67,7 @@ describe('what main logs at error level (F1)', () => {
   it('1, 5. an Error among the arguments is reported, once per object, and the line prints as before', () => {
     const { target, printed } = logger();
     const reported: Error[] = [];
-    watchLoggedErrors(target, e => reported.push(e), new Set());
+    watchLoggedErrors(target, e => reported.push(e), new Set(), () => undefined);
     const error = fromService('could not write agents.json');
     target.error('[agents] save failed:', error);
     target.error('[agents] still failing:', error);
@@ -77,7 +78,7 @@ describe('what main logs at error level (F1)', () => {
   it('2. a line with no Error in it is never reported', () => {
     const { target } = logger();
     const reported: Error[] = [];
-    watchLoggedErrors(target, e => reported.push(e), new Set());
+    watchLoggedErrors(target, e => reported.push(e), new Set(), () => undefined);
     target.error('[agent] Zephyrine has been running for 90s without starting a turn');
     target.error('API error:', { message: 'not an Error' });
     expect(reported).toEqual([]);
@@ -99,36 +100,36 @@ describe('what main logs at error level (F1)', () => {
 
     const { target } = logger();
     const reported: Error[] = [];
-    watchLoggedErrors(target, e => reported.push(e), new Set(['claude-accounts:add']));
+    watchLoggedErrors(target, e => reported.push(e), new Set(['claude-accounts:add']), () => undefined);
     target.error("Error occurred in handler for 'claude-accounts:add':", fromHandler('Invalid model name: my secret project'));
     expect(reported).toEqual([]);
   });
 
-  it("4. Electron's line for a handler that threw names its channel, when Tars registered it", () => {
+  it("4. the channel of a handler that threw is noted here when Tars registered it, and the fault itself is reported", () => {
     const { target } = logger();
     const reported: Error[] = [];
-    watchLoggedErrors(target, e => reported.push(e), new Set(['agent:start']));
+    const noted: string[] = [];
+    watchLoggedErrors(target, e => reported.push(e), new Set(['agent:start']), line => noted.push(line));
     const fault = fromService('posix_spawnp failed.');
     target.error("Error occurred in handler for 'agent:start':", fault);
-    expect(reported).toHaveLength(1);
-    expect(reported[0].name).toBe('IpcHandlerError');
-    expect(reported[0].message).toBe('agent:start');
-    expect(reported[0].cause).toBe(fault);
+    expect(reported).toEqual([fault]);
+    expect(noted).toEqual(['[ipc] agent:start failed: Error']);
 
     const other = fromService('boom');
     target.error("Error occurred in handler for 'not-registered:/Users/x/acme':", other);
     expect(reported[1]).toBe(other);
+    expect(noted).toHaveLength(1);
   });
 
   it('5. a report that throws or logs never breaks the line, nor loops', () => {
     const { target, printed } = logger();
-    watchLoggedErrors(target, () => { throw new Error('sink down'); }, new Set());
+    watchLoggedErrors(target, () => { throw new Error('sink down'); }, new Set(), () => undefined);
     expect(() => target.error('x failed:', fromService('a'))).not.toThrow();
     expect(printed).toHaveLength(1);
 
     const second = logger();
     let calls = 0;
-    watchLoggedErrors(second.target, (e) => { calls++; second.target.error('[error-reports] could not report:', e); }, new Set());
+    watchLoggedErrors(second.target, (e) => { calls++; second.target.error('[error-reports] could not report:', e); }, new Set(), () => undefined);
     second.target.error('y failed:', fromService('b'));
     expect(calls).toBe(1);
     expect(second.printed).toHaveLength(2);
@@ -137,7 +138,7 @@ describe('what main logs at error level (F1)', () => {
   it('6. the hook can be taken off', () => {
     const { target, printed } = logger();
     const reported: Error[] = [];
-    const undo = watchLoggedErrors(target, e => reported.push(e), new Set());
+    const undo = watchLoggedErrors(target, e => reported.push(e), new Set(), () => undefined);
     undo();
     target.error('z failed:', fromService('c'));
     expect(reported).toEqual([]);
@@ -156,14 +157,12 @@ describe("the API's answers (F1, F3)", () => {
     expect(routeName(undefined)).toBe('(no route)');
   });
 
-  it('8, 12. a 500 answered without a throw is a handled error, named by its route and status only; a throw is reported by its log line; a 4xx is not Tars\'s fault', () => {
-    const answered = apiAnswerReports({ ...base, status: 500 });
-    expect(answered.handled?.name).toBe('ApiRouteError');
-    expect(answered.handled?.message).toBe('POST /api/agents/:id/message answered 500');
-    expect(apiAnswerReports({ ...base, status: 503, bodyCode: 'agent_busy' }).handled?.message).toBe('POST /api/agents/:id/message answered 503 agent_busy');
-    expect(apiAnswerReports({ ...base, status: 500, bodyCode: 'Zephyrine said no' }).handled?.message).toBe('POST /api/agents/:id/message answered 500');
-    expect(apiAnswerReports({ ...base, status: 500, threw: true }).handled).toBeUndefined();
-    expect(apiAnswerReports({ ...base, status: 409 }).handled).toBeUndefined();
+  it('8, 12. a 500 answered without a throw is a line for the local log, its route and status only; a throw has its own log line; a 4xx is not Tars\'s fault', () => {
+    expect(apiAnswerReports({ ...base, status: 500 }).failure).toBe('[api] POST /api/agents/:id/message answered 500');
+    expect(apiAnswerReports({ ...base, status: 503, bodyCode: 'agent_busy' }).failure).toBe('[api] POST /api/agents/:id/message answered 503 agent_busy');
+    expect(apiAnswerReports({ ...base, status: 500, bodyCode: 'Zephyrine said no' }).failure).toBe('[api] POST /api/agents/:id/message answered 500');
+    expect(apiAnswerReports({ ...base, status: 500, threw: true }).failure).toBeUndefined();
+    expect(apiAnswerReports({ ...base, status: 409 }).failure).toBeUndefined();
   });
 
   it("9. an agent's MCP call answered 400 or more is an agent tool error: the status, Tars's tool, the agent's CLI", () => {
@@ -189,12 +188,11 @@ describe("the API's answers (F1, F3)", () => {
 });
 
 describe("an agent's CLI that exits at its launch (F1)", () => {
-  it('10. a failure code within 30 s is reported, named by its provider and code', () => {
+  it('10. a failure code within 30 s is a line for the local log: its provider and code', () => {
     expect(LAUNCH_WINDOW_MS).toBe(30_000);
-    const error = cliLaunchExit({ provider: 'codex', exitCode: 2, livedMs: 400 })!;
-    expect(error.name).toBe('CliExitedAtLaunch');
-    expect(error.message).toBe('codex exited with code 2, 0.4 s after its launch');
-    expect(cliLaunchExit({ provider: 'claude', exitCode: 127, livedMs: 29_999 })?.message).toBe('claude exited with code 127, 30 s after its launch');
+    expect(cliLaunchExit({ provider: 'codex', exitCode: 2, livedMs: 400 })).toBe('[agent] codex exited with code 2, 0.4 s after its launch');
+    expect(cliLaunchExit({ provider: 'claude', exitCode: 127, livedMs: 29_999 })).toBe('[agent] claude exited with code 127, 30 s after its launch');
+    expect(taskNeverStarted('claude', 600_000)).toBe('[agent] claude: the task never started, 600 s after it was sent');
   });
 
   it('10. not a clean exit, a signal, an interrupt, or a CLI that ran longer', () => {
@@ -207,21 +205,15 @@ describe("an agent's CLI that exits at its launch (F1)", () => {
 
 describe('the sinks', () => {
   it('11. a report with no sink set, or with a sink that throws, never breaks its caller', () => {
-    expect(() => reportHandledError(new Error('a'))).not.toThrow();
     expect(() => reportAgentToolError({ code: '409', tool: 'send_message', cli: 'claude' })).not.toThrow();
-    setReportSinks({ handled: () => { throw new Error('down'); }, agentTool: () => { throw new Error('down'); } });
-    expect(() => reportHandledError(new Error('b'))).not.toThrow();
+    setReportSinks({ agentTool: () => { throw new Error('down'); } });
     expect(() => reportAgentToolError({ code: '409', tool: 'send_message', cli: 'claude' })).not.toThrow();
   });
 
   it('11. a sink set is handed each report', () => {
-    const handled = vi.fn();
     const agentTool = vi.fn();
-    setReportSinks({ handled, agentTool });
-    const error = new Error('c');
-    reportHandledError(error);
+    setReportSinks({ agentTool });
     reportAgentToolError({ code: 'never-started', tool: 'delegate_task', cli: 'claude' });
-    expect(handled).toHaveBeenCalledWith(error);
     expect(agentTool).toHaveBeenCalledWith({ code: 'never-started', tool: 'delegate_task', cli: 'claude' });
   });
 });
@@ -254,25 +246,13 @@ describe("what a handled error is sent as (12, 13, the Audit's M1 on #474)", () 
     }
   });
 
-  it("12. its causes are copied the same way, and Tars's own fixed sentences are kept", () => {
+  it('12. its causes are copied the same way', () => {
     const lookup = made(new Error('getaddrinfo ENOTFOUND acme-legal.atlassian.net'), { code: 'ENOTFOUND', syscall: 'getaddrinfo', hostname: 'acme-legal.atlassian.net' });
     const fetchFailed = made(new TypeError('fetch failed', { cause: lookup }));
     const copy = withoutWords(fetchFailed);
     expect(copy.message).toBe('(message not sent)');
     expect((copy.cause as Error).message).toBe('code ENOTFOUND, syscall getaddrinfo');
     expect(JSON.stringify([copy.message, (copy.cause as Error).message, (copy.cause as Error).stack])).not.toMatch(WORDS);
-
-    const ipc = new Error('project:search-files', { cause: made(new TypeError('query.toLowerCase is not a function')) });
-    ipc.name = 'IpcHandlerError';
-    const ipcCopy = withoutWords(ipc);
-    expect(ipcCopy.name).toBe('IpcHandlerError');
-    expect(ipcCopy.message).toBe('project:search-files');
-    expect((ipcCopy.cause as Error).name).toBe('TypeError');
-    expect((ipcCopy.cause as Error).message).toBe('(message not sent)');
-
-    for (const fixed of [cliLaunchExit({ provider: 'codex', exitCode: 2, livedMs: 400 })!, apiAnswerReports({ method: 'POST', route: '/api/agents', status: 500, threw: false, fromMcp: false, tools: new Set() }).handled!]) {
-      expect(withoutWords(fixed).message).toBe(fixed.message);
-    }
   });
 
   it('13. not an Error, a cause that loops, a name that is not a name: never a throw, never their words', () => {
@@ -287,7 +267,10 @@ describe("what a handled error is sent as (12, 13, the Audit's M1 on #474)", () 
     expect(chain).not.toContain(loop);
     const named = made(new Error('x'));
     named.name = 'Acme merger failed';
-    expect(withoutWords(named).name).toBe('Error');
+    expect(withoutWords(named).name).toBe('OtherError');
+    // A code, a call and a signal are plain properties too: only the system's own are said.
+    expect(withoutWords(made(new Error('x'), { code: 'EACME', syscall: 'acme', signal: 'SIGACME' })).message).toBe('(message not sent)');
+    expect(withoutWords(made(new Error('x'), { code: 'ENOENT', syscall: 'spawn /Users/jdoe/clients/acme/run.sh' })).message).toBe('code ENOENT, syscall spawn');
   });
 });
 
@@ -318,7 +301,7 @@ describe("the frames a handled error is sent with (14, the Audit's L2 on #474)",
     const renamed = new Error('codex exited with code 2, 0.4 s after its launch');
     renamed.stack = `Error: ${renamed.message}\n${tars.join('\n')}`;
     renamed.name = 'CliExitedAtLaunch';
-    expect(withoutWords(renamed).stack).toBe(['CliExitedAtLaunch: codex exited with code 2, 0.4 s after its launch', ...tars].join('\n'));
+    expect(withoutWords(renamed).stack).toBe(['OtherError: (message not sent)', ...tars].join('\n'));
 
     const empty = new Error('');
     empty.stack = `Error\n${tars.join('\n')}`;
