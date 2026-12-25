@@ -12,6 +12,7 @@ import { levelOf } from '../core/permission-ceiling';
 import { leadsAnswerWorkers } from './lead-answers';
 import { lastInterruptAt, pendingBackgroundWork } from './agent-truth';
 import { endSteeredWork } from './steer-cut';
+import { workCut } from './model-wait';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { scheduleTick } from '../utils/agents-tick';
 import { carriedSince, type CarriedNote } from './carry-over';
@@ -74,7 +75,7 @@ type News = {
   kind: 'outcome' | 'wait' | 'ended' | 'stopped' | 'stalled' | 'not_delivered' | 'kept' | 'refused';
   status: AgentStatus['status'];
   reason?: string;
-  /** For a `not_delivered` request `cancelled` by another agent: who, and why, already quoted as data. */
+  /** For a `not_delivered` request `cancelled` by another agent: who, and why, already quoted as data. For an `outcome`: why its model cut it. */
   detail?: string;
   /** For a `not_delivered` request steered off by the worker's project's orchestrator: who interrupted it. */
   by?: string;
@@ -168,7 +169,8 @@ function newsOf(agent: AgentStatus): News | undefined {
   const taskRef = agent.requestedBy?.taskRef;
   const task = taskRef ? { taskRef } : {};
   if (agent.status === 'completed' || agent.status === 'error') {
-    return { kind: 'outcome', status: agent.status, handedAt, ...task };
+    const detail = agent.status === 'error' ? workCut(agent) : undefined;
+    return { kind: 'outcome', status: agent.status, handedAt, ...task, ...(detail ? { detail } : {}) };
   }
   if (isAtRest(agent)) {
     return ranHandedWork(agent) ? { kind: 'ended', status: agent.status, handedAt, ...task } : undefined;
@@ -1005,6 +1007,7 @@ function describeNews(news: News, to: string): string {
         : 'it was waiting behind text typed in its field, and its terminal ended before it could go in';
     return `never ran what you asked of it: ${why}. Nothing was retried; ask again if it is still needed`;
   }
+  if (news.kind === 'outcome' && news.detail) return `did not finish what you asked of it: ${news.detail}. Nothing was retried; ask again if it is still needed`;
   if (news.kind === 'kept') return news.detail ?? 'has items waiting in its queue';
   if (news.kind === 'ended') return 'has finished its turn';
   if (news.kind === 'refused' && news.reason === 'at-terminal') {

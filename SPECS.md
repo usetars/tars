@@ -34,7 +34,7 @@ Electron 44.13.3 main process (Node 24.24.0, Chromium 152; electron/, ~47k LOC)
 │     └─ spawn agent CLI in ACP mode → JSON-RPC over stdio → turn returns
 │        { stopReason, usage, text, toolCalls }
 │
-└── Outbound: models.dev · GitHub releases · Hermes gateway
+└── Outbound: models.dev · GitHub releases · Hermes gateway · a model's address, while a queue waits for it
              (Telegram through it) · Slack · Discord · gbrain / Honcho MCP
 ```
 
@@ -1273,6 +1273,7 @@ A chat is one conversation with a project's orchestrator on one topic (ORCHESTRA
 - **task_status** knows every id Tars gave: waiting (`queued`), taken back (`error`, why), typed straight in (`delivered`, `how: 'typed'`, recorded when the request went in), then the ledger's task.
 - **A stop** keeps the queue, paused (`stopped by <who>`), and its answer says so (`queueKept`; `stop_agent` names the count); `dropQueue: true` drops it instead (`queueDropped`), each sender told it never ran. The kept requests are not ended (`endWorkerRequests`, `keep`).
 - **A restart of Tars** keeps it: the line is written at each change to `~/.tars-private/agent-queues.json` (0600; never in `~/.tars`, which every agent is handed), only the items Tars can hand over again. At launch their requests are not ended (`keptQueueRefs`), each queue comes back paused (`Tars restarted`, or the pause it had), each item waits again as the route that queued it did (`replayQueuedItem`), under the sender line it was queued with, and the project's orchestrator is told, per agent, what waits and how to resume it (agent-watch, `kept`). A file that is not one is said once and restores nothing.
+- **While its model does not answer** (2.1.3, `services/model-wait.ts`, `core/model-failure.ts`): a turn that ends because the network is cut, the model's server refuses or the account is at its limit, by the name and the words its CLI gives the error, pauses the agent's queue when something waits in it, and its requester is told the task is unfinished, why, and how many more wait. The task's own error, or one the CLI does not name, pauses nothing. The queue goes on by itself, with no request that is paid for: once the vendor's address answers a bare `HEAD` or the owner's model server lists its models (network, read every 30 s), a minute after the reset Tars knows of a Claude account (limit), or once another agent on the same model and account has an answer. Once only: when the next task is cut too, it waits for this agent's own answer, or a person. A pause somebody set is never replaced or lifted, and after a restart of Tars the queue is resumed by hand. gemini and agy give no reason, and the turns of opencode and amp are not seen: their queues never wait for it. `e2e/queue-waits-for-the-model.spec.ts`.
 - `e2e/agent-queue.spec.ts` drives the whole chain in both interfaces, red on main for each case.
 ### What guarantees delivery, and what does not
 
