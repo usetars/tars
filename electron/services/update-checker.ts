@@ -52,8 +52,14 @@ function sayNoFile(window: BrowserWindow | null, currentVersion: string, latestV
 
 export function initAutoUpdater(getMainWindow: () => BrowserWindow | null) {
   autoUpdater.on('update-available', async (info: UpdateInfo) => {
+    // A list of files that cannot be read is a check that failed: said as one, remembered, and never thrown out of this listener.
+    const files: unknown = info.files;
+    if (files !== undefined && !(Array.isArray(files) && files.every(f => typeof f?.url === 'string'))) {
+      checkFailed();
+      return;
+    }
     // No list is no file: what cannot be named cannot be downloaded.
-    if (!feedHasFileFor(info.files ?? [], process.platform, machineArch())) {
+    if (!feedHasFileFor((files ?? []) as Array<{ url: string }>, process.platform, machineArch())) {
       sayNoFile(getMainWindow(), autoUpdater.currentVersion.version, info.version);
       return;
     }
@@ -167,13 +173,14 @@ export async function checkForUpdates() {
   try {
     // autoUpdater.checkForUpdates() returns null when app is not packed (dev mode), and in a packaged app it cannot
     // replace by itself (on Linux, one that is not an AppImage): GitHub still says whether a newer version is out.
+    lastFailed = false;
     const result = await autoUpdater.checkForUpdates();
     if (result === null) {
       if (!app.isPackaged) return { devMode: true, currentVersion: app.getVersion() };
       throw new Error('it does not update this kind of install');
     }
-    lastFailed = false;
-    return { devMode: false };
+    // The update-available listener can fail while the check runs: the check did not go through, and its failure stays.
+    return lastFailed ? { error: true } : { devMode: false };
   } catch (err) {
     // autoUpdater failed (e.g. a release with no feed file for this system).
     // Fall back to direct GitHub API check.
