@@ -54,8 +54,8 @@ export default defineConfig({
     ...(process.env.TARS_HEAP_BENCH === '1' ? [{ name: 'bench', testMatch: /\.bench\.spec\.ts$/ }] : []),
     // The CLI matrix (e2e/cli-matrix.spec.ts, and its live twin, opt-in on top),
     // there only when asked for: every CLI delegating to, messaging and hearing
-    // back from every other, 27 minutes for its two shells, which nearly
-    // doubled the default suite. Run at every release gate, by `npm run
+    // back from every other, 34 minutes for its two shells one after the other,
+    // which nearly doubled the default suite. Run at every release gate, by `npm run
     // e2e:auto` when a diff touches what a delegation goes through
     // (scripts/scope-checks.mjs), and by hand: `npm run e2e:matrix`.
     ...(process.env.E2E_MATRIX === '1' ? [{ name: 'matrix', testMatch: /cli-matrix(\.live)?\.spec\.ts$/ }] : []),

@@ -443,17 +443,24 @@ Traces are `retain-on-failure`.
 
 ```bash
 npx tsc -p electron/tsconfig.json && (cd mcp-orchestrator && npm run build)
-npm run e2e:matrix                                               # both shells, about 14 minutes each
+npm run e2e:matrix                                               # both shells, one after the other, 17 minutes each
+npm run e2e:matrix -- --workers=2                                # both at once on this machine
 E2E_MATRIX_ONLY=claude,amp,grok npm run e2e:matrix               # the pairs of these CLIs only
-E2E_MATRIX_SHELL=classic npm run e2e:matrix                      # one shell (classic or new)
+E2E_MATRIX_SHELL=classic npm run e2e:matrix                      # one shell (classic or new), the other elsewhere
 TARS_CLI_MATRIX_LIVE=1 npm run e2e:matrix -- e2e/cli-matrix.live.spec.ts   # the real CLIs, on purpose only
 ```
 
-`e2e/cli-matrix.spec.ts` starts nine agents in one project, one per CLI Tars drives, each on a stand-in faithful to
+`e2e/cli-matrix.spec.ts` starts ten agents in one project, one per CLI Tars drives, each on a stand-in faithful to
 its CLI where Tars depends on it (`e2e/fake-clis.mjs`, `e2e/fake-codex.mjs`). It makes each in turn the orchestrator
-and has it delegate to, message and hear back from every other: 72 ordered pairs, five cells each.
+and has it delegate to, message and hear back from every other: 90 ordered pairs, five cells each.
 
-**Its own project, `matrix`, out of the default suite since 19/10.** Its two shells take 27 minutes, which nearly
+**One shell per process.** The two shells are two tests with a home, a run folder and three ports each (31422 to 31424,
+and 31429 to 31431). On two machines, give each its `E2E_MATRIX_SHELL`: the matrix is green when both are, and a word
+that names neither shell stops the run. On one, `--workers=2` plays both at once behind one `next dev`. Two separate
+commands in one worktree do not work: Next locks the folder, and the first to end stops the server of the other. The
+live twin's two shells always run one after the other.
+
+**Its own project, `matrix`, out of the default suite since 19/10.** Its two shells take 34 minutes one after the other, which nearly
 doubled `npm run e2e`. The project exists only with `E2E_MATRIX=1`, which `npm run e2e:matrix` sets
 (`e2e/matrix.mjs`).
 

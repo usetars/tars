@@ -24,7 +24,7 @@ export default async function globalSetup(config) {
   const runDir = config.projects[0]?.outputDir ?? process.env.E2E_RUN_DIR;
   if (runDir) {
     fs.mkdirSync(runDir, { recursive: true });
-    const shaping = ['E2E_PORT_OFFSET', 'E2E_TRACE', 'E2E_LIVE', 'DOROTHY_DEV_URL'].filter(name => process.env[name]).map(name => `${name}=${process.env[name]}`);
+    const shaping = ['E2E_PORT_OFFSET', 'E2E_TRACE', 'E2E_LIVE', 'E2E_MATRIX', 'E2E_MATRIX_SHELL', 'E2E_MATRIX_ONLY', 'DOROTHY_DEV_URL'].filter(name => process.env[name]).map(name => `${name}=${process.env[name]}`);
     let commit = 'unknown';
     try { commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* not a checkout */ }
     fs.writeFileSync(path.join(runDir, 'command.txt'), [
