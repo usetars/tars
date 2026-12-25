@@ -263,11 +263,16 @@ describe('R39: a test that keeps its traces, and the mark of a made-up sign-in',
     fs.mkdirSync(path.join(bac, '.codex', 'auth.json'), { recursive: true });
     await refuse('codex');
   });
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a file nobody may read: not started', async () => {
+  it('a file nobody may read: not started', async () => {
     const f = path.join(bac, '.codex', 'auth.json');
     ecrire(f, connexionInventee({ tokens: { access_token: jeton } }));
-    fs.chmodSync(f, 0);
-    await refuse('codex');
+    // Refused by the system for that file alone, whoever plays this test: root reads anything.
+    const vrai = nodeFs.readFileSync as (...a: unknown[]) => unknown;
+    const piege = vi.spyOn(nodeFs as unknown as Record<string, (...a: unknown[]) => unknown>, 'readFileSync').mockImplementation((...a: unknown[]) => {
+      if (a[0] === f) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+      return vrai.apply(nodeFs, a);
+    });
+    try { await refuse('codex'); } finally { piege.mockRestore(); }
   });
   it.skipIf(process.platform === 'win32').each(['there', 'gone'])('a link out of the sandbox, to a file that is %s: not started, even marked', async (quoi) => {
     const dehors = path.join(home, 'dehors', 'auth.json');
