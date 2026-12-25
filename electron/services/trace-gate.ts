@@ -104,3 +104,13 @@ export function requestDecision(session: TraceGateInput, models: RequestModels):
 export function sessionRequestsTraced(session: TraceGateInput, requests: RequestModels[]): boolean {
   return traceDecision(session).traced && requests.every(r => requestDecision(session, r).traced);
 }
+
+/** What the owner's list says of a harness and a model, whatever else decides: the pairs, and closed models left out. */
+export type ListRules = Pick<TraceGateInput, 'excludeClosedModels' | 'pairs'>;
+
+/** The model of a recorded session the list leaves out now: its own, else one a request asked for or was served by. */
+export function modelLeftOut(rules: ListRules, session: { harness: string; model: string; requests: RequestModels[] }): string | undefined {
+  const out = (model: string | undefined): model is string => !!model
+    && !traceDecision({ ...rules, provider: session.harness, model, recording: true, endpoint: { approved: true } }).traced;
+  return out(session.model) ? session.model : session.requests.flatMap(r => [r.asked, r.served]).filter(out).sort()[0];
+}

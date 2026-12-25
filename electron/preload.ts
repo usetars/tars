@@ -1270,6 +1270,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     offer: (q: { provider: string; model?: string; endpointId?: string; projectPath?: string }) => ipcRenderer.invoke('traces:offer', q),
     stats: () => ipcRenderer.invoke('traces:stats'),
     agentsRecording: () => ipcRenderer.invoke('traces:agentsRecording'),
+    keptLeftOut: () => ipcRenderer.invoke('traces:keptLeftOut'),
+    removeLeftOut: (what: { harness: string; model: string }, shown: number) => ipcRenderer.invoke('traces:removeLeftOut', what, shown),
     list: (filter: Record<string, unknown>) => ipcRenderer.invoke('traces:list', filter),
     session: (traceId: string) => ipcRenderer.invoke('traces:session', traceId),
     requestMessages: (requestId: string) => ipcRenderer.invoke('traces:requestMessages', requestId),

@@ -337,8 +337,8 @@ The proxy:
 - adds `X-Session-Id` (the trace id) and `X-Agent-Id` while the owner's one share switch is on, to an endpoint whose
   traces the owner allowed (the owner's decision of 01/12: the endpoint has no header switch of its own); never
   while sharing is off, never to an endpoint with traces off. `X-Agent-Id` never goes while recording is off, nor for a
-  conversation it left out; `X-Session-Id` is decided at the conversation's first request in its terminal and does not
-  change until the last;
+  conversation it left out; `X-Session-Id` is decided at the conversation's first request in its terminal, sharing on
+  then, and does not change until the last, unless sharing is turned off: turned on again, it goes for new ones only;
 - adds `X-Install-Id` (that exact name), the install's back-office id as a lower-case canonical uuid (any other id
   sends no header, and the log says so once), with `X-Agent-Id` only, while the install is registered with
   the back-office, and never after a deletion (`TraceUploader.currentInstallId`); a harness's own is always dropped.
@@ -397,6 +397,9 @@ below). A session is traced only when all of these hold (`trace-gate.ts`):
 - and these rules are applied to each request as well (`requestDecision`, 2.1.0): the model it asks for and the
   model that serves it. A request refused is not recorded; a main one stops the session's recording and removes what
   was kept, and at sending every request of a session is checked again.
+- a model or a pair the owner takes off the list stops being recorded and sent, and what was recorded of it stays: the
+  window counts those sessions by harness and model (`traces:keptLeftOut`), and they go only on the owner's word
+  (`traces:removeLeftOut`, refused when there are more than the number shown).
 
 Recording turned off holds at once (`recordingSettingsChanged` in `services/traces-runtime.ts`), for the sessions
 already open too: each ends there, what it recorded stays, and nothing more is written of it, neither a request, a

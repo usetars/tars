@@ -3569,6 +3569,12 @@ export interface ElectronAPI {
     stats: () => Promise<TraceStats>;
     /** Every agent whose terminal runs on an endpoint; read again on onChanged. */
     agentsRecording: () => Promise<TraceAgentRecording[]>;
+    /** The recorded sessions of what the owner's list leaves out now (a pair taken off, closed models left out), by
+     *  harness and model, the most first. Read it again after the list changed. Tars deletes none of them by itself. */
+    keptLeftOut: () => Promise<TraceLeftOutKept[]>;
+    /** Deletes those of one harness and model, whole, for good. `shown`: the `sessions` the window showed. With more
+     *  there by now nothing goes, and `kept` says what to show again. */
+    removeLeftOut: (what: { harness: string; model: string }, shown: number) => Promise<{ ok: true; deleted: number; kept: TraceLeftOutKept[] } | { ok: false; error: string; kept?: TraceLeftOutKept[] }>;
     list: (f: TraceFilter) => Promise<TraceList>;
     session: (traceId: string) => Promise<{ session: TraceSessionSummary; outcome?: TraceOutcome; turns: TraceTurnView[] } | null>;
     requestMessages: (requestId: string) => Promise<{ system?: unknown; tools?: unknown[]; input: TraceMessageView[]; output: TraceMessageView[] } | null>;
@@ -3693,6 +3699,10 @@ export interface EndpointWait {
  *  Advanced, is not empty and does not hold this one. `project-off` and `agent-off` never come since the two switches
  *  (18/12); kept for a window that still words them. */
 export type TraceOfferCode = 'traced' | 'recording-off' | 'no-endpoint' | 'endpoint-not-approved' | 'project-off' | 'agent-off' | 'closed-model' | 'not-on-list';
+
+/** Sessions already recorded of one harness and model the owner's list leaves out now, and when the first and the last
+ *  began (ms). A session goes by the model left out: its own, or one a request of it asked for or was served by. */
+export interface TraceLeftOutKept { harness: string; model: string; sessions: number; from: number; to: number }
 
 /** Whether an agent's conversation is recorded now. `recorded`; `waiting`: its first request says whether it is a new
  *  conversation; `recording-off`: the owner's switch is off, since `since`; `lived-while-off`: recording is on again,
