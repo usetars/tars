@@ -34,6 +34,10 @@ vi.mock('os', async (importOriginal) => {
   return { ...mod, homedir: () => tmpDir };
 });
 
+// A CLI is started through held-exec, never with the main process held (BAC-1241): the same mock answers for it.
+vi.mock('../../../electron/core/held-exec', () => ({
+  execFileHeldAsync: async (...args: unknown[]) => ({ stdout: String(mockExecFileSync(...args) ?? ''), stderr: '' }),
+}));
 vi.mock('child_process', () => ({
   execFileSync: (...args: unknown[]) => mockExecFileSync(...args),
 }));

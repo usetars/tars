@@ -121,9 +121,9 @@ vi.mock('os', async (importOriginal) => {
 });
 
 // The CLI is never there: every call below takes the file fallback.
-vi.mock('child_process', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('child_process')>()),
-  execFileSync: () => { throw Object.assign(new Error('spawn codex ENOENT'), { code: 'ENOENT' }); },
+vi.mock('../../../electron/core/held-exec', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../electron/core/held-exec')>()),
+  execFileHeldAsync: async () => { throw Object.assign(new Error('spawn codex ENOENT'), { code: 'ENOENT' }); },
 }));
 
 beforeEach(() => {

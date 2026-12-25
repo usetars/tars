@@ -29,7 +29,7 @@ import * as path from 'node:path';
 const added = vi.hoisted(() => ({ fail: false }));
 vi.mock('../../../electron/providers/cli-exec', async (original) => ({
   ...(await original<typeof import('../../../electron/providers/cli-exec')>()),
-  execCliSync: (_cli: string, args: string[]) => {
+  execCli: async (_cli: string, args: string[]) => {
     if (added.fail) throw new Error('codex not found');
     // What `codex mcp add <name> -- <command> <args>` writes.
     if (args[0] === 'mcp' && args[1] === 'add') {
@@ -38,7 +38,7 @@ vi.mock('../../../electron/providers/cli-exec', async (original) => ({
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.appendFileSync(file, `\n[mcp_servers.${name}]\ncommand = "${command}"\nargs = [${rest.map((a) => `"${a}"`).join(', ')}]\n`);
     }
-    return '';
+    return { stdout: '', stderr: '' };
   },
 }));
 
