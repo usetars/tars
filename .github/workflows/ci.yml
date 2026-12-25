@@ -23,8 +23,6 @@ jobs:
   types:
     name: Types (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # Windows is measured, as test-windows says below.
-    continue-on-error: ${{ matrix.os == 'windows-latest' }}
     timeout-minutes: 30
 
     strategy:
@@ -103,15 +101,14 @@ jobs:
         run: npm test
 
   # Tars ships for macOS only, and the code stays portable: this keeps work done
-  # on Windows from breaking there unseen. Not blocking yet: its first runs list
-  # what fails on Windows, so that each failure is sorted (a test POSIX by
-  # nature skips there, with its reason; a real defect goes to the Backend).
-  # It becomes blocking once every remaining failure is understood.
+  # on Windows from breaking there unseen. A failure here is red, like any other:
+  # it is read by its name and sorted (a test POSIX by nature skips there, with
+  # its reason; a real defect goes to the Backend), and OPERATIONS.md, CI, says
+  # what a red Windows job means for a merge.
   test-windows:
     name: Run Tests (Windows, measuring)
     if: ${{ inputs.system != 'linux' }}
     runs-on: windows-latest
-    continue-on-error: true
     # A test that hangs on Windows (run 2 sat silent for eight minutes) ends
     # the job instead of holding a runner for the six-hour default.
     timeout-minutes: 30
