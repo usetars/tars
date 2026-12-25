@@ -10,15 +10,24 @@ import { performance } from 'perf_hooks';
  * whenever a big one fell inside it.
  *
  * On a clock that only goes forward: the machine's time set back must not stop the breaths.
+ *
+ * One slice for all the work under way, however many pieces ask: thirty agents whose turns begin together would
+ * otherwise each take theirs in the same turn of the loop. Once it is used, every piece waits for the next turn, and
+ * they go on in the order they asked.
  */
 const BREATH_MS = 8;
-let lastBreath = -Infinity;
+let sliceStart = -Infinity;
+let nextTurn: Promise<void> | undefined;
 
 export async function breatheIfDue(): Promise<void> {
-  const now = performance.now();
-  if (now - lastBreath < BREATH_MS) return;
-  lastBreath = now;
-  await new Promise<void>(resolve => setImmediate(resolve));
+  while (performance.now() - sliceStart >= BREATH_MS) {
+    nextTurn ??= new Promise<void>(resolve => setImmediate(() => {
+      nextTurn = undefined;
+      sliceStart = performance.now();
+      resolve();
+    }));
+    await nextTurn;
+  }
 }
 
 /** Work written as steps, done while the rest of Tars runs: what it reads may change between two of them. */
