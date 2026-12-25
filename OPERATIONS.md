@@ -2858,6 +2858,8 @@ CI of your own, `ciResultsFolder` in `~/.tars/app-settings.json` names the folde
 path, each repository's in a folder of its own named after it (`<ciResultsFolder>/<repository>/<run>.json`): a file
 anywhere else is not read. Tars never removes a file there. A red of yours that is meant to be: keep
 the pull request a draft, which is never told of. Marked ready, its red is told after ten minutes if no run replaced it.
+The scheduled runs of the default branch are read every half hour, 1 read a repository with no schedule, else 3 and 1
+more for each scheduled workflow. Meant to stay off: disable the workflow on GitHub, and nothing more is said of it.
 What it did is in Tars's log under `[ci]`; what it told, in `~/.tars-private/ci-watch.json` (remove it, Tars closed, and
 the next read is a first one, which tells nothing).
 

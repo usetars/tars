@@ -519,7 +519,9 @@ each off by default). Tars types a note of its own into an agent's terminal beca
   message names neither the other project nor its agents. The switch is asked again after each wait, so one turned off
   during a read is not told of it; a note already handed to a terminal is not taken back.
 - What is asked of GitHub. One read-only query, with the account `gh` is already signed in to: no new token, nothing
-  written there, no webhook.
+  written there, no webhook. Every half hour, for the scheduled runs, the workflow files of the default branch, whether
+  Actions is on, and the last ten runs of each scheduled workflow, by reads too. Of a file, only the hours are kept, and
+  a workflow's name is quoted as the others are.
 - What comes from outside. The names of checks and branches, and a log's place. Each name is cut to 60 characters and
   quoted, with what would end the line or hide text written out (`utils/envelope-value.ts`), and the note says that
   they are data. An address is given only when it is GitHub's own. A pull request's title, its text and its comments are never
