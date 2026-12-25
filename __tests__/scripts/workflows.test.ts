@@ -25,6 +25,9 @@ import { isDeepStrictEqual } from 'node:util';
  *     the list is empty, cut or turned round; the job is on the other system's machine; its tests are gone, only
  *     listed, or cannot fail; or a choice is added that no job answers.
  *  8. A job that reads what others left is skipped when one of them fails, and GitHub shows a skipped job as passed.
+ *     Or a job that reads nobody carries the same `always()`, which hides what it is.
+ *  9. A whole job is another file's, pinned or not, and nothing here reads its steps; or it is on a machine that is
+ *     none of GitHub's two.
  */
 
 const FOLDER = path.resolve(__dirname, '..', '..', '.github', 'workflows');
@@ -180,27 +183,36 @@ describe('the workflows', () => {
   const LINUX = "if: ${{ inputs.system != 'windows' }}";
   const WINDOWS = "if: ${{ inputs.system != 'linux' }}";
   const LAST = '\n  last:\n    needs: types\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo read\n';
-  it.each<[string, string, string | RegExp, string, string]>([
-    ['7. the Linux tests, turned round', 'ci.yml', LINUX, WINDOWS, 'linux asked: no test is played on linux'],
-    ['7. the Linux tests, turned round, as a job that stands aside', 'ci.yml', LINUX, WINDOWS, 'stands aside when linux is asked, and answers for linux'],
-    ['7. the Windows tests, turned round', 'ci.yml', WINDOWS, LINUX, 'windows asked: no test is played on windows'],
-    ['7. the Linux tests, only when both are asked', 'ci.yml', LINUX, "if: ${{ inputs.system == 'both' }}", "runs only if ${{ inputs.system == 'both' }}"],
-    ['7. a condition it cannot read', 'ci.yml', LINUX, "if: ${{ always() || inputs.system != 'windows' }}", 'runs only if ${{ always() ||'],
-    ['7. a condition on something else', 'ci.yml', LINUX, "if: ${{ github.actor != 'somebody' }}", 'runs only if ${{ github.actor'],
-    ['7. the Linux tests on a Windows machine', 'ci.yml', 'runs-on: ubuntu-latest', 'runs-on: windows-latest', 'linux asked: no test is played on linux'],
-    ['7. the machines, turned round', 'ci.yml', "== 'linux' && '[\"ubuntu-latest\"]'", "== 'linux' && '[\"windows-latest\"]'", 'types: its os is'],
-    ['7. no machine at all', 'ci.yml', /os: \$\{\{ fromJSON.*/, 'os: []', 'types: its os is []'],
-    ['7. one machine, whatever was asked', 'ci.yml', /os: \$\{\{ fromJSON.*/, 'os: [ubuntu-latest]', 'types: its os is ["ubuntu-latest"]'],
-    ['7. a machine left out', 'ci.yml', /( {8}os: \$\{\{ fromJSON.*\n)/, '$1        exclude:\n          - os: ubuntu-latest\n', 'types: its exclude is'],
-    ['7. tests that are gone', 'ci.yml', /npm test(?= --|\n)/, 'echo tests', 'both asked: no test is played on linux'],
-    ['7. tests that cannot fail', 'ci.yml', /(run: npm test -- .*)\n/, '$1 || true\n', 'both asked: no test is played on windows'],
-    ['7. tests that may be none', 'ci.yml', /(run: npm test -- .*)\n/, '$1 --passWithNoTests\n', 'both asked: no test is played on windows'],
-    ['7. a system no job answers for', 'ci.yml', 'options: [both, linux, windows]', 'options: [both, linux, windows, macos]', 'can be asked: ["both","linux","windows","macos"]'],
-    ['7. the app itself, driven by nothing', 'ci-windows.yml', /run: (npx playwright test|npm run e2e:part .*)/, 'run: echo tests', 'no test is played'],
-    ['7. the app itself, its tests only listed', 'ci-windows.yml', /run: (npx playwright test|npm run e2e:part .*)/, 'run: npx playwright test --list', 'no test is played'],
-    ['8. a last job skipped after a failure', 'ci.yml', /\s*$/, LAST, 'last: skipped, and shown as passed, when a job it waits for fails'],
-  ])('refuses %s, and says it', (_, file, from, to, said) => {
-    const changed = read(file).replace(from, to);
+  const swap = (text: string) => text.replace(/!= '(linux|windows)'/g, (_, system) => `!= '${system === 'linux' ? 'windows' : 'linux'}'`);
+  const put = (from: string | RegExp, to: string) => (text: string) => text.replace(from, to);
+  it.each<[string, string, (text: string) => string, string]>([
+    ['7. the Linux tests, turned round', 'ci.yml', put(LINUX, WINDOWS), 'no test is played on linux'],
+    ['7. the Windows tests, turned round', 'ci.yml', put(WINDOWS, LINUX), 'no test is played on windows'],
+    ['7. both conditions exchanged, for Linux', 'ci.yml', swap, 'no test is played on linux'],
+    ['7. both conditions exchanged, for Windows', 'ci.yml', swap, 'no test is played on windows'],
+    ['7. the Linux tests, which no longer stand aside', 'ci.yml', put(`    ${LINUX}\n`, ''), "runs if undefined, not ${{ inputs.system != 'windows' }}"],
+    ['7. the Linux tests, only when both are asked', 'ci.yml', put(LINUX, "if: ${{ inputs.system == 'both' }}"), "runs if ${{ inputs.system == 'both' }}"],
+    ['7. a condition it cannot read', 'ci.yml', put(LINUX, "if: ${{ always() || inputs.system != 'windows' }}"), 'runs if ${{ always() ||'],
+    ['7. a condition on something else', 'ci.yml', put(LINUX, "if: ${{ github.actor != 'somebody' }}"), 'runs if ${{ github.actor'],
+    ['7. the type checks, which stand aside', 'ci.yml', put('    runs-on: ${{ matrix.os }}', `    ${WINDOWS}\n    runs-on: \${{ matrix.os }}`), 'types: runs if'],
+    ['7. the Linux tests on a Windows machine', 'ci.yml', put('runs-on: ubuntu-latest', 'runs-on: windows-latest'), 'no test is played on linux'],
+    ['7. the machines, turned round', 'ci.yml', put("== 'linux' && '[\"ubuntu-latest\"]'", "== 'linux' && '[\"windows-latest\"]'"), 'types: its os is'],
+    ['7. no machine at all', 'ci.yml', put(/os: \$\{\{ fromJSON.*/, 'os: []'), 'types: its os is []'],
+    ['7. one machine, whatever was asked', 'ci.yml', put(/os: \$\{\{ fromJSON.*/, 'os: [ubuntu-latest]'), 'types: its os is ["ubuntu-latest"]'],
+    ['7. a machine left out', 'ci.yml', put(/( {8}os: \$\{\{ fromJSON.*\n)/, '$1        exclude:\n          - os: ubuntu-latest\n'), 'types: its exclude is'],
+    ['7. tests that are gone', 'ci.yml', put(/npm test(?= --|\n)/, 'echo tests'), 'no test is played on linux'],
+    ['7. tests that cannot fail', 'ci.yml', put(/(run: npm test -- .*)\n/, '$1 || true\n'), 'no test is played on windows'],
+    ['7. tests that may be none', 'ci.yml', put(/(run: npm test -- .*)\n/, '$1 --passWithNoTests\n'), 'no test is played on windows'],
+    ['7. a system no job answers for', 'ci.yml', put('options: [both, linux, windows]', 'options: [both, linux, windows, macos]'), 'can be asked: ["both","linux","windows","macos"]'],
+    ['7. the app itself, driven by nothing', 'ci-windows.yml', put(/run: (npx playwright test|npm run e2e:part .*)/, 'run: echo tests'), 'no test is played on windows'],
+    ['7. the app itself, its tests only listed', 'ci-windows.yml', put(/run: (npx playwright test|npm run e2e:part .*)/, 'run: npx playwright test --list'), 'no test is played on windows'],
+    ['7. a system named where none can be asked', 'ci-windows.yml', put(RUNS_ON, `\n    ${LINUX}\n    runs-on:`), 'runs if'],
+    ['8. a last job skipped after a failure', 'ci.yml', put(/\s*$/, LAST), 'last: runs if undefined, not ${{ always() }}'],
+    ['8. `always()` on a job that reads nobody', 'ci.yml', put(LINUX, "if: ${{ always() && inputs.system != 'windows' }}"), "runs if ${{ always() && inputs.system != 'windows' }}, not"],
+    ['9. a pinned workflow as a job', 'ci.yml', put(/\s*$/, `\n  shared:\n    uses: acme/shared/.github/workflows/test.yml@${'a'.repeat(40)} # v1.0.0\n`), 'shared: its steps are in another file'],
+    ['9. a machine of one\'s own', 'ci.yml', put(RUNS_ON, '\n    runs-on: self-hosted\n    was:'), 'runs on self-hosted'],
+  ])('refuses %s, and says it', (_, file, damage, said) => {
+    const changed = damage(read(file));
     expect(changed).not.toBe(read(file));
     expect(broken(changed, file).join('\n')).toContain(said);
   });
