@@ -1,0 +1,374 @@
+/**
+ * Aucun essai avec un vrai programme ne laisse un jeton derriere lui : la regle, une seule fois, pour les huit programmes de la
+ * matrice. Trois temps :
+ *  - apprendre, en memoire seulement, les valeurs a ne jamais garder : `PROGRAMMES` dit ou chaque programme range sa connexion,
+ *    relue tout au long de l'essai parce qu'un jeton se renouvelle ;
+ *  - les masquer dans ce que le banc ecrit ;
+ *  - relire tout ce que l'essai garde. Un fichier qui porte une de ces valeurs, ou la forme d'un jeton, est efface et l'essai
+ *    refuse. Seul le nom du fichier est dit.
+ *
+ * Un essai reel ne garde que du texte : une image, une video, une trace, une archive ou une base ne se relit pas, donc ne se
+ * garde pas. Les facons de rater, et l'essai de chacune : __tests__/e2e-matrice-rien-de-garde.test.ts.
+ *
+ * Ce module ne sait pas voir : un jeton de moins de 8 caracteres, un bout de moins de 24 caracteres d'un jeton appris, et un
+ * jeton que personne ne lui a appris, quand sa forme n'est pas dans FORMES ou que la coupure tombe dans ses premieres lettres.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+
+/**
+ * Ou chaque programme garde ce qui ouvre un compte, depuis le dossier personnel. `connexion` : des fichiers de connexion, dont
+ * toute valeur qui a l'air d'un jeton est apprise. `reglages` : ce qui n'y est secret que par son nom. `compte` : le dossier
+ * de quelqu'un, prete au banc par cette variable et jamais copie.
+ * @type {Record<string, { connexion: string[], reglages: string[], compte?: { env: string, dossier: string } }>}
+ */
+export const PROGRAMMES = {
+  claude: { connexion: ['.claude/.credentials.json'], reglages: ['.claude.json', '.claude/settings.json'] },
+  codex: { connexion: ['.codex/auth.json', '.codex/.credentials.json'], reglages: ['.codex/config.toml'] },
+  'qwen-code': { connexion: ['.qwen/oauth_creds.json', '.qwen/mcp-oauth-tokens.json'], reglages: ['.qwen/settings.json', '.qwen/.env'] },
+  opencode: { connexion: ['.local/share/opencode/auth.json', '.local/share/opencode/mcp-auth.json'], reglages: ['.config/opencode/opencode.json', '.config/opencode/opencode.jsonc'] },
+  kilo: { connexion: ['.local/share/kilo/auth.json', '.local/share/kilo/mcp-auth.json'], reglages: ['.config/kilo/kilo.json', '.config/kilo/kilo.jsonc', '.config/kilo/opencode.json'] },
+  pi: { connexion: ['.pi/agent/auth.json'], reglages: ['.pi/agent/models.json', '.pi/agent/settings.json', '.pi/agent/mcp.json'] },
+  grok: {
+    connexion: ['.grok/auth.json', '.grok/auth-xai-subscription-token.json', '.grok/mcp_credentials.json', '.grok/unified-install-secret'],
+    reglages: ['.grok/config.toml'], compte: { env: 'TARS_CLI_MATRIX_GROK_HOME', dossier: '.grok' },
+  },
+  antigravity: {
+    connexion: ['.gemini/antigravity-cli/antigravity-oauth-token-unified', '.gemini/antigravity-unified-session', '.gemini/oauth_creds.json'],
+    reglages: ['.gemini/config/mcp_config.json', '.gemini/antigravity-cli/settings.json'], compte: { env: 'TARS_CLI_MATRIX_ANTIGRAVITY_HOME', dossier: '.gemini' },
+  },
+};
+
+/** @param {string} cli */
+export function programmeDe(cli) {
+  const p = PROGRAMMES[cli];
+  if (!p) throw new Error(`${cli} n'est pas dans PROGRAMMES (e2e/qa-matrice/rien-de-garde.mjs) : sans savoir ou est sa connexion, il ne se joue pas`);
+  return p;
+}
+
+// ---- Apprendre
+
+const LONGUEUR_MIN = 8;
+/** Un seul ensemble par processus, meme si deux chargeurs de modules lisent ce fichier. @type {{ valeurs: Set<string>, nonLus: Set<string> }} */
+const appris = (/** @type {any} */ (globalThis))[Symbol.for('tars.matrice.appris')] ??= { valeurs: new Set(), nonLus: new Set() };
+
+const SENSIBLE = /key|token(?!i[sz]er)|secret|password|credential/i;
+/** `envKey` nomme une variable ; `key`, seul, est le plus souvent un identifiant. */
+const PAS_SENSIBLE = new Set(['key', 'envKey']);
+const sensible = (/** @type {string} */ cle) => SENSIBLE.test(cle) && !PAS_SENSIBLE.has(cle);
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** Une adresse, un courriel, une date, une phrase, un chemin, le nom d'une variable : jamais un jeton, quel que soit son nom. */
+const LISIBLE = /\s|:\/\/|@|^\d{4}-\d\d-\d\dT|^(?:~|[A-Za-z]:)[\\/]|^\/(?:tmp|private|var|home|Users|usr|opt|etc|root|mnt|Volumes|workspace)\/|^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$|^\{\w+:|^\$/;
+const chiffreEtLettre = (/** @type {string} */ v) => /\d/.test(v) && /[a-z]/i.test(v);
+
+/**
+ * @param {unknown} v @param {string} cle Le nom de cette valeur. @param {boolean} herite Un nom au-dessus d'elle est celui d'un secret.
+ * @param {boolean} connexion Elle vient d'un fichier de connexion : ce qui a l'air d'un jeton en est un, meme sans son nom.
+ */
+function visiter(v, cle, herite, connexion) {
+  if (v && typeof v === 'object') {
+    for (const [k, x] of Object.entries(v)) {
+      if (Array.isArray(v)) visiter(x, cle, herite, connexion);
+      else visiter(x, k, PAS_SENSIBLE.has(k) ? false : herite || sensible(k), connexion);
+    }
+    return;
+  }
+  if (typeof v !== 'string') return;
+  const t = v.trim();
+  if (t.length < LONGUEUR_MIN || LISIBLE.test(t)) return;
+  // Dans des reglages, un mot court et sans chiffre est un choix (`ephemeral`), pas un secret.
+  if (herite && (connexion || t.length >= 20 || /\d/.test(t))) appris.valeurs.add(t);
+  else if (connexion && ((SENSIBLE.test(cle) && t.length >= 16) || (t.length >= 20 && !UUID.test(t) && chiffreEtLettre(t) && /[A-Za-z0-9]{12}/.test(t)))) appris.valeurs.add(t);
+}
+
+/** Les paires d'un texte qui n'est pas du JSON : un JSON a commentaires ou lu pendant son ecriture, un TOML, un `.env`. @param {string} texte */
+function pairesDe(texte) {
+  /** @type {[string, string][]} */
+  const paires = [];
+  for (const m of texte.matchAll(/"([^"\\\n]{1,120})"\s*:\s*"((?:[^"\\\n]|\\.)*)"/g)) paires.push([m[1], m[2].replace(/\\(.)/g, '$1')]);
+  for (const m of texte.matchAll(/^\s*(?:export\s+)?"?([\w.-]+)"?\s*=\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^\s"'#[{]+))\s*(?:#.*)?$/gm)) paires.push([m[1], m[2] ?? m[3] ?? m[4]]);
+  return paires;
+}
+
+/** @param {string} texte @param {boolean} connexion */
+function apprendreTexte(texte, connexion) {
+  try { visiter(JSON.parse(texte), '', false, connexion); return; } catch { /* pas du JSON entier */ }
+  for (const [k, v] of pairesDe(texte)) visiter(v, k, sensible(k), connexion);
+  if (!connexion || /^\s*[[{]/.test(texte)) return;
+  // Un jeton seul, ou du JSON en base64 : celui du trousseau de Go.
+  for (const mot of texte.split(/\s+/)) {
+    const nu = mot.replace(/^go-keyring-base64:/, '');
+    visiter(nu, 'token', false, true);
+    try { visiter(JSON.parse(Buffer.from(nu, 'base64').toString('utf8')), '', false, true); } catch { /* pas du base64 */ }
+  }
+}
+
+/** Le texte d'un fichier, ou rien s'il n'est pas la ; un fichier qui est la et ne se lit pas est note. @param {string} fichier @param {string} qui */
+function texteDe(fichier, qui) {
+  try { return fs.readFileSync(fichier, 'utf8'); } catch (err) {
+    if (!['ENOENT', 'ENOTDIR'].includes((/** @type {any} */ (err)).code)) appris.nonLus.add(`connexion de ${qui}`);
+    return undefined;
+  }
+}
+
+/** Apprend ce que les programmes et Tars ont sous ce dossier personnel, et dans les comptes pretes. @param {string} [home] */
+export function apprendreSecrets(home) {
+  for (const [cli, p] of Object.entries(PROGRAMMES)) {
+    const prete = p.compte && (process.env[p.compte.env] ?? '').trim();
+    for (const f of [...p.connexion, ...p.reglages]) {
+      const chemins = [...(home ? [path.join(home, f)] : []), ...(prete && p.compte ? [path.join(prete, path.posix.relative(p.compte.dossier, f))] : [])];
+      for (const chemin of chemins) {
+        const texte = texteDe(chemin, cli);
+        if (texte !== undefined) apprendreTexte(texte, p.connexion.includes(f));
+      }
+    }
+  }
+  if (!home) return;
+  const prive = path.join(home, '.tars-private');
+  for (const nom of fs.existsSync(prive) ? fs.readdirSync(prive) : []) {
+    const fichier = path.join(prive, nom);
+    if (!fs.statSync(fichier, { throwIfNoEntry: false })?.isFile()) continue;
+    const texte = texteDe(fichier, 'Tars');
+    if (texte === undefined) continue;
+    // Un jeton seul dans son fichier, ou du JSON ; celui des secrets n'a que des secrets.
+    let json;
+    try { json = JSON.parse(texte); } catch { if (!texte.trim().includes('\n') && texte.trim().length >= LONGUEUR_MIN) appris.valeurs.add(texte.trim()); continue; }
+    visiter(json, '', nom === 'settings-secrets.json', nom === 'settings-secrets.json');
+  }
+}
+
+/** Reapprend jusqu'a ce qu'on l'arrete : un jeton peut se renouveler deux fois dans un essai. Rend de quoi l'arreter. @param {string} home @param {number} [chaqueMs] */
+export function surveiller(home, chaqueMs = 500) {
+  const relever = () => { try { apprendreSecrets(home); } catch { /* le bac est en train de changer : au prochain tour */ } };
+  relever();
+  const minuteur = setInterval(relever, chaqueMs);
+  minuteur.unref();
+  return () => { clearInterval(minuteur); relever(); };
+}
+
+// ---- Masquer
+
+/** Une variable nommee comme un secret en est un ; celles du banc, meme courtes. L'adresse et le nom de l'endpoint se masquent, sans refuser un essai. */
+const VARIABLE_SECRETE = /(?:^|_)(?:API_?KEY|ACCESS_KEY|SECRET_KEY|TOKEN|SECRET|PASSWORD)$/i;
+const VARIABLE_DU_BANC = /^TARS_(?:CLI_MATRIX_(?:ENDPOINT_KEY|CLAUDE_TOKEN)|TESTS_KEY_\d+)$/;
+const DISCRETES = ['TARS_CLI_MATRIX_ENDPOINT_URL', 'TARS_CLI_MATRIX_ENDPOINT_ID'];
+
+/** Les valeurs connues, celles des variables lues a l'instant. */
+function secrets() {
+  const v = new Set(appris.valeurs);
+  for (const [nom, brut] of Object.entries(process.env)) {
+    const valeur = (brut ?? '').trim();
+    if (VARIABLE_DU_BANC.test(nom) ? valeur.length >= LONGUEUR_MIN : VARIABLE_SECRETE.test(nom) && valeur.length >= 16 && !LISIBLE.test(valeur)) v.add(valeur);
+  }
+  return [...v];
+}
+
+/** Ce que leurs emetteurs donnent a leurs jetons : OpenAI et Anthropic et ceux qui les suivent, Codex, xAI, Google, GitHub, un jeton signe. */
+const FORMES = /\b(?:sk-|rt[_.])(?=[\w.-]*[A-Za-z0-9]{12})[\w.-]{20,}|\bxai-[\w-]{20,}|\bya29\.[\w-]{20,}|\b1\/\/0[\w-]{19,}|\bAIza[\w-]{30,}|\b(?:gh[opusr]_|github_pat_)\w{30,}|\beyJ[\w-]{15,}\.[\w-]{15,}(?:\.[\w-]{10,})?/g;
+const DEBUTS = /\b(?:sk-|rt[_.]|xai-|ya29\.|1\/\/0|AIza|gh[opusr]_|github_pat_|eyJ)/g;
+const estForme = (/** @type {string} */ m) => chiffreEtLettre(m.replace(new RegExp(`^${DEBUTS.source}`), ''));
+const aUneForme = (/** @type {string} */ texte) => [...texte.matchAll(FORMES)].some((m) => estForme(m[0]));
+
+/** Retire d'un texte toute valeur connue, et ce que sa forme trahit. L'endpoint en est : un artefact se joint a une PR. @param {string} texte */
+export function redactSecrets(texte) {
+  const valeurs = [...secrets(), ...DISCRETES.map((n) => (process.env[n] ?? '').trim()).filter((v) => v.length >= LONGUEUR_MIN)];
+  // La plus longue d'abord : une valeur peut en contenir une autre.
+  return valeurs.sort((a, b) => b.length - a.length).reduce((out, v) => out.split(v).join('<secret>'), texte).replace(FORMES, (m) => (estForme(m) ? '<secret>' : m));
+}
+
+/** La meme chose dans toute une valeur : chaque texte et chaque cle, a toute profondeur. @template T @param {T} v @returns {T} */
+export function masquer(v) {
+  if (typeof v === 'string') return /** @type {any} */ (redactSecrets(v));
+  if (Array.isArray(v)) return /** @type {any} */ (v.map((x) => masquer(x)));
+  if (v && typeof v === 'object') return /** @type {any} */ (Object.fromEntries(Object.entries(v).map(([k, x]) => [redactSecrets(k), masquer(x)])));
+  return v;
+}
+
+/** Une erreur que Playwright peut ecrire : son message et sa pile, masques, et rien de ce qu'elle portait. @param {unknown} err */
+export function erreurMasquee(err) {
+  const sue = new Error(redactSecrets(err instanceof Error ? err.message : String(err)));
+  if (err instanceof Error) { sue.name = err.name; sue.stack = redactSecrets(err.stack ?? ''); }
+  return sue;
+}
+
+// ---- Relire
+
+/** Ce qui reste d'un texte sans rien de ce qu'un ecran, un retour a la ligne ou une ecriture y met. */
+const serrer = (/** @type {string} */ s) => s.replace(/[^A-Za-z0-9]+/g, '');
+const sansCouleurs = (/** @type {string} */ s) => s.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '');
+const sansEchappement = (/** @type {string} */ s) => s.replace(/\\+u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\+[rnt]/g, '\n').replace(/\\+\//g, '/');
+const sansPourcent = (/** @type {string} */ s) => s.replace(/%([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+/** Une fin de ligne et le cadre qu'un terminal met autour. */
+const COUPURE = /(?<![ \t])(?:[ \t]*[│┃║|])?[ \t]*(?:\r?\n|\r)+(?:[ \t]*[│┃║|])?[ \t]*/g;
+const BLOC64 = /[A-Za-z0-9+/_-]{40,}/g;
+/** Le debut d'une image, d'une video ou d'une archive. */
+const SANS_LECTURE = /^(?:\x89PNG|\xff\xd8\xff|GIF8|RIFF|\x1a\x45\xdf\xa3|\x1f\x8b\x08|PK\x03\x04|%PDF)/;
+
+/** @type {Map<string, string[]>} */
+const dejaFaites = new Map();
+/** Ce qu'on cherche d'une valeur dans un texte serre : elle, ses bouts de 24 caracteres, et elle en base64 ou en hexadecimal. @param {string} valeur */
+function empreintes(valeur) {
+  const faites = dejaFaites.get(valeur);
+  if (faites) return faites;
+  const s = serrer(valeur);
+  if (s.length < 12) return [];
+  const out = [s];
+  // Le debut d'un jeton signe dit comment il l'est : il est le meme pour beaucoup.
+  const propre = /^eyJ[\w-]+\./.test(valeur) ? serrer(valeur.slice(valeur.indexOf('.') + 1)) : s;
+  if (propre.length >= 36) for (let i = 0; i + 24 <= propre.length; i += 12) out.push(propre.slice(i, i + 24));
+  const octets = Buffer.from(valeur);
+  for (const avant of [0, 1, 2]) {
+    const n = avant + octets.length;
+    out.push(serrer(Buffer.concat([Buffer.alloc(avant), octets]).toString('base64').slice(Math.ceil((avant * 8) / 6), Math.floor((n * 8) / 6))));
+  }
+  out.push(octets.toString('hex'), octets.toString('hex').toUpperCase());
+  const longues = out.filter((x) => x.length >= 12);
+  dejaFaites.set(valeur, longues);
+  return longues;
+}
+
+/** Un jeton qui commence dans ce texte et que des fins de ligne coupent : recolle a partir de son debut, jamais avec le mot d'avant. @param {string} texte */
+const formeCoupee = (texte) => [...texte.matchAll(DEBUTS)].some(({ index }) => {
+  const [premier] = texte.slice(index, index + 4096).replace(COUPURE, '').matchAll(FORMES);
+  return premier?.index === 0 && estForme(premier[0]);
+});
+
+/** Pourquoi ce texte ne se garde pas, ou vide. @param {string} texte @param {string[]} valeurs */
+function fauteDe(texte, valeurs) {
+  const lu = sansCouleurs(sansEchappement(texte));
+  const lectures = [...new Set([texte, lu, sansPourcent(lu)])];
+  if (lectures.some((t) => valeurs.some((v) => t.includes(v)) || aUneForme(t)) || formeCoupee(lu)) return JETON;
+  const serres = [...new Set(lectures.map(serrer))];
+  if (valeurs.some((v) => empreintes(v).some((e) => serres.some((t) => t.includes(e))))) return JETON;
+  for (const [bloc] of `${lu}\n\n${lu.replace(COUPURE, '')}`.matchAll(BLOC64)) {
+    const dedans = Buffer.from(bloc, 'base64').toString('latin1');
+    if (aUneForme(dedans)) return JETON;
+    if (SANS_LECTURE.test(dedans)) return 'porte une image ou une archive en base64 : elle ne se relit pas';
+  }
+  return '';
+}
+/** Un texte lu a l'instant, avant de l'ecrire. @param {string} texte */
+export const porteUnJeton = (texte) => fauteDe(texte, secrets()) !== '';
+const JETON = 'porte un jeton';
+const PAS_DU_TEXTE = 'n est pas du texte (image, video, trace, archive, base) : il ne se relit pas';
+const TAILLE_MAX = 128 * 1024 * 1024;
+
+/** Le texte de ces octets, UTF-8 ou UTF-16, ou rien. @param {Buffer} octets */
+function decoder(octets) {
+  const debut = octets.subarray(0, 4096);
+  const impairs = debut.filter((_, i) => i % 2 === 1);
+  const paires = debut.filter((_, i) => i % 2 === 0);
+  const utf16 = (debut[0] === 0xff && debut[1] === 0xfe) || (impairs.length > 3 && impairs.every((o) => o === 0) && paires.every((o) => o !== 0));
+  try {
+    const texte = new TextDecoder(utf16 ? 'utf-16le' : 'utf-8', { fatal: true }).decode(octets);
+    return texte.includes('\0') ? undefined : texte;
+  } catch { return undefined; }
+}
+
+const CONNEXIONS = new Set(Object.values(PROGRAMMES).flatMap((p) => p.connexion.map((f) => path.posix.basename(f))));
+
+/** Pourquoi ce fichier ne se garde pas, ou vide. @param {string} fichier @param {fs.Stats} etat @param {string[]} valeurs */
+function fauteDuFichier(fichier, etat, valeurs) {
+  if (etat.isSymbolicLink()) return 'est un lien';
+  if (!etat.isFile()) return 'n est pas un fichier';
+  if (CONNEXIONS.has(path.basename(fichier))) return 'est un fichier de connexion';
+  if (etat.size > TAILLE_MAX) return 'est trop gros pour etre relu';
+  let octets;
+  try { octets = fs.readFileSync(fichier); } catch { return 'est illisible'; }
+  const texte = decoder(octets);
+  return texte === undefined ? PAS_DU_TEXTE : fauteDe(texte, valeurs);
+}
+
+/** Efface, en ouvrant ce qui est ferme. Un lien est efface, jamais ce qu'il montre. @param {string} chemin */
+function effacer(chemin) {
+  const essayer = () => fs.rmSync(chemin, { recursive: true, force: true, maxRetries: 3 });
+  try { essayer(); } catch {
+    fs.chmodSync(path.dirname(chemin), 0o700);
+    if (fs.lstatSync(chemin).isDirectory()) fs.chmodSync(chemin, 0o700);
+    essayer();
+  }
+}
+
+/** @typedef {{ nom: string, pourquoi: string, reste?: boolean }} Refus */
+
+/** Le temoin d'un essai : la des son debut, retire quand tout a ete relu, garde avec les refus sinon. */
+export const A_RELIRE = 'A-RELIRE.txt';
+
+/**
+ * Relit tout ce qu'un essai garde ; efface ce qui ne se garde pas, et le note dans le dossier. Aucune valeur, aucune ligne et
+ * aucun message d'erreur n'est dit : ni ici, ni dans la note.
+ * @param {string} dossier @param {(chemin: string) => void} [enlever] @returns {{ lus: number, refus: Refus[] }}
+ */
+export function relire(dossier, enlever = effacer) {
+  const valeurs = secrets();
+  /** @type {Refus[]} */
+  const refus = [...appris.nonLus].map((nom) => ({ nom, pourquoi: 'illisible : rien n a pu lui etre compare' }));
+  appris.nonLus.clear();
+  let lus = 0;
+  const refuser = (/** @type {string} */ rel, /** @type {string} */ pourquoi) => {
+    const nom = fauteDe(rel, valeurs) || fauteDe(path.basename(rel), valeurs) ? '(un nom qui porte un jeton)' : redactSecrets(rel);
+    let reste = false;
+    try { enlever(path.join(dossier, rel)); } catch { reste = true; }
+    reste ||= !!fs.lstatSync(path.join(dossier, rel), { throwIfNoEntry: false });
+    refus.push({ nom, pourquoi, ...(reste ? { reste } : {}) });
+  };
+  const parcourir = (/** @type {string} */ rel) => {
+    let noms;
+    try { noms = fs.readdirSync(path.join(dossier, rel)); } catch { refuser(rel, 'est illisible'); return; }
+    for (const nom of noms.sort()) {
+      const ici = path.join(rel, nom);
+      const etat = fs.lstatSync(path.join(dossier, ici), { throwIfNoEntry: false });
+      if (!etat) continue;
+      if (fauteDe(nom, valeurs) || fauteDe(ici, valeurs)) refuser(ici, 'porte un jeton dans son nom');
+      else if (etat.isDirectory()) parcourir(ici);
+      else {
+        lus++;
+        const faute = fauteDuFichier(path.join(dossier, ici), etat, valeurs);
+        if (faute) refuser(ici, faute);
+      }
+    }
+  };
+  if (fs.existsSync(dossier)) parcourir('');
+  if (refus.length) fs.mkdirSync(dossier, { recursive: true });
+  if (refus.length) fs.appendFileSync(path.join(dossier, A_RELIRE), `${refus.map(direUn).join('\n')}\n`);
+  return { lus, refus };
+}
+
+const REFUSE = 'REFUSE : ';
+const direUn = (/** @type {Refus} */ r) => `${REFUSE}${r.nom} : ${r.pourquoi}${r.reste ? ' ; A EFFACER A LA MAIN' : ''}`;
+const direTout = (/** @type {string[]} */ lignes) => ['ESSAI REFUSE : rien ne se garde sans avoir ete relu. Ce qui suit est efface, sauf mention contraire.', ...lignes.map((l) => `  ${l.slice(REFUSE.length)}`)].join('\n');
+
+/** Pose le temoin, avant que rien ne soit joue ; un temoin deja la y reste, avec ses refus. @param {string} dossier */
+export function ouvrirEssai(dossier) {
+  fs.mkdirSync(dossier, { recursive: true });
+  if (!fs.existsSync(path.join(dossier, A_RELIRE))) fs.writeFileSync(path.join(dossier, A_RELIRE), 'Cet essai n a pas encore ete relu en entier : ne rien en garder, ne pas le juger.\n');
+}
+
+/** Relit, et echoue s'il a fallu refuser. @param {string} dossier */
+export function relireEssai(dossier) {
+  const { refus } = relire(dossier);
+  if (refus.length) throw new Error(direTout(refus.map(direUn)));
+}
+
+/** Pourquoi ce dossier ne se juge pas, ou vide : un refus, ou un essai arrete avant d'avoir ete relu. @param {string} dossier */
+export function refusDe(dossier) {
+  const temoins = temoinsDe(dossier);
+  const lignes = [...new Set(temoins.flatMap((t) => fs.readFileSync(t, 'utf8').split('\n').filter((l) => l.startsWith(REFUSE))))];
+  if (temoins.length && !lignes.length) lignes.push(`${REFUSE}l'essai s'est arrete avant d'avoir ete relu : rien n'en est efface`);
+  return lignes.length ? direTout(lignes) : '';
+}
+const temoinsDe = (/** @type {string} */ dossier) => fs.readdirSync(dossier, { recursive: true, encoding: 'utf8' }).filter((f) => path.basename(f) === A_RELIRE).map((f) => path.join(dossier, f));
+
+/** La derniere relecture : retire le temoin, ou echoue. Un refus d'avant, ou un temoin reste plus bas, en est un. @param {string} dossier */
+export function fermerEssai(dossier) {
+  const temoin = path.join(dossier, A_RELIRE);
+  relire(dossier);
+  const pose = fs.existsSync(temoin);
+  const propre = pose && !fs.readFileSync(temoin, 'utf8').includes(REFUSE);
+  if (propre) fs.rmSync(temoin);
+  const refus = pose ? refusDe(dossier) : direTout([`${REFUSE}le temoin de cet essai n'est plus la`]);
+  if (refus) throw new Error(refus);
+}
+
+/** Le debut du nom des bacs de cet essai, pose par rien-de-garde-run.ts : ce qu'un arret brutal en laisse se retrouve et s'efface. */
+export const prefixeDesBacs = () => `dorothy-e2e-matrix-live-${process.env.TARS_CLI_MATRIX_RUN ? `${process.env.TARS_CLI_MATRIX_RUN}-` : ''}`;

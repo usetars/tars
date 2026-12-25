@@ -9,6 +9,10 @@ import { DEV_PORT } from './e2e/ports.mjs';
 // E2E_RUN_DIR names it outright.
 process.env.E2E_RUN_DIR ||= path.join('test-results', 'runs', new Date().toISOString().replace(/[:.]/g, '-'));
 
+// A run with real programs keeps no token (e2e/qa-matrice/rien-de-garde.mjs): it is read again once everything has stopped, it
+// keeps no report, which nothing would read again, and it plays the live matrix alone.
+const live = process.env.E2E_MATRIX === '1' && process.env.TARS_CLI_MATRIX_LIVE === '1';
+
 export default defineConfig({
   testDir: './e2e',
   // One Electron instance drives every surface — keep it serial.
@@ -18,7 +22,7 @@ export default defineConfig({
   outputDir: process.env.E2E_RUN_DIR,
   preserveOutput: 'always',
   retries: 0,
-  reporter: [['list'], ['html', { open: 'never', outputFolder: 'e2e/report' }]],
+  reporter: live ? [['list']] : [['list'], ['html', { open: 'never', outputFolder: 'e2e/report' }]],
   // The references beside it are macOS's, read where they have always been, on
   // macOS and Linux alike. Windows draws its own fonts and title bar, so it
   // compares against, and records into, a folder of its own: __screenshots__/win32/.
@@ -26,7 +30,7 @@ export default defineConfig({
     ? '{testDir}/__screenshots__/{platform}/{arg}{ext}'
     : '{testDir}/__screenshots__/{arg}{ext}',
   // Makes the directory each run's surfaces record their page errors in.
-  globalSetup: './e2e/global-setup.mjs',
+  globalSetup: live ? ['./e2e/global-setup.mjs', './e2e/qa-matrice/rien-de-garde-run.ts'] : './e2e/global-setup.mjs',
   use: {
     trace: 'retain-on-failure',
   },
@@ -59,7 +63,7 @@ export default defineConfig({
     // doubled the default suite. Run at every release gate, by `npm run
     // e2e:auto` when a diff touches what a delegation goes through
     // (scripts/scope-checks.mjs), and by hand: `npm run e2e:matrix`.
-    ...(process.env.E2E_MATRIX === '1' ? [{ name: 'matrix', testMatch: /cli-matrix(\.live)?\.spec\.ts$/ }] : []),
+    ...(process.env.E2E_MATRIX === '1' ? [{ name: 'matrix', testMatch: live ? /cli-matrix\.live\.spec\.ts$/ : /cli-matrix(\.live)?\.spec\.ts$/ }] : []),
   ],
   webServer: {
     // E2E_PORT_OFFSET moves this with every suite's API port: see e2e/ports.mjs.

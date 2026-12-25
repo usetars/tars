@@ -13,6 +13,8 @@
  * Le verdict vaut pour le commit extrait ici : chaque run note l'empreinte du code qu'il a joue (qa-matrice/empreinte.mjs), et
  * un run d'un autre code est refuse. Il suffit donc de rapporter ici le dossier d'un run joue sur une autre machine.
  *
+ * Un essai ou un fichier porte un jeton, ou qui n'a pas ete relu en entier, est refuse et jamais juge (qa-matrice/rien-de-garde.mjs).
+ *
  * Un run lourd : `tars-slot run --label "matrice reelle" -- npm run e2e:matrix:real`.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -22,6 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { npmCommand } from '../scripts/npm-command.mjs';
 import { bilanDe, direBilan } from './qa-matrice/bilan.mjs';
 import { empreinteDe } from './qa-matrice/empreinte.mjs';
+import { apprendreSecrets, fermerEssai, ouvrirEssai, redactSecrets, refusDe } from './qa-matrice/rien-de-garde.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const BANC = path.join(REPO, 'e2e', 'qa-matrice');
@@ -48,7 +51,8 @@ function etape(titre, commande, args, env = {}) {
 
 function jouer() {
   const dossier = path.join(REPO, 'test-results', 'matrice-reelle', new Date().toISOString().replace(/[:.]/g, '-'));
-  fs.mkdirSync(dossier, { recursive: true });
+  ouvrirEssai(dossier);
+  apprendreSecrets();
   fs.writeFileSync(path.join(dossier, 'run.json'), JSON.stringify({ code: version.code, commit: version.commit, machine: process.platform }, null, 2));
   const npm = (...args) => npmCommand('npm', args);
   const npx = npmCommand('npx', ['tsc', '-p', 'electron/tsconfig.json']);
@@ -60,6 +64,9 @@ function jouer() {
   etape('les regles que chaque CLI lit', process.execPath, [path.join(BANC, 'regles-lues', 'mesure.mjs'), path.join(dossier, 'regles.json')]);
   // Playwright vide son dossier de sortie : il a le sien.
   etape('le banc live', process.execPath, [path.join(REPO, 'e2e', 'matrix.mjs'), 'e2e/cli-matrix.live.spec.ts'], { TARS_CLI_MATRIX_LIVE: '1', E2E_RUN_DIR: path.join(dossier, 'live') });
+  // Playwright a relu ses fichiers ; ceux d'ici, et les siens encore, avec ce que les comptes portent maintenant.
+  apprendreSecrets();
+  try { fermerEssai(dossier); } catch { /* dit plus bas, avec les runs qu'on nous donne */ }
   return dossier;
 }
 
@@ -71,8 +78,13 @@ if (mode !== undefined && (mode !== '--read' || !dossiers.length)) {
 // Lue avant de jouer : c'est le code qui part.
 const version = { code: empreinteDe(REPO), commit: git('rev-parse', 'HEAD') ?? '', modifiee: !!git('status', '--porcelain') };
 const runs = mode ? dossiers : [jouer()];
+const refus = runs.map((d) => refusDe(d)).filter(Boolean);
+if (refus.length) {
+  console.error(refus.join('\n'));
+  process.exit(1);
+}
 const bilan = bilanDe({ matrice: lireJson(path.join(BANC, 'matrice.json')), attendus: lireJson(path.join(BANC, 'regles-lues', 'attendu.json')), version, runs: runs.map(lireRun) });
-const texte = direBilan(bilan);
+const texte = redactSecrets(direBilan(bilan));
 if (!mode) fs.writeFileSync(path.join(runs[0], 'verdict.txt'), texte);
 console.log(`\n${texte}${mode ? '' : `run : ${path.relative(REPO, runs[0])}\n`}`);
 process.exit(bilan.prouve ? 0 : 1);

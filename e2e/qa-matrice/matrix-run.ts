@@ -6,12 +6,13 @@ import type { ElectronApplication, Page, TestInfo } from '@playwright/test';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { launchSandboxed, recordValues, removeHome, stepShot } from '../fixture.mjs';
+import { launchSandboxed, recordValues, removeHome } from '../fixture.mjs';
 import { DEV_URL, apiPort } from '../ports.mjs';
 import {
   apprendreSecrets, buildReport, claudeSurEndpoint, comptePrete, copierSessions, ecrireTotal, masquer, plain, planCli, portDuBanc, redactSecrets, renderMarkdown, renderSummary, rendreComptes, seedSandbox,
   type AgentSpec, type CliEntry, type CliPlan, type CliReport, type CoupleState, type Matrice, type Seeded, type Update,
 } from './matrix-live';
+import { erreurMasquee, porteUnJeton, prefixeDesBacs, programmeDe, surveiller } from './rien-de-garde.mjs';
 import { noterEnvoi } from './sessions';
 import { ligneDe, lignesOutillees, modeleQuiARepondu, type CellCheck, type LigneContexte, type ModuleLigne } from './lignes';
 
@@ -131,9 +132,15 @@ export const agentView = (page: Page) => {
   return { get, type, screen };
 };
 
-/** L'ecran d'un agent pour un artefact ; jamais quand un compte est prete : un jeton coupe par une fin de ligne y passerait le masque. */
-export const ecranGarde = async (api: ReturnType<typeof agentView>, id: string): Promise<string> =>
-  (comptePrete() ? '(ecran non garde : un compte est prete au banc)' : api.screen(id));
+/**
+ * L'ecran d'un agent pour un artefact ; jamais quand un compte est prete. Lu avant d'etre mis a plat et raccourci : apres, plus
+ * rien ne dit ou ses lignes etaient coupees, et un jeton coupe y passerait.
+ */
+export const ecranGarde = async (api: ReturnType<typeof agentView>, id: string): Promise<string> => {
+  if (comptePrete()) return '(ecran non garde : un compte est prete au banc)';
+  const brut = redactSecrets(((await api.get(id))?.output ?? []).join(''));
+  return porteUnJeton(brut) ? '(ecran non garde : il porte un jeton)' : redactSecrets(await api.screen(id));
+};
 
 /** Attend que les deux CLI tournent, sans attente fixe : jusqu a 180 s, un regard toutes les 2 s. */
 export async function waitStarted(
@@ -286,12 +293,14 @@ export async function runCli(
   electron: Electron, entry: CliEntry, matrice: Matrice, env: MatrixEnv, testInfo: TestInfo,
   lignes: number[] = lignesOutillees(),
 ): Promise<CliReport> {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-matrix-live-'));
+  // La ligne 1 fait jouer toutes les CLI : aucune sans qu'on sache ou est sa connexion.
+  for (const c of matrice.clis) programmeDe(c.cli);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), prefixeDesBacs()));
   const modules = lignes.map((n) => ligneDe(n)).filter((m): m is ModuleLigne => !!m);
   const plan = planCli(entry, matrice, home, new Set(lignes));
   if (!plan.playable) {
     const report = buildReport(plan, matrice, {});
-    try { writeArtifacts(testInfo, report, entry, matrice, env, []); return report; }
+    try { writeArtifacts(testInfo, report, entry, matrice, env, []); return masquer(report); }
     finally { await removeHome(home); }
   }
   const prep = preparerLignes(plan, matrice, home, modules);
@@ -301,9 +310,10 @@ export async function runCli(
   let couples: CoupleState[] | undefined;
   let updates: Record<string, Update> = {};
   const modeles: Record<number, string> = {};
+  let finirDApprendre = () => apprendreSecrets(home);
   try {
     seeded = seedSandbox(home, plan, { newInterface: env.newInterface, agents: prep.agents, projets: prep.projets, fichiers: prep.fichiers });
-    apprendreSecrets(home);
+    finirDApprendre = surveiller(home);
     const lancee: ElectronApplication = await launchSandboxed(electron, home, {
       env: {
         NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: env.apiPort, DOROTHY_E2E: '1',
@@ -349,8 +359,8 @@ export async function runCli(
     await writeDiagnostics(testInfo, home, api, ids);
     const report = { ...buildReport(plan, matrice, updates, modeles), couples };
     writeArtifacts(testInfo, report, entry, matrice, env, cells);
-    if (!comptePrete()) await stepShot(page, `matrice-${entry.cli}`).catch(() => undefined);
-    return report;
+    // Aucune photo : un jeton s'y verrait, et rien ne peut l'y chercher.
+    return masquer(report);
   } catch (err) {
     apprendreSecrets(home);
     const detail = redactSecrets(plain(String((err as Error)?.stack ?? err))).slice(0, 400);
@@ -359,11 +369,11 @@ export async function runCli(
     const failed = { ...buildReport(plan, matrice, { ...updates, ...tous }, modeles), couples };
     writeArtifacts(testInfo, failed, entry, matrice, env, cells);
     copierSessions(home, testInfo.outputPath());
-    throw err;
+    throw erreurMasquee(err);
   } finally {
     if (app) await app.close().catch(() => undefined);
+    finirDApprendre();
     if (seeded) rendreComptes(seeded);
-    apprendreSecrets(home);
     nettoyerAppLog(testInfo);
     await removeHome(home);
   }

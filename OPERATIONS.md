@@ -458,6 +458,12 @@ says why; a red stays red whatever a later run says.
 
 - **What it may use** comes from variables, listed at the top of `e2e/qa-matrice/matrix-live.ts` and of
   `regles-lues/mesure.mjs`. Without one, its lines are "not played". No sign-in is copied.
+- **No token stays behind** (`e2e/qa-matrice/rien-de-garde.mjs`, one rule for the eight programs). A live run keeps text only:
+  no trace, video, picture, archive or HTML report. When it ends, each file it kept is compared with the sign-ins of the programs
+  and searched for the forms tokens have. A file that holds one, or that cannot be read as text, is removed and the run is
+  refused, naming the file and nothing of what it held. `A-RELIRE.txt` in a run directory means it was refused, or stopped before
+  it was read again: `--read` does not judge it. Another bench gets the same rule, unchanged itself, from
+  `node e2e/qa-matrice/relire.mjs <its output> <its sandbox home> -- <its command>`.
 - **Two machines**: the CLIs whose sign-in stays on a Mac are played there, the others on the PC. Bring each run directory
   (`test-results/matrice-reelle/<date>`) into a checkout of the version and give them all to `--read`. A run of any other
   code is refused: each one keeps the fingerprint of what it played.
