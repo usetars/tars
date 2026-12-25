@@ -21,7 +21,8 @@ import { problemsOf } from '../../e2e/matrix-both.mjs';
  *    at a time would sign the real codex out.
  *
  * Added the same day, before the change: a matrix that played nothing was green.
- * 6. E2E_MATRIX_ONLY names a CLI the matrix does not have, or leaves one alone: there is no pair, no cell, no red.
+ * 6. E2E_MATRIX_ONLY names a CLI the matrix does not have, is empty, or leaves one alone: there is no pair, no cell,
+ *    no red. Or a pair written with spaces is refused.
  * 7. One of the two shells is skipped, and the other's green stands for both. Playwright ends at 0 on a skipped test.
  * 8. Every test is skipped (the live twin is, unless asked for), and the run is green.
  * 9. The rule is lost when the command names a reporter of its own; or it turns red a matrix that did play, its live
@@ -110,7 +111,10 @@ describe('a matrix that played nothing', () => {
   it.each([
     ['a CLI it does not have', 'claud', 'no CLI of the matrix: claud'],
     ['one it has and one it does not', 'claude,codx', 'no CLI of the matrix: codx'],
+    ['nothing', '', 'no CLI of the matrix: (empty)'],
+    ['a name left out', 'claude,,codex', 'no CLI of the matrix: (empty)'],
     ['one CLI alone', 'claude', 'takes two CLIs at least'],
+    ['the same CLI twice', 'claude, claude', 'takes two CLIs at least'],
   ])('6. is refused when asked for %s', (_what, only, said) => {
     const r = list([SPEC], undefined, only);
 
@@ -118,8 +122,8 @@ describe('a matrix that played nothing', () => {
     expect(r.out).toContain(said);
   }, 60_000);
 
-  it('6. plays the pair asked for', () => {
-    const r = list([SPEC], undefined, 'claude,codex');
+  it.each(['claude,codex', ' claude, codex '])('6. plays the pair asked for, %j', pair => {
+    const r = list([SPEC], undefined, pair);
 
     expect(r.status, r.out).toBe(0);
     expect(r.titles).toHaveLength(2);
