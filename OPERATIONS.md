@@ -904,9 +904,14 @@ app's links and the documents' links and commands on one spelling.
 no `publish` of its own), and the fallback asks `GITHUB_REPO`. One release carries both
 platforms' files, the Windows ones added after the macOS ones by `npm run release:win`, so on
 Windows the fallback offers the release's `*Setup*.exe`, this architecture's first, never a
-`.dmg` or a `.zip`, and no update at all while the release carries no setup: until the Windows
-half of a release is out, `electron-updater` throws on the missing `latest.yml` and the
-fallback says up to date. Those two decisions are `electron/platform/update-feed.ts`;
+`.dmg` or a `.zip`. Until the Windows half of a release is out, `electron-updater` throws on the
+missing `latest.yml`, and the fallback finds no file to offer.
+
+**A release with no file for the system is said as it is**, on macOS, Windows and Linux: Settings ›
+General › Updates reads "2.1.3 is out, with no Windows file yet" (or Linux, Mac, Intel Mac), never
+"Up to date", which means that nothing newer is out. A file GitHub is still receiving is not there
+yet. A check that got no answer, or one it could not read, says "the check failed", with Retry.
+These decisions are `electron/platform/update-feed.ts`;
 `__tests__/electron/platform/update-feed.test.ts` fails when `build.publish` and
 `GITHUB_REPO` part, or when `build.win` gets a feed of its own.
 

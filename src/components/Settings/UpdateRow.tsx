@@ -8,18 +8,19 @@ interface UpdateInfo {
   currentVersion: string;
   latestVersion: string;
   hasUpdate: boolean;
+  noFileFor?: string;
   downloadUrl?: string;
   releaseUrl?: string;
 }
 
-type UpdateState = 'idle' | 'checking' | 'up-to-date' | 'update-available' | 'downloading' | 'downloaded' | 'error';
+type UpdateState = 'idle' | 'checking' | 'up-to-date' | 'no-file' | 'update-available' | 'downloading' | 'downloaded' | 'error';
 
 const clock = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
 /**
  * The Tars version and its update, in one row of General › Updates (frames 5.02 and 5.05 to 5.08 of
  * design/settings-1812/c5-general.pen). The row itself says where the update is, and never opens a window:
- * out (Update to x.y.z), downloading in %, stopped with its reason (Retry), ready (Restart to update).
+ * out (Update to x.y.z), out with no file for this system, downloading in %, stopped with its reason (Retry), ready (Restart to update).
  * The state sits in the row, right of the label, never under it. The logic is System's update checker as it was.
  */
 export function UpdateRow() {
@@ -51,8 +52,8 @@ export function UpdateRow() {
     }
     if (updates.onUpdateNotAvailable) {
       unsubs.push(updates.onUpdateNotAvailable(available => {
-        setInfo({ currentVersion: available.currentVersion, latestVersion: available.latestVersion, hasUpdate: false });
-        setState('up-to-date');
+        setInfo({ currentVersion: available.currentVersion, latestVersion: available.latestVersion, hasUpdate: false, noFileFor: available.noFileFor });
+        setState(available.noFileFor ? 'no-file' : 'up-to-date');
         setCheckedAt(clock(new Date()));
       }));
     }
@@ -69,6 +70,9 @@ export function UpdateRow() {
       if (result?.devMode) {
         setState('error');
         setError('only a packaged Tars can update');
+      } else if (result?.error) {
+        setState('error');
+        setError('the check failed');
       }
     } catch (err) {
       setState('error');
@@ -105,6 +109,9 @@ export function UpdateRow() {
       break;
     case 'up-to-date':
       line = { text: 'Up to date', tone: 'text-text-muted', title: checkedAt ? `checked ${checkedAt}` : undefined };
+      break;
+    case 'no-file':
+      line = { text: `${latest} is out, with no ${info?.noFileFor} file yet`, tone: 'text-text-muted' };
       break;
     case 'update-available':
       control = (

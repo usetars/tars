@@ -1,7 +1,7 @@
 import { autoUpdater, UpdateInfo } from 'electron-updater';
 import { BrowserWindow, app } from 'electron';
 import { GITHUB_REPO } from '../constants';
-import { installerAssetFor, offersUpdate } from '../platform';
+import { installerAssetFor, feedHasFileFor, systemName } from '../platform';
 
 // Don't download until user clicks "Download"
 autoUpdater.autoDownload = false;
@@ -35,8 +35,24 @@ async function releaseNotesOf(version: string): Promise<string> {
   }
 }
 
+/** The architecture whose files this machine runs: an Intel Tars on Apple silicon can take that Mac's own. */
+const machineArch = () => (app.runningUnderARM64Translation ? 'arm64' : process.arch);
+
+/** A newer version is out and has no file for this system: said as it is, never as "Up to date". */
+function sayNoFile(window: BrowserWindow | null, currentVersion: string, latestVersion: string) {
+  window?.webContents.send('app:update-not-available', {
+    currentVersion,
+    latestVersion,
+    noFileFor: systemName(process.platform, machineArch()),
+  });
+}
+
 export function initAutoUpdater(getMainWindow: () => BrowserWindow | null) {
   autoUpdater.on('update-available', async (info: UpdateInfo) => {
+    if (info.files && !feedHasFileFor(info.files, process.platform, machineArch())) {
+      sayNoFile(getMainWindow(), autoUpdater.currentVersion.version, info.version);
+      return;
+    }
     const releaseNotes = await releaseNotesOf(info.version);
     getMainWindow()?.webContents.send('app:update-available', {
       currentVersion: autoUpdater.currentVersion.version,
@@ -75,7 +91,9 @@ export function initAutoUpdater(getMainWindow: () => BrowserWindow | null) {
 
 /**
  * Fallback: check GitHub releases API directly (same as pre-electron-updater).
- * Used when autoUpdater fails (e.g. missing latest-mac.yml on older releases).
+ * Used when autoUpdater fails (e.g. a release with no feed file for this system).
+ * Null when GitHub's answer does not say which version is out, or what it holds:
+ * the check failed, and nothing is said of the version installed.
  */
 async function checkGitHubRelease(mainWindow: BrowserWindow | null) {
   const currentVersion = app.getVersion();
@@ -91,6 +109,7 @@ async function checkGitHubRelease(mainWindow: BrowserWindow | null) {
 
   const data = await response.json();
   const tagName: string = data.tag_name || '';
+  if (!/^v?\d+(\.\d+)+/.test(tagName)) return null;
   const latestVersion = tagName.replace(/^v/, '');
 
   const pa = currentVersion.split('.').map(Number);
@@ -103,36 +122,28 @@ async function checkGitHubRelease(mainWindow: BrowserWindow | null) {
     if (na > nb) break;
   }
 
-  // Find download asset: this platform's own, since one release carries the
-  // macOS and the Windows files side by side.
-  let downloadUrl = '';
+  // This platform's own file, since one release carries every system's side by side.
   let installer: { name: string; browser_download_url?: string } | undefined;
-  if (data.assets && Array.isArray(data.assets)) {
-    installer = installerAssetFor<{ name: string; browser_download_url?: string }>(data.assets, process.platform, process.arch);
-    downloadUrl = installer?.browser_download_url || '';
+  if (hasUpdate) {
+    if (!Array.isArray(data.assets)) return null;
+    installer = installerAssetFor<{ name: string; browser_download_url?: string }>(data.assets, process.platform, machineArch());
   }
-  // A release this platform cannot install yet is no update, and the latest
-  // version it can get is then the one it runs.
-  const offered = offersUpdate(process.platform, installer);
-  if (!offered) hasUpdate = false;
-  const latestForThisPlatform = offered ? latestVersion : currentVersion;
 
   const info = {
     currentVersion,
-    latestVersion: latestForThisPlatform,
-    downloadUrl: downloadUrl || data.html_url || '',
+    latestVersion,
+    downloadUrl: installer?.browser_download_url || data.html_url || '',
     releaseUrl: data.html_url || '',
     releaseNotes: data.body || '',
     hasUpdate,
   };
 
-  if (hasUpdate) {
+  if (hasUpdate && !installer) {
+    sayNoFile(mainWindow, currentVersion, latestVersion);
+  } else if (hasUpdate) {
     mainWindow?.webContents.send('app:update-available', info);
   } else {
-    mainWindow?.webContents.send('app:update-not-available', {
-      currentVersion,
-      latestVersion: latestForThisPlatform,
-    });
+    mainWindow?.webContents.send('app:update-not-available', { currentVersion, latestVersion });
   }
 
   return info;
@@ -147,14 +158,16 @@ export function setMainWindowGetter(fn: () => BrowserWindow | null) {
 
 export async function checkForUpdates() {
   try {
-    // autoUpdater.checkForUpdates() returns null when app is not packed (dev mode)
+    // autoUpdater.checkForUpdates() returns null when app is not packed (dev mode), and in a packaged app it cannot
+    // replace by itself (on Linux, one that is not an AppImage): GitHub still says whether a newer version is out.
     const result = await autoUpdater.checkForUpdates();
     if (result === null) {
-      return { devMode: true, currentVersion: app.getVersion() };
+      if (!app.isPackaged) return { devMode: true, currentVersion: app.getVersion() };
+      throw new Error('it does not update this kind of install');
     }
     return { devMode: false };
   } catch (err) {
-    // autoUpdater failed (e.g. missing latest-mac.yml on older releases).
+    // autoUpdater failed (e.g. a release with no feed file for this system).
     // Fall back to direct GitHub API check.
     console.warn('autoUpdater failed, falling back to GitHub API:', (err as Error).message);
     try {

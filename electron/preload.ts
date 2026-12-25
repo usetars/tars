@@ -1025,7 +1025,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('app:update-available', listener);
       return () => ipcRenderer.removeListener('app:update-available', listener);
     },
-    onUpdateNotAvailable: (callback: (info: { currentVersion: string; latestVersion: string }) => void) => {
+    onUpdateNotAvailable: (callback: (info: { currentVersion: string; latestVersion: string; noFileFor?: string }) => void) => {
       const listener = (_: unknown, info: Parameters<typeof callback>[0]) => callback(info);
       ipcRenderer.on('app:update-not-available', listener);
       return () => ipcRenderer.removeListener('app:update-not-available', listener);

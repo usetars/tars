@@ -3302,9 +3302,11 @@ export interface ElectronAPI {
       downloadUrl?: string;
       releaseUrl?: string;
     }) => void) => () => void;
+    /** `noFileFor`: `latestVersion` is newer and has no file for this system, named here. Without it, nothing newer. */
     onUpdateNotAvailable: (callback: (info: {
       currentVersion: string;
       latestVersion: string;
+      noFileFor?: string;
     }) => void) => () => void;
     onDownloadProgress: (callback: (progress: {
       percent: number;
