@@ -1,9 +1,8 @@
 name: CI - Windows
 
-# Tars for Windows on windows-latest, measured, not blocking yet: the same
-# stance as the test-windows job of ci.yml, until every Windows failure is
-# understood. Both jobs carry continue-on-error, so a red one shows in the run
-# without failing the workflow, and each runs whatever the other did.
+# Tars for Windows on windows-latest. A failure is red, as in the test-windows
+# job of ci.yml: it is read by its name, and OPERATIONS.md, CI, says what it
+# means for a merge. Each job runs whatever the other did.
 #
 # - checks: both type checks, both lints, the dash check and the E2E coverage
 #   guard, each run even when one before it failed. The unit tests are not run
@@ -16,11 +15,11 @@ name: CI - Windows
 #   take a change of design into the Windows references, check the diff, then
 #   copy <name>-actual.png over e2e/__screenshots__/win32/<name>.png; or, on a
 #   Windows machine, run npm run e2e:update (OPERATIONS.md, E2E on Windows).
+#
+# Started when asked, when a change needs the app itself driven on Windows:
+#
+#   gh workflow run ci-windows.yml --ref <branch>
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -34,7 +33,6 @@ jobs:
   checks:
     name: Checks (windows-latest, measuring)
     runs-on: windows-latest
-    continue-on-error: true
     timeout-minutes: 30
 
     steps:
@@ -91,7 +89,6 @@ jobs:
   e2e:
     name: E2E ${{ matrix.part }} (windows-latest, measuring)
     runs-on: windows-latest
-    continue-on-error: true
     timeout-minutes: 60
     strategy:
       # A red part never stops the others: each one's tests are played.

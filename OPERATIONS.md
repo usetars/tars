@@ -606,29 +606,52 @@ anything Tars says to an agent, a model or the window.
 
 ### CI
 
-`.github/workflows/ci.yml` runs on PRs to `main` and pushes to `main`: `ubuntu-latest`,
-Node 22, `npm ci`, Electron's binary (`npx install-electron`, from a cache keyed on its version,
-three tries when it has to download: GitHub answered that download 500 or 503 twice on 2026-10-01),
-`npm test`. **That is all the ubuntu job does**: no lint, no design lint, no E2E, no
-build. The macOS E2E suite needs a display and a Mac; run it locally before you merge anything
-visual.
+**GitHub Actions is off, and nobody turns it back on for a run** (AGENTS.md, Project Context). While it is off, QA's
+full local run is the gate, as today, and no pull request waits for a run on GitHub. All that follows holds only once
+the owner has turned Actions back on.
 
-**Windows is measured, not gated**, the way the `test-windows` job of `ci.yml` runs `npm test`
-on `windows-latest` without blocking, until every Windows failure is understood.
-`.github/workflows/ci-windows.yml` adds two jobs on the same events, both `continue-on-error`,
-each run whatever the other did: `checks` (both `tsc`, `npm run lint`, `npm run lint:design`,
+There are two workflows. Both start only when asked, never on a push or a pull request, only read the
+repository, and pin every action by its full hash with its version beside it: `__tests__/scripts/workflows.test.ts`
+refuses anything else. It also refuses what would make a run green with nothing played: a job that stands aside for the
+system it answers for, a condition or a list of machines it cannot read, a system asked for whose tests no job plays,
+and a last job that a failure before it would skip, which GitHub shows as passed.
+
+**Once Actions is on: one run, on the final head.** When QA and the Audit have both signed MERGE on the same head, the project's
+orchestrator starts the run on that pull request's branch, and HQ reads it before it merges:
+
+```bash
+gh run list --workflow ci.yml --commit <head>         # one is listed: do not start another
+gh workflow run ci.yml --ref <branch> -f system=both  # or linux, or windows
+gh run list --workflow ci.yml --commit <head>         # the run, on that very head
+```
+
+Once Actions is on, no finished run on the exact head, no merge: that is what catches a run nobody started, and a branch that moved
+after the signatures. A new commit is a new head, signed again and run again. `--ref` takes a branch of this
+repository, so a pull request from a fork is never started this way: nobody pushes its code to a branch here to
+get a run before having read it whole, `.github/` and `package.json` first.
+
+`.github/workflows/ci.yml` runs both type checks and the unit tests on the system asked for. The unit tests' Linux
+job is `ubuntu-latest`, Node 22, `npm ci`, Electron's binary (`npx install-electron`, from a cache keyed on its version,
+three tries when it has to download: GitHub answered that download 500 or 503 twice on 2026-10-01),
+`npm test`. There is no lint, no design lint, no E2E and no build in it. The macOS E2E suite needs a display and a Mac;
+run it locally before you merge anything visual.
+
+**Windows is measured, not gated**, until every Windows failure is understood. That is a rule for whoever reads the
+run, never a colour: a failure on Windows is red, in its job and in the run, and nothing hides it
+(`workflows.test.ts` refuses `continue-on-error`). A red Windows job is read by its name, as a finding, and does not
+block a merge by itself. A red Linux job does.
+
+The `test-windows` job of `ci.yml` runs `npm test` on `windows-latest`.
+`.github/workflows/ci-windows.yml`, started apart when a change needs the app driven on Windows,
+has two jobs, each run whatever the other did: `checks` (both `tsc`, `npm run lint`, `npm run lint:design`,
 `npm run check:dashes`, `npm run e2e:guard`, each run even when one before it failed) and `e2e`
 (the suite in twelve parts, `npm run e2e:part`, against `e2e/__screenshots__/win32/`, on a display set to 1920x1080
 first by `.github/scripts/display-resolution.ps1`, with `E2E_TRACE=on`). `npm test` runs once on
-Windows, in `test-windows`. A red Windows job shows in the run and fails nothing; read it as a
-finding, as the Linux job is read. When a part of the E2E fails, its Playwright report and its run
+Windows, in `test-windows`. When a part of the E2E fails, its Playwright report and its run
 directory are uploaded with the run (`playwright-report-windows-<part>`, `e2e-runs-windows-<part>`).
 
-**It runs, and it is the only check made on Linux.** Measured on 2026-09-17, it had never run:
-Actions stay off on a fork until somebody enables them. They are on now, and
-`gh api repos/usetars/tars/actions/runs` answered `total_count: 87` on 2026-09-24. Its result is
-part of every gate, because the code stays Linux compatible (JeanBrasse, 2026-09-24): a test that
-passes on your Mac and fails there is a finding, not noise.
+**A red Linux job is a finding, not noise**, even for a test that passes on your Mac: the code stays Linux
+compatible (JeanBrasse, 2026-09-24).
 
 ---
 
