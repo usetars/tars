@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
-  CI_SWITCH_FILE, ciWatchPass, loadCiSwitch, registerCiSwitchHandlers, resetCiWatch, tellsAgentsOfRedCi, type CiDeps,
+  CI_SWITCH_FILE, ciWatchPass, loadCiSwitch, registerCiSwitchHandlers, resetCiWatch, setTellsAgentsOfRedCi, tellsAgentsOfRedCi, type CiDeps,
 } from '../../../electron/services/ci-watch';
 import { ciAuthors, ciRepos, readCiResults } from '../../../electron/services/ci-watch-sources';
 import { oneGhAtATime } from '../../../electron/core/gh-queue';
@@ -38,7 +38,18 @@ import { privatePath } from '../../../electron/constants';
  * 15. A result file that cannot be read stops the others, is removed, or is told to an agent; a folder that is not
  *     there throws.
  * 16. A commit an agent only fetched or checked out is taken for one it made.
- * 17. The switch is on by default, or by a write of its file while Tars runs, or loses the file's other switches.
+ * 17. A project's switch is on by default, or by a write of its file while Tars runs, or loses the file's other switches,
+ *     or turns another project on with it.
+ * 18. Something is read for a project that is off: its folder, its repositories, its result files, its agents' folders.
+ *     Or gh is asked with every project off.
+ * 19. A repository held by two projects, one of them off, is no longer read; or the one that is off has an agent told; or
+ *     the message names its agent.
+ * 20. A project turned on again is told every red of its pause at once; or Tars closed counts as such a pause; or turning
+ *     a second project on hides the reds of a repository already read.
+ * 21. A project turned off while GitHub answers is told all the same.
+ * 22. A project whose folder changed is still on under its new one; one that has no agent left is still read; or it
+ *     comes back to every red of its absence.
+ * 23. The folder of a project that is off, inside the folder of one that is on, is read with it.
  */
 
 const REPO = 'acme/harbor';
@@ -62,6 +73,10 @@ let closed: string[];
 let answers: string;
 let down: boolean;
 let results: string;
+let projects: string[];
+/** The projects that hold the repository. */
+let holders: string[];
+let read: string[];
 
 const commit = (oid: string, checks: Check[], message = 'a change') =>
   ({ oid, message, statusCheckRollup: checks.length ? { contexts: { nodes: checks } } : null });
@@ -75,17 +90,25 @@ const answer = () => JSON.stringify({ data: { viewer: { login: 'ours' }, r0: {
 } } });
 
 const deps = (over: Partial<CiDeps> = {}): CiDeps => ({
-  repos: async () => [{ repo: REPO, projects: ['/p/harbor'] }],
+  projects: () => projects,
+  repos: async (on) => {
+    read.push(...on);
+    const by = holders.filter(p => on.includes(p));
+    return by.length ? [{ repo: REPO, projects: by }] : [];
+  },
   gh: async (args) => { calls.push(args); if (down) throw new Error('TLS handshake timeout'); return answer(); },
-  results: () => readCiResults(results),
-  authors: async () => authors,
+  results: (repos) => readCiResults(results, repos),
+  authors: async (on) => { read.push(...on); return authors.filter(a => on.includes(a.projectPath)); },
   agent: (id) => (id === 'starter' ? { id, projectPath: '/p/harbor' } : id === 'stranger' ? { id, projectPath: '/p/other' } : undefined),
   tellAgent: async (id, text) => {
     if (closed.includes(id)) return 'not-running';
     if (answers === 'typed') told.push({ to: id, text });
     return answers;
   },
-  tellOrchestrator: async (_project, text) => { if (answers === 'typed') told.push({ to: 'lead', text }); return answers; },
+  tellOrchestrator: async (project, text) => {
+    if (answers === 'typed') told.push({ to: project === '/p/harbor' ? 'lead' : `lead of ${project}`, text });
+    return answers;
+  },
   ...over,
 });
 const pass = (over: Partial<CiDeps> = {}) => ciWatchPass(deps(over));
@@ -93,16 +116,20 @@ const to = () => told.map(t => t.to);
 let written = 0;
 const ended = (over: Record<string, unknown>) => {
   written += 1;
-  fs.writeFileSync(path.join(results, `r${written}.json`), `${JSON.stringify({
+  fs.writeFileSync(path.join(results, 'harbor', `r${written}.json`), `${JSON.stringify({
     v: 1, run: `r${written}`, repo: 'harbor', pr: 73, branch: 'feat/quay', commit: pr.oid, check: 'offline', result: 'red', log: '/l/run.log',
     ended: new Date(Date.UTC(2026, 11, 24, 12, 0, written)).toISOString(), ...over,
   })}\n`);
 };
 
 beforeEach(() => {
-  fs.rmSync(privatePath('ci-watch.json'), { force: true });
+  for (const file of [privatePath('ci-watch.json'), CI_SWITCH_FILE]) fs.rmSync(file, { force: true });
   resetCiWatch();
+  loadCiSwitch();
+  setTellsAgentsOfRedCi('/p/harbor', true);
+  projects = ['/p/harbor', '/p/other']; holders = ['/p/harbor']; read = [];
   results = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-ci-results-'));
+  fs.mkdirSync(path.join(results, 'harbor'));
   pr = { oid: HEAD, checks: green, author: 'ours', fork: false, draft: false, state: 'OPEN', branch: 'feat/quay', message: 'a change' };
   main = [{ oid: MAIN, checks: green }];
   permission = 'WRITE'; calls = []; told = []; closed = []; answers = 'typed'; down = false; written = 0;
@@ -140,7 +167,7 @@ describe('a red reaches the one agent that can repair it, once', () => {
   it('4. tells a red that came while Tars was closed, however long, and not one repaired meanwhile', async () => {
     const t0 = Date.UTC(2026, 11, 24);
     await ciWatchPass(deps(), t0);
-    resetCiWatch();
+    resetCiWatch(); loadCiSwitch();
     ended({ commit: HEAD });
     pr = { ...pr, oid: NEXT, checks: red };
     await ciWatchPass(deps(), t0 + 9 * 3_600_000);
@@ -251,7 +278,7 @@ describe('a red reaches the one agent that can repair it, once', () => {
   });
 
   it('10. a repository gh answers nothing for hides no other', async () => {
-    const two = { repos: async () => [{ repo: 'acme/gone', projects: ['/p/x'] }, { repo: REPO, projects: ['/p/harbor'] }],
+    const two = { repos: async () => [{ repo: 'acme/gone', projects: ['/p/harbor'] }, { repo: REPO, projects: ['/p/harbor'] }],
       gh: async () => answer().replace('"r0":', '"r0":null,"r1":') };
     await pass(two);
     pr.checks = red;
@@ -318,6 +345,84 @@ describe('a red reaches the one agent that can repair it, once', () => {
   });
 });
 
+describe('a project at a time', () => {
+  const turn = (project: string, on: boolean) => expect(setTellsAgentsOfRedCi(project, on).success).toBe(true);
+
+  it('18. with every project off, nothing is read: no folder, no repository, no file, and gh is not asked', async () => {
+    turn('/p/harbor', false);
+    pr.checks = red; ended({});
+    let files = 0;
+    await pass({ results: () => { files += 1; return []; } });
+    expect({ read, calls, files, told }).toEqual({ read: [], calls: [], files: 0, told: [] });
+  });
+
+  it('18, 19. a repository two projects hold is read for the one that is on, whose orchestrator is told and nobody named', async () => {
+    holders = ['/p/other', '/p/harbor'];
+    authors = [{ id: 'writer-elsewhere', projectPath: '/p/other' }];
+    await pass();
+    pr.checks = red; ended({ agent: { id: 'stranger', name: 'X' } });
+    await pass();
+    expect(to()).toEqual(['lead']);
+    expect(told[0].text).not.toMatch(/writer-elsewhere|stranger|\/p\/other/);
+    expect(new Set(read)).toEqual(new Set(['/p/harbor']));
+  });
+
+  it.each([['a read of the CI in between', true], ['none', false]])('20. turned off then on, %s: the reds of the pause are not told, a new one is', async (_name, between) => {
+    await pass();
+    turn('/p/harbor', false);
+    if (between) await pass();
+    pr.checks = red; main = [{ oid: NEXT, checks: red }, ...main]; ended({});
+    if (between) await pass();
+    turn('/p/harbor', true);
+    await pass(); await pass();
+    expect(told).toEqual([]);
+    pr = { ...pr, oid: '4'.repeat(40) };
+    await pass();
+    expect(to()).toEqual(['author']);
+  });
+
+  it('20. a switch already on, turned on again, is no pause; nor is a second project on the same repository', async () => {
+    holders = ['/p/harbor', '/p/other'];
+    await pass();
+    turn('/p/harbor', true); turn('/p/other', true);
+    pr.checks = red;
+    await pass();
+    expect(to()).toEqual(['author']);
+  });
+
+  it('20. the reds of the time no project was on are not told to the other one, turned on after', async () => {
+    holders = ['/p/harbor', '/p/other'];
+    await pass();
+    turn('/p/harbor', false);
+    pr.checks = red;
+    turn('/p/other', true);
+    await pass();
+    expect(told).toEqual([]);
+  });
+
+  it('21. turned off while GitHub answers: nobody is told, then nor once on again', async () => {
+    await pass();
+    pr.checks = red;
+    await pass({ gh: async () => { turn('/p/harbor', false); return answer(); } });
+    turn('/p/harbor', true);
+    await pass();
+    expect(told).toEqual([]);
+  });
+
+  it.each<[string, string[]]>([['removed', []], ['at another folder', ['/p/harbour']]])('22. a project %s is not read, and its return is a first read', async (_name, now) => {
+    await pass();
+    projects = now; pr.checks = red; calls = []; read = [];
+    await pass();
+    expect({ calls, read }).toEqual({ calls: [], read: [] });
+    projects = ['/p/harbor'];
+    await pass();
+    expect(told).toEqual([]);
+    pr = { ...pr, oid: NEXT };
+    await pass();
+    expect(to()).toEqual(['author']);
+  });
+});
+
 describe('the agent that started a run', () => {
   it.each([
     ['known and of the project: it', { id: 'starter', name: 'S' }, 'starter'],
@@ -348,18 +453,30 @@ describe('the agent that started a run', () => {
 describe('the files the CI writes', () => {
   it('15. one that cannot be read is left there, and hides no other', () => {
     const bad = { half: '{"v":1,"run"', other: '{"v":2}', list: '[]', commit: JSON.stringify({ v: 1, run: 'x', repo: 'harbor', pr: 1, branch: 'b', commit: 'nope', check: 'c', result: 'red', log: '', ended: '2026-12-24T12:00:00Z' }) };
-    for (const [name, text] of Object.entries(bad)) fs.writeFileSync(path.join(results, `${name}.json`), text);
-    fs.mkdirSync(path.join(results, 'folder.json'));
+    const folder = path.join(results, 'harbor');
+    for (const [name, text] of Object.entries(bad)) fs.writeFileSync(path.join(folder, `${name}.json`), text);
+    fs.mkdirSync(path.join(folder, 'folder.json'));
     ended({});
-    expect(readCiResults(results).map(r => r.run)).toEqual(['r1']);
-    expect(fs.readdirSync(results).sort()).toEqual(['commit.json', 'folder.json', 'half.json', 'list.json', 'other.json', 'r1.json']);
+    expect(readCiResults(results, [REPO]).map(r => r.run)).toEqual(['r1']);
+    expect(fs.readdirSync(folder).sort()).toEqual(['commit.json', 'folder.json', 'half.json', 'list.json', 'other.json', 'r1.json']);
   });
 
   it('15. no folder, one that is not there, or a relative one: nothing', () => {
-    expect(readCiResults(undefined)).toEqual([]);
-    expect(readCiResults('')).toEqual([]);
-    expect(readCiResults(path.join(results, 'gone'))).toEqual([]);
-    expect(readCiResults('results')).toEqual([]);
+    for (const folder of [undefined, '', path.join(results, 'gone'), 'results']) expect(readCiResults(folder, [REPO])).toEqual([]);
+  });
+
+  it('18. only the folders of the repositories asked for are opened', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    ended({});
+    // Each is no result: opened, it would be named in Tars's log.
+    fs.mkdirSync(path.join(results, 'pier'));
+    fs.writeFileSync(path.join(results, 'pier', 'x.json'), '{');
+    fs.writeFileSync(path.join(results, 'y.json'), '{');
+    expect(readCiResults(results, [REPO]).map(r => r.run)).toEqual(['r1']);
+    expect(readCiResults(results, [])).toEqual([]);
+    expect(readCiResults(path.join(results, 'pier'), ['acme/..'])).toEqual([]);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
 
@@ -386,6 +503,17 @@ describe('the repositories and who wrote a commit, from git', () => {
       .toEqual([{ repo: REPO, projects: [path.join(root, 'own'), path.join(root, 'many')] }]);
   });
 
+  it('18, 23. reads no project it is not given, nor the folder of one that is off inside one that is on', async () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tars-ci-off-')));
+    const many = path.join(root, 'many');
+    repoAt(path.join(many, 'one'), `https://github.com/${REPO}.git`, 'main');
+    repoAt(path.join(many, 'two'), 'https://github.com/acme/pier.git', 'main');
+    const known = [many, path.join(many, 'two')];
+    expect(await ciRepos([many], known)).toEqual([{ repo: REPO, projects: [many] }]);
+    expect((await ciRepos(known, known)).map(r => r.repo).sort()).toEqual([REPO, 'acme/pier']);
+    expect(await ciRepos([], known)).toEqual([]);
+  });
+
   it('5, 16. the agent that made the commit, else the one on its branch, never one that only checked it out', async () => {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tars-ci-authors-')));
     const made = repoAt(path.join(root, 'made'), `https://github.com/${REPO}.git`, 'feat/quay');
@@ -407,18 +535,30 @@ describe('the owner\'s switch', () => {
   const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
   const byHand = (body: object) => { fs.mkdirSync(path.dirname(CI_SWITCH_FILE), { recursive: true }); fs.writeFileSync(CI_SWITCH_FILE, JSON.stringify(body)); };
 
-  it('17. is off by default, changed by the window only, and keeps the file\'s other switches', async () => {
+  it('17. is off by default for each project, changed by the window only, and keeps the file\'s other switches', async () => {
     fs.rmSync(CI_SWITCH_FILE, { force: true });
     loadCiSwitch();
-    expect(tellsAgentsOfRedCi()).toBe(false);
-    byHand({ chromeActsWithoutAsking: true, tellsAgentsOfRedCi: true });
-    expect(tellsAgentsOfRedCi()).toBe(false);
+    expect(tellsAgentsOfRedCi('/p/harbor')).toBe(false);
+    byHand({ chromeActsWithoutAsking: true, tellsAgentsOfRedCi: ['/p/harbor'] });
+    expect(tellsAgentsOfRedCi('/p/harbor')).toBe(false);
     loadCiSwitch();
-    expect(tellsAgentsOfRedCi()).toBe(true);
+    expect(['/p/harbor', '/p/harbor/', '/p/other', '/p'].map(tellsAgentsOfRedCi)).toEqual([true, true, false, false]);
     registerCiSwitchHandlers({ handle: (channel, listener) => { handlers.set(channel, listener); } });
-    expect(await handlers.get('redCiAlerts:set')!({}, 'yes')).toMatchObject({ success: false, on: true });
-    expect(await handlers.get('redCiAlerts:set')!({}, false)).toEqual({ success: true, on: false });
-    expect(await handlers.get('redCiAlerts:get')!({})).toEqual({ on: false });
-    expect(JSON.parse(fs.readFileSync(CI_SWITCH_FILE, 'utf8'))).toEqual({ chromeActsWithoutAsking: true, tellsAgentsOfRedCi: false });
+    const set = (...args: unknown[]) => handlers.get('redCiAlerts:set')!({}, ...args);
+    for (const wrong of [['/p/other', 'yes'], ['harbor', true], ['', true], [undefined, true], [true]]) {
+      expect(await set(...wrong), JSON.stringify(wrong)).toMatchObject({ success: false, projects: ['/p/harbor'] });
+    }
+    expect(await set('/p/other', true)).toEqual({ success: true, projects: ['/p/harbor', '/p/other'] });
+    expect(await set('/p/harbor/', false)).toEqual({ success: true, projects: ['/p/other'] });
+    expect(await handlers.get('redCiAlerts:get')!({})).toEqual({ projects: ['/p/other'] });
+    expect(JSON.parse(fs.readFileSync(CI_SWITCH_FILE, 'utf8'))).toEqual({ chromeActsWithoutAsking: true, tellsAgentsOfRedCi: ['/p/other'] });
+  });
+
+  it('17. anything in the file but a list of folders turns no project on', () => {
+    for (const value of [true, '/p/harbor', { '/p/harbor': true }, [true, 1, null], null]) {
+      byHand({ tellsAgentsOfRedCi: value });
+      loadCiSwitch();
+      expect(tellsAgentsOfRedCi('/p/harbor'), JSON.stringify(value)).toBe(false);
+    }
   });
 });
