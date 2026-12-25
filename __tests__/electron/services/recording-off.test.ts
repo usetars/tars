@@ -1,0 +1,412 @@
+import '../../setup/throwaway-home';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import Database from 'better-sqlite3';
+import type { AgentStatus, AppSettings } from '../../../electron/types';
+import { DATA_DIR } from '../../../electron/constants';
+import type { ProxyDeps } from '../../../electron/services/endpoint-proxy';
+import type { WireRecord } from '../../../electron/services/trace-store';
+import type { QueueEvent } from '../../../electron/core/one-task';
+
+/**
+ * Recording turned off holds at once: from that moment nothing more is written, for a session already open too, and
+ * turning it on again catches up with nothing. A conversation that lived while recording was off is not recorded, until
+ * a new one begins.
+ *
+ * How it fails, written before the code:
+ *  1. After the switch is off, something is still written: the state of the checkout, a request, its messages, a tool
+ *     call, words typed, a power event, a queue event, an interruption, a pull request's end, a gate's verdict.
+ *  2. What was under way at that moment is written once it is ready: a snapshot being taken, git's answer at a start,
+ *     the end of a terminal closed just before.
+ *  3. A request in flight at that moment, whose terminal closed before its answer, is kept with its messages.
+ *  4. Turned on again in the same terminal, the session goes on: the next request, whose history holds what was said
+ *     meanwhile, is recorded, or the one in flight over the two changes is.
+ *  5. In a new terminal, a conversation continued from before is recorded with all its past: one Tars resumed, one whose
+ *     first request carries a history, one the harness had compacted.
+ *  6. A new conversation is not recorded after the return, or loses its first request, or who typed it.
+ *  7. An agent whose conversation is not recorded reads as recorded, or without its reason.
+ *  8. A restart forgets that recording was off: a conversation of before is recorded; or a file that cannot be read
+ *     lets one through; or an agent whose new conversation began is judged again.
+ *  9. What was recorded before is gone, or its session stays open for good.
+ * 10. Somebody who never turned recording off is no longer recorded when an agent continues its conversation.
+ * 11. A harness and model pair taken off the list while its session runs is still written, or its past is deleted.
+ * 12. A session deleted while it is open gets the state of its checkout, or words, written again after it.
+ */
+
+const proxy = vi.hoisted(() => ({ deps: undefined as ProxyDeps | undefined }));
+const git = vi.hoisted(() => ({ answer: undefined as undefined | (() => Promise<{ stdout: string }>) }));
+
+vi.mock('electron', () => ({
+  app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() },
+  BrowserWindow: { getAllWindows: () => [] },
+}));
+vi.mock('../../../electron/services/endpoint-proxy', async (orig) => ({
+  ...(await orig<typeof import('../../../electron/services/endpoint-proxy')>()),
+  startEndpointProxy: (_port: number, deps: ProxyDeps) => { proxy.deps = deps; return null; },
+  stopEndpointProxy: () => {},
+}));
+vi.mock('../../../electron/utils/safe-git', () => ({
+  safeGit: () => (git.answer ? git.answer() : Promise.reject(new Error('no git in this test'))),
+}));
+vi.mock('../../../electron/services/session-environment', async (orig) => {
+  const m = await orig<typeof import('../../../electron/services/session-environment')>();
+  return {
+    ...m,
+    nodeEnvironmentIo: (v?: () => string) => ({
+      ...m.nodeEnvironmentIo(v),
+      run: () => Promise.reject(new Error('no process in this test')),
+      readFile: () => Promise.reject(new Error('no file in this test')),
+    }),
+  };
+});
+
+import {
+  RECORDING_SWITCH_FILE, TRACES_DB_FILE, applyPrStates, closeEndpointSession, holdRevoke, liveTraceOf, nextTerminalResumes,
+  noteCliInterrupt, notePowerEvent, noteTarsEnding, noteToolCall, noteTypedForTraces, openEndpointSession, recordGateVerdict,
+  recordingOfAgents, recordingSettingsChanged, startTracesRuntime, stopTracesRuntime, terminalResumes, traceStore,
+} from '../../../electron/services/traces-runtime';
+import { assertThrowaway } from '../../setup/throwaway-dirs';
+
+assertThrowaway({ TRACES_DB_FILE, RECORDING_SWITCH_FILE });
+
+const project = path.join(DATA_DIR, '..', 'work', 'project-off');
+const ENDPOINT = {
+  id: 'ep-0a0b0f', name: 'Local', baseUrl: 'http://127.0.0.1:9/v1', allowTraces: true, models: ['open-coder'],
+  approved: true, approvedBaseUrl: 'http://127.0.0.1:9/v1', holdMaxSeconds: 120,
+};
+const SYS = { role: 'system', content: 'You are Qwen Code.' };
+const TOOLS = [{ type: 'function', function: { name: 'run_shell_command', parameters: { type: 'object' } } }];
+const HISTORY = [{ role: 'user', content: 'said while off' }, { role: 'assistant', content: 'answered while off' }];
+
+let agent: AgentStatus;
+let agents = 0;
+let settings: AppSettings;
+let queueSays: ((e: QueueEvent) => void) | undefined;
+
+const bodyOf = (text: string, history: unknown[] = []) =>
+  Buffer.from(JSON.stringify({ model: 'open-coder', stream: false, messages: [SYS, ...history, { role: 'user', content: text }], tools: TOOLS }));
+
+function rec(traceId: string, at: number, body: Buffer): WireRecord {
+  return {
+    traceId, agentId: agent.id, surface: 'openai_chat', startedAt: at, firstByteAt: at + 10, endedAt: at + 100, status: 200,
+    contentType: 'application/json', attempts: 1, heldMs: 0, requestBody: body,
+    responseBody: Buffer.from(JSON.stringify({ model: 'open-coder', choices: [{ index: 0, message: { role: 'assistant', content: 'done' }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 2 } })),
+  };
+}
+
+/** The proxy's session for a token, as it reads it at each request. */
+const sessionOf = (token: string) => proxy.deps!.sessionOf(token)!;
+const settle = async () => {
+  await new Promise<void>((resolve) => { setTimeout(resolve, 60); });
+  await traceStore().idle(2000);
+};
+/** One exchange as the proxy hands it over: the request as it is forwarded, then its record when the session is traced. */
+async function exchange(token: string, text: string, history: unknown[] = []): Promise<void> {
+  const s = sessionOf(token);
+  const at = Date.now();
+  const body = bodyOf(text, history);
+  proxy.deps!.onRequest!({ traceId: s.traceId, agentId: agent.id, surface: 'openai_chat', startedAt: at, body });
+  if (sessionOf(token).traced) proxy.deps!.record!(rec(s.traceId, at, body));
+  await settle();
+}
+
+function rows(sql: string, ...args: unknown[]): Array<Record<string, unknown>> {
+  const db = new Database(TRACES_DB_FILE, { readonly: true });
+  try { return db.prepare(sql).all(...args) as Array<Record<string, unknown>>; } finally { db.close(); }
+}
+const count = (table: string, where = '1') => Number(rows(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`)[0].n);
+/** Every row of every table, as text: what "nothing more is written" is read against. */
+function everything(): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const { name } of rows(`SELECT name FROM sqlite_master WHERE type = 'table'`)) {
+    out[String(name)] = rows(`SELECT * FROM "${String(name)}"`).map(r => JSON.stringify(r)).sort();
+  }
+  return out;
+}
+
+function start(): void {
+  startTracesRuntime({
+    getSettings: () => settings, setSettings: (s) => { settings = s; }, writeSettings: () => {},
+    getAgent: (id) => (id === agent.id ? agent : undefined), emit: () => {},
+    queue: { lookup: () => undefined, busyRun: () => undefined, onEvent: (f: (e: QueueEvent) => void) => { queueSays = f; return () => { queueSays = undefined; }; } } as never,
+    startupSweep: { skip: true, begin: () => {}, end: () => {}, skipped: () => {} },
+  });
+}
+const record = (on: boolean) => {
+  settings = { ...settings, traces: { ...settings.traces!, record: on } };
+  recordingSettingsChanged();
+};
+function open(): string {
+  const { token } = openEndpointSession(agent.id);
+  expect(token, 'the agent runs on the endpoint').toBeTruthy();
+  return token!;
+}
+const mine = () => recordingOfAgents().find(a => a.agentId === agent.id);
+
+beforeEach(() => {
+  stopTracesRuntime();
+  for (const file of [TRACES_DB_FILE, `${TRACES_DB_FILE}-wal`, `${TRACES_DB_FILE}-shm`, RECORDING_SWITCH_FILE]) fs.rmSync(file, { force: true });
+  fs.mkdirSync(project, { recursive: true });
+  agents += 1;
+  agent = { id: `off-a${agents}`, name: 'Coder', provider: 'qwen-code', model: 'open-coder', endpointId: ENDPOINT.id, projectPath: project, traces: true } as unknown as AgentStatus;
+  settings = {
+    inferenceEndpoints: [ENDPOINT], traces: { record: true, projects: [project], pairs: [{ harness: 'qwen-code', models: '*' }] },
+  } as unknown as AppSettings;
+  git.answer = undefined;
+  proxy.deps = undefined;
+  start();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  stopTracesRuntime();
+});
+
+describe('recording turned off', () => {
+  it('1, 9. writes nothing more of a session already open, whose past stays, ended there', async () => {
+    const token = open();
+    const { traceId } = sessionOf(token);
+    await exchange(token, 'before');
+    expect(count('requests'), 'the control: recorded while on').toBe(1);
+    expect(count('workspace_points'), 'the control: its checkout too').toBe(1);
+
+    const at = Date.now();
+    record(false);
+    await settle();
+    const [row] = rows('SELECT ended_at, final_status FROM traces WHERE trace_id = ?', traceId);
+    expect(Number(row.ended_at), 'ended where recording stopped').toBeGreaterThanOrEqual(at);
+    const kept = everything();
+    expect(kept.requests).toHaveLength(1);
+
+    // The proxy's own calls, forced: whatever it was told of the session.
+    proxy.deps!.onRequest!({ traceId, agentId: agent.id, surface: 'openai_chat', startedAt: Date.now(), body: bodyOf('while off') });
+    proxy.deps!.record!(rec(traceId, Date.now(), bodyOf('while off')));
+    noteToolCall(agent.id, { callId: 'c-off', itemStartedAt: Date.now() });
+    noteTypedForTraces({ agentId: agent.id, sender: { kind: 'user', via: 'window' } }, 'typed while off');
+    notePowerEvent('sleep');
+    noteCliInterrupt(agent.id);
+    noteTarsEnding(agent.id, 'restart');
+    queueSays!({ kind: 'dropped', agentId: agent.id, ref: 't-0a0b0c0d', queuedAt: 1, at: 2, reason: 'cancelled' } as never);
+    await applyPrStates([{ repo: 'a/b', branch: 'feat/x', state: 'merged', number: 1, at: Date.now(), projects: [project] } as never]);
+    const verdict = await recordGateVerdict(
+      { agentId: agent.id, name: 'Coder', role: 'worker', projectPath: project, folder: project } as never,
+      { gate: 'qa', pr: 7, head: 'a'.repeat(40), verdict: 'merge' } as never,
+    );
+    expect(verdict, 'the agent is told').toMatchObject({ recorded: false, refused: 'recording-off', linked: [] });
+    closeEndpointSession(token);
+    await settle();
+    expect(everything(), 'not one row more').toEqual(kept);
+  });
+
+  it('1. a save through the settings path stops it too, with nothing else asked', async () => {
+    const token = open();
+    await exchange(token, 'before');
+    holdRevoke({ ...settings, traces: { ...settings.traces!, record: false } });
+    expect(sessionOf(token).traced).toBe(false);
+  });
+
+  it('2. what was under way is not written once it is ready', async () => {
+    const held: Array<() => void> = [];
+    git.answer = () => new Promise((resolve) => { held.push(() => resolve({ stdout: 'main\n' })); });
+    const token = open();
+    const { traceId } = sessionOf(token);
+    // The start's git and the first snapshot are both waiting on git here; a second agent's terminal has just closed.
+    proxy.deps!.onRequest!({ traceId, agentId: agent.id, surface: 'openai_chat', startedAt: Date.now(), body: bodyOf('before') });
+    const closing = open();
+    closeEndpointSession(closing);
+    await new Promise<void>((resolve) => { setTimeout(resolve, 60); });
+    expect(held.length, 'git is asked').toBeGreaterThan(0);
+    record(false);
+    git.answer = undefined;
+    for (let round = 0; round < 20 && held.length; round++) { for (const go of held.splice(0)) go(); await new Promise<void>((resolve) => { setTimeout(resolve, 5); }); }
+    await settle();
+    expect(count('workspace_points'), 'the checkout').toBe(0);
+    expect(count('workspace_turns')).toBe(0);
+    const all = rows('SELECT start_json, outcome_json, ended_at FROM traces');
+    expect(all).toHaveLength(2);
+    for (const r of all) {
+      expect(String(r.start_json), 'the branch it started from').not.toContain('main');
+      expect(r.outcome_json, 'the branch it ended on').toBeNull();
+      expect(r.ended_at, 'ended all the same').not.toBeNull();
+    }
+  });
+
+  it('3, 4. a request in flight is not kept, its terminal closed or not, nor over an off and an on', async () => {
+    const closed = open();
+    const first = sessionOf(closed).traceId;
+    closeEndpointSession(closed);
+    proxy.deps!.record!(rec(first, Date.now(), bodyOf('the control: closed while on')));
+    await settle();
+    expect(count('requests'), 'a terminal closed while on keeps its request').toBe(1);
+
+    const running = open();
+    const second = sessionOf(running).traceId;
+    record(false);
+    proxy.deps!.record!(rec(first, Date.now(), bodyOf('in flight, closed')));
+    proxy.deps!.record!(rec(second, Date.now(), bodyOf('in flight, open')));
+    record(true);
+    proxy.deps!.record!(rec(first, Date.now(), bodyOf('over both, closed')));
+    proxy.deps!.record!(rec(second, Date.now(), bodyOf('over both, open')));
+    await settle();
+    expect(count('requests')).toBe(1);
+  });
+});
+
+describe('recording turned on again', () => {
+  const offThenOn = () => { record(false); record(true); };
+
+  it('4, 7. the conversation that ran meanwhile is not recorded, and says so with its reason', async () => {
+    const token = open();
+    await exchange(token, 'before');
+    expect(mine()).toMatchObject({ recorded: true, code: 'recorded' });
+    const at = Date.now();
+    record(false);
+    expect(mine()).toMatchObject({ recorded: false, code: 'recording-off' });
+    expect(mine()!.since).toBeGreaterThanOrEqual(at);
+    const { since } = mine()!;
+    record(true);
+    expect(mine()).toEqual({ agentId: agent.id, recorded: false, code: 'lived-while-off', since });
+    const kept = everything();
+    await exchange(token, 'after', HISTORY);
+    noteTypedForTraces({ agentId: agent.id, sender: { kind: 'user', via: 'window' } }, 'typed after');
+    noteToolCall(agent.id, { callId: 'c-after', itemStartedAt: Date.now() });
+    await settle();
+    expect(everything()).toEqual(kept);
+    expect(liveTraceOf(agent.id)).toBeUndefined();
+  });
+
+  it('5. a new terminal that continues a conversation of before does not record it, however it is known', async () => {
+    open();
+    offThenOn();
+    const kept = count('traces');
+
+    // Its first request carries a history.
+    const wire = open();
+    expect(mine()).toMatchObject({ recorded: false, code: 'waiting' });
+    await exchange(wire, 'go on', HISTORY);
+    expect(mine()).toMatchObject({ recorded: false, code: 'lived-while-off' });
+    await exchange(wire, 'and on');
+    // Tars resumed it: before the terminal opens (the API), or in it (the window), its history compacted to one message.
+    nextTerminalResumes(agent.id);
+    const api = open();
+    expect(mine()).toMatchObject({ recorded: false, code: 'lived-while-off' });
+    await exchange(api, 'a summary of what was said, then the next words');
+    const typed = open();
+    terminalResumes(agent.id);
+    expect(mine()).toMatchObject({ recorded: false, code: 'lived-while-off' });
+    await exchange(typed, 'a summary of what was said, then the next words');
+
+    expect(count('traces'), 'not even an empty session').toBe(kept);
+    expect(count('requests')).toBe(0);
+  });
+
+  it('6. a new conversation is recorded from its first request, with who typed it', async () => {
+    open();
+    offThenOn();
+    const token = open();
+    noteTypedForTraces({ agentId: agent.id, sender: { kind: 'user', via: 'window' } }, 'the first words');
+    // A title asked aside, with no tools: it says nothing of the conversation.
+    proxy.deps!.onRequest!({ traceId: sessionOf(token).traceId, agentId: agent.id, surface: 'openai_chat', startedAt: Date.now(), body: Buffer.from(JSON.stringify({ model: 'open-coder', messages: [...HISTORY, { role: 'user', content: 'a title' }] })) });
+    expect(mine()).toMatchObject({ code: 'waiting' });
+    await exchange(token, 'the first words');
+    expect(mine()).toMatchObject({ recorded: true, code: 'recorded' });
+    const turns = (await traceStore().session(sessionOf(token).traceId))!.turns;
+    expect(turns).toHaveLength(1);
+    expect(turns[0].author, 'who typed it').toBe('user');
+    await exchange(token, 'the second words', [{ role: 'user', content: 'the first words' }, { role: 'assistant', content: 'done' }]);
+    expect(count('requests'), 'and it goes on').toBe(2);
+  });
+
+  it('6. the greeting a harness opens its chat with is no history', async () => {
+    open();
+    offThenOn();
+    const token = open();
+    await exchange(token, 'the first words', [{ role: 'user', content: 'This is the context.' }, { role: 'assistant', content: 'Got it. Thanks for the context!' }]);
+    expect(count('requests')).toBe(1);
+  });
+
+  it('8. a restart remembers: a conversation of before is not recorded, one begun since is', async () => {
+    open();
+    record(false);
+    const { since } = mine()!;
+    stopTracesRuntime();
+    start();
+    record(true);
+    const old = open();
+    await exchange(old, 'go on', HISTORY);
+    expect(mine()).toEqual({ agentId: agent.id, recorded: false, code: 'lived-while-off', since });
+    const fresh = open();
+    await exchange(fresh, 'new');
+    expect(count('requests')).toBe(1);
+
+    stopTracesRuntime();
+    start();
+    nextTerminalResumes(agent.id);
+    const resumed = open();
+    expect(mine(), 'the conversation begun since, continued').toMatchObject({ recorded: true });
+    await exchange(resumed, 'more', [{ role: 'user', content: 'new' }, { role: 'assistant', content: 'done' }]);
+    expect(count('requests')).toBe(2);
+  });
+
+  it('8. turned on while Tars was closed, or its file unreadable: a conversation of before is not recorded', async () => {
+    open();
+    record(false);
+    stopTracesRuntime();
+    settings = { ...settings, traces: { ...settings.traces!, record: true } };
+    start();
+    await exchange(open(), 'go on', HISTORY);
+    expect(mine()).toMatchObject({ code: 'lived-while-off' });
+
+    stopTracesRuntime();
+    fs.writeFileSync(RECORDING_SWITCH_FILE, '{"offAt":');
+    start();
+    await exchange(open(), 'go on', HISTORY);
+    expect(mine()).toMatchObject({ code: 'lived-while-off' });
+    expect(count('requests')).toBe(0);
+  });
+});
+
+describe('what does not change, and what ends with it', () => {
+  it('10. never turned off: a conversation that is continued is recorded, and no file is written', async () => {
+    nextTerminalResumes(agent.id);
+    const token = open();
+    expect(mine()).toMatchObject({ recorded: true, code: 'recorded' });
+    await exchange(token, 'go on', HISTORY);
+    expect(count('requests')).toBe(1);
+    expect(fs.existsSync(RECORDING_SWITCH_FILE)).toBe(false);
+  });
+
+  it('11. a pair taken off the list stops its running session at once, and its past stays', async () => {
+    const token = open();
+    await exchange(token, 'before');
+    settings = { ...settings, traces: { ...settings.traces!, pairs: [{ harness: 'codex', models: '*' }] } } as AppSettings;
+    recordingSettingsChanged();
+    await settle();
+    const kept = everything();
+    expect(kept.requests, 'its past stays').toHaveLength(1);
+    expect(mine()).toMatchObject({ recorded: false, code: 'not-on-list' });
+    proxy.deps!.record!(rec(sessionOf(token).traceId, Date.now(), bodyOf('after')));
+    notePowerEvent('sleep');
+    noteTypedForTraces({ agentId: agent.id, sender: { kind: 'user', via: 'window' } }, 'typed after');
+    await settle();
+    expect(everything()).toEqual(kept);
+  });
+
+  it('12. a session deleted while it is open is not written again', async () => {
+    const token = open();
+    const { traceId } = sessionOf(token);
+    await exchange(token, 'before');
+    await traceStore().remove({ traceIds: [traceId] });
+    const kept = everything();
+    noteTypedForTraces({ agentId: agent.id, sender: { kind: 'user', via: 'window' } }, 'typed after');
+    const store = traceStore();
+    await store.addWorkspacePoint(traceId, { index: 1, at: 2, kind: 'end', head: null, tree: null, ms: 1, failed: false });
+    await store.addWorkspaceVersion(traceId, 1, 'a.txt', { id: 'v', text: 'the content of a file' });
+    await store.addWorkspaceRename(traceId, 1, 'a.txt', 'b.txt');
+    await store.setTurnWorkspace(traceId, 2, { files: 1 });
+    closeEndpointSession(token);
+    await settle();
+    expect(everything()).toEqual(kept);
+  });
+});
