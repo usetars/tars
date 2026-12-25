@@ -64,14 +64,14 @@ const intact = (d: string, ...enPlus: string[]) => {
   expect(fs.readFileSync(path.join(d, 'album', 'lettre.txt'), 'utf8')).toBe('une lettre');
 };
 
-/** The real runner on the bench of __tests__/fixtures/matrice/essai-reel. */
+/** The real runner on the bench of __tests__/fixtures/matrice/essai-reel, from this test's own folder: what a killed one leaves is found there, and by no other test. */
 const FIXTURE = path.resolve('__tests__', 'fixtures', 'matrice', 'essai-reel');
 const valeur = faux('R34');
 const lancer = (cas: string, env: Record<string, string> = {}, ...args: string[]) => {
   ecrire(path.join(home, 'bac', '.codex', 'auth.json'), JSON.stringify({ tokens: { access_token: valeur } }));
   ecrire(path.join(home, 'valeur.txt'), valeur);
   const r = spawnSync(process.execPath, [path.resolve('node_modules', '@playwright', 'test', 'cli.js'), 'test', '-c', path.join(FIXTURE, 'playwright.config.ts'), ...args], {
-    encoding: 'utf8', cwd: path.resolve('.'), env: { ...process.env, E2E_REEL: '1', ESSAI_CAS: cas, ESSAI_BAC: path.join(home, 'bac'), ESSAI_VALEUR_DANS: path.join(home, 'valeur.txt'), ESSAI_SORTIE: run, TMPDIR: home, TEMP: home, TMP: home, ...env },
+    encoding: 'utf8', cwd: home, env: { ...process.env, E2E_REEL: '1', ESSAI_CAS: cas, ESSAI_BAC: path.join(home, 'bac'), ESSAI_VALEUR_DANS: path.join(home, 'valeur.txt'), ESSAI_SORTIE: run, TMPDIR: home, TEMP: home, TMP: home, ...env },
   });
   return { code: r.status, dit: `${r.stdout}${r.stderr}` };
 };
@@ -374,14 +374,20 @@ describe('R41: a launcher that was killed', () => {
     expect(lancer('lanceur-tue').code).not.toBe(0);
     expect(fs.readdirSync(run, { recursive: true, encoding: 'utf8' }).map((f) => path.basename(f))).toContain('garde.txt');
     expect(fs.existsSync(path.join(home, 'bac'))).toBe(true);
-    const autre = path.join(home, 'autre');
-    // Its own sandbox is made again by the next launch: another one is asked for.
-    const r = spawnSync(process.execPath, [path.resolve('e2e', 'qa-matrice', 'relire.mjs'), autre, home, '--', process.execPath, '-e', '0'], { encoding: 'utf8', cwd: path.resolve('.') });
-    expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
+    // Whoever starts next may have another temporary folder than the one that was killed.
+    reprendreLesArrets(home);
     expect(fs.readdirSync(run)).toEqual([A_RELIRE]);
     expect(fs.existsSync(path.join(home, 'bac'))).toBe(false);
     expect(fs.readFileSync(path.join(home, 'compte-lie.txt'), 'utf8')).toBe('la connexion de quelqu un');
   }, 60_000);
+  it('by hand: the reading that was killed is finished by the next one', () => {
+    const bac = path.join(home, 'bac');
+    fs.mkdirSync(bac);
+    autour(run, bac, `require('fs').writeFileSync(${JSON.stringify(path.join(run, 'app.log'))}, 'x'); process.kill(process.ppid, 'SIGKILL')`);
+    expect(autour(path.join(home, 'autre'), bac, '0').code).toBe(0);
+    expect(fs.readdirSync(run)).toEqual([A_RELIRE]);
+    expect(fs.existsSync(bac)).toBe(true);
+  });
   it('a run in the very folder the killed one had: its sandbox goes before Playwright clears the folder', () => {
     const laisse = path.join(home, 'laisse');
     fs.mkdirSync(laisse);
