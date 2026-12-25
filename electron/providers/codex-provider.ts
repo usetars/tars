@@ -3,7 +3,7 @@ import { codexModelCatalog } from '../services/endpoint-harness';
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
-import { execCliSync, cliFailureText, CliNotRunnableError } from './cli-exec';
+import { execCli, cliFailureText, CliNotRunnableError, MCP_COMMAND } from './cli-exec';
 import type { AppSettings } from '../types';
 import { codexKeyConfig, keyEnvFor } from '../services/cli-keys';
 import { handedSecondaryFolder } from '../utils/handed-folder';
@@ -271,17 +271,14 @@ export class CodexProvider implements CLIProvider {
     }
     // Try codex mcp add first (proper CLI registration)
     try {
-      // execFileSync passes argv as a structured array, so name/command/args are
+      // execCli passes argv as a structured array, so name/command/args are
       // never seen by a shell. The previous form wrapped each arg in double
       // quotes and handed the whole line to execSync (/bin/sh -c), where
       // $(...) and backticks inside an argument are still expanded - and one of
       // those args is `tasmaniaServerPath` straight out of app-settings.json.
-      // execCliSync resolves the name first: on Windows codex is an npm
+      // execCli resolves the name first: on Windows codex is an npm
       // codex.cmd, which a bare name never finds.
-      execCliSync('codex', ['mcp', 'add', name, '--', command, ...args], {
-        encoding: 'utf-8',
-        stdio: 'pipe',
-      });
+      await execCli('codex', ['mcp', 'add', name, '--', command, ...args], MCP_COMMAND);
       console.log(`[codex] Registered MCP server ${name} via codex mcp add`);
       return;
     } catch (err) {
@@ -314,14 +311,11 @@ export class CodexProvider implements CLIProvider {
   async removeMcpServer(name: string): Promise<void> {
     // Try codex mcp remove first
     try {
-      // execFileSync, for the same reason the add path above uses it: a shell
+      // execCli, for the same reason the add path above uses it: a shell
       // string here would expand $(...) and backticks inside the name. The add
       // path was fixed and its sibling a few lines below was not, which is the
       // whole shape of this bug class.
-      execCliSync('codex', ['mcp', 'remove', name], {
-        encoding: 'utf-8',
-        stdio: 'pipe',
-      });
+      await execCli('codex', ['mcp', 'remove', name], MCP_COMMAND);
     } catch (err) {
       // Not registered is fine; a codex that cannot be started is said.
       if (err instanceof CliNotRunnableError) console.warn(`[codex] codex mcp remove not run: ${err.message}`);

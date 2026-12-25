@@ -2,6 +2,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
 import { StringDecoder } from 'string_decoder';
+import { breatheIfDue } from '../core/breath';
 import { createHash } from 'crypto';
 import { priceFor, catalogSync } from './model-catalog';
 import { liveTaskLedger } from './task-ledger';
@@ -679,21 +680,8 @@ async function readGainedTurns(file: string, from: number, to: number): Promise<
  * So it yields. Every SLICE files it hands the loop back, which is what keeps
  * the window alive while this runs. The totals are identical either way: the
  * awaits are inserted between files, never inside the arithmetic of one.
+ * (core/breath.ts, by time and not by file count.)
  */
-const BREATH_MS = 8;
-let lastBreath = 0;
-
-/** Hand the loop back if this pass has held it longer than a frame.
- *
- *  Measured by time rather than by file count, because the corpus is skewed:
- *  1826 transcripts, 16 of them over 10 MB and the largest 65 MB, so a slice of
- *  twenty-five files was 604 ms whenever a big one fell inside it. */
-async function breatheIfDue(): Promise<void> {
-  const now = Date.now();
-  if (now - lastBreath < BREATH_MS) return;
-  lastBreath = now;
-  await new Promise<void>(resolve => setImmediate(resolve));
-}
 
 /** The scan in progress, if any. Three callers share one: the page and both
  *  bots asking at once used to mean three full passes over 883 MB. */
@@ -718,7 +706,6 @@ export function computeTranscriptUsage(homeDir = os.homedir()): Promise<Transcri
  */
 async function fingerprintOf(homeDir: string, runs: Map<string, SessionRun>): Promise<string> {
   const hash = createHash('sha1');
-  lastBreath = Date.now();
   // Who ran each session decides where its replies are filed: a provider or an
   // account written after a pass must be picked up by the next one.
   try {
@@ -847,7 +834,6 @@ async function scanTranscripts(
 
   const files = transcriptRoots(homeDir).flatMap(listTranscripts);
   let unreadable = 0;
-  lastBreath = Date.now();
   const contributions: Array<{ file: string; mtimeMs: number; turns: FileContribution }> = [];
   for (const file of files) {
     await breatheIfDue();

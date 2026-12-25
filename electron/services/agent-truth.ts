@@ -1,4 +1,5 @@
 import { safeGit } from '../utils/safe-git';
+import { atOnce, breatheIfDue, inSlices } from '../core/breath';
 import * as fs from 'fs';
 import * as os from 'os';
 import { transcriptPath, transcriptRoots } from '../utils/resume-session';
@@ -323,9 +324,12 @@ type BackgroundFact = {
 };
 type BackgroundLines = { ino: number; size: number; mtimeMs: number; offset: number; tail: Buffer; facts: BackgroundFact[] };
 const backgroundLines = new Map<string, BackgroundLines>();
-const BACKGROUND_LINES_KEPT = 32;
+/** More than any fleet: past it, a look at every agent dropped the first while it read the last, and read all again. */
+const BACKGROUND_LINES_KEPT = 256;
 /** What is read at once. */
 const CHUNK_BYTES = 4 * 1024 * 1024;
+/** What a read ahead reads between two breaths. */
+const AHEAD_BYTES = 512 * 1024;
 /** The bytes kept from just before where a read stopped, to tell a file written over from one appended to. */
 const TAIL_BYTES = 64;
 /** What a line must hold to be kept: each as bytes, all ASCII. */
@@ -402,7 +406,12 @@ function backgroundFactOf(line: string): BackgroundFact | undefined {
   return fact.started || fact.monitorTask || fact.ends ? fact : undefined;
 }
 
-function backgroundFactsOf(file: string): BackgroundFact[] | undefined {
+/**
+ * Reads what was added to a transcript, and stops after each chunk: the caller goes on at once (backgroundFactsOf) or
+ * lets the rest of Tars run first (readBackgroundAhead). What is kept is whole at every stop, so another read may go
+ * on from there; this one then sees that it did and leaves it the rest.
+ */
+function* readBackground(file: string, chunkBytes: number): Generator<void, BackgroundFact[] | undefined> {
   let st: fs.Stats;
   try {
     st = fs.statSync(file);
@@ -426,11 +435,14 @@ function backgroundFactsOf(file: string): BackgroundFact[] | undefined {
       const got = fs.readSync(fd, before, 0, before.length, kept.offset - before.length);
       if (got !== before.length || !before.equals(kept.tail)) kept = fresh();
     }
+    backgroundLines.delete(file);
+    backgroundLines.set(file, kept);
+    while (backgroundLines.size > BACKGROUND_LINES_KEPT) backgroundLines.delete(backgroundLines.keys().next().value as string);
     // The bytes of a line not ended within one chunk, joined to the next.
     let carry: Buffer | undefined;
     let at = kept.offset;
     // As large as what was appended, up to a chunk: a rest after a few lines reads a few lines.
-    const chunk = Buffer.allocUnsafe(Math.max(1, Math.min(CHUNK_BYTES, st.size - at)));
+    const chunk = Buffer.allocUnsafe(Math.max(1, Math.min(chunkBytes, st.size - at)));
     while (at < st.size) {
       const read = fs.readSync(fd, chunk, 0, Math.min(chunk.length, st.size - at), at);
       if (read <= 0) break;
@@ -449,6 +461,9 @@ function backgroundFactsOf(file: string): BackgroundFact[] | undefined {
       carry = start < data.length ? Buffer.from(data.subarray(start)) : undefined;
       if (start > 0) kept.tail = Buffer.from(data.subarray(Math.max(0, start - TAIL_BYTES), start));
       kept.offset = at - (carry?.length ?? 0);
+      const offset = kept.offset;
+      if (at < st.size) yield;
+      if (backgroundLines.get(file) !== kept || kept.offset !== offset) return kept.facts;
     }
   } catch {
     return undefined;
@@ -457,10 +472,40 @@ function backgroundFactsOf(file: string): BackgroundFact[] | undefined {
   }
   kept.size = st.size;
   kept.mtimeMs = st.mtimeMs;
-  backgroundLines.delete(file);
-  backgroundLines.set(file, kept);
-  while (backgroundLines.size > BACKGROUND_LINES_KEPT) backgroundLines.delete(backgroundLines.keys().next().value as string);
   return kept.facts;
+}
+
+function backgroundFactsOf(file: string): BackgroundFact[] | undefined {
+  return atOnce(readBackground(file, CHUNK_BYTES));
+}
+
+const readingAhead = new Map<string, Promise<void>>();
+/** One transcript at a time: slices of several would add up in one turn of the loop. */
+let lastAhead: Promise<void> = Promise.resolve();
+
+/**
+ * Reads an agent's transcript for pendingBackgroundWork, a slice at a time, the main process handed back between two:
+ * what decides on it then reads only what came since. A transcript is hundreds of megabytes at worst, 0.7 s for 65
+ * (BAC-1241). For an agent that works (task-watch.ts), and for those a look at the fleet will ask about
+ * (agent-sleep.ts). Never fails: what it could not read is read when asked for.
+ */
+export async function readBackgroundAhead(agent: { currentSessionId?: string; projectPath?: string; worktreePath?: string }): Promise<void> {
+  const sessionId = agent.currentSessionId?.trim();
+  if (!sessionId) return;
+  for (const root of transcriptRoots(agent.worktreePath, agent.projectPath)) {
+    const file = transcriptPath(root, sessionId, os.homedir());
+    if (!fs.existsSync(file)) continue;
+    let running = readingAhead.get(file);
+    if (!running) {
+      running = lastAhead.then(async () => {
+        await inSlices(readBackground(file, AHEAD_BYTES));
+        await breatheIfDue();
+      }).catch(() => undefined).finally(() => readingAhead.delete(file));
+      lastAhead = running;
+      readingAhead.set(file, running);
+    }
+    return running;
+  }
 }
 
 export function pendingBackgroundWork(

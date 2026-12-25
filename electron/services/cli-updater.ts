@@ -226,6 +226,17 @@ type Install =
   /** Qwen Code's own installer: <root>/manifest.json, bin/qwen, its own node; `binary` is that node, which its sessions run. */
   | { kind: 'qwen-standalone'; launcher: string; binary: string; root: string; version: string };
 
+/** The start of a file, and no more of it: a CLI may be one program of several hundred megabytes. */
+function firstBytesOf(file: string, bytes: number): string {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const start = Buffer.alloc(bytes);
+    return start.toString('utf8', 0, fs.readSync(fd, start, 0, bytes, 0));
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 /**
  * Qwen Code's standalone install (its installer, 0.25.2): a launcher script
  * that execs <root>/bin/qwen, or that bin/qwen itself, beside a manifest.json
@@ -235,7 +246,7 @@ type Install =
 function qwenStandalone(launcher: string, binary: string): Extract<Install, { kind: 'qwen-standalone' }> | null {
   const roots = [path.dirname(path.dirname(binary))];
   try {
-    const head = fs.readFileSync(binary, 'utf8').slice(0, 4096);
+    const head = firstBytesOf(binary, 4096);
     const named = /exec\s+'([^']+)\/bin\/qwen'/.exec(head) ?? /exec\s+"([^"]+)\/bin\/qwen"/.exec(head);
     if (named) roots.unshift(named[1]);
   } catch {

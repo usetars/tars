@@ -32,10 +32,10 @@ import { parse as parseToml } from 'smol-toml';
  * F6. (L1) A file that does not parse once written is left so: the read after the rename is never acted on.
  */
 
-vi.mock('child_process', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('child_process')>()),
+vi.mock('../../../electron/core/held-exec', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../electron/core/held-exec')>()),
   // No CLI here: every provider takes its file fallback, as when `codex mcp remove` cannot run.
-  execFileSync: () => { throw Object.assign(new Error('spawn codex ENOENT'), { code: 'ENOENT' }); },
+  execFileHeldAsync: async () => { throw Object.assign(new Error('spawn codex ENOENT'), { code: 'ENOENT' }); },
 }));
 type Handler = (event: unknown, params: Record<string, unknown>) => Promise<{ success?: boolean; error?: string }>;
 const handlers = vi.hoisted(() => new Map<string, Handler>());

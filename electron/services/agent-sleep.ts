@@ -15,7 +15,7 @@ import { broadcastToAllWindows } from '../utils/broadcast';
 import { scheduleTick } from '../utils/agents-tick';
 import { emitAgentStatus } from './agent-events';
 import { holdsFor } from './agent-watch';
-import { pendingBackgroundWork } from './agent-truth';
+import { pendingBackgroundWork, readBackgroundAhead } from './agent-truth';
 import { owedKanban } from './api-routes/kanban-routes';
 import { waitingDeliveries } from './bus-store';
 import { openQuestionOf } from './user-questions';
@@ -253,6 +253,8 @@ export async function checkSleep(
     else candidates.push(agent);
   }
   if (candidates.length === 0) return outcomes;
+  // What factsOf reads of a transcript, read ahead: the look itself then reads only what came since.
+  for (const agent of candidates) if (!agent.restPending) await readBackgroundAhead(agent);
   const procs = await (read.procs ?? readProcesses)();
   // One read of the birth tags for every candidate: about 0.2 s on macOS (two ps), a walk of /proc on Linux.
   const born = await (read.born ?? (() => readBornProcesses()))();

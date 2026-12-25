@@ -1,7 +1,7 @@
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
-import { execCliSync, cliFailureText, CliNotRunnableError } from './cli-exec';
+import { execCli, cliFailureText, CliNotRunnableError, MCP_COMMAND } from './cli-exec';
 import type { AppSettings } from '../types';
 import { keyEnvFor } from '../services/cli-keys';
 import { updateSharedTextSync } from '../utils/shared-file';
@@ -255,14 +255,11 @@ export class GrokProvider implements CLIProvider {
   async registerMcpServer(name: string, command: string, args: string[]): Promise<void> {
     // Try `grok mcp add` first: `grok mcp add <name> -- <command> <args...>`, everything after `--` being the server's
     // command in 2.0.21 (07-mcp-servers.md:104-106).
-    // execFileSync passes argv as a structured array, so name/command/args are
+    // execCli passes argv as a structured array, so name/command/args are
     // never interpreted by a shell (no command injection).
     try {
-      // execCliSync resolves the name first (a grok.exe or an npm grok.cmd on Windows).
-      execCliSync('grok', ['mcp', 'add', name, '--', command, ...args], {
-        encoding: 'utf-8',
-        stdio: 'pipe',
-      });
+      // execCli resolves the name first (a grok.exe or an npm grok.cmd on Windows).
+      await execCli('grok', ['mcp', 'add', name, '--', command, ...args], MCP_COMMAND);
       console.log(`[grok] Registered MCP server ${name} via grok mcp add`);
       return;
     } catch (err) {
@@ -283,12 +280,9 @@ export class GrokProvider implements CLIProvider {
   }
 
   async removeMcpServer(name: string): Promise<void> {
-    // Try `grok mcp remove` first. execFileSync avoids shell interpolation.
+    // Try `grok mcp remove` first. execCli avoids shell interpolation.
     try {
-      execCliSync('grok', ['mcp', 'remove', name], {
-        encoding: 'utf-8',
-        stdio: 'pipe',
-      });
+      await execCli('grok', ['mcp', 'remove', name], MCP_COMMAND);
     } catch (err) {
       // Not registered is fine; a grok that cannot be started is said.
       if (err instanceof CliNotRunnableError) console.warn(`[grok] grok mcp remove not run: ${err.message}`);
