@@ -132,7 +132,7 @@ jobs:
         with:
           name: vitest-linux-${{ matrix.part }}
           path: vitest-linux-${{ matrix.part }}.*
-          if-no-files-found: warn
+          if-no-files-found: error
           overwrite: true
 
   # `always()`: a job skipped because a part failed would show as passed.
@@ -214,7 +214,7 @@ jobs:
         with:
           name: vitest-windows-${{ matrix.part }}
           path: vitest-windows-${{ matrix.part }}.*
-          if-no-files-found: warn
+          if-no-files-found: error
           overwrite: true
 
   # Reads the Windows reports, on Linux.
