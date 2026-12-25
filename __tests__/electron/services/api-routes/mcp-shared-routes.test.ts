@@ -25,6 +25,8 @@ import type { AddressInfo } from 'node:net';
  * R6. (M1) The answer is held until it ends: a long call's progress events (wait_for_agent's keep-alive, which keeps
  *     claude from giving the call up after 30 minutes) must reach the CLI as they come.
  * R7. (M3) An orchestrator-only server (telegram, x: the owner's decision of 28/10) is reached by a worker.
+ * R8. What Tars heard of an agent's tools is wrong (2.1.3, services/tools-come-back.ts): the version its CLI says, a
+ *     server that answered, one that did not, on the agent's own terminal and no other.
  */
 
 vi.mock('electron', () => ({
@@ -45,6 +47,8 @@ vi.mock('../../../../electron/core/agent-role', () => ({ hasOrchestratorPowers: 
 
 import { registerMcpRoutes } from '../../../../electron/services/api-routes/mcp-routes';
 import { setSharedMcpTarget } from '../../../../electron/services/mcp-shared';
+import { ptyProcesses } from '../../../../electron/core/pty-manager';
+import { toolsHeardIn } from '../../../../electron/core/tools-heard';
 
 const SECRET = 'f'.repeat(64);
 const servers: http.Server[] = [];
@@ -193,5 +197,26 @@ describe('/api/mcp/<server>', () => {
     expect((await post(port, 'dorothy-x', { 'X-Test-Caller': 'o' })).status).toBe(200);
     setSharedMcpTarget('dorothy-x', undefined);
   });
-});
 
+  it('R8. what an agent asked and got is known for its terminal, with the version its CLI says', async () => {
+    const h = await helper();
+    setSharedMcpTarget('claude-mgr-kanban', { port: h.port, secret: SECRET });
+    const [mine, other] = [{}, {}];
+    ptyProcesses.set('pty-a', mine as never);
+    ptyProcesses.set('pty-o', other as never);
+    fleet.get('a')!.ptyId = 'pty-a';
+    fleet.get('o')!.ptyId = 'pty-o';
+    const port = await tars();
+    const ua = { 'X-Test-Caller': 'a', 'User-Agent': 'claude-code/2.1.358 (cli)' };
+    await (await post(port, 'claude-mgr-kanban', ua)).text();
+    await (await post(port, 'claude-mgr-orchestrator', ua)).text();
+    await vi.waitFor(() => {
+      const heard = toolsHeardIn(mine as never);
+      expect(heard?.version).toBe('2.1.358');
+      expect(heard?.servers.get('claude-mgr-kanban')?.ok).toBe(true);
+      expect(heard?.servers.get('claude-mgr-orchestrator')?.ok).toBe(false);
+    });
+    expect(toolsHeardIn(other as never)).toBeUndefined();
+    ptyProcesses.clear();
+  });
+});
