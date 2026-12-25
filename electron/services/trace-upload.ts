@@ -585,7 +585,7 @@ export class TraceUploader {
     if (state instanceof Promise) {
       const ended = () => { this.reading = undefined; };
       this.reading = state;
-      state.then(ended, ended);
+      state.then(ended, (err: unknown) => { ended(); this.sayNotRead(err); });
     }
     return state;
   }
@@ -609,8 +609,14 @@ export class TraceUploader {
     this.counting = true;
     this.deps.store.readQueued(this.deps.client.version, since).then(() => { this.counting = false; }, (err: unknown) => {
       this.counting = false;
-      console.error(`[traces] the sessions to share were not counted: ${(err as Error).message}`);
+      this.sayNotRead(err);
     });
+  }
+
+  /** One line for a reading that failed, whoever asked: when, and the store's own reason, which holds nothing recorded. */
+  private sayNotRead(err: unknown): void {
+    const reason = String((err as Error)?.message ?? err).replace(/\s+/g, ' ').slice(0, 200);
+    console.error(`[traces] the share state was not read, ${new Date(this.now()).toISOString()}: ${reason}`);
   }
 
   private stateOf(view: ReturnType<TraceStore['uploadView']>): UploadStateView {
