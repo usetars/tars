@@ -34,10 +34,23 @@ import type { QueueEvent } from '../../../electron/core/one-task';
  * 11. A harness and model pair taken off the list while its session runs is still written, or its past is deleted.
  * 13. The endpoint is told the session's ids while recording is off, or of a conversation left out since; or no longer of
  *     one that is recorded.
- * 12. A session deleted while it is open gets the state of its checkout, or words, written again after it.
+ * 12. A session deleted while it is open gets the state of its checkout, or words, written again after it; or a check of
+ *     its branch, or a gate's links.
+ * Added before their code (25/12), one for each write that lands after the event it speaks of:
+ * 14. The machine's facts or the harness's version, read late, are written after the switch is off.
+ * 15. An ended session's logs are read on, for the tool calls its harness writes as it exits; or its compactions, read
+ *     meanwhile, are written; or the gates' verdicts are linked again to it.
+ * 16. A sweep checks the branches of ended sessions while recording is off, or writes what a check begun before found;
+ *     or, once on again, a session that ended before the switch stops every check until Tars restarts.
  */
 
 const proxy = vi.hoisted(() => ({ deps: undefined as ProxyDeps | undefined }));
+const late = vi.hoisted(() => ({
+  version: undefined as undefined | (() => Promise<{ stdout: string; stderr: string }>),
+  compactions: undefined as undefined | (() => Promise<unknown[]>),
+  followed: undefined as undefined | (() => Array<{ traceId: string }>),
+  relinks: [] as Array<{ may?: () => boolean }>,
+}));
 const git = vi.hoisted(() => ({ answer: undefined as undefined | (() => Promise<{ stdout: string }>) }));
 
 vi.mock('electron', () => ({
@@ -52,6 +65,22 @@ vi.mock('../../../electron/services/endpoint-proxy', async (orig) => ({
 vi.mock('../../../electron/utils/safe-git', () => ({
   safeGit: () => (git.answer ? git.answer() : Promise.reject(new Error('no git in this test'))),
 }));
+vi.mock('../../../electron/core/version-probe', async (orig) => ({
+  ...(await orig<typeof import('../../../electron/core/version-probe')>()),
+  probeVersion: () => (late.version ? late.version() : Promise.reject(new Error('no process in this test'))),
+}));
+vi.mock('../../../electron/services/harness-compactions', async (orig) => ({
+  ...(await orig<typeof import('../../../electron/services/harness-compactions')>()),
+  readHarnessCompactions: () => (late.compactions ? late.compactions() : Promise.resolve([])),
+}));
+vi.mock('../../../electron/services/harness-tool-logs', async (orig) => ({
+  ...(await orig<typeof import('../../../electron/services/harness-tool-logs')>()),
+  HarnessToolLogs: class { constructor(d: { sessions: () => Array<{ traceId: string }> }) { late.followed = d.sessions; } tick(): void {} },
+}));
+vi.mock('../../../electron/services/gate-verdicts', async (orig) => {
+  const m = await orig<typeof import('../../../electron/services/gate-verdicts')>();
+  return { ...m, relinkSession: (...a: Parameters<typeof m.relinkSession>) => { late.relinks.push(a[0]); return m.relinkSession(...a); } };
+});
 vi.mock('../../../electron/services/session-environment', async (orig) => {
   const m = await orig<typeof import('../../../electron/services/session-environment')>();
   return {
@@ -65,7 +94,7 @@ vi.mock('../../../electron/services/session-environment', async (orig) => {
 });
 
 import {
-  RECORDING_SWITCH_FILE, TRACES_DB_FILE, applyPrStates, closeEndpointSession, holdRevoke, liveTraceOf,
+  RECORDING_SWITCH_FILE, TRACES_DB_FILE, applyPrStates, closeEndpointSession, finalizeWorkspaces, holdRevoke, liveTraceOf,
   noteCliInterrupt, notePowerEvent, noteTarsEnding, noteToolCall, noteTypedForTraces, openEndpointSession, recordGateVerdict,
   recordingOfAgents, recordingSettingsChanged, startTracesRuntime, stopTracesRuntime, traceStore,
 } from '../../../electron/services/traces-runtime';
@@ -86,6 +115,7 @@ const HISTORY = [{ role: 'user', content: 'said while off' }, { role: 'assistant
 let agent: AgentStatus;
 let agents = 0;
 let settings: AppSettings;
+let binary: string | undefined;
 let queueSays: ((e: QueueEvent) => void) | undefined;
 
 const bodyOf = (text: string, history: unknown[] = []) =>
@@ -134,6 +164,7 @@ function start(): void {
     getSettings: () => settings, setSettings: (s) => { settings = s; }, writeSettings: () => {},
     getAgent: (id) => (id === agent.id ? agent : undefined), emit: () => {},
     queue: { lookup: () => undefined, busyRun: () => undefined, onEvent: (f: (e: QueueEvent) => void) => { queueSays = f; return () => { queueSays = undefined; }; } } as never,
+    launchedBinary: () => binary ?? '',
     startupSweep: { skip: true, begin: () => {}, end: () => {}, skipped: () => {} },
   });
 }
@@ -158,6 +189,10 @@ beforeEach(() => {
     inferenceEndpoints: [ENDPOINT], traces: { record: true, projects: [project], pairs: [{ harness: 'qwen-code', models: '*' }] },
   } as unknown as AppSettings;
   git.answer = undefined;
+  late.version = undefined;
+  late.compactions = undefined;
+  late.relinks = [];
+  binary = undefined;
   proxy.deps = undefined;
   start();
 });
@@ -248,6 +283,94 @@ describe('recording turned off', () => {
     expect(await checked, 'and it is told').toMatchObject({ recorded: false, refused: 'recording-off' });
     await settle();
     expect(everything()).toEqual(kept);
+  });
+
+  it('14. the machine and the version read late are not written', async () => {
+    const answers: Array<() => void> = [];
+    const cli = (name: string) => {
+      const file = path.join(project, `${name}-${agents}`);
+      fs.writeFileSync(file, 'not run: its version is asked of the stand-in');
+      fs.chmodSync(file, 0o755);
+      return file;
+    };
+    const factsOf = (token: string) => rows('SELECT environment_json, harness_version FROM traces WHERE trace_id = ?', sessionOf(token).traceId)[0];
+    late.version = () => new Promise((resolve) => { answers.push(() => resolve({ stdout: '9.8.7\n', stderr: '' })); });
+    binary = cli('first');
+    const before = open();
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    answers.pop()!();
+    await settle();
+    expect(factsOf(before).environment_json, 'the control: kept while on').toBeTruthy();
+    expect(factsOf(before).harness_version).toBe('9.8.7');
+
+    binary = cli('second');
+    const token = open();
+    record(false);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    answers.pop()!();
+    await settle();
+    expect(factsOf(token)).toEqual({ environment_json: null, harness_version: null });
+  });
+
+  it('15. an ended session takes nothing more: its logs, its compactions, its verdicts', async () => {
+    const read: Array<(events: unknown[]) => void> = [];
+    late.compactions = () => new Promise((resolve) => { read.push(resolve); });
+    const compactions = (traceId: string) => String(rows('SELECT compactions_json FROM traces WHERE trace_id = ?', traceId)[0].compactions_json);
+    const ended = async () => {
+      const token = open();
+      const { traceId } = sessionOf(token);
+      await exchange(token, 'before');
+      const n = late.relinks.length;
+      closeEndpointSession(token);
+      await vi.waitFor(() => { expect(read).toHaveLength(1); expect(late.relinks).toHaveLength(n + 1); });
+      expect(late.followed!().map(s => s.traceId), 'its logs are followed a while').toContain(traceId);
+      return traceId;
+    };
+    const kept = await ended();
+    read.pop()!([{ at: Date.now(), kind: 'summarize', before: 5000, after: 900 }]);
+    await settle();
+    expect(compactions(kept), 'the control: written while on').toContain('summarize');
+
+    const traceId = await ended();
+    const links = late.relinks.pop()!;
+    expect(links.may!(), 'the control').toBe(true);
+    record(false);
+    expect(late.followed!()).toEqual([]);
+    expect(links.may!()).toBe(false);
+    read.pop()!([{ at: Date.now(), kind: 'summarize', before: 5000, after: 900 }]);
+    await settle();
+    expect(compactions(traceId)).not.toContain('summarize');
+    record(true);
+    expect(late.followed!(), 'nor on again').toEqual([]);
+    expect(links.may!()).toBe(false);
+  });
+
+  it('16. the branches of ended sessions are checked only while recording is on, and again once it is back', async () => {
+    const token = open();
+    const { traceId } = sessionOf(token);
+    await exchange(token, 'before');
+    closeEndpointSession(token);
+    await settle();
+    // As a session whose folder is a checkout ends: its branch, and its lines measured at its end.
+    await traceStore().endTrace(traceId, Date.now(), { branch: 'feat/x', head: 'a'.repeat(40) });
+    await traceStore().setTurnWorkspace(traceId, 1, { survivalBasis: 'session_end' });
+    record(false);
+    const kept = everything();
+    await finalizeWorkspaces();
+    expect(everything(), 'off: not checked').toEqual(kept);
+
+    record(true);
+    const held: Array<() => void> = [];
+    git.answer = () => new Promise((resolve) => { held.push(() => resolve({ stdout: 'main\n' })); });
+    const checking = finalizeWorkspaces();
+    await vi.waitFor(() => expect(held.length, 'on again: checked, though it ended before the switch').toBeGreaterThan(0));
+    const begun = everything();
+    record(false);
+    let done = false;
+    void checking.then(() => { done = true; });
+    for (let round = 0; round < 200 && !done; round++) { for (const go of held.splice(0)) go(); await new Promise<void>((resolve) => { setTimeout(resolve, 5); }); }
+    expect(done).toBe(true);
+    expect(everything(), 'turned off during the check').toEqual(begun);
   });
 
   it('3, 4. a request in flight is not kept, its terminal closed or not, nor over an off and an on', async () => {
@@ -440,6 +563,9 @@ describe('what does not change, and what ends with it', () => {
     await store.addWorkspaceVersion(traceId, 1, 'a.txt', { id: 'v', text: 'the content of a file' });
     await store.addWorkspaceRename(traceId, 1, 'a.txt', 'b.txt');
     await store.setTurnWorkspace(traceId, 2, { files: 1 });
+    expect(await store.beginFinalCheck(traceId, 3), 'its branch is not checked').toBe(false);
+    await store.noteFinalCheck(traceId, 'open', 4);
+    expect(await store.addVerdictLinks(1, traceId, [2])).toBe(0);
     closeEndpointSession(token);
     await settle();
     expect(everything()).toEqual(kept);
