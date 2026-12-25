@@ -590,7 +590,9 @@ the owner has turned Actions back on.
 
 There are two workflows. Both start only when asked, never on a push or a pull request, only read the
 repository, and pin every action by its full hash with its version beside it: `__tests__/scripts/workflows.test.ts`
-refuses anything else.
+refuses anything else. It also refuses what would make a run green with nothing played: a job that stands aside for the
+system it answers for, a condition or a list of machines it cannot read, a system asked for whose tests no job plays,
+and a last job that a failure before it would skip, which GitHub shows as passed.
 
 **Once Actions is on: one run, on the final head.** When QA and the Audit have both signed MERGE on the same head, the project's
 orchestrator starts the run on that pull request's branch, and HQ reads it before it merges:

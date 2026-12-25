@@ -37,8 +37,16 @@ type Block = Record<string, unknown>;
 
 /** An action by its full hash, with its version beside it: a comment, which the reader drops. */
 const PINNED = /^\s+(?:- )?uses: (\w[\w.-]*(?:\/[\w.-]+)+@[0-9a-f]{40}) # v\d+\.\d+\.\d+$/;
-/** When a job may stand aside: the system not asked for. `always()` is for a job that reads others' reports. */
-const JOB_IF = /^\$\{\{ (always\(\) && )?inputs\.system != '(linux|windows)' \}\}$/;
+/** When a job may stand aside: the system it names was asked for alone. `always()` is for a job that reads others' reports. */
+const JOB_IF = /^\$\{\{ (?:always\(\)|(?:always\(\) && )?inputs\.system != '(linux|windows)') \}\}$/;
+/** What can be asked of a workflow that lets one choose, and the systems each choice asks for. */
+const ASKED: Record<string, string[]> = { both: ['linux', 'windows'], linux: ['linux'], windows: ['windows'] };
+const MACHINES: Record<string, string> = { 'ubuntu-latest': 'linux', 'windows-latest': 'windows' };
+/** The one list of machines that follows what was asked. */
+const MACHINES_ASKED = `\${{ fromJSON(inputs.system == 'linux' && '["ubuntu-latest"]' || inputs.system == 'windows' && '["windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}`;
+/** The workflows that are there to play tests, and a command that plays them: alone, so that nothing takes its failure. */
+const TESTS = ['ci.yml', 'ci-windows.yml'];
+const PLAYS = /^(npm test|npx playwright test|npm run e2e:part)(?!.* --(list|files|check|final|passWithNoTests)\b)( [^|;&\n]*)?$/;
 /** A step may run after a failure, and an action may keep what a failure left. */
 const STEP_IF = ['${{ !cancelled() }}'];
 const ACTION_IF = [...STEP_IF, 'always()', 'failure()'];
@@ -49,8 +57,30 @@ function actionsIn(node: unknown): unknown[] {
   return Object.entries(node).flatMap(([key, value]) => (key === 'uses' ? [value] : actionsIn(value)));
 }
 
+/** The jobs a job waits for. */
+const before = (job: Block) => [job.needs ?? []].flat() as string[];
+
+/** The system a job answers for: its machine's, or, for one that reads what others left, theirs. */
+function systemOf(jobs: Record<string, Block>, job: Block): string | undefined {
+  if (before(job).length === 0) return MACHINES[String(job['runs-on'])];
+  const theirs = new Set(before(job).map(name => jobs[name] && systemOf(jobs, jobs[name])));
+  return theirs.size === 1 ? [...theirs][0] : undefined;
+}
+
+/** The choices with which a system asked for has no job that starts and plays its tests. */
+function unplayed(file: Block, jobs: Record<string, Block>): string[] {
+  const playing = Object.values(jobs).filter(job => ((job.steps ?? []) as Block[]).some(step => PLAYS.test(String(step.run ?? '').trim())));
+  const start = (file.on as Record<string, { inputs?: { system?: { options?: string[] } } } | null> | null)?.workflow_dispatch;
+  const options = start?.inputs?.system?.options;
+  if (!options) return playing.length ? [] : ['no test is played'];
+  if (!isDeepStrictEqual(options, Object.keys(ASKED))) return [`can be asked: ${JSON.stringify(options)}`];
+  return options.flatMap(asked => ASKED[asked]
+    .filter(system => !playing.some(job => systemOf(jobs, job) === system && JOB_IF.exec(String(job.if))?.[1] !== asked))
+    .map(system => `${asked} asked: no test is played on ${system}`));
+}
+
 /** The rules a workflow breaks, in words; none for one that keeps to them. */
-function broken(text: string): string[] {
+function broken(text: string, which: string): string[] {
   let file: Block;
   try {
     file = load(text) as Block;
@@ -66,11 +96,21 @@ function broken(text: string): string[] {
   const actions = actionsIn(file.jobs);
   if (!isDeepStrictEqual([...actions].sort(), pinned.sort())) wrong.push(`not all pinned: ${actions.join(', ')}`);
 
-  const jobs = Object.entries((file.jobs ?? {}) as Record<string, Block>);
-  if (jobs.length === 0) wrong.push('no job');
-  for (const [name, job] of jobs) {
+  const jobs = (file.jobs ?? {}) as Record<string, Block>;
+  if (Object.keys(jobs).length === 0) wrong.push('no job');
+  if (TESTS.includes(which)) wrong.push(...unplayed(file, jobs));
+  for (const [name, job] of Object.entries(jobs)) {
     if ('permissions' in job) wrong.push(`${name}: rights of its own`);
-    if ('if' in job && !JOB_IF.test(String(job.if))) wrong.push(`${name}: runs only if ${job.if}`);
+    const stands = JOB_IF.exec(String(job.if));
+    const system = systemOf(jobs, job);
+    if ('if' in job && !stands) wrong.push(`${name}: runs only if ${job.if}`);
+    if (stands?.[1] && (!system || stands[1] === system)) wrong.push(`${name}: stands aside when ${stands[1]} is asked, and answers for ${system}`);
+    if (before(job).length && !stands?.[0].includes('always()')) wrong.push(`${name}: skipped, and shown as passed, when a job it waits for fails`);
+    for (const [key, values] of Object.entries(((job.strategy ?? {}) as { matrix?: Block }).matrix ?? {})) {
+      const machines = job['runs-on'] === `\${{ matrix.${key} }}`;
+      const some = machines ? values === MACHINES_ASKED : Array.isArray(values) && values.length > 0;
+      if (key === 'exclude' || !some) wrong.push(`${name}: its ${key} is ${JSON.stringify(values)}`);
+    }
     const steps = (job.steps ?? []) as Block[];
     if ([job, ...steps].some(part => 'continue-on-error' in part)) wrong.push(`${name}: a failure is hidden`);
     for (const step of steps) {
