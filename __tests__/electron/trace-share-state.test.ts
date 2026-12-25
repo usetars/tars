@@ -32,6 +32,8 @@ import type { TraceDb } from '../../electron/services/trace-db';
  *  8. What was read before is kept past a change: a request recorded since is not looked at, or a deleted session stays.
  *  9. Read in several goes, with sessions changing between two, the number differs from the one read in one go.
  * 10. A deletion made during a reading: the state counts from the moment before it.
+ * 11. A reading or a count that fails leaves no line in the log, one per asker, or a line without its reason or its time,
+ *     or one that runs over several lines.
  */
 
 const VERSION = '2.1.2-test';
@@ -99,13 +101,18 @@ describe('one reading at a time', () => {
     expect(store.asked).toHaveLength(2);
   });
 
-  it('2: a reading that fails is told to every asker, and the next ask reads again', async () => {
+  /** The one line a failure leaves in the log: what was not read, when, and why. */
+  const LINE = /^\[traces\] the share state was not read, \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z: disk I\/O error$/;
+
+  it('2 and 11: a reading that fails is told to every asker and once in the log, and the next ask reads again', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
     const store = held();
     const u = uploaderOn(store);
     const states = [u.state(), u.state()].map(s => Promise.resolve(s).then(() => 'answered', (e: Error) => e.message));
     expect(store.asked).toHaveLength(1);
     store.asked[0].reject(new Error('disk I/O error'));
     expect(await Promise.all(states)).toEqual(['disk I/O error', 'disk I/O error']);
+    expect(said.mock.calls).toEqual([[expect.stringMatching(LINE)]]);
     const again = u.state();
     expect(store.asked).toHaveLength(2);
     store.asked[1].resolve(EMPTY);
@@ -152,13 +159,13 @@ describe('one reading at a time', () => {
     expect(store.counts).toHaveLength(0);
   });
 
-  it('2: a count that fails is said, and the next ask starts another', async () => {
+  it('2 and 11: a count that fails is said once in the log, and the next ask starts another', async () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {});
     const store = unread();
     const u = uploaderOn(store);
     await u.state();
-    store.counts[0].reject(new Error('disk I/O error'));
-    await vi.waitFor(() => expect(said.mock.calls.flat().join(' ')).toContain('disk I/O error'));
+    store.counts[0].reject(new Error('disk I/O\n error'));
+    await vi.waitFor(() => expect(said.mock.calls).toEqual([[expect.stringMatching(LINE)]]));
     await u.state();
     expect(store.counts).toHaveLength(2);
   });
