@@ -57,6 +57,8 @@ export function stateWord(s: UploadState, deletedAt?: number): { word: string; t
   if (s.lastError) return { word: `offline: the back-office was not reached (${s.lastError})${next}`, tone: 'waiting' };
   // After a deletion, what was sent before it is never "all sent": nothing has gone since.
   if (nothingSentSince(s, deletedAt)) return { word: `nothing sent since the deletion of ${dayClockOf(deletedAt)}`, tone: 'idle' };
+  // Main still counts what is left to send: no number before it is the right one.
+  if (s.pendingSessions === undefined) return { word: 'reading', tone: 'idle' };
   if (s.pendingSessions > 0) return { word: `sending · ${s.pendingSessions} session${s.pendingSessions === 1 ? '' : 's'} queued`, tone: 'waiting' };
   if (s.sentSessions > 0) return { word: `${s.sentSessions} session${s.sentSessions === 1 ? '' : 's'} shared`, tone: 'running' };
   return { word: 'nothing shared yet', tone: 'idle' };
