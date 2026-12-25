@@ -5,6 +5,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import { execFileHeldAsync, execHeldAsync } from '../core/held-exec';
 import type { AppSettings, CLIPaths } from '../types';
+import { newPaths, programsKnown, type AllowNewPrograms } from '../services/new-program-question';
 import { realFs, type Env, type FsProbe } from '../platform';
 import { findWindowsCli, windowsCliDirs, windowsCliFile, windowsGcloudDirs, type CliLookup } from '../providers/cli-exec';
 
@@ -16,6 +17,8 @@ export interface CLIPathsHandlerDependencies {
   getAppSettings: () => AppSettings;
   setAppSettings: (settings: AppSettings) => void;
   saveAppSettings: (settings: AppSettings) => void;
+  /** Asks the user before a new program is saved. */
+  allowNewPrograms: AllowNewPrograms;
 }
 
 type DetectedPaths = { amp: string; antigravity: string; claude: string; codex: string; gemini: string; grok: string; qwencode: string; opencode: string; kilo: string; pi: string; gws: string; gcloud: string; gh: string; node: string; minimax: string };
@@ -501,6 +504,12 @@ export function detectCLIPathsCached(savedPaths: Partial<CLIPaths> | undefined, 
   return current.result;
 }
 
+/** Every CLI Tars finds itself on this computer, whatever path is set for it: none of them is a new program. */
+export async function detectedPrograms(savedPaths: Partial<CLIPaths> | undefined): Promise<string[]> {
+  const found = [await detectCLIPathsCached(savedPaths), await detectCLIPaths()];
+  return found.flatMap(paths => Object.values(paths)).filter(Boolean);
+}
+
 /** Test seam. */
 export function resetCLIPathsDetection(): void {
   detection = null;
@@ -510,7 +519,7 @@ export function resetCLIPathsDetection(): void {
  * Register CLI paths IPC handlers
  */
 export function registerCLIPathsHandlers(deps: CLIPathsHandlerDependencies): void {
-  const { getAppSettings, setAppSettings, saveAppSettings } = deps;
+  const { getAppSettings, setAppSettings, saveAppSettings, allowNewPrograms } = deps;
 
   // Detect CLI paths (use saved settings as overrides if binary exists at
   // saved path), from the last detection unless asked to look again.
@@ -526,8 +535,12 @@ export function registerCLIPathsHandlers(deps: CLIPathsHandlerDependencies): voi
   });
 
   // Save CLI paths
-  ipcMain.handle('cliPaths:save', async (_event, paths: CLIPaths) => {
+  ipcMain.handle('cliPaths:save', async (event, paths: CLIPaths) => {
     try {
+      const before = getAppSettings();
+      const found = newPaths({ cliPaths: paths }, before, programsKnown(before, []));
+      const refused = found.length > 0 ? await allowNewPrograms(event, found) : null;
+      if (refused) return { success: false, error: refused };
       const settings = getAppSettings();
       const updatedSettings = { ...settings, cliPaths: paths };
       setAppSettings(updatedSettings);

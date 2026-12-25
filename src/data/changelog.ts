@@ -7,6 +7,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    id: 68,
+    version: '2.1.3',
+    date: '2026-12-24',
+    updates: [
+      'Tars now asks you before it saves a new program for your agents to run: a tool server, the path of a command-line tool, or a folder to look for programs in. Cancel saves nothing. A program you already use, or that Tars finds on your computer, is saved without a question.',
+    ],
+  },
+  {
     id: 67,
     version: '2.1.2',
     date: '2026-12-21',

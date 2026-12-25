@@ -422,13 +422,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   settings: {
     get: () =>
       ipcRenderer.invoke('settings:get'),
-    save: (settings: {
-      enabledPlugins?: Record<string, boolean>;
-      env?: Record<string, string>;
-      hooks?: Record<string, unknown>;
-      includeCoAuthoredBy?: boolean;
-      permissions?: { allow: string[]; deny: string[] };
-    }) =>
+    save: (settings: { includeCoAuthoredBy?: boolean }) =>
       ipcRenderer.invoke('settings:save', settings),
     getInfo: () =>
       ipcRenderer.invoke('settings:getInfo'),

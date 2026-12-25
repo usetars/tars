@@ -2160,19 +2160,14 @@ export interface ElectronAPI {
   settings: {
     get: () => Promise<{
       enabledPlugins: Record<string, boolean>;
-      /** Each non-empty value comes as the mask; save takes the mask back as the value saved under its key. */
+      /** Each non-empty value comes as the mask. */
       env: Record<string, string>;
       hooks: Record<string, unknown>;
       includeCoAuthoredBy: boolean;
       permissions: { allow: string[]; deny: string[] };
     } | null>;
-    save: (settings: {
-      enabledPlugins?: Record<string, boolean>;
-      env?: Record<string, string>;
-      hooks?: Record<string, unknown>;
-      includeCoAuthoredBy?: boolean;
-      permissions?: { allow: string[]; deny: string[] };
-    }) => Promise<{ success: boolean; error?: string }>;
+    /** includeCoAuthoredBy alone: any other key is refused. */
+    save: (settings: { includeCoAuthoredBy?: boolean }) => Promise<{ success: boolean; error?: string }>;
     getInfo: () => Promise<{
       claudeVersion: string;
       configPath: string;
