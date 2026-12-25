@@ -16,7 +16,10 @@
  *      the top entry of src/data/changelog.ts is that version, and no newer
  *      version is already published; then the mac signing preflight
  *      (scripts/mac-signing.mjs): a Developer ID Application identity and
- *      notary credentials that answer, or nothing is built (never ad hoc);
+ *      notary credentials that answer, or nothing is built (never ad hoc).
+ *      In between, 1a: the electron locked is recent enough, and npm has no
+ *      high or critical advisory for what the locks hold, or nothing is built
+ *      (scripts/release-freshness.mjs, which stops too when it gets no answer);
  *   2. npm run electron:build, without CI, GH_TOKEN or GITHUB_TOKEN, so
  *      electron-builder never publishes anything by itself, and only once
  *      nothing it would write over is a build GitHub does not prove published:
@@ -45,15 +48,16 @@
  * In two steps, when the build itself is to be tried before anyone gets it:
  *
  * `--build-only` does 1 to 4 and stops there. It writes, beside the build,
- * Tars-<version>-built.json: the commit built, the team that signed it, and the
- * sha256 of the dmg, the zip and latest-mac.yml. No record is left beside a
+ * Tars-<version>-built.json: the commit built, the team that signed it, the date of
+ * 1a, and the sha256 of the dmg, the zip and latest-mac.yml. No record is left beside a
  * build that failed a check, nor beside one another build wrote over.
  *
  * `--publish-built` publishes that build, and never builds, signs, or asks for
  * the signing identity. It does 1 again (but for the electron installed, which nothing
- * uses), refuses unless HEAD is the commit built and the three files are the
- * ones recorded, does 3 again, then 4 to 9. So main takes no merge between the
- * two, or the build is no longer what main holds and is made again.
+ * uses, and 1a, whose date it reads in the record: 7 days at most), refuses unless
+ * HEAD is the commit built and the three files are the ones recorded, does 3 again,
+ * then 4 to 9. So main takes no merge between the two, or the build is no longer
+ * what main holds and is made again.
  *
  * One option at a time, and an unknown one is refused: it used to be ignored,
  * and a mistyped one would have built and published.
@@ -74,6 +78,7 @@ import {
 } from './prune-releases.mjs';
 import { finishDmg, preflight as macPreflight, Refusal, verifyQuarantined } from './mac-signing.mjs';
 import { verifyHardening } from './packaged-hardening.mjs';
+import { checkFreshness, stillFresh } from './release-freshness.mjs';
 
 /** A reason to stop (scripts/mac-signing.mjs). Everything else thrown is a bug and is left to crash. */
 export { Refusal };
@@ -507,7 +512,7 @@ async function readBack({ repo, version, head, dmg, zip, yml }) {
 
 const OPTIONS = ['--dry-run', '--build-only', '--publish-built'];
 
-export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), log = console.log, signing = MAC_SIGNING } = {}) {
+export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), log = console.log, signing = MAC_SIGNING, freshness = checkFreshness } = {}) {
   const dryRun = argv.includes('--dry-run');
   const buildOnly = argv.includes('--build-only');
   const publishBuilt = argv.includes('--publish-built');
@@ -538,10 +543,15 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
     // A build already made is signed: its record says by which team: no identity and no notary credentials are asked for.
     let signed;
     let team;
+    let fresh;
     if (publishBuilt) {
-      ({ team } = await builtAs({ releaseDir, version, head }));
+      ({ team, fresh } = await builtAs({ releaseDir, version, head }));
+      stillFresh(fresh);
       log(`1b. the build in ${releaseDir} is the one made from ${head.slice(0, 7)}: its dmg, its zip and its latest-mac.yml are the files recorded then`);
     } else {
+      fresh = await freshness({ root });
+      log(`1a. electron ${fresh.electron} and the packages of every lock are recent enough`);
+      for (const line of fresh.accepted) log(`1a. ${line}`);
       const env = { ...process.env };
       for (const key of ['CI', 'GH_TOKEN', 'GITHUB_TOKEN']) delete env[key];
       signed = await signing.preflight(env);
@@ -608,7 +618,7 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
 
     if (buildOnly) {
       // Last, once every check has passed: a record is what the publication trusts.
-      writeFileSync(record, `${JSON.stringify({ version, commit: head, team, builtAt: new Date().toISOString(), files: await fingerprints(artifacts) }, null, 2)}\n`);
+      writeFileSync(record, `${JSON.stringify({ version, commit: head, team, builtAt: new Date().toISOString(), fresh, files: await fingerprints(artifacts) }, null, 2)}\n`);
       // electron:build runs npm install in each mcp folder, and the publication refuses a tree that differs from HEAD.
       const changed = (await git(root, ['status', '--porcelain', '--untracked-files=no'])).trim();
       if (changed) log(`   the build changed tracked files, which the publication refuses: put them back with git checkout -- <file>\n${changed}`);
