@@ -23,7 +23,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { COMPTES, SANS_COMPTE, demandeReelle, essaisDe, estReel, laissesDeCote } from '../e2e/qa-matrice/essais-reels.mjs';
-import { A_RELIRE, RELU_EN_ENTIER, apprendreSecrets, redactSecrets, refusDe, vraiCompteDans } from '../e2e/qa-matrice/rien-de-garde.mjs';
+import { A_RELIRE, RELU_EN_ENTIER, apprendreSecrets, connexionInventee, redactSecrets, refusDe, vraiCompteDans } from '../e2e/qa-matrice/rien-de-garde.mjs';
 import { launchSandboxed } from '../e2e/fixture.mjs';
 
 const E2E = path.resolve('e2e');
@@ -101,7 +101,7 @@ describe('R25: a test that keeps its trace, whose sandbox leads to a real accoun
     expect(lance.launch).not.toHaveBeenCalled();
   });
   it('made-up sign-ins of its own: started', async () => {
-    ecrire(path.join(home, 'bac', '.codex', 'auth.json'), JSON.stringify({ tokens: { access_token: faux('R25 invente') } }));
+    ecrire(path.join(home, 'bac', '.codex', 'auth.json'), connexionInventee({ tokens: { access_token: faux('R25 invente') } }));
     await expect(lancer({ ANTHROPIC_API_KEY: `sk-ant-api03-e2e-live-${'0'.repeat(80)}` })).rejects.toThrow('lancee');
   });
 });

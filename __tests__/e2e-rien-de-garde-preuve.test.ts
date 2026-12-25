@@ -13,8 +13,10 @@
  * Nothing escapes the rule:
  * R38. A real test in a folder of e2e/, or under another extension, is played as any other; or it is taken for the one without an
  *      account that has its name.
- * R39. A test that keeps its traces starts on a sandbox that holds a copy of a real sign-in, wherever it is in it; or the refusal
- *      says the value; or a made-up sign-in is refused.
+ * R39. A test that keeps its traces starts on a sign-in without the mark of the made-up ones, wherever it is in the sandbox: a whole
+ *      one, one with the mark on a part of it, one that cannot be read. Or the refusal says more than the program's name; or a
+ *      made-up sign-in is refused, even once its program wrote it again; or one of our tests makes one without the mark.
+ * R46. To know whose a sign-in is, something outside the sandbox is opened, were it to forget it at once.
  * R40. A secret given by a variable of any name is kept; or an identifier, a path or a commit is taken for one.
  *
  * Nothing stays after a sudden stop:
@@ -34,10 +36,12 @@ import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import nodeFs from 'node:fs';
+import nodeOs from 'node:os';
 import { launchSandboxed } from '../e2e/fixture.mjs';
 import { SANS_COMPTE, comptesDe, demandeReelle, essaisDe, estReel, laissesDeCote, motifDesReels } from '../e2e/qa-matrice/essais-reels.mjs';
 import { writeCommand } from '../e2e/global-setup.mjs';
-import { A_RELIRE, RELU_EN_ENTIER, erreurMasquee, fermerEssai, ouvrirEssai, redactSecrets, refusDe, relire, reprendreLesArrets, tenirOuverts, vraiCompteDans } from '../e2e/qa-matrice/rien-de-garde.mjs';
+import { A_RELIRE, MARQUE, PROGRAMMES, RELU_EN_ENTIER, connexionInventee, erreurMasquee, fermerEssai, ouvrirEssai, redactSecrets, refusDe, relire, reprendreLesArrets, tenirOuverts, vraiCompteDans } from '../e2e/qa-matrice/rien-de-garde.mjs';
 
 const faux = (nom: string) => createHash('sha512').update(nom).digest('base64url').replace(/[-_]/g, 'x').slice(0, 48);
 const PHOTO = Buffer.from('89504e470d0a1a0a', 'hex');
@@ -206,50 +210,151 @@ describe('R38: a real test, wherever it is and whatever its extension', () => {
   it('the test that names the account it uses still has it', () => expect(comptesDe(path.join(E2E, 'chrome-without-asking.live.spec.ts'))).toEqual(['claude']));
 });
 
-describe('R39: a test that keeps its traces, on a copy of a real sign-in', () => {
+describe('R39: a test that keeps its traces, and the mark of a made-up sign-in', () => {
   const lance = { launch: vi.fn(async () => { throw new Error('lancee'); }) };
-  let [moi, bac] = ['', ''];
+  const PLACES = Object.entries(PROGRAMMES).flatMap(([cli, p]) => p.connexion.map((f): [string, string] => [cli, f]));
+  const jeton = faux('R39');
+  let bac = '';
   beforeEach(() => {
-    [moi, bac] = [path.join(home, 'moi'), path.join(home, 'bac')];
+    bac = path.join(home, 'bac');
     fs.mkdirSync(bac);
     lance.launch.mockClear();
     vi.stubEnv('E2E_REEL', '0');
-    // The account's own folder, for this process: a made-up one.
+  });
+  /** Not started, and nothing said but whose sign-in it is. */
+  const refuse = async (cli: string) => {
+    const err = await launchSandboxed(lance as never, bac, {}).catch((e: Error) => e) as Error;
+    expect(err.message).toContain(`la connexion de ${cli}`);
+    expect(err.message).toContain('connexionInventee');
+    for (let i = 0; i + 8 <= jeton.length; i++) expect(err.message).not.toContain(jeton.slice(i, i + 8));
+    expect(err.message).not.toContain(bac);
+    expect(lance.launch).not.toHaveBeenCalled();
+  };
+  it.each(PLACES)('%s, %s: started with the mark, not without', async (cli, f) => {
+    ecrire(path.join(bac, f), connexionInventee({ tokens: { access_token: jeton } }));
+    await expect(launchSandboxed(lance as never, bac, {})).rejects.toThrow('lancee');
+    lance.launch.mockClear();
+    ecrire(path.join(bac, f), JSON.stringify({ tokens: { access_token: jeton } }));
+    await refuse(cli);
+  });
+  it('in another folder of the sandbox, as another account\'s: the same', async () => {
+    const f = path.join(bac, '.claude-accounts', 'deux', '.credentials.json');
+    ecrire(f, connexionInventee({ claudeAiOauth: { accessToken: jeton } }));
+    expect(vraiCompteDans(bac)).toBe('');
+    ecrire(f, JSON.stringify({ claudeAiOauth: { accessToken: jeton } }));
+    await refuse('claude');
+  });
+  it.each<[string, () => string]>([
+    ['a field that has it, beside a token that does not', () => JSON.stringify({ essai: MARQUE, tokens: { access_token: jeton } })],
+    ['one token of two', () => JSON.stringify({ tokens: { access_token: `${jeton}-${MARQUE}`, refresh_token: jeton } })],
+    ['a token of two in a list', () => JSON.stringify([`${jeton}-${MARQUE}`, jeton])],
+    ['a mark that is cut', () => JSON.stringify({ tokens: { access_token: `${jeton}-${MARQUE.slice(0, -1)}` } })],
+    ['a token where a plain word is expected', () => JSON.stringify({ auth_mode: jeton, tokens: { access_token: MARQUE } })],
+    ['a file cut while it was written', () => connexionInventee({ tokens: { access_token: jeton } }).slice(0, -1)],
+    ['a text that is not JSON', () => `${MARQUE} ${jeton}`],
+    ['no value at all', () => '{}'],
+    ['plain words alone', () => JSON.stringify({ auth_mode: 'chatgpt' })],
+    ['an empty file', () => ''],
+  ])('%s: not started', async (_quoi, texte) => {
+    ecrire(path.join(bac, '.codex', 'auth.json'), texte());
+    await refuse('codex');
+  });
+  it('a folder in its place: not started', async () => {
+    fs.mkdirSync(path.join(bac, '.codex', 'auth.json'), { recursive: true });
+    await refuse('codex');
+  });
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a file nobody may read: not started', async () => {
+    const f = path.join(bac, '.codex', 'auth.json');
+    ecrire(f, connexionInventee({ tokens: { access_token: jeton } }));
+    fs.chmodSync(f, 0);
+    await refuse('codex');
+  });
+  it.skipIf(process.platform === 'win32').each(['there', 'gone'])('a link out of the sandbox, to a file that is %s: not started, even marked', async (quoi) => {
+    const dehors = path.join(home, 'dehors', 'auth.json');
+    if (quoi === 'there') ecrire(dehors, connexionInventee({ tokens: { access_token: jeton } }));
+    fs.mkdirSync(path.join(bac, '.codex'));
+    fs.symlinkSync(dehors, path.join(bac, '.codex', 'auth.json'));
+    await refuse('codex');
+  });
+  it('Claude Code\'s, handed to the app by a variable: the same', () => {
+    expect(vraiCompteDans(bac, { CLAUDE_CODE_OAUTH_TOKEN: jeton })).toContain('la connexion de claude');
+    expect(vraiCompteDans(bac, { CLAUDE_CODE_OAUTH_TOKEN: `${jeton}-${MARQUE}` })).toBe('');
+    expect(vraiCompteDans(bac, { CLAUDE_CODE_OAUTH_TOKEN: '' })).toBe('');
+  });
+  it('a program that writes its made-up sign-in again keeps the mark', () => {
+    const lu = JSON.parse(connexionInventee({ auth_mode: 'chatgpt', OPENAI_API_KEY: null, tokens: { access_token: jeton, refresh_token: 'un mot' }, last_refresh: '2026-12-25T18:00:00.000Z' }));
+    expect([lu.auth_mode, lu.OPENAI_API_KEY, lu.last_refresh]).toEqual(['chatgpt', null, '2026-12-25T18:00:00.000Z']);
+    ecrire(path.join(bac, '.codex', 'auth.json'), JSON.stringify({ tokens: lu.tokens, last_refresh: '2027-01-02T08:00:00.000Z', auth_mode: 'chatgpt' }, null, 2));
+    expect(vraiCompteDans(bac)).toBe('');
+  });
+  it('a signed token keeps its three parts, and what it says', () => {
+    const { t } = JSON.parse(connexionInventee({ t: 'ZW50ZXRl.Y29ycHM.c2ln' }));
+    expect(t.split('.').slice(0, 2)).toEqual(['ZW50ZXRl', 'Y29ycHM']);
+    expect(t.split('.')[2]).toMatch(/^[\w-]+$/);
+    // A strict reader decodes the signature too: its length is one base64url can have.
+    expect(t.split('.')[2].length % 4).toBe(0);
+    expect(t).toContain(MARQUE);
+  });
+  it('nothing to mark: said when it is made, not when the app starts', () => expect(() => connexionInventee({ auth_mode: 'chatgpt' })).toThrow('MARQUE'));
+  it('every test of ours that writes one makes it with the mark', () => {
+    const E2E = path.resolve('e2e');
+    const noms = [...new Set(PLACES.map(([, f]) => path.posix.basename(f)))];
+    const ecrites = essaisDe(E2E).flatMap((f) => fs.readFileSync(f, 'utf8').split('\n').filter((l) => l.includes('writeFileSync(') && noms.some((n) => l.includes(`'${n}'`))).map((l) => `${path.basename(f)}: ${l.trim()}`));
+    expect(ecrites.filter((l) => !l.includes('connexionInventee(') && !l.includes('madeUpLogin()'))).toEqual([]);
+    expect(ecrites.map((l) => l.split(':')[0]).sort()).toEqual(['codex-endpoint-no-connectors.spec.ts', 'codex-launch-reads.spec.ts']);
+    expect(fs.readFileSync(path.join(E2E, 'codex-endpoint-no-connectors.spec.ts'), 'utf8')).toMatch(/function madeUpLogin\(\): string \{[^]*?return connexionInventee\(/);
+  });
+});
+
+describe('R46: to know whose a sign-in is, nothing is opened outside the sandbox', () => {
+  /** Whoever starts the test: a made-up folder where every sign-in and every setting is, and where opening anything fails. */
+  let [moi, bac] = ['', ''];
+  let ouverts: string[] = [];
+  let pieges: { mockRestore: () => void }[] = [];
+  const dehors = (f: unknown) => String(f).startsWith(moi + path.sep) || String(f) === moi;
+  beforeEach(() => {
+    [moi, bac, ouverts] = [path.join(home, 'moi'), path.join(home, 'bac'), []];
+    fs.mkdirSync(bac);
+    for (const f of Object.values(PROGRAMMES).flatMap((p) => [...p.connexion, ...p.reglages])) ecrire(path.join(moi, f), JSON.stringify({ token: faux(f) }));
+    ecrire(path.join(moi, '.tars-private', 'settings-secrets.json'), JSON.stringify({ cle: faux('R46 Tars') }));
+    vi.stubEnv('E2E_REEL', '0');
     vi.stubEnv('HOME', moi);
     vi.stubEnv('USERPROFILE', moi);
+    vi.stubEnv('TARS_CLI_MATRIX_GROK_HOME', path.join(moi, '.grok'));
+    vi.stubEnv('TARS_CLI_MATRIX_ANTIGRAVITY_HOME', path.join(moi, '.gemini'));
+    const lui = { ...nodeOs.userInfo(), homedir: moi };
+    pieges = [vi.spyOn(nodeOs, 'homedir').mockReturnValue(moi), vi.spyOn(nodeOs, 'userInfo').mockReturnValue(lui as never)];
+    const f = nodeFs as unknown as Record<string, (...a: unknown[]) => unknown>;
+    for (const nom of ['readFileSync', 'openSync', 'readdirSync', 'opendirSync', 'copyFileSync', 'cpSync', 'createReadStream', 'readFile', 'open', 'readdir']) {
+      const vrai = f[nom];
+      pieges.push(vi.spyOn(f, nom).mockImplementation((...a: unknown[]) => {
+        if (dehors(a[0])) { ouverts.push(String(a[0])); throw new Error('opened outside the sandbox'); }
+        return vrai.apply(nodeFs, a);
+      }));
+    }
   });
-  const connexion = (v: string) => JSON.stringify({ tokens: { access_token: v, token_type: 'authorization_code', account_id: 'un-compte' } });
-  it.each([['at its place', ['.codex', 'auth.json']], ['in another folder', ['ailleurs', 'codex-home', 'auth.json']], ['in a settings file of another program', ['.qwen', 'settings.json']]])('%s: not started, and the value is not said', async (_quoi, ou) => {
-    const jeton = faux(`R39 ${ou.join('/')}`);
-    ecrire(path.join(moi, '.codex', 'auth.json'), connexion(jeton));
-    ecrire(path.join(bac, ...ou), JSON.stringify({ env: { X: 1 }, copie: jeton }));
-    const err = await launchSandboxed(lance as never, bac, {}).catch((e: Error) => e) as Error;
-    expect(err.message).toContain('codex');
-    expect(err.message).toContain('essais-reels.mjs');
-    for (let i = 0; i + 8 <= jeton.length; i++) expect(err.message).not.toContain(jeton.slice(i, i + 8));
-    expect(lance.launch).not.toHaveBeenCalled();
+  afterEach(() => { for (const p of pieges) p.mockRestore(); });
+  it('the trap holds: whoever opens it is seen', () => {
+    expect(() => nodeFs.readFileSync(path.join(nodeOs.homedir(), '.codex', 'auth.json'))).toThrow('outside the sandbox');
+    expect(ouverts).toHaveLength(1);
   });
-  it('handed to the app by a variable', () => {
-    const jeton = faux('R39 variable');
-    ecrire(path.join(moi, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: jeton } }));
-    expect(vraiCompteDans(bac, { CLAUDE_CODE_OAUTH_TOKEN: jeton })).toContain('claude');
+  it.each<[string, () => string | undefined, string]>([
+    ['no sign-in', () => undefined, ''],
+    ['a made-up one', () => connexionInventee({ tokens: { access_token: 'un-mot' } }), ''],
+    ['one without the mark', () => JSON.stringify({ tokens: { access_token: faux('R46 copie') } }), 'codex'],
+  ])('%s in the sandbox', (_quoi, texte, dit) => {
+    const connexion = texte();
+    if (connexion) ecrire(path.join(bac, '.codex', 'auth.json'), connexion);
+    ecrire(path.join(bac, '.qwen', 'settings.json'), JSON.stringify({ model: { name: 'm' } }));
+    const compte = vraiCompteDans(bac, { ANTHROPIC_API_KEY: 'sk-ant-api03-e2e' });
+    expect(ouverts).toEqual([]);
+    if (dit) expect(compte).toContain(dit); else expect(compte).toBe('');
   });
-  it.skipIf(process.platform === 'win32')('a link to it, in another folder of the sandbox', () => {
-    ecrire(path.join(moi, '.codex', 'auth.json'), connexion(faux('R39 lien')));
-    fs.mkdirSync(path.join(bac, 'codex-home'));
-    fs.symlinkSync(path.join(moi, '.codex', 'auth.json'), path.join(bac, 'codex-home', 'auth.json'));
-    expect(vraiCompteDans(bac)).toContain('hors du bac');
-  });
-  it('a made-up sign-in that shares its plain words with the real one: started', async () => {
-    ecrire(path.join(moi, '.codex', 'auth.json'), connexion(faux('R39 vrai')));
-    ecrire(path.join(bac, '.codex', 'auth.json'), connexion(faux('R39 invente')));
-    await expect(launchSandboxed(lance as never, bac, {})).rejects.toThrow('lancee');
-  });
-  it('what was read to compare is not kept in mind', () => {
-    const jeton = faux('R39 memoire');
-    ecrire(path.join(moi, '.codex', 'auth.json'), connexion(jeton));
-    expect(vraiCompteDans(bac)).toBe('');
-    expect(redactSecrets(jeton)).toBe(jeton);
+  it.skipIf(process.platform === 'win32').each(['the file', 'its folder'])('a link to the real one, %s: refused without following it', (quoi) => {
+    if (quoi === 'its folder') fs.symlinkSync(path.join(moi, '.codex'), path.join(bac, '.codex'));
+    else { fs.mkdirSync(path.join(bac, '.codex')); fs.symlinkSync(path.join(moi, '.codex', 'auth.json'), path.join(bac, '.codex', 'auth.json')); }
+    expect(vraiCompteDans(bac)).toContain('codex');
+    expect(ouverts).toEqual([]);
   });
 });
 
