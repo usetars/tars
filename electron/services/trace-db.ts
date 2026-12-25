@@ -1,7 +1,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { Worker } from 'worker_threads';
-import { LocalTraceDb } from './trace-db-local';
+import { LocalTraceDb, type LeftOutKept } from './trace-db-local';
+import type { ListRules } from './trace-gate';
 import type { UploadPayload } from './trace-upload';
 
 /**
@@ -22,7 +23,7 @@ import type { UploadPayload } from './trace-upload';
 type Asked<F> = F extends (...args: infer A) => infer R ? (...args: A) => Promise<R> : never;
 /** The store's calls that only its own thread may make: pieces, transactions and what it is told at its start. */
 type Inside = 'close' | 'inTransaction' | 'setBodiesDropped' | 'waitForLock' | 'scanTotals' | 'sweepStep' | 'sweepOrder' | 'freedBy' | 'foreseeing' | 'counted' | 'counting' | 'sweeping' | 'removing' | 'exporting'
-  | 'leftOut' | 'removingLeftOut' | 'readingQueued';
+  | 'leftOut' | 'countingLeftOut' | 'findingLeftOut' | 'readingQueued';
 
 export type TraceDb = { [K in Exclude<keyof LocalTraceDb, Inside>]: Asked<LocalTraceDb[K]> } & {
   /** The sessions that may be used to train models, as the private list says now: from the next call on. */
@@ -30,8 +31,8 @@ export type TraceDb = { [K in Exclude<keyof LocalTraceDb, Inside>]: Asked<LocalT
   /** What was asked so far that records something of a session, and is not done yet, never is: recording was turned off. */
   dropWaiting(): void;
   /**
-   * Every call made so far answered, and those their answers made: true, or false when `ms` ran out first. A count for
-   * the share state (readQueued) is not waited for: it writes nothing, and lets the others by.
+   * Every call made so far answered, and those their answers made: true, or false when `ms` ran out first. A count
+   * (COUNTS) is not waited for: it writes nothing, and lets the others by.
    */
   idle(ms: number): Promise<boolean>;
   /** What was asked is done, then the store is closed. */
@@ -48,12 +49,42 @@ const RECORDS: ReadonlySet<string> = new Set<keyof LocalTraceDb>([
   'recordVerdict', 'addVerdictLinks', 'refreshGates',
 ]);
 
+/** The calls that only count, in pieces: a quit does not wait for them (idle). */
+const COUNTS: ReadonlySet<string> = new Set<keyof LocalTraceDb>(['readQueued', 'keptLeftOut', 'leftOutOf']);
+
 /** Beside this file once compiled, inside app.asar too, where Electron's worker threads read. */
 const WORKER_FILE = path.join(__dirname, 'trace-db-worker.js');
 
 /** `then` with a call's answer: at once when the store answers in place (a unit test's), else when its thread does. */
 export function whenAnswered<T, R>(answer: T | Promise<T>, then: (value: T) => R | Promise<R>): R | Promise<R> {
   return answer instanceof Promise ? answer.then(then) : then(answer);
+}
+
+/** What went and what is there afterwards; or how many went before it failed, and whether it had begun to delete. */
+export type LeftOutRemoval = { deleted: number; kept: LeftOutKept[] } | { deleted: number; failed: { error: string; nothingDeleted: boolean } };
+type LeftOutCalls = { [K in 'leftOutOf' | 'removeOneLeftOut' | 'keptLeftOut']: (...args: Parameters<LocalTraceDb[K]>) => ReturnType<LocalTraceDb[K]> | Promise<ReturnType<LocalTraceDb[K]>> };
+
+/**
+ * The sessions one harness and model left out are deleted for, on the owner's word: `shown` is the number the window
+ * showed, and nothing goes when there are more by now. They are found first, all of them or none. Then each is one call
+ * of its own, with the list as it stands at that moment: the store reads the session again and leaves it when the list
+ * no longer leaves it out under that model (trace-store.ts removeOneLeftOut). The first failure ends it.
+ */
+export async function removeLeftOut(db: LeftOutCalls, rules: () => ListRules, what: { harness: string; model: string }, shown: number): Promise<LeftOutRemoval> {
+  let deleted = 0;
+  let nothingDeleted = true;
+  try {
+    const found = await db.leftOutOf(rules(), what);
+    if (found.length <= shown) {
+      for (const traceId of found) {
+        nothingDeleted = false;
+        deleted += await db.removeOneLeftOut(rules(), what, traceId);
+      }
+    }
+    return { deleted, kept: await db.keptLeftOut(rules()) };
+  } catch (err) {
+    return { deleted, failed: { error: (err as Error).message, nothingDeleted } };
+  }
 }
 
 export function openTraceDb(file: string, trainable: { has(traceId: string): boolean; all(): string[] }): TraceDb {
@@ -100,7 +131,7 @@ function inThread(file: string, trainable: string[]): TraceDb {
       for (let quiet = 0; quiet < 3;) {
         if (Date.now() > until) return false;
         // A few turns with nothing asked: an answer may ask for more.
-        quiet = [...pending.values()].some(p => p.call !== 'readQueued') ? 0 : quiet + 1;
+        quiet = [...pending.values()].some(p => !COUNTS.has(p.call)) ? 0 : quiet + 1;
         await new Promise(r => setTimeout(r, 5));
       }
       return true;

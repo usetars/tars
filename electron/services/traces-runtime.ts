@@ -19,7 +19,7 @@ import {
   CORRECTION_WINDOW_MS, boundOutcomeTasks, type InterventionDuring, type InterventionEvent, type RequestCancel, type TraceEvent,
   type TraceStart, type TraceTask, type TurnAuthor, type WireRecord,
 } from './trace-store';
-import { openTraceDb, whenAnswered, type TraceDb } from './trace-db';
+import { openTraceDb, removeLeftOut as removeLeftOutOf, whenAnswered, type LeftOutRemoval, type TraceDb } from './trace-db';
 import type { LeftOutKept, WouldDelete } from './trace-db-local';
 import { keepingAll, limitsOf, ownLimits, savedLimits, widest, type OwnLimits, type TraceLimits } from './trace-limits';
 import { RecordingPause, TRACES_MIN_FREE_BYTES, TRACES_RESUME_FREE_BYTES, recordingNotice, type RecordingMoment, type RecordingState } from './recording-pause';
@@ -1506,16 +1506,29 @@ function listRules(): ListRules {
   return { pairs, excludeClosedModels };
 }
 
-/** The recorded sessions of what the owner's list leaves out now (trace-db-local.ts LeftOutKept): counted, never deleted by itself. */
-export function keptLeftOut(): LeftOutKept[] | Promise<LeftOutKept[]> {
+/** The count of what the list leaves out that is under way, and the list it goes by. */
+let leftOutCount: { list: string; answer: Promise<LeftOutKept[]> } | undefined;
+
+/**
+ * The recorded sessions of what the owner's list leaves out now (trace-db-local.ts LeftOutKept): counted, never deleted
+ * by itself. Asks by the same list share the count under way, which ends on the store as it is at its end.
+ */
+export async function keptLeftOut(): Promise<LeftOutKept[]> {
   if (!store && !fs.existsSync(TRACES_DB_FILE)) return [];
-  return traceStore().keptLeftOut(listRules());
+  const rules = listRules();
+  const list = JSON.stringify(rules);
+  if (leftOutCount?.list === list) return leftOutCount.answer;
+  const own = { list, answer: Promise.resolve(traceStore().keptLeftOut(rules)) };
+  leftOutCount = own;
+  try { return await own.answer; } finally { if (leftOutCount === own) leftOutCount = undefined; }
 }
 
 /** Those of one harness and model deleted, on the owner's word: `shown` is the number they were shown. */
-export function removeLeftOut(what: { harness: string; model: string }, shown: number): { deleted: number; kept: LeftOutKept[] } | Promise<{ deleted: number; kept: LeftOutKept[] }> {
+export async function removeLeftOut(what: { harness: string; model: string }, shown: number): Promise<LeftOutRemoval> {
   if (!store && !fs.existsSync(TRACES_DB_FILE)) return { deleted: 0, kept: [] };
-  return traceStore().removeLeftOut(listRules(), what, shown);
+  const removal = await removeLeftOutOf(traceStore(), listRules, what, shown);
+  if ('failed' in removal) console.error(`[traces] the sessions the list leaves out: ${removal.deleted} deleted, then ${removal.failed.error}`);
+  return removal;
 }
 
 /** The trace gate of a live session, as it stands now. */
@@ -1622,6 +1635,7 @@ export function stopTracesRuntime(): void {
   workspace = null;
   sweeping = 'no';
   sweepsUnderWay = 0;
+  leftOutCount = undefined;
   limitsUnknown = false;
   // What was asked before is done first, then its thread closes the file (flushTraces waited for it at a quit).
   void store?.close();

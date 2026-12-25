@@ -412,15 +412,19 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
   // The sessions already recorded of a model or a pair the owner has since left out: they stay, shown by harness and
   // model, and go one model at a time, on the owner's word for the number they were shown.
   ipcMain.handle('traces:keptLeftOut', () => keptLeftOut());
-  ipcMain.handle('traces:removeLeftOut', (_e, raw: unknown, shown: unknown) => {
+  ipcMain.handle('traces:removeLeftOut', async (_e, raw: unknown, shown: unknown) => {
     const { harness, model } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     if (typeof harness !== 'string' || typeof model !== 'string') return { ok: false, error: 'Nothing was deleted: Tars does not know what to delete.' };
-    return whenAnswered(removeLeftOut({ harness, model }, typeof shown === 'number' && shown > 0 ? shown : 0), (r) => {
-      const there = r.kept.find(k => k.harness === harness && k.model === model)?.sessions ?? 0;
-      if (!r.deleted && there) return { ok: false, error: `There are ${there} now. Nothing was deleted.`, kept: r.kept };
-      if (r.deleted) tell('traces:changed');
-      return { ok: true, deleted: r.deleted, kept: r.kept };
-    });
+    const r = await removeLeftOut({ harness, model }, typeof shown === 'number' && shown > 0 ? shown : 0);
+    if ('failed' in r) {
+      if (r.failed.nothingDeleted) return { ok: false, error: 'Tars could not read which sessions to delete. Nothing was deleted.' };
+      tell('traces:changed');
+      return { ok: false, error: `Tars could not finish: ${r.deleted} deleted before it stopped. Read the count again.` };
+    }
+    const there = r.kept.find(k => k.harness === harness && k.model === model)?.sessions ?? 0;
+    if (!r.deleted && there) return { ok: false, error: `There are ${there} now. Nothing was deleted.`, kept: r.kept };
+    if (r.deleted) tell('traces:changed');
+    return { ok: true, deleted: r.deleted, kept: r.kept };
   });
 
   ipcMain.handle('traces:list', (_e, filter: unknown) => traceStore().list(cleanFilter(filter)));

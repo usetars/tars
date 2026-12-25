@@ -121,8 +121,12 @@ export class LocalTraceDb extends TraceStore {
 
   /** The sessions kept of what the owner's list leaves out now, by harness and model, the most first. Nothing is deleted. */
   keptLeftOut(rules: ListRules): LeftOutKept[] {
+    return whole(this.countingLeftOut(rules));
+  }
+
+  *countingLeftOut(rules: ListRules): Pieces<LeftOutKept[]> {
     const groups = new Map<string, LeftOutKept>();
-    for (const s of this.leftOut(rules)) {
+    for (const s of yield* this.readingLeftOut(rules)) {
       const key = JSON.stringify([s.harness, s.model]);
       const g = groups.get(key);
       if (g) { g.sessions++; g.to = s.startedAt; } else groups.set(key, { harness: s.harness, model: s.model, sessions: 1, from: s.startedAt, to: s.startedAt });
@@ -130,18 +134,21 @@ export class LocalTraceDb extends TraceStore {
     return [...groups.values()].sort((a, b) => b.sessions - a.sessions || a.from - b.from);
   }
 
-  /**
-   * Those of one harness and model deleted, on the owner's word: `shown` is the number the window showed. Nothing goes
-   * when there are more by now, or when the list lets that model through again. What is there afterwards, either way.
-   */
-  removeLeftOut(rules: ListRules, what: { harness: string; model: string }, shown: number): { deleted: number; kept: LeftOutKept[] } {
-    return whole(this.removingLeftOut(rules, what, shown));
+  /** Those of one harness and model: what a deletion looks at, one by one (trace-db.ts removeLeftOut). */
+  leftOutOf(rules: ListRules, what: { harness: string; model: string }): string[] {
+    return whole(this.findingLeftOut(rules, what));
   }
 
-  *removingLeftOut(rules: ListRules, what: { harness: string; model: string }, shown: number): Pieces<{ deleted: number; kept: LeftOutKept[] }> {
-    const ids = (yield* this.unlocked(() => this.leftOut(rules))).filter(s => s.harness === what.harness && s.model === what.model).map(s => s.traceId);
-    const deleted = ids.length > 0 && ids.length <= shown ? (yield* this.removing({ traceIds: ids })).deleted : 0;
-    return { deleted, kept: yield* this.unlocked(() => this.keptLeftOut(rules)) };
+  *findingLeftOut(rules: ListRules, what: { harness: string; model: string }): Pieces<string[]> {
+    return (yield* this.readingLeftOut(rules)).filter(s => s.harness === what.harness && s.model === what.model).map(s => s.traceId);
+  }
+
+  private *readingLeftOut(rules: ListRules): Pieces<NonNullable<ReturnType<TraceStore['leftOut']>>> {
+    for (;;) {
+      const left = yield* this.unlocked(() => this.leftOut(rules, VIEW_MS));
+      if (left) return left;
+      yield;
+    }
   }
 
   *exporting(file: string, filter: TraceFilter): Pieces<{ sessions: number }> {
@@ -172,4 +179,4 @@ function whole<T>(pieces: Pieces<T>): T {
 }
 
 /** The calls cut in pieces, by name, and the generator that does each. */
-export const LONG = { stats: 'counting', sweep: 'sweeping', wouldDelete: 'foreseeing', remove: 'removing', removeLeftOut: 'removingLeftOut', exportTo: 'exporting', readQueued: 'readingQueued' } as const;
+export const LONG = { stats: 'counting', sweep: 'sweeping', wouldDelete: 'foreseeing', remove: 'removing', keptLeftOut: 'countingLeftOut', leftOutOf: 'findingLeftOut', exportTo: 'exporting', readQueued: 'readingQueued' } as const;

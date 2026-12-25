@@ -399,7 +399,8 @@ below). A session is traced only when all of these hold (`trace-gate.ts`):
   was kept, and at sending every request of a session is checked again.
 - a model or a pair the owner takes off the list stops being recorded and sent, and what was recorded of it stays: the
   window counts those sessions by harness and model (`traces:keptLeftOut`), and they go only on the owner's word
-  (`traces:removeLeftOut`, refused when there are more than the number shown).
+  (`traces:removeLeftOut`, refused when there are more than the number shown). Each is read again as it is deleted, by the
+  list as it stands then: one the list lets through by that time stays. A count that could not be finished deletes nothing.
 
 Recording turned off holds at once (`recordingSettingsChanged` in `services/traces-runtime.ts`), for the sessions
 already open too: each ends there, what it recorded stays, and nothing more is written of it, neither a request, a

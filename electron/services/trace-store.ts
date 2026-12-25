@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as zlib from 'zlib';
 import { createHash, randomBytes } from 'crypto';
-import { modelLeftOut, type ListRules, type RequestModels } from './trace-gate';
+import { modelLeftOut, type ListRules } from './trace-gate';
 import type { MaskNumber, MaskType } from './trace-scrub';
 import { maskedReport } from '../utils/report-path';
 import {
@@ -964,13 +964,13 @@ export interface QueuedSessions {
 }
 
 /** One session's own, which never changes, and the models of its requests up to the row `upto`: all of them at `seq`. */
-interface SendFacts { seq: number; upto: number; of: Omit<QueuedSessions, 'requests' | 'sessions'>; models: Map<string, { asked?: string; served?: string }> }
+interface SendFacts { seq: number; upto: number; startedAt: number; of: Omit<QueuedSessions, 'requests' | 'sessions'>; models: Map<string, { asked?: string; served?: string }> }
 
 export class TraceStore {
   private db: Database.Database;
   private bodiesDropped = false;
   private keepsEvery = false;
-  /** What decides whether each session may be sent, kept from one share state to the next: only what is new is read. */
+  /** What decides whether each session may be sent, or is left out, kept from one count to the next: only what is new is read. Never what a deletion goes by. */
   private readonly sendFacts = new Map<string, SendFacts>();
   /** What makes a stamped session trainable; none given, no session is (it fails closed). */
   private readonly trainable: Trainable;
@@ -1575,10 +1575,10 @@ export class TraceStore {
   private readFacts(traceId: string, seq: number): SendFacts | undefined {
     let f = this.sendFacts.get(traceId);
     if (!f) {
-      const t = this.db.prepare('SELECT project_path, agent_id, harness, model, endpoint_id FROM traces WHERE trace_id = ?').get(traceId) as Row | undefined;
+      const t = this.db.prepare('SELECT project_path, agent_id, harness, model, endpoint_id, started_at FROM traces WHERE trace_id = ?').get(traceId) as Row | undefined;
       if (!t) return undefined;
       f = {
-        seq: -1, upto: 0, models: new Map(),
+        seq: -1, upto: 0, startedAt: num(t.started_at), models: new Map(),
         of: { projectPath: String(t.project_path), agentId: String(t.agent_id), harness: String(t.harness ?? ''), model: String(t.model ?? ''), endpointId: String(t.endpoint_id ?? '') },
       };
       this.sendFacts.set(traceId, f);
@@ -2488,20 +2488,52 @@ export class TraceStore {
     }).immediate();
   }
 
-  /** The sessions kept of what the list leaves out now, oldest first, each with the model that is left out. Reads only. */
-  leftOut(rules: ListRules): Array<{ traceId: string; harness: string; model: string; startedAt: number }> {
-    const requests = new Map<string, RequestModels[]>();
-    for (const r of this.db.prepare('SELECT DISTINCT trace_id, model_requested, model_served FROM requests').all() as Row[]) {
-      const id = String(r.trace_id);
-      const models = { asked: optStr(r.model_requested), served: optStr(r.model_served) };
-      const known = requests.get(id);
-      if (known) known.push(models); else requests.set(id, [models]);
+  /**
+   * The sessions kept of what the list leaves out now, oldest first, each with the model that is left out. Reads only.
+   * Undefined when their requests' models are not all read within `ms`, never a part of the answer: the next call goes
+   * on from there. An answer is the store at one moment, a session changed since it was read being read again first.
+   */
+  leftOut(rules: ListRules, ms = Infinity): Array<{ traceId: string; harness: string; model: string; startedAt: number }> | undefined {
+    const until = Date.now() + ms;
+    const all: Array<{ traceId: string; facts: SendFacts }> = [];
+    let read = false;
+    for (const { traceId, seq } of this.changeSeqs()) {
+      let facts = this.sendFacts.get(traceId);
+      while (facts?.seq !== seq) {
+        // One read at least in each call, so that the calls always come to an end.
+        if (read && Date.now() >= until) return undefined;
+        read = true;
+        facts = this.readFacts(traceId, seq);
+        if (!facts) break;
+      }
+      if (facts) all.push({ traceId, facts });
     }
-    return (this.db.prepare('SELECT trace_id, harness, model, started_at FROM traces ORDER BY started_at, trace_id').all() as Row[]).flatMap((r) => {
-      const [traceId, harness] = [String(r.trace_id), String(r.harness)];
-      const model = modelLeftOut(rules, { harness, model: String(r.model), requests: requests.get(traceId) ?? [] });
-      return model === undefined ? [] : [{ traceId, harness, model, startedAt: num(r.started_at) }];
-    });
+    return all.flatMap(({ traceId, facts: { of: { harness, model }, startedAt, models } }) => {
+      const out = modelLeftOut(rules, { harness, model, requests: [...models.values()] });
+      return out === undefined ? [] : [{ traceId, harness, model: out, startedAt }];
+    }).sort((a, b) => a.startedAt - b.startedAt || (a.traceId < b.traceId ? -1 : 1));
+  }
+
+  /** Every session with its last change, read from the indexes of `traces` alone (uploadMarks says why). */
+  private changeSeqs(): Array<{ traceId: string; seq: number }> {
+    return this.db.transaction(() => {
+      const seqs = new Map((this.db.prepare('SELECT rowid AS r, updated_seq AS seq FROM traces WHERE updated_seq > 0 ORDER BY updated_seq').all() as Array<{ r: number; seq: number }>).map(x => [x.r, x.seq]));
+      return (this.db.prepare('SELECT rowid AS r, trace_id AS id FROM traces ORDER BY trace_id').all() as Array<{ r: number; id: string }>)
+        .map(({ r, id }) => ({ traceId: id, seq: seqs.get(r) ?? 0 }));
+    })();
+  }
+
+  /**
+   * Deletes this session if the list, as given, leaves it out under this harness and model: how many went. It is read
+   * again here, in the transaction that deletes it, never from what an earlier count kept of it.
+   */
+  removeOneLeftOut(rules: ListRules, what: { harness: string; model: string }, traceId: string, now = Date.now()): number {
+    return this.db.transaction(() => {
+      const t = this.db.prepare('SELECT harness, model FROM traces WHERE trace_id = ?').get(traceId) as Row | undefined;
+      if (!t || String(t.harness) !== what.harness) return 0;
+      if (modelLeftOut(rules, { harness: what.harness, model: String(t.model), requests: this.requestModels(traceId) }) !== what.model) return 0;
+      return this.deleteTraces([traceId], 'user', now);
+    }).immediate();
   }
 
   /** The sessions a deletion names or selects. */
