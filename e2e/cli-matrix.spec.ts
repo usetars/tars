@@ -62,11 +62,11 @@ const labelOf = (a: Agent) => a.label ?? a.provider;
 // To reproduce a few cells only: E2E_MATRIX_ONLY=claude,codex (providers or labels; `grok` runs both grok agents),
 // E2E_MATRIX_SHELL=partial-classic or partial-new, which is also how each shell is given a machine of its own. The word
 // says it: a shell alone is no green matrix, e2e/matrix-both.mjs reads the two together.
-const ONLY = process.env.E2E_MATRIX_ONLY ? new Set(process.env.E2E_MATRIX_ONLY.split(',')) : null;
+const ONLY = process.env.E2E_MATRIX_ONLY === undefined ? null : new Set(process.env.E2E_MATRIX_ONLY.split(',').map((name) => name.trim()));
 const RUN = ONLY ? AGENTS.filter((a) => ONLY.has(a.provider) || ONLY.has(labelOf(a))) : AGENTS;
-// A name that is no CLI, or one CLI alone, leaves no pair: not one cell to be red.
+// A name that is no CLI, none at all, or one CLI alone leaves no pair: not one cell to be red.
 const UNKNOWN = [...(ONLY ?? [])].filter((name) => !AGENTS.some((a) => a.provider === name || labelOf(a) === name));
-if (UNKNOWN.length) throw new Error(`E2E_MATRIX_ONLY names no CLI of the matrix: ${UNKNOWN.join(', ')}`);
+if (UNKNOWN.length) throw new Error(`E2E_MATRIX_ONLY names no CLI of the matrix: ${UNKNOWN.map((name) => name || '(empty)').join(', ')}`);
 if (RUN.length < 2) throw new Error('E2E_MATRIX_ONLY takes two CLIs at least: the matrix plays pairs');
 const SHELL = process.env.E2E_MATRIX_SHELL;
 // Any other word would leave both shells out, and the run green with nothing played.
