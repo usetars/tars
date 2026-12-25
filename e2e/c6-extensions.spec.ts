@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
-import { launchSandboxed, listenForErrors, markWhatsNewSeen, recordValues, stepShot, removeHome } from './fixture.mjs';
+import { answerNewPrograms, launchSandboxed, listenForErrors, newProgramsAsked, markWhatsNewSeen, recordValues, stepShot, removeHome } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
@@ -98,7 +98,8 @@ test('settings extensions: two tabs, and a tool server added, renamed and remove
     expect(listed.length, 'only the user\'s own server, none of Tars\'s').toBe(1);
     await stepShot(page, '02-tool-servers');
 
-    // 3. Add one.
+    // 3. Add one: a new program, so Tars asks (new-program-question.spec.ts), and once for the whole spec.
+    await answerNewPrograms(app, ['Allow']);
     await page.getByRole('button', { name: 'Add a tool server' }).click();
     await expect(head(page)).toHaveText('Add a tool server');
     const add = page.getByRole('button', { name: 'Add the tool server' });
@@ -151,6 +152,7 @@ test('settings extensions: two tabs, and a tool server added, renamed and remove
     // The form showed the key masked (#970): renamed, it keeps the value saved under the old name (renamedFrom).
     expect(s.servers()['team-calendar']).toMatchObject({ env: { CALENDAR_TOKEN: 'e2e-calendar-value' } });
     keep({ fileAfterRename: Object.keys(s.servers()) });
+    expect(await newProgramsAsked(app), 'the rename asked again').toHaveLength(1);
 
     // 5. Remove, through the dialog.
     await row(page, 'team-calendar').getByRole('button', { name: 'Edit' }).click();

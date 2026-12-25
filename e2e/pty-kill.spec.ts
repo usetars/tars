@@ -59,7 +59,11 @@ test('twenty terminals ended through every kill site raise no AttachConsole fail
   fs.writeFileSync(path.join(dataDir, 'agents.json'), '[]');
   fs.writeFileSync(path.join(dataDir, 'projects.json'), JSON.stringify([project]));
   fs.writeFileSync(path.join(dataDir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
-  fs.writeFileSync(path.join(dataDir, 'app-settings.json'), JSON.stringify({ ollamaBaseUrl: 'http://127.0.0.1:9', autoStartAgentsOnLaunch: false }, null, 2));
+  fs.writeFileSync(path.join(dataDir, 'app-settings.json'), JSON.stringify({
+    ollamaBaseUrl: 'http://127.0.0.1:9', autoStartAgentsOnLaunch: false,
+    // The path agent:update gives below, already in the settings: no new program, so Tars asks nothing (2.1.3).
+    tasmaniaServerPath: `${process.execPath}.other`,
+  }, null, 2));
 
   const app: ElectronApplication = await launchSandboxed(electron, home, {
     env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: port, DOROTHY_E2E: '1' },

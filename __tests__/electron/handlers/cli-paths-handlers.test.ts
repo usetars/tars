@@ -92,6 +92,7 @@ describe('cli-paths-handlers', () => {
       getAppSettings: () => mockSettings as any,
       setAppSettings: (s: unknown) => { mockSettings = s as Record<string, unknown>; },
       saveAppSettings: vi.fn(),
+      allowNewPrograms: async () => null,
     });
   }
 

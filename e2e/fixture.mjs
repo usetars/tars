@@ -921,6 +921,28 @@ export function writeNodeCli(file, source) {
   return shim;
 }
 
+/**
+ * The question about a new program (electron/services/new-program-question.ts) stood in for, or it would wait on the
+ * screen for a click: 'Allow' or 'Cancel' in turn, then Cancel. Every other dialog is shown as it was. What was asked,
+ * with whether it was on a window, is newProgramsAsked()'s.
+ */
+export async function answerNewPrograms(app, answers = []) {
+  await app.evaluate(({ dialog }, answers) => {
+    globalThis.__newPrograms = [];
+    const show = dialog.showMessageBox.bind(dialog);
+    dialog.showMessageBox = async (...args) => {
+      const options = args.at(-1);
+      if (options?.message !== 'Allow a new program?') return show(...args);
+      globalThis.__newPrograms.push({ detail: options.detail, buttons: [...options.buttons], onWindow: args.length > 1 });
+      return { response: answers.shift() === 'Allow' ? 1 : 0, checkboxChecked: false };
+    };
+  }, answers);
+}
+
+export async function newProgramsAsked(app) {
+  return app.evaluate(() => globalThis.__newPrograms);
+}
+
 /** The tailnet the sandbox's `tailscale` reports: a name no machine has, and the first address of the tailnet range. */
 const FAKE_TAILNET = { name: 'tars-sandbox.example.ts.net', ip: '100.64.0.1' };
 

@@ -325,12 +325,15 @@ describe('~/.claude.json, through ensureProjectTrusted', () => {
 });
 
 describe("Claude's settings.json, through settings:save", () => {
-  const save = (settings: Record<string, unknown>) => handlers.get('settings:save')!({}, settings) as Promise<{ success: boolean }>;
-  const settingsNow = { env: { A: '1' }, hooks: { Stop: [{ command: 'on-stop.sh' }] }, permissions: { allow: ['Bash(git:*)'], deny: [] } };
+  const mainFrame = {};
+  const webContents = { mainFrame };
+  const win = { isDestroyed: () => false, webContents };
+  const save = (settings: Record<string, unknown>) => handlers.get('settings:save')!({ sender: webContents, senderFrame: mainFrame }, settings) as Promise<{ success: boolean }>;
+  const settingsNow = { includeCoAuthoredBy: true, env: { A: '1' }, hooks: { Stop: [{ command: 'on-stop.sh' }] }, permissions: { allow: ['Bash(git:*)'], deny: [] } };
 
   beforeEach(() => {
     handlers.clear();
-    registerIpcHandlers(deps());
+    registerIpcHandlers(Object.assign(deps(), { getMainWindow: () => win }) as never);
     fs.mkdirSync(path.dirname(claudeSettings()), { recursive: true });
     fs.writeFileSync(claudeSettings(), JSON.stringify(settingsNow, null, 2));
   });
@@ -338,7 +341,7 @@ describe("Claude's settings.json, through settings:save", () => {
   it('leaves the previous file whole when the write dies halfway', async () => {
     const undo = cutWrites(path.dirname(claudeSettings()), () => {}, { die: true });
     try {
-      await save({ env: { A: '2' } });
+      await save({ includeCoAuthoredBy: false });
     } finally {
       undo();
     }
@@ -351,19 +354,19 @@ describe("Claude's settings.json, through settings:save", () => {
     const seenMidway: unknown[] = [];
     const undo = cutWrites(path.dirname(claudeSettings()), () => seenMidway.push(readAsJson(claudeSettings())));
     try {
-      expect(await save({ env: { A: '2' } })).toMatchObject({ success: true });
+      expect(await save({ includeCoAuthoredBy: false })).toMatchObject({ success: true });
     } finally {
       undo();
     }
 
     expect(seenMidway.length, 'the write was not cut into, so this proves nothing').toBeGreaterThan(0);
     for (const seen of seenMidway) expect(seen).toEqual(settingsNow);
-    expect(readAsJson(claudeSettings())).toMatchObject({ env: { A: '2' }, hooks: settingsNow.hooks });
+    expect(readAsJson(claudeSettings())).toEqual({ ...settingsNow, includeCoAuthoredBy: false });
   });
 
   it('writes nothing when the save changes nothing', async () => {
     const writes = await writesUnder(path.dirname(claudeSettings()), () =>
-      save({ env: { A: '1' }, permissions: { allow: ['Bash(git:*)'], deny: [] } }));
+      save({ includeCoAuthoredBy: true }));
 
     expect(writes).toEqual([]);
   });
@@ -824,7 +827,7 @@ describe('~/.claude/mcp.json, from the MCP settings page', () => {
 
   beforeEach(() => {
     handlers.clear();
-    registerMcpConfigHandlers();
+    registerMcpConfigHandlers(async () => null);
     writeMcpJson();
   });
 
