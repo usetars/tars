@@ -156,6 +156,12 @@ export function setMainWindowGetter(fn: () => BrowserWindow | null) {
   _getMainWindow = fn;
 }
 
+/** The window is told of every check that failed, the automatic ones too: an "Up to date" on the screen is not known any more. */
+function checkFailed() {
+  _getMainWindow?.()?.webContents.send('app:update-check-failed');
+  return { error: true };
+}
+
 export async function checkForUpdates() {
   try {
     // autoUpdater.checkForUpdates() returns null when app is not packed (dev mode), and in a packaged app it cannot
@@ -173,19 +179,23 @@ export async function checkForUpdates() {
     try {
       const mainWindow = _getMainWindow?.() ?? null;
       const info = await checkGitHubRelease(mainWindow);
-      if (!info) {
-        return { error: true };
-      }
+      if (!info) return checkFailed();
       return { devMode: false, fallback: true };
     } catch (fallbackErr) {
       console.error('GitHub API fallback also failed:', fallbackErr);
-      return { error: true };
+      return checkFailed();
     }
   }
 }
 
-export function downloadUpdate() {
-  return autoUpdater.downloadUpdate();
+/** Never rejects: a download that fails is said to the window, which otherwise stays on its percentage. */
+export async function downloadUpdate() {
+  try {
+    return await autoUpdater.downloadUpdate();
+  } catch (err) {
+    console.error('update download failed:', err);
+    _getMainWindow?.()?.webContents.send('app:update-error', 'the download failed');
+  }
 }
 
 /**

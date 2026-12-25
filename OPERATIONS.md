@@ -908,9 +908,10 @@ Windows the fallback offers the release's `*Setup*.exe`, this architecture's fir
 missing `latest.yml`, and the fallback finds no file to offer.
 
 **A release with no file for the system is said as it is**, on macOS, Windows and Linux: Settings ›
-General › Updates reads "2.1.3 is out, with no Windows file yet" (or Linux, Mac, Intel Mac), never
+General › Updates reads "2.1.3 is out, with no Windows file" (or Linux, Mac, Intel Mac), never
 "Up to date", which means that nothing newer is out. A file GitHub is still receiving is not there
-yet. A check that got no answer, or one it could not read, says "the check failed", with Retry.
+yet. A check that got no answer, or one it could not read, says "the check failed", with Retry, and an
+automatic one that fails takes an "Up to date" off the screen. A download that fails says so too.
 These decisions are `electron/platform/update-feed.ts`;
 `__tests__/electron/platform/update-feed.test.ts` fails when `build.publish` and
 `GITHUB_REPO` part, or when `build.win` gets a feed of its own.

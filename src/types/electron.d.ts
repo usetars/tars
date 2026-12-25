@@ -3308,6 +3308,8 @@ export interface ElectronAPI {
       latestVersion: string;
       noFileFor?: string;
     }) => void) => () => void;
+    /** A check that failed, asked for or automatic: whether Tars is up to date is not known. */
+    onUpdateCheckFailed: (callback: () => void) => () => void;
     onDownloadProgress: (callback: (progress: {
       percent: number;
       bytesPerSecond: number;

@@ -13,7 +13,7 @@ interface UpdateInfo {
   releaseUrl?: string;
 }
 
-type UpdateState = 'idle' | 'checking' | 'up-to-date' | 'no-file' | 'update-available' | 'downloading' | 'downloaded' | 'error';
+type UpdateState = 'idle' | 'checking' | 'up-to-date' | 'no-file' | 'update-available' | 'downloading' | 'downloaded' | 'check-failed' | 'error';
 
 const clock = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
@@ -57,6 +57,10 @@ export function UpdateRow() {
         setCheckedAt(clock(new Date()));
       }));
     }
+    // What a check that failed leaves unknown is "Up to date" alone: an update found, or on its way, is still there.
+    if (updates.onUpdateCheckFailed) {
+      unsubs.push(updates.onUpdateCheckFailed(() => setState(s => (s === 'checking' || s === 'up-to-date' ? 'check-failed' : s))));
+    }
     return () => unsubs.forEach(fn => fn());
   }, []);
 
@@ -70,9 +74,6 @@ export function UpdateRow() {
       if (result?.devMode) {
         setState('error');
         setError('only a packaged Tars can update');
-      } else if (result?.error) {
-        setState('error');
-        setError('the check failed');
       }
     } catch (err) {
       setState('error');
@@ -111,7 +112,7 @@ export function UpdateRow() {
       line = { text: 'Up to date', tone: 'text-text-muted', title: checkedAt ? `checked ${checkedAt}` : undefined };
       break;
     case 'no-file':
-      line = { text: `${latest} is out, with no ${info?.noFileFor} file yet`, tone: 'text-text-muted' };
+      line = { text: `${latest} is out, with no ${info?.noFileFor} file`, tone: 'text-text-muted' };
       break;
     case 'update-available':
       control = (
@@ -128,6 +129,10 @@ export function UpdateRow() {
       break;
     case 'downloaded':
       control = <Button size="sm" variant="primary" onClick={() => window.electronAPI?.updates?.quitAndInstall()}>Restart to update</Button>;
+      break;
+    case 'check-failed':
+      line = { text: 'the check failed', tone: 'text-status-error' };
+      control = <Button size="sm" onClick={check}><RotateCcw className="w-3 h-3" />Retry</Button>;
       break;
     case 'error':
       line = { text: error || 'the update failed', tone: 'text-status-error' };
