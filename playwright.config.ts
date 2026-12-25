@@ -2,17 +2,17 @@ import { defineConfig, type ReporterDescription } from '@playwright/test';
 import * as path from 'node:path';
 import { DEV_PORT } from './e2e/ports.mjs';
 
+// What a part of the suite played, for e2e/parts.mjs, which reads it when the
+// run ends and names the file. A `--reporter` on the command line takes this
+// one away, and the part is then red: nothing says what it played.
+const partReport: ReporterDescription[] = process.env.E2E_PART_REPORT ? [['json', { outputFile: process.env.E2E_PART_REPORT }]] : [];
+
 // One directory per run, named once here in the runner and handed to the
 // workers through the environment, which they inherit: each process loads this
 // file, and a stamp taken in each would name a different folder. The run's
 // artefacts land in it (traces, screenshots, values.json, command.txt), and
 // E2E_RUN_DIR names it outright.
 process.env.E2E_RUN_DIR ||= path.join('test-results', 'runs', new Date().toISOString().replace(/[:.]/g, '-'));
-
-// What a part of the suite played, for e2e/parts.mjs, which reads it when the
-// run ends and names the file. A `--reporter` on the command line takes this
-// one away, and the part is then red: nothing says what it played.
-const partReport: ReporterDescription[] = process.env.E2E_PART_REPORT ? [['json', { outputFile: process.env.E2E_PART_REPORT }]] : [];
 
 export default defineConfig({
   testDir: './e2e',
