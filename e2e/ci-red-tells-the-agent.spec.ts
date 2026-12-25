@@ -22,12 +22,14 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 5. main's red is told to the orchestrator, once;
  * 6. turned off, gh is asked no more; on again, the red of the pause is told to nobody, and a new one is;
  * 7. gh is asked one read-only query a read, which never names the repository of the project that is off, whose
- *    orchestrator is told nothing.
+ *    orchestrator is told nothing;
+ * 8. a draft's red tells nobody, nor does it once the pull request is just marked ready; ten minutes after, no run
+ *    having started again, it is told once, as a red of the draft. The stand-in gh gives the hour, nothing waits.
  *
- * Red on four mutants of ci-watch.ts: without `state.told[key] = now` after a note is typed (3: told again and again);
+ * Red on six mutants of ci-watch.ts: without `state.told[key] = now` after a note is typed (3: told again and again);
  * with 'CANCELLED' in RED, which is what reading the state of the whole gives (4: told of a cancellation); without
  * `forget` when the switch changes (6: told the red of the pause); with every project taken as on once one is
- * (7: the other's repository is read).
+ * (7: the other's repository is read); with a draft that is told, or its red told as soon as it is ready (8).
  *
  * Skipped on Windows: the stand-in gh is a script, which execFile cannot run there, and the stand-in agents start
  * through ConPTY. ci-watch.test.ts holds the rules on every platform. The artefact: values.json (the notes typed, what
@@ -46,6 +48,8 @@ const MAIN = '4'.repeat(40);
 const MAIN_RED = '5'.repeat(40);
 const PAUSED = '6'.repeat(40);
 const AFTER = '7'.repeat(40);
+const MENDED = '8'.repeat(40);
+const DRAFTED = '9'.repeat(40);
 const LOG = `https://github.com/${REPO}/actions/runs/100/job/200`;
 const AGENTS = { lead: 'aaaa1111-0000-4000-8000-0000000000c1', author: 'bbbb2222-0000-4000-8000-0000000000c1', other: 'cccc3333-0000-4000-8000-0000000000c1', off: 'dddd4444-0000-4000-8000-0000000000c1' };
 
@@ -105,14 +109,18 @@ test('a red check on a pull request is told once to the agent that wrote it, acr
   // What GitHub says now, in the shape of the one query. The state of the whole is given too, as GitHub words it: a
   // cancelled check makes it a FAILURE. Tars does not ask for it.
   const says = path.join(home, 'github.json');
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
   const commit = (oid: string, conclusion: string) => ({ oid, message: 'a change', statusCheckRollup: {
     state: conclusion === 'SUCCESS' ? 'SUCCESS' : 'FAILURE',
-    contexts: { nodes: [{ __typename: 'CheckRun', name: 'unit', status: 'COMPLETED', conclusion, detailsUrl: LOG }] },
+    contexts: { nodes: [{ __typename: 'CheckRun', name: 'unit', status: 'COMPLETED', conclusion, detailsUrl: LOG,
+      startedAt: ago(60), checkSuite: { workflowRun: { createdAt: ago(60), workflow: { id: 'W_ci' } } } }] },
   } });
-  const github = (pull: [string, string], main: Array<[string, string]>) => fs.writeFileSync(says, JSON.stringify({ data: { viewer: { login: 'e2e-owner' }, r0: {
+  /** `draft`: it is one. `readyFor`: how many minutes ago it was marked ready, its run having begun an hour ago. */
+  const github = (pull: [string, string], main: Array<[string, string]>, { draft = false, readyFor }: { draft?: boolean; readyFor?: number } = {}) => fs.writeFileSync(says, JSON.stringify({ data: { viewer: { login: 'e2e-owner' }, r0: {
     nameWithOwner: REPO, viewerPermission: 'ADMIN',
     defaultBranchRef: { name: 'main', target: { history: { nodes: main.map(c => commit(...c)) } } },
-    pullRequests: { nodes: [{ number: 42, state: 'OPEN', isDraft: true, isCrossRepository: false, headRefName: 'feat/quay', author: { login: 'e2e-owner' },
+    pullRequests: { nodes: [{ number: 42, state: 'OPEN', isDraft: draft, isCrossRepository: false, headRefName: 'feat/quay', author: { login: 'e2e-owner' },
+      timelineItems: { nodes: readyFor === undefined ? [] : [{ createdAt: ago(readyFor) }] },
       commits: { nodes: [{ commit: commit(...pull) }] } }] },
   } } }));
   github([GREEN, 'SUCCESS'], [[MAIN, 'SUCCESS']]);
@@ -231,6 +239,25 @@ test('a red check on a pull request is told once to the agent that wrote it, acr
     github([AFTER, 'FAILURE'], [[MAIN_RED, 'FAILURE'], [MAIN, 'SUCCESS']]);
     await expect.poll(() => notes('author')[1] ?? '', { timeout: 60_000, message: 'the red after the pause told to its author' }).toContain(AFTER);
 
+    // 8. A green, which ends the row of reds; then a draft's red, ready just now, and ready for eleven minutes.
+    const quiet = async (step: string) => {
+      await sixReads();
+      keep({ [step]: all() });
+      expect(all(), step).toEqual({ lead: 1, author: 2, other: 0, off: 0 });
+    };
+    const mainNow: Array<[string, string]> = [[MAIN_RED, 'FAILURE'], [MAIN, 'SUCCESS']];
+    github([MENDED, 'SUCCESS'], mainNow);
+    await quiet('afterMended');
+    github([DRAFTED, 'FAILURE'], mainNow, { draft: true });
+    await quiet('aDraftsRed');
+    github([DRAFTED, 'FAILURE'], mainNow, { readyFor: 0 });
+    await quiet('justReady');
+    github([DRAFTED, 'FAILURE'], mainNow, { readyFor: 11 });
+    await expect.poll(() => notes('author')[2] ?? '', { timeout: 60_000, message: 'the red of the draft told once it has been ready ten minutes' }).toContain(DRAFTED);
+    await sixReads();
+    keep({ draftNote: notes('author')[2] });
+    expect(notes('author')[2]).toContain('dates from when the pull request was a draft');
+
     // 7. One read-only query each time, and nothing of the project that is off.
     keep({ asked: reads()[0], reads: reads().length });
     for (const args of reads()) {
@@ -241,7 +268,7 @@ test('a red check on a pull request is told once to the agent that wrote it, acr
       expect(args[3]).not.toContain('e2e-pier');
     }
     keep({ atTheEnd: all() });
-    expect(all()).toEqual({ lead: 1, author: 2, other: 0, off: 0 });
+    expect(all()).toEqual({ lead: 1, author: 3, other: 0, off: 0 });
   } finally {
     recordValues(values);
     await app.close().catch(() => undefined);

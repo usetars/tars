@@ -50,6 +50,17 @@ import { privatePath } from '../../../electron/constants';
  * 22. A project whose folder changed is still on under its new one; one that has no agent left is still read; or it
  *     comes back to every red of its absence.
  * 23. The folder of a project that is off, inside the folder of one that is on, is read with it.
+ *
+ * A draft, then ready (written before that rule's code, 25/12). GitHub keeps the draft's run listed beside the next one:
+ * 24. A draft tells somebody: a red, or a check that was not played, from GitHub or from a file.
+ * 25. A red of a run started since it is ready waits, or is said to date from the draft.
+ * 26. The draft's red is told as soon as it is ready; or the end of a run the draft started is taken for a new red.
+ * 27. It is told although a new run replaced it: one that is green, one still under way after the ten minutes, or one
+ *     whose job of that name is not there yet.
+ * 28. It is never told when nothing started again; or told twice; or without saying that it dates from the draft; or
+ *     hidden by a new run that was skipped or cancelled, or by another workflow's job of the same name.
+ * 29. Back to a draft, it still tells; or, ready again, the ten minutes are counted from the first time.
+ * 30. A restart of Tars loses what waits, or has it told twice.
  */
 
 const REPO = 'acme/harbor';
@@ -63,7 +74,8 @@ const check = (name: string, conclusion: string | null, more: Check = {}): Check
 const red = [check('unit', 'FAILURE'), check('checks', 'FAILURE')];
 const green = [check('unit', 'SUCCESS')];
 
-let pr: { oid: string; checks: Check[]; author: string; fork: boolean; draft: boolean; state: string; branch: string; message: string };
+/** `ready`: when it was last marked ready for review, for one that was a draft. */
+let pr: { oid: string; checks: Check[]; author: string; fork: boolean; draft: boolean; ready?: string; state: string; branch: string; message: string };
 let main: Array<{ oid: string; checks: Check[]; message?: string }>;
 let permission: string;
 let calls: string[][];
@@ -85,6 +97,7 @@ const answer = () => JSON.stringify({ data: { viewer: { login: 'ours' }, r0: {
   defaultBranchRef: { name: 'main', target: { history: { nodes: main.map(c => commit(c.oid, c.checks, c.message)) } } },
   pullRequests: { nodes: [{
     number: 73, state: pr.state, isDraft: pr.draft, isCrossRepository: pr.fork, headRefName: pr.branch, author: { login: pr.author },
+    timelineItems: { nodes: pr.ready ? [{ createdAt: pr.ready }] : [] },
     commits: { nodes: [{ commit: commit(pr.oid, pr.checks, pr.message) }] },
   }] },
 } } });
@@ -342,6 +355,135 @@ describe('a red reaches the one agent that can repair it, once', () => {
     expect(text).not.toContain('evil.example');
     expect(text).not.toContain('y'.repeat(100));
     expect(text).toContain(`https://github.com/${REPO}/pull/73/checks`);
+  });
+});
+
+describe('a draft, then ready', () => {
+  /** The minute it is marked ready is 0. */
+  const T = Date.UTC(2026, 11, 25, 12);
+  const at = (minute: number) => new Date(T + minute * 60_000).toISOString();
+  const passAt = (minute: number) => ciWatchPass(deps(), T + minute * 60_000);
+  /** A check of a GitHub Actions run that began at that minute. */
+  const of = (began: number, name: string, conclusion: string | null, workflow = 'W_ci', started = began): Check =>
+    check(name, conclusion, { startedAt: at(started), checkSuite: { workflowRun: { createdAt: at(began), workflow: { id: workflow } } } });
+  const old = () => [of(-30, 'unit', 'FAILURE')];
+  const DATED = /dates from when the pull request was a draft/i;
+  const ready = (minute = 0) => { pr = { ...pr, draft: false, ready: at(minute) }; };
+  /** Read once green, then a draft whose run is red. */
+  const draftRed = async () => {
+    await passAt(-60);
+    pr = { ...pr, draft: true, checks: old() };
+    await passAt(-20);
+  };
+
+  it('24. a draft tells nobody, whatever says it, and however long', async () => {
+    await draftRed();
+    ended({ ended: at(-25) }); ended({ check: 'linux', result: 'not_played', ended: at(-25) });
+    await passAt(-15); await passAt(24 * 60);
+    expect(told).toEqual([]);
+  });
+
+  it.each([
+    ['GitHub', () => { pr.checks = [...old(), of(1, 'unit', 'FAILURE')]; }],
+    ['a check of no workflow', () => { pr.checks = [...old(), check('vendor', 'FAILURE', { startedAt: at(1), checkSuite: { workflowRun: null } })]; }],
+    ['a commit status', () => { pr.checks = [...old(), { __typename: 'StatusContext', context: 'vendor', state: 'FAILURE', targetUrl: LOG, createdAt: at(1) }]; }],
+    ['a file', () => { ended({ ended: at(1) }); }],
+  ])('25. a new red, from %s, is told at once, once, and not as the draft\'s', async (_name, change) => {
+    await draftRed();
+    ready(); change();
+    await passAt(2); await passAt(3); await passAt(20);
+    expect(to()).toEqual(['author']);
+    expect(told[0].text).not.toMatch(DATED);
+  });
+
+  it('26. the red of the draft waits, and so does one that ends later in a run the draft started', async () => {
+    await draftRed();
+    ready();
+    await passAt(0); await passAt(9);
+    pr.checks = [of(-30, 'unit', 'FAILURE', 'W_ci', 3)];
+    await passAt(9);
+    expect(told).toEqual([]);
+  });
+
+  it('27. a new run that is green: nobody, then nor later, the draft\'s red still listed', async () => {
+    await draftRed();
+    ended({ ended: at(-25) });
+    ready();
+    await passAt(1);
+    pr.checks = [...old(), of(1, 'unit', 'SUCCESS')]; ended({ result: 'green', ended: at(4) });
+    await passAt(5); await passAt(60);
+    expect(told).toEqual([]);
+  });
+
+  it.each([
+    ['that job', [of(1, 'unit', null)]], ['another job first', [of(1, 'build', 'SUCCESS'), of(1, 'lint', null)]],
+  ])('27. a new run under way with %s replaces the draft\'s, past the ten minutes too, and its own red is told', async (_name, checks) => {
+    await draftRed();
+    ready(); pr.checks = [...old(), ...checks];
+    await passAt(5); await passAt(40);
+    expect(told).toEqual([]);
+    pr.checks = [...old(), of(1, 'unit', 'FAILURE')];
+    await passAt(41);
+    expect(to()).toEqual(['author']);
+    expect(told[0].text).not.toMatch(DATED);
+  });
+
+  it.each([
+    ['nothing', () => undefined], ['a run skipped whole', () => { pr.checks = [...old(), of(1, 'unit', 'SKIPPED')]; }],
+    ['a run cancelled whole', () => { pr.checks = [...old(), of(1, 'unit', 'CANCELLED')]; }],
+    ['another workflow, with a job of the same name', () => { pr.checks = [...old(), of(1, 'unit', 'SUCCESS', 'W_docs')]; }],
+  ])('28. %s started again: told once, ten minutes after, as a red of the draft', async (_name, change) => {
+    await draftRed();
+    ready(); change();
+    await passAt(9);
+    expect(told).toEqual([]);
+    await passAt(11); await passAt(13);
+    expect(to()).toEqual(['author']);
+    expect(told[0].text).toMatch(DATED);
+  });
+
+  it('28. so is one that only a file says, and one that waited at the first read', async () => {
+    pr = { ...pr, draft: true }; ended({ ended: at(-25) });
+    ready();
+    await passAt(3);
+    expect(told).toEqual([]);
+    await passAt(11); await passAt(13);
+    expect(to()).toEqual(['author']);
+    expect(told[0].text).toMatch(DATED);
+  });
+
+  it('29. back to a draft, silence; ready again, ten minutes from then', async () => {
+    await draftRed();
+    ready();
+    await passAt(5);
+    pr.draft = true;
+    await passAt(20);
+    ready(21);
+    await passAt(25);
+    expect(told).toEqual([]);
+    await passAt(32);
+    expect(to()).toEqual(['author']);
+  });
+
+  it('30. Tars restarted at each step: one alert, neither lost nor twice', async () => {
+    await draftRed();
+    resetCiWatch();
+    ready();
+    await passAt(3);
+    resetCiWatch();
+    await passAt(11);
+    expect(to()).toEqual(['author']);
+    resetCiWatch();
+    await passAt(13);
+    expect(to()).toEqual(['author']);
+  });
+
+  it('30. closed from the draft until long after it was ready: told once', async () => {
+    await draftRed();
+    resetCiWatch();
+    ready();
+    await passAt(600); await passAt(602);
+    expect(to()).toEqual(['author']);
   });
 });
 
