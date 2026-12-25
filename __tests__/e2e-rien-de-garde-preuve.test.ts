@@ -70,6 +70,9 @@ const valeur = faux('R34');
 const lancer = (cas: string, env: Record<string, string> = {}, ...args: string[]) => {
   ecrire(path.join(home, 'bac', '.codex', 'auth.json'), JSON.stringify({ tokens: { access_token: valeur } }));
   ecrire(path.join(home, 'valeur.txt'), valeur);
+  // e2e/fixture.mjs reads this one from the folder it is started in.
+  const splash = path.join('src', 'components', 'Splash.tsx');
+  ecrire(path.join(home, splash), fs.readFileSync(path.resolve(splash)));
   const r = spawnSync(process.execPath, [path.resolve('node_modules', '@playwright', 'test', 'cli.js'), 'test', '-c', path.join(FIXTURE, 'playwright.config.ts'), ...args], {
     encoding: 'utf8', cwd: home, env: { ...process.env, E2E_REEL: '1', ESSAI_CAS: cas, ESSAI_BAC: path.join(home, 'bac'), ESSAI_VALEUR_DANS: path.join(home, 'valeur.txt'), ESSAI_SORTIE: run, TMPDIR: home, TEMP: home, TMP: home, ...env },
   });
