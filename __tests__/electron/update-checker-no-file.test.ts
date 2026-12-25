@@ -13,13 +13,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  *  4. GitHub does not answer, or answers something that cannot be read (no version, no list of files): Tars says it is
  *     up to date, when it does not know.
  *  5. The installed version is the latest, or newer than it: Tars speaks of a missing file, when nothing is missed.
- *  6. electron-updater finds the update in its own feed, whose files are all for the other Mac: it is offered, and its
- *     download can only fail. A Mac with Apple silicon that runs the Intel app can take either.
+ *  6. electron-updater finds the update in its own feed, whose files are all for other systems, or which lists none: it
+ *     is offered, and its download can only fail. A Mac with Apple silicon that runs the Intel app can take either;
+ *     Windows on ARM that runs the x64 app keeps to the x64 one.
  *  7. electron-updater does not look at all in a packaged app (on Linux, one that is not an AppImage): Tars takes it
  *     for a development run.
  *  8. A check that fails, the automatic one among them, is not said to the window: an "Up to date" from an earlier
  *     check stays on the screen, when Tars no longer knows.
  *  9. A download that fails is not said to the window, which stays on its percentage, or rejects into the page.
+ * 10. The automatic check failed before Settings was opened: nothing says so there. Or it is still said once a later
+ *     check went through.
  */
 
 const { updater, electronApp } = vi.hoisted(() => ({
@@ -30,12 +33,13 @@ vi.mock('electron-updater', () => ({ autoUpdater: updater }));
 vi.mock('electron', () => ({ BrowserWindow: vi.fn(), app: electronApp }));
 vi.mock('../../electron/constants', () => ({ GITHUB_REPO: 'usetars/tars' }));
 
-import { checkForUpdates, downloadUpdate, initAutoUpdater, setMainWindowGetter } from '../../electron/services/update-checker';
+import { checkForUpdates, downloadUpdate, initAutoUpdater, lastCheckFailed, setMainWindowGetter } from '../../electron/services/update-checker';
 
 const SYSTEMS = [
   ['darwin', 'arm64', 'Mac', 'Tars-2.1.3-arm64.dmg'],
   ['darwin', 'x64', 'Intel Mac', 'Tars-2.1.3.dmg'],
   ['win32', 'x64', 'Windows', 'Tars-Setup-2.1.3.exe'],
+  ['win32', 'arm64', 'Windows', 'Tars-Setup-2.1.3-arm64.exe'],
   ['linux', 'x64', 'Linux', 'Tars-2.1.3-x86_64.AppImage'],
   ['linux', 'arm64', 'Linux', 'Tars-2.1.3-arm64.AppImage'],
 ] as const;
@@ -43,7 +47,8 @@ const SYSTEMS = [
 const OTHERS: Record<string, string[]> = {
   'darwin arm64': ['Tars-Setup-2.1.3.exe', 'Tars-Windows-2.1.3-x64.zip', 'latest.yml', 'Tars-2.1.3-x86_64.AppImage'],
   'darwin x64': ['Tars-2.1.3-arm64.dmg', 'Tars-2.1.3-arm64-mac.zip', 'latest-mac.yml', 'Tars-Windows-2.1.3-x64.zip'],
-  'win32 x64': ['Tars-2.1.3-arm64.dmg', 'Tars-2.1.3-arm64-mac.zip', 'latest-mac.yml', 'Tars-Windows-2.1.3-x64.zip'],
+  'win32 x64': ['Tars-2.1.3-arm64.dmg', 'Tars-2.1.3-arm64-mac.zip', 'latest-mac.yml', 'Tars-Windows-2.1.3-x64.zip', 'Tars-Setup-2.1.3-arm64.exe'],
+  'win32 arm64': ['Tars-2.1.3-arm64.dmg', 'Tars-2.1.3-arm64-mac.zip', 'latest-mac.yml', 'Tars-Windows-2.1.3-x64.zip', 'Tars-Setup-2.1.3-x64.exe'],
   'linux x64': ['Tars-2.1.3-arm64.dmg', 'Tars-2.1.3-arm64-mac.zip', 'Tars-Setup-2.1.3.exe', 'Tars-2.1.3-arm64.AppImage'],
   'linux arm64': ['Tars-2.1.3-arm64.dmg', 'Tars-2.1.3-arm64-mac.zip', 'Tars-Setup-2.1.3.exe', 'Tars-2.1.3-x86_64.AppImage'],
 };
@@ -101,6 +106,7 @@ describe.each(SYSTEMS)('on %s %s', (system, cpu, named, file) => {
     ['a refusal', () => vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 403 })))],
     ['no version', () => answer({ message: 'Moved' })],
     ['a version that is not one', () => answer(release('engine-latest', []))],
+    ['a test version, which Tars never publishes', () => answer(release('v2.1.4-beta.1', []))],
     ['no list of files', () => answer(release('v2.1.3', undefined))],
   ])('4 and 8. %s: a failed check, said as one to the window and as nothing else', async (_, github) => {
     github();
@@ -124,18 +130,22 @@ describe.each(SYSTEMS)('on %s %s', (system, cpu, named, file) => {
 
 describe('6. what electron-updater found in its own feed', () => {
   /** What the window is told once electron-updater reports the update with these files. */
-  const found = async (...urls: string[]) => {
+  const heardWith = async (files: Array<{ url: string }> | undefined) => {
     answer({ body: 'notes' });
     initAutoUpdater(() => ({ webContents: { send } }) as never);
     const heard = updater.on.mock.calls.find(([name]) => name === 'update-available')![1];
-    await heard({ version: '2.1.3', files: urls.map(url => ({ url })) });
-    return send.mock.calls[0];
+    await heard({ version: '2.1.3', files });
+    return send.mock.calls;
   };
-  const NO_FILE = ['app:update-not-available', { currentVersion: '2.1.2', latestVersion: '2.1.3', noFileFor: 'Intel Mac' }];
+  const found = async (...urls: string[]) => (await heardWith(urls.map(url => ({ url }))))[0];
+  const noFile = (named: string) => ['app:update-not-available', { currentVersion: '2.1.2', latestVersion: '2.1.3', noFileFor: named }];
 
-  it('an Intel Mac, and files for Apple silicon only: no file for it', async () => {
-    runOn('darwin', 'x64');
-    expect(await found('Tars-2.1.3-arm64-mac.zip', 'Tars-2.1.3-arm64.dmg')).toEqual(NO_FILE);
+  it.each(SYSTEMS)('%s %s: the other systems\' files only, no file, or no list: no file for it, and nothing offered', async (system, cpu, named) => {
+    runOn(system, cpu);
+    for (const files of [OTHERS[`${system} ${cpu}`].map(url => ({ url })), [], undefined]) {
+      vi.clearAllMocks();
+      expect(await heardWith(files)).toEqual([noFile(named)]);
+    }
   });
 
   it.each([
@@ -143,11 +153,32 @@ describe('6. what electron-updater found in its own feed', () => {
     ['Apple silicon', 'darwin', 'arm64', false, ['Tars-2.1.3-arm64-mac.zip']],
     ['Apple silicon running the Intel app', 'darwin', 'x64', true, ['Tars-2.1.3-arm64-mac.zip']],
     ['Windows', 'win32', 'x64', false, ['Tars-Setup-2.1.3.exe']],
+    ['Windows on ARM running the x64 app', 'win32', 'x64', true, ['Tars-Setup-2.1.3-x64.exe']],
     ['Linux', 'linux', 'arm64', false, ['Tars-2.1.3-arm64.AppImage']],
   ] as const)('%s: the update is offered', async (_, system, cpu, translated, urls) => {
     runOn(system, cpu);
     electronApp.runningUnderARM64Translation = translated;
     expect((await found(...urls))[0]).toBe('app:update-available');
+  });
+});
+
+describe('10. a check that failed before Settings was opened', () => {
+  it('is still known, and no longer once a check went through, with GitHub or with electron-updater', async () => {
+    runOn('win32', 'x64');
+    const fails = async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+      updater.checkForUpdates.mockRejectedValue(new Error('offline'));
+      await checkForUpdates();
+      expect(lastCheckFailed()).toBe(true);
+    };
+    await fails();
+    answer(release('v2.1.2', []));
+    await checkForUpdates();
+    expect(lastCheckFailed()).toBe(false);
+    await fails();
+    updater.checkForUpdates.mockResolvedValue({ updateInfo: { version: '2.1.3' } });
+    await checkForUpdates();
+    expect(lastCheckFailed()).toBe(false);
   });
 });
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as semver from 'semver';
 import { HttpError } from 'builder-util-runtime';
 import { GitHubProvider } from 'electron-updater/out/providers/GitHubProvider';
@@ -132,8 +132,13 @@ describe('the notes the window shows are the app release\'s own (4)', () => {
   /** Eleven engine releases since the app's last one: v2.1.0 is out of the feed GitHub serves. */
   const CROWDED = feedOf(['engine-latest', ...Array.from({ length: 10 }, (_, i) => `engine-v3.0.${10 - i}`)]);
   const api: string[] = [];
+  // The one file of the stand-in release is a Mac's: an update without a file for the system is not offered at all
+  // (update-checker-no-file.test.ts), and these cases are about the notes.
+  const system = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  afterEach(() => { Object.defineProperty(process, 'platform', system); });
   beforeEach(() => {
     api.length = 0;
+    Object.defineProperty(process, 'platform', { ...system, value: 'darwin' });
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       api.push(String(url));
       if (String(url) === 'https://api.github.com/repos/usetars/tars/releases/tags/v2.1.0') {

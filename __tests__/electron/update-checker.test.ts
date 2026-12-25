@@ -89,7 +89,7 @@ describe('update-checker', () => {
       initAutoUpdater(() => win);
 
       const handler = getEventHandler('update-available');
-      await handler({ version: '2.0.0', releaseNotes: 'what releases.atom said' });
+      await handler({ version: '2.0.0', releaseNotes: 'what releases.atom said', files: [{ url: 'Tars-2.0.0-mac.zip' }] });
 
       expect(mockFetch.mock.calls[0][0]).toBe('https://api.github.com/repos/usetars/tars/releases/tags/v2.0.0');
       expect(win.webContents.send).toHaveBeenCalledWith('app:update-available', {
@@ -106,7 +106,7 @@ describe('update-checker', () => {
       initAutoUpdater(() => win);
 
       const handler = getEventHandler('update-available');
-      await handler({ version: '2.0.0', releaseNotes: [{ note: 'something' }] });
+      await handler({ version: '2.0.0', releaseNotes: [{ note: 'something' }], files: [{ url: 'Tars-2.0.0-mac.zip' }] });
 
       expect(win.webContents.send).toHaveBeenCalledWith('app:update-available', expect.objectContaining({
         releaseNotes: '',
@@ -156,7 +156,7 @@ describe('update-checker', () => {
 
       const handler = getEventHandler('update-available');
       // Should not throw, nor reject
-      await expect(handler({ version: '2.0.0', releaseNotes: '' })).resolves.toBeUndefined();
+      await expect(handler({ version: '2.0.0', releaseNotes: '', files: [{ url: 'Tars-2.0.0-mac.zip' }] })).resolves.toBeUndefined();
     });
   });
 

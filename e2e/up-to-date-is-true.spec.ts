@@ -19,12 +19,19 @@ import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
  *  2. GitHub does not answer, and the row stays on a dead button, or says "Up to date";
  *  3. the installed version is the latest, and the row does not say "Up to date";
  *  4. an automatic check fails later, and the row keeps the "Up to date" of the check before it;
- *  5. the download of an update fails, and the row stays on its percentage, or Retry checks instead of downloading.
+ *  5. the download of an update fails, and the row stays on its percentage, or Retry checks instead of downloading;
+ *  6. electron-updater finds an update with files for other systems only, or with none, and it is offered;
+ *  7. the first automatic check fails, before Settings is opened or while its row says nothing yet, and it stays silent;
+ *  8. the download fails in the panel the sidebar opens, which goes back to its offer without a word, or cannot retry.
  *
  * Reproduce: npx tsc -p electron/tsconfig.json && npx playwright test e2e/up-to-date-is-true.spec.ts
  */
 const SYSTEM = process.platform === 'win32' ? 'Windows' : process.platform === 'linux' ? 'Linux' : process.arch === 'x64' ? 'Intel Mac' : 'Mac';
 /** A release's files for the systems other than this one. */
+/** The file this system installs, as a release names it. */
+const OWN = process.platform === 'win32' ? 'Tars-Setup-99.0.0.exe'
+  : process.platform === 'linux' ? `Tars-99.0.0-${process.arch === 'arm64' ? 'arm64' : 'x86_64'}.AppImage`
+    : `Tars-99.0.0${process.arch === 'arm64' ? '-arm64' : ''}-mac.zip`;
 const OTHERS = process.platform === 'darwin' ? ['Tars-Setup-99.0.0.exe', 'latest.yml'] : ['Tars-99.0.0-arm64.dmg', 'Tars-99.0.0-arm64-mac.zip', 'latest-mac.yml'];
 
 test('the update row says "Up to date" only when it is', async () => {
@@ -53,23 +60,52 @@ test('the update row says "Up to date" only when it is', async () => {
       (globalThis as unknown as { release: unknown }).release = value;
     }, { tag_name: tag, html_url: 'https://example.com/', body: '', assets: OTHERS.map(name => ({ name, state: 'uploaded', browser_download_url: `https://example.com/${name}` })) });
 
+    const offline = () => app.evaluate(() => { (globalThis as unknown as { release: unknown }).release = null; });
+
     const page = await app.firstWindow();
     listenForErrors(page, errors);
     await markWhatsNewSeen(page, WHATS_NEW_STORAGE_KEY, String(LATEST_RELEASE.id));
     await page.setViewportSize({ width: 1440, height: 900 });
+    // The automatic check, as main.ts runs it: nobody clicked.
+    const dist = path.resolve('electron', 'dist');
+    const automatic = () => app.evaluate(async (_electron, folder) =>
+      process.mainModule!.require(`${folder}/services/update-checker.js`).checkForUpdates(), dist);
+
+    // 7. The first one fails before Settings is opened.
+    expect(await automatic()).toEqual({ error: true });
     await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
     const updates = await openSettingsBlock(page, 'general', { timeout: 90_000 });
     const line = updates.locator('[data-update-line]');
     const check = updates.getByRole('button', { name: 'Check now', exact: true });
 
-    // 2. GitHub does not answer.
+    const retry = updates.getByRole('button', { name: 'Retry', exact: true });
+    await expect(line).toHaveText('the check failed', { timeout: 15_000 });
+    await stepShot(page, 'failed-before-settings');
+
+    // 7. And while the row says nothing yet: a check went through, then the page was opened again.
+    await release(`v${version}`);
+    await retry.click();
+    await expect(line).toHaveText('Up to date', { timeout: 15_000 });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await openSettingsBlock(page, 'general', { timeout: 90_000 });
+    await expect(check).toBeVisible();
+    await expect(line).toHaveCount(0);
+    await offline();
+    expect(await automatic()).toEqual({ error: true });
+    await expect(line).toHaveText('the check failed', { timeout: 15_000 });
+
+    // 2. GitHub does not answer what the person asks.
+    await release(`v${version}`);
+    await retry.click();
+    await expect(line).toHaveText('Up to date', { timeout: 15_000 });
+    await offline();
     await check.click();
     await expect(line).toHaveText('the check failed', { timeout: 15_000 });
     await stepShot(page, 'offline');
 
     // 1. A newer release, with the other systems' files only. Retry is a new check.
     await release('v99.0.0');
-    await updates.getByRole('button', { name: 'Retry', exact: true }).click();
+    await retry.click();
     await expect(line).toHaveText(`99.0.0 is out, with no ${SYSTEM} file`, { timeout: 15_000 });
     const box = await line.evaluate(el => ({ shown: el.clientWidth, needed: el.scrollWidth }));
     const noFile = await line.textContent();
@@ -81,15 +117,25 @@ test('the update row says "Up to date" only when it is', async () => {
     await expect(line).toHaveText('Up to date', { timeout: 15_000 });
     await stepShot(page, 'up-to-date');
 
-    // 4. The automatic check, as main.ts runs it, once GitHub no longer answers: nobody clicked.
-    const dist = path.resolve('electron', 'dist');
-    const answered = await app.evaluate(async (_electron, folder) => {
-      (globalThis as unknown as { release: unknown }).release = null;
-      return process.mainModule!.require(`${folder}/services/update-checker.js`).checkForUpdates();
-    }, dist);
-    expect(answered).toEqual({ error: true });
+    // 4. The automatic check, once GitHub no longer answers.
+    await offline();
+    expect(await automatic()).toEqual({ error: true });
     await expect(line).toHaveText('the check failed', { timeout: 15_000 });
     await stepShot(page, 'automatic-check-failed');
+
+    // 6. electron-updater finds an update, and nothing in it is for this system.
+    const found = (...names: string[]) => app.evaluate((_electron, files) => {
+      process.mainModule!.require('electron-updater').autoUpdater.emit('update-available', { version: '99.0.0', files });
+    }, names.map(url => ({ url })));
+    const offer = updates.getByRole('button', { name: 'Update to 99.0.0', exact: true });
+    for (const names of [OTHERS, []]) {
+      await release(`v${version}`);
+      await updates.getByRole('button', { name: /^(Retry|Check now)$/ }).click();
+      await expect(line).toHaveText('Up to date', { timeout: 15_000 });
+      await found(...names);
+      await expect(line).toHaveText(`99.0.0 is out, with no ${SYSTEM} file`, { timeout: 15_000 });
+      await expect(offer).toHaveCount(0);
+    }
 
     // 5. electron-updater finds an update this system can install, and its download fails, twice.
     await app.evaluate(() => {
@@ -97,16 +143,30 @@ test('the update row says "Up to date" only when it is', async () => {
       const g = globalThis as unknown as { downloads: number };
       g.downloads = 0;
       autoUpdater.downloadUpdate = async () => { g.downloads += 1; throw new Error('net::ERR_CONNECTION_RESET'); };
-      autoUpdater.emit('update-available', { version: '99.0.0', files: [{ url: 'Tars-99.0.0-mac.zip' }] });
     });
+    await found(OWN);
     const downloads = () => app.evaluate(() => (globalThis as unknown as { downloads: number }).downloads);
-    await updates.getByRole('button', { name: 'Update to 99.0.0', exact: true }).click();
+    await offer.click();
     await expect(line).toHaveText('the download failed', { timeout: 15_000 });
     expect(await downloads()).toBe(1);
     await stepShot(page, 'download-failed');
-    await updates.getByRole('button', { name: 'Retry', exact: true }).click();
+    await retry.click();
     await expect.poll(downloads, { timeout: 15_000 }).toBe(2);
     await expect(line).toHaveText('the download failed', { timeout: 15_000 });
+
+    // 8. The same in the panel the sidebar opens, on a page that has not seen a download yet.
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await openSettingsBlock(page, 'general', { timeout: 90_000 });
+    await found(OWN);
+    await page.getByTitle('Update to 99.0.0', { exact: true }).click();
+    const panel = page.locator('[data-update-panel]');
+    await panel.getByRole('button', { name: 'Download Update', exact: true }).click();
+    await expect(panel.locator('[data-update-line]')).toHaveText('the download failed', { timeout: 15_000 });
+    expect(await downloads()).toBe(3);
+    await stepShot(page, 'download-failed-in-the-panel');
+    await panel.getByRole('button', { name: 'Retry', exact: true }).click();
+    await expect.poll(downloads, { timeout: 15_000 }).toBe(4);
+    await expect(panel.locator('[data-update-line]')).toHaveText('the download failed', { timeout: 15_000 });
 
     const { fatal } = splitPageErrors(errors);
     recordValues({ system: SYSTEM, version, noFile, box, errors });
