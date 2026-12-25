@@ -6,6 +6,7 @@ import Database from 'better-sqlite3';
 import type { AppSettings } from '../../../electron/types';
 import { DATA_DIR, PRIVATE_DIR } from '../../../electron/constants';
 import { LocalTraceDb } from '../../../electron/services/trace-db-local';
+import { removeLeftOut } from '../../../electron/services/trace-db';
 import { registerTracesHandlers } from '../../../electron/handlers/traces-handlers';
 import { TRACES_DB_FILE, configureTraces, stopTracesRuntime, traceStore } from '../../../electron/services/traces-runtime';
 import { assertThrowaway } from '../../setup/throwaway-dirs';
@@ -25,6 +26,9 @@ import { assertThrowaway } from '../../setup/throwaway-dirs';
  * 5. The model is back on the list by then, and its sessions go all the same.
  * 6. The answer is not what the window needs: the counts again when refused, a request that names no model taken; or a
  *    user who never recorded gets a store made for the question.
+ * 7. Asked several times at once, the sessions are read as many times at once; or an ask made after the list changed is
+ *    answered by the list before.
+ * 8. A deletion that could not be done, or not to its end, is answered as done, or in words that say otherwise.
  */
 
 assertThrowaway({ DATA_DIR, PRIVATE_DIR, TRACES_DB_FILE });
@@ -100,24 +104,24 @@ describe('the sessions of what the list leaves out', () => {
     expect(store.keptLeftOut({ excludeClosedModels: false, pairs: [] })).toEqual([]);
   });
 
-  it('3. stay when there are more by now than the number shown', () => {
+  it('3. stay when there are more by now than the number shown', async () => {
     seed(store);
-    expect(store.removeLeftOut(RULES, { harness: 'codex', model: 'model-b' }, 2)).toEqual({ deleted: 0, kept: [B, A_PI, CLOSED] });
+    expect(await removeLeftOut(store, () => RULES, { harness: 'codex', model: 'model-b' }, 2)).toEqual({ deleted: 0, kept: [B, A_PI, CLOSED] });
     expect(kept()).toEqual(ALL);
   });
 
-  it('4. go for the model named alone, the back-office asked for the one it holds', () => {
+  it('4. go for the model named alone, the back-office asked for the one it holds', async () => {
     seed(store);
     store.markUploaded('b-1', 1, T);
-    expect(store.removeLeftOut(RULES, { harness: 'codex', model: 'model-b' }, 3)).toEqual({ deleted: 3, kept: [A_PI, CLOSED] });
+    expect(await removeLeftOut(store, () => RULES, { harness: 'codex', model: 'model-b' }, 3)).toEqual({ deleted: 3, kept: [A_PI, CLOSED] });
     expect(kept()).toEqual(['a-kept', 'a-pi', 'closed']);
     const owed = everything().tombstones.map(r => JSON.parse(r) as { trace_id: string; owed: number }).filter(r => r.owed === 1).map(r => r.trace_id);
     expect(owed).toEqual(['b-1']);
   });
 
-  it('5. stay when their model is let through again', () => {
+  it('5. stay when their model is let through again', async () => {
     seed(store);
-    expect(store.removeLeftOut({ excludeClosedModels: true, pairs: [] }, { harness: 'codex', model: 'model-b' }, 3)).toEqual({ deleted: 0, kept: [CLOSED] });
+    expect(await removeLeftOut(store, () => ({ excludeClosedModels: true, pairs: [] }), { harness: 'codex', model: 'model-b' }, 3)).toEqual({ deleted: 0, kept: [CLOSED] });
     expect(kept()).toEqual(ALL);
   });
 });
@@ -162,5 +166,37 @@ describe('from the window', () => {
     expect(kept(live)).toEqual(['a-kept', 'b-1']);
     expect(await call('traces:removeLeftOut', group, 1)).toEqual({ ok: true, deleted: 1, kept: [] });
     expect(kept(live)).toEqual(['a-kept']);
+  });
+
+  it('7. asks made together share one reading, and one made after the list changed has its own', async () => {
+    const live = traceStore() as unknown as LocalTraceDb;
+    const readings: Array<{ pairs: number; answer(): void }> = [];
+    vi.spyOn(live, 'keptLeftOut').mockImplementation((rules) => new Promise((resolve) => {
+      const pairs = rules.pairs!.length;
+      readings.push({ pairs, answer: () => resolve([{ ...B, sessions: pairs }]) });
+    }) as never);
+    const before = [call('traces:keptLeftOut'), call('traces:keptLeftOut')];
+    await call('traces:removePair', { harness: 'codex', models: 'model-b' });
+    const later = call('traces:keptLeftOut');
+    expect(readings.map(r => r.pairs)).toEqual([2, 1]);
+    for (const r of readings) r.answer();
+    expect(await Promise.all([...before, later])).toMatchObject([[{ sessions: 2 }], [{ sessions: 2 }], [{ sessions: 1 }]]);
+    void call('traces:keptLeftOut');
+    expect(readings, 'read again once answered').toHaveLength(3);
+  });
+
+  it('8. a deletion that could not be done says what went and what did not', async () => {
+    const live = traceStore() as unknown as LocalTraceDb;
+    session(live, 'b-1', T, 'codex', 'model-b');
+    session(live, 'b-2', T + HOUR, 'codex', 'model-b');
+    await call('traces:removePair', { harness: 'codex', models: 'model-b' });
+    const find = vi.spyOn(live, 'leftOutOf').mockImplementation(() => { throw new Error('disk I/O error'); });
+    expect(await call('traces:removeLeftOut', B, 2)).toEqual({ ok: false, error: 'Tars could not read which sessions to delete. Nothing was deleted.' });
+    find.mockRestore();
+    expect(kept(live)).toEqual(['b-1', 'b-2']);
+    const real = live.removeOneLeftOut.bind(live);
+    vi.spyOn(live, 'removeOneLeftOut').mockImplementationOnce(real).mockImplementationOnce(() => { throw new Error('database is locked'); });
+    expect(await call('traces:removeLeftOut', B, 2)).toEqual({ ok: false, error: 'Tars could not finish: 1 deleted before it stopped. Read the count again.' });
+    expect(kept(live)).toEqual(['b-2']);
   });
 });
