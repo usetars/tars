@@ -23,6 +23,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  *  9. A download that fails is not said to the window, which stays on its percentage, or rejects into the page.
  * 10. The automatic check failed before Settings was opened: nothing says so there. Or it is still said once a later
  *     check went through.
+ * 11. electron-updater's list of files cannot be read (not a list, an entry that is null or has no url, a url that is
+ *     not text): the check is said to have failed and remembered as failed, as one that could not be asked, and no
+ *     error comes out of the listener.
  */
 
 const { updater, electronApp } = vi.hoisted(() => ({
@@ -128,15 +131,16 @@ describe.each(SYSTEMS)('on %s %s', (system, cpu, named, file) => {
   });
 });
 
+/** What the window is told once electron-updater reports the update with these files. */
+const heardWith = async (files: unknown) => {
+  answer({ body: 'notes' });
+  initAutoUpdater(() => ({ webContents: { send } }) as never);
+  const heard = updater.on.mock.calls.find(([name]) => name === 'update-available')![1];
+  await heard({ version: '2.1.3', files });
+  return send.mock.calls;
+};
+
 describe('6. what electron-updater found in its own feed', () => {
-  /** What the window is told once electron-updater reports the update with these files. */
-  const heardWith = async (files: Array<{ url: string }> | undefined) => {
-    answer({ body: 'notes' });
-    initAutoUpdater(() => ({ webContents: { send } }) as never);
-    const heard = updater.on.mock.calls.find(([name]) => name === 'update-available')![1];
-    await heard({ version: '2.1.3', files });
-    return send.mock.calls;
-  };
   const found = async (...urls: string[]) => (await heardWith(urls.map(url => ({ url }))))[0];
   const noFile = (named: string) => ['app:update-not-available', { currentVersion: '2.1.2', latestVersion: '2.1.3', noFileFor: named }];
 
@@ -159,6 +163,35 @@ describe('6. what electron-updater found in its own feed', () => {
     runOn(system, cpu);
     electronApp.runningUnderARM64Translation = translated;
     expect((await found(...urls))[0]).toBe('app:update-available');
+  });
+});
+
+describe('11. a list of files that cannot be read', () => {
+  it.each([
+    ['null', null],
+    ['a text', 'Tars-2.1.3-arm64.dmg'],
+    ['an object', { url: 'Tars-2.1.3-arm64.dmg' }],
+    ['a list with a null entry', [null]],
+    ['an entry without url', [{}]],
+    ['a url that is a number', [{ url: 42 }]],
+  ])('11. %s: the check is said to have failed and remembered as failed, and no error comes out of the listener', async (_, files) => {
+    runOn('darwin', 'arm64');
+    await expect(heardWith(files)).resolves.toEqual([['app:update-check-failed']]);
+    expect(lastCheckFailed()).toBe(true);
+  });
+
+  it('11. a check that resolves after its listener failed is still a failed check, remembered as one', async () => {
+    runOn('darwin', 'arm64');
+    initAutoUpdater(() => ({ webContents: { send } }) as never);
+    const heard = updater.on.mock.calls.find(([name]) => name === 'update-available')![1];
+    updater.checkForUpdates.mockImplementation(async () => {
+      // As electron-updater emits it: while the check runs, which then resolves.
+      void heard({ version: '2.1.3', files: [{ url: 42 }] }).catch(() => {});
+      return { isUpdateAvailable: true, updateInfo: { version: '2.1.3' } };
+    });
+    expect(await checkForUpdates()).toEqual({ error: true });
+    expect(send.mock.calls).toEqual([['app:update-check-failed']]);
+    expect(lastCheckFailed()).toBe(true);
   });
 });
 
