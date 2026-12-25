@@ -18,7 +18,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * How it can fail, written before the code:
  * W1. The window stays blank after the stop.
  * W2. The page says the window could not open, which is not what happened, or not why it stopped.
- * W3. Reload does not bring the app back in the same window.
+ * W3. Reload does not bring the app back in the same window, or asks for another address than the app's own.
  * W4. The agent stopped, or was started again, with the window; or the window that came back does not see it running.
  * W5. The page stops in its turn, and Tars loads it again and again.
  * W6. After W5, showing the window (Show Tars, a second launch) shows it blank.
@@ -149,7 +149,8 @@ test('a window whose process stopped says so, Reload brings the app back, and th
     expect(stopped.title).toBe("Tars's window stopped.");
     expect(stopped.line).toMatch(/^[a-z][a-z ]* · exit code -?\d+$/);
     expect(stopped.reload).toBe('Reload');
-    expect(new URL(stopped.href).origin).toBe(new URL(DEV_URL).origin);
+    // The app's own first address, never another page of it.
+    expect(stopped.href).toBe(new URL(DEV_URL).href);
     expect(stopped.scripts).toBe(0);
 
     // 2. A click on Reload brings the app back, and it sees the agent running (W3, W4).
