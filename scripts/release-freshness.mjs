@@ -14,13 +14,17 @@
  *   - no answer. A service that is down, an answer it cannot read whole, or one that says nothing where something is
  *     known, is a refusal and never a pass.
  *
- * What cannot be updated yet is accepted by name, for 60 days at most, in scripts/release-exceptions.json:
- *   [{ "package": "ws", "ids": ["GHSA-..."], "reason": "why it can wait", "until": "2027-01-15" }]
- * For Electron the ids are "behind" and "unsupported". An advisory that is not named there still refuses.
+ * What cannot be updated yet is accepted by name, for 60 days at most, in a list kept outside the repository, which is
+ * public: ~/.tars-private/release-exceptions.json (TARS_RELEASE_EXCEPTIONS names another), as check-private-names.mjs
+ * keeps its own.
+ *   [{ "package": "some-package", "ids": ["GHSA-xxxx-xxxx-xxxx"], "reason": "why it can wait", "until": "2027-01-15" }]
+ * For Electron the ids are "behind" and "unsupported". An advisory that is not named there still refuses. Never silent:
+ * without the list the check refuses, and `[]` is a list that accepts nothing. The reason is never printed.
  *
  * It sends npm the names and versions of the locks, as `npm audit` does, and nothing else.
  */
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Refusal } from './mac-signing.mjs';
@@ -45,7 +49,7 @@ const CANARY = { name: 'minimist', version: '0.0.8', id: 'GHSA-xvch-5gv4-984h' }
 
 const SEVERITIES = ['info', 'low', 'moderate', 'high', 'critical'];
 const REFUSED = ['high', 'critical'];
-const EXCEPTIONS = join('scripts', 'release-exceptions.json');
+const privateList = () => process.env.TARS_RELEASE_EXCEPTIONS || join(homedir(), '.tars-private', 'release-exceptions.json');
 
 const days = ms => Math.floor(ms / DAY);
 
@@ -165,20 +169,22 @@ export function advisoryFindings({ packages, answer }) {
   return [...findings.values()];
 }
 
-/** The entries of scripts/release-exceptions.json, each whole and ending within 60 days. No file accepts nothing. */
-function exceptions(root, now) {
-  if (!existsSync(join(root, EXCEPTIONS))) return [];
-  const entries = readJson(join(root, EXCEPTIONS), EXCEPTIONS);
-  if (!Array.isArray(entries)) throw new Refusal(`${EXCEPTIONS} is not a list`);
+/** The entries of the private list, each whole and ending within 60 days. */
+function exceptions(list, now) {
+  if (!existsSync(list)) {
+    throw new Refusal(`no private list of what is accepted (${list}): run it where the list is, or write [] there to accept nothing`);
+  }
+  const entries = readJson(list, list);
+  if (!Array.isArray(entries)) throw new Refusal(`${list} is not a list`);
   const text = value => typeof value === 'string' && value.trim() !== '';
   return entries.map((entry, i) => {
     const until = Date.parse(`${entry?.until}T00:00:00Z`);
     // Written back and compared: 2027-02-31 would otherwise read as a day of March.
     const day = Number.isNaN(until) ? undefined : new Date(until).toISOString().slice(0, 10);
     if (!text(entry?.package) || !text(entry.reason) || !Array.isArray(entry.ids) || !entry.ids.length || !entry.ids.every(text) || day !== entry.until) {
-      throw new Refusal(`entry ${i + 1} of ${EXCEPTIONS} needs a package, its ids, a reason and a day (until, as 2027-01-15)`);
+      throw new Refusal(`entry ${i + 1} of ${list} needs a package, its ids, a reason and a day (until, as 2027-01-15)`);
     }
-    if (until - now > ACCEPTED_DAYS * DAY) throw new Refusal(`entry ${i + 1} of ${EXCEPTIONS} (${entry.package}) ends more than ${ACCEPTED_DAYS} days from now`);
+    if (until - now > ACCEPTED_DAYS * DAY) throw new Refusal(`entry ${i + 1} of ${list} (${entry.package}) ends more than ${ACCEPTED_DAYS} days from now`);
     return { ...entry, over: now >= until + DAY };
   });
 }
@@ -186,13 +192,13 @@ function exceptions(root, now) {
 /**
  * Asks both services about the checkout in `root`. Returns when it asked, the Electron locked and what was accepted;
  * throws a Refusal that lists everything wrong, not the first thing met.
- * @param {{ root: string, now?: number, ask?: (url: string, options?: { body?: unknown }) => Promise<any> }} options
+ * @param {{ root: string, list?: string, now?: number, ask?: (url: string, options?: { body?: unknown }) => Promise<any> }} options
  */
-export async function checkFreshness({ root, now = Date.now(), ask = askJson }) {
+export async function checkFreshness({ root, list = privateList(), now = Date.now(), ask = askJson }) {
   const packages = lockedPackages(root);
   const electron = readJson(join(root, 'package-lock.json'), 'package-lock.json').packages['node_modules/electron']?.version;
   if (!electron) throw new Refusal('package-lock.json locks no electron');
-  const accepted = exceptions(root, now);
+  const accepted = exceptions(list, now);
 
   const known = await ask(NPM_ADVISORIES, { body: { [CANARY.name]: [CANARY.version] } });
   const canary = known?.[CANARY.name];
@@ -210,11 +216,11 @@ export async function checkFreshness({ root, now = Date.now(), ask = askJson }) 
   for (const finding of findings) {
     const entries = accepted.filter(e => e.package === finding.package && e.ids.includes(finding.id));
     const entry = entries.find(e => !e.over);
-    if (entry) said.push(`${finding.text}; accepted until ${entry.until}: ${entry.reason}`);
+    if (entry) said.push(`${finding.text}; accepted until ${entry.until}`);
     else refused.push(`${finding.text}${entries.length ? `; it was accepted until ${entries[0].until}` : ''}`);
   }
   if (refused.length) {
-    throw new Refusal(`this version would go out with what is below. Update it, or accept it for a while in ${EXCEPTIONS}:\n${refused.map(line => `  - ${line}`).join('\n')}`);
+    throw new Refusal(`this version would go out with what is below. Update it, or accept it for a while in ${list}:\n${refused.map(line => `  - ${line}`).join('\n')}`);
   }
   return { at: new Date(now).toISOString(), electron, accepted: said };
 }

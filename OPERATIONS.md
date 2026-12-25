@@ -1020,11 +1020,14 @@ included, and stops there. `scripts/release-freshness.mjs` reads `package-lock.j
 - **no answer**: a service that is down, a list that stopped, an answer it cannot read whole. Each time it also asks npm
   about a package known to have an advisory: if that one does not come back, neither would the others.
 
-What cannot be updated yet is accepted by name in `scripts/release-exceptions.json`, for 60 days at most, by the
-owner's decision. The release says each one again, and an advisory that is not named there still stops it:
+What cannot be updated yet is accepted by name, for 60 days at most, by the owner's decision. The list is private, as
+`check:names`'s is: `~/.tars-private/release-exceptions.json` (`TARS_RELEASE_EXCEPTIONS` names another file), and nothing
+of it is written in the repository, a commit or a pull request. Without it the check refuses; `[]` accepts nothing. The
+release says each package it accepted and until when, never the reason, and an advisory that is not named there still
+stops it. An invented example:
 
 ```json
-[{ "package": "ws", "ids": ["GHSA-xxxx-xxxx-xxxx"], "reason": "why it can wait", "until": "2027-01-15" }]
+[{ "package": "some-package", "ids": ["GHSA-xxxx-xxxx-xxxx"], "reason": "why it can wait", "until": "2027-01-15" }]
 ```
 
 For Electron the ids are `behind` and `unsupported`. `npm run release:win` does not ask: it adds files to a version
