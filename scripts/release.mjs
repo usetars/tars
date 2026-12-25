@@ -34,9 +34,11 @@
  *      judged as Gatekeeper judges a download;
  *   4. write the notes from that changelog entry, and from each one under it
  *      that is newer than the last version published, which never went out;
- *   5. gh release create, on the exact commit built;
- *   6. read back what GitHub serves: the tag on that commit, the digest of every
- *      asset, latest-mac.yml byte for byte, and /releases/latest;
+ *   5. gh release create, on the exact commit built, with copies of the dmg, the
+ *      zip and latest-mac.yml that nothing else writes, once each is the file
+ *      whose sha256 was taken when the build ended;
+ *   6. read back what GitHub serves, against those same sha256: the tag on that
+ *      commit, the digest of every asset, latest-mac.yml, and /releases/latest;
  *   7. from a worktree, move (never copy) the build into the main checkout's
  *      release/, overwriting nothing that differs;
  *   8. prune that folder, which deletes only what GitHub proves published;
@@ -50,15 +52,17 @@
  *
  * `--build-only` does 1 to 4 and stops there. It writes, beside the build,
  * Tars-<version>-built.json: the commit built, the team that signed it, the date of
- * 1a, and the sha256 of the dmg, the zip and latest-mac.yml. No record is left beside a
- * build that failed a check, nor beside one another build wrote over.
+ * 1a, and the sha256 of the dmg, the zip and latest-mac.yml. It prints the record's own
+ * sha256, its fingerprint. No record is left beside a build that failed a check, nor
+ * beside one another build wrote over.
  *
- * `--publish-built` publishes that build, and never builds, signs, or asks for
- * the signing identity. It does 1 again (but for the electron installed, which nothing
- * uses, and 1a, whose date it reads in the record: 7 days at most, with nothing
- * accepted then that has ended since), refuses unless
- * HEAD is the commit built and the three files are the ones recorded, does 3 again,
- * then 4 to 9. So main takes no merge between the two, or the build is no longer
+ * `--publish-built <fingerprint>` takes it as the build printed it, not from release/:
+ * whoever could change a file there could change the record too. It publishes that
+ * build, and never builds, signs, or asks for the signing identity. It does 1 again
+ * (but for the electron installed, which nothing uses, and 1a, whose date it reads in
+ * the record: 7 days at most, with nothing accepted then that has ended since), refuses
+ * unless the record is the one printed, HEAD is the commit built and the three files
+ * are the ones recorded, does 3 again, then 4 to 9. So main takes no merge between the two, or the build is no longer
  * what main holds and is made again.
  *
  * One option at a time, and an unknown one is refused: it used to be ignored,
@@ -67,7 +71,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync,
+  constants, copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync,
   renameSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -337,6 +341,9 @@ export async function verifyArtifacts(releaseDir, version) {
 /** The record of a build, named as the version's own files are: it moves, and is pruned, with them. */
 const recordName = version => `Tars-${version}-built.json`;
 
+/** The three files a release carries. */
+const carried = version => [`Tars-${version}-arm64.dmg`, `Tars-${version}-arm64-mac.zip`, 'latest-mac.yml'];
+
 /** The fingerprints of the three files a release carries, by name. */
 async function fingerprints({ dmg, zip, yml }) {
   const found = {};
@@ -345,32 +352,44 @@ async function fingerprints({ dmg, zip, yml }) {
 }
 
 /**
- * The build `--build-only` left in `releaseDir`, once it is proven to be that build: the version, the commit HEAD is
- * on, and each file's bytes. The manifest's own sha512 would not do: another build agrees with its own manifest.
+ * The paths in `dir` of the three files a release carries, once each is proven to be the one of `files`, the
+ * fingerprints taken when the build ended.
  */
-export async function builtAs({ releaseDir, version, head }) {
+async function theFilesBuilt({ dir, version, files }) {
+  const paths = carried(version).map(name => join(dir, name));
+  for (const file of paths) {
+    if (!existsSync(file)) throw new Refusal(`${file} does not exist`);
+    if (files[basename(file)] !== `sha256:${await sha256Of(file)}`) throw new Refusal(`${basename(file)} is not the file that was built: build again`);
+  }
+  return paths;
+}
+
+/**
+ * The build `--build-only` left in `releaseDir`, once it is proven to be that build: the record is the one it printed
+ * the `fingerprint` of, of this version, on the commit HEAD is on, and each file's bytes are the ones recorded. The
+ * manifest's own sha512 would not do: another build agrees with its own manifest.
+ */
+export async function builtAs({ releaseDir, version, head, fingerprint }) {
   const path = join(releaseDir, recordName(version));
   if (!existsSync(path)) throw new Refusal(`no record of a build of ${version} in ${releaseDir}: npm run release -- --build-only makes one`);
+  const bytes = readFileSync(path);
+  const found = createHash('sha256').update(bytes).digest('hex');
+  if (found !== fingerprint) throw new Refusal(`${path} is not the record the build printed: its sha256 is ${found}, not ${fingerprint}`);
   let record;
   try {
-    record = JSON.parse(readFileSync(path, 'utf8'));
+    record = JSON.parse(bytes.toString('utf8'));
   } catch {
     record = undefined;
   }
-  const names = [`Tars-${version}-arm64.dmg`, `Tars-${version}-arm64-mac.zip`, 'latest-mac.yml'];
   if (typeof record?.version === 'string' && record.version !== version) throw new Refusal(`${path} is of ${record.version}, not ${version}`);
   if (record?.version !== version || typeof record.commit !== 'string' || typeof record.team !== 'string'
-    || names.some(name => typeof record.files?.[name] !== 'string')) {
+    || carried(version).some(name => typeof record.files?.[name] !== 'string')) {
     throw new Refusal(`${path} cannot be read as the record of a build: build again`);
   }
   if (record.commit !== head) {
     throw new Refusal(`the build in ${releaseDir} was built from ${record.commit.slice(0, 7)}, and main is at ${head.slice(0, 7)}: build again`);
   }
-  for (const name of names) {
-    const file = join(releaseDir, name);
-    if (!existsSync(file)) throw new Refusal(`${file} does not exist`);
-    if (record.files[name] !== `sha256:${await sha256Of(file)}`) throw new Refusal(`${name} is not the file that was built: build again`);
-  }
+  await theFilesBuilt({ dir: releaseDir, version, files: record.files });
   return record;
 }
 
@@ -483,27 +502,26 @@ export async function moveToCanonical({ fromDir, toDir, version, repo }) {
   return { moved, replaced: replace };
 }
 
-/** Step 6. What GitHub serves, against what was built. */
-async function readBack({ repo, version, head, dmg, zip, yml }) {
+/** Step 6. What GitHub serves, against `files`, the fingerprints taken when the build ended: release/ may have changed since. */
+async function readBack({ repo, version, head, files }) {
   const ref = await ghJson(['api', `repos/${repo}/git/ref/tags/v${version}`]);
   let target = ref.object?.sha;
   if (ref.object?.type === 'tag') target = (await ghJson(['api', `repos/${repo}/git/tags/${target}`])).object?.sha;
   if (target !== head) throw new Refusal(`v${version} points at ${target}, not at the commit built ${head}`);
 
-  for (const file of [dmg, zip, yml]) {
-    const local = `sha256:${await sha256Of(file)}`;
+  for (const name of carried(version)) {
     let digest;
     for (let attempt = 0; attempt < 5 && !digest; attempt++) {
       if (attempt) await new Promise(r => setTimeout(r, 2000));
       const { assets } = await ghJson(['release', 'view', `v${version}`, '--repo', repo, '--json', 'assets']);
-      digest = assets?.find(a => a.name === basename(file))?.digest;
+      digest = assets?.find(a => a.name === name)?.digest;
     }
-    if (digest !== local) throw new Refusal(`GitHub serves ${basename(file)} with ${digest ?? 'no digest'}, the local file is ${local}`);
+    if (digest !== files[name]) throw new Refusal(`GitHub serves ${name} with ${digest ?? 'no digest'}, the file built is ${files[name]}`);
   }
 
   const dir = mkdtempSync(join(tmpdir(), 'tars-release-served-'));
   const got = await run('gh', ['release', 'download', `v${version}`, '--repo', repo, '--pattern', 'latest-mac.yml', '--dir', dir]);
-  if (got.code !== 0 || !sameBytes(join(dir, 'latest-mac.yml'), yml)) {
+  if (got.code !== 0 || `sha256:${await sha256Of(join(dir, 'latest-mac.yml'))}` !== files['latest-mac.yml']) {
     throw new Refusal('the latest-mac.yml GitHub serves is not the one checked');
   }
   rmSync(dir, { recursive: true, force: true });
@@ -518,10 +536,13 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
   const dryRun = argv.includes('--dry-run');
   const buildOnly = argv.includes('--build-only');
   const publishBuilt = argv.includes('--publish-built');
+  const fingerprint = argv[0] === '--publish-built' && /^[0-9a-f]{64}$/.test(argv[1] ?? '') ? argv[1] : undefined;
   try {
-    const unknown = argv.find(arg => !OPTIONS.includes(arg));
-    if (unknown !== undefined) throw new Refusal(`unknown option ${unknown}: it takes ${OPTIONS.join(', ')}, or nothing for the whole release`);
-    if (argv.length > 1) throw new Refusal(`${argv.join(' ')}: one at a time`);
+    const options = fingerprint ? [argv[0], ...argv.slice(2)] : argv;
+    const unknown = options.find(arg => !OPTIONS.includes(arg));
+    if (unknown !== undefined) throw new Refusal(`unknown option ${unknown}: it takes ${OPTIONS.join(', ')} <fingerprint>, or nothing for the whole release`);
+    if (options.length > 1) throw new Refusal(`${argv.join(' ')}: one at a time`);
+    if (publishBuilt && !fingerprint) throw new Refusal('--publish-built takes the fingerprint --build-only printed, the sha256 of its record');
 
     const toplevel = await run('git', ['rev-parse', '--show-toplevel'], { cwd });
     if (toplevel.code !== 0) throw new Refusal(`${cwd} is not inside a git checkout`);
@@ -546,8 +567,10 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
     let signed;
     let team;
     let fresh;
+    // What is sent, and what GitHub then serves, is compared with these: the sha256 of the three files when the build ended.
+    let files;
     if (publishBuilt) {
-      ({ team, fresh } = await builtAs({ releaseDir, version, head }));
+      ({ team, fresh, files } = await builtAs({ releaseDir, version, head, fingerprint }));
       stillFresh(fresh);
       for (const line of fresh.accepted ?? []) log(`1a. ${line}`);
       log(`1b. the build in ${releaseDir} is the one made from ${head.slice(0, 7)}: its dmg, its zip and its latest-mac.yml are the files recorded then`);
@@ -605,6 +628,7 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
         : `3. no artifacts in ${releaseDir} yet: would check them once built`);
     } else {
       artifacts = await verifyArtifacts(releaseDir, version);
+      files ??= await fingerprints(artifacts);
       log(`3. artifacts checked: ${basename(artifacts.dmg)}, ${basename(artifacts.zip)} and latest-mac.yml agree, and the app says ${version}`);
       // Pinned to the team of the identity that signed, read from it at run time.
       const judged = await signing.verify({ dmg: artifacts.dmg, team, log: line => log(`3b. ${line}`) });
@@ -621,25 +645,25 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
     log(`4. notes:\n${notes}`);
 
     if (buildOnly) {
-      // Last, once every check has passed: a record is what the publication trusts.
-      writeFileSync(record, `${JSON.stringify({ version, commit: head, team, builtAt: new Date().toISOString(), fresh, files: await fingerprints(artifacts) }, null, 2)}\n`);
+      // Last, once every check has passed, and on the files they read: a record is what the publication trusts.
+      await theFilesBuilt({ dir: releaseDir, version, files });
+      const recorded = `${JSON.stringify({ version, commit: head, team, builtAt: new Date().toISOString(), fresh, files }, null, 2)}\n`;
+      writeFileSync(record, recorded);
       // electron:build runs npm install in each mcp folder, and the publication refuses a tree that differs from HEAD.
       const changed = (await git(root, ['status', '--porcelain', '--untracked-files=no'])).trim();
       if (changed) log(`   the build changed tracked files, which the publication refuses: put them back with git checkout -- <file>\n${changed}`);
       log(`   v${version} is built, not published: ${artifacts.dmg}`);
       log(`   its record: ${record}`);
-      log('   to publish this very build, with nothing merged into main meanwhile: npm run release -- --publish-built');
+      log(`   to publish this very build, with nothing merged into main meanwhile: npm run release -- --publish-built ${createHash('sha256').update(recorded).digest('hex')}`);
       return 0;
     }
 
-    const dmgName = artifacts ? artifacts.dmg : join(releaseDir, `Tars-${version}-arm64.dmg`);
-    const zipName = artifacts ? artifacts.zip : join(releaseDir, `Tars-${version}-arm64-mac.zip`);
-    const create = ['release', 'create', `v${version}`, dmgName, zipName, manifest, '--repo', repo, '--target', head,
+    const create = sent => ['release', 'create', `v${version}`, ...sent, '--repo', repo, '--target', head,
       '--title', `Tars ${version}`, '--latest', '--notes-file'];
 
     if (dryRun) {
-      log(`5. would run gh ${create.join(' ')} <notes>`);
-      log(`6. would check that v${version} points at ${head.slice(0, 7)}, that each asset's digest is the local file's, that the served latest-mac.yml is this one, and that /releases/latest is v${version}`);
+      log(`5. would run gh ${create(carried(version).map(name => join(releaseDir, name))).join(' ')} <notes>, on copies of these files compared with the ones built`);
+      log(`6. would check that v${version} points at ${head.slice(0, 7)}, that each asset's digest is the one of the file built, that the served latest-mac.yml is this one, and that /releases/latest is v${version}`);
       log(inMainCheckout
         ? `7. nothing to move: this is the main checkout, and ${releaseDir} is the folder that is kept`
         : `7. would move this version's dmg, zip, blockmaps, latest-mac.yml, builder-debug.yml and mac-arm64 into ${canonical.dir}`);
@@ -648,17 +672,29 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
       return 0;
     }
 
-    // Step 3 took a minute or more, and another build may have written here meanwhile: the bytes sent are the recorded ones.
-    if (publishBuilt) await builtAs({ releaseDir, version, head });
-    const notesDir = mkdtempSync(join(tmpdir(), 'tars-release-notes-'));
-    const notesFile = join(notesDir, 'notes.md');
-    writeFileSync(notesFile, notes);
-    const created = await run('gh', [...create, notesFile]);
-    rmSync(notesDir, { recursive: true, force: true });
-    if (created.code !== 0) throw new Refusal(`gh release create failed: ${firstLine(created.stderr)}`);
+    // Step 3 took a minute or more, and another build may have written here meanwhile. What is compared is what is
+    // sent: copies in a folder only this run writes in (clones on APFS, which take no room).
+    const own = mkdtempSync(join(tmpdir(), 'tars-release-sent-'));
+    try {
+      for (const name of carried(version).filter(n => existsSync(join(releaseDir, n)))) {
+        copyFileSync(join(releaseDir, name), join(own, name), constants.COPYFILE_FICLONE);
+      }
+      const sent = await theFilesBuilt({ dir: own, version, files });
+      const notesFile = join(own, 'notes.md');
+      writeFileSync(notesFile, notes);
+      const created = await run('gh', [...create(sent), notesFile]);
+      if (created.code !== 0) throw new Refusal(`gh release create failed: ${firstLine(created.stderr)}`);
+    } finally {
+      rmSync(own, { recursive: true, force: true });
+    }
     log(`5. published v${version}`);
 
-    await readBack({ repo, version, head, ...artifacts });
+    try {
+      await readBack({ repo, version, head, files });
+    } catch (err) {
+      if (!(err instanceof Refusal)) throw err;
+      throw new Refusal(`v${version} is public, and what GitHub serves is not proven to be what was built: do not announce it. ${err.message}`);
+    }
     log('6. GitHub serves exactly what was built');
 
     if (!inMainCheckout) {
