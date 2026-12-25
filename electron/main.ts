@@ -21,7 +21,9 @@ import { uncaught } from './uncaught';
 // starts anything; the uncaught guard is in place for it.
 import './core/packaged-guard';
 
-import { startGithubWatch } from './services/github-watch';
+import { chooseGh, readGhAnswer, startGithubWatch } from './services/github-watch';
+import { CI_EVERY_MS, loadCiSwitch, startCiWatch } from './services/ci-watch';
+import { ciAuthors, ciRepos, readCiResults } from './services/ci-watch-sources';
 import { onRelayReply, onRelayStatus, relayEnabled, relaySend, relayWasSent, startHermesRelay, tellUser } from './services/hermes-relay';
 import { startRelayRouting } from './services/hermes-relay-routing';
 import { reportsOn } from './services/event-reports';
@@ -151,7 +153,7 @@ import { registerChatHandlers } from './handlers/chat-handlers';
 import { flushBus } from './services/bus-store';
 import { registerVaultHandlers } from './handlers/vault-handlers';
 import { registerVaultProjectFilesHandlers } from './handlers/vault-project-files-handlers';
-import { registerReviewHandlers } from './handlers/review-handlers';
+import { knownProjects, registerReviewHandlers } from './handlers/review-handlers';
 import { registerAgentQueueHandlers } from './handlers/agent-queue-handlers';
 import { registerTemplateHandlers } from './handlers/template-handlers';
 import { registerTeamTemplateHandlers } from './handlers/team-template-handlers';
@@ -331,6 +333,12 @@ function healthEveryMs(): number {
 function memoryGuardEveryMs(): number {
   const asked = Number(process.env.DOROTHY_MEMORY_GUARD_EVERY_MS);
   return process.env.DOROTHY_E2E === '1' && Number.isFinite(asked) && asked >= 200 ? asked : 5 * 60_000;
+}
+
+/** How often the CI of the projects' repositories is read: 2 minutes, or a test build's own (200 ms at least). */
+function ciEveryMs(): number {
+  const asked = Number(process.env.DOROTHY_CI_EVERY_MS);
+  return process.env.DOROTHY_E2E === '1' && !app.isPackaged && Number.isFinite(asked) && asked >= 200 ? asked : CI_EVERY_MS;
 }
 
 function loadAppSettings(): AppSettings {
@@ -714,6 +722,8 @@ app.whenReady().then(async () => {
   loadLeadsSwitch();
   // And the programs the user allowed (services/new-program-question.ts), the same way and for the same reason.
   loadAcceptedPrograms();
+  // And the owner's switch, agents are told of a red CI, a project at a time (services/ci-watch.ts).
+  loadCiSwitch();
   // A worker's question now its lead's: the lead is told to read it with its tool; refused at the delay, the lead
   // and the person are told (services/lead-answers.ts). Each decision reaches the window as it is written.
   setPermissionNotices({
@@ -1346,6 +1356,21 @@ app.whenReady().then(async () => {
   // PRs merged and changes requested in the agents' repositories, read with
   // `gh` while the reports go out (the relay is on), for the user's event reports.
   startGithubWatch(() => [...agents.values()].map(agent => agent.projectPath).filter(Boolean), reportsOn);
+
+  // A check that turns red on main or on a pull request, told once to the agent that can repair it, for the
+  // projects the owner turned on (services/ci-watch.ts).
+  chooseGh(app.isPackaged);
+  const ciAgent = (agent: AgentStatus) => ({ id: agent.id, projectPath: agent.projectPath, folder: agent.worktreePath || agent.projectPath });
+  startCiWatch(ciEveryMs(), {
+    projects: () => [...agents.values()].map(agent => agent.projectPath).filter(Boolean),
+    repos: (on) => ciRepos(on, knownProjects()),
+    gh: readGhAnswer,
+    results: (repos) => readCiResults(appSettings.ciResultsFolder, repos),
+    authors: (on, repos, branch, commit) => ciAuthors([...agents.values()].filter(agent => on.includes(agent.projectPath)).map(ciAgent), repos, branch, commit),
+    agent: (id) => { const agent = agents.get(id); return agent && ciAgent(agent); },
+    tellAgent: (id, text) => { const agent = agents.get(id); return agent ? tellAgentAsTars(agent, text) : Promise.resolve('gone'); },
+    tellOrchestrator: tellOrchestratorAsTars,
+  });
 
   const notice = startNotice({ safeMode: startupSafeMode, shortCrashes: previousRun?.shortCrashes ?? 0, skipped: startupSkipped });
   if (notice) {
