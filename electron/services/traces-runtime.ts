@@ -1346,6 +1346,13 @@ function ensureProxy(): void {
     // and the install header goes with them while the install is registered, never once it is deleted
     // (trace-upload.ts currentInstallId).
     targetOf: (endpointId) => endpointTarget(d.getSettings(), endpointId, traceUploader().currentInstallId(), !!uploadConsentAt()),
+    // Not while recording is off, nor for a conversation it left out, nor before that is known: read once the request
+    // was judged (onRequest).
+    namesSession: (traceId) => {
+      const live = sessionOfTrace(traceId);
+      const code = live?.notRecorded?.code;
+      return recordingOn() && !live?.waiting && code !== 'recording-off' && code !== 'lived-while-off';
+    },
     liveSessions: liveTracedSessions,
     cutOf: (agentId, startedAt, at) => cutOf(agentId, startedAt, at),
     inFlight: (agentId, delta) => requestInFlight(agentId, delta),

@@ -336,7 +336,8 @@ The proxy:
 - swaps the token for the endpoint's key;
 - adds `X-Session-Id` (the trace id) and `X-Agent-Id` while the owner's one share switch is on, to an endpoint whose
   traces the owner allowed (the owner's decision of 01/12: the endpoint has no header switch of its own); never
-  while sharing is off, never to an endpoint with traces off;
+  while sharing is off, never to an endpoint with traces off, never while recording is off nor for a conversation it
+  left out;
 - adds `X-Install-Id` (that exact name), the install's back-office id as a lower-case canonical uuid (any other id
   sends no header, and the log says so once), with the session headers only, while the install is registered with
   the back-office, and never after a deletion (`TraceUploader.currentInstallId`); a harness's own is always dropped.
