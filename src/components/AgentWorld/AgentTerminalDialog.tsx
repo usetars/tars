@@ -175,20 +175,25 @@ export default function AgentTerminalDialog({
 
   const handleSetSecondaryProject = useCallback(async (path: string | null) => {
     if (!agent) return;
-    if (path && window.electronAPI?.agent?.sendInput) {
-      try {
-        await window.electronAPI.agent.sendInput({ id: agent.id, input: `/add-dir ${path}\r` });
-      } catch (err) {
-        console.error('Failed to send /add-dir command:', err);
-      }
-    }
+    // Kept first: telling an asleep agent wakes it, and it starts with the folder kept by then.
     if (window.electronAPI?.agent?.setSecondaryProject) {
       try {
         const result = await window.electronAPI.agent.setSecondaryProject({ id: agent.id, secondaryProjectPath: path });
         if (result.success && result.agent && onAgentUpdated) onAgentUpdated(result.agent);
-        if (result.success) setCustomSecondaryPath('');
+        if (!result.success) return;
+        setCustomSecondaryPath('');
       } catch (err) {
         console.error('Failed to set secondary project:', err);
+        return;
+      }
+    }
+    // Codex has no /add-dir, and keeps a command it does not know in its field: it takes the folder at its next start.
+    if (path && agent.provider !== 'codex' && window.electronAPI?.agent?.sendLine) {
+      try {
+        const sent = await window.electronAPI.agent.sendLine({ id: agent.id, text: `/add-dir ${path}` });
+        if (!sent.success) console.warn('/add-dir was not sent, the folder is given at the next start:', sent.error);
+      } catch (err) {
+        console.error('Failed to send /add-dir command:', err);
       }
     }
   }, [agent, onAgentUpdated]);

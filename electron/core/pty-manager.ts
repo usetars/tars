@@ -12,7 +12,7 @@ import { killTree } from '../platform/kill-tree';
 import { v4 as uuidv4 } from 'uuid';
 import * as os from 'os';
 import { app, BrowserWindow } from 'electron';
-import { Draft, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, feedDraftSubmitting, isKeystroke, messageEnter, typesText } from './input-draft';
+import { Draft, aroundEnters, bareLength, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, feedDraftSubmitting, isKeystroke, messageEnter, typesText } from './input-draft';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { envelopeValue } from '../utils/envelope-value';
 import { twoZones } from '../utils/two-zones';
@@ -322,6 +322,16 @@ export function killAllPty(): void {
  * of this number that could drift from it.
  */
 export const PROGRAMMATIC_SUBMIT_DELAY_MS = 300;
+
+/**
+ * How much longer an Enter trails bare text (no paste markers) written in one go, per character.
+ *
+ * Codex tells such a paste by its speed: for 120 ms after the last character it handled, Enter is a new line. It
+ * handles them one by one: with 1,485 of them, an Enter up to 630 ms after stayed in the field, and every one from
+ * 649 ms on was sent (Codex 0.178.0, 23/12). So the delay above covers the 120 ms, and this the reading, about 0.35 ms
+ * a character there: 1,043 ms in all for those 1,485, 1.6 times what was needed.
+ */
+const BARE_READ_MS = 0.5;
 
 /**
  * Text that cannot become control.
@@ -773,8 +783,10 @@ interface TerminalInput {
   typed?: string;
   /** Its process has exited: nothing is written into it again (see terminalExited). */
   gone?: boolean;
-  /** Non-null while Tars owns the field: keys typed meanwhile land here. */
+  /** Non-null while Tars owns the field: keys typed meanwhile land here, each Enter an entry of its own. */
   held: string[] | null;
+  /** Until when the CLI may take an Enter for a new line: Tars wrote a person's keys in one go (wroteInOneGo). */
+  enterFreeAt?: number;
   /**
    * Non-null while Tars types a lead's answer into the CLI's dialog (holdForAnswer, services/screen-questions.ts): every
    * key or raw write from the window lands here, a dialog open or not, and is written in order once the answer is
@@ -1043,7 +1055,7 @@ export function writeHumanInput(ptyProcess: pty.IPty, data: string): void {
     state.lastKeyClosesPanel = data === '\r' || data === '\x1b';
   }
   if (state.held) {
-    state.held.push(data);
+    state.held.push(...aroundEnters(data));
     return;
   }
   const owed = owedToFirstMessage.get(ptyProcess);
@@ -1056,10 +1068,36 @@ export function writeHumanInput(ptyProcess: pty.IPty, data: string): void {
       return;
     }
   }
+  // An Enter right behind keys Tars has just given back: the CLI is still reading them.
+  if (!state.gone && Date.now() < (state.enterFreeAt ?? 0)) {
+    const pieces = aroundEnters(data);
+    if (pieces.includes('\r')) {
+      state.held = pieces;
+      giveBack(ptyProcess, state, true);
+      return;
+    }
+  }
   feedHumanKeys(ptyProcess, state, data);
   ptyProcess.write(data);
   if (state.queue.length > 0) pump(ptyProcess);
   fieldChanged(ptyProcess);
+}
+
+/**
+ * A text the window sends into the terminal for the person, with its Enter: a skill dropped on a panel, a second
+ * project. Typed as keys are, never in one piece with its Enter, which a CLI may take for a paste's line end: the Enter
+ * trails it, and the keys typed meanwhile come after (giveBack). Nothing is typed into a question the CLI shows, which
+ * it would answer, nor for an empty text, whose Enter would send what the person left in the field.
+ */
+export function writeHumanLine(ptyProcess: pty.IPty, text: string): 'typed' | 'question' | 'empty' {
+  const line = asTypedText(text).replace(/[\t\n]/g, ' ');
+  if (!line.trim()) return 'empty';
+  const state = inputOf(ptyProcess);
+  if (state.answering || dialogOpenIn(ptyProcess, state)) return 'question';
+  writeHumanInput(ptyProcess, line);
+  if (!state.held) wroteInOneGo(state, line);
+  writeHumanInput(ptyProcess, '\r');
+  return 'typed';
 }
 
 /**
@@ -1068,7 +1106,7 @@ export function writeHumanInput(ptyProcess: pty.IPty, data: string): void {
  */
 function sendWithOwed(ptyProcess: pty.IPty, state: TerminalInput, keys: { before: string; toEnd: string; after: string }, owed: string): void {
   owedToFirstMessage.delete(ptyProcess);
-  state.held = keys.after ? [keys.after] : [];
+  state.held = aroundEnters(keys.after);
   if (keys.before) {
     feedHumanKeys(ptyProcess, state, keys.before);
     write(ptyProcess, state, keys.before);
@@ -1199,7 +1237,7 @@ function noteHeld(state: TerminalInput, why: string): void {
 }
 
 /** Say, once, when a message has waited behind a dialog past the limit. Never presses Enter. */
-function noteDialogHeld(ptyProcess: pty.IPty, state: TerminalInput): void {
+function noteDialogHeld(ptyProcess: pty.IPty, state: TerminalInput, count = state.queue.length + (state.held ? 1 : 0)): void {
   const now = Date.now();
   if (state.dialogHeldSince === undefined) state.dialogHeldSince = now;
   if (state.dialogAlerted) return;
@@ -1208,7 +1246,6 @@ function noteDialogHeld(ptyProcess: pty.IPty, state: TerminalInput): void {
   const agentId = state.agentId ?? terminalOwner.get(ptyProcess);
   if (!agentId || !heldDialogAlert) return;
   state.dialogAlerted = true;
-  const count = state.queue.length + (state.held ? 1 : 0);
   try {
     heldDialogAlert(agentId, count, heldMs);
   } catch (err) {
@@ -1370,7 +1407,7 @@ function pump(ptyProcess: pty.IPty): void {
  * The window in which the field belongs to Tars and to nobody else.
  *
  * The field is empty (pump): write the message and submit it. Keys typed while
- * this runs are held by `writeHumanInput` and replayed at the end, in order:
+ * this runs are held by `writeHumanInput` and given back at the end, in order (giveBack):
  * the window is short but it is not instantaneous, and a key landing inside it
  * would otherwise be submitted with the message, or lost.
  */
@@ -1432,18 +1469,48 @@ function enterWhenNoDialog(ptyProcess: pty.IPty, state: TerminalInput, before?: 
     before?.();
     write(ptyProcess, state, '\r');
     forgetDialogHold(state);
-    const held = state.held ?? [];
-    state.held = null;
     state.inFlight = undefined;
     state.lastWriteAt = Date.now();
-    for (const data of held) {
-      state.draft = feedDraft(state.draft, data);
-      write(ptyProcess, state, data);
-    }
-    pump(ptyProcess);
-    fieldChanged(ptyProcess);
+    giveBack(ptyProcess, state);
   };
   setTimeout(enter, PROGRAMMATIC_SUBMIT_DELAY_MS);
+}
+
+/**
+ * The keys held, given back in their order, then the field.
+ *
+ * All at once, until 2.1.3: a word and Enter typed while Tars wrote reached Codex in one go, which took the Enter for a
+ * new line, and the word stayed in the field (BAC-1162). So an Enter with keys before it waits until the CLI has read
+ * them (wroteInOneGo). The field stays Tars's meanwhile: what is typed goes behind, and no message goes in. A question
+ * the CLI opens meanwhile would take these keys as its answer: they wait for its end, while the person's go to it
+ * (writeHumanInput). An Enter alone, an Esc or a Ctrl-C adds no delay. `own`: no message of Tars's is behind them, so
+ * a traced turn they open is the person's (feedHumanKeys).
+ */
+function giveBack(ptyProcess: pty.IPty, state: TerminalInput, own = false): void {
+  while (state.held?.length) {
+    const asked = dialogOpenIn(ptyProcess, state);
+    const wait = asked ? FIELD_PROBE_MS : state.held[0] === '\r' ? Math.ceil((state.enterFreeAt ?? 0) - Date.now()) : 0;
+    if (wait > 0) {
+      if (asked && state.queue.length > 0) noteDialogHeld(ptyProcess, state, state.queue.length);
+      setTimeout(() => giveBack(ptyProcess, state, own), wait);
+      return;
+    }
+    forgetDialogHold(state);
+    const data = state.held.shift()!;
+    if (own) feedHumanKeys(ptyProcess, state, data);
+    else state.draft = feedDraft(state.draft, data);
+    write(ptyProcess, state, data);
+    if (data !== '\r') wroteInOneGo(state, data);
+  }
+  state.held = null;
+  pump(ptyProcess);
+  fieldChanged(ptyProcess);
+}
+
+/** Keys written faster than a person types them: how long the CLI may take them for a paste, whose Enter is a new line. */
+function wroteInOneGo(state: TerminalInput, data: string): void {
+  if (!isKeystroke(data)) return;
+  state.enterFreeAt = Math.max(state.enterFreeAt ?? 0, Date.now() + PROGRAMMATIC_SUBMIT_DELAY_MS) + bareLength(data) * BARE_READ_MS;
 }
 
 /**

@@ -226,6 +226,25 @@ export function isKeystroke(data: string): boolean {
   return tokenize(data).some(t => t.k !== 'ignore' && t.k !== 'click');
 }
 
+/** This chunk cut around its Enters, each a piece of its own: not the line ends of a paste, nor an Option+Enter. */
+export function aroundEnters(data: string): string[] {
+  const pieces: string[] = [];
+  let from = 0;
+  for (const t of tokenize(data)) {
+    if (t.k !== 'enter' || t.at === undefined) continue;
+    if (t.at > from) pieces.push(data.slice(from, t.at));
+    pieces.push('\r');
+    from = t.at + 1;
+  }
+  if (from < data.length) pieces.push(data.slice(from));
+  return pieces;
+}
+
+/** How many characters of this chunk are typed bare: a CLI reads them one by one, where it takes a marked paste whole. */
+export function bareLength(data: string): number {
+  return tokenize(data).reduce((n, t) => n + (t.k === 'text' ? t.s.length : 0), 0);
+}
+
 function lineStart(text: string, cursor: number): number {
   return text.lastIndexOf('\n', cursor - 1) + 1;
 }

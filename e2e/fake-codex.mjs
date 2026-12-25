@@ -10,6 +10,10 @@
 //   and the variables `env_vars` names (nothing else: measured with a probe server on 0.163), and calls
 //   send_message; for `DELEGATE <agent> <prompt>` the same, with delegate_task (e2e/cli-matrix.spec.ts);
 // - it reads what is typed into it as codex's composer does: a bracketed paste, then Enter;
+// - with FAKE_CODEX_PASTE_BURST=1 its field takes Enter as codex 0.178 does (BAC-1162, measured on 2026-12-23): for 120 ms
+//   after characters that came 8 ms or less apart, Enter is a new line, and what was typed stays in the field. A command
+//   it does not have stays there too (`Unrecognized command`: chat_composer.rs of codex 0.178.0 puts the text back). What
+//   the field holds is logged after each read, as `field`;
 // - `HOLD <tag>` works until Esc is pressed, then logs the turn as 0.163 does when it is interrupted: `turn_aborted`
 //   (reason `interrupted`), and no task_complete;
 // - in a folder its config.toml does not trust (`[projects."<real path>"] trust_level = "trusted"`), it first asks
@@ -435,6 +439,37 @@ let busy = Promise.resolve();
 const queue = (text) => { busy = busy.then(() => turn(text)); };
 
 let typed = '';
+let lastCharAt = -Infinity;
+let newLineUntil = -Infinity;
+let unread = '';
+/** codex 0.178's field, under FAKE_CODEX_PASTE_BURST. */
+function composer(data) {
+  // A marked paste may come in several reads: it is taken whole.
+  unread += data;
+  if (unread.lastIndexOf('\x1b[200~') > unread.lastIndexOf('\x1b[201~')) return;
+  const now = Date.now();
+  for (const piece of unread.split(/(\x1b\[200~[\s\S]*?\x1b\[201~|[\s\S])/).filter(Boolean)) {
+    if (piece.startsWith('\x1b[200~')) {
+      typed += piece.slice(6, -6).replace(/\r\n?/g, '\n');
+      newLineUntil = -Infinity;
+    } else if (piece !== '\r') {
+      typed += piece;
+      if (now - lastCharAt <= 8) newLineUntil = now + 120;
+      lastCharAt = now;
+    } else if (now < newLineUntil) {
+      typed += '\n';
+      newLineUntil = now + 120;
+    } else if (/^\/[a-z-]+(\s|$)/.test(typed)) {
+      log({ unknownCommand: typed });
+    } else {
+      const text = typed.trim();
+      typed = '';
+      if (text) queue(text);
+    }
+  }
+  unread = '';
+  log({ field: typed });
+}
 let signInShown = false;
 // The update menu: drawn when version.json names a newer version none dismissed, and the check is not turned off.
 const updateCheckOn = !opts.configs.some(c => /^check_for_update_on_startup\s*=\s*false$/.test(c));
@@ -470,6 +505,7 @@ process.stdin.on('data', (chunk) => {
     else if (no.test(data)) { const d = dialog; dialog = null; d.resolve(false); }
     return;
   }
+  if (process.env.FAKE_CODEX_PASTE_BURST === '1') { composer(data); return; }
   typed += data.replace(/\x1b\[20[01]~/g, '');
   const enter = typed.indexOf('\r');
   if (enter >= 0) {

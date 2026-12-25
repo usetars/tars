@@ -153,6 +153,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('agent:keepPermission', id, fingerprint),
     sendInput: (params: { id: string; input: string }) =>
       ipcRenderer.invoke('agent:input', params),
+    sendLine: (params: { id: string; text: string }) =>
+      ipcRenderer.invoke('agent:input-line', params),
     wake: (id: string) =>
       ipcRenderer.invoke('agent:wake', id),
     setFirstTask: (params: { id: string; task: string | null }) =>
