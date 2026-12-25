@@ -61,7 +61,7 @@ vi.mock('../../../electron/services/session-environment', async (orig) => {
 
 import { createEndpointProxy } from '../../../electron/services/endpoint-proxy';
 import {
-  RECORDING_STOPPED_FILE, TRACES_DB_FILE, liveTraceOf, notePowerEvent, noteToolCall, openEndpointSession,
+  RECORDING_STOPPED_FILE, RECORDING_SWITCH_FILE, TRACES_DB_FILE, liveTraceOf, notePowerEvent, noteToolCall, openEndpointSession,
   startTracesRuntime, stopTracesRuntime, traceRecordingAllowed, traceRecordingState, traceStore,
 } from '../../../electron/services/traces-runtime';
 import { RecordingPause, TRACES_MIN_FREE_BYTES, TRACES_RESUME_FREE_BYTES, nextRecordingPaused, recordingNotice, tellRecording, type RecordingMoment, type RecordingState } from '../../../electron/services/recording-pause';
@@ -120,7 +120,7 @@ const settle = async () => {
 
 beforeEach(() => {
   stopTracesRuntime();
-  for (const file of [TRACES_DB_FILE, `${TRACES_DB_FILE}-wal`, `${TRACES_DB_FILE}-shm`, RECORDING_STOPPED_FILE]) {
+  for (const file of [TRACES_DB_FILE, `${TRACES_DB_FILE}-wal`, `${TRACES_DB_FILE}-shm`, RECORDING_STOPPED_FILE, RECORDING_SWITCH_FILE]) {
     fs.rmSync(file, { force: true });
   }
   fs.mkdirSync(project, { recursive: true });

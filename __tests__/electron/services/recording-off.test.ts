@@ -42,6 +42,8 @@ import type { QueueEvent } from '../../../electron/core/one-task';
  *     meanwhile, are written; or the gates' verdicts are linked again to it.
  * 16. A sweep checks the branches of ended sessions while recording is off, or writes what a check begun before found;
  *     or, once on again, a session that ended before the switch stops every check until Tars restarts.
+ * 17. (With the disk's free space, BAC-1118.) Turned off during a stop, the gap's end is still marked in the session;
+ *     or a conversation that waited, begun during a stop, is recorded, or does not say that it was stopped.
  */
 
 const proxy = vi.hoisted(() => ({ deps: undefined as ProxyDeps | undefined }));
@@ -94,14 +96,17 @@ vi.mock('../../../electron/services/session-environment', async (orig) => {
 });
 
 import {
-  RECORDING_SWITCH_FILE, TRACES_DB_FILE, applyPrStates, closeEndpointSession, finalizeWorkspaces, holdRevoke, liveTraceOf,
+  RECORDING_STOPPED_FILE, RECORDING_SWITCH_FILE, TRACES_DB_FILE, applyPrStates, closeEndpointSession, finalizeWorkspaces, holdRevoke,
+  liveTraceOf,
   noteCliInterrupt, notePowerEvent, noteTarsEnding, noteToolCall, noteTypedForTraces, openEndpointSession, recordGateVerdict,
-  recordingOfAgents, recordingSettingsChanged, startTracesRuntime, stopTracesRuntime, traceStore,
+  recordingOfAgents, recordingSettingsChanged, startTracesRuntime, stopTracesRuntime, traceRecordingAllowed, traceStore,
 } from '../../../electron/services/traces-runtime';
 import { nextTerminalResumes, terminalResumes } from '../../../electron/core/session-start';
+import { setFreeSpaceReader } from '../../../electron/core/disk-space';
 import { assertThrowaway } from '../../setup/throwaway-dirs';
 
-assertThrowaway({ TRACES_DB_FILE, RECORDING_SWITCH_FILE });
+assertThrowaway({ TRACES_DB_FILE, RECORDING_SWITCH_FILE, RECORDING_STOPPED_FILE });
+const GIB = 1024 ** 3;
 
 const project = path.join(DATA_DIR, '..', 'work', 'project-off');
 const ENDPOINT = {
@@ -116,6 +121,7 @@ let agent: AgentStatus;
 let agents = 0;
 let settings: AppSettings;
 let binary: string | undefined;
+let free: number;
 let queueSays: ((e: QueueEvent) => void) | undefined;
 
 const bodyOf = (text: string, history: unknown[] = []) =>
@@ -181,7 +187,7 @@ const mine = () => recordingOfAgents().find(a => a.agentId === agent.id);
 
 beforeEach(() => {
   stopTracesRuntime();
-  for (const file of [TRACES_DB_FILE, `${TRACES_DB_FILE}-wal`, `${TRACES_DB_FILE}-shm`, RECORDING_SWITCH_FILE]) fs.rmSync(file, { force: true });
+  for (const file of [TRACES_DB_FILE, `${TRACES_DB_FILE}-wal`, `${TRACES_DB_FILE}-shm`, RECORDING_SWITCH_FILE, RECORDING_STOPPED_FILE]) fs.rmSync(file, { force: true });
   fs.mkdirSync(project, { recursive: true });
   agents += 1;
   agent = { id: `off-a${agents}`, name: 'Coder', provider: 'qwen-code', model: 'open-coder', endpointId: ENDPOINT.id, projectPath: project, traces: true } as unknown as AgentStatus;
@@ -194,11 +200,14 @@ beforeEach(() => {
   late.relinks = [];
   binary = undefined;
   proxy.deps = undefined;
+  free = 10 * GIB;
+  setFreeSpaceReader(() => free);
   start();
 });
 afterEach(() => {
   vi.restoreAllMocks();
   stopTracesRuntime();
+  setFreeSpaceReader(undefined);
 });
 
 describe('recording turned off', () => {
@@ -549,6 +558,41 @@ describe('what does not change, and what ends with it', () => {
     const fresh = open();
     await exchange(fresh, 'new');
     expect(names(fresh), 'a new conversation').toBe(true);
+  });
+
+  it('17. turned off during a stop for the disk, the end of the gap is not written', async () => {
+    const token = open();
+    await exchange(token, 'before');
+    free = 4 * GIB;
+    traceRecordingAllowed();
+    await settle();
+    expect(String(rows('SELECT events_json FROM traces')[0].events_json), 'the control: marked while on').toContain('recording-stopped');
+    record(false);
+    await settle();
+    const kept = everything();
+    free = 10 * GIB;
+    traceRecordingAllowed();
+    record(true);
+    traceRecordingAllowed();
+    await settle();
+    expect(everything()).toEqual(kept);
+  });
+
+  it('17. a new conversation begun during a stop says so, and its requests are kept once the disk has room', async () => {
+    open();
+    record(false);
+    record(true);
+    free = 4 * GIB;
+    const token = open();
+    await exchange(token, 'during the stop');
+    const { traceId } = sessionOf(token);
+    const events = () => String(rows('SELECT events_json FROM traces WHERE trace_id = ?', traceId)[0]?.events_json);
+    expect(events()).toContain('recording-stopped');
+    expect(count('requests')).toBe(0);
+    free = 10 * GIB;
+    await exchange(token, 'after', [{ role: 'user', content: 'during the stop' }, { role: 'assistant', content: 'done' }]);
+    expect(events()).toContain('recording-resumed');
+    expect(count('requests')).toBe(1);
   });
 
   it('12. a session deleted while it is open is not written again', async () => {
