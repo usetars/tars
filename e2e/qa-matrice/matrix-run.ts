@@ -9,7 +9,7 @@ import * as path from 'path';
 import { launchSandboxed, recordValues, removeHome, stepShot } from '../fixture.mjs';
 import { DEV_URL, apiPort } from '../ports.mjs';
 import {
-  apprendreSecrets, buildReport, claudeSurEndpoint, copierSessions, ecrireTotal, masquer, plain, planCli, portDuBanc, redactSecrets, renderMarkdown, renderSummary, rendreComptes, seedSandbox,
+  apprendreSecrets, buildReport, claudeSurEndpoint, comptePrete, copierSessions, ecrireTotal, masquer, plain, planCli, portDuBanc, redactSecrets, renderMarkdown, renderSummary, rendreComptes, seedSandbox,
   type AgentSpec, type CliEntry, type CliPlan, type CliReport, type CoupleState, type Matrice, type Seeded, type Update,
 } from './matrix-live';
 import { noterEnvoi } from './sessions';
@@ -35,6 +35,8 @@ const whole = (name: string, fallback: number): number => {
 export function matrixEnv(): MatrixEnv {
   const newInterface = process.env.TARS_CLI_MATRIX_SHELL !== 'classic';
   const live = process.env.TARS_CLI_MATRIX_LIVE === '1';
+  // Un compte ou une cle est toujours en jeu, et rien ne se masque dans une trace.
+  if (live && process.env.E2E_TRACE === 'on') throw new Error('E2E_TRACE=on : un run live n enregistre pas de trace');
   const explicitPort = (process.env.TARS_CLI_MATRIX_API_PORT ?? process.env.MEL_PORT ?? '').trim();
   return {
     live,
@@ -129,6 +131,10 @@ export const agentView = (page: Page) => {
   return { get, type, screen };
 };
 
+/** L'ecran d'un agent pour un artefact ; jamais quand un compte est prete : un jeton coupe par une fin de ligne y passerait le masque. */
+export const ecranGarde = async (api: ReturnType<typeof agentView>, id: string): Promise<string> =>
+  (comptePrete() ? '(ecran non garde : un compte est prete au banc)' : api.screen(id));
+
 /** Attend que les deux CLI tournent, sans attente fixe : jusqu a 180 s, un regard toutes les 2 s. */
 export async function waitStarted(
   page: Page, get: (id: string) => Promise<AgentView | null>, ids: string[], timeoutMs = 180_000,
@@ -215,7 +221,7 @@ export async function writeDiagnostics(
   for (const id of ids) {
     const view = await api.get(id);
     lines.push(`## ${id} : status ${String(view?.status)}, cliRunning ${String(view?.cliRunning)}, launching ${String(view?.launching)}`);
-    lines.push((await api.screen(id)).slice(-8_000));
+    lines.push((await ecranGarde(api, id)).slice(-8_000));
     lines.push('');
   }
   fs.writeFileSync(path.join(out, 'screens.txt'), redactSecrets(lines.join('\n')));
@@ -255,7 +261,7 @@ const contexteLigne = (
   env: MatrixEnv, home: string, agents: Record<string, AgentSpec>,
 ): LigneContexte => ({
   numero, page, api, plan, entry, env, home, projet: plan.project, agents,
-  ecran: (id) => api.screen(id),
+  ecran: (id) => ecranGarde(api, id),
   etat: async (id) => (await api.get(id))?.status ?? '',
   envoyer: async (id, texte) => { noterEnvoi(home, id, texte); await api.type(id, texte); await page.waitForTimeout(800); await api.type(id, '\r'); },
   demarrer: (ids) => demarrer(page, api, ids),
@@ -317,7 +323,7 @@ export async function runCli(
     const ids = [...specs.keys()];
     const absents = await demarrer(page, api, ids.filter((id) => !specs.get(id)?.differe));
     if (Object.keys(absents).length) {
-      const screens = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await api.screen(id)])));
+      const screens = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await ecranGarde(api, id)])));
       updates = startupUpdates(plan, absents, screens);
     } else {
       const agents = Object.fromEntries(specs);
@@ -343,7 +349,7 @@ export async function runCli(
     await writeDiagnostics(testInfo, home, api, ids);
     const report = { ...buildReport(plan, matrice, updates, modeles), couples };
     writeArtifacts(testInfo, report, entry, matrice, env, cells);
-    await stepShot(page, `matrice-${entry.cli}`).catch(() => undefined);
+    if (!comptePrete()) await stepShot(page, `matrice-${entry.cli}`).catch(() => undefined);
     return report;
   } catch (err) {
     apprendreSecrets(home);

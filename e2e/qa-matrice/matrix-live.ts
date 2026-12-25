@@ -88,13 +88,19 @@ export const CLI_DEF: Record<string, CliDef> = {
 };
 
 /**
- * Les CLI qui ne repondent qu'avec le compte de quelqu'un, dont la connexion n'est jamais copiee ni ouverte : le banc
- * travaille dans son dossier meme, donne par cette variable, par un lien dans le bac. `reglages` : ce que le Tars du banc y
- * ecrit, remis comme avant a la fin.
+ * Les CLI qui ne repondent qu'avec le compte de quelqu'un, dont la connexion n'est jamais copiee : le banc travaille dans
+ * son dossier meme, donne par cette variable, par un lien dans le bac. `reglages` : ce que le Tars du banc y ecrit, remis
+ * comme avant a la fin. `connexion` : ou sont ses jetons, lus en memoire seulement, pour les masquer dans les artefacts.
  */
-export const COMPTES: Record<string, { env: string; dossier: string; reglages: string[] }> = {
-  grok: { env: 'TARS_CLI_MATRIX_GROK_HOME', dossier: '.grok', reglages: ['config.toml', 'trusted_folders.toml', 'hooks/tars.json'] },
-  antigravity: { env: 'TARS_CLI_MATRIX_ANTIGRAVITY_HOME', dossier: '.gemini', reglages: ['config/mcp_config.json', 'config/hooks.json', 'antigravity-cli/settings.json'] },
+export const COMPTES: Record<string, { env: string; dossier: string; reglages: string[]; connexion: string[] }> = {
+  grok: {
+    env: 'TARS_CLI_MATRIX_GROK_HOME', dossier: '.grok', reglages: ['config.toml', 'trusted_folders.toml', 'hooks/tars.json'],
+    connexion: ['auth.json', 'auth-xai-subscription-token.json', 'mcp_credentials.json', 'unified-install-secret'],
+  },
+  antigravity: {
+    env: 'TARS_CLI_MATRIX_ANTIGRAVITY_HOME', dossier: '.gemini', reglages: ['config/mcp_config.json', 'config/hooks.json', 'antigravity-cli/settings.json'],
+    connexion: ['antigravity-cli/antigravity-oauth-token-unified', 'antigravity-unified-session', 'oauth_creds.json'],
+  },
 };
 
 /** Pourquoi le compte de cette CLI n'est pas utilisable ici, ou vide. */
@@ -104,6 +110,9 @@ export function compteAbsent(cli: string): string {
   const dossier = (process.env[compte.env] ?? '').trim();
   return dossier && path.isAbsolute(dossier) && fs.existsSync(dossier) ? '' : `compte de ${cli} non donne au banc (${compte.env}) : sa connexion n'est jamais copiee`;
 }
+
+/** Un compte est prete au banc : rien de ce que montrent ses terminaux n'est garde. */
+export const comptePrete = (): boolean => Object.keys(COMPTES).some((cli) => !compteAbsent(cli));
 
 export function which(bin: string): string {
   try { return fs.realpathSync(execFileSync('/usr/bin/which', [bin], { encoding: 'utf8' }).trim()); } catch { return ''; }
@@ -149,6 +158,25 @@ const apprendre = (v: unknown, sensible: boolean): void => {
   if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) apprendre(x, sensible ? !PAS_SENSIBLE.has(k) : SENSIBLE.test(k) && !PAS_SENSIBLE.has(k));
 };
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** Une valeur de connexion qui a l'air d'un jeton, par son nom ou par elle-meme : ni adresse, ni courriel, ni date, ni identifiant. */
+const estJeton = (v: string, cle: string): boolean => v.length >= 16 && !/\s|:\/\/|@/.test(v) && !/^\d{4}-\d\d-\d\dT/.test(v)
+  && (SENSIBLE.test(cle) || (v.length >= 20 && !UUID.test(v) && /\d/.test(v) && /[a-z]/i.test(v)));
+
+/** Les jetons d'un fichier de connexion : du JSON, le meme en base64 (celui du trousseau de Go), ou un jeton seul. */
+const apprendreConnexion = (texte: string): void => {
+  const visiter = (v: unknown, cle: string): void => {
+    if (typeof v === 'string') { if (estJeton(v.trim(), cle)) appris.add(v.trim()); return; }
+    if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) visiter(x, Array.isArray(v) ? cle : k);
+  };
+  try { visiter(JSON.parse(texte), ''); return; } catch { /* pas du JSON */ }
+  for (const mot of texte.split(/\s+/)) {
+    const nu = mot.replace(/^go-keyring-base64:/, '');
+    visiter(nu, 'token');
+    try { visiter(JSON.parse(Buffer.from(nu, 'base64').toString('utf8')), ''); } catch { /* pas du base64 */ }
+  }
+};
+
 /** Apprend les secrets du bac : les connexions que les CLI y ont, et tout ce que Tars garde pour lui. A relire en fin de run : un jeton se rafraichit. */
 export function apprendreSecrets(home: string): void {
   const priv = path.join(home, '.tars-private');
@@ -162,7 +190,16 @@ export function apprendreSecrets(home: string): void {
     try { json = JSON.parse(texte); } catch { if (path.dirname(f) === priv && !texte.trim().includes('\n')) apprendre(texte, true); continue; }
     apprendre(json, path.basename(f) === 'settings-secrets.json');
   }
+  for (const [cli, compte] of Object.entries(COMPTES)) {
+    if (compteAbsent(cli)) continue;
+    for (const nom of compte.connexion) {
+      try { apprendreConnexion(fs.readFileSync(path.join(lue(compte.env), nom), 'utf8')); } catch { /* ce compte ne l'a pas */ }
+    }
+  }
 }
+
+/** Les jetons que leur forme trahit, meme jamais appris : ceux de Google, un jeton signe, une cle de xAI. */
+const FORMES = /\bya29\.[\w-]{20,}|\b1\/\/[\w-]{20,}|\bxai-[\w-]{20,}|\beyJ[\w-]{15,}\.[\w-]{15,}(?:\.[\w-]{10,})?/g;
 
 /** Retire d'un texte toute valeur de secret connue : celles des variables et celles du bac. L'endpoint en est : un artefact se joint a une PR. */
 export function redactSecrets(text: string): string {
@@ -171,7 +208,7 @@ export function redactSecrets(text: string): string {
   ];
   const valeurs = [...names.map((n) => (process.env[n] ?? '').trim()), ...appris].filter((v) => v.length >= LONGUEUR_MIN);
   // La plus longue d'abord : une valeur peut en contenir une autre.
-  return valeurs.sort((a, b) => b.length - a.length).reduce((out, v) => out.split(v).join('<secret>'), text);
+  return valeurs.sort((a, b) => b.length - a.length).reduce((out, v) => out.split(v).join('<secret>'), text).replace(FORMES, '<secret>');
 }
 
 /** La meme chose dans toute une valeur : chaque texte et chaque cle, a toute profondeur. */

@@ -26,9 +26,12 @@ import { matrixEnv, runCli, selectedClis } from './qa-matrice/matrix-run';
  * dans le dossier de sortie de Playwright, les secrets du bac remplaces par <secret>. Le summary.txt a la racine de ce
  * dossier est celui du run entier ; sa premiere ligne nomme les CLI que le run n'a pas verifiees, meme quand il passe.
  *
- * Ne jamais joindre une capture, une trace (app-trace.zip, trace.zip) ou screens.txt a une PR sans l'avoir regardee : rien
- * n'y masque le nom ou l'adresse du compte qu'une CLI affiche.
+ * Aucune trace ni video. Avec un compte prete (grok, antigravity), ni photo ni ecran de terminal non plus. Ne jamais joindre
+ * une capture ou screens.txt a une PR sans l'avoir regarde : rien n'y masque le nom ou l'adresse du compte qu'une CLI affiche.
  */
+
+// Un run live a toujours un compte ou une cle : ni trace, ni video, ni photo, ou rien ne se masque.
+test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 
 const env = matrixEnv();
 const matrice = loadMatrice();
