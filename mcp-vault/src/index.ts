@@ -7,7 +7,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { serveShared, SHARED_TRANSPORT_OPTIONS } from "../../mcp-shared/src/shared-host.js";
+import { serveShared, SHARED_SERVER_OPTIONS, SHARED_TRANSPORT_OPTIONS } from "../../mcp-shared/src/shared-host.js";
 import { registerDocumentTools } from "./tools/documents.js";
 import { registerFolderTools } from "./tools/folders.js";
 import { registerSearchTools } from "./tools/search.js";
@@ -18,7 +18,7 @@ function createServer(): McpServer {
   const server = new McpServer({
     name: "claude-mgr-vault",
     version: "1.0.0",
-  });
+  }, SHARED_SERVER_OPTIONS);
 
   // Register all tools
   registerDocumentTools(server);
