@@ -75,6 +75,15 @@ import { skipOnWindows } from '../setup/platform-limits';
  * F5. A build that needed an exception is published without a word of it, or after the exception ended.
  * B12. The build changes a tracked file (npm install in each mcp folder), and nobody hears of it before the publication
  *     refuses the tree.
+ * How what is sent is not what was built, written before the code (25/12):
+ * B13. The record alone vouches for the build, and it lies beside the files: whoever replaces them replaces it too, and
+ *      the publication agrees. Or the build does not print the record's fingerprint, or the publication starts without it.
+ * B14. The same replacement while the publication checks the build: the record is read again, and agrees again.
+ * B15. release/ changes between the last comparison and the upload: what was compared is not what is sent.
+ * B16. What GitHub serves is compared with release/ as it is by then, not with what was built.
+ * B17. Without an option, nothing compares what is sent with what was checked; or --build-only records files that
+ *      changed while it checked them.
+ * B18. A refusal once the version is public reads like one before: nobody hears that it is out.
  */
 
 const VERSION = '2.0.1';
@@ -295,6 +304,26 @@ async function release(cwd: string, ...argv: string[]): Promise<{ code: number; 
   const lines: string[] = [];
   const code = await main(argv, { cwd, log: (line: string) => lines.push(line), signing, freshness });
   return { code, out: lines.join('\n') };
+}
+
+/** --publish-built with the fingerprint of the record as it lies there: a case that changes the record gets past that check. */
+function publish(cwd: string) {
+  const record = path.join(cwd, 'release', RECORD);
+  return release(cwd, '--publish-built', fs.existsSync(record) ? fingerprintOf(record) : '0'.repeat(64));
+}
+const fingerprintOf = (record: string) => createHash('sha256').update(fs.readFileSync(record)).digest('hex');
+
+/** Another build of VERSION put in `kept`, whole and in agreement with its own manifest and, when there is one, its record. */
+function replaceBuild(kept: string) {
+  const [dmg, yml, record] = [CARRIED[0], 'latest-mac.yml', RECORD].map(name => path.join(kept, name));
+  const bytes = fs.readFileSync(dmg, 'utf8');
+  const other = bytes.replace(/^.../, 'XXX');
+  fs.writeFileSync(dmg, other);
+  fs.writeFileSync(yml, fs.readFileSync(yml, 'utf8').replaceAll(base64Sha512(bytes), base64Sha512(other)));
+  if (!fs.existsSync(record)) return;
+  const held = JSON.parse(fs.readFileSync(record, 'utf8'));
+  for (const file of [dmg, yml]) held.files[path.basename(file)] = sha256(fs.readFileSync(file));
+  fs.writeFileSync(record, JSON.stringify(held));
 }
 
 /** Every path under these roots with its size, the .git internals aside: a fetch writes there. */
@@ -876,7 +905,8 @@ describe('npm run release in two steps: one build, tried, then published as it i
     const record = JSON.parse(fs.readFileSync(path.join(kept, RECORD), 'utf8'));
     expect(record).toMatchObject({ version: VERSION, commit: git(dir, 'rev-parse', 'HEAD').trim(), team: 'STANDIN000' });
     expect(record.files).toEqual(Object.fromEntries(CARRIED.map(name => [name, sha256(fs.readFileSync(path.join(kept, name)))])));
-    expect(out, 'it says how to publish it').toContain('npm run release -- --publish-built');
+    expect(out, 'B13: it says how to publish it, with the fingerprint of its record')
+      .toContain(`npm run release -- --publish-built ${fingerprintOf(path.join(kept, RECORD))}`);
   });
 
   it.skipIf(noPlutil())('B2. a build that fails a check leaves no record, the record of the build before it included', async () => {
@@ -897,7 +927,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     noSigning();
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain('6. GitHub serves exactly what was built');
     expect(code).toBe(0);
@@ -916,7 +946,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     git(dir, 'push', '-q', 'origin', 'main');
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain(`was built from ${head.slice(0, 7)}`);
     expect(code).toBe(1);
@@ -933,7 +963,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     git(other, 'push', '-q', 'origin', 'main');
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain('is not origin/main');
     expect(code).toBe(1);
@@ -959,7 +989,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     }
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain(`${name} is not the file that was built`);
     expect(code).toBe(1);
@@ -983,7 +1013,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     };
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out, 'its checks passed first').toContain('3c. the fuses and the archive integrity are as Tars ships them');
     expect(out).toContain(`${CARRIED[0]} is not the file that was built`);
@@ -1005,7 +1035,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     spoil(record);
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain(refusal);
     expect(code).toBe(1);
@@ -1019,7 +1049,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     signing.verify = async ({ team }: { team?: string }) => { teams.push(team); return { ok: false, failures: ['spctl on the app: rejected, the certificate was revoked'], passed: [] }; };
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(teams).toEqual(['STANDIN000']);
     expect(out).toContain('the certificate was revoked');
@@ -1032,7 +1062,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     signing.hardening = async () => ({ ok: false, failures: ['fuse: RunAsNode differs'], passed: [] });
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain('fuse: RunAsNode differs');
     expect(code).toBe(1);
@@ -1044,7 +1074,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     gh.setState({ ...BEFORE, releases: { ...BEFORE.releases, [`v${VERSION}`]: { assets: publishedAssets(VERSION) } } });
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain(`v${VERSION} is already published on ${REPO}`);
     expect(code).toBe(1);
@@ -1057,7 +1087,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     freshness = async () => { throw new Refusal('asked again'); };
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain('6. GitHub serves exactly what was built');
     expect(code).toBe(0);
@@ -1069,7 +1099,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     const { dir } = await built();
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain(`1a. ${accepted[0]}`);
     expect(code).toBe(0);
@@ -1084,7 +1114,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     fs.writeFileSync(record, JSON.stringify({ ...JSON.parse(fs.readFileSync(record, 'utf8')), fresh }));
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain(refusal);
     expect(code).toBe(1);
@@ -1103,13 +1133,13 @@ describe('npm run release in two steps: one build, tried, then published as it i
 
     fs.mkdirSync(kept);
     fs.writeFileSync(path.join(kept, CARRIED[0]), 'another build');
-    const refused = await release(worktree, '--publish-built');
+    const refused = await publish(worktree);
     expect(refused.out).toContain(`${fs.realpathSync(kept)} already holds a build of ${VERSION}`);
     expect(refused.code).toBe(1);
     expect(writesToGitHub()).toEqual([]);
 
     fs.rmSync(path.join(kept, CARRIED[0]));
-    const done = await release(worktree, '--publish-built');
+    const done = await publish(worktree);
     expect(done.out).toContain('7. moved');
     expect(done.code).toBe(0);
     for (const name of [...CARRIED, RECORD]) expect(fs.existsSync(path.join(kept, name)), name).toBe(true);
@@ -1122,6 +1152,10 @@ describe('npm run release in two steps: one build, tried, then published as it i
     [['--build-only', '--publish-built'], 'one at a time'],
     [['--dry-run', '--publish-built'], 'one at a time'],
     [['--dry-run', '--build-only'], 'one at a time'],
+    [['--publish-built'], 'takes the fingerprint'],
+    [['--publish-built', 'a'.repeat(63)], 'unknown option aaa'],
+    [['--publish-built', 'a'.repeat(64), '--dry-run'], 'one at a time'],
+    [['a'.repeat(64)], 'unknown option aaa'],
   ])('B9. refuses %j, and nothing is built or published', async (argv, refusal) => {
     const { dir } = checkout();
     buildable(dir);
@@ -1154,7 +1188,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     installElectron(root, '43.4.1');
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain(`5. published v${VERSION}`);
     expect(code).toBe(0);
@@ -1173,10 +1207,125 @@ describe('npm run release in two steps: one build, tried, then published as it i
     expect(out).toContain('the build changed tracked files');
     expect(out).toContain('README.md');
     gh.allowPublishing();
-    const refused = await release(dir, '--publish-built');
+    const refused = await publish(dir);
     expect(refused.out).toContain('tracked files differ from HEAD');
     git(dir, 'checkout', '-q', '--', 'README.md');
-    expect((await release(dir, '--publish-built')).code).toBe(0);
+    expect((await publish(dir)).code).toBe(0);
+  });
+});
+
+describe('what a release sends is what was built and checked', { timeout: 30_000 }, () => {
+  /** A checkout whose main has been built, with the fingerprint the build printed. */
+  async function built() {
+    const { dir } = checkout();
+    buildable(dir);
+    const { code, out } = await release(dir, '--build-only');
+    expect(code).toBe(0);
+    const kept = path.join(dir, 'release');
+    const printed = /--publish-built ([0-9a-f]{64})/.exec(out)?.[1] ?? 'none printed';
+    return { dir, kept, printed, files: JSON.parse(fs.readFileSync(path.join(kept, RECORD), 'utf8')).files as Record<string, string> };
+  }
+  /** Another build lands in release/ once the last check of step 3 has read the app. */
+  function replacedDuringTheChecks(dir: string) {
+    const { hardening } = signing;
+    signing.hardening = async (o) => {
+      const judged = await hardening(o);
+      replaceBuild(path.join(dir, 'release'));
+      return judged;
+    };
+  }
+  const served = () => Object.fromEntries((gh.state().releases?.[`v${VERSION}`]?.assets ?? []).map(a => [a.name, a.digest]));
+
+  it.skipIf(noPlutil())('B13. publishes the build whose fingerprint was printed', async () => {
+    const { dir, printed, files } = await built();
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built', printed);
+
+    expect(out).toContain('6. GitHub serves exactly what was built');
+    expect(code).toBe(0);
+    expect(served()).toEqual(files);
+  });
+
+  it.skipIf(noPlutil())('B13. refuses a build replaced since with its record: the record is not the one printed', async () => {
+    const { dir, kept, printed } = await built();
+    replaceBuild(kept);
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built', printed);
+
+    expect(out).toContain('is not the record the build printed');
+    expect(code).toBe(1);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it.skipIf(noPlutil())('B14. refuses a build replaced with its record while the publication checks it', async () => {
+    const { dir, printed } = await built();
+    replacedDuringTheChecks(dir);
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built', printed);
+
+    expect(out, 'its checks passed first').toContain('3c. the fuses and the archive integrity are as Tars ships them');
+    expect(out).toContain(`${CARRIED[0]} is not the file that was built`);
+    expect(code).toBe(1);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it.skipIf(noPlutil())('B15. sends what was compared, though release/ changes as the upload starts', async () => {
+    const { dir, kept, printed, files } = await built();
+    gh.setState({ ...BEFORE, writeAsCreateStarts: { [path.join(kept, CARRIED[0])]: 'written meanwhile' } });
+    gh.allowPublishing();
+
+    const { code } = await release(dir, '--publish-built', printed);
+
+    expect(fs.readFileSync(path.join(kept, CARRIED[0]), 'utf8'), 'the folder did change').toBe('written meanwhile');
+    expect(served()).toEqual(files);
+    expect(code).toBe(0);
+  });
+
+  it.skipIf(noPlutil())('B16, B18. refuses what GitHub serves when it is release/ as it is now, not what was built, and says the version is public', async () => {
+    const { dir, kept, printed } = await built();
+    gh.setState({
+      ...BEFORE,
+      writeAsCreateStarts: { [path.join(kept, CARRIED[0])]: 'written meanwhile' },
+      serve: { digests: { [CARRIED[0]]: sha256('written meanwhile') } },
+    });
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built', printed);
+
+    expect(out).toContain(`GitHub serves ${CARRIED[0]} with ${sha256('written meanwhile')}`);
+    expect(out).toContain(`v${VERSION} is public`);
+    expect(out).toContain('do not announce it');
+    expect(code).toBe(1);
+    expect(out).not.toMatch(/^[6-9]\. /m);
+  });
+
+  it.skipIf(noPlutil())('B17. without an option, refuses a build replaced while it was checked', async () => {
+    const { dir } = checkout();
+    buildable(dir);
+    replacedDuringTheChecks(dir);
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir);
+
+    expect(out).toContain(`${CARRIED[0]} is not the file that was built`);
+    expect(out, 'B18: nothing is public yet').not.toContain('is public');
+    expect(code).toBe(1);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it.skipIf(noPlutil())('B17. --build-only records nothing when the build was replaced while it was checked', async () => {
+    const { dir } = checkout();
+    buildable(dir);
+    replacedDuringTheChecks(dir);
+
+    const { code, out } = await release(dir, '--build-only');
+
+    expect(out).toContain(`${CARRIED[0]} is not the file that was built`);
+    expect(code).toBe(1);
+    expect(fs.existsSync(path.join(dir, 'release', RECORD))).toBe(false);
   });
 });
 
@@ -1217,7 +1366,7 @@ describe('the notes of a release cover every version that never went out', { tim
     buildable(dir);
     expect((await release(dir, '--build-only')).code).toBe(0);
     gh.allowPublishing();
-    expect((await release(dir, '--publish-built')).code).toBe(0);
+    expect((await publish(dir)).code).toBe(0);
     const notes = gh.state().releases?.[`v${VERSION}`]?.notes;
     expect(notes).toContain('- of the one that never went out');
     expect(notes).not.toContain('already out');

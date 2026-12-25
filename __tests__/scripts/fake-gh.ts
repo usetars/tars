@@ -38,6 +38,8 @@ export type FakeGhState = {
   /** Per tag, a failure that is neither "not found" nor an outage. */
   failFor?: Record<string, string>;
   releases?: Record<string, FakeRelease>;
+  /** Files written as `release create` starts, before it reads what it sends: a folder that changes under an upload. */
+  writeAsCreateStarts?: Record<string, string>;
   /** Tags that exist with no release. */
   tags?: string[];
   latest?: string;
@@ -108,6 +110,7 @@ if (cmd === 'release' && sub === 'create') {
   const tag = args[2];
   state.releases = state.releases || {};
   if (state.releases[tag]) fail('a release with the same tag name already exists: ' + tag, 1);
+  for (const [file, content] of Object.entries(state.writeAsCreateStarts || {})) fs.writeFileSync(file, content);
   const files = [];
   for (let i = 3; i < args.length && !args[i].startsWith('--'); i++) files.push(args[i]);
   const uploads = path.join(home, 'uploads', tag);
