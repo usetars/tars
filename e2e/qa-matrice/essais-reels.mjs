@@ -78,6 +78,13 @@ export function demandeReelle(args, essais, env = process.env) {
   return vises.length > 0 && vises.every((f) => estReel(f, env));
 }
 
+/** Le dossier de sortie que nomme cette commande, comme Playwright la lit, ou rien. @param {string[]} args */
+export function sortieDe(args) {
+  const options = args.includes('--') ? args.slice(0, args.indexOf('--')) : args;
+  const dits = options.flatMap((a, i) => (a === '--output' ? options.slice(i + 1, i + 2) : a.startsWith('--output=') ? [a.slice('--output='.length)] : []));
+  return dits.length ? path.resolve(dits[dits.length - 1]) : undefined;
+}
+
 /** Les essais reels que cette commande jouerait dans un run qui ne l'est pas : ils n'y sont pas, et cela se dit. @param {string[]} args @param {string[]} essais */
 export function laissesDeCote(args, essais) {
   return designes(args, essais, essais).filter((f) => estReel(f) && !deLaMatrice(f)).map((f) => path.basename(f));

@@ -2,8 +2,8 @@ import { defineConfig } from '@playwright/test';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { DEV_PORT } from './e2e/ports.mjs';
-import { demandeReelle, laissesDeCote, motifDesReels } from './e2e/qa-matrice/essais-reels.mjs';
-import { relireEnSortant } from './e2e/qa-matrice/rien-de-garde.mjs';
+import { demandeReelle, laissesDeCote, motifDesReels, sortieDe } from './e2e/qa-matrice/essais-reels.mjs';
+import { avantDeJouer, relireEnSortant } from './e2e/qa-matrice/rien-de-garde.mjs';
 
 // One directory per run, named once here in the runner and handed to the
 // workers through the environment, which they inherit: each process loads this
@@ -26,6 +26,8 @@ const reel = process.env.E2E_REEL === '1';
 const deCote = reel || process.env.TEST_WORKER_INDEX !== undefined ? [] : laissesDeCote(commande, essais);
 if (deCote.length) console.error(`[e2e] on a real account, so not in this run, which keeps its traces: ${deCote.join(', ')}. Each is played by its own name, with no other spec.`);
 const reels = motifDesReels(essais);
+// Playwright empties the output folder before anything else: a real run's is new, empty, or one a real test opened.
+if (reel && process.env.TEST_WORKER_INDEX === undefined) avantDeJouer(sortieDe(commande) ?? path.resolve(__dirname, process.env.E2E_RUN_DIR ?? ''));
 relireEnSortant();
 
 // The check that no tolerated page error has outlived its defect. As a

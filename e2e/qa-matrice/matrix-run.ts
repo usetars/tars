@@ -12,7 +12,7 @@ import {
   apprendreSecrets, buildReport, claudeSurEndpoint, comptePrete, copierSessions, ecrireTotal, masquer, plain, planCli, portDuBanc, redactSecrets, renderMarkdown, renderSummary, rendreComptes, seedSandbox,
   type AgentSpec, type CliEntry, type CliPlan, type CliReport, type CoupleState, type Matrice, type Seeded, type Update,
 } from './matrix-live';
-import { erreurMasquee, porteUnJeton, prefixeDesBacs, programmeDe, surveiller } from './rien-de-garde.mjs';
+import { erreurMasquee, noterBac, porteUnJeton, programmeDe, surveiller } from './rien-de-garde.mjs';
 import { noterEnvoi } from './sessions';
 import { ligneDe, lignesOutillees, modeleQuiARepondu, type CellCheck, type LigneContexte, type ModuleLigne } from './lignes';
 
@@ -295,7 +295,8 @@ export async function runCli(
 ): Promise<CliReport> {
   // La ligne 1 fait jouer toutes les CLI : aucune sans qu'on sache ou est sa connexion.
   for (const c of matrice.clis) programmeDe(c.cli);
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), prefixeDesBacs()));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-matrix-live-'));
+  noterBac(home);
   const modules = lignes.map((n) => ligneDe(n)).filter((m): m is ModuleLigne => !!m);
   const plan = planCli(entry, matrice, home, new Set(lignes));
   if (!plan.playable) {

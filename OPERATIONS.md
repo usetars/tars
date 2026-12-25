@@ -451,6 +451,9 @@ E2E_LIVE=1 E2E_CODEX=<codex> npx playwright test e2e/codex-real.live.spec.ts --r
 - **It keeps text only**, read again before each of its processes ends (`rien-de-garde.mjs`, below): no trace, video or
   picture, whatever `E2E_TRACE` says, `stepShot` writes the page's text, and `recordValues` hides the tokens it knows. A file that
   holds a token is removed and the run refused. A process that dies before it read again leaves nothing.
+- **It empties only a folder that a test opened.** The run directory is new, empty, or one whose `A-RELIRE.txt` or `RELU.txt` was
+  put there by a test; a link, or any other folder, is refused before Playwright clears it. A sandbox is removed because the run
+  noted it when it was made, never for its name.
 - **A report is refused** before anything is played (`--reporter=list,json`, `html`): nothing reads one again.
 - **It shares a run with no other kind.** `npm run e2e`, a folder or a part of a name leaves the real ones aside and says which.
   Every other test keeps its traces and pictures, the live ones on a stand-in included.
@@ -480,8 +483,9 @@ says why; a red stays red whatever a later run says.
   no trace, video, picture, archive or HTML report. When it ends, each file it kept is compared with the sign-ins of the programs
   and searched for the forms tokens have. A file that holds one, or that cannot be read as text, is removed and the run is
   refused, naming the file and nothing of what it held. `A-RELIRE.txt` in a run directory means it was refused, or stopped before
-  it was read again: `--read` does not judge it. Another bench gets the same rule, unchanged itself, from
-  `node e2e/qa-matrice/relire.mjs <its output> <its sandbox home> -- <its command>`.
+  it was read again: `--read` does not judge it. `RELU.txt` replaces it once everything was read and nothing refused. Another bench gets the same rule, unchanged itself, from
+  `node e2e/qa-matrice/relire.mjs <its output> <its sandbox home> -- <its command>`, whose output is a new or an empty folder. To read
+  one again without a command, a test must have opened it: any other folder is refused, wherever it is.
 - **Two machines**: the CLIs whose sign-in stays on a Mac are played there, the others on the PC. Bring each run directory
   (`test-results/matrice-reelle/<date>`) into a checkout of the version and give them all to `--read`. A run of any other
   code is refused: each one keeps the fingerprint of what it played.

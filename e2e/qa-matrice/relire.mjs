@@ -7,13 +7,16 @@
  * Les connexions de ce bac sont apprises avant, pendant et apres la commande, en memoire ; puis tout ce que le dossier de
  * sortie garde est relu. Sans commande, il est relu tel quel : un jeton renouvele depuis ne se reconnait alors qu'a sa forme.
  *
+ * Le dossier de sortie est neuf, vide, ou porte la preuve qu'un essai l'a ouvert (sansPreuve) : tout autre est refuse, ou qu'il
+ * soit. Relire sans commande demande cette preuve.
+ *
  * Code : 4, l'essai est refuse ; 2, ces dossiers ne conviennent pas, rien n'a ete lu ni efface ; sinon celui de la commande.
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fermerEssai, ouvrirEssai, surveiller } from './rien-de-garde.mjs';
+import { fermerEssai, nonOuvrable, ouvrirEssai, sansPreuve, surveiller } from './rien-de-garde.mjs';
 
 const args = process.argv.slice(2);
 const coupe = args.indexOf('--');
@@ -23,14 +26,14 @@ const non = (/** @type {string} */ pourquoi) => { console.error(`REFUS, rien n'a
 
 if (!dossier || !bac || trop.length || (coupe >= 0 && !commande.length)) non('node e2e/qa-matrice/relire.mjs <dossier de sortie> <dossier personnel du bac> [-- <commande> ...]');
 if (!fs.statSync(bac, { throwIfNoEntry: false })?.isDirectory()) non('le dossier personnel du bac n\'est pas la');
-if (!fs.statSync(dossier, { throwIfNoEntry: false })?.isDirectory()) non('le dossier de sortie n\'est pas la');
-// Ce qui n'est pas du texte y est efface : jamais dans un depot, ni dans un dossier qui en contient d'autres que l'essai.
-const sortie = fs.realpathSync(dossier);
+const pourquoi = commande.length ? nonOuvrable(dossier) : sansPreuve(dossier);
+if (pourquoi) non(pourquoi);
+// Ce qui n'est pas du texte y est efface : jamais un dossier qui en contient d'autres que l'essai.
+const sortie = fs.existsSync(dossier) ? fs.realpathSync(dossier) : path.resolve(dossier);
 for (const [quoi, d] of [['le dossier personnel', os.homedir()], ['le bac', bac], ['le dossier de travail', process.cwd()]]) {
   const rel = path.relative(sortie, fs.realpathSync(d));
   if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) non(`le dossier de sortie contient ${quoi}`);
 }
-if (['.git', '.tars', '.tars-private', 'node_modules', 'package.json'].some((n) => fs.lstatSync(path.join(sortie, n), { throwIfNoEntry: false }))) non('le dossier de sortie n\'est pas celui d\'un essai');
 
 ouvrirEssai(sortie);
 const finir = surveiller(bac);

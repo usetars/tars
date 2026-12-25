@@ -297,15 +297,43 @@ function effacer(chemin) {
 
 /** @typedef {{ nom: string, pourquoi: string, reste?: boolean }} Refus */
 
-/** Le temoin d'un essai : la des son debut, retire quand tout a ete relu, garde avec les refus sinon. */
+/** Le temoin d'un essai : la des son debut, garde avec les refus. Quand tout a ete relu sans refus, RELU_EN_ENTIER le remplace. */
 export const A_RELIRE = 'A-RELIRE.txt';
+export const RELU_EN_ENTIER = 'RELU.txt';
+/** Leur premiere ligne, que seul ouvrirEssai pose, et seulement dans un dossier neuf ou vide : tout ce qui s'y trouve ensuite vient de l'essai. */
+const PREUVE = 'Dossier ouvert par un essai sur un vrai compte : tout ce qu il contient vient de cet essai.';
+
+/** Pourquoi rien ne se lit ni ne s'efface dans ce dossier, ou vide : il porte la preuve qu'un essai l'a ouvert. @param {string} dossier */
+export function sansPreuve(dossier) {
+  // `resolve` retire la barre finale, qui ferait suivre un lien.
+  const etat = fs.lstatSync(path.resolve(dossier), { throwIfNoEntry: false });
+  if (!etat) return 'ce dossier n est pas la';
+  if (etat.isSymbolicLink()) return 'ce dossier est un lien';
+  if (!etat.isDirectory()) return 'ce n est pas un dossier';
+  const porte = (/** @type {string} */ f) => !!fs.lstatSync(f, { throwIfNoEntry: false })?.isFile() && fs.readFileSync(f, 'utf8').startsWith(`${PREUVE}\n`);
+  return [A_RELIRE, RELU_EN_ENTIER].some((nom) => porte(path.join(dossier, nom))) ? '' : 'aucun essai n a ouvert ce dossier';
+}
+
+/** Pourquoi un essai ne s'ouvre pas dans ce dossier, ou vide : il est neuf, vide, ou deja a un essai. @param {string} dossier */
+export function nonOuvrable(dossier) {
+  const etat = fs.lstatSync(path.resolve(dossier), { throwIfNoEntry: false });
+  return !etat || (etat.isDirectory() && !fs.readdirSync(dossier).length) ? '' : sansPreuve(dossier);
+}
+
+/** Ajoute des lignes au temoin, refait avec sa preuve s'il a du etre efface. @param {string} dossier @param {string} lignes */
+function noter(dossier, lignes) {
+  const temoin = path.join(dossier, A_RELIRE);
+  fs.appendFileSync(temoin, `${fs.existsSync(temoin) ? '' : `${PREUVE}\n`}${lignes}\n`);
+}
 
 /**
  * Relit tout ce qu'un essai garde ; efface ce qui ne se garde pas, et le note dans le dossier. Aucune valeur, aucune ligne et
- * aucun message d'erreur n'est dit : ni ici, ni dans la note.
+ * aucun message d'erreur n'est dit : ni ici, ni dans la note. Sans la preuve d'un essai, rien n'est lu ni efface.
  * @param {string} dossier @param {(chemin: string) => void} [enlever] @returns {{ lus: number, refus: Refus[] }}
  */
 export function relire(dossier, enlever = effacer) {
+  const pourquoi = sansPreuve(dossier);
+  if (pourquoi) throw new Error(direTout([`${REFUSE}${pourquoi} : rien n'y est lu ni efface`]));
   const valeurs = secrets();
   /** @type {Refus[]} */
   const refus = [...appris.nonLus].map((nom) => ({ nom, pourquoi: 'illisible : rien n a pu lui etre compare' }));
@@ -334,9 +362,8 @@ export function relire(dossier, enlever = effacer) {
       }
     }
   };
-  if (fs.existsSync(dossier)) parcourir('');
-  if (refus.length) fs.mkdirSync(dossier, { recursive: true });
-  if (refus.length) fs.appendFileSync(path.join(dossier, A_RELIRE), `${refus.map(direUn).join('\n')}\n`);
+  parcourir('');
+  if (refus.length) noter(dossier, refus.map(direUn).join('\n'));
   return { lus, refus };
 }
 
@@ -346,8 +373,20 @@ const direTout = (/** @type {string[]} */ lignes) => ['ESSAI REFUSE : rien ne se
 
 /** Pose le temoin, avant que rien ne soit joue ; un temoin deja la y reste, avec ses refus. @param {string} dossier */
 export function ouvrirEssai(dossier) {
+  const pourquoi = nonOuvrable(dossier);
+  if (pourquoi) throw new Error(`un essai reel ne s'ouvre que dans un dossier neuf, vide, ou deja a un essai : ${pourquoi}. Rien n'y est lu ni efface.`);
   fs.mkdirSync(dossier, { recursive: true });
-  if (!fs.existsSync(path.join(dossier, A_RELIRE))) fs.writeFileSync(path.join(dossier, A_RELIRE), 'Cet essai n a pas encore ete relu en entier : ne rien en garder, ne pas le juger.\n');
+  if (!fs.existsSync(path.join(dossier, A_RELIRE))) fs.writeFileSync(path.join(dossier, A_RELIRE), `${PREUVE}\nIl n a pas encore ete relu en entier : ne rien en garder, ne pas le juger.\n`);
+  fs.rmSync(path.join(dossier, RELU_EN_ENTIER), { force: true });
+}
+
+/**
+ * Appele par la configuration, dans le lanceur d'un run reel : Playwright vide son dossier de sortie avant toute autre etape, donc
+ * un dossier qui n'est pas a un essai arrete tout ici. @param {string} dossier
+ */
+export function avantDeJouer(dossier) {
+  const pourquoi = nonOuvrable(dossier);
+  if (pourquoi) throw new Error(`un essai reel n'ecrit que dans un dossier neuf, vide, ou deja a un essai : ${pourquoi}. Rien n'est joue, lu ni efface.`);
 }
 
 /** Pourquoi ce dossier ne se juge pas, ou vide : un refus, ou un essai arrete avant d'avoir ete relu. @param {string} dossier */
@@ -357,16 +396,20 @@ export function refusDe(dossier) {
   if (temoins.length && !lignes.length) lignes.push(`${REFUSE}l'essai s'est arrete avant d'avoir ete relu : rien n'en est efface`);
   return lignes.length ? direTout(lignes) : '';
 }
-const temoinsDe = (/** @type {string} */ dossier) => fs.readdirSync(dossier, { recursive: true, encoding: 'utf8' }).filter((f) => path.basename(f) === A_RELIRE).map((f) => path.join(dossier, f));
+/** Les temoins de ce dossier et de ceux qu'il contient, sans suivre un lien. */
+const temoinsDe = (/** @type {string} */ dossier) => fs.readdirSync(dossier, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && e.name === A_RELIRE).map((e) => path.join(e.parentPath, e.name));
 
-/** La derniere relecture : retire le temoin, ou echoue. Un refus d'avant, ou un temoin reste plus bas, en est un. @param {string} dossier */
+/** La derniere relecture : le temoin devient RELU_EN_ENTIER, ou elle echoue. Un refus d'avant, ou un temoin reste plus bas, en est un. @param {string} dossier */
 export function fermerEssai(dossier) {
   const temoin = path.join(dossier, A_RELIRE);
   relire(dossier);
   viderSiUnProcessusEstMort(dossier);
   const pose = fs.existsSync(temoin);
   const propre = pose && !fs.readFileSync(temoin, 'utf8').includes(REFUSE);
-  if (propre) fs.rmSync(temoin);
+  if (propre) {
+    fs.writeFileSync(path.join(dossier, RELU_EN_ENTIER), `${PREUVE}\nRelu en entier : aucun fichier n en a ete refuse.\n`);
+    fs.rmSync(temoin);
+  }
   const refus = pose ? refusDe(dossier) : direTout([`${REFUSE}le temoin de cet essai n'est plus la`]);
   if (refus) throw new Error(refus);
 }
@@ -409,27 +452,35 @@ export function relireEnSortant() {
   });
 }
 
+/** Note qu'un bac est a ce run, des qu'il est fait : c'est ce qui permet de l'effacer s'il reste. @param {string} bac @param {string[]} [dossiers] */
+export function noterBac(bac, dossiers = dossiersDuRun()) {
+  for (const d of dossiers) if (!lignesDe(path.join(d, A_RELIRE), BAC).includes(bac)) noter(d, `${BAC}${bac}`);
+}
+
 /**
  * Suit le bac d'un essai reel (launchSandboxed, e2e/fixture.mjs) : ses jetons sont appris jusqu'a ce qu'on l'arrete, et il est note,
  * pour que rien-de-garde-run.ts l'efface s'il reste. @param {string} bac @param {string[]} [chezLui] @param {string[]} [dossiers]
  */
 export function suivreBac(bac, chezLui, dossiers = dossiersDuRun()) {
-  for (const d of dossiers) if (!lignesDe(path.join(d, A_RELIRE), BAC).includes(bac)) fs.appendFileSync(path.join(d, A_RELIRE), `${BAC}${bac}\n`);
+  noterBac(bac, dossiers);
   return surveiller(bac, 500, chezLui);
 }
 
 /**
- * Les bacs que le run a laisses : leurs jetons sont appris, puis ils sont effaces. Un compte n'y est que par un lien : le lien part,
- * pas ce qu'il montre. Un bac est fait droit dans le dossier temporaire ; ce qui est ailleurs est dit, et laisse. @param {string} dossier
+ * Les bacs que le run a notes et laisses : leurs jetons sont appris, puis ils sont effaces. Un compte n'y est que par un lien : le
+ * lien part, pas ce qu'il montre. Un bac est fait droit dans le dossier temporaire ; ce qui est ailleurs, ou un lien, est dit et laisse. @param {string} dossier
  */
 export function effacerLesBacs(dossier) {
+  if (sansPreuve(dossier)) return;
   const temoin = path.join(dossier, A_RELIRE);
-  const reel = (/** @type {string} */ d) => { try { return fs.realpathSync(d); } catch { return ''; } };
+  // `native` : sous Windows, le dossier temporaire a deux noms, le court et le long.
+  const reel = (/** @type {string} */ d) => { try { return fs.realpathSync.native(d); } catch { return ''; } };
   const temporaires = [os.tmpdir(), ...(process.platform === 'win32' ? [] : ['/tmp'])].map(reel).filter(Boolean);
   for (const bac of new Set(lignesDe(temoin, BAC))) {
     const etat = fs.lstatSync(bac, { throwIfNoEntry: false });
     if (!etat) continue;
     try {
+      if (etat.isSymbolicLink()) throw new Error('un lien');
       apprendreSecrets(bac);
       if (!etat.isDirectory() || !temporaires.includes(reel(path.dirname(bac)))) throw new Error('ailleurs');
       fs.rmSync(bac, { recursive: true, force: true, maxRetries: 5 });
@@ -467,6 +518,3 @@ export function vraiCompteDans(bac, env = {}) {
   const donnee = variablesSecretes().find(([, valeur]) => textes.some((t) => t.includes(valeur)));
   return donnee ? `la cle de ${donnee[0]} y est` : '';
 }
-
-/** Le debut du nom des bacs de cet essai, pose par rien-de-garde-run.ts : ce qu'un arret brutal en laisse se retrouve et s'efface. */
-export const prefixeDesBacs = () => `dorothy-e2e-matrix-live-${process.env.TARS_CLI_MATRIX_RUN ? `${process.env.TARS_CLI_MATRIX_RUN}-` : ''}`;
