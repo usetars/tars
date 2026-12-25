@@ -22,7 +22,7 @@ import { doorsIn, doorsOf } from '../setup/main-process-doors';
 
 const ELECTRON = path.resolve(__dirname, '../../electron');
 /** The inventory's own verdicts, how many of each: lowered as they are judged or shared, never raised. */
-const AT_MOST = { 'read 25/12': 304, open: 123, long: 26 };
+const AT_MOST = { 'read 25/12': 304, open: 123, long: 25 };
 
 const doors = doorsOf(ELECTRON);
 const lists = ['window', 'routes', 'clocks'] as const;

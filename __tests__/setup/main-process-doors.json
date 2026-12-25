@@ -445,7 +445,7 @@
   "services/agy-dialogs.ts x1": "read 25/12",
   "services/born-watch.ts x1": "read 25/12",
   "services/chat-history.ts x1": "read 25/12",
-  "services/cli-updater.ts x1": "long: a CLI's program read whole",
+  "services/cli-updater.ts x1": "short: the first 4 KB of a CLI's program",
   "services/codex-sessions.ts x1": "read 25/12",
   "services/error-triage.ts x1": "read 25/12",
   "services/github-watch.ts x1": "read 25/12",
