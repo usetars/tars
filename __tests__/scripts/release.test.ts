@@ -79,6 +79,7 @@ import { skipOnWindows } from '../setup/platform-limits';
  * B13. The record alone vouches for the build, and it lies beside the files: whoever replaces them replaces it too, and
  *      the publication agrees. Or the build does not print the record's fingerprint, or the publication starts without it.
  * B14. The same replacement while the publication checks the build: the record is read again, and agrees again.
+ *      Or a file is gone by then, and the release crashes instead of saying it stopped.
  * B15. release/ changes between the last comparison and the upload: what was compared is not what is sent.
  * B16. What GitHub serves is compared with release/ as it is by then, not with what was built.
  * B17. Without an option, nothing compares what is sent with what was checked; or --build-only records files that
@@ -1268,6 +1269,21 @@ describe('what a release sends is what was built and checked', { timeout: 30_000
 
     expect(out, 'its checks passed first').toContain('3c. the fuses and the archive integrity are as Tars ships them');
     expect(out).toContain(`${CARRIED[0]} is not the file that was built`);
+    expect(code).toBe(1);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it.skipIf(noPlutil())('B14. says it stopped when a file is gone once its checks have passed', async () => {
+    const { dir, kept, printed } = await built();
+    signing.hardening = async () => {
+      fs.rmSync(path.join(kept, CARRIED[1]));
+      return { ok: true, failures: [], passed: [] };
+    };
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built', printed);
+
+    expect(out).toMatch(/release: stopped\. .*-arm64-mac\.zip does not exist/);
     expect(code).toBe(1);
     expect(writesToGitHub()).toEqual([]);
   });
