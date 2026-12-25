@@ -16,7 +16,8 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fermerEssai, nonOuvrable, ouvrirEssai, sansPreuve, surveiller } from './rien-de-garde.mjs';
+import { fileURLToPath } from 'node:url';
+import { fermerEssai, nonOuvrable, ouvrirEssai, reprendreLesArrets, sansPreuve, surveiller, tenirOuverts } from './rien-de-garde.mjs';
 
 const args = process.argv.slice(2);
 const coupe = args.indexOf('--');
@@ -35,6 +36,9 @@ for (const [quoi, d] of [['le dossier personnel', os.homedir()], ['le bac', bac]
   if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) non(`le dossier de sortie contient ${quoi}`);
 }
 
+const DEPOT = fileURLToPath(new URL('../..', import.meta.url));
+reprendreLesArrets(DEPOT);
+const lacher = tenirOuverts([sortie], DEPOT);
 ouvrirEssai(sortie);
 const finir = surveiller(bac);
 const code = commande.length ? await new Promise((fini) => {
@@ -45,5 +49,8 @@ const code = commande.length ? await new Promise((fini) => {
   p.on('close', (c) => fini(c ?? 1));
 }) : 0;
 finir();
-try { fermerEssai(sortie); } catch (err) { console.error((/** @type {Error} */ (err)).message); process.exit(4); }
-process.exit(code);
+let refus = '';
+try { fermerEssai(sortie); } catch (err) { refus = (/** @type {Error} */ (err)).message; }
+lacher();
+if (refus) console.error(refus);
+process.exit(refus ? 4 : code);

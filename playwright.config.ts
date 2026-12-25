@@ -51,7 +51,8 @@ export default defineConfig({
     ? '{testDir}/__screenshots__/{platform}/{arg}{ext}'
     : '{testDir}/__screenshots__/{arg}{ext}',
   // Makes the directory each run's surfaces record their page errors in.
-  globalSetup: reel ? ['./e2e/global-setup.mjs', './e2e/qa-matrice/rien-de-garde-run.ts'] : './e2e/global-setup.mjs',
+  // A real run's witness is there before any file, and goes after every other step has ended.
+  globalSetup: reel ? ['./e2e/qa-matrice/rien-de-garde-run.ts', './e2e/global-setup.mjs'] : './e2e/global-setup.mjs',
   use: reel ? { trace: 'off', video: 'off', screenshot: 'off' } : { trace: 'retain-on-failure' },
   projects: reel && !live ? [{ name: 'reel', testMatch: reels, teardown: 'known-errors' }, knownErrors] : [
     // Every spec that drives the app. Left unnamed, so test titles and output

@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { npmCommand } from '../scripts/npm-command.mjs';
 import { bilanDe, direBilan } from './qa-matrice/bilan.mjs';
 import { empreinteDe } from './qa-matrice/empreinte.mjs';
-import { apprendreSecrets, fermerEssai, ouvrirEssai, redactSecrets, refusDe } from './qa-matrice/rien-de-garde.mjs';
+import { apprendreSecrets, fermerEssai, ouvrirEssai, redactSecrets, refusDe, reprendreLesArrets, tenirOuverts } from './qa-matrice/rien-de-garde.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const BANC = path.join(REPO, 'e2e', 'qa-matrice');
@@ -51,6 +51,8 @@ function etape(titre, commande, args, env = {}) {
 
 function jouer() {
   const dossier = path.join(REPO, 'test-results', 'matrice-reelle', new Date().toISOString().replace(/[:.]/g, '-'));
+  reprendreLesArrets(REPO);
+  const lacher = tenirOuverts([dossier], REPO);
   ouvrirEssai(dossier);
   apprendreSecrets();
   fs.writeFileSync(path.join(dossier, 'run.json'), JSON.stringify({ code: version.code, commit: version.commit, machine: process.platform }, null, 2));
@@ -64,9 +66,12 @@ function jouer() {
   etape('les regles que chaque CLI lit', process.execPath, [path.join(BANC, 'regles-lues', 'mesure.mjs'), path.join(dossier, 'regles.json')]);
   // Playwright vide son dossier de sortie : il a le sien.
   etape('le banc live', process.execPath, [path.join(REPO, 'e2e', 'matrix.mjs'), 'e2e/cli-matrix.live.spec.ts'], { TARS_CLI_MATRIX_LIVE: '1', E2E_RUN_DIR: path.join(dossier, 'live') });
+  // S'il a ete tue, personne n'a relu les siens.
+  reprendreLesArrets(REPO);
   // Playwright a relu ses fichiers ; ceux d'ici, et les siens encore, avec ce que les comptes portent maintenant.
   apprendreSecrets();
   try { fermerEssai(dossier); } catch { /* dit plus bas, avec les runs qu'on nous donne */ }
+  lacher();
   return dossier;
 }
 

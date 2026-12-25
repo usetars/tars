@@ -383,17 +383,18 @@ export function ouvrirEssai(dossier) {
   const pourquoi = nonOuvrable(dossier);
   if (pourquoi) throw new Error(`un essai reel ne s'ouvre que dans un dossier neuf, vide, ou deja a un essai : ${pourquoi}. Rien n'y est lu ni efface.`);
   fs.mkdirSync(dossier, { recursive: true });
-  if (!fs.existsSync(path.join(dossier, A_RELIRE))) fs.writeFileSync(path.join(dossier, A_RELIRE), `${PREUVE}\nIl n a pas encore ete relu en entier : ne rien en garder, ne pas le juger.\n`);
+  if (!fs.existsSync(path.join(dossier, A_RELIRE))) fs.writeFileSync(path.join(dossier, A_RELIRE), `${PREUVE}\nIl n a pas encore ete relu en entier : ne rien en garder, ne pas le juger.\n${TEMPORAIRE}${os.tmpdir()}\n`);
   fs.rmSync(path.join(dossier, RELU_EN_ENTIER), { force: true });
 }
 
 /**
  * Appele par la configuration, dans le lanceur d'un run reel : Playwright vide son dossier de sortie avant toute autre etape, donc
- * un dossier qui n'est pas a un essai arrete tout ici. @param {string} dossier
+ * un dossier qui n'est pas a un essai arrete tout ici, et ce qu'un lanceur tue y a note se lit maintenant. @param {string} dossier
  */
 export function avantDeJouer(dossier) {
   const pourquoi = nonOuvrable(dossier);
   if (pourquoi) throw new Error(`un essai reel n'ecrit que dans un dossier neuf, vide, ou deja a un essai : ${pourquoi}. Rien n'est joue, lu ni efface.`);
+  reprendreLesArrets();
 }
 
 /** Pourquoi ce dossier ne se juge pas, ou vide : un refus, ou un essai arrete avant d'avoir ete relu. @param {string} dossier */
@@ -427,6 +428,8 @@ export function fermerEssai(dossier) {
 const OUVERT = 'PROCESSUS OUVERT : ';
 const RELU = 'PROCESSUS RELU : ';
 const BAC = 'BAC : ';
+/** Ou ce run fait ses bacs : celui qui le reprend peut avoir un autre dossier temporaire. */
+const TEMPORAIRE = 'DOSSIER TEMPORAIRE : ';
 const lignesDe = (/** @type {string} */ temoin, /** @type {string} */ debut) => (fs.existsSync(temoin) ? fs.readFileSync(temoin, 'utf8').split('\n').filter((l) => l.startsWith(debut)).map((l) => l.slice(debut.length)) : []);
 
 /** Les dossiers que ce run garde : rien-de-garde-run.ts les dit a ses processus, `--output` compris. */
@@ -482,7 +485,7 @@ export function effacerLesBacs(dossier) {
   const temoin = path.join(dossier, A_RELIRE);
   // `native` : sous Windows, le dossier temporaire a deux noms, le court et le long.
   const reel = (/** @type {string} */ d) => { try { return fs.realpathSync.native(d); } catch { return ''; } };
-  const temporaires = [os.tmpdir(), ...(process.platform === 'win32' ? [] : ['/tmp'])].map(reel).filter(Boolean);
+  const temporaires = [os.tmpdir(), ...lignesDe(temoin, TEMPORAIRE), ...(process.platform === 'win32' ? [] : ['/tmp'])].map(reel).filter(Boolean);
   for (const bac of new Set(lignesDe(temoin, BAC))) {
     const etat = fs.lstatSync(bac, { throwIfNoEntry: false });
     if (!etat) continue;
@@ -500,9 +503,62 @@ function viderSiUnProcessusEstMort(dossier) {
   const temoin = path.join(dossier, A_RELIRE);
   const relus = lignesDe(temoin, RELU);
   if (lignesDe(temoin, OUVERT).every((p) => relus.includes(p))) return;
+  vider(dossier, 'un de ses processus s est arrete avant d\'avoir relu');
+}
+
+/** Efface tout ce que ce dossier garde, sauf son temoin, qui dit pourquoi. @param {string} dossier @param {string} pourquoi */
+function vider(dossier, pourquoi) {
   let reste = false;
   for (const nom of fs.readdirSync(dossier).filter((n) => n !== A_RELIRE)) try { effacer(path.join(dossier, nom)); } catch { reste = true; }
-  fs.appendFileSync(temoin, `${direUn({ nom: 'tout ce que ce run gardait', pourquoi: 'un de ses processus s est arrete avant d\'avoir relu', reste })}\n`);
+  noter(dossier, direUn({ nom: 'tout ce que ce run gardait', pourquoi, reste }));
+}
+
+// ---- Un lanceur tue
+
+/** Une fiche par lanceur qui tient des dossiers ouverts : son nom dit lequel et depuis quand, son contenu quels dossiers. Rien d'autre. */
+const fichesDe = (/** @type {string} */ depot) => path.join(depot, 'test-results', 'essais-ouverts');
+
+/** Note que ce processus tient ces dossiers, avant de les ouvrir. Rend de quoi le retirer, une fois tout relu. @param {string[]} dossiers @param {string} [depot] */
+export function tenirOuverts(dossiers, depot = process.cwd()) {
+  fs.mkdirSync(fichesDe(depot), { recursive: true });
+  const fiche = path.join(fichesDe(depot), `${process.pid}-${Date.now()}.json`);
+  fs.writeFileSync(fiche, JSON.stringify(dossiers.map((d) => path.resolve(d))));
+  return () => fs.rmSync(fiche, { force: true });
+}
+
+/** Un numero de processus ne dit que cela : ce lanceur vit peut-etre encore. Note avant le demarrage de la machine, il est mort. @param {number} pid @param {number} quand */
+function vitEncore(pid, quand) {
+  if (quand < Date.now() - os.uptime() * 1000 - 60_000) return false;
+  try { process.kill(pid, 0); return true; } catch (err) { return (/** @type {any} */ (err)).code === 'EPERM'; }
+}
+
+/**
+ * Au depart de tout run reel : ce qu'un lanceur tue a laisse. Ses jetons sont morts avec lui, donc rien de ce qu'il gardait ne peut
+ * etre relu : ses bacs et ses fichiers partent, la ou un essai a laisse sa preuve et nulle part ailleurs. Un run qui tourne encore,
+ * et le dossier qui le contient, ne sont pas touches. @param {string} [depot]
+ */
+export function reprendreLesArrets(depot = process.cwd()) {
+  const la = fichesDe(depot);
+  const fiches = (fs.existsSync(la) ? fs.readdirSync(la) : []).map((nom) => {
+    const [pid, quand] = nom.split('-').map((n) => parseInt(n, 10));
+    /** @type {string[]} */
+    let dossiers = [];
+    try { dossiers = JSON.parse(fs.readFileSync(path.join(la, nom), 'utf8')); } catch { /* retiree, ou coupee avant que rien ne soit ouvert */ }
+    return { fiche: path.join(la, nom), vit: vitEncore(pid, quand), dossiers };
+  });
+  const tenus = fiches.filter((f) => f.vit).flatMap((f) => f.dossiers);
+  const finies = fiches.filter((f) => !f.vit && !f.dossiers.some((d) => tenus.some((t) => t === d || t.startsWith(d + path.sep))));
+  const arretes = finies.flatMap((f) => f.dossiers).filter((d) => !sansPreuve(d) && fs.existsSync(path.join(d, A_RELIRE)));
+  // Tous les bacs d'abord : un de ces dossiers peut en contenir un autre, avec sa liste.
+  for (const d of arretes) effacerLesBacs(d);
+  for (const d of arretes) {
+    if (sansPreuve(d)) continue;
+    vider(d, 'le lanceur de ce run s est arrete avant de l\'avoir relu');
+    console.error(`[e2e] a real run was stopped before it was read again, so nothing of it is kept: ${redactSecrets(d)}`);
+  }
+  for (const { fiche } of finies) fs.rmSync(fiche, { force: true });
+  // Ce qui n'a pas pu se lire la n'est pas un refus du run qui commence.
+  appris.nonLus.clear();
 }
 
 /** Les fichiers et les liens de ce dossier, a toute profondeur, sans suivre un lien ; un dossier qui part ou se ferme est passe. @param {string} dossier @returns {string[]} */

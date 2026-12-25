@@ -454,6 +454,8 @@ E2E_LIVE=1 E2E_CODEX=<codex> npx playwright test e2e/codex-real.live.spec.ts --r
 - **It empties only a folder that a test opened.** The run directory is new, empty, or one whose `A-RELIRE.txt` or `RELU.txt` was
   put there by a test; a link, or any other folder, is refused before Playwright clears it. A sandbox is removed because the run
   noted it when it was made, never for its name.
+- **A launcher that is killed reads nothing again**, so the next real run started from the same checkout empties what it kept and
+  removes its sandboxes. `command.txt` says which options and tests a real run had, and not their values.
 - **A report is refused** before anything is played (`--reporter=list,json`, `html`): nothing reads one again.
 - **It shares a run with no other kind.** `npm run e2e`, a folder or a part of a name leaves the real ones aside and says which.
   Every other test keeps its traces and pictures, the live ones on a stand-in included.
