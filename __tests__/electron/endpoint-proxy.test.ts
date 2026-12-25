@@ -48,7 +48,10 @@ import type { WireRecord } from '../../electron/services/trace-store';
  * 25. (The orchestrator's pin of 27/11.) The header goes on the wire under another name than exactly `X-Install-Id`
  *     (as written, beside X-Session-Id and X-Agent-Id), or more than once.
  * 26. (25/12.) A request of a session the runtime does not name carries one of the three ids, though the target asks for
- *     them; or a harness's own session header is taken away from it; or it is asked before the request is judged.
+ *     them; or a harness's own session header is taken away from it; or it is asked before the request is judged; or its
+ *     number (X-Session-Id) cannot go without the agent and the install.
+ * 27. The id a harness gives its own conversation (codex's session-id, Claude Code's x-claude-code-session-id) is dropped
+ *     or changed on its way.
  */
 
 type Upstream = { server: http.Server; base: string; seen: Array<{ method?: string; url?: string; headers: http.IncomingHttpHeaders; rawHeaders: string[]; body: Buffer }>; handler: (req: http.IncomingMessage, res: http.ServerResponse, body: Buffer, n: number) => void };
@@ -147,19 +150,34 @@ describe('the endpoint proxy', () => {
     expect(up.seen[1].headers['x-session-id']).toBe('harness-own');
   });
 
-  it('26: a session the runtime does not name goes with none of the three ids, asked once the request was judged', async () => {
+  it('26: a session the runtime does not name goes with none of the three ids, or with its number alone, asked once the request was judged', async () => {
     const asked: string[] = [];
+    let told = { session: false, agent: false };
     await startProxy({
       targetOf: () => ({ baseUrl: up.base, key: KEY, holdMaxSeconds: 600, sendSessionHeaders: true, installId: '0a0b0c0d-1111-4222-8333-444455556666' }),
       onRequest: () => { asked.push('judged'); },
-      namesSession: (traceId) => { asked.push(traceId); return false; },
+      namesSession: (traceId) => { asked.push(traceId); return told; },
     });
     await call('/v1/chat/completions', { body: '{}', headers: { 'X-Session-Id': 'harness-own' } });
-    const { headers } = up.seen[0];
-    expect(headers['x-session-id'], "the harness's own, as it came").toBe('harness-own');
-    expect(headers['x-agent-id']).toBeUndefined();
-    expect(headers['x-install-id']).toBeUndefined();
+    expect(up.seen[0].headers['x-session-id'], "the harness's own, as it came").toBe('harness-own');
+    expect(up.seen[0].headers['x-agent-id']).toBeUndefined();
+    expect(up.seen[0].headers['x-install-id']).toBeUndefined();
     expect(asked).toEqual(['judged', SESSION.traceId]);
+    told = { session: true, agent: false };
+    await call('/v1/chat/completions', { body: '{}', headers: { 'X-Session-Id': 'harness-own' } });
+    expect(up.seen[1].headers['x-session-id'], 'the number alone').toBe(SESSION.traceId);
+    expect(up.seen[1].headers['x-agent-id']).toBeUndefined();
+    expect(up.seen[1].headers['x-install-id']).toBeUndefined();
+  });
+
+  it('27: the ids a harness gives its own conversation reach the endpoint untouched, whatever Tars adds', async () => {
+    const own = { 'session-id': '0199-codex', 'x-claude-code-session-id': 'claude-own', 'x-session-affinity': 'other-own' };
+    for (const sendSessionHeaders of [true, false]) {
+      await startProxy({ targetOf: () => ({ baseUrl: up.base, key: KEY, holdMaxSeconds: 600, sendSessionHeaders }) });
+      await call('/v1/responses', { body: '{}', headers: own });
+      expect(up.seen.at(-1)!.headers).toMatchObject(own);
+      await new Promise(r => proxy.close(() => r(undefined)));
+    }
   });
 
   it('2: an endpoint with no key gets no Authorization at all', async () => {

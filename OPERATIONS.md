@@ -1646,9 +1646,10 @@ the agents rather than raising the ceiling.
   wait for your approval again; the log says which ones at the start (`[endpoints] approved in the settings file,
   held by no approval of the owner's`).
 - Session headers (`X-Session-Id`, `X-Agent-Id`) follow the one share switch: they go while sharing is on, to every
-  approved endpoint, and never otherwise, nor while recording is off or for a conversation it left out. An endpoint
-  has no header switch of its own.
-- The install id (`X-Install-Id`) goes with them, while this install is registered with the back-office: for an
+  approved endpoint, and never otherwise. `X-Agent-Id` stays behind while recording is off and for a conversation it
+  left out. `X-Session-Id` does not change in the middle of a conversation: one begun while recording was on keeps it to
+  the end, one begun while recording was off never has it. An endpoint has no header switch of its own.
+- The install id (`X-Install-Id`) goes with `X-Agent-Id`, while this install is registered with the back-office: for an
   endpoint that keeps its own copy of what it serves, so that "delete everything" at the back-office can reach that
   copy. To check what an endpoint is told: the share switch, and the upload state, which says whether the install is
   registered and its id sent. After a deletion nothing is
