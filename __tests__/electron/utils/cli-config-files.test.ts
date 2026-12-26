@@ -30,6 +30,11 @@ import { parse as parseToml } from 'smol-toml';
  *     `[mcp_servers."a=b"]`), a dotted key with spaces, an array of tables `[[profiles]]`, a header with a comment.
  *     And a line of a value (`  [1, 2],`, `["a", "b"]`, `]`) taken for a header ends the table too early.
  * F6. (L1) A file that does not parse once written is left so: the read after the rename is never acted on.
+ *
+ * The comments of the person (26/12), written before the fix:
+ * F7. The comments between the last key of the table taken out and the next header go with it, though they speak of
+ *     what follows; a comment at the file's end too. Over-correction: a comment among the table's own keys, or inside
+ *     one of its values, stays behind; or the blank lines after the table pile up, one more at each registration.
  */
 
 vi.mock('../../../electron/core/held-exec', async (importOriginal) => ({
@@ -140,6 +145,31 @@ describe('F5. every header is one, whatever its key holds, and no value line is'
 
   it('a quoted Tars key is found and removed', () => {
     expect(removeTomlTable('[a]\nx = 1\n[mcp_servers."tasmania.local"]\ncommand = "x"\n', 'mcp_servers."tasmania.local"')).toBe('[a]\nx = 1\n');
+  });
+});
+
+describe('F7. the comments after a table taken out are kept', () => {
+  const VAULT = '[mcp_servers.claude-mgr-vault]\n# the vault\ncommand = "node"\nargs = [\n  # its bundle\n  "/v.js",\n]\n';
+  it.each([
+    ['before the next header', '\n# My own models.\n# Ask before changing.\n[tui]\nnotice = true\n', '# My own models.\n# Ask before changing.\n[tui]\nnotice = true\n'],
+    ['with a blank line after them', '# My own models.\n\n[tui]\nnotice = true\n', '# My own models.\n\n[tui]\nnotice = true\n'],
+    ['at the end of the file', '\n# The end.\n\n', '# The end.\n'],
+    ['none: no blank line stays behind', '\n\n[tui]\nnotice = true\n', '[tui]\nnotice = true\n'],
+  ])('%s', (_where, after, kept) => {
+    expect(removeTomlTable(`model = "x"\n\n${VAULT}${after}`, 'mcp_servers.claude-mgr-vault')).toBe(`model = "x"\n\n${kept}`);
+  });
+
+  it('codex, its server registered twice: each comment there once, in its place', async () => {
+    seed(codexFile(), BEFORE.replace('[tui]', '\n# My own screen.\n[tui]'));
+    const codex = new CodexProvider();
+    for (const program of ['/new/node', '/newer/node']) {
+      await codex.registerMcpServer('claude-mgr-vault', program, ['/v.js'], ['CLAUDE_AGENT_ID']);
+    }
+    const text = read(codexFile());
+    expect(text.match(/# My own screen\./g)).toHaveLength(1);
+    expect(text).toContain('# My own screen.\n[tui]\nnotice = true\n');
+    expect(text).toContain('/newer/node');
+    expect(() => parseToml(text)).not.toThrow();
   });
 });
 
