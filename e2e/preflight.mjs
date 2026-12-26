@@ -53,6 +53,8 @@ export async function whatIsMissing({ root, args, offset }) {
   }
   const lines = [];
   for (const [server, files] of bundles) {
+    // A spec may name a server that is no longer one of ours, to check that it goes: there is nothing to build.
+    if (!fs.existsSync(path.join(root, server, 'package.json'))) continue;
     if (fs.existsSync(path.join(root, server, 'dist', 'bundle.js'))) continue;
     lines.push(`${server}/dist/bundle.js is not built, and ${few(files)} start it: (cd ${server} && npm ci && npm run build)`);
   }
