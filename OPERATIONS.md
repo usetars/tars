@@ -1620,7 +1620,8 @@ the home, under the file's own path in `~/.tars-private/settings-copies/`.
 It holds what the file held that day, Tars's older lines included, and its keys if it had any. One
 copy is ever made: while it is there no other is, and once you delete it the next write makes a new
 one. When it cannot be made, the file is not written. A file the CLI itself writes for Tars
-(`codex mcp add`, `gemini mcp add`) is not copied first.
+(`codex mcp add`, `gemini mcp add`) is not copied first, nor is a `.claude.json` when Tars only takes
+pieces of old keys out of it (`electron/core/key-fragments.ts`): the copy would keep them.
 
 ---
 
