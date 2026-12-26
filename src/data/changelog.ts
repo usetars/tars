@@ -12,6 +12,7 @@ export const CHANGELOG: Release[] = [
     date: '2026-12-24',
     updates: [
       'Tars now asks you before it saves a new program for your agents to run: a tool server, the path of a command-line tool, or a folder to look for programs in. Cancel saves nothing. A program you already use, or that Tars finds on your computer, is saved without a question.',
+      'An agent that was resumed after Tars stopped abruptly is told so once. Agents resumed by an older version were told again each time their conversation was summarized, as if Tars had just stopped. Those agents have no role left: write it again in their edit form.',
       'Electron is updated to 44.13.3.',
     ],
   },
