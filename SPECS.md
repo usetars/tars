@@ -165,10 +165,10 @@ Next.js 16.4 App Router, static-exported (`ELECTRON_BUILD=1 next build` with `sr
 | `moonshot` | MoonshotAI (Kimi) | `claude` | `~/.claude` | `https://api.moonshot.ai/anthropic`, else OpenRouter |
 | `zhipu` | ZhipuAI (GLM) | `claude` | `~/.claude` | `https://open.bigmodel.cn/api/anthropic`, else OpenRouter |
 | `minimax` | MiniMax | `claude` | `~/.claude` | `https://api.minimax.io/anthropic`, else OpenRouter |
-| `qwen` | Qwen (Alibaba) | `claude` | `~/.claude` | OpenRouter only |
-| `mimo` | MiMo (Xiaomi) | `claude` | `~/.claude` | OpenRouter only |
-| `nvidia` | NVIDIA NIM | `claude` | `~/.claude` | OpenRouter only |
-| `nous-portal` | Nous Portal | `claude` | `~/.claude` | OpenRouter only |
+| `qwen` | Qwen (Alibaba) | `claude` | `~/.claude` | Tars's OpenAI bridge on `127.0.0.1` (`/qwen`), with the bridge's own token, else OpenRouter |
+| `mimo` | MiMo (Xiaomi) | `claude` | `~/.claude` | `https://api.xiaomimimo.com/anthropic`, else OpenRouter |
+| `nvidia` | NVIDIA NIM | `claude` | `~/.claude` | Tars's OpenAI bridge on `127.0.0.1` (`/nvidia`), with the bridge's own token, else OpenRouter |
+| `nous-portal` | Nous Portal | `claude` | `~/.claude` | Tars's OpenAI bridge on `127.0.0.1` (`/nous`), with the bridge's own token, else OpenRouter |
 | `venice` | Venice AI | `claude` | `~/.claude` | Tars's OpenAI bridge on `127.0.0.1` (`/venice`), with the bridge's own token |
 | `custom-openai` | Custom (OpenAI-compatible) | `claude` | `~/.claude` | Tars's OpenAI bridge on `127.0.0.1` (`/custom`), with the bridge's own token |
 | `ollama` | Ollama | `claude` | `~/.claude` | the Ollama server set in Settings, else `http://localhost:11434` |
