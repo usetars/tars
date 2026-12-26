@@ -12,7 +12,6 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { problem, registerTools, text, tool } from "../../../mcp-shared/src/tools.js";
 import { apiRequest } from "../utils/api.js";
-import { MAX_TOOL_WAIT_SECONDS } from "./wait-limit.js";
 
 type Ticket = {
   id: string; state: "granted" | "waiting"; position?: number; why?: string; priority: string; clamped?: boolean;
@@ -20,8 +19,8 @@ type Ticket = {
 };
 type Status = { slots: number; holders: Ticket[]; waiting: Ticket[] };
 
-const WAIT_DEFAULT_S = MAX_TOOL_WAIT_SECONDS;
-const WAIT_MAX_S = MAX_TOOL_WAIT_SECONDS;
+const WAIT_DEFAULT_S = 60;
+const WAIT_MAX_S = 600;
 
 function said(t: Ticket): string {
   if (t.state === "granted") {
@@ -38,32 +37,27 @@ export function registerHeavySlotTools(server: McpServer): void {
   registerTools(server, [
     tool({
       name: "heavy_slot_take",
-    description: "Take the machine's heavy-run slot before a test suite, a build, a dev server, Docker or a simulator: every project's agents share it, and a further run starts only when the machine has room for it. Waits up to wait_seconds, 45 s at most per call (a larger value is accepted and brought down to 45); if not granted by then, returns the ticket and why it waits (the runs holding and the ceiling, the last run still settling, free disk or memory, or the machine swapping), to wait again with it. The slot is yours until you give it back or your turn ends: Tars gives it back then. For one command, or one that outlives your turn, `tars-slot run -- <command>` in your terminal holds it for that command alone. A dev server started on its own does not take the slot.",
+      description: "Take the machine's heavy-run slot before a test suite, a build, a dev server, Docker or a simulator: every project's agents share it, and a further run starts only when the machine has room for it. Waits up to wait_seconds; if not granted by then, returns the ticket and why it waits (the runs holding and the ceiling, the last run still settling, free disk or memory, or the machine swapping), to wait again with it. The slot is yours until you give it back or your turn ends: Tars gives it back then. For one command, or one that outlives your turn, `tars-slot run -- <command>` in your terminal holds it for that command alone. A dev server started on its own does not take the slot.",
       schema: {
         label: z.string().max(120).optional().describe("What the run is, as others will see it in the queue: e.g. 'e2e suite' or 'next build'."),
         priority: z.enum(["gate", "normal", "background"]).optional().describe("gate: a release gate (an orchestrator, or the agent its orchestrator handed a task as a gate, delegate_task's gate; others get normal). normal by default; background for what can wait."),
         ticket: z.string().optional().describe("A ticket a previous call returned waiting: wait on it again instead of asking anew."),
-        wait_seconds: z.number().int().min(0).optional().describe(`How long to wait for the grant in this call: ${WAIT_MAX_S} s at most (default ${WAIT_DEFAULT_S}). A larger value is accepted and brought down to ${WAIT_MAX_S}.`),
+        wait_seconds: z.number().int().min(0).max(WAIT_MAX_S).optional().describe(`How long to wait for the grant in this call (default ${WAIT_DEFAULT_S}).`),
       },
       failure: "taking the heavy-run slot",
       async run({ label, priority, ticket, wait_seconds }) {
-        const askedS = Math.min(Math.max(wait_seconds ?? WAIT_DEFAULT_S, 0), WAIT_MAX_S);
-        const startedAt = Date.now();
-        const deadline = startedAt + askedS * 1000;
-        const hardDeadline = startedAt + Math.max(askedS, 5) * 1000;
-        const left = () => Math.max(1, hardDeadline - Date.now());
         let t: Ticket;
         if (ticket) {
-          t = ((await apiRequest(`/api/heavy-slot/tickets/${encodeURIComponent(ticket)}`, "GET", undefined, left())) as { ticket: Ticket }).ticket;
+          t = ((await apiRequest(`/api/heavy-slot/tickets/${encodeURIComponent(ticket)}`, "GET")) as { ticket: Ticket }).ticket;
         } else {
           // Held by the asking agent's terminal, which Tars resolves from its token (this server may be shared, its
           // parent Tars): given back when the agent's turn ends.
-          t = ((await apiRequest("/api/heavy-slot/ask", "POST", { untilTurnEnds: true, label: label ?? "a heavy run", ...(priority ? { priority } : {}) }, left())) as { ticket: Ticket }).ticket;
+          t = ((await apiRequest("/api/heavy-slot/ask", "POST", { untilTurnEnds: true, label: label ?? "a heavy run", ...(priority ? { priority } : {}) })) as { ticket: Ticket }).ticket;
         }
+        const deadline = Date.now() + (wait_seconds ?? WAIT_DEFAULT_S) * 1000;
         while (t.state !== "granted" && Date.now() < deadline) {
-          await new Promise(r => setTimeout(r, Math.min(2000, Math.max(0, deadline - Date.now()))));
-          if (Date.now() >= deadline) break;
-          t = ((await apiRequest(`/api/heavy-slot/tickets/${encodeURIComponent(t.id)}`, "GET", undefined, left())) as { ticket: Ticket }).ticket;
+          await new Promise(r => setTimeout(r, 2000));
+          t = ((await apiRequest(`/api/heavy-slot/tickets/${encodeURIComponent(t.id)}`, "GET")) as { ticket: Ticket }).ticket;
         }
         return text(said(t));
       },

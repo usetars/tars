@@ -15,7 +15,7 @@ export function registerGuideTools(server: McpServer): void {
   registerTools(server, [
     tool({
       name: "tars_guide",
-      description: "How Tars works, for an agent: delegation and following a run, messages and their modes, held and refused messages, the kanban, your project folder, asking the user, limits. Without a topic, lists the topics; with one, returns it, from the Tars that runs you.",
+      description: "How Tars works, for an agent: delegation and long runs, messages and their modes, held and refused messages, the kanban, your project folder, asking the user, limits. Without a topic, lists the topics; with one, returns it, from the Tars that runs you.",
       schema: {
         topic: z.string().optional().describe("A topic id from the list, e.g. 'kanban' or 'project-folder'. Omit to list the topics."),
       },

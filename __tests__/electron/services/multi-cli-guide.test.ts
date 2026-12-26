@@ -113,7 +113,7 @@ describe('line 4: tasks at once, under a lead whose CLI makes its calls one at a
       const lead = put('lead', { role: 'orchestrator', provider });
       const text = guideForPrompt(lead, getProvider(provider).configDir);
       expect(text, provider).toMatch(/two or three tasks run at once/);
-      expect(text, provider).toMatch(/short timeoutSeconds \(1\)/);
+      expect(text, provider).toMatch(/short timeoutSeconds \(30\)/);
       expect(text, provider).toMatch(/end your turn or read task_status/);
       expect(text, provider).toMatch(/no failure/);
       expect(text, provider).toMatch(/never hand it again/);
@@ -122,7 +122,7 @@ describe('line 4: tasks at once, under a lead whose CLI makes its calls one at a
 
   it('P2. the delegation topic says it too, for every lead', () => {
     const text = topic('delegation');
-    expect(text).toMatch(/short timeoutSeconds \(1\)/);
+    expect(text).toMatch(/short timeoutSeconds \(30\)/);
     expect(text).toMatch(/no failure/);
     expect(text).toMatch(/never hand it again/);
   });

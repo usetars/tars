@@ -235,7 +235,7 @@ describe('the rules an orchestrator is actually handed', () => {
     // Claude Code 2.1.321 runs an MCP call beside the others of a message only when its tool is read-only:
     // wait_for_agent and task_status are (mcp-orchestrator, readOnly); delegate_task, which hands work, is not.
     const text = read();
-    expect(text).toMatch(/`wait_for_agent` on each \(at most 45 s per call\), then `task_status`.*Both only read/);
+    expect(text).toMatch(/`wait_for_agent` on each, then `task_status`.*Both only read/);
     expect(text).toContain('timeoutSeconds: 1');
   });
 

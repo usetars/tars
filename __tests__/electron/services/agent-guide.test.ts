@@ -197,9 +197,7 @@ describe('what the guide says is what the code does (the Audit of #448)', () => 
 
   it('states how long delegate_task waits, as the code has it, and that the task is never stopped there (12)', () => {
     // 2.0.4: timeoutSeconds bounds the tool's wait, never the task, which goes on in the agent's terminal.
-    // Since 2.1.3 (BAC-1242) the default is the cap every orchestration tool shares.
-    expect(read('mcp-orchestrator/src/tools/agents.ts')).toMatch(/prompt, model, timeoutSeconds = MAX_TOOL_WAIT_SECONDS\b/);
-    const fallback = Number(/MAX_TOOL_WAIT_SECONDS = (\d+);/.exec(read('mcp-orchestrator/src/tools/wait-limit.ts'))?.[1]);
+    const fallback = Number(/prompt, model, timeoutSeconds = (\d+)/.exec(read('mcp-orchestrator/src/tools/agents.ts'))?.[1]);
     expect(fallback, 'the default was not found in delegate_task').toBeGreaterThan(0);
     expect(read('electron/services/api-routes/agent-routes.ts')).not.toMatch(/timeoutSeconds/);
     for (const text of [topic('delegation'), lead]) {

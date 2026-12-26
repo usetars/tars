@@ -350,7 +350,7 @@
           },
           {
             "name": "start_agent",
-            "description": "Deprecated: use delegate_task, which hands the task the same way and waits for its answer (at most 45 s per call). start_agent is kept as an alias for 2.0.4: it hands the task to the agent's own terminal (the session its card shows, or the one Tars starts for it on its conversation) exactly as delegate_task does, and answers at once with the task's id instead of waiting (task_status follows it). One task at a time: an agent at work gets it queued. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\").",
+            "description": "Deprecated: use delegate_task, which hands the task the same way and waits for its answer. start_agent is kept as an alias for 2.0.4: it hands the task to the agent's own terminal (the session its card shows, or the one Tars starts for it on its conversation) exactly as delegate_task does, and answers at once with the task's id instead of waiting (task_status follows it). One task at a time: an agent at work gets it queued. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\").",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -586,7 +586,7 @@
           },
           {
             "name": "wait_for_agent",
-            "description": "Wait for an agent to finish its current task, at most 45 s per call (a larger timeoutSeconds is accepted and brought down to 45). Uses long-polling for efficient waiting: returns as soon as the agent's status changes (no 5-second polling delay). Returns immediately if agent is already idle/waiting/completed/error/stopped. When the wait ends with the agent still working, it says the agent is still in progress and how to follow it: call wait_for_agent again for another wait of up to 45 s, or read get_agent_output. Not for an answer to a message: it is typed into your terminal when it comes, and two agents that wait on each other wait for nothing.",
+            "description": "Wait for an agent to finish its current task. Uses long-polling for efficient waiting: returns as soon as the agent's status changes (no 5-second polling delay). Returns immediately if agent is already idle/waiting/completed/error/stopped. Not for an answer to a message: it is typed into your terminal when it comes, and two agents that wait on each other wait for nothing.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -596,7 +596,7 @@
                 },
                 "timeoutSeconds": {
                   "type": "number",
-                  "description": "Maximum time to wait in seconds: 45 at most (default 45). A larger value is accepted and brought down to 45."
+                  "description": "Maximum time to wait in seconds (default: 300)"
                 }
               },
               "required": [
@@ -614,7 +614,7 @@
           },
           {
             "name": "delegate_task",
-            "description": "Delegate a task to an agent and wait for its answer, at most 45 s per call (a larger timeoutSeconds is accepted and brought down to 45): the primary tool for handing work. The task goes into the agent's own permanent terminal, the session its card shows, which keeps its conversation, its memory and its background work; with no CLI running there, Tars starts that session on its conversation with the task. You get back the agent's full final answer for this task, why it ended (completed, error, stopped, interrupted), and its tokens and cost where its CLI lets Tars read them (claude: all of them; other CLIs: see the guide's delegation topic). An agent runs one task at a time: a task given to an agent already working waits its turn in that agent's queue, and this waits for it, at most 45 s; if the 45 s end first, the answer says the task is still running (or still queued, and behind which task, from whom, since when), names its task id, and says how to follow it (task_status) or take it back (task_cancel). The task is never stopped when your wait ends: it goes on in the agent's terminal, and that answer is no failure: never hand it again; calling delegate_task again for the same task while it is still in flight follows it and hands it nothing twice. To have several tasks run at once (a CLI that makes its tool calls one at a time), hand each with a short timeoutSeconds (1), then end your turn (each end is typed into your terminal) or read task_status. A task still waiting its turn is kept across a restart of Tars, its agent's queue paused: this says so, and it goes in once the queue is resumed (agent_queue), so do not ask for it again. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\"). Write the prompt as a spec in five parts: Target (what must be true at the end), Change (what to do), Constraints (what must not break), May touch (the files, folders and tools the agent may use), Proof (the observable check of acceptance the agent runs and reports); the guide's delegation topic says more.",
+            "description": "Delegate a task to an agent and wait for its answer: the primary tool for handing work. The task goes into the agent's own permanent terminal, the session its card shows, which keeps its conversation, its memory and its background work; with no CLI running there, Tars starts that session on its conversation with the task. You get back the agent's full final answer for this task, why it ended (completed, error, stopped, interrupted), and its tokens and cost where its CLI lets Tars read them (claude: all of them; other CLIs: see the guide's delegation topic). An agent runs one task at a time: a task given to an agent already working waits its turn in that agent's queue, and this keeps waiting and returns its real result; if your wait ends first, the answer says which task it is queued behind, from whom, since when, and how to follow it (task_status) or take it back (task_cancel). The task is never stopped when your wait ends: it goes on in the agent's terminal, and that answer is no failure: never hand it again. To have several tasks run at once (a CLI that makes its tool calls one at a time), hand each with a short timeoutSeconds (30), then end your turn (each end is typed into your terminal) or read task_status. A task still waiting its turn is kept across a restart of Tars, its agent's queue paused: this says so, and it goes in once the queue is resumed (agent_queue), so do not ask for it again. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\"). Write the prompt as a spec in five parts: Target (what must be true at the end), Change (what to do), Constraints (what must not break), May touch (the files, folders and tools the agent may use), Proof (the observable check of acceptance the agent runs and reports); the guide's delegation topic says more.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -632,7 +632,7 @@
                 },
                 "timeoutSeconds": {
                   "type": "number",
-                  "description": "How long this call waits for the answer, in seconds: 45 (the maximum) when omitted. A larger value is accepted and brought down to 45. The task itself is not stopped there: it goes on in the agent's terminal, and task_status reads its end. A short one (1) hands the task and returns at once, the task running on."
+                  "description": "How long this call waits for the answer, in seconds: 3600 (an hour) when omitted. The task itself is not stopped there: it goes on in the agent's terminal, and task_status reads its end. A short one (30) hands the task and returns, the task running on."
                 },
                 "allowCrossProject": {
                   "type": "boolean",
@@ -640,7 +640,7 @@
                 },
                 "clientRequestId": {
                   "type": "string",
-                  "description": "An id of 8 to 128 characters for this delegation. Calling again with the same id answers with the first call's task (task_status reads it), and nothing is handed over twice. Omitted: one is made for this call, and reused while the same task is still in flight."
+                  "description": "An id of 8 to 128 characters for this delegation. Calling again with the same id answers with the first call's task (task_status reads it), and nothing is handed over twice. Omitted: one is made for this call."
                 },
                 "gate": {
                   "type": "boolean",
@@ -915,7 +915,7 @@
           },
           {
             "name": "tars_guide",
-            "description": "How Tars works, for an agent: delegation and following a run, messages and their modes, held and refused messages, the kanban, your project folder, asking the user, limits. Without a topic, lists the topics; with one, returns it, from the Tars that runs you.",
+            "description": "How Tars works, for an agent: delegation and long runs, messages and their modes, held and refused messages, the kanban, your project folder, asking the user, limits. Without a topic, lists the topics; with one, returns it, from the Tars that runs you.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -933,7 +933,7 @@
           },
           {
             "name": "heavy_slot_take",
-            "description": "Take the machine's heavy-run slot before a test suite, a build, a dev server, Docker or a simulator: every project's agents share it, and a further run starts only when the machine has room for it. Waits up to wait_seconds, 45 s at most per call (a larger value is accepted and brought down to 45); if not granted by then, returns the ticket and why it waits (the runs holding and the ceiling, the last run still settling, free disk or memory, or the machine swapping), to wait again with it. The slot is yours until you give it back or your turn ends: Tars gives it back then. For one command, or one that outlives your turn, `tars-slot run -- <command>` in your terminal holds it for that command alone. A dev server started on its own does not take the slot.",
+            "description": "Take the machine's heavy-run slot before a test suite, a build, a dev server, Docker or a simulator: every project's agents share it, and a further run starts only when the machine has room for it. Waits up to wait_seconds; if not granted by then, returns the ticket and why it waits (the runs holding and the ceiling, the last run still settling, free disk or memory, or the machine swapping), to wait again with it. The slot is yours until you give it back or your turn ends: Tars gives it back then. For one command, or one that outlives your turn, `tars-slot run -- <command>` in your terminal holds it for that command alone. A dev server started on its own does not take the slot.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -958,7 +958,8 @@
                 "wait_seconds": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "How long to wait for the grant in this call: 45 s at most (default 45). A larger value is accepted and brought down to 45."
+                  "maximum": 600,
+                  "description": "How long to wait for the grant in this call (default 60)."
                 }
               },
               "additionalProperties": false,
@@ -3352,7 +3353,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=120",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3371,7 +3372,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=<45, less what was spent>",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3410,7 +3411,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=30",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3429,7 +3430,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=<30, less what was spent>",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3467,7 +3468,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=120",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3486,7 +3487,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=<45, less what was spent>",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3525,7 +3526,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=120",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3544,7 +3545,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=<45, less what was spent>",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3583,7 +3584,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=120",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3602,7 +3603,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=<45, less what was spent>",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3640,7 +3641,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=120",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3659,7 +3660,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=<45, less what was spent>",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3697,7 +3698,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=120",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3716,7 +3717,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=<45, less what was spent>",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3754,7 +3755,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=120",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3773,7 +3774,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=<45, less what was spent>",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3811,7 +3812,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=120",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3830,7 +3831,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=<45, less what was spent>",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3869,7 +3870,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3909,9 +3910,10 @@
             "content": [
               {
                 "type": "text",
-                "text": "Timeout after 1s: Agent \"Dune\" is still 'running' (still in progress). Call wait_for_agent again for another wait of up to 45 s, or read get_agent_output to check progress."
+                "text": "Timeout after 1s. Agent \"Dune\" is still 'running'. Use get_agent_output to check progress."
               }
-            ]
+            ],
+            "isError": true
           }
         },
         {
@@ -3926,7 +3928,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=120",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3945,7 +3947,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=<45, less what was spent>",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3966,13 +3968,14 @@
             "content": [
               {
                 "type": "text",
-                "text": "Agent \"a1\" finished (completed).\n\nOutput:\nx"
+                "text": "Error waiting for agent: Agent not found"
               }
-            ]
+            ],
+            "isError": true
           }
         },
         {
-          "scenario": "wait_for_agent, Tars never answers: its name's 2 s, then what is left",
+          "scenario": "wait_for_agent, Tars never answers: its segment's 31 s",
           "call": {
             "tool": "wait_for_agent",
             "arguments": {
@@ -3984,26 +3987,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
-              "headers": [
-                "host: 127.0.0.1:<port>",
-                "connection: keep-alive",
-                "Content-Type: application/json",
-                "X-Tars-Client: mcp",
-                "X-Tars-Caller-Id: agent-lead",
-                "X-Tars-Tool: wait_for_agent",
-                "X-Tars-Caller-Project: /projects/alpha",
-                "accept: */*",
-                "accept-language: *",
-                "sec-fetch-mode: cors",
-                "user-agent: node",
-                "accept-encoding: gzip, deflate"
-              ]
-            },
-            {
-              "to": "tars",
-              "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -4024,7 +4008,7 @@
             "content": [
               {
                 "type": "text",
-                "text": "Error waiting for agent: Tars did not answer at http://127.0.0.1:<port>: no answer within 1 s"
+                "text": "Error waiting for agent: Tars did not answer at http://127.0.0.1:<port>: no answer within 31 s"
               }
             ],
             "isError": true
@@ -4753,13 +4737,7 @@
             }
           ],
           "answer": {
-            "content": [
-              {
-                "type": "text",
-                "text": "Tars could not be reached about this delegation to agent a1 (Tars did not answer at http://127.0.0.1:<port>: no answer within 1 s). The task may still be working in its terminal: follow it with task_status({ clientRequestId: \"<request id>\" }) rather than delegating the task again."
-              }
-            ],
-            "isError": true
+            "harness": "no answer within 90 s"
           }
         },
         {
@@ -4792,6 +4770,21 @@
                 "content-length: 90"
               ],
               "body": "{\"task\":\"Fix\",\"clientRequestId\":\"<request id>\",\"answer\":\"started\"}"
+            }
+          ],
+          "notifications": [
+            {
+              "result": {
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Tars could not be reached about this delegation to agent a1 (fetch failed). The task may still be working in its terminal: follow it with task_status({ clientRequestId: \"<request id>\" }) rather than delegating the task again."
+                  }
+                ],
+                "isError": true
+              },
+              "jsonrpc": "2.0",
+              "id": 81
             }
           ],
           "answer": {
@@ -6798,7 +6791,7 @@
           },
           {
             "name": "start_agent",
-            "description": "Deprecated: use delegate_task, which hands the task the same way and waits for its answer (at most 45 s per call). start_agent is kept as an alias for 2.0.4: it hands the task to the agent's own terminal (the session its card shows, or the one Tars starts for it on its conversation) exactly as delegate_task does, and answers at once with the task's id instead of waiting (task_status follows it). One task at a time: an agent at work gets it queued. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\").",
+            "description": "Deprecated: use delegate_task, which hands the task the same way and waits for its answer. start_agent is kept as an alias for 2.0.4: it hands the task to the agent's own terminal (the session its card shows, or the one Tars starts for it on its conversation) exactly as delegate_task does, and answers at once with the task's id instead of waiting (task_status follows it). One task at a time: an agent at work gets it queued. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\").",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -7034,7 +7027,7 @@
           },
           {
             "name": "wait_for_agent",
-            "description": "Wait for an agent to finish its current task, at most 45 s per call (a larger timeoutSeconds is accepted and brought down to 45). Uses long-polling for efficient waiting: returns as soon as the agent's status changes (no 5-second polling delay). Returns immediately if agent is already idle/waiting/completed/error/stopped. When the wait ends with the agent still working, it says the agent is still in progress and how to follow it: call wait_for_agent again for another wait of up to 45 s, or read get_agent_output. Not for an answer to a message: it is typed into your terminal when it comes, and two agents that wait on each other wait for nothing.",
+            "description": "Wait for an agent to finish its current task. Uses long-polling for efficient waiting: returns as soon as the agent's status changes (no 5-second polling delay). Returns immediately if agent is already idle/waiting/completed/error/stopped. Not for an answer to a message: it is typed into your terminal when it comes, and two agents that wait on each other wait for nothing.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -7044,7 +7037,7 @@
                 },
                 "timeoutSeconds": {
                   "type": "number",
-                  "description": "Maximum time to wait in seconds: 45 at most (default 45). A larger value is accepted and brought down to 45."
+                  "description": "Maximum time to wait in seconds (default: 300)"
                 }
               },
               "required": [
@@ -7062,7 +7055,7 @@
           },
           {
             "name": "delegate_task",
-            "description": "Delegate a task to an agent and wait for its answer, at most 45 s per call (a larger timeoutSeconds is accepted and brought down to 45): the primary tool for handing work. The task goes into the agent's own permanent terminal, the session its card shows, which keeps its conversation, its memory and its background work; with no CLI running there, Tars starts that session on its conversation with the task. You get back the agent's full final answer for this task, why it ended (completed, error, stopped, interrupted), and its tokens and cost where its CLI lets Tars read them (claude: all of them; other CLIs: see the guide's delegation topic). An agent runs one task at a time: a task given to an agent already working waits its turn in that agent's queue, and this waits for it, at most 45 s; if the 45 s end first, the answer says the task is still running (or still queued, and behind which task, from whom, since when), names its task id, and says how to follow it (task_status) or take it back (task_cancel). The task is never stopped when your wait ends: it goes on in the agent's terminal, and that answer is no failure: never hand it again; calling delegate_task again for the same task while it is still in flight follows it and hands it nothing twice. To have several tasks run at once (a CLI that makes its tool calls one at a time), hand each with a short timeoutSeconds (1), then end your turn (each end is typed into your terminal) or read task_status. A task still waiting its turn is kept across a restart of Tars, its agent's queue paused: this says so, and it goes in once the queue is resumed (agent_queue), so do not ask for it again. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\"). Write the prompt as a spec in five parts: Target (what must be true at the end), Change (what to do), Constraints (what must not break), May touch (the files, folders and tools the agent may use), Proof (the observable check of acceptance the agent runs and reports); the guide's delegation topic says more.",
+            "description": "Delegate a task to an agent and wait for its answer: the primary tool for handing work. The task goes into the agent's own permanent terminal, the session its card shows, which keeps its conversation, its memory and its background work; with no CLI running there, Tars starts that session on its conversation with the task. You get back the agent's full final answer for this task, why it ended (completed, error, stopped, interrupted), and its tokens and cost where its CLI lets Tars read them (claude: all of them; other CLIs: see the guide's delegation topic). An agent runs one task at a time: a task given to an agent already working waits its turn in that agent's queue, and this keeps waiting and returns its real result; if your wait ends first, the answer says which task it is queued behind, from whom, since when, and how to follow it (task_status) or take it back (task_cancel). The task is never stopped when your wait ends: it goes on in the agent's terminal, and that answer is no failure: never hand it again. To have several tasks run at once (a CLI that makes its tool calls one at a time), hand each with a short timeoutSeconds (30), then end your turn (each end is typed into your terminal) or read task_status. A task still waiting its turn is kept across a restart of Tars, its agent's queue paused: this says so, and it goes in once the queue is resumed (agent_queue), so do not ask for it again. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\"). Write the prompt as a spec in five parts: Target (what must be true at the end), Change (what to do), Constraints (what must not break), May touch (the files, folders and tools the agent may use), Proof (the observable check of acceptance the agent runs and reports); the guide's delegation topic says more.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -7080,7 +7073,7 @@
                 },
                 "timeoutSeconds": {
                   "type": "number",
-                  "description": "How long this call waits for the answer, in seconds: 45 (the maximum) when omitted. A larger value is accepted and brought down to 45. The task itself is not stopped there: it goes on in the agent's terminal, and task_status reads its end. A short one (1) hands the task and returns at once, the task running on."
+                  "description": "How long this call waits for the answer, in seconds: 3600 (an hour) when omitted. The task itself is not stopped there: it goes on in the agent's terminal, and task_status reads its end. A short one (30) hands the task and returns, the task running on."
                 },
                 "allowCrossProject": {
                   "type": "boolean",
@@ -7088,7 +7081,7 @@
                 },
                 "clientRequestId": {
                   "type": "string",
-                  "description": "An id of 8 to 128 characters for this delegation. Calling again with the same id answers with the first call's task (task_status reads it), and nothing is handed over twice. Omitted: one is made for this call, and reused while the same task is still in flight."
+                  "description": "An id of 8 to 128 characters for this delegation. Calling again with the same id answers with the first call's task (task_status reads it), and nothing is handed over twice. Omitted: one is made for this call."
                 },
                 "gate": {
                   "type": "boolean",
@@ -7363,7 +7356,7 @@
           },
           {
             "name": "tars_guide",
-            "description": "How Tars works, for an agent: delegation and following a run, messages and their modes, held and refused messages, the kanban, your project folder, asking the user, limits. Without a topic, lists the topics; with one, returns it, from the Tars that runs you.",
+            "description": "How Tars works, for an agent: delegation and long runs, messages and their modes, held and refused messages, the kanban, your project folder, asking the user, limits. Without a topic, lists the topics; with one, returns it, from the Tars that runs you.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -7381,7 +7374,7 @@
           },
           {
             "name": "heavy_slot_take",
-            "description": "Take the machine's heavy-run slot before a test suite, a build, a dev server, Docker or a simulator: every project's agents share it, and a further run starts only when the machine has room for it. Waits up to wait_seconds, 45 s at most per call (a larger value is accepted and brought down to 45); if not granted by then, returns the ticket and why it waits (the runs holding and the ceiling, the last run still settling, free disk or memory, or the machine swapping), to wait again with it. The slot is yours until you give it back or your turn ends: Tars gives it back then. For one command, or one that outlives your turn, `tars-slot run -- <command>` in your terminal holds it for that command alone. A dev server started on its own does not take the slot.",
+            "description": "Take the machine's heavy-run slot before a test suite, a build, a dev server, Docker or a simulator: every project's agents share it, and a further run starts only when the machine has room for it. Waits up to wait_seconds; if not granted by then, returns the ticket and why it waits (the runs holding and the ceiling, the last run still settling, free disk or memory, or the machine swapping), to wait again with it. The slot is yours until you give it back or your turn ends: Tars gives it back then. For one command, or one that outlives your turn, `tars-slot run -- <command>` in your terminal holds it for that command alone. A dev server started on its own does not take the slot.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -7406,7 +7399,8 @@
                 "wait_seconds": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "How long to wait for the grant in this call: 45 s at most (default 45). A larger value is accepted and brought down to 45."
+                  "maximum": 600,
+                  "description": "How long to wait for the grant in this call (default 60)."
                 }
               },
               "additionalProperties": false,
@@ -8338,7 +8332,7 @@
           },
           {
             "name": "start_agent",
-            "description": "Deprecated: use delegate_task, which hands the task the same way and waits for its answer (at most 45 s per call). start_agent is kept as an alias for 2.0.4: it hands the task to the agent's own terminal (the session its card shows, or the one Tars starts for it on its conversation) exactly as delegate_task does, and answers at once with the task's id instead of waiting (task_status follows it). One task at a time: an agent at work gets it queued. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\").",
+            "description": "Deprecated: use delegate_task, which hands the task the same way and waits for its answer. start_agent is kept as an alias for 2.0.4: it hands the task to the agent's own terminal (the session its card shows, or the one Tars starts for it on its conversation) exactly as delegate_task does, and answers at once with the task's id instead of waiting (task_status follows it). One task at a time: an agent at work gets it queued. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\").",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -8574,7 +8568,7 @@
           },
           {
             "name": "wait_for_agent",
-            "description": "Wait for an agent to finish its current task, at most 45 s per call (a larger timeoutSeconds is accepted and brought down to 45). Uses long-polling for efficient waiting: returns as soon as the agent's status changes (no 5-second polling delay). Returns immediately if agent is already idle/waiting/completed/error/stopped. When the wait ends with the agent still working, it says the agent is still in progress and how to follow it: call wait_for_agent again for another wait of up to 45 s, or read get_agent_output. Not for an answer to a message: it is typed into your terminal when it comes, and two agents that wait on each other wait for nothing.",
+            "description": "Wait for an agent to finish its current task. Uses long-polling for efficient waiting: returns as soon as the agent's status changes (no 5-second polling delay). Returns immediately if agent is already idle/waiting/completed/error/stopped. Not for an answer to a message: it is typed into your terminal when it comes, and two agents that wait on each other wait for nothing.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -8584,7 +8578,7 @@
                 },
                 "timeoutSeconds": {
                   "type": "number",
-                  "description": "Maximum time to wait in seconds: 45 at most (default 45). A larger value is accepted and brought down to 45."
+                  "description": "Maximum time to wait in seconds (default: 300)"
                 }
               },
               "required": [
@@ -8602,7 +8596,7 @@
           },
           {
             "name": "delegate_task",
-            "description": "Delegate a task to an agent and wait for its answer, at most 45 s per call (a larger timeoutSeconds is accepted and brought down to 45): the primary tool for handing work. The task goes into the agent's own permanent terminal, the session its card shows, which keeps its conversation, its memory and its background work; with no CLI running there, Tars starts that session on its conversation with the task. You get back the agent's full final answer for this task, why it ended (completed, error, stopped, interrupted), and its tokens and cost where its CLI lets Tars read them (claude: all of them; other CLIs: see the guide's delegation topic). An agent runs one task at a time: a task given to an agent already working waits its turn in that agent's queue, and this waits for it, at most 45 s; if the 45 s end first, the answer says the task is still running (or still queued, and behind which task, from whom, since when), names its task id, and says how to follow it (task_status) or take it back (task_cancel). The task is never stopped when your wait ends: it goes on in the agent's terminal, and that answer is no failure: never hand it again; calling delegate_task again for the same task while it is still in flight follows it and hands it nothing twice. To have several tasks run at once (a CLI that makes its tool calls one at a time), hand each with a short timeoutSeconds (1), then end your turn (each end is typed into your terminal) or read task_status. A task still waiting its turn is kept across a restart of Tars, its agent's queue paused: this says so, and it goes in once the queue is resumed (agent_queue), so do not ask for it again. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\"). Write the prompt as a spec in five parts: Target (what must be true at the end), Change (what to do), Constraints (what must not break), May touch (the files, folders and tools the agent may use), Proof (the observable check of acceptance the agent runs and reports); the guide's delegation topic says more.",
+            "description": "Delegate a task to an agent and wait for its answer: the primary tool for handing work. The task goes into the agent's own permanent terminal, the session its card shows, which keeps its conversation, its memory and its background work; with no CLI running there, Tars starts that session on its conversation with the task. You get back the agent's full final answer for this task, why it ended (completed, error, stopped, interrupted), and its tokens and cost where its CLI lets Tars read them (claude: all of them; other CLIs: see the guide's delegation topic). An agent runs one task at a time: a task given to an agent already working waits its turn in that agent's queue, and this keeps waiting and returns its real result; if your wait ends first, the answer says which task it is queued behind, from whom, since when, and how to follow it (task_status) or take it back (task_cancel). The task is never stopped when your wait ends: it goes on in the agent's terminal, and that answer is no failure: never hand it again. To have several tasks run at once (a CLI that makes its tool calls one at a time), hand each with a short timeoutSeconds (30), then end your turn (each end is typed into your terminal) or read task_status. A task still waiting its turn is kept across a restart of Tars, its agent's queue paused: this says so, and it goes in once the queue is resumed (agent_queue), so do not ask for it again. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\"). Write the prompt as a spec in five parts: Target (what must be true at the end), Change (what to do), Constraints (what must not break), May touch (the files, folders and tools the agent may use), Proof (the observable check of acceptance the agent runs and reports); the guide's delegation topic says more.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -8620,7 +8614,7 @@
                 },
                 "timeoutSeconds": {
                   "type": "number",
-                  "description": "How long this call waits for the answer, in seconds: 45 (the maximum) when omitted. A larger value is accepted and brought down to 45. The task itself is not stopped there: it goes on in the agent's terminal, and task_status reads its end. A short one (1) hands the task and returns at once, the task running on."
+                  "description": "How long this call waits for the answer, in seconds: 3600 (an hour) when omitted. The task itself is not stopped there: it goes on in the agent's terminal, and task_status reads its end. A short one (30) hands the task and returns, the task running on."
                 },
                 "allowCrossProject": {
                   "type": "boolean",
@@ -8628,7 +8622,7 @@
                 },
                 "clientRequestId": {
                   "type": "string",
-                  "description": "An id of 8 to 128 characters for this delegation. Calling again with the same id answers with the first call's task (task_status reads it), and nothing is handed over twice. Omitted: one is made for this call, and reused while the same task is still in flight."
+                  "description": "An id of 8 to 128 characters for this delegation. Calling again with the same id answers with the first call's task (task_status reads it), and nothing is handed over twice. Omitted: one is made for this call."
                 },
                 "gate": {
                   "type": "boolean",
@@ -8903,7 +8897,7 @@
           },
           {
             "name": "tars_guide",
-            "description": "How Tars works, for an agent: delegation and following a run, messages and their modes, held and refused messages, the kanban, your project folder, asking the user, limits. Without a topic, lists the topics; with one, returns it, from the Tars that runs you.",
+            "description": "How Tars works, for an agent: delegation and long runs, messages and their modes, held and refused messages, the kanban, your project folder, asking the user, limits. Without a topic, lists the topics; with one, returns it, from the Tars that runs you.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -8921,7 +8915,7 @@
           },
           {
             "name": "heavy_slot_take",
-            "description": "Take the machine's heavy-run slot before a test suite, a build, a dev server, Docker or a simulator: every project's agents share it, and a further run starts only when the machine has room for it. Waits up to wait_seconds, 45 s at most per call (a larger value is accepted and brought down to 45); if not granted by then, returns the ticket and why it waits (the runs holding and the ceiling, the last run still settling, free disk or memory, or the machine swapping), to wait again with it. The slot is yours until you give it back or your turn ends: Tars gives it back then. For one command, or one that outlives your turn, `tars-slot run -- <command>` in your terminal holds it for that command alone. A dev server started on its own does not take the slot.",
+            "description": "Take the machine's heavy-run slot before a test suite, a build, a dev server, Docker or a simulator: every project's agents share it, and a further run starts only when the machine has room for it. Waits up to wait_seconds; if not granted by then, returns the ticket and why it waits (the runs holding and the ceiling, the last run still settling, free disk or memory, or the machine swapping), to wait again with it. The slot is yours until you give it back or your turn ends: Tars gives it back then. For one command, or one that outlives your turn, `tars-slot run -- <command>` in your terminal holds it for that command alone. A dev server started on its own does not take the slot.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -8946,7 +8940,8 @@
                 "wait_seconds": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "How long to wait for the grant in this call: 45 s at most (default 45). A larger value is accepted and brought down to 45."
+                  "maximum": 600,
+                  "description": "How long to wait for the grant in this call (default 60)."
                 }
               },
               "additionalProperties": false,
@@ -9806,7 +9801,7 @@
           },
           {
             "name": "start_agent",
-            "description": "Deprecated: use delegate_task, which hands the task the same way and waits for its answer (at most 45 s per call). start_agent is kept as an alias for 2.0.4: it hands the task to the agent's own terminal (the session its card shows, or the one Tars starts for it on its conversation) exactly as delegate_task does, and answers at once with the task's id instead of waiting (task_status follows it). One task at a time: an agent at work gets it queued. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\").",
+            "description": "Deprecated: use delegate_task, which hands the task the same way and waits for its answer. start_agent is kept as an alias for 2.0.4: it hands the task to the agent's own terminal (the session its card shows, or the one Tars starts for it on its conversation) exactly as delegate_task does, and answers at once with the task's id instead of waiting (task_status follows it). One task at a time: an agent at work gets it queued. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\").",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -10042,7 +10037,7 @@
           },
           {
             "name": "wait_for_agent",
-            "description": "Wait for an agent to finish its current task, at most 45 s per call (a larger timeoutSeconds is accepted and brought down to 45). Uses long-polling for efficient waiting: returns as soon as the agent's status changes (no 5-second polling delay). Returns immediately if agent is already idle/waiting/completed/error/stopped. When the wait ends with the agent still working, it says the agent is still in progress and how to follow it: call wait_for_agent again for another wait of up to 45 s, or read get_agent_output. Not for an answer to a message: it is typed into your terminal when it comes, and two agents that wait on each other wait for nothing.",
+            "description": "Wait for an agent to finish its current task. Uses long-polling for efficient waiting: returns as soon as the agent's status changes (no 5-second polling delay). Returns immediately if agent is already idle/waiting/completed/error/stopped. Not for an answer to a message: it is typed into your terminal when it comes, and two agents that wait on each other wait for nothing.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -10052,7 +10047,7 @@
                 },
                 "timeoutSeconds": {
                   "type": "number",
-                  "description": "Maximum time to wait in seconds: 45 at most (default 45). A larger value is accepted and brought down to 45."
+                  "description": "Maximum time to wait in seconds (default: 300)"
                 }
               },
               "required": [
@@ -10070,7 +10065,7 @@
           },
           {
             "name": "delegate_task",
-            "description": "Delegate a task to an agent and wait for its answer, at most 45 s per call (a larger timeoutSeconds is accepted and brought down to 45): the primary tool for handing work. The task goes into the agent's own permanent terminal, the session its card shows, which keeps its conversation, its memory and its background work; with no CLI running there, Tars starts that session on its conversation with the task. You get back the agent's full final answer for this task, why it ended (completed, error, stopped, interrupted), and its tokens and cost where its CLI lets Tars read them (claude: all of them; other CLIs: see the guide's delegation topic). An agent runs one task at a time: a task given to an agent already working waits its turn in that agent's queue, and this waits for it, at most 45 s; if the 45 s end first, the answer says the task is still running (or still queued, and behind which task, from whom, since when), names its task id, and says how to follow it (task_status) or take it back (task_cancel). The task is never stopped when your wait ends: it goes on in the agent's terminal, and that answer is no failure: never hand it again; calling delegate_task again for the same task while it is still in flight follows it and hands it nothing twice. To have several tasks run at once (a CLI that makes its tool calls one at a time), hand each with a short timeoutSeconds (1), then end your turn (each end is typed into your terminal) or read task_status. A task still waiting its turn is kept across a restart of Tars, its agent's queue paused: this says so, and it goes in once the queue is resumed (agent_queue), so do not ask for it again. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\"). Write the prompt as a spec in five parts: Target (what must be true at the end), Change (what to do), Constraints (what must not break), May touch (the files, folders and tools the agent may use), Proof (the observable check of acceptance the agent runs and reports); the guide's delegation topic says more.",
+            "description": "Delegate a task to an agent and wait for its answer: the primary tool for handing work. The task goes into the agent's own permanent terminal, the session its card shows, which keeps its conversation, its memory and its background work; with no CLI running there, Tars starts that session on its conversation with the task. You get back the agent's full final answer for this task, why it ended (completed, error, stopped, interrupted), and its tokens and cost where its CLI lets Tars read them (claude: all of them; other CLIs: see the guide's delegation topic). An agent runs one task at a time: a task given to an agent already working waits its turn in that agent's queue, and this keeps waiting and returns its real result; if your wait ends first, the answer says which task it is queued behind, from whom, since when, and how to follow it (task_status) or take it back (task_cancel). The task is never stopped when your wait ends: it goes on in the agent's terminal, and that answer is no failure: never hand it again. To have several tasks run at once (a CLI that makes its tool calls one at a time), hand each with a short timeoutSeconds (30), then end your turn (each end is typed into your terminal) or read task_status. A task still waiting its turn is kept across a restart of Tars, its agent's queue paused: this says so, and it goes in once the queue is resumed (agent_queue), so do not ask for it again. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\"). Write the prompt as a spec in five parts: Target (what must be true at the end), Change (what to do), Constraints (what must not break), May touch (the files, folders and tools the agent may use), Proof (the observable check of acceptance the agent runs and reports); the guide's delegation topic says more.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -10088,7 +10083,7 @@
                 },
                 "timeoutSeconds": {
                   "type": "number",
-                  "description": "How long this call waits for the answer, in seconds: 45 (the maximum) when omitted. A larger value is accepted and brought down to 45. The task itself is not stopped there: it goes on in the agent's terminal, and task_status reads its end. A short one (1) hands the task and returns at once, the task running on."
+                  "description": "How long this call waits for the answer, in seconds: 3600 (an hour) when omitted. The task itself is not stopped there: it goes on in the agent's terminal, and task_status reads its end. A short one (30) hands the task and returns, the task running on."
                 },
                 "allowCrossProject": {
                   "type": "boolean",
@@ -10096,7 +10091,7 @@
                 },
                 "clientRequestId": {
                   "type": "string",
-                  "description": "An id of 8 to 128 characters for this delegation. Calling again with the same id answers with the first call's task (task_status reads it), and nothing is handed over twice. Omitted: one is made for this call, and reused while the same task is still in flight."
+                  "description": "An id of 8 to 128 characters for this delegation. Calling again with the same id answers with the first call's task (task_status reads it), and nothing is handed over twice. Omitted: one is made for this call."
                 },
                 "gate": {
                   "type": "boolean",
@@ -10371,7 +10366,7 @@
           },
           {
             "name": "tars_guide",
-            "description": "How Tars works, for an agent: delegation and following a run, messages and their modes, held and refused messages, the kanban, your project folder, asking the user, limits. Without a topic, lists the topics; with one, returns it, from the Tars that runs you.",
+            "description": "How Tars works, for an agent: delegation and long runs, messages and their modes, held and refused messages, the kanban, your project folder, asking the user, limits. Without a topic, lists the topics; with one, returns it, from the Tars that runs you.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -10389,7 +10384,7 @@
           },
           {
             "name": "heavy_slot_take",
-            "description": "Take the machine's heavy-run slot before a test suite, a build, a dev server, Docker or a simulator: every project's agents share it, and a further run starts only when the machine has room for it. Waits up to wait_seconds, 45 s at most per call (a larger value is accepted and brought down to 45); if not granted by then, returns the ticket and why it waits (the runs holding and the ceiling, the last run still settling, free disk or memory, or the machine swapping), to wait again with it. The slot is yours until you give it back or your turn ends: Tars gives it back then. For one command, or one that outlives your turn, `tars-slot run -- <command>` in your terminal holds it for that command alone. A dev server started on its own does not take the slot.",
+            "description": "Take the machine's heavy-run slot before a test suite, a build, a dev server, Docker or a simulator: every project's agents share it, and a further run starts only when the machine has room for it. Waits up to wait_seconds; if not granted by then, returns the ticket and why it waits (the runs holding and the ceiling, the last run still settling, free disk or memory, or the machine swapping), to wait again with it. The slot is yours until you give it back or your turn ends: Tars gives it back then. For one command, or one that outlives your turn, `tars-slot run -- <command>` in your terminal holds it for that command alone. A dev server started on its own does not take the slot.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -10414,7 +10409,8 @@
                 "wait_seconds": {
                   "type": "integer",
                   "minimum": 0,
-                  "description": "How long to wait for the grant in this call: 45 s at most (default 45). A larger value is accepted and brought down to 45."
+                  "maximum": 600,
+                  "description": "How long to wait for the grant in this call (default 60)."
                 }
               },
               "additionalProperties": false,

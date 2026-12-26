@@ -96,10 +96,10 @@ describe('delegate_task, its wait over before the task', () => {
   it('D4. its description tells a lead how to have tasks run at once, and that a wait ending first is no failure', async () => {
     const d = (await load()).get('delegate_task')!;
     expect(d.description).toMatch(/several tasks run at once/);
-    expect(d.description).toMatch(/short timeoutSeconds \(1\)/);
+    expect(d.description).toMatch(/short timeoutSeconds \(30\)/);
     expect(d.description).toMatch(/no failure/);
     expect(d.description).toMatch(/never hand it again/);
-    expect(d.schema.timeoutSeconds.description).toMatch(/A short one \(1\) hands the task and returns/);
+    expect(d.schema.timeoutSeconds.description).toMatch(/A short one \(30\) hands the task and returns/);
   });
 });
 

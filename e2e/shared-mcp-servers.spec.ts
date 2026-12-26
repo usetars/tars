@@ -24,10 +24,10 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    no token too (401);
  * 4. the token is in no file of claude's config and in no process's command line;
  * And from the Audit's gate of #541:
- * 5. (M1) a long call's answer reaches the CLI through the door as an event stream. The agent waited on is in a turn
- *    that never ends (the QA's F2 on #541: idle, the wait returned at once), and wait_for_agent, asked for 300 s, holds
- *    the call 45 s and answers that the agent is still in progress. Until 2.1.3 the event was its keep-alive, a minute
- *    in; no orchestration tool waits that long any more (BAC-1242);
+ * 5. (M1) a long call's progress events reach the CLI: wait_for_agent's keep-alive (every 60 s), which keeps claude
+ *    from giving the call up after 30 minutes, comes through the door as an event stream. The agent waited on is in a
+ *    turn that never ends (the QA's F2 on #541: idle, the wait returned at once and no keep-alive was ever sent), so
+ *    the event comes a minute in;
  * 6. (H1) claude's MCP calls carry the token to whatever holds the port, unproven: an agent started while another
  *    process holds Tars's port does not start until Tars binds it, and that process never receives a token.
  * Red on main dc623b594: claude's config holds per-agent stdio copies, there is no shared process to call.
@@ -36,7 +36,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 type Seen = {
   waitType?: string;
-  wait?: { after: number; text: string; isError: boolean };
+  progress?: { after: number; event: { method?: string; params?: Record<string, unknown> } | null };
   entry: { type?: string; url?: string; headers?: Record<string, string> } | null;
   whoami?: { status: number; text: string };
   asOther?: number;
@@ -91,16 +91,19 @@ function standIn(home: string, other: string): string {
     "    seen.noToken = (await post({ jsonrpc: '2.0', id: 4, method: 'tools/list' }, {}, {})).status;",
     "    seen.tokenInConfig = !!token && ['.claude.json', path.join('.claude', 'mcp.json')].some(f => { try { return fs.readFileSync(path.join(home, f), 'utf8').includes(token); } catch { return false; } });",
     "    seen.tokenInCommandLines = process.platform !== 'win32' && !!token && execFileSync('ps', ['-A', '-o', 'command='], { encoding: 'utf8', maxBuffer: 64 << 20 }).includes(token);",
-    // 5. A long call: wait_for_agent on the other agent, which never ends its turn here.
+    // 5. A long call's keep-alive: wait_for_agent on the other agent, which never ends its turn here.
     "    if (me === 'a') {",
     "      while (!fs.existsSync(path.join(home, `turn-${others}`))) await new Promise(r => setTimeout(r, 200));",
     "      mark('waiting');",
+    "      const stop = new AbortController();",
     "      const started = Date.now();",
-    "      const r2 = await post({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'wait_for_agent', arguments: { id: others, timeoutSeconds: 300 }, _meta: { progressToken: 'keep' } } }, {});",
+    "      const r2 = await post({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'wait_for_agent', arguments: { id: others, timeoutSeconds: 300 }, _meta: { progressToken: 'keep' } } }, {}, headers, stop.signal);",
     "      seen.waitType = r2.headers.get('content-type');",
     "      mark('wait answered', { status: r2.status, type: seen.waitType });",
-    "      const last = messages(await r2.text()).find(m => m.id === 5) || {};",
-    "      seen.wait = { after: Date.now() - started, isError: !!(last.error || (last.result && last.result.isError)), text: (last.result && last.result.content || []).map(c => c.text || '').join('\\n').slice(0, 400) };",
+    "      const reader = r2.body.getReader(); let got = '';",
+    "      for (;;) { const c = await reader.read(); if (c.done) break; got += new TextDecoder().decode(c.value); if (got.includes('notifications/progress')) break; }",
+    "      seen.progress = { after: Date.now() - started, event: messages(got).find(m => m.method === 'notifications/progress') || null };",
+    "      stop.abort();",
     "    }",
     "  } catch (e) { seen.error = String(e && e.message || e); mark('error', { error: seen.error }); }",
     "  done();",
@@ -203,13 +206,11 @@ for (const newInterface of [false, true]) {
       // 4. The token in no file and no command line.
       expect(a.entry?.headers?.Authorization).toBe('Bearer ${CLAUDE_MGR_API_TOKEN}');
       expect([a.tokenInConfig, b.tokenInConfig, a.tokenInCommandLines, b.tokenInCommandLines]).toEqual([false, false, false, false]);
-      // 5. The long call's answer came through the door, as an event stream.
+      // 5. The keep-alive's progress event came through the door, as an event stream.
       expect(a.waitType).toContain('text/event-stream');
-      expect(a.wait?.isError, a.wait?.text).toBe(false);
-      expect(a.wait?.text).toContain('still in progress');
-      // A real wait: the agent waited on is in its turn, and the call ends at the cap, never at the 300 s asked.
-      expect(a.wait?.after ?? 0).toBeGreaterThanOrEqual(40_000);
-      expect(a.wait?.after ?? Infinity).toBeLessThan(60_000);
+      expect(a.progress?.event).toMatchObject({ method: 'notifications/progress', params: { progressToken: 'keep' } });
+      // A real wait: the agent waited on is in its turn, and the keep-alive comes a minute in.
+      expect(a.progress?.after ?? 0).toBeGreaterThanOrEqual(50_000);
     } finally {
       await app.close().catch(() => undefined);
       await removeHome(home);
