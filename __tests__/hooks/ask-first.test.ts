@@ -14,7 +14,9 @@
  * 4. another permission changes (reading, the web), or an agent that says nothing of edits gets rules of its own;
  * 5. a refusal of Tars's (an orchestrator on Kilo writes nothing, starts no subagent) is lifted by an agent's rules;
  * 6. a configuration with no rule, or one that is no object, or variables that are not JSON, throws in the program;
- * 7. the program started outside Tars, its variables absent, has its configuration changed by Kilo's plugin.
+ * 7. the program started outside Tars, its variables absent, has its configuration changed by Kilo's plugin;
+ * 8. a rule's name is not read as Kilo reads it (packages/core/src/util/wildcard.ts): `bash *` is `bash` too, `\` is `/`,
+ *    and capitals are the same letters on Windows alone; or a rule whose value is null, which Kilo skips, counts for one.
  */
 import { describe, it, expect } from 'vitest';
 import { askFirst } from '../../hooks/ask-first.mjs';
@@ -25,13 +27,13 @@ type Config = { permission?: Rules; agent?: Record<string, { permission?: Rules;
 
 /** What the program decides, by its own code: its default, then `permission`, then the agent's, the last match wins. */
 const matches = (input: string, pattern: string) => {
-  let escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+  let escaped = pattern.replaceAll('\\', '/').replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
   if (escaped.endsWith(' .*')) escaped = `${escaped.slice(0, -3)}( .*)?`;
-  return new RegExp(`^${escaped}$`, 's').test(input);
+  return new RegExp(`^${escaped}$`, process.platform === 'win32' ? 'si' : 's').test(input.replaceAll('\\', '/'));
 };
 const listed = (rules: Rules = {}) => Object.entries(rules).flatMap(([permission, value]) => (typeof value === 'string'
   ? [{ permission, pattern: '*', action: value }]
-  : Object.entries(value as Record<string, string>).map(([pattern, action]) => ({ permission, pattern, action }))));
+  : Object.entries((value ?? {}) as Record<string, string | null>).flatMap(([pattern, action]) => (action === null ? [] : [{ permission, pattern, action }]))));
 const decides = (config: Config, agent: string, permission: string, pattern = 'npm test') =>
   [{ permission: '*', pattern: '*', action: 'allow' }, ...listed(config.permission), ...listed(config.agent?.[agent]?.permission)]
     .findLast((rule) => matches(permission, rule.permission) && matches(pattern, rule.pattern))!.action;
@@ -84,6 +86,57 @@ describe('what the user refused stays refused (3)', () => {
     expect(decides(config, 'reviewer', 'edit')).toBe('deny');
     expect(decides(config, 'reviewer', 'bash')).toBe('deny');
     expect(decides(config, 'reviewer', 'read')).toBe('allow');
+  });
+});
+
+describe("a rule's name is read as Kilo reads it (8)", () => {
+  /** What an orchestrator is refused, and what a worker is asked about. */
+  const LEAD = { edit: 'deny', bash: 'ask', task: 'deny' };
+  const on = (platform: string, run: () => void) => {
+    const real = Object.getOwnPropertyDescriptor(process, 'platform')!;
+    Object.defineProperty(process, 'platform', { ...real, value: platform });
+    try { run(); } finally { Object.defineProperty(process, 'platform', real); }
+  };
+
+  it.each(['edit *', 'bash *', 'task *', '* *', 'ed* *'])("`%s` of an agent's, for a worker and for an orchestrator", (name) => {
+    for (const value of ['allow', { '*': 'allow' }, { 'npm *': 'allow' }]) {
+      const open = (): Config => ({ agent: { code: { permission: { [name]: value } } } });
+      for (const permission of ['edit', 'bash']) expect(decides(ruled(open()), 'code', permission), `worker ${permission}`).toBe('ask');
+      const lead = ruled(open(), LEAD);
+      expect([decides(lead, 'code', 'edit'), decides(lead, 'code', 'bash'), decides(lead, 'code', 'task')]).toEqual(['deny', 'ask', 'deny']);
+    }
+  });
+
+  it('what is refused by such a name stays refused, in the configuration and in an agent', () => {
+    const config = ruled({ permission: { 'bash *': 'deny' }, agent: { reviewer: { permission: { 'edit *': 'deny', 'bash *': { '*': 'allow', 'rm *': 'deny' } } } } });
+    expect(decides(config, 'build', 'bash')).toBe('deny');
+    expect(decides(config, 'reviewer', 'edit')).toBe('deny');
+    expect(decides(config, 'reviewer', 'bash', 'rm -r build')).toBe('deny');
+    expect(decides(config, 'reviewer', 'bash')).toBe('ask');
+  });
+
+  it('a name it does not read as this one leaves the agent as it was', () => {
+    const own = { 'bash x*': 'allow', 'bash\\*': 'allow', 'my bash *': 'allow' };
+    expect(ruled({ permission: { bash: 'deny' }, agent: { code: { permission: { ...own } } } }).agent!.code.permission).toEqual(own);
+  });
+
+  it('capitals are the same letters on Windows alone', () => {
+    for (const [platform, expected] of [['win32', 'ask'], ['darwin', 'deny'], ['linux', 'deny']]) {
+      on(platform, () => {
+        const config = ruled({ permission: { bash: 'deny' }, agent: { code: { permission: { BASH: 'allow' } } } });
+        expect(decides(config, 'code', 'bash'), platform).toBe(expected);
+      });
+    }
+  });
+
+  it('a value of null says nothing: a read-only agent stays one', () => {
+    const config = ruled({
+      permission: { bash: 'deny' },
+      agent: { reviewer: { permission: { '*': 'deny', edit: null, bash: { '*': null } } }, code: { permission: { bash: null } } },
+    });
+    expect(decides(config, 'reviewer', 'edit')).toBe('deny');
+    expect(decides(config, 'reviewer', 'bash')).toBe('deny');
+    expect(decides(config, 'code', 'bash')).toBe('deny');
   });
 });
 
