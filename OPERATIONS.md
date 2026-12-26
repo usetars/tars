@@ -2285,8 +2285,15 @@ as Node; `tasmania`, a server outside the app with its own `node_modules`, runs 
 and otherwise the app's binary, with one line on stderr, in the CLI's MCP log, saying which and why
 (`electron/utils/mcp-node.ts`): signed (#591), the app's binary refuses any native module but its own, and
 on the first signed build an N-API module of such a server failed there and loaded on `node`. `mcp-telegram` (`claude-mgr-telegram`) is no longer built or shipped since
-2.0.5: it sent with Tars's own bot's token, and every start takes it out of each CLI a 2.0.4 registered it in
-(`retireTelegramMcp`, `electron/services/hermes-relay-switch.ts`), relay on or off.
+2.0.5: it sent with Tars's own bot's token.
+
+**Servers that no longer exist** (2.1.3, `electron/services/dead-mcp-servers.ts`). Every start takes three out of the
+settings of each CLI Tars writes servers for, Claude Code's `~/.claude.json` included: `claude-mgr-telegram` where it
+runs a Tars or Dorothy bundle (`mcp-telegram/dist/bundle.js`), there or not; `dorothy-world` where it runs Dorothy's
+(`mcp-world/dist/bundle.js`) and that program is gone, so a Dorothy installed beside Tars keeps its own; and
+`tasmania` when its option is off and the program it names is gone. A server of the same name that runs anything
+else is the person's and stays. Nothing else in the file changes, no CLI is run, and a file Tars cannot read is left
+as it is: the log then says `[mcp] <file> left as it is`, and the entry is to be taken out by hand.
 
 **Shared between agents** (2.0.5, `services/mcp-shared.ts`). The six run once for every agent: orchestrator, memory,
 kanban, vault, socialdata and x (mcp-telegram, which stayed per agent, is gone in 2.0.5).

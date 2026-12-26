@@ -16,7 +16,7 @@
  * (`  [1, 2],`, `["a", "b"]`) is not one. What is left ends with a newline.
  */
 const KEY = String.raw`(?:[A-Za-z0-9_-]+|"(?:[^"\\]|\\.)*"|'[^']*')`;
-const HEADER = new RegExp(String.raw`^\s*(\[\[?\s*${KEY}(?:\s*\.\s*${KEY})*\s*\]\]?)\s*(?:#.*)?\r?$`);
+export const HEADER = new RegExp(String.raw`^\s*(\[\[?\s*${KEY}(?:\s*\.\s*${KEY})*\s*\]\]?)\s*(?:#.*)?\r?$`);
 
 export function removeTomlTable(content: string, key: string): string {
   const lines = content.split('\n');

@@ -23,12 +23,12 @@ import { updateSharedJsonSync } from '../utils/shared-file';
  * the agent's token in it. `@mariozechner/pi-coding-agent`, its former name,
  * has no MCP at all.
  */
-function mcpConfigFile(): string {
+export function mcpConfigFile(): string {
   return path.join(process.env.PI_CODING_AGENT_DIR || path.join(os.homedir(), '.pi', 'agent'), 'mcp.json');
 }
 
 /** Where Tars wrote them until 2.0.4, which pi never reads. */
-const legacyMcpFile = (): string => path.join(os.homedir(), '.pi', 'config.json');
+export const legacyMcpFile = (): string => path.join(os.homedir(), '.pi', 'config.json');
 
 type McpServersFile = { mcpServers?: Record<string, unknown>; [key: string]: unknown };
 

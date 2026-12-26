@@ -9,7 +9,8 @@ import { updateSharedJsonSync } from '../utils/shared-file';
 import { addMcpServerToJson, removeMcpServerFromJson } from '../utils/mcp-json';
 import { mcpNodeCommand, userMcpNodeCommand, isTransientAppPath } from '../utils/mcp-node';
 import { writeAtomicSync } from '../utils/secret-file';
-import { bundledMcpServers, retireTelegramMcp } from './hermes-relay-switch';
+import { bundledMcpServers } from './hermes-relay-switch';
+import { retireDeadMcpServers } from './dead-mcp-servers';
 import { API_PORT, DATA_DIR } from '../constants';
 import { TARS_MCP_ENV } from './mcp-orchestrator-env';
 import { dropSharedMcpEntries, ensureSharedMcp, SHARED_MCP_SERVERS, writeClaudeCopy, writeSharedMcpEntries } from './mcp-shared';
@@ -31,17 +32,6 @@ import { tarsInstanceId } from '../core/agent-tokens';
 export function getMcpOrchestratorPath(): string {
   // Always use the packaged app path - works for all users
   return path.join(process.resourcesPath, 'mcp-orchestrator', 'dist', 'bundle.js');
-}
-
-/**
- * Where a 2.0.4 ran the bundled MCP telegram server from: what a registration
- * of it names, for its removal (hermes-relay-switch.ts retireTelegramMcp). Tars
- * no longer ships it (2.0.5).
- * Always uses the packaged app path - MCP servers are bundled in extraResources
- */
-export function getMcpTelegramPath(): string {
-  // Always use the packaged app path - works for all users
-  return path.join(process.resourcesPath, 'mcp-telegram', 'dist', 'bundle.js');
 }
 
 /**
@@ -102,8 +92,10 @@ export async function setupMcpOrchestrator(appSettings?: AppSettings): Promise<v
       await installBundledSkills();
       return;
     }
+    // First, and with no CLI to run: an agent started meanwhile no longer opens the servers that do not exist any more.
+    retireDeadMcpServers(appSettings);
     // Build the list of MCP servers to register: never mcp-telegram since
-    // 2.0.5 (hermes-relay-switch.ts), which is taken out below.
+    // 2.0.5 (hermes-relay-switch.ts), which was taken out above.
     const bundled: Record<string, () => string> = {
       'claude-mgr-orchestrator': getMcpOrchestratorPath,
       'tars-memory': getMcpMemoryPath,
@@ -229,7 +221,6 @@ export async function setupMcpOrchestrator(appSettings?: AppSettings): Promise<v
         }
       }
     }
-    await retireTelegramMcp(providers);
 
     const moved = providers.map(p => p.id).filter(id => !failed.has(id));
     const unchanged = sameProgram
