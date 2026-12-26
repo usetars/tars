@@ -2417,9 +2417,10 @@ provider's config and restart Tars.
 ### Bundled skills
 
 `installBundledSkills()` runs at the end of `setupMcpOrchestrator()`. Its `bundledSkills` list
-is currently **empty**; what it does do is *remove* stale `world-builder` skill directories
-from every provider's skill dir, and only when the `SKILL.md` content matches
-`/dorothy-world|create_zone|PokAImon/i`, so a user's own skill of that name is left alone.
+is currently **empty**; what it does do is *remove* the stale `world-builder/SKILL.md`
+from every provider's skill dir, and only when its content matches
+`/dorothy-world|create_zone|PokAImon/i`, so a user's own skill of that name is left alone. The
+folder goes only when nothing else is in it, and a folder that is a link is left alone.
 `skills/` in the repo holds `remember.md`.
 
 ### When an agent cannot see a tool
