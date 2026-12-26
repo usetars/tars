@@ -3,11 +3,19 @@
 // each agent's own too. A plugin's `config` hook is handed the whole configuration before any agent is built (read in
 // kilo 7.9.0, project/bootstrap.ts).
 
-/** A permission's name against a rule's, as they match them: `*` is anything, `?` one character, and on Windows in any case. */
+/**
+ * A permission's name against a rule's, as Kilo matches them (kilo 7.9.0, packages/core/src/util/wildcard.ts): `*` is
+ * anything, `?` one character, a ` *` at the end may be absent (`bash *` is `bash` too), `\` is `/`, and on Windows alone
+ * capitals are the same letters.
+ */
 function names(rule, permission) {
-  const pattern = rule.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
-  return new RegExp(`^${pattern}$`, 'si').test(permission);
+  let pattern = rule.replaceAll('\\', '/').replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+  if (pattern.endsWith(' .*')) pattern = `${pattern.slice(0, -3)}( .*)?`;
+  return new RegExp(`^${pattern}$`, process.platform === 'win32' ? 'si' : 's').test(permission.replaceAll('\\', '/'));
 }
+
+/** What a rule says, pattern by pattern. A null says nothing: Kilo skips it. */
+const saidBy = (value) => (isObject(value) ? Object.entries(value) : [['*', value]]).filter(([, action]) => action !== null);
 
 const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
 
@@ -21,11 +29,11 @@ function lastWord(holder, rules, isAgent) {
   const next = { ...own };
   for (const [permission, action] of Object.entries(rules)) {
     if (action !== 'ask' && action !== 'deny') continue;
-    const said = Object.entries(own).filter(([rule]) => names(rule, permission));
+    const said = Object.entries(own).filter(([rule, value]) => names(rule, permission) && saidBy(value).length > 0);
     if (isAgent && said.length === 0) continue;
     const patterns = isAgent ? {} : { '*': 'ask' };
     for (const [, value] of said) {
-      for (const [pattern, was] of isObject(value) ? Object.entries(value) : [['*', value]]) {
+      for (const [pattern, was] of saidBy(value)) {
         delete patterns[pattern];
         patterns[pattern] = was === 'deny' ? 'deny' : 'ask';
       }
