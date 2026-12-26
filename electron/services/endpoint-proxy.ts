@@ -25,10 +25,12 @@ import { requestTiming, type RequestTiming } from './server-timing';
  *   unknown params and response fields go through as they are, and a stream is relayed chunk by chunk as it comes. The
  *   one header it sets besides is `Accept-Encoding: identity`, so the copy it records is readable.
  * - **Pause, not fail**: before any byte of a response has reached the harness, a 503 (endpoint_busy) or a 429
- *   (rate_limited), which an endpoint answers before the request reaches its engine, or a connection that never
- *   reached the endpoint (refused, unreachable, a name not yet resolved), is held and tried again, for any method. A
- *   502 or a reset is tried again for a GET only: either can come once a POST reached the engine (a 502 after it
- *   timed out there), and sending it again would run and bill the generation twice (the owner's decision of 26/11).
+ *   (rate_limited), which an endpoint answers before the request reaches its engine, or a connection that failed
+ *   before one byte of the request left (refused, unreachable, timed out, cut in its TLS handshake, a name not
+ *   resolved), is held and tried again, for any method. A 502, or any failure once a byte has left, is tried again
+ *   for a GET only: either can come once a POST reached the engine (a 502 after it timed out there), and sending it
+ *   again would run and bill the generation twice (the owner's decision of 26/11). Whether a byte has left is read on
+ *   the connection (sendUpstream), never from the error's name. A connection has CONNECT_LIMIT_MS to be made.
  *   The wait is as `Retry-After` says (at most 60 s a wait), up to the endpoint's `holdMaxSeconds`. Past it, the last
  *   error passes as it came. The window is told while a request is held (onHold). Once a response has started,
  *   everything passes through unchanged.
@@ -104,6 +106,8 @@ export interface ProxyDeps {
   sleep?(ms: number, signal: AbortSignal): Promise<void>;
   now?(): number;
   maxBodyBytes?: number;
+  /** How long a connection to an endpoint may take to be made (CONNECT_LIMIT_MS). */
+  connectLimitMs?: number;
 }
 
 /** The routes forwarded, by method. */
@@ -119,13 +123,26 @@ const ROUTES: Record<string, string> = {
 const PAUSE_STATUSES = new Set([429, 503]);
 /** A 502 can come once the request reached the engine: held for a GET only, like a reset. */
 const PAUSE_FOR_GET_STATUSES = new Set([502]);
-/** Failures where the request never reached the endpoint: held and tried again, whatever the method. */
-const NOT_SENT_ERRORS = new Set(['ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'EAI_AGAIN']);
 /**
- * Failures once the request may have reached it: tried again for a GET only. A POST could already be running, and
- * sending it again would run and bill a generation twice (the Audit's L4 on #596).
+ * Failures of the network, not of the endpoint's settings (a certificate refused is none): held and tried again,
+ * whatever the method, while no byte of the request has left. Once one has, for a GET only: a POST could already be
+ * running, and sending it again would run and bill a generation twice (the Audit's L4 on #596). ENOTFOUND is one of
+ * them: it is also what a look-up answers when the computer has no network.
  */
-const MAYBE_SENT_ERRORS = new Set(['ECONNRESET', 'EPIPE', 'ETIMEDOUT']);
+const NETWORK_ERRORS = new Set(['ECONNREFUSED', 'EHOSTUNREACH', 'EHOSTDOWN', 'ENETUNREACH', 'ENETDOWN', 'EADDRNOTAVAIL',
+  'EAI_AGAIN', 'ENOTFOUND', 'ECONNRESET', 'EPIPE', 'ETIMEDOUT']);
+/**
+ * How long a connection may take to be made, its name looked up and its TLS handshake done: an endpoint that is away
+ * gives its error at the hold's ceiling and this much more at most. Counted in ticks of the event loop's own timer, so
+ * that a time Tars was held counts for one tick: a connection made meanwhile is kept.
+ */
+const CONNECT_LIMIT_MS = 30_000;
+const CONNECT_TICKS = 30;
+/**
+ * How long a harness's idle kept-alive connection stays open past the `Keep-Alive: timeout=5` the proxy advertises,
+ * which is unchanged: a minute in all, as the local API's (KEEP_ALIVE_GRACE_MS in api-server.ts says why).
+ */
+const KEEP_ALIVE_GRACE_MS = 55_000;
 const MAX_WAIT_MS = 60_000;
 const BACKOFF_S = [2, 4, 8, 30];
 export const DEFAULT_MAX_BODY = 16 * 1024 * 1024;
@@ -203,9 +220,14 @@ function sendError(res: http.ServerResponse, surface: Surface | null, status: nu
 /** The endpoint's answer, with when the request was written out whole (t1) and when the answer's headers came (t4). */
 interface UpstreamReply { res: http.IncomingMessage; sentAt: number; headersAt: number }
 
-function sendUpstream(url: URL, method: string, headers: http.OutgoingHttpHeaders, body: Buffer, signal: AbortSignal, now: () => number): Promise<UpstreamReply> {
+/**
+ * `onConnected` is called once the connection is up, its TLS handshake included, and before the first byte of the
+ * request leaves: until then Node keeps the request. A connection taken back from the pool is up from the start.
+ */
+function sendUpstream(url: URL, method: string, headers: http.OutgoingHttpHeaders, body: Buffer, signal: AbortSignal, now: () => number, connectLimitMs: number, onConnected: () => void): Promise<UpstreamReply> {
   return new Promise((resolve, reject) => {
-    const lib = url.protocol === 'https:' ? https : http;
+    const secure = url.protocol === 'https:';
+    const lib = secure ? https : http;
     let sentAt: number | undefined;
     const req = lib.request(url, { method, headers, signal }, (res) => {
       const headersAt = now();
@@ -213,7 +235,17 @@ function sendUpstream(url: URL, method: string, headers: http.OutgoingHttpHeader
     });
     // Written out whole, past any connection set-up: the round trip then holds the network and nothing of ours.
     req.on('finish', () => { sentAt = now(); });
-    req.on('error', reject);
+    let ticks = 0;
+    const limit = setInterval(() => {
+      if (++ticks >= CONNECT_TICKS) req.destroy(Object.assign(new Error('The connection was not made in time'), { code: 'ETIMEDOUT' }));
+    }, connectLimitMs / CONNECT_TICKS);
+    const connected = () => { clearInterval(limit); onConnected(); };
+    req.on('socket', (socket) => {
+      if (socket.connecting) socket.once(secure ? 'secureConnect' : 'connect', connected);
+      // One already destroyed failed before this request was written to it.
+      else if (!socket.destroyed) connected();
+    });
+    req.on('error', (err) => { clearInterval(limit); reject(err); });
     req.end(body.length ? body : undefined);
   });
 }
@@ -232,6 +264,7 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? defaultSleep;
   const maxBody = deps.maxBodyBytes ?? DEFAULT_MAX_BODY;
+  const connectLimitMs = deps.connectLimitMs ?? CONNECT_LIMIT_MS;
 
   return http.createServer(async (req, res) => {
     const startedAt = now();
@@ -336,8 +369,10 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
       attempts++;
       let reply: UpstreamReply | undefined;
       let failure: NodeJS.ErrnoException | undefined;
+      /** Whether a byte of the request may have left on this attempt. */
+      let mayHaveLeft = false;
       try {
-        reply = await sendUpstream(upstreamUrl, req.method!, headers, body, controller.signal, now);
+        reply = await sendUpstream(upstreamUrl, req.method!, headers, body, controller.signal, now, connectLimitMs, () => { mayHaveLeft = true; });
       } catch (err) {
         failure = err as NodeJS.ErrnoException;
       }
@@ -355,7 +390,7 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
       const status = reply?.res.statusCode ?? 0;
       const pausing = reply
         ? PAUSE_STATUSES.has(status) || (req.method === 'GET' && PAUSE_FOR_GET_STATUSES.has(status))
-        : NOT_SENT_ERRORS.has(code) || (req.method === 'GET' && MAYBE_SENT_ERRORS.has(code));
+        : NETWORK_ERRORS.has(code) && (!mayHaveLeft || req.method === 'GET');
       if (pausing) {
         const retryAfter = reply?.res.headers['retry-after'];
         const delay = retryDelayMs(Array.isArray(retryAfter) ? retryAfter[0] : retryAfter, attempts, now());
@@ -583,6 +618,8 @@ export function startEndpointProxy(port: number, deps: ProxyDeps): http.Server {
   // A request may last an hour (a remote host may allow that); Node's defaults would cut it at 5 minutes.
   server.requestTimeout = 0;
   server.headersTimeout = 60_000;
+  // In Node 22 and 24, not yet in the @types/node 20 this repo pins.
+  (server as http.Server & { keepAliveTimeoutBuffer: number }).keepAliveTimeoutBuffer = KEEP_ALIVE_GRACE_MS;
   proxyState = {
     phase: 'starting',
     port,

@@ -1752,9 +1752,13 @@ one carries the new session.
 - An endpoint an agent adds, re-points or gives new extra headers shows Approve in Settings: nothing reaches it before
   the owner approves. Saving the endpoint's other fields does not approve it; Approve does, for what the notice shows.
 
-**When the endpoint pauses.** The proxy holds a request on 503, 429 or a refused connection, and a GET on a 502 too
-(a 502 to a POST passes at once: it may have run on the engine), as `Retry-After` says (60 s at most per wait), up to the endpoint's hold ceiling (120 s by default, 0 to 3600). The agent shows
-"waiting on <endpoint>". Past the ceiling, the last error reaches the harness as it came. For hours-long gaps, stop
+**When the endpoint pauses, or the network is away.** The proxy holds a request on 503, 429 or a connection that could
+not be made (refused, no network, a name that does not resolve, none after 30 s), and a GET on a 502 or a cut
+connection too, as `Retry-After` says (60 s at most per wait), up to the endpoint's hold ceiling (120 s by default,
+0 to 3600). A POST that may have left is never sent again, whatever the error: a 502 or a cut passes at once, since it
+may have run on the engine. The agent shows "waiting on <endpoint>". Past the ceiling, the last error reaches the
+harness as it came: for an endpoint that is off, a 502 `endpoint_unreachable` with the network's own code, at the
+ceiling and 30 s more at most. For hours-long gaps, stop
 the agents rather than raising the ceiling.
 
 **Traces.**

@@ -1,0 +1,396 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import * as crypto from 'node:crypto';
+import * as http from 'node:http';
+import * as https from 'node:https';
+import * as net from 'node:net';
+import type { AddressInfo } from 'node:net';
+import { createEndpointProxy, startEndpointProxy, stopEndpointProxy, type HoldEvent, type ProxyDeps, type ProxySession } from '../../electron/services/endpoint-proxy';
+import type { WireRecord } from '../../electron/services/trace-store';
+import { heldPort } from '../setup/held-port';
+
+/**
+ * The endpoint proxy's connections, when Tars is held for tens of seconds or the computer has no network for as long.
+ * The rule: a connection that fails before one byte of the request has left is made again, within the endpoint's hold
+ * ceiling; a request of which a byte has left is never sent again, for it could run and be billed twice. "Has left"
+ * is read on the connection, never guessed from the error's name: the same ETIMEDOUT comes from a connection that was
+ * never made and from an answer that never came.
+ *
+ * How it fails, written before the code (25/12):
+ *
+ * Between a harness and the proxy
+ *  1. A kept-alive connection is closed at 6 s of rest (Node's 5 s and its 1 s of grace). Tars held past it runs that
+ *     timer before it reads the request that waits on the connection: the harness reads ECONNRESET, for a request Tars
+ *     never saw.
+ *  2. The harness is told another `Keep-Alive: timeout` than before.
+ *  3. The connections kept longer hold the quit: stopping the proxy waits for them.
+ *
+ * Between the proxy and the endpoint, before a byte of the request has left
+ *  4. Tars is held while it connects to a name with two addresses: the 250 ms Node gives an attempt are over before it
+ *     looks at the first one, the other address does not answer, and a POST ends on a 502 ETIMEDOUT.
+ *  5. No network for tens of seconds: the name does not resolve (ENOTFOUND, EAI_AGAIN) or the connection fails
+ *     (ENETDOWN, ENETUNREACH, EHOSTUNREACH, EHOSTDOWN, EADDRNOTAVAIL, ETIMEDOUT, ECONNRESET), and a POST ends at once.
+ *  6. The TLS handshake is cut: the TCP connection was made, the request never left, and it is not tried again.
+ *  7. The window is not told that the agent waits, or is not told that the wait is over.
+ *
+ * Once a byte has left
+ *  8. A POST is sent again because the error has the name of a failed connection (EHOSTUNREACH, ENETUNREACH, ETIMEDOUT,
+ *     on a connection that was up): two generations, billed twice. Over TLS too.
+ *  9. A POST on a connection taken back from the pool, which has no connecting step to watch, passes for one that never
+ *     left, and is sent again.
+ *
+ * An endpoint that is really away
+ * 10. It is held forever, or past the ceiling; the error does not say why, or holds the key.
+ * 11. It takes the connection and never answers the handshake: the request waits with no end.
+ * 12. The time given to a connection runs while Tars is held: a connection that was made meanwhile is thrown away.
+ * 13. The time given to a connection cuts an answer that takes longer than it.
+ * 14. A certificate that is refused is taken for a network failure, and asked again until the ceiling.
+ * 15. A harness that hangs up while the proxy connects leaves it connecting.
+ */
+
+const SESSION: ProxySession = { token: 'tok-agent-1', traceId: 'trace-01', agentId: 'agent-1', endpointId: 'ep-000001', traced: true };
+const KEY = 'real-endpoint-key-123';
+/** A name only the tests' own lookup answers. */
+const NAME = 'model.test';
+
+/** Holds the event loop, as a long synchronous call does. */
+function holdLoop(ms: number): void {
+  const until = Date.now() + ms;
+  while (Date.now() < until) { /* held */ }
+}
+const wait = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+
+// ── A certificate for the TLS endpoint, made for the run: DER by hand, so that no tool and no key in the repo is needed.
+const der = (tag: number, ...parts: Buffer[]): Buffer => {
+  const body = Buffer.concat(parts);
+  const n = body.length;
+  const size = n < 0x80 ? [n] : n < 0x100 ? [0x81, n] : [0x82, n >> 8, n & 0xff];
+  return Buffer.concat([Buffer.from([tag, ...size]), body]);
+};
+function selfSigned(): { key: string; cert: string } {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const seq = (...p: Buffer[]) => der(0x30, ...p);
+  const oid = (hex: string) => der(0x06, Buffer.from(hex, 'hex'));
+  const ecdsaSha256 = seq(oid('2a8648ce3d040302'));
+  const name = seq(der(0x31, seq(oid('550403'), der(0x0c, Buffer.from(NAME)))));
+  const validity = seq(der(0x17, Buffer.from('250101000000Z')), der(0x17, Buffer.from('491231235959Z')));
+  const altNames = seq(oid('551d11'), der(0x04, seq(der(0x82, Buffer.from(NAME)), der(0x87, Buffer.from([127, 0, 0, 1])))));
+  const tbs = seq(
+    der(0xa0, der(0x02, Buffer.from([2]))), der(0x02, Buffer.from([1])), ecdsaSha256, name, validity, name,
+    publicKey.export({ type: 'spki', format: 'der' }), der(0xa3, seq(altNames)),
+  );
+  const signed = seq(tbs, ecdsaSha256, der(0x03, Buffer.from([0]), crypto.sign('sha256', tbs, privateKey)));
+  const lines = signed.toString('base64').match(/.{1,64}/g)!.join('\n');
+  return {
+    key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+    cert: `-----BEGIN CERTIFICATE-----\n${lines}\n-----END CERTIFICATE-----\n`,
+  };
+}
+
+// ── The endpoint
+type Handler = (req: http.IncomingMessage, res: http.ServerResponse, n: number) => void;
+interface Endpoint { server: http.Server; port: number; bodies: string[]; connections: number; handler: Handler; onConnection?: (socket: net.Socket, n: number) => void }
+
+async function endpoint(tlsOptions?: https.ServerOptions): Promise<Endpoint> {
+  const e = { bodies: [], connections: 0 } as unknown as Endpoint;
+  e.handler = (_q, res) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"ok":true}'); };
+  const listener: http.RequestListener = (req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('error', () => { /* the connection was cut on purpose */ });
+    req.on('data', c => chunks.push(c as Buffer));
+    req.on('end', () => { e.bodies.push(Buffer.concat(chunks).toString()); e.handler(req, res, e.bodies.length); });
+  };
+  e.server = tlsOptions ? https.createServer(tlsOptions, listener) as unknown as http.Server : http.createServer(listener);
+  e.server.on('connection', (socket: net.Socket) => { e.connections++; e.onConnection?.(socket, e.connections); });
+  await new Promise<void>(r => e.server.listen(0, '127.0.0.1', () => r()));
+  e.port = (e.server.address() as AddressInfo).port;
+  return e;
+}
+
+// ── The names and the proxy's own connections: it uses Node's global agents, whose options reach net.connect.
+interface Address { address: string; family: 4 | 6 }
+const HERE: Address = { address: '127.0.0.1', family: 4 };
+/** Nothing listens there on the endpoint's port. */
+const NOT_THERE: Address = { address: '::1', family: 6 };
+type Lookup = (host: string, options: unknown, done: (err: Error | null, found?: Address[]) => void) => void;
+const agentOptions = [http.globalAgent, https.globalAgent].map(a => (a as unknown as { options: { lookup?: Lookup; ca?: string } }).options);
+
+/** What each look-up of a name answers, the first being 1: an error's code, or addresses and how long Tars is held just after the connection starts. */
+function resolveWith(answer: (n: number) => { error?: string; addresses?: Address[]; holdMs?: number }): () => number {
+  let looked = 0;
+  for (const options of agentOptions) {
+    options.lookup = (_host, _options, done) => {
+      const a = answer(++looked);
+      // From the check phase, so that the timers run before the sockets are read again, as after a long call.
+      setImmediate(() => {
+        if (a.error) done(Object.assign(new Error(`getaddrinfo ${a.error} ${NAME}`), { code: a.error }));
+        else done(null, a.addresses ?? [HERE]);
+        if (a.holdMs) holdLoop(a.holdMs);
+      });
+    };
+  }
+  return () => looked;
+}
+
+let up: Endpoint;
+let proxy: http.Server | undefined;
+let base: string;
+let records: WireRecord[];
+let holds: HoldEvent[];
+let sleeps: number[];
+/** The proxy's clock: only its waits move it. */
+let clock: number;
+
+async function startProxy(target: { scheme?: 'http' | 'https'; port?: number; hold?: number } = {}, over: Partial<ProxyDeps> = {}) {
+  proxy = createEndpointProxy({
+    sessionOf: (t) => (t === SESSION.token ? SESSION : undefined),
+    targetOf: () => ({ baseUrl: `${target.scheme ?? 'http'}://${NAME}:${target.port ?? up.port}/v1`, key: KEY, holdMaxSeconds: target.hold ?? 120 }),
+    record: (r) => { records.push(r); },
+    onHold: (e) => { holds.push(e); },
+    sleep: async (ms) => { sleeps.push(ms); clock += ms; },
+    now: () => clock,
+    ...over,
+  });
+  await new Promise<void>(r => proxy!.listen(0, '127.0.0.1', () => r()));
+  base = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+}
+
+async function post(body = '{"model":"m"}', signal?: AbortSignal) {
+  const res = await fetch(`${base}/v1/responses`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${SESSION.token}` }, body, signal });
+  return { status: res.status, text: await res.text() };
+}
+const slept = () => sleeps.reduce((a, b) => a + b, 0);
+
+beforeEach(async () => {
+  records = []; holds = []; sleeps = []; clock = 0;
+  up = await endpoint();
+  resolveWith(() => ({}));
+});
+afterEach(async () => {
+  for (const options of agentOptions) { delete options.lookup; delete options.ca; }
+  http.globalAgent.destroy();
+  https.globalAgent.destroy();
+  for (const server of [proxy, up.server]) {
+    if (!server) continue;
+    await new Promise(r => { server.close(() => r(undefined)); server.closeAllConnections(); });
+  }
+  proxy = undefined;
+});
+
+describe('a harness\'s connection to the endpoint proxy', () => {
+  it('1, 2 and 3: is kept while Tars is held, as told before, and ends when the proxy stops', async () => {
+    const port = await heldPort();
+    const server = startEndpointProxy(port, { sessionOf: () => undefined, targetOf: () => ({ refused: { status: 403, type: 'test', message: 'none' } }) });
+    try {
+      if (!server.listening) await new Promise(r => server.once('listening', r));
+      const client = net.connect(port, '127.0.0.1');
+      let read = '';
+      let ended: string | undefined;
+      client.on('data', d => { read += d.toString(); });
+      client.on('error', (err: NodeJS.ErrnoException) => { ended ??= err.code; });
+      client.on('close', () => { ended ??= 'closed'; });
+      await new Promise(r => client.once('connect', r));
+      // No token is needed: a refusal is an answer, on the same connection.
+      const ask = () => client.write('GET /v1/models HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n');
+      const answers = () => read.match(/HTTP\/1\.1 401/g)?.length ?? 0;
+      ask();
+      await expect.poll(answers).toBe(1);
+      expect(read).toMatch(/^Keep-Alive: timeout=5\r$/im);
+
+      // The second request is written, then Tars is held past the 6 s, and only then can it read it.
+      await new Promise<void>(r => setImmediate(() => { ask(); holdLoop(6_500); r(); }));
+      await expect.poll(() => ended ?? answers(), { timeout: 3_000 }).toBe(2);
+
+      const stoppedAt = Date.now();
+      stopEndpointProxy();
+      await expect.poll(() => ended, { timeout: 2_000 }).toBeDefined();
+      expect(Date.now() - stoppedAt).toBeLessThan(2_000);
+    } finally {
+      stopEndpointProxy();
+    }
+  }, 30_000);
+});
+
+describe('a connection that fails before a byte of the request has left', () => {
+  it('4: is made again after Tars was held while connecting, and the request arrives once', async () => {
+    const looked = resolveWith(n => (n === 1 ? { addresses: [HERE, NOT_THERE], holdMs: 600 } : {}));
+    await startProxy();
+    const r = await post('{"model":"m","held":1}');
+    expect(r).toEqual({ status: 200, text: '{"ok":true}' });
+    expect(looked()).toBe(2);
+    expect(up.bodies).toEqual(['{"model":"m","held":1}']);
+    expect(holds[0]).toMatchObject({ lastError: 'ETIMEDOUT', attempts: 1 });
+  });
+
+  it('5 and 7: is made again until the network is back, tens of seconds later, and the window is told', async () => {
+    resolveWith(() => (clock < 40_000 ? { error: 'ENOTFOUND' } : {}));
+    await startProxy();
+    const r = await post();
+    expect(r.status).toBe(200);
+    expect(slept()).toBeGreaterThanOrEqual(40_000);
+    expect(slept()).toBeLessThanOrEqual(120_000);
+    expect(up.bodies).toHaveLength(1);
+    expect(holds[0]).toMatchObject({ agentId: 'agent-1', lastError: 'ENOTFOUND', giveUpAt: 120_000 });
+    expect(holds[holds.length - 1]).toMatchObject({ agentId: 'agent-1', cleared: true });
+    await expect.poll(() => records.length).toBe(1);
+    expect(records[0]).toMatchObject({ status: 200, attempts: sleeps.length + 1, heldMs: slept() });
+  });
+
+  it.each(['EAI_AGAIN', 'ENETDOWN', 'ENETUNREACH', 'EHOSTUNREACH', 'EHOSTDOWN', 'EADDRNOTAVAIL', 'ETIMEDOUT', 'ECONNRESET', 'ECONNREFUSED'])('5: is made again on %s', async (error) => {
+    resolveWith(n => (n === 1 ? { error } : {}));
+    await startProxy();
+    expect((await post()).status).toBe(200);
+    expect(sleeps).toHaveLength(1);
+    expect(up.bodies).toHaveLength(1);
+  });
+
+  it('6: is made again when the TLS handshake was cut, and the request arrives once', async () => {
+    const tls = selfSigned();
+    const secure = await endpoint(tls);
+    try {
+      agentOptions[1].ca = tls.cert;
+      secure.onConnection = (socket, n) => { if (n === 1) socket.destroy(); };
+      await startProxy({ scheme: 'https', port: secure.port });
+      expect(await post()).toEqual({ status: 200, text: '{"ok":true}' });
+      expect(secure.connections).toBe(2);
+      expect(secure.bodies).toHaveLength(1);
+    } finally {
+      await new Promise(r => { secure.server.close(() => r(undefined)); secure.server.closeAllConnections(); });
+    }
+  });
+});
+
+describe('a request of which a byte has left', () => {
+  /** Ends the proxy's own connection to the endpoint with this error, once the endpoint has the request. */
+  const cutWith = (agent: http.Agent, port: number, code: string) => {
+    const mine = Object.values(agent.sockets).flat().filter(s => s?.remotePort === port);
+    expect(mine).toHaveLength(1);
+    mine[0]!.destroy(Object.assign(new Error(`read ${code}`), { code }));
+  };
+
+  it.each(['EHOSTUNREACH', 'ENETUNREACH', 'ENETDOWN', 'EADDRNOTAVAIL', 'ETIMEDOUT', 'ECONNRESET', 'EPIPE'])('8: is never sent again on %s', async (code) => {
+    up.handler = () => cutWith(http.globalAgent, up.port, code);
+    await startProxy();
+    const r = await post();
+    expect(r.status).toBe(502);
+    expect(JSON.parse(r.text).error.message).toContain(code);
+    expect(up.bodies).toHaveLength(1);
+    expect(sleeps).toEqual([]);
+  });
+
+  it('8: is never sent again over TLS', async () => {
+    const tls = selfSigned();
+    const secure = await endpoint(tls);
+    try {
+      agentOptions[1].ca = tls.cert;
+      secure.handler = () => cutWith(https.globalAgent, secure.port, 'ETIMEDOUT');
+      await startProxy({ scheme: 'https', port: secure.port });
+      expect((await post()).status).toBe(502);
+      expect(secure.bodies).toHaveLength(1);
+      expect(sleeps).toEqual([]);
+    } finally {
+      await new Promise(r => { secure.server.close(() => r(undefined)); secure.server.closeAllConnections(); });
+    }
+  });
+
+  it('9: is never sent again on a connection taken back from the pool', async () => {
+    up.handler = (req, res, n) => {
+      if (n === 2) { req.socket.destroy(); return; }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end('{"ok":true}');
+    };
+    await startProxy();
+    expect((await post('{"n":1}')).status).toBe(200);
+    await wait(50);
+    expect((await post('{"n":2}')).status).toBe(502);
+    // One connection for both: the second request did take the pool's.
+    expect(up.connections).toBe(1);
+    expect(up.bodies).toEqual(['{"n":1}', '{"n":2}']);
+    expect(sleeps).toEqual([]);
+  });
+});
+
+describe('an endpoint that is really away', () => {
+  it('10: gives a clear error at the hold\'s ceiling, without the key', async () => {
+    resolveWith(() => ({ error: 'ENOTFOUND' }));
+    await startProxy({ hold: 30 });
+    const r = await post();
+    expect(r.status).toBe(502);
+    expect(JSON.parse(r.text).error).toEqual({ type: 'endpoint_unreachable', message: 'The endpoint could not be reached (ENOTFOUND).' });
+    expect(sleeps.length).toBeGreaterThan(0);
+    expect(slept()).toBeLessThanOrEqual(30_000);
+    expect(up.bodies).toHaveLength(0);
+    await expect.poll(() => records.length).toBe(1);
+    expect(JSON.stringify(records[0])).not.toContain(KEY);
+  });
+
+  it('11: is given up when it takes the connection and never answers the handshake', async () => {
+    const taken: net.Socket[] = [];
+    let closed = 0;
+    const silent = net.createServer(s => { taken.push(s); s.on('error', () => undefined); s.on('close', () => { closed++; }); s.resume(); });
+    await new Promise<void>(r => silent.listen(0, '127.0.0.1', () => r()));
+    try {
+      await startProxy({ scheme: 'https', port: (silent.address() as AddressInfo).port, hold: 5 }, { connectLimitMs: 300 });
+      const r = await post();
+      expect(r.status).toBe(502);
+      expect(JSON.parse(r.text).error.message).toBe('The endpoint could not be reached (ETIMEDOUT).');
+      expect(taken.length).toBe(sleeps.length + 1);
+      expect(taken.length).toBeGreaterThan(1);
+      await expect.poll(() => closed).toBe(taken.length);
+    } finally {
+      for (const s of taken) s.destroy();
+      await new Promise(r => silent.close(() => r(undefined)));
+    }
+  }, 15_000);
+
+  it('12: a connection made while Tars was held is kept, however long it was held', async () => {
+    resolveWith(() => ({ holdMs: 1_500 }));
+    await startProxy({ hold: 0 }, { connectLimitMs: 900 });
+    expect((await post()).status).toBe(200);
+    expect(up.connections).toBe(1);
+  });
+
+  it('13: the time given to a connection never cuts an answer, on a new connection or one of the pool', async () => {
+    up.handler = (_q, res) => { setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"slow":true}'); }, 900); };
+    await startProxy({ hold: 0 }, { connectLimitMs: 300 });
+    expect(await post()).toEqual({ status: 200, text: '{"slow":true}' });
+    await wait(50);
+    expect(await post()).toEqual({ status: 200, text: '{"slow":true}' });
+    expect(up.connections).toBe(1);
+  });
+
+  it('14: a certificate that is refused fails at once, and the request never leaves', async () => {
+    const secure = await endpoint(selfSigned());
+    try {
+      await startProxy({ scheme: 'https', port: secure.port });
+      const r = await post();
+      expect(r.status).toBe(502);
+      expect(JSON.parse(r.text).error.message).toMatch(/SELF_SIGNED/);
+      expect(sleeps).toEqual([]);
+      expect(secure.bodies).toHaveLength(0);
+    } finally {
+      await new Promise(r => { secure.server.close(() => r(undefined)); secure.server.closeAllConnections(); });
+    }
+  });
+
+  it('15: a harness that hangs up while the proxy connects ends the connection, and no other is made', async () => {
+    const taken: net.Socket[] = [];
+    let closed = 0;
+    const silent = net.createServer(s => { taken.push(s); s.on('error', () => undefined); s.on('close', () => { closed++; }); s.resume(); });
+    await new Promise<void>(r => silent.listen(0, '127.0.0.1', () => r()));
+    try {
+      await startProxy({ scheme: 'https', port: (silent.address() as AddressInfo).port }, { connectLimitMs: 600 });
+      const harness = new AbortController();
+      const asked = post('{}', harness.signal).catch((err: Error) => err.name);
+      await expect.poll(() => taken.length).toBe(1);
+      harness.abort();
+      expect(await asked).toBe('AbortError');
+      await expect.poll(() => closed).toBe(1);
+      await wait(900);
+      expect(taken).toHaveLength(1);
+      expect(records[0]).toMatchObject({ status: 499, attempts: 1 });
+    } finally {
+      for (const s of taken) s.destroy();
+      await new Promise(r => silent.close(() => r(undefined)));
+    }
+  });
+});
