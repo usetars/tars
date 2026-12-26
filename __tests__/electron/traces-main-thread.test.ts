@@ -11,18 +11,18 @@ import Database from 'better-sqlite3';
  *
  * The compiled runtime runs in a process of its own on a store seeded as 2.1.0 leaves one
  * (__tests__/fixtures/traces-main-thread): agents' requests through the real proxy, the window's handlers, the reader's
- * routes, an export, a share pass, the cap and its deletions, the session's end and the quit.
+ * routes, an export, a share pass, a deletion, requests in a store past the number of the settings, the session's end and the quit.
  *
  *   npx vitest run __tests__/electron/traces-main-thread.test.ts                     64 MiB, in every `npm test`
- *   TRACES_STORE_GIB=5 npx vitest run __tests__/electron/traces-main-thread.test.ts   5 GiB, the cap: played at the gate
+ *   TRACES_STORE_GIB=5 npx vitest run __tests__/electron/traces-main-thread.test.ts   5 GiB: played at the gate
  *
  * How it fails, written before the code:
  *  1. Any step holds the main thread more than 100 ms: a request recorded, the size, the list, a search, a session or a
- *     request read, the reader's routes, an export, the share state, a share pass, a deletion, the cap reached.
+ *     request read, the reader's routes, an export, the share state, a share pass, a deletion, a store past the number of the settings.
  *  2. The start does: a 2.1.0 store with no total counted at once, its new indexes made, its first sweep.
  *  3. The main thread runs any statement of its own on the store, however fast on a small one: at 5 GB on a busy disk
  *     each can wait, and a second connection that writes waits for the first one's whole transaction.
- *  4. The thread is free because the work is not done: requests lost, the size wrong, the cap not held, the session not
+ *  4. The thread is free because the work is not done: requests lost, the size wrong, a session gone for the size, the session not
  *     ended, nothing shared, an export empty, an upload's preview unreadable (its bytes changed type between threads). A request recorded while another program holds the store is lost: 2.1.0
  *     read before it wrote, was refused at once, and never tried again.
  *  5. The quit loses what was still on its way to the store.
@@ -84,7 +84,7 @@ describe(`the main thread, on a trace store of ${GIB} GiB`, () => {
     expect(result.ownSql).toEqual({});
   });
 
-  it('4: the work is done all the same: recorded, counted, read, shared, deleted, and held under the cap', () => {
+  it('4: the work is done all the same: recorded, counted, read, shared, deleted, and nothing gone for the size', () => {
     const f = result.facts;
     expect(f.requestsInSession, 'the requests sent before the read').toBe(16);
     expect(f.messagesShown).toBeGreaterThan(200);
@@ -101,7 +101,10 @@ describe(`the main thread, on a trace store of ${GIB} GiB`, () => {
     expect(f.peer.batches, "the bench's own back-office got them").toBeGreaterThanOrEqual(f.pass.sent);
     expect(f.removed.deleted).toBe(1);
     expect(f.removed.bytesFreed).toBeGreaterThan(0);
-    expect(f.last.bytes, 'the cap is not held').toBeLessThanOrEqual(f.capSet);
+    expect(f.set, 'the number lowered').toMatchObject({ ok: true });
+    expect(f.pastCap.sessions, 'a session gone past the number of the settings').toBe(f.first.sessions - 1);
+    expect(f.last, 'a session gone once it is lowered').toMatchObject({ sessions: f.first.sessions - 1 });
+    expect(f.last.bytes).toBeGreaterThan(f.last.capBytes);
     expect(f.ended.requests, 'a request lost').toBe(f.sent);
     expect(f.ended.endedAt).toBeTypeOf('number');
   });

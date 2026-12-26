@@ -15,8 +15,8 @@ import { TraceUploader, type UploaderDeps } from '../../electron/services/trace-
  *
  * How it fails, written before the code (27/11):
  * 1. A session sent and then deleted here (by the user, or by retention) is never deleted at the back-office.
- * 2. One never sent, or one the cap deleted, is asked for there: the back-office is told of a session it never had,
- *    or of this disk's room.
+ * 2. One never sent, or one sent and still recorded here, is asked for there: the back-office is told of a session it
+ *    never had, or loses one for this disk's room.
  * 3. The delete goes without the install's token, to another address than the install's, or with the id unescaped.
  * 4. A failure (the back-office down, a 503 with Retry-After, a 500) drops the delete, or retries it at once in a
  *    loop: it stays owed, waits as the upload's other calls wait, and goes on a later pass.
@@ -235,17 +235,15 @@ describe('the per-session delete owed to the back-office', () => {
     expect(store.owedDeletes(10)).toEqual([]);
   });
 
-  it('2: one never sent, or one the cap took, is not asked for there', async () => {
+  it('2: one never sent is not asked for there, nor one sent that a large store still holds', async () => {
     const u = uploader();
     seed('s-kept', 3000, 4000);
-    const cap = store.stats().bytes + 100;
-    seed('s-capped', 1000, 2000);
+    seed('s-older', 1000, 2000);
     expect(await u.runOnce()).toMatchObject({ sent: 2, failed: 0 });
     seed('s-local', 5000, 6000);
     store.remove({ traceIds: ['s-local'] }, clock);
-    store.sweep({ capBytes: cap, retentionDays: 3650, now: clock });
-    expect(store.hasTrace('s-capped')).toBe(false);
-    expect(store.hasTrace('s-kept')).toBe(true);
+    store.sweep({ capBytes: 1, retentionDays: 3650, now: clock });
+    expect([store.hasTrace('s-older'), store.hasTrace('s-kept')]).toEqual([true, true]);
     await u.runOnce();
     expect(bo.deletesOf()).toEqual([]);
   });
