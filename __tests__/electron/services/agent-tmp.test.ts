@@ -59,6 +59,7 @@ import { cannotSymlink } from '../../setup/symlink-privilege';
  * 19. Nothing says how much it takes; or a link planted in its place is followed to weigh it.
  * 20. The other way round: a deleted agent's stays for ever.
  * 21. The fleet's file cannot be read: no agent is known, so every agent's whole folder passes for a deleted agent's.
+ * 22. The same with a fleet read as empty: `agents.json` and its backup are both gone, or it holds nothing.
  */
 
 const DAY = 86_400_000;
@@ -369,6 +370,19 @@ describe('21. a fleet that could not be read', () => {
 
     await enforceTmpRetention(deps());
     expect(exists(`${W}/t/old.log`)).toBe(false);
+  });
+});
+
+describe('22. a fleet read as empty', () => {
+  it('deletes nothing and says so', async () => {
+    const W = shortIdOf('worker');
+    put(`${W}/codex/state_5.sqlite`, 10, 30);
+
+    const result = await enforceTmpRetention(deps({ capBytes: 1, knownAgentIds: () => [] }));
+
+    expect(result.removed).toEqual([]);
+    expect(exists(`${W}/codex/state_5.sqlite`)).toBe(true);
+    expect(logs.join('\n')).toMatch(/there are none/);
   });
 });
 
