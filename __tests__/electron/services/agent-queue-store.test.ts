@@ -27,6 +27,10 @@ import * as path from 'node:path';
  * K8 (the re-check's Info) the file in ~/.tars-private names the sender as it likes: a kept item typed after "Message
  *    from the user via Telegram", a line only services/user-questions.ts may produce, or after a sender of a shape
  *    Tars never writes (a kind it does not know, a channel it has not, an agent with no id).
+ * K9 (BAC-1245, Frontend's review of 26/12) the pause Tars set while a model did not answer comes back after a restart,
+ *    where nothing watches that model any more: its queue waits for good, under words that are no longer true. Or it
+ *    comes back on a queue emptied meanwhile, where what is sent next waits unseen. Or a pause a person set, before the
+ *    model stopped answering or over Tars's own, loses its words. Or the window no longer shows Tars's while it runs.
  */
 
 let home: string;
@@ -96,6 +100,61 @@ describe('restored at launch', () => {
     // A pause it had before keeps its reason.
     expect(after.pausedOf('v')).toEqual({ since: 4, why: 'stopped by Project Lead' });
     expect(after.takeTurn('w', 't-0000000c', undefined)).toBe(false);
+  });
+});
+
+describe('K9: a pause Tars set because a model does not answer (services/model-wait.ts), after a restart', () => {
+  const NETWORK = ['server_error', 'API Error: Unable to connect to API (ENOTFOUND)'] as const;
+  let read: boolean | string;
+  /** The queue of a worker with two tasks waiting, kept in the file, and a turn of it cut by the network. */
+  async function cut(before?: string) {
+    const queue = line.oneTaskQueue;
+    const wait = await import('../../../electron/services/model-wait');
+    read = false;
+    wait.startModelWait({ modelReachable: async () => read, limitResetOf: () => undefined });
+    store.keepQueue(queue);
+    for (const ref of ['t-0000000a', 't-0000000b']) queue.enqueue('w', { title: ref, how: 'task', replay: { kind: 'run-task', task: ref } }, 1, ref);
+    if (before) queue.pause('w', before, 5);
+    wait.modelFailed({ id: 'w', provider: 'claude', status: 'error', error: NETWORK[1] } as never, ...NETWORK, 10);
+    return { queue, wait };
+  }
+  function restarted() {
+    store.stopQueueKeeping();
+    const queue = line.createOneTaskQueue(100);
+    const refs = store.restoreQueues(queue, () => {}, 200).map((item) => item.ref);
+    return { refs, pause: queue.pausedOf('w') };
+  }
+
+  it('is shown while Tars runs, and comes back as any queue does, its tasks in order', async () => {
+    const { queue, wait } = await cut();
+    expect(queue.snapshot().paused.w?.why).toMatch(/could not be reached/);
+    expect(store.queueView(queue, 'w').paused?.why).toMatch(/could not be reached/);
+    // What Tars says later in its place is its own too.
+    read = 'approve its model server';
+    await wait.checkModelWaits(20);
+    expect(queue.pausedOf('w')?.why).toBe('approve its model server');
+    expect(restarted()).toEqual({ refs: ['t-0000000a', 't-0000000b'], pause: { since: 200, why: 'Tars restarted' } });
+  });
+
+  it('while one a person set keeps its words, set before the cut or over the wait', async () => {
+    await cut('paused by you');
+    expect(restarted().pause).toEqual({ since: 5, why: 'paused by you' });
+
+    const queue = line.oneTaskQueue;
+    queue.resume('w');
+    const wait = await import('../../../electron/services/model-wait');
+    store.keepQueue(queue);
+    wait.modelFailed({ id: 'w', provider: 'claude', status: 'error', error: NETWORK[1] } as never, ...NETWORK, 10);
+    expect(queue.pausedOf('w')?.why).toMatch(/could not be reached/);
+    queue.pause('w', 'paused by Project Lead', 30);
+    expect(restarted().pause).toEqual({ since: 30, why: 'paused by Project Lead' });
+  });
+
+  it('does not come back on a queue emptied while it waited', async () => {
+    const { queue } = await cut();
+    for (const task of queue.queued('w')) queue.cancel(task.ref);
+    expect(queue.pausedOf('w')).toBeDefined();
+    expect(restarted()).toEqual({ refs: [], pause: undefined });
   });
 });
 
