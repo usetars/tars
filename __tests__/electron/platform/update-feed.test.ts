@@ -24,6 +24,9 @@ import { installerAssetFor, feedHasFileFor, isNewer, systemName } from '../../..
  *  - a file GitHub is still receiving offered as if it were there;
  *  - an Apple silicon Mac given the Intel file because it is listed first;
  *  - what electron-updater found taken without a look: another system's files, or none, offered as an update;
+ *  - a release offered to a Mac without the .zip electron-updater installs there: a .dmg alone, or a .dmg for this
+ *    architecture beside a .zip for the other one, whose download can only fail. Over-correction: the .dmg no longer
+ *    offered first when both are there, or another system's rule changed;
  *  - 2.1.4-beta.1 read as older than 2.1.3, or as 2.1.4 itself.
  */
 
@@ -87,7 +90,35 @@ describe('which asset is offered', () => {
 
   it('darwin x64: a file that is not for Apple silicon alone, or nothing', () => {
     expect(installerAssetFor(release, 'darwin', 'x64')).toBeUndefined();
-    expect(installerAssetFor([...release, asset('Tars-1.9.6.dmg')], 'darwin', 'x64')?.name).toBe('Tars-1.9.6.dmg');
+    expect(installerAssetFor([...release, asset('Tars-1.9.6.dmg'), asset('Tars-1.9.6-mac.zip')], 'darwin', 'x64')?.name).toBe('Tars-1.9.6.dmg');
+  });
+
+  // [the Mac, its own files, the other architecture's]
+  describe.each([
+    ['arm64', ['Tars-1.9.6-arm64.dmg', 'Tars-1.9.6-arm64-mac.zip'], ['Tars-1.9.6.dmg', 'Tars-1.9.6-mac.zip']],
+    ['x64', ['Tars-1.9.6.dmg', 'Tars-1.9.6-mac.zip'], ['Tars-1.9.6-arm64.dmg', 'Tars-1.9.6-arm64-mac.zip']],
+  ] as const)('darwin %s: a release is offered with the .zip this Mac installs, and not without it', (arch, [dmg, zip], [otherDmg, otherZip]) => {
+    const offered = (...names: string[]) => [
+      installerAssetFor(names.map(asset), 'darwin', arch)?.name,
+      feedHasFileFor(names.map(url => ({ url })), 'darwin', arch),
+    ];
+
+    it.each([
+      ['its .dmg alone', [dmg]],
+      ['its .dmg and the .zip of the other architecture', [dmg, otherZip]],
+      ['its .dmg and both files of the other architecture', [otherDmg, otherZip, dmg]],
+      ['its .dmg and the Windows .zip', [dmg, 'Tars-Windows-1.9.6-x64.zip']],
+    ])('not with %s', (_, names) => expect(offered(...names)).toEqual([undefined, false]));
+
+    it.each([
+      ['its .dmg and its .zip', [dmg, zip], dmg],
+      ['its .zip alone', [zip], zip],
+      ['the files of both architectures', [otherDmg, otherZip, zip, dmg], dmg],
+    ])('with %s', (_, names, link) => expect(offered(...names)).toEqual([link, true]));
+
+    it('not while GitHub is still receiving its .zip', () => {
+      expect(installerAssetFor([asset(dmg), { ...asset(zip), state: 'open' }], 'darwin', arch)).toBeUndefined();
+    });
   });
 
   it('linux: this architecture\'s AppImage, never a macOS file', () => {

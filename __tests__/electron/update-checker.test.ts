@@ -189,6 +189,7 @@ describe('update-checker', () => {
           body: 'Release notes here',
           assets: [
             { name: 'Tars-2.0.0.dmg', browser_download_url: 'https://github.com/.../Tars-2.0.0.dmg' },
+            { name: 'Tars-2.0.0-mac.zip', browser_download_url: 'https://github.com/.../Tars-2.0.0-mac.zip' },
           ],
         }),
       });
@@ -219,6 +220,7 @@ describe('update-checker', () => {
           body: 'Big update',
           assets: [
             { name: 'Tars-2.0.0.dmg', browser_download_url: 'https://example.com/Tars-2.0.0.dmg' },
+            { name: 'Tars-2.0.0-mac.zip', browser_download_url: 'https://example.com/Tars-2.0.0-mac.zip' },
           ],
         }),
       });
@@ -294,7 +296,7 @@ describe('update-checker', () => {
           tag_name: 'v1.2.2',
           html_url: 'https://github.com/test/releases/tag/v1.2.2',
           body: '',
-          assets: [{ name: 'Tars.dmg', browser_download_url: 'https://example.com/Tars.dmg' }],
+          assets: ['Tars.dmg', 'Tars-mac.zip'].map(name => ({ name, browser_download_url: `https://example.com/${name}` })),
         }),
       });
 
@@ -316,7 +318,7 @@ describe('update-checker', () => {
           tag_name: 'v1.3.0',
           html_url: '',
           body: '',
-          assets: [{ name: 'Tars.dmg', browser_download_url: 'https://example.com/Tars.dmg' }],
+          assets: ['Tars.dmg', 'Tars-mac.zip'].map(name => ({ name, browser_download_url: `https://example.com/${name}` })),
         }),
       });
 
@@ -359,7 +361,7 @@ describe('update-checker', () => {
           tag_name: 'v3.0.0',
           html_url: '',
           body: '',
-          assets: [{ name: 'Tars.dmg', browser_download_url: 'https://example.com/Tars.dmg' }],
+          assets: ['Tars.dmg', 'Tars-mac.zip'].map(name => ({ name, browser_download_url: `https://example.com/${name}` })),
         }),
       });
 

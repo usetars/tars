@@ -994,8 +994,9 @@ missing `latest.yml`, and the fallback finds no file to offer.
 **A release with no file for the system is said as it is**, on macOS, Windows and Linux: Settings ›
 General › Updates reads "2.1.3 is out, with no Windows file" (or Linux, Mac, Intel Mac), never
 "Up to date", which means that nothing newer is out. A file GitHub is still receiving is not there
-yet. What `electron-updater` finds is held to the same rules, and a feed that lists no file has none for
-the system. A check that got no answer, or one it could not read, says "the check failed", with Retry, and an
+yet. On a Mac the file is the `.zip` for its architecture, which `electron-updater` installs: a release
+that holds the `.dmg` without it is not offered. What `electron-updater` finds is held to the same rules, and a feed
+that lists no file has none for the system. A check that got no answer, or one it could not read, says "the check failed", with Retry, and an
 automatic one that fails takes an "Up to date" off the screen, and is said when Settings is opened after
 it. A download that fails says so too, there and in the panel the sidebar opens, with Retry.
 These decisions are `electron/platform/update-feed.ts`;
