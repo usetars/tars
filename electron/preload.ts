@@ -533,6 +533,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   secrets: {
     set: (field: string, value: string | null) =>
       ipcRenderer.invoke('secrets:set', field, value),
+    // Whether its service takes the key set (2.1.3): asked of the service without a conversation, the key never comes back.
+    check: (field: string) =>
+      ipcRenderer.invoke('secrets:check', field),
   },
 
   // The owner's switch, Claude in Chrome acts without asking (2.0.7): its own channel, kept in ~/.tars-private.

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, PasswordInput, StatusSquare } from '@/components/ui';
 import { SettingsRow } from './SettingsRow';
@@ -11,7 +11,7 @@ import { SettingsRow } from './SettingsRow';
  * Set hands what was pasted to secrets.set and forgets it; replace opens an empty field; clear asks once. The look
  * of Providers' key row (CliPanels.tsx, #460).
  */
-export function SecretRow({ field, label, description, wrap, set, noun = 'key', placeholder, clearWarning, onChanged }: {
+export function SecretRow({ field, label, description, wrap, set, noun = 'key', placeholder, clearWarning, check = false, onChanged }: {
   /** The setting secrets.set takes, `slackBotToken`. */
   field: string;
   label: string;
@@ -24,6 +24,8 @@ export function SecretRow({ field, label, description, wrap, set, noun = 'key', 
   placeholder?: string;
   /** What clear asks, with what clearing does. */
   clearWarning: string;
+  /** Ask main whether its service takes the key set, and say so when it is refused (2.1.3). */
+  check?: boolean;
   /** What secrets.set answered, for the page's copy (useSettings' setSecretState). */
   onChanged: (field: string, set: boolean) => void;
 }) {
@@ -32,6 +34,19 @@ export function SecretRow({ field, label, description, wrap, set, noun = 'key', 
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Counts the keys saved here: another key is asked about again.
+  const [saves, setSaves] = useState(0);
+  const [refused, setRefused] = useState(false);
+
+  useEffect(() => {
+    const secrets = window.electronAPI?.secrets;
+    if (!check || !set || !secrets?.check) return;
+    let current = true;
+    secrets.check(field)
+      .then((answer) => { if (current) setRefused(answer?.state === 'refused'); })
+      .catch(() => { /* not known: the row says a key is set, no more */ });
+    return () => { current = false; };
+  }, [check, set, field, saves]);
 
   const save = async (value: string | null) => {
     if (!window.electronAPI?.secrets) return;
@@ -43,6 +58,8 @@ export function SecretRow({ field, label, description, wrap, set, noun = 'key', 
       setDraft('');
       setReplacing(false);
       setConfirming(false);
+      setRefused(false);
+      setSaves((n) => n + 1);
       onChanged(field, result.set ?? value !== null);
     } catch (err) {
       setError(`Not saved: ${err instanceof Error ? err.message : String(err)}`);
@@ -59,7 +76,9 @@ export function SecretRow({ field, label, description, wrap, set, noun = 'key', 
         wrap={wrap}
         control={set && !replacing ? (
           <div className="flex items-center gap-2">
-            <span className="flex items-center gap-1.5 text-[11.5px] text-success"><StatusSquare tone="running" />{`a ${noun} is set`}</span>
+            {refused
+              ? <span className="flex items-center gap-1.5 text-[11.5px] text-danger"><StatusSquare tone="error" />{`${noun} refused`}</span>
+              : <span className="flex items-center gap-1.5 text-[11.5px] text-success"><StatusSquare tone="running" />{`a ${noun} is set`}</span>}
             <Button size="sm" className="font-mono" onClick={() => { setReplacing(true); setConfirming(false); }}>replace</Button>
             <Button size="sm" className="font-mono" onClick={() => setConfirming(true)}>clear</Button>
           </div>

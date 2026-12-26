@@ -858,6 +858,8 @@ file that does not parse is left as it is. What it closes and what it does not:
   a CLI Tars did not start reads nothing from Tars. The agents on Tars's OpenAI bridge (Venice, Qwen, NVIDIA, Nous, a custom endpoint) present the bridge's own token
   (`~/.tars-private/bridge-token`, `services/bridge-token.ts`), which the bridge alone takes and the API refuses:
   they were handed the shared token, and an agent in bypass read it in its environment (the Audit's L3 on #466).
+  For a service with two addresses (Qwen), a conversation goes only to an address that has already taken the key: the
+  bridge asks each for its list of models, with the key and no conversation, and keeps the answer for that key alone.
 - **Not closed**: an agent in bypass mode runs as the user and reads the whole disk, `~/.tars-private`
   included (§1: no confinement, JeanBrasse's decision of 2026-09-23). An agent's own key is in its environment,
   as its CLI needs it (a CLI's key, `ANTHROPIC_AUTH_TOKEN` for the providers on the claude binary), and so is

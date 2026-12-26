@@ -487,6 +487,7 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
               set={secretIsSet(appSettings, api.keyField)}
               placeholder={api.placeholder}
               clearWarning={`Clear ${api.name}'s key? Its agents go without it from their next start.`}
+              check
               onChanged={onSecretChanged}
             />
             <div data-settings-row className="h-[52px] px-4 flex items-center gap-1.5 overflow-hidden">

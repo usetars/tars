@@ -57,6 +57,7 @@ import { planModeRefusal } from '../providers/plan-mode';
 import { endpointAutoRefusal } from '../providers/endpoint-auto';
 import { withoutRetiredSettings } from '../services/telegram-retired';
 import { retryTools, toolsStates } from '../services/tools-come-back';
+import { keyStateOf } from '../services/openai-bridge';
 import { messagesWaiting, oweToFirstMessage, writeHumanInput, writeWindowLine, writeWindowRaw } from '../core/pty-manager';
 import { killPty } from '../core/pty-kill';
 import { agentStatusOnExit, refuseWhileQuitting } from '../core/quit-state';
@@ -2125,6 +2126,8 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies, allowNewProgr
     const saved = await applySettings({ [name]: r.settings[name] } as Partial<AppSettings>, () => r.settings);
     return saved.success ? { success: true, set: secretStates(getAppSettings())[name] } : saved;
   });
+
+  ipcMain.handle('secrets:check', async (_event, field: unknown) => ({ state: await keyStateOf(String(field), getAppSettings()) }));
 
   async function applySettings(newSettings: Partial<AppSettings>, merge: (current: AppSettings) => AppSettings): Promise<{ success: boolean; error?: string }> {
     try {

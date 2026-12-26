@@ -2404,6 +2404,8 @@ export interface ElectronAPI {
    */
   secrets?: {
     set: (field: string, value: string | null) => Promise<{ success: boolean; error?: string; set?: boolean }>;
+    /** Whether its service takes the key set (2.1.3). 'unknown' when nobody answered, or for a service Tars does not ask. */
+    check: (field: string) => Promise<{ state: 'accepted' | 'refused' | 'unknown' }>;
   };
 
   /**
