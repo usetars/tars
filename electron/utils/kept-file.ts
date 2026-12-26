@@ -25,7 +25,8 @@ export function readKeptFile<T>(file: string, parse: (text: string) => T): KeptF
   try {
     bytes = fs.readFileSync(file);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return { is: 'absent' };
+    // ENOTDIR: a file stands where its folder would be, so it is not there either.
+    if (['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException)?.code ?? '')) return { is: 'absent' };
     return { is: 'unreadable', why: describeSecretFileError(err) };
   }
   try {

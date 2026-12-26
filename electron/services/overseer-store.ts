@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import { privatePath, OVERSEER_FILE, OVERSEER_LEGACY_FILE } from '../constants';
+import { FileNotReadError, clearToWrite, jsonObject, readKeptFile, type KeptFile } from '../utils/kept-file';
 import { writeSecretFileSync, describeSecretFileError } from '../utils/secret-file';
 import { isTemplateEcho } from './overseer-envelope';
 import type { FleetSnapshot } from './overseer-fleet';
@@ -170,30 +171,57 @@ function stateFile(): string {
   return fs.existsSync(OVERSEER_LEGACY_FILE) ? OVERSEER_LEGACY_FILE : OVERSEER_FILE;
 }
 
+const readConversation = (): KeptFile<Record<string, unknown>> => readKeptFile(stateFile(), jsonObject);
+
+/**
+ * The states handed out empty because the file could not be read, by why. None of them is ever saved over a file that
+ * nobody could read, or that reads by then: what it holds is not in them.
+ */
+const notRead = new WeakMap<OverseerState, KeptFile<unknown> & { is: 'unreadable' }>();
+
 export function loadState(): OverseerState {
   migrateOutOfAgentReach();
-  try {
-    const file = stateFile();
-    if (!fs.existsSync(file)) return defaultState();
-    const raw = JSON.parse(fs.readFileSync(file, 'utf-8'));
+  const found = readConversation();
+  if (found.is === 'read') {
     // Spreading `raw` over the defaults is a shallow merge, so a state file
     // written before settings existed - or one holding only some of them -
     // would otherwise arrive with `settings` undefined and crash the callers.
-    return {
-      ...defaultState(),
-      ...raw,
-      settings: { ...defaultSettings(), ...(raw?.settings ?? {}) },
-    };
-  } catch (err) {
-    // Never `err` itself: Node quotes the input in a JSON.parse message, and
-    // the input here is JeanBrasse's conversation.
-    console.error(`[overseer] could not read the conversation (${describeSecretFileError(err)}), starting fresh`);
-    return defaultState();
+    const raw = found.value as Partial<OverseerState>;
+    return { ...defaultState(), ...raw, settings: { ...defaultSettings(), ...(raw.settings ?? {}) } };
   }
+  const state = defaultState();
+  if (found.is === 'unreadable') {
+    // `why` never quotes the file: the input here is JeanBrasse's conversation.
+    console.error(`[overseer] could not read the conversation (${found.why})${found.bytes ? ', starting fresh' : ': nothing is written over it'}`);
+    notRead.set(state, found);
+  }
+  return state;
 }
 
-export function saveState(state: OverseerState): void {
+/** Why this state holds nothing of a conversation that is there and that nobody can read now; undefined otherwise. */
+export function conversationRefused(state: OverseerState): FileNotReadError | undefined {
+  const found = notRead.get(state);
+  return found && !found.bytes ? new FileNotReadError(OVERSEER_FILE, found.why) : undefined;
+}
+
+/** Throws when saving this state would lose what the file holds; a damaged file is copied into the private folder first. */
+function clearToSave(state: OverseerState): void {
+  const file = stateFile();
+  const found = readConversation();
+  if (found.is === 'read' && notRead.has(state)) throw new FileNotReadError(file, 'EAGAIN');
+  clearToWrite(file, found, OVERSEER_FILE);
+}
+
+/** True when it was written. */
+export function saveState(state: OverseerState): boolean {
   migrateOutOfAgentReach();
+  try {
+    clearToSave(state);
+  } catch (err) {
+    console.error(`[overseer] the conversation was not saved: ${err instanceof FileNotReadError ? err.message : describeSecretFileError(err)}`);
+    return false;
+  }
+  notRead.delete(state);
   const body = JSON.stringify(state, null, 2);
   try {
     writeSecretFileSync(OVERSEER_FILE, body);
@@ -207,8 +235,10 @@ export function saveState(state: OverseerState): void {
       migrationAttempted = false;
     } catch (fallbackErr) {
       console.error(`[overseer] could not persist the conversation at all: ${describeSecretFileError(fallbackErr)}`);
+      return false;
     }
   }
+  return true;
 }
 
 /**
@@ -235,10 +265,13 @@ export function getOverseerHistory(): OverseerMessage[] {
  * anything that gets stuck in it stays stuck until something can empty it,
  * and without this the only way out of the next such loop would be another
  * release. Settings, the standing job and the fleet baseline are kept: this
- * clears what was said, not how the overseer is set up.
+ * clears what was said, not how the overseer is set up. Throws when nobody can
+ * read it now: nothing is cleared then.
  */
 export function clearOverseerHistory(): { cleared: number } {
   const state = loadState();
+  const refused = conversationRefused(state);
+  if (refused) throw refused;
   const cleared = state.messages.length;
   if (cleared === 0) return { cleared: 0 };
   state.messages = [];

@@ -164,8 +164,8 @@ import { registerOverseerHandlers } from './handlers/overseer-handlers';
 import { startOverseerWatch, stopOverseerWatch, migrateOverseerOutOfAgentReach } from './services/overseer';
 import { migrateWebhookSecretOutOfAgentReach } from './services/hermes-webhook-secret';
 import { startAgentWatch, stopAgentWatch, watchInterruptedTurns, tellQueuesKept, tellLeadOfQuestion, tellLeadRefused } from './services/agent-watch';
-import { endRequestsAtLaunch, endUnresumed } from './core/task-requests';
-import { keepQueue, keptQueueRefs, restoreQueues } from './services/agent-queues';
+import { endUnresumed } from './core/task-requests';
+import { settleQueues } from './services/agent-queues';
 import { oneTaskQueue } from './core/one-task';
 import { replayQueuedItem } from './services/api-routes/agent-routes';
 import { startTaskWatch, turnInterrupted } from './services/task-watch';
@@ -1032,13 +1032,11 @@ app.whenReady().then(async () => {
   // What the agents' queues kept from the run before is not ended: it waits, paused (2.0.5, services/agent-queues.ts).
   const settleAgents = (resumed: string[]) => {
     confirmChatRunners();
-    endRequestsAtLaunch(agents.values(), new Set(resumed), keptQueueRefs());
-    saveAgents();
     // The agents' queues back, paused, each item waiting to be handed over again, and each project's orchestrator
     // told what waits; kept from now on at each change.
-    const restoredQueues = restoreQueues(oneTaskQueue, replayQueuedItem);
-    keepQueue(oneTaskQueue);
-    tellQueuesKept(restoredQueues);
+    settleQueues(oneTaskQueue, {
+      workers: () => agents.values(), resumed: new Set(resumed), saved: () => saveAgents(), replay: replayQueuedItem, tell: tellQueuesKept,
+    });
   };
   // Agents Tars could not read are settled once "Try again" reads them (core/agents-load-notice.ts), none resumed:
   // with none in memory, each waiting task would be cancelled as its agent gone, and its file written without it.
