@@ -16,7 +16,7 @@ import { settleWorktree, lookAtWorktree, listWorktreeFolders } from '../core/age
 import { decidePermission, keepPermission, permissionQuestionOf, type PermissionDecision } from '../services/permission-asks';
 import { decisionsOf, registerLeadsSwitchHandlers } from '../services/lead-answers';
 import { noteWaker, publishedWaking, screenWhileAsleep, wakeAgent, wakesOnKey } from '../core/agent-asleep';
-import { clearSessionStart, noteSessionStart } from '../core/session-start';
+import { clearSessionStart, noteSessionStart, terminalResumes } from '../core/session-start';
 import { publishedWaitingOn } from '../utils/waiting-on';
 import { defaultShell } from '../utils/default-shell';
 import { maskEnv } from '../utils/masked-env';
@@ -56,6 +56,7 @@ import { notOfferedRefusal } from '../providers/not-offered';
 import { planModeRefusal } from '../providers/plan-mode';
 import { endpointAutoRefusal } from '../providers/endpoint-auto';
 import { withoutRetiredSettings } from '../services/telegram-retired';
+import { restartLosesNothing, retryTools, toolsStates } from '../services/tools-come-back';
 import { messagesWaiting, oweToFirstMessage, writeHumanInput, writeWindowLine, writeWindowRaw } from '../core/pty-manager';
 import { killPty } from '../core/pty-kill';
 import { agentStatusOnExit, refuseWhileQuitting } from '../core/quit-state';
@@ -99,6 +100,7 @@ import { probeVersion } from '../core/version-probe';
 import { readCodexModels } from '../providers/codex-cli';
 import { agyAccountModels } from '../providers/agy-models';
 import { cliKeyStates, withCliKey } from '../services/cli-keys';
+import { outageLine } from '../services/model-wait';
 import { keepSecrets, secretStates, setSecret, settingsForWindow, type SecretField } from '../services/settings-secrets';
 import { editedFile, isSecretFile, localFileServes, mayBeProject, windowMayRead, windowMayWrite } from '../utils/window-file-access';
 import { fileHead } from '../utils/picture-file';
@@ -109,6 +111,7 @@ import { bindOnWindowName } from '../services/default-correctors';
 import { setFirstTask, spendFirstTask, withFirstTask } from '../core/first-task';
 import { agentInbox } from '../services/agent-inbox';
 import { registerChromeSwitchHandlers } from '../services/chrome-without-asking';
+import { registerCiSwitchHandlers } from '../services/ci-watch';
 
 /**
  * Normalize a JIRA domain value to a full hostname.
@@ -211,6 +214,8 @@ export function registerIpcHandlers(deps: IpcHandlerDependencies): void {
   registerChromeSwitchHandlers(ipcMain);
   // The owner's switch, leads answer their workers' questions (BAC-906): its own channel, kept in ~/.tars-private.
   registerLeadsSwitchHandlers(ipcMain);
+  // The owner's switch, agents are told of a red CI, a project at a time: its own channel, kept in ~/.tars-private.
+  registerCiSwitchHandlers(ipcMain);
   registerTrayHandlers(deps);
   registerTracesHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, writeAppSettings: deps.writeAppSettings, bindEndpointProxy: ensureEndpointProxy });
   // The load window (trace feature C3): its approval and the owner's grants, reached from the window alone.
@@ -877,6 +882,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies, allowNewPrograms: A
     // A fork writes no transcript before its first turn: until it does, the
     // conversation to resume is still this one. See forkedFromSessionId.
     agent.forkedFromSessionId = forkSession ? resumeSessionId ?? undefined : undefined;
+    if (resumeSessionId) terminalResumes(agent.id);
 
     // What this launch passes, read with the command it builds: the shell wait
     // below leaves half a second for a change to land that the command does
@@ -1089,7 +1095,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies, allowNewPrograms: A
       // terminal and its mirror are gone, the screen is kept (core/agent-asleep.ts).
       const kept = screenWhileAsleep(agent);
       const launching = sessionStarting(agent);
-      return { ...agent, ptyId: undefined, output: kept ? [kept] : [], cliRunning: false, leftFullscreen: false, launching, waking: publishedWaking(agent, launching), waitingOn: publishedWaitingOn(agent), taskBanner: taskBannerOf(agent.id) };
+      return { ...agent, currentTask: outageLine(agent) ?? agent.currentTask, ptyId: undefined, output: kept ? [kept] : [], cliRunning: false, leftFullscreen: false, launching, waking: publishedWaking(agent, launching), waitingOn: publishedWaitingOn(agent), taskBanner: taskBannerOf(agent.id) };
     }
     // What a panel writes to show this agent: its terminal's screen as one
     // chunk, rather than the kept tail of the stream, which after a long turn
@@ -1100,6 +1106,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies, allowNewPrograms: A
     const launching = sessionStarting(agent);
     return {
       ...agent,
+      currentTask: outageLine(agent) ?? agent.currentTask,
       output: screen === undefined ? agent.output : [screen],
       // The size that screen is drawn at, for a window that shows it as it is.
       cols: ptyProcess.cols, rows: ptyProcess.rows,
@@ -1121,6 +1128,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies, allowNewPrograms: A
     // record is a note Tars made earlier. See services/agent-truth.ts.
     return Array.from(agents.values()).map(agent => withSessionTruth({
       ...agent,
+      currentTask: outageLine(agent) ?? agent.currentTask,
       output: [],
       cliRunning: cliRunningIn(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined),
       leftFullscreen: leftFullscreenIn(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined),
@@ -1383,6 +1391,12 @@ function registerAgentHandlers(deps: IpcHandlerDependencies, allowNewPrograms: A
    * An agent absent from the list is holding nothing.
    */
   ipcMain.handle('agent:messagesWaiting', async () => ({ success: true, waiting: messagesWaiting() }));
+
+  /** The agents whose tools are not known to work after an absence of Tars, and the window's button (services/tools-come-back.ts). */
+  ipcMain.handle('agent:toolsStates', async () => ({ success: true, agents: toolsStates() }));
+  ipcMain.handle('agent:toolsRetry', async (_event, id: string) => retryTools(id));
+  /** agent:restart, only while it loses nothing: refused with no error, the window reads the states again. */
+  ipcMain.handle('agent:toolsRestart', async (_event, id: string) => (restartLosesNothing(id) ? restartAgent(id) : { success: false }));
 
   /**
    * The restarts waiting to apply a changed model, effort or other launch
@@ -2026,8 +2040,9 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies, allowNewProgr
   // claude:getData. `daily` and `oldest` cover the whole file whatever
   // sinceDays says, so the page can cut the same window from them as from the
   // transcripts' days. A row's costKnown says whether its cost is all known.
-  ipcMain.handle('usage:by-provider', async (_event, { sinceDays }: { sinceDays?: number } = {}) =>
-    usageWithTerminalTasks(sinceDays));
+  // One reading at a time, one per period, as usage:tasks below.
+  const readByProvider = oneReadingAtATime((sinceDays: number | undefined) => usageWithTerminalTasks(sinceDays), (sinceDays) => String(sinceDays));
+  ipcMain.handle('usage:by-provider', async (_event, { sinceDays }: { sinceDays?: number } = {}) => readByProvider(sinceDays));
 
   // What each task cost, with who handed it over and the tasks handed on from
   // it, priced from the transcripts when asked (services/task-watch.ts).

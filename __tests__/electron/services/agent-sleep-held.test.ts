@@ -14,6 +14,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
  * 4. (the Audit's B1 on #996) An agent with no terminal keeps the reason it was held for when it had one, and the API
  *    serves it as if it were true now: its terminal ended between two passes, or while a pass waits on ps. Or its
  *    clearing is not marked, or marked again at every pass.
+ * 5. (BAC-1241) The pass decides on transcripts nobody read ahead, each read whole in its turn: every agent at rest
+ *    whose last Stop counted nothing is read ahead before ps, and one it counted, or one at work, is not.
  */
 
 vi.mock('../../../electron/core/agent-manager', () => ({
@@ -45,7 +47,7 @@ vi.mock('../../../electron/services/agent-events', () => ({ emitAgentStatus: vi.
 vi.mock('../../../electron/utils/broadcast', () => ({ broadcastToAllWindows: vi.fn() }));
 vi.mock('../../../electron/utils/agents-tick', () => ({ scheduleTick: vi.fn() }));
 vi.mock('../../../electron/services/agent-watch', () => ({ holdsFor: vi.fn(() => false) }));
-vi.mock('../../../electron/services/agent-truth', () => ({ pendingBackgroundWork: vi.fn(() => 0) }));
+vi.mock('../../../electron/services/agent-truth', () => ({ pendingBackgroundWork: vi.fn(() => 0), readBackgroundAhead: vi.fn(async () => undefined) }));
 vi.mock('../../../electron/services/api-routes/kanban-routes', () => ({ owedKanban: vi.fn(() => []) }));
 vi.mock('../../../electron/services/bus-store', () => ({ waitingDeliveries: vi.fn(() => []) }));
 vi.mock('../../../electron/services/user-questions', () => ({ openQuestionOf: vi.fn(() => undefined) }));
@@ -62,6 +64,7 @@ vi.mock('../../../electron/utils/resume-session', () => ({ resolveResumeSessionI
 
 import { agents, markAgentsDirty } from '../../../electron/core/agent-manager';
 import { ptyProcesses } from '../../../electron/core/pty-manager';
+import { readBackgroundAhead } from '../../../electron/services/agent-truth';
 import { checkSleep, sleepNow } from '../../../electron/services/agent-sleep';
 import type { AgentStatus } from '../../../electron/types';
 
@@ -143,6 +146,20 @@ describe('sleepHeld marks agents.json dirty (BAC-920)', () => {
 
     expect(outcomes).toEqual([{ agentId: 'ending', slept: false, why: 'no-cli' }]);
     expect(ending.sleepHeld).toBeUndefined();
+  });
+
+  it('5. the transcripts it will decide on are read ahead, before ps', async () => {
+    agents.set('resting', agent('resting', { ptyId: 'p1' }));
+    agents.set('counted', agent('counted', { ptyId: 'p2', restPending: { crons: 0, background: 0 } }));
+    agents.set('working', agent('working', { ptyId: 'p3', status: 'running' }));
+    const order: string[] = [];
+    vi.mocked(readBackgroundAhead).mockImplementation(async (a) => {
+      await new Promise(resolve => setTimeout(resolve, 20));
+      order.push((a as AgentStatus).id);
+    });
+    await checkSleep(NOW, { procs: async () => { order.push('ps'); return []; } });
+    vi.mocked(readBackgroundAhead).mockImplementation(async () => undefined);
+    expect(order).toEqual(['resting', 'ps']);
   });
 
   it('3. marks it when putting an agent to sleep clears sleepHeld', async () => {

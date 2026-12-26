@@ -1,7 +1,7 @@
 import { createHash } from 'crypto';
-import { redactSecrets } from '../../utils/redact-secrets';
-import { homeUserName, windowsHomeSpellings } from '../../platform/home-spellings';
-import { cleanSample, HEALTH_KEEP_MS, type HealthSample } from '../health/samples';
+import {
+  AGENT_TOOL_MECHANISM, codeFacts, codePlace, errorName, isFunctionName, kindOf, onlyAnnounced, saidBy, WITHHELD, type ReportKindName,
+} from './allowed';
 
 /**
  * What an error report carries, and nothing else (Sentry, step 1; the
@@ -11,23 +11,26 @@ import { cleanSample, HEALTH_KEEP_MS, type HealthSample } from '../health/sample
  * scrubbed from it: what the SDK or a renderer adds (breadcrumbs, the request,
  * the user, extra, tags, contexts, the host name, source lines, local
  * variables) is never copied, so it cannot leak by being forgotten in a list
- * of things to remove. The fields, which the privacy text is written from:
+ * of things to remove. Since 2.1.3 the same holds inside each field: a value
+ * comes from a closed list, or it does not leave (allowed.ts, beside the
+ * privacy page's sentences). The fields:
  *
  *   event_id, timestamp, platform, level
  *   release              `tars@<version>`
  *   exception.values[]   at most 5 (an error and its causes):
- *     type, value        the message: home folder as ~, machine name as <host>, secrets masked, 1000 characters at most;
- *                        for an error Tars handled (2.0.4), never the message: its closed facts, or Tars's own fixed
- *                        sentence for its type (handledValue)
- *     mechanism          { type, handled }
- *     stacktrace.frames  the 50 nearest the throw: filename (home as ~), function, lineno, colno, in_app
+ *     type               the error's name when it is on the list, else OtherError
+ *     value              for an error nobody caught, one of Tars's own fixed texts, or the system's code its message says
+ *                        (`code ENOSPC, syscall write`); for one Tars caught, its closed facts; else `(message not sent)`
+ *     mechanism          { type, handled }, on the error thrown only
+ *     stacktrace.frames  the 50 nearest the throw in Tars's own files: filename from Tars's folder, function, lineno,
+ *                        colno, in_app; none when no frame is in one
  *   tags.process         main or renderer
- *   tags.kind            abrupt-end or diagnostic, for the two reports of Tars's health, or agent-tool (2.0.4)
  *   contexts.os          { name, version }
- *   contexts.tars        for those three only: a health report's numbers rebuilt field by field (healthEvent,
- *                        below), or an agent tool error's code, tool and CLI, each from a closed list (agentToolEvent)
  *   contexts.runtime     { name: Electron, version }
  *   user.id              a random id for the installation, made on this machine
+ *
+ * An agent's refused tool call (`tags.kind` agent-tool) carries its code, tool and CLI in contexts.tars, the version and
+ * the random id, and no more.
  */
 
 export interface ReportFacts {
@@ -35,9 +38,8 @@ export interface ReportFacts {
   installId: string;
   /** `tars@1.9.1` */
   release: string;
-  home: string;
-  /** os.hostname(): masked wherever it appears, never sent. */
-  host: string;
+  /** The folder Tars's own code is in (app.getAppPath()): taken off a frame's file, never sent. */
+  app: string;
   os: { name: string; version: string };
   electron: string;
   /**
@@ -48,7 +50,7 @@ export interface ReportFacts {
 }
 
 interface ReportFrame {
-  filename?: string;
+  filename: string;
   function?: string;
   lineno?: number;
   colno?: number;
@@ -56,9 +58,9 @@ interface ReportFrame {
 }
 
 interface ReportException {
-  type?: string;
-  value?: string;
-  mechanism?: { type: string; handled?: boolean };
+  type: string;
+  value: string;
+  mechanism?: { type: string; handled: boolean };
   stacktrace?: { frames: ReportFrame[] };
 }
 
@@ -69,12 +71,12 @@ export interface ErrorReport {
   level?: string;
   release: string;
   exception: { values: ReportException[] };
-  tags: { process: 'main' | 'renderer'; kind?: HealthKind | 'agent-tool' };
-  contexts: { os: { name: string; version: string }; runtime: { name: 'Electron'; version: string }; tars?: AbruptEnd | Diagnostic | AgentToolError };
+  /** None on an agent's refused tool call but its kind. */
+  tags: { process?: 'main' | 'renderer'; kind?: 'agent-tool' };
+  contexts: { os?: { name: string; version: string }; runtime?: { name: 'Electron'; version: string }; tars?: AgentToolError };
   user: { id: string };
 }
 
-const MAX_VALUE = 1_000;
 const MAX_FRAMES = 50;
 const MAX_EXCEPTIONS = 5;
 const LEVELS = new Set(['fatal', 'error', 'warning']);
@@ -83,157 +85,99 @@ type Loose = Record<string, unknown>;
 const record = (v: unknown): Loose | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? v as Loose : undefined);
 const text = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 const count = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Not part of a name: what may follow the home folder, or stand around the user name. */
-const NAME_END = '(?![A-Za-z0-9._-])';
-const NAME_START = '(?<![A-Za-z0-9._-])';
-
-/**
- * A path or a message, with this machine taken out: the home folder as ~, in
- * any case and URL-encoded once or twice, the machine's name as <host>, the
- * user name alone as <user>, a macOS temp folder as <tmp>, secrets masked.
- * The home folder is rewritten wherever the name ends, not only before `/` or
- * a space: `cwd /Users/x, exit 1` and `/Users/x;` left the whole path (the
- * Audit's gate of #221).
- */
-type Machine = Pick<ReportFacts, 'home' | 'host'>;
-const MIN_SHORT_HOST = 6;
-
-function scrub(value: string, machine: Machine): string {
-  const { home, host } = machine;
-  let out = value.replace(/file:\/\//g, '');
-  // The home folder first: it may itself be under a temp folder. /var is
-  // /private/var on macOS, so a folder there reaches an error by either name.
-  // The longer name goes first, or /private<home> would read /private~.
-  if (home && home !== '/') {
-    const homes = [...new Set([home, home.startsWith('/private/') ? home.slice('/private'.length) : `/private${home}`, ...windowsHomeSpellings(home)])]
-      .sort((a, b) => b.length - a.length);
-    for (const h of homes) {
-      for (const slash of ['/', '%2F', '%252F']) {
-        out = out.replace(new RegExp(`${escape(h.replace(/\//g, slash))}${NAME_END}`, 'gi'), '~');
-      }
-    }
-  }
-  // The machine's name often carries its owner's ("MacBook-Pro-de-JeanBrasse"),
-  // inside a word the user name rule below does not look into. Its first
-  // label alone is masked only when long enough to be a name: "Mac" of
-  // "Mac.lan" would take the word out of every message.
-  if (host) {
-    const short = host.split('.')[0];
-    for (const name of new Set([host, short.length >= MIN_SHORT_HOST ? short : host])) {
-      if (name.length >= 3) out = out.replace(new RegExp(`${NAME_START}${escape(name)}${NAME_END}`, 'gi'), '<host>');
-    }
-  }
-  if (home && home !== '/') {
-    const user = homeUserName(home);
-    if (user.length >= 3) out = out.replace(new RegExp(`${NAME_START}${escape(user)}${NAME_END}`, 'gi'), '<user>');
-  }
-  out = out.replace(/(?:\/private)?\/var\/folders\/(?:[^/\s]+\/){1,2}T(?=\/)/g, '<tmp>');
-  return redactSecrets(out);
-}
-
-/**
- * Quoted text that reads as words (a space in it, more than 24 characters),
- * replaced by its length: the way a conversation or a prompt reaches an
- * error's message is quoted, as the input JSON.parse or a CLI choked on. A
- * quoted name ('discord.js', "agent:start") is kept: it says where it broke.
- */
-const QUOTED = [/"([^"\n]*)"/g, /'([^'\n]*)'/g, /`([^`\n]*)`/g, /\u201C([^\u201D\n]*)\u201D/g];
-function quotedWords(value: string): string {
-  let out = value;
-  for (const pattern of QUOTED) {
-    out = out.replace(pattern, (match, inner: string) => {
-      const length = Array.from(inner).length;
-      if (length <= 24 || !/\s/.test(inner)) return match;
-      return `${match[0]}[${length} characters]${match[match.length - 1]}`;
-    });
-  }
-  return out;
-}
-
-function cut(value: string, limit: number): string {
-  const chars = Array.from(value);
-  return chars.length > limit ? `${chars.slice(0, limit - 3).join('')}...` : value;
-}
-
-function toFrame(raw: unknown, machine: Machine): ReportFrame {
+/** A frame of Tars's own, or null: a file that is not Tars's, or a library's of a user's project, says where they work. */
+function toFrame(raw: unknown, app: string): ReportFrame | null {
   const f = record(raw) ?? {};
-  const frame: ReportFrame = {};
-  const file = text(f.filename) ?? text(f.abs_path);
-  if (file !== undefined) frame.filename = cut(scrub(file, machine), 300);
+  const filename = codePlace(text(f.filename) ?? '', app);
+  if (filename === null) return null;
+  const frame: ReportFrame = { filename };
   const fn = text(f.function);
-  if (fn !== undefined) frame.function = cut(scrub(fn, machine), 200);
+  if (fn !== undefined && isFunctionName(fn)) frame.function = fn;
   if (count(f.lineno) !== undefined) frame.lineno = count(f.lineno);
   if (count(f.colno) !== undefined) frame.colno = count(f.colno);
   if (typeof f.in_app === 'boolean') frame.in_app = f.in_app;
   return frame;
 }
 
-function toException(raw: unknown, machine: Machine): ReportException | undefined {
-  const e = record(raw);
-  if (!e) return undefined;
-  const out: ReportException = {};
-  const type = text(e.type);
-  if (type !== undefined) out.type = cut(scrub(type, machine), 200);
-  const value = text(e.value);
-  if (value !== undefined) out.value = cut(scrub(quotedWords(value), machine), MAX_VALUE);
-  const mechanism = record(e.mechanism);
-  if (mechanism && typeof mechanism.type === 'string') {
-    out.mechanism = { type: cut(mechanism.type, 100) };
-    if (typeof mechanism.handled === 'boolean') out.mechanism.handled = mechanism.handled;
+/** A line of a message that reads as a frame: a child process's own stack trace, which its stderr puts there. */
+const FRAME_LINE = /^\s*at\s/m;
+
+/** The errors read for their codes: an error, its causes, and the ones an AggregateError holds. */
+const MAX_ERRORS_READ = 20;
+
+/** The system's code of the error with this message, among the one nobody caught and its causes; empty when it has none. */
+function codeOf(original: unknown, message: string): string {
+  try {
+    const errors: unknown[] = [original];
+    for (let i = 0; i < errors.length && i < MAX_ERRORS_READ; i++) {
+      const error = errors[i];
+      if (!(error instanceof Error)) continue;
+      if (error.message === message) return codeFacts(error as NodeJS.ErrnoException, message).join(', ');
+      const { cause, errors: held } = error as { cause?: unknown; errors?: unknown };
+      errors.push(cause, ...(Array.isArray(held) ? held.slice(0, MAX_ERRORS_READ) : []));
+    }
+  } catch { /* an error that cannot be read has no code */ }
+  return '';
+}
+
+function toException(raw: Loose, kind: ReportKindName, app: string, original: unknown): ReportException {
+  const value = text(raw.value);
+  let said = saidBy(kind, value);
+  if (said === WITHHELD && kind === 'error' && value !== undefined) said = codeOf(original, value) || WITHHELD;
+  const out: ReportException = { type: errorName(raw.type), value: said };
+  const frames = record(raw.stacktrace)?.frames;
+  // The SDK reads the frames from the whole stack, the message included: with such a line in it, they cannot be told apart.
+  if (Array.isArray(frames) && !(value !== undefined && FRAME_LINE.test(value))) {
+    const own = frames.map(frame => toFrame(frame, app)).filter((frame): frame is ReportFrame => frame !== null).slice(-MAX_FRAMES);
+    if (own.length > 0) out.stacktrace = { frames: own };
   }
-  const frames = record(e.stacktrace)?.frames;
-  if (Array.isArray(frames) && frames.length > 0) {
-    out.stacktrace = { frames: frames.slice(-MAX_FRAMES).map(frame => toFrame(frame, machine)) };
-  }
-  return out.type !== undefined || out.value !== undefined ? out : undefined;
+  return out;
 }
 
 /**
- * The report for an SDK event, or null for anything that is not an error:
- * a message, a transaction, an event with no exception.
+ * The report for an SDK event, or null for anything that is not an error of a listed kind: a message, a transaction,
+ * an event with no exception, a mechanism nobody listed. `original` is the error the SDK made the event of, which has
+ * the system's code; the transport has the report only, its codes in it already.
  */
-export function toReport(raw: unknown, facts: ReportFacts): ErrorReport | null {
+export function toReport(raw: unknown, facts: ReportFacts, original?: unknown): ErrorReport | null {
   const event = record(raw);
   if (!event || (event.type !== undefined && event.type !== 'event')) return null;
   const values = record(event.exception)?.values;
   if (!Array.isArray(values)) return null;
-  // Sentry lists the causes first and the error thrown last: the last five are kept.
-  const exceptions = values.slice(-MAX_EXCEPTIONS).map(v => toException(v, facts)).filter((v): v is ReportException => !!v);
-  if (exceptions.length === 0) return null;
-  // An error Tars handled says nothing of its own, nor do its causes (the Audit's M1 on #474): what Tars logs and
-  // catches carries the world's words, a command line, a path, a file's start, a URL, a prompt.
-  if (exceptions.some(e => e.mechanism && HANDLED_MECHANISMS.has(e.mechanism.type))) {
-    for (const e of exceptions) e.value = handledValue(e.type, e.value);
-  }
+  const thrown = values.map(record).filter((v): v is Loose => !!v);
+  // With causes, the SDK writes the mechanism of an unhandled rejection on the deepest one: it is looked for on each.
+  const mechanism = thrown.map(v => record(v.mechanism)).find(m => kindOf(m) !== null);
+  const kind = kindOf(mechanism);
+  if (!mechanism || !kind) return null;
 
   const tags = record(event.tags);
+  let exceptions: ReportException[];
+  let tars: AgentToolError | undefined;
+  if (kind === 'agent-tool') {
+    // Rebuilt from its three fields alone, each from its closed list, or not sent.
+    const error = tags?.kind === 'agent-tool' ? cleanAgentToolError(record(record(event.contexts)?.tars), facts.agentTools) : null;
+    if (!error) return null;
+    tars = error;
+    exceptions = [{ type: AGENT_TOOL_TYPE, value: agentToolValue(error) }];
+  } else {
+    // Sentry lists the causes first and the error thrown last: the last five are kept.
+    exceptions = thrown.slice(-MAX_EXCEPTIONS).map(v => toException(v, kind, facts.app, original));
+  }
+  exceptions[exceptions.length - 1].mechanism = { type: String(mechanism.type), handled: mechanism.handled === true };
+
   const process = tags?.process === 'renderer' || tags?.['event.process'] === 'renderer' ? 'renderer' : 'main';
   const report: ErrorReport = {
     release: facts.release,
     exception: { values: exceptions },
-    tags: { process },
+    tags: { process, ...(tars ? { kind: 'agent-tool' as const } : {}) },
     contexts: {
       os: { name: facts.os.name, version: facts.os.version },
       runtime: { name: 'Electron', version: facts.electron },
+      ...(tars ? { tars } : {}),
     },
     user: { id: facts.installId },
   };
-  const kind = healthKindOf(tags?.kind, exceptions);
-  if (kind) {
-    report.tags.kind = kind;
-    report.contexts.tars = kind === 'abrupt-end' ? cleanAbruptEnd(record(record(event.contexts)?.tars)) : cleanDiagnostic(record(record(event.contexts)?.tars));
-  }
-  if (isAgentToolKind(tags?.kind, exceptions)) {
-    // Rebuilt from its three fields alone, each from its closed list, or not sent: its message and stack too, so
-    // nothing the event carried beside them can leave with it.
-    const error = cleanAgentToolError(record(record(event.contexts)?.tars), facts.agentTools);
-    if (!error) return null;
-    report.tags.kind = 'agent-tool';
-    report.contexts.tars = error;
-    report.exception.values = [{ type: AGENT_TOOL_TYPE, value: agentToolValue(error), mechanism: { type: AGENT_TOOL_MECHANISM, handled: true } }];
-  }
   const id = text(event.event_id);
   if (id && /^[0-9a-f]{32}$/.test(id)) report.event_id = id;
   if (count(event.timestamp) !== undefined) report.timestamp = count(event.timestamp);
@@ -241,51 +185,14 @@ export function toReport(raw: unknown, facts: ReportFacts): ErrorReport | null {
   if (platform === 'node' || platform === 'javascript') report.platform = platform;
   const level = text(event.level);
   if (level && LEVELS.has(level)) report.level = level;
-  return report;
+  return onlyAnnounced(kind, report);
 }
 
-/** The mechanisms of the errors Tars handles (handled.ts): what main logs, and what Tars captures where it meets it. */
-const HANDLED_MECHANISMS: ReadonlySet<string> = new Set(['tars.logged', 'tars.handled']);
-
-/** What a handled error says when it may say nothing else. */
-export const WITHHELD = '(message not sent)';
-
-/** Tars's own sentences, each for its own type, built from closed facts where Tars meets the error (handled.ts). */
-const FIXED: ReadonlyMap<string, RegExp> = new Map([
-  ['CliExitedAtLaunch', /^[a-z][a-z0-9-]{1,30} exited with code -?\d{1,5}, \d{1,6}(?:\.\d)? s after its launch$/],
-  ['TaskNeverStarted', /^[a-z][a-z0-9-]{1,30}: the task never started, \d{1,7} s after it was sent$/],
-  ['IpcHandlerError', /^[A-Za-z][\w:.-]{0,99}$/],
-  ['ApiRouteError', /^(?:GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS) \/[\w/:.-]{0,200} answered [1-5]\d\d(?: [a-z][a-z_]{2,40})?$/],
-]);
-
-/**
- * One closed fact about an error: its code when it is a system's or Node's (ENOENT, ERR_INVALID_ARG_TYPE) or one of
- * Tars's own (worker_may_not_order), the syscall, an exit status, a signal.
- */
-const FACT = /^(?:code (?:E[A-Z0-9_]{2,40}|UND_ERR_[A-Z0-9_]{2,40}|ABORT_ERR|[a-z][a-z_]{2,40})|syscall [a-z_]{2,30}|exit -?\d{1,5}|signal SIG[A-Z0-9]{2,10})$/;
-
-/**
- * What a handled error may say: Tars's own fixed sentence for its type, or its closed facts (`code ENOENT, syscall
- * open`), and nothing else (the Audit's M1 on #474). Anything that only looks like one of them is withheld.
- */
-export function handledValue(type: string | undefined, value: string | undefined): string {
-  if (value !== undefined) {
-    if (type && FIXED.get(type)?.test(value)) return value;
-    if (value.split(', ').every(part => FACT.test(part))) return value;
-  }
-  return WITHHELD;
-}
-
-/**
- * What a report is, as the budget counts it and the window is told (2.0.4): one of Tars's three own kinds, or an error
- * Tars handled (its mechanism says handled), or one it did not.
- */
-export type ReportKindName = 'error' | 'handled' | HealthKind | 'agent-tool';
-export const REPORT_KINDS: ReadonlySet<string> = new Set(['error', 'handled', 'abrupt-end', 'diagnostic', 'agent-tool']);
+/** The kinds the budget counts and the window is told: a last answer kept from an older version may name another. */
+export const REPORT_KINDS: ReadonlySet<string> = new Set<ReportKindName>(['error', 'handled', 'agent-tool']);
 
 export function reportKind(report: ErrorReport): ReportKindName {
-  if (report.tags.kind) return report.tags.kind;
-  return report.exception.values.at(-1)?.mechanism?.handled === true ? 'handled' : 'error';
+  return kindOf(report.exception.values.at(-1)?.mechanism) ?? 'error';
 }
 
 /** The same error, whatever its event id, its time or its process: its types, messages and in-app frames. */
@@ -317,81 +224,11 @@ export function keepErrorsOnly(envelope: Envelope, facts: ReportFacts): Envelope
   }
   if (kept.length === 0) return null;
   const outHeader: Loose = {};
-  if (typeof header?.event_id === 'string') outHeader.event_id = header.event_id;
-  if (typeof header?.sent_at === 'string') outHeader.sent_at = header.sent_at;
-  const sdk = record(header?.sdk);
-  if (sdk && typeof sdk.name === 'string' && typeof sdk.version === 'string') outHeader.sdk = { name: sdk.name, version: sdk.version };
+  const id = text(header?.event_id);
+  if (id && /^[0-9a-f]{32}$/.test(id)) outHeader.event_id = id;
+  const at = text(header?.sent_at);
+  if (at && /^\d{4}-\d\d-\d\dT[\d:.]{8,12}Z$/.test(at)) outHeader.sent_at = at;
   return [outHeader, kept];
-}
-
-
-/* ── The two reports of Tars's health (2.0.3, monitoring options 1 and 2) ── */
-
-export type HealthKind = 'abrupt-end' | 'diagnostic';
-
-/** At the launch after a run that did not quit: services/health/abrupt-end.ts. */
-export interface AbruptEnd {
-  /** The version that ran, `2.0.2`; null when the record did not say. */
-  previousVersion: string | null;
-  uptimeMinutes: number | null;
-  /** What the OS named the crash, without memory (macOS: the .ips report's exception type); null when it gave none. */
-  crashType: string | null;
-  lastSample: HealthSample | null;
-}
-
-/** What the user sends with "Send a diagnostic": the last 24 hours of samples. */
-export interface Diagnostic {
-  samples: HealthSample[];
-}
-
-const HEALTH_TYPES: Record<HealthKind, string> = { 'abrupt-end': 'TarsEndedAbruptly', diagnostic: 'TarsDiagnostic' };
-const HEALTH_VALUES: Record<HealthKind, string> = { 'abrupt-end': 'Tars ended without quitting', diagnostic: 'A diagnostic the user sent' };
-const HEALTH_MECHANISM = 'tars-health';
-const VERSION = /^\d{1,3}\.\d{1,3}\.\d{1,4}(?:-[0-9A-Za-z.]{1,20})?$/;
-const CRASH_TYPE = /^[A-Z][A-Z0-9_]{2,39}$/;
-/** 24 hours at one sample every 5 minutes, and an hour's margin. */
-const MAX_SAMPLES = HEALTH_KEEP_MS / 300_000 + 12;
-
-/**
- * The SDK event of a health report. Its kind is told by its tag AND its own
- * exception type and mechanism: a tag alone, set on any other error, gives
- * it no contexts.tars. Its message is fixed, so the budget counts each kind
- * as one error: once a day.
- */
-export function healthEvent(kind: HealthKind, payload: Record<string, unknown>): Record<string, unknown> {
-  // No `type`: the SDK runs beforeSend only for an event without one (an error).
-  return {
-    platform: 'node',
-    level: kind === 'abrupt-end' ? 'error' : 'warning',
-    timestamp: Date.now() / 1000,
-    exception: { values: [{ type: HEALTH_TYPES[kind], value: HEALTH_VALUES[kind], mechanism: { type: HEALTH_MECHANISM, handled: true } }] },
-    tags: { kind },
-    contexts: { tars: payload },
-  };
-}
-
-function healthKindOf(tag: unknown, exceptions: ReportException[]): HealthKind | null {
-  if (tag !== 'abrupt-end' && tag !== 'diagnostic') return null;
-  const [only] = exceptions;
-  return exceptions.length === 1 && only.type === HEALTH_TYPES[tag] && only.mechanism?.type === HEALTH_MECHANISM ? tag : null;
-}
-
-function cleanAbruptEnd(raw: Loose | undefined): AbruptEnd {
-  const version = text(raw?.previousVersion);
-  const crash = text(raw?.crashType);
-  const uptime = count(raw?.uptimeMinutes);
-  return {
-    previousVersion: version && VERSION.test(version) ? version : null,
-    uptimeMinutes: uptime !== undefined && uptime >= 0 ? Math.round(uptime) : null,
-    crashType: crash && CRASH_TYPE.test(crash) ? crash : null,
-    lastSample: cleanSample(raw?.lastSample),
-  };
-}
-
-function cleanDiagnostic(raw: Loose | undefined): Diagnostic {
-  const samples = (Array.isArray(raw?.samples) ? raw.samples : [])
-    .map(cleanSample).filter((s): s is HealthSample => !!s);
-  return { samples: samples.slice(-MAX_SAMPLES) };
 }
 
 
@@ -410,7 +247,6 @@ export interface AgentToolError {
 }
 
 const AGENT_TOOL_TYPE = 'TarsAgentToolError';
-const AGENT_TOOL_MECHANISM = 'tars-agent-tool';
 /** A status, with the code Tars's answer carried; or one of Tars's own words. */
 const AGENT_TOOL_CODE = /^[1-5]\d\d(?: [a-z][a-z_]{2,40})?$/;
 const TARS_CODES: ReadonlySet<string> = new Set(['never-started']);
@@ -429,11 +265,6 @@ export function agentToolEvent(error: AgentToolError): Record<string, unknown> {
     tags: { kind: 'agent-tool' },
     contexts: { tars: { code: error.code, tool: error.tool, cli: error.cli } },
   };
-}
-
-function isAgentToolKind(tag: unknown, exceptions: ReportException[]): boolean {
-  const [only] = exceptions;
-  return tag === 'agent-tool' && exceptions.length === 1 && only.type === AGENT_TOOL_TYPE && only.mechanism?.type === AGENT_TOOL_MECHANISM;
 }
 
 function cleanAgentToolError(raw: Loose | undefined, vocabulary: ReportFacts['agentTools']): AgentToolError | null {

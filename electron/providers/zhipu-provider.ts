@@ -22,6 +22,7 @@ export class ZhipuProvider implements CLIProvider {
   readonly id = 'zhipu' as const;
   readonly displayName = 'ZhipuAI (GLM)';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   /** OpenRouter-style ids ('vendor/model') are only valid via OpenRouter.

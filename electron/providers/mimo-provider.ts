@@ -19,6 +19,7 @@ export class MiMoProvider implements CLIProvider {
   readonly id = 'mimo' as const;
   readonly displayName = 'MiMo (Xiaomi)';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   getModels(): ProviderModel[] {

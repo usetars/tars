@@ -21,7 +21,9 @@ import { uncaught } from './uncaught';
 // starts anything; the uncaught guard is in place for it.
 import './core/packaged-guard';
 
-import { startGithubWatch } from './services/github-watch';
+import { chooseGh, readGhAnswer, startGithubWatch } from './services/github-watch';
+import { CI_EVERY_MS, loadCiSwitch, startCiWatch } from './services/ci-watch';
+import { ciAuthors, ciRepos, readCiResults } from './services/ci-watch-sources';
 import { onRelayReply, onRelayStatus, relayEnabled, relaySend, relayWasSent, startHermesRelay, tellUser } from './services/hermes-relay';
 import { startRelayRouting } from './services/hermes-relay-routing';
 import { reportsOn } from './services/event-reports';
@@ -41,7 +43,7 @@ import { readSamples, onlyKnown, type Vocabulary } from './services/health/sampl
 import { APP_PAGES } from './services/health/pages';
 import { abruptEndPayload } from './services/health/abrupt-end';
 import { crashTypeSince } from './platform/crash-type';
-import { registerDiagnosticHandlers } from './handlers/diagnostic-handlers';
+import { registerErrorReportHandlers } from './handlers/error-report-handlers';
 
 // Core modules
 import {
@@ -52,6 +54,7 @@ import {
   isDevBuild,
   revealMainWindow,
   openPageInMainWindow,
+  reloadMainWindow,
 } from './core/window-manager';
 import { claimSingleInstance, installDesktopShell } from './core/desktop-lifecycle';
 import { openExternalUrl, OPENS_HTTPS } from './utils/external-url';
@@ -89,6 +92,7 @@ import { deliverLessonNotice, ensureLessonsKey, flushLessons, setLessonNotifier,
 import { registerLessonsHandlers } from './handlers/lessons-handlers';
 import { migrateDefaultCorrectors } from './services/default-correctors';
 import { startErrorReports } from './services/error-reports';
+import { logLocally } from './services/local-log';
 import { lastLocalCommandAt } from './services/agent-truth';
 
 import { runShutdownSteps } from './core/shutdown';
@@ -99,12 +103,13 @@ import { ptyTestMax, terminalsNearFullNote } from './core/pty-pool';
 import { readFleetResources } from './services/fleet-resources-runtime';
 
 // Services
-import { startApiServer, stopApiServer, getApiServerState, apiServerEmitter } from './services/api-server';
+import { apiAnswers, startApiServer, stopApiServer, getApiServerState, apiServerEmitter } from './services/api-server';
 import { registerApiStateHandlers } from './handlers/api-state-handlers';
 import { getEndpointProxyState, endpointProxyEmitter } from './services/endpoint-proxy';
 import { registerEndpointProxyStateHandlers } from './handlers/endpoint-proxy-state-handlers';
 import { startOpenAIBridgeServer, stopOpenAIBridgeServer } from './services/openai-bridge';
-import { ensureEndpointProxy, flushTraces, noteCliInterrupt, noteToolCall, startTracesRuntime, stopTracesRuntime } from './services/traces-runtime';
+import { ensureEndpointProxy, flushTraces, noteCliInterrupt, noteToolCall, recordingSettingsChanged, startTracesRuntime, stopTracesRuntime } from './services/traces-runtime';
+import { tellRecording } from './services/recording-pause';
 import {
   initSlackBot,
   getSlackApp,
@@ -149,7 +154,7 @@ import { registerChatHandlers } from './handlers/chat-handlers';
 import { flushBus } from './services/bus-store';
 import { registerVaultHandlers } from './handlers/vault-handlers';
 import { registerVaultProjectFilesHandlers } from './handlers/vault-project-files-handlers';
-import { registerReviewHandlers } from './handlers/review-handlers';
+import { knownProjects, registerReviewHandlers } from './handlers/review-handlers';
 import { registerAgentQueueHandlers } from './handlers/agent-queue-handlers';
 import { registerTemplateHandlers } from './handlers/template-handlers';
 import { registerTeamTemplateHandlers } from './handlers/team-template-handlers';
@@ -164,6 +169,10 @@ import { keepQueue, keptQueueRefs, restoreQueues } from './services/agent-queues
 import { oneTaskQueue } from './core/one-task';
 import { replayQueuedItem } from './services/api-routes/agent-routes';
 import { startTaskWatch, turnInterrupted } from './services/task-watch';
+import { startModelWait } from './services/model-wait';
+import * as modelCheck from './services/model-check';
+import { typeAgain } from './services/turn-again';
+import { twoZones } from './utils/two-zones';
 import { cliRunningIn, terminalIsTheCli } from './core/agent-pty';
 import { beginRun, endStep, noteSkipped, noteStep, recordHeld, startNotice, type PreviousRun } from './services/run-state';
 import { endRestartRecovery, startRestartRecovery } from './services/restart-recovery';
@@ -208,6 +217,7 @@ import { agentStatusEmitter, emitAgentStatus } from './services/agent-events';
 import { createKeepAwake } from './services/keep-awake';
 import { endAcpRunsOnQuit, agentsRunningOverAcp } from './services/acp/delegate';
 import { retentionLog, startTmpRetention } from './services/agent-tmp';
+import { startToolsComeBack } from './services/tools-come-back';
 import { sweepRunTokenFolders } from './services/acp/run-token-file';
 import { describeSecretFileError, ensureSecretFileMode, narrowDataDir, closeSecretsToOtherAccounts } from './utils/secret-file';
 import { HERMES_CONNECTION_FILE, configuredHermesConnection } from './services/hermes-config';
@@ -328,6 +338,12 @@ function healthEveryMs(): number {
 function memoryGuardEveryMs(): number {
   const asked = Number(process.env.DOROTHY_MEMORY_GUARD_EVERY_MS);
   return process.env.DOROTHY_E2E === '1' && Number.isFinite(asked) && asked >= 200 ? asked : 5 * 60_000;
+}
+
+/** How often the CI of the projects' repositories is read: 2 minutes, or a test build's own (200 ms at least). */
+function ciEveryMs(): number {
+  const asked = Number(process.env.DOROTHY_CI_EVERY_MS);
+  return process.env.DOROTHY_E2E === '1' && !app.isPackaged && Number.isFinite(asked) && asked >= 200 ? asked : CI_EVERY_MS;
 }
 
 function loadAppSettings(): AppSettings {
@@ -468,7 +484,7 @@ function createIpcDependencies(): IpcHandlerDependencies {
     // Functions
     getMainWindow,
     getAppSettings: () => appSettings,
-    setAppSettings: (settings: AppSettings) => { appSettings = settings; void errorReports.sync(); keepAwake.sync(); },
+    setAppSettings: (settings: AppSettings) => { appSettings = settings; recordingSettingsChanged(); void errorReports.sync(); keepAwake.sync(); },
     saveAppSettings: saveAppSettingsToFile,
     writeAppSettings: writeAppSettingsFile,
     saveAgents,
@@ -552,6 +568,12 @@ function initApiServer() {
     packaged: app.isPackaged,
     queue: oneTaskQueue,
     emit: (channel, payload) => { const w = getMainWindow(); if (w && !w.isDestroyed()) w.webContents.send(channel, payload); },
+    // The phone through the user's own Hermes: with no connection saved, nothing is sent (hermes-relay.ts).
+    onRecording: (state, moment) => tellRecording(state, moment, {
+      windows: s => broadcastToAllWindows('traces:recording', s),
+      system: (title, body) => sendNotification(title, body, undefined, appSettings),
+      phone: text => { tellUser(text).catch((err: unknown) => console.warn(`[traces] the stop of recording did not reach the phone: ${(err as Error).message}`)); },
+    }),
     startupSweep: {
       skip: skipsStartupStep('traces-sweep'),
       begin: () => { noteStep('traces-sweep'); maybeKillInStartupStep('traces-sweep'); },
@@ -711,6 +733,8 @@ app.whenReady().then(async () => {
   loadLeadsSwitch();
   // And the programs the user allowed (services/new-program-question.ts), the same way and for the same reason.
   loadAcceptedPrograms();
+  // And the owner's switch, agents are told of a red CI, a project at a time (services/ci-watch.ts).
+  loadCiSwitch();
   // A worker's question now its lead's: the lead is told to read it with its tool; refused at the delay, the lead
   // and the person are told (services/lead-answers.ts). Each decision reaches the window as it is written.
   setPermissionNotices({
@@ -766,7 +790,7 @@ app.whenReady().then(async () => {
       for (const project of new Set([...agents.values()].map((a) => a.projectPath))) void tellOrchestratorAsTars(project, note);
     },
   });
-  registerDiagnosticHandlers({ reports: errorReports, samplesFile: HEALTH_FILE, known: healthWords });
+  registerErrorReportHandlers(errorReports);
   // The local API's state, the process holding its port, and Retry (handlers/api-state-handlers.ts).
   registerApiStateHandlers({
     ipc: ipcMain,
@@ -799,6 +823,7 @@ app.whenReady().then(async () => {
     },
     openRepository: () => { openExternalUrl(`https://github.com/${GITHUB_REPO}`, OPENS_HTTPS, 'the Help menu'); },
     reportIssue: () => { openExternalUrl(`https://github.com/${GITHUB_REPO}/issues/new`, OPENS_HTTPS, 'the Help menu'); },
+    reloadWindow: reloadMainWindow,
   });
   createWindow();
   uncaught.windowOpened();
@@ -838,7 +863,7 @@ app.whenReady().then(async () => {
   registerMcpOrchestratorHandlers();
   registerCLIPathsHandlers({
     getAppSettings: () => appSettings,
-    setAppSettings: (settings) => { appSettings = settings; void errorReports.sync(); keepAwake.sync(); },
+    setAppSettings: (settings) => { appSettings = settings; recordingSettingsChanged(); void errorReports.sync(); keepAwake.sync(); },
     saveAppSettings: saveAppSettingsToFile,
     allowNewPrograms: newProgramQuestion(getMainWindow, () => detectedPrograms(appSettings.cliPaths)),
   });
@@ -947,14 +972,12 @@ app.whenReady().then(async () => {
   // What the last run owed, its waiting room messages, the run record, and,
   // after an abrupt stop, the agents that were working resumed with a note
   // (services/restart-recovery.ts). After the launcher and the API are up.
-  // The abrupt end of the last run: its version, uptime, the OS's crash type,
-  // its last health sample, now that every handler is registered.
+  // The abrupt end of the last run, in the local log: its version, uptime, the OS's crash type, its last health
+  // sample, now that every handler is registered. Not reported: the privacy page does not announce it.
   if (previousRun) {
     const samples = lastRunSamples.map((s) => onlyKnown(s, healthWords));
     const payload = abruptEndPayload(previousRun, samples, crashTypeSince(previousRun.startedAt));
-    void errorReports.sendHealth('abrupt-end', payload as unknown as Record<string, unknown>).then((result) => {
-      if (!result.sent) console.log(`[health] the abrupt end of the last run was not reported: ${result.reason}`);
-    });
+    logLocally(`[health] the last run ended without quitting: ${JSON.stringify(payload)}`);
   }
   const restarted = startRestartRecovery(previousRun);
   recovery = restarted;
@@ -1007,6 +1030,20 @@ app.whenReady().then(async () => {
   // The tasks the Usage page prices: who handed what, from turn to rest
   // (services/task-ledger.ts).
   startTaskWatch();
+  // The queues that wait for a model to answer again (services/model-wait.ts).
+  // An agent an outage cut goes on by itself then, and the owner hears of it once (BAC-1254).
+  startModelWait(modelCheck, {
+    goOn: typeAgain,
+    failed: (agent) => {
+      handleStatusChangeNotificationWrapper(agent, agent.status);
+      emitAgentStatus(agent.id);
+      broadcastToAllWindows('agent:status', { type: 'status', agentId: agent.id, status: agent.status, timestamp: new Date().toISOString() });
+      scheduleTick();
+    },
+    back: (names, since) => sendNotification(`${names.length === 1 ? names[0] : `${names.length} agents`} went on with ${names.length === 1 ? 'its' : 'their'} work`,
+      `The model answers again. The outage began at ${twoZones(since)}.`, undefined, appSettings),
+    changed: (outages) => { broadcastToAllWindows('models:outagesChanged', outages); scheduleTick(); },
+  });
   // And an agent that reads running while it does nothing is told to whoever
   // handed it the work (services/stall-watch.ts).
   startStallWatch();
@@ -1244,6 +1281,8 @@ app.whenReady().then(async () => {
       appSettings,
     );
   });
+  // An agent open while Tars was away more than 45 s has its tools again, or the window is told (tools-come-back.ts).
+  startToolsComeBack({ power: powerMonitor, apiAnswers });
   // And the keys the window types into a dialog witness the owner's answer to an orchestrator's AskUserQuestion,
   // which Tars then reads in the transcript and records as the owner's words (services/owner-answers.ts, BAC-625).
   const ownerAnswers = createOwnerAnswers({
@@ -1342,6 +1381,21 @@ app.whenReady().then(async () => {
   // PRs merged and changes requested in the agents' repositories, read with
   // `gh` while the reports go out (the relay is on), for the user's event reports.
   startGithubWatch(() => [...agents.values()].map(agent => agent.projectPath).filter(Boolean), reportsOn);
+
+  // A check that turns red on main or on a pull request, told once to the agent that can repair it, for the
+  // projects the owner turned on (services/ci-watch.ts).
+  chooseGh(app.isPackaged);
+  const ciAgent = (agent: AgentStatus) => ({ id: agent.id, projectPath: agent.projectPath, folder: agent.worktreePath || agent.projectPath });
+  startCiWatch(ciEveryMs(), {
+    projects: () => [...agents.values()].map(agent => agent.projectPath).filter(Boolean),
+    repos: (on) => ciRepos(on, knownProjects()),
+    gh: readGhAnswer,
+    results: (repos) => readCiResults(appSettings.ciResultsFolder, repos),
+    authors: (on, repos, branch, commit) => ciAuthors([...agents.values()].filter(agent => on.includes(agent.projectPath)).map(ciAgent), repos, branch, commit),
+    agent: (id) => { const agent = agents.get(id); return agent && ciAgent(agent); },
+    tellAgent: (id, text) => { const agent = agents.get(id); return agent ? tellAgentAsTars(agent, text) : Promise.resolve('gone'); },
+    tellOrchestrator: tellOrchestratorAsTars,
+  });
 
   const notice = startNotice({ safeMode: startupSafeMode, shortCrashes: previousRun?.shortCrashes ?? 0, skipped: startupSkipped });
   if (notice) {

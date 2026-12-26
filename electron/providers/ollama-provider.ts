@@ -34,6 +34,7 @@ export class OllamaProvider implements CLIProvider {
   readonly id = 'ollama' as const;
   readonly displayName = 'Ollama';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   getModels(): ProviderModel[] {

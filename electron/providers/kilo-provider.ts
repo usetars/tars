@@ -130,6 +130,7 @@ export class KiloProvider implements CLIProvider {
   readonly id = 'kilo' as const;
   readonly displayName = 'Kilo';
   readonly binaryName = 'kilo';
+  readonly restartKeepsConversation = true;
 
   /** Kilo's own config folder, read for what it holds: Tars never writes there. */
   get configDir(): string {

@@ -30,18 +30,8 @@ export interface ErrorReportDeps {
   budget: ReportBudget;
   /** The network: the Electron SDK's transport in the app, a recorder in a test. */
   makeTransport: (options: never) => Transport;
-  /** Event ids the budget already counted (a health report, index.ts sendHealth): not counted twice. */
-  preAdmitted?: Set<string>;
   /** Told each event's answer from Sentry: its HTTP status, 0 when none came, and what kind of report it was. */
   onSent?: (eventId: string, status: number, kind: string) => void;
-  /**
-   * A health report's numbers, by event id, put back after the SDK's
-   * normalization: it cuts what an event holds below a depth of 3, and a
-   * diagnostic's samples (contexts.tars.samples[i]) or the slowest handlers
-   * of an abrupt end's last sample sit deeper. Raising the depth for every
-   * event would move the cut, not remove it.
-   */
-  healthPayloads?: Map<string, Record<string, unknown>>;
 }
 
 function gated(base: Transport, deps: ErrorReportDeps): Transport {
@@ -86,16 +76,10 @@ export function errorReportOptions(deps: ErrorReportDeps) {
     maxBreadcrumbs: 0,
     beforeBreadcrumb: () => null,
     beforeSendTransaction: () => null,
-    beforeSend(event: unknown) {
+    beforeSend(event: unknown, hint?: { originalException?: unknown }) {
       if (!deps.isEnabled()) return null;
-      const id = (event as { event_id?: unknown } | null)?.event_id;
-      const payload = typeof id === 'string' ? deps.healthPayloads?.get(id) : undefined;
-      const whole = payload
-        ? { ...(event as Record<string, unknown>), contexts: { ...((event as { contexts?: object }).contexts ?? {}), tars: payload } }
-        : event;
-      const report = toReport(whole, deps.facts());
+      const report = toReport(event, deps.facts(), hint?.originalException);
       if (!report) return null;
-      if (report.event_id && deps.preAdmitted?.has(report.event_id)) return report as never;
       if (!deps.budget.admit(reportFingerprint(report), reportKind(report))) return null;
       return report as never;
     },
@@ -111,7 +95,7 @@ export function errorReportOptions(deps: ErrorReportDeps) {
     tracesSampler?: undefined;
     beforeBreadcrumb: () => null;
     beforeSendTransaction: () => null;
-    beforeSend: (event: unknown) => never | null;
+    beforeSend: (event: unknown, hint?: { originalException?: unknown }) => never | null;
     transport: (options: never) => never;
   };
 }

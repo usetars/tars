@@ -15,7 +15,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
  *  5. The installed version is the latest, or newer than it: Tars speaks of a missing file, when nothing is missed.
  *  6. electron-updater finds the update in its own feed, whose files are all for other systems, or which lists none: it
  *     is offered, and its download can only fail. A Mac with Apple silicon that runs the Intel app can take either;
- *     Windows on ARM that runs the x64 app keeps to the x64 one.
+ *     Windows on ARM that runs the x64 app keeps to the x64 one. On a Mac it is offered with a .dmg and no .zip for
+ *     this architecture, the one file electron-updater installs there.
  *  7. electron-updater does not look at all in a packaged app (on Linux, one that is not an AppImage): Tars takes it
  *     for a development run.
  *  8. A check that fails, the automatic one among them, is not said to the window: an "Up to date" from an earlier
@@ -55,6 +56,8 @@ const OTHERS: Record<string, string[]> = {
   'linux x64': ['Tars-2.1.3-arm64.dmg', 'Tars-2.1.3-arm64-mac.zip', 'Tars-Setup-2.1.3.exe', 'Tars-2.1.3-arm64.AppImage'],
   'linux arm64': ['Tars-2.1.3-arm64.dmg', 'Tars-2.1.3-arm64-mac.zip', 'Tars-Setup-2.1.3.exe', 'Tars-2.1.3-x86_64.AppImage'],
 };
+/** What a Mac installs the update from, beside the .dmg it is offered by hand. */
+const ZIP: Record<string, string> = { 'darwin arm64': 'Tars-2.1.3-arm64-mac.zip', 'darwin x64': 'Tars-2.1.3-mac.zip' };
 const asset = (name: string, state = 'uploaded') => ({ name, state, browser_download_url: `https://example.com/${name}` });
 
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
@@ -82,6 +85,8 @@ afterEach(() => {
 
 describe.each(SYSTEMS)('on %s %s', (system, cpu, named, file) => {
   const others = OTHERS[`${system} ${cpu}`].map(name => asset(name));
+  const zip = ZIP[`${system} ${cpu}`];
+  const own = [file, ...(zip ? [zip] : [])];
   beforeEach(() => runOn(system, cpu));
 
   it('1. a newer release with no file for it: says which version is out, and for which system the file is missing', async () => {
@@ -91,7 +96,7 @@ describe.each(SYSTEMS)('on %s %s', (system, cpu, named, file) => {
   });
 
   it('2. a newer release with its file: that file is offered', async () => {
-    answer(release('v2.1.3', [...others, asset(file)]));
+    answer(release('v2.1.3', [...others, ...own.map(name => asset(name))]));
     await checkForUpdates();
     expect(send.mock.calls).toEqual([['app:update-available', expect.objectContaining({
       currentVersion: '2.1.2', latestVersion: '2.1.3', hasUpdate: true, downloadUrl: `https://example.com/${file}`,
@@ -99,7 +104,7 @@ describe.each(SYSTEMS)('on %s %s', (system, cpu, named, file) => {
   });
 
   it('3. its file is still being received: not offered yet', async () => {
-    answer(release('v2.1.3', [...others, asset(file, 'open')]));
+    answer(release('v2.1.3', [...others, ...own.map(name => asset(name, 'open'))]));
     await checkForUpdates();
     expect(send.mock.calls).toEqual([['app:update-not-available', { currentVersion: '2.1.2', latestVersion: '2.1.3', noFileFor: named }]]);
   });
@@ -150,6 +155,20 @@ describe('6. what electron-updater found in its own feed', () => {
       vi.clearAllMocks();
       expect(await heardWith(files)).toEqual([noFile(named)]);
     }
+  });
+
+  it.each([
+    ['Apple silicon, its .dmg alone', 'arm64', 'Mac', ['Tars-2.1.3-arm64.dmg']],
+    ['Apple silicon, its .dmg and the Intel .zip', 'arm64', 'Mac', ['Tars-2.1.3-arm64.dmg', 'Tars-2.1.3-mac.zip']],
+    ['an Intel Mac, its .dmg alone', 'x64', 'Intel Mac', ['Tars-2.1.3.dmg']],
+    ['an Intel Mac, its .dmg and the Apple silicon .zip', 'x64', 'Intel Mac', ['Tars-2.1.3.dmg', 'Tars-2.1.3-arm64-mac.zip']],
+  ] as const)('%s: not offered, from its own feed or from GitHub', async (_, cpu, named, names) => {
+    runOn('darwin', cpu);
+    expect(await heardWith(names.map(url => ({ url })))).toEqual([noFile(named)]);
+    send.mockClear();
+    answer(release('v2.1.3', names.map(name => asset(name))));
+    await checkForUpdates();
+    expect(send.mock.calls).toEqual([noFile(named)]);
   });
 
   it.each([

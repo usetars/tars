@@ -20,7 +20,8 @@ import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
  *  3. the installed version is the latest, and the row does not say "Up to date";
  *  4. an automatic check fails later, and the row keeps the "Up to date" of the check before it;
  *  5. the download of an update fails, and the row stays on its percentage, or Retry checks instead of downloading;
- *  6. electron-updater finds an update with files for other systems only, or with none, and it is offered;
+ *  6. electron-updater finds an update with files for other systems only, or with none, and it is offered; on a Mac,
+ *     with its .dmg and no .zip for it, the one file that installs there;
  *  7. the first automatic check fails, before Settings is opened or while its row says nothing yet, and it stays silent;
  *  8. the download fails in the panel the sidebar opens, which goes back to its offer without a word, or cannot retry.
  *
@@ -31,8 +32,8 @@ const SYSTEM = process.platform === 'win32' ? 'Windows' : process.platform === '
 const OWN = process.platform === 'win32' ? 'Tars-Setup-99.0.0.exe'
   : process.platform === 'linux' ? `Tars-99.0.0-${process.arch === 'arm64' ? 'arm64' : 'x86_64'}.AppImage`
     : `Tars-99.0.0${process.arch === 'arm64' ? '-arm64' : ''}-mac.zip`;
-/** A release's files for the systems other than this one. */
-const OTHERS = process.platform === 'darwin' ? ['Tars-Setup-99.0.0.exe', 'latest.yml'] : ['Tars-99.0.0-arm64.dmg', 'Tars-99.0.0-arm64-mac.zip', 'latest-mac.yml'];
+/** A release's files this system cannot update from: the other systems', and on a Mac its own .dmg without the .zip. */
+const OTHERS = process.platform === 'darwin' ? ['Tars-Setup-99.0.0.exe', 'latest.yml', OWN.replace('-mac.zip', '.dmg')] : ['Tars-99.0.0-arm64.dmg', 'Tars-99.0.0-arm64-mac.zip', 'latest-mac.yml'];
 
 test('the update row says "Up to date" only when it is', async () => {
   test.setTimeout(240_000);

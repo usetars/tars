@@ -27,6 +27,7 @@ export class MiniMaxProvider implements CLIProvider {
   readonly id = 'minimax' as const;
   readonly displayName = 'MiniMax';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   /** OpenRouter-style ids ('vendor/model') are only valid via OpenRouter.

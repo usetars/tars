@@ -19,6 +19,7 @@ export class NousPortalProvider implements CLIProvider {
   readonly id = 'nous-portal' as const;
   readonly displayName = 'Nous Portal';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   getModels(): ProviderModel[] {

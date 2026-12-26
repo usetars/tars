@@ -51,6 +51,8 @@ async function transport(actual: Record<string, unknown>) {
 }
 vi.mock('http', async importOriginal => transport(await importOriginal()));
 vi.mock('https', async importOriginal => transport(await importOriginal()));
+// The X route is an orchestrator's (2.1.3): the caller is the agent its bearer token names.
+vi.mock('../../electron/core/agent-manager', () => ({ agents: new Map() }));
 
 const SETTINGS = path.join(os.homedir(), '.tars', 'app-settings.json');
 
@@ -68,12 +70,17 @@ beforeAll(async () => {
   const vault = await import('../../mcp-vault/src/utils/api');
   // The calls Tars makes for mcp-socialdata and mcp-x, with the keys it holds.
   const { registerIntegrationRoutes } = await import('../../electron/services/api-routes/integration-routes');
-  const routes = new Map<string, (req: { body: Record<string, unknown> }, send: (data: unknown, status?: number) => void) => Promise<void>>();
+  const { agents } = await import('../../electron/core/agent-manager');
+  agents.set('lead', {
+    id: 'lead', name: 'Lead', projectPath: '/projects/alpha', role: 'orchestrator', status: 'idle',
+    skills: [], output: [], lastActivity: new Date().toISOString(),
+  } as never);
+  const routes = new Map<string, (req: { body: Record<string, unknown>; callerAgentId?: string }, send: (data: unknown, status?: number) => void) => Promise<void>>();
   const keys = { socialDataApiKey: 'key', xApiKey: 'k', xApiSecret: 's', xAccessToken: 't', xAccessTokenSecret: 'ts', xPostingEnabled: true };
   registerIntegrationRoutes({ post: (route: string, h: never) => routes.set(route, h), get: () => {} } as never, { getAppSettings: () => keys } as never);
   /** A route, as the tool meets it: a refusal or a failure is the tool's error. */
   const route = (name: string, body: Record<string, unknown>) => new Promise<unknown>((resolve, reject) => {
-    void routes.get(name)!({ body }, (data, status = 200) => (status >= 400 ? reject(new Error(String((data as { error?: unknown }).error))) : resolve(data)));
+    void routes.get(name)!({ body, callerAgentId: 'lead' }, (data, status = 200) => (status >= 400 ? reject(new Error(String((data as { error?: unknown }).error))) : resolve(data)));
   });
   CLIENTS.set(NAMES[0], [/^API request failed: /, () => vault.apiRequest('GET', '/api/vault/documents/d1')]);
   CLIENTS.set(NAMES[1], [/^SocialData API request failed: /, () => route('/api/socialdata/request', { endpoint: '/twitter/search', query: { query: 'tars' } })]);

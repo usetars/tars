@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as zlib from 'zlib';
 import { createHash, randomBytes } from 'crypto';
+import { modelLeftOut, type ListRules } from './trace-gate';
 import type { MaskNumber, MaskType } from './trace-scrub';
 import { maskedReport } from '../utils/report-path';
 import {
@@ -107,10 +108,13 @@ export interface WireRecord {
   cancel?: RequestCancel;
 }
 
-/** Something that happened to the computer during a session (Electron's powerMonitor, traces-runtime.ts). */
+/**
+ * Something that happened to the computer during a session: its power (Electron's powerMonitor, traces-runtime.ts), or
+ * recording stopped for the disk's free space, and back (recording-pause.ts): what came in between is not in the session.
+ */
 export interface TraceEvent {
   at: number;
-  kind: 'sleep' | 'wake' | 'battery' | 'ac';
+  kind: 'sleep' | 'wake' | 'battery' | 'ac' | 'recording-stopped' | 'recording-resumed';
 }
 
 /**
@@ -272,6 +276,8 @@ export interface TypedInput {
   closed: boolean;
   /** The ref of the task these words hand over (core/task-requests.ts): the turn they open served it. */
   taskRef?: string;
+  /** The session open in that terminal: words of one deleted meanwhile are not kept. */
+  traceId?: string;
 }
 
 export interface TraceFilter {
@@ -712,6 +718,16 @@ CREATE INDEX IF NOT EXISTS requests_tools ON requests(tools_hash);
  */
 const LINK_BYTES = 235;
 
+/** What a sweep holds the store to. `keepAll`: it deletes no session, whatever the two numbers say (trace-limits.ts). */
+export interface SweepLimits { capBytes: number; retentionDays: number; keepAll?: boolean; now: number }
+
+/**
+ * The order the cap takes ended sessions in (`t`, with its row `u` of uploads): what the back-office holds goes first,
+ * since a session never sent is nowhere else. One sent in part comes between, since deleting it loses less than one
+ * never sent and more than one sent in full. Sequence 0 is a sending only begun (markSending): it counts as never sent.
+ */
+const CAP_ORDER = 'CASE WHEN COALESCE(u.uploaded_seq, 0) = 0 THEN 2 WHEN u.uploaded_seq < t.updated_seq THEN 1 ELSE 0 END, t.started_at ASC';
+
 /** How long after its end a session's branch is still watched for a merge or a deletion (as the PR watch, 14 days). */
 const WORKSPACE_FINAL_DAYS = 14;
 /** After this many checks begun in a row that never ended (Tars died in them), a session's branch is not checked again. */
@@ -751,6 +767,8 @@ function capped(list: TraceCompaction[], omitted: number): { list: TraceCompacti
 
 /** The rows of an older store counted at a time (scanTotals). */
 export const SCAN_ROWS = 2000;
+/** Requests of one session read at a time for their models (readFacts): what a piece may go over its time by. */
+const MODEL_ROWS = 100;
 /** How long a typed input may wait for the request that carries it. */
 const TYPED_INPUT_WINDOW_MS = 6 * 3600_000;
 
@@ -939,9 +957,21 @@ function roleOf(message: unknown): string {
   return 'user';
 }
 
+/** Sessions with a change not sent that the trace gate judges alike: what it reads of them, and how many they are. */
+export interface QueuedSessions {
+  projectPath: string; agentId: string; harness: string; model: string; endpointId: string;
+  requests: Array<{ asked?: string; served?: string }>; sessions: number;
+}
+
+/** One session's own, which never changes, and the models of its requests up to the row `upto`: all of them at `seq`. */
+interface SendFacts { seq: number; upto: number; startedAt: number; of: Omit<QueuedSessions, 'requests' | 'sessions'>; models: Map<string, { asked?: string; served?: string }> }
+
 export class TraceStore {
   private db: Database.Database;
   private bodiesDropped = false;
+  private keepsEvery = false;
+  /** What decides whether each session may be sent, or is left out, kept from one count to the next: only what is new is read. Never what a deletion goes by. */
+  private readonly sendFacts = new Map<string, SendFacts>();
   /** What makes a stamped session trainable; none given, no session is (it fails closed). */
   private readonly trainable: Trainable;
 
@@ -1005,6 +1035,12 @@ export class TraceStore {
   /** Past the cap with nothing left to delete: metadata only, until a sweep makes room. */
   setBodiesDropped(dropped: boolean): void {
     this.bodiesDropped = dropped;
+  }
+
+  /** Whether every session is kept, from this call on: a sweep under way deletes no other, and requests keep their messages. */
+  keepEvery(on: boolean): void {
+    this.keepsEvery = on;
+    if (on) this.bodiesDropped = false;
   }
 
   private nextSeq(): number {
@@ -1115,7 +1151,7 @@ export class TraceStore {
     }).immediate();
   }
 
-  /** A power event, on a session still open: a change, so it is sent again. An ended session takes none. */
+  /** An event of the computer, on a session still open: a change, so it is sent again. An ended session takes none. */
   addEvent(traceId: string, event: TraceEvent): void {
     this.db.transaction(() => {
       const row = this.db.prepare('SELECT events_json FROM traces WHERE trace_id = ? AND ended_at IS NULL').get(traceId) as Row | undefined;
@@ -1125,6 +1161,7 @@ export class TraceStore {
     }).immediate();
   }
 
+  /** Whether the session is still there: what comes late for one deleted meanwhile is not written, or it would outlive it. */
   hasTrace(traceId: string): boolean {
     return !!this.db.prepare('SELECT 1 FROM traces WHERE trace_id = ?').get(traceId);
   }
@@ -1136,6 +1173,7 @@ export class TraceStore {
 
   /** The session ended (its terminal exited): its status from its last turn, and what Tars knows of the outcome. */
   endTrace(traceId: string, endedAt: number, outcome?: TraceOutcome): void {
+    if (!this.hasTrace(traceId)) return;
     const last = this.db.prepare('SELECT final_status FROM turns WHERE trace_id = ? ORDER BY turn_index DESC LIMIT 1').get(traceId) as { final_status?: string } | undefined;
     const status = last?.final_status === 'done' ? 'done' : last?.final_status === 'failed' ? 'failed' : last ? 'abandoned' : 'abandoned';
     this.db.transaction(() => {
@@ -1331,6 +1369,8 @@ export class TraceStore {
       // Taken now: no longer refused.
       this.db.prepare('DELETE FROM upload_refusals WHERE trace_id = ?').run(traceId);
     }).immediate();
+    // Forgotten here and in markRefused, never by a reading of the share state: another count may still need the rest.
+    this.sendFacts.delete(traceId);
   }
 
   /**
@@ -1344,16 +1384,18 @@ export class TraceStore {
       ON CONFLICT(trace_id) DO UPDATE SET refused_seq = excluded.refused_seq, client_version = excluded.client_version,
         status = excluded.status, code = excluded.code, details_json = excluded.details_json, at = excluded.at`)
       .run(r.traceId, r.seq, r.clientVersion, r.status, r.code, r.details?.length ? JSON.stringify(r.details) : null, r.at, r.traceId);
+    this.sendFacts.delete(r.traceId);
   }
 
   /**
    * The sessions refused as they are now by this version of Tars, newest refusal first: one that changed since, or
-   * refused by another version, is asked again, and is not here.
+   * refused by another version, is asked again, and is not here. With `among`, only those of them.
    */
-  refusedSessions(clientVersion: string, limit = 50): Array<{ traceId: string; seq: number; harness: string; agentName?: string; startedAt: number; status: number; code: string; details?: string[]; at: number }> {
+  refusedSessions(clientVersion: string, limit = 50, among?: string[]): Array<{ traceId: string; seq: number; harness: string; agentName?: string; startedAt: number; status: number; code: string; details?: string[]; at: number }> {
     return (this.db.prepare(`SELECT r.trace_id, r.refused_seq, r.status, r.code, r.details_json, r.at, t.harness, t.agent_name, t.started_at
       FROM upload_refusals r JOIN traces t ON t.trace_id = r.trace_id
-      WHERE r.refused_seq = t.updated_seq AND r.client_version = ? ORDER BY r.at DESC LIMIT ?`).all(clientVersion, limit) as Row[])
+      WHERE r.refused_seq = t.updated_seq AND r.client_version = ?${among ? ' AND r.trace_id IN (SELECT value FROM json_each(?))' : ''}
+      ORDER BY r.at DESC LIMIT ?`).all(clientVersion, ...(among ? [JSON.stringify(among)] : []), limit) as Row[])
       .map(r => {
         let details: string[] | undefined;
         try { details = r.details_json ? (JSON.parse(String(r.details_json)) as string[]) : undefined; } catch { details = undefined; }
@@ -1465,30 +1507,99 @@ export class TraceStore {
   }
 
   /**
-   * `sent`: the sessions marked sent, only those started after `since` when a deletion set it, since the back-office
-   * deleted the ones before it (their marks may outlive a deletion on a full disk). `pending`: every session with a
-   * change not sent, opted in or not; the uploader counts what it would really send (TraceUploader.state).
+   * What the window's share state reads, in one answer. `counts.sent`: the sessions marked sent, only those started after
+   * `since` when a deletion set it, since the back-office deleted the ones before it (their marks may outlive a deletion
+   * on a full disk). `refused`: the newest 50. `queue`: the sessions a pass would look at, less the refused ones, by what
+   * the trace gate reads of them (it is the uploader's: TraceUploader.stateOf); absent when their requests' models are
+   * not all read within `ms`, never a part of it. The next call goes on from there.
    */
-  uploadCounts(since?: number): { sent: number; pending: number; lastAt?: number } {
-    // A session marked before its first upload call (markSending, sequence 0) is not sent yet.
-    const sent = this.db.prepare('SELECT COUNT(*) AS n, MAX(uploaded_at) AS at FROM uploads u JOIN traces t ON t.trace_id = u.trace_id WHERE t.started_at > ? AND u.uploaded_seq > 0')
-      .get(since ?? Number.MIN_SAFE_INTEGER) as { n: number; at: number | null };
-    const pending = this.db.prepare('SELECT COUNT(*) AS n FROM traces t LEFT JOIN uploads u ON u.trace_id = t.trace_id WHERE t.updated_seq > COALESCE(u.uploaded_seq, 0)').get() as { n: number };
-    return { sent: sent.n, pending: pending.n, lastAt: sent.at ?? undefined };
+  uploadView(clientVersion: string, since?: number, ms = Infinity): {
+    counts: { sent: number; lastAt?: number }; refused: ReturnType<TraceStore['refusedSessions']>; queue?: QueuedSessions[];
+  } {
+    const { queued, ...known } = this.uploadMarks(clientVersion, since);
+    const until = Date.now() + ms;
+    const groups = new Map<string, QueuedSessions>();
+    let read = false;
+    for (const q of queued) {
+      let f = this.sendFacts.get(q.traceId);
+      while (f?.seq !== q.seq) {
+        // One read at least in each call, so that the calls always come to an end.
+        if (read && Date.now() >= until) return known;
+        read = true;
+        f = this.readFacts(q.traceId, q.seq);
+        if (!f) break;
+      }
+      if (!f) continue;
+      const key = JSON.stringify([f.of, [...f.models.keys()].sort()]);
+      const group = groups.get(key);
+      if (group) group.sessions++;
+      else groups.set(key, { ...f.of, requests: [...f.models.values()], sessions: 1 });
+    }
+    return { ...known, queue: [...groups.values()] };
   }
 
   /**
-   * What the window's share state reads, in one answer: the counts, every session with a change not sent and the models
-   * of its requests, and the sessions refused.
+   * How each session stands with the back-office, at one moment. Read from the indexes of `traces` and the two small
+   * tables of the uploads alone, never from the sessions' own rows: a few hundred pages for thousands of sessions.
+   * Those two are read whole, with no index of their own: a row per session sent or refused, some 90 to a page. By the
+   * page's cost on a cold disk (0.11 ms), 100,000 rows would take half of a piece (VIEW_MS): an index is for then.
    */
-  uploadView(clientVersion: string, since?: number): {
-    counts: ReturnType<TraceStore['uploadCounts']>; refused: ReturnType<TraceStore['refusedSessions']>;
-    queue: Array<ReturnType<TraceStore['uploadQueue']>[number] & { requests: Array<{ asked?: string; served?: string }> }>;
-  } {
-    return {
-      counts: this.uploadCounts(since), refused: this.refusedSessions(clientVersion, Number.MAX_SAFE_INTEGER),
-      queue: this.uploadQueue(Number.MAX_SAFE_INTEGER, { since }).map(q => ({ ...q, requests: this.requestModels(q.traceId) })),
-    };
+  private uploadMarks(clientVersion: string, since?: number) {
+    return this.db.transaction(() => {
+      const ids = this.db.prepare('SELECT rowid AS r, trace_id AS id FROM traces ORDER BY trace_id').all() as Array<{ r: number; id: string }>;
+      const seqs = new Map((this.db.prepare('SELECT rowid AS r, updated_seq AS seq FROM traces WHERE updated_seq > 0 ORDER BY updated_seq').all() as Array<{ r: number; seq: number }>).map(x => [x.r, x.seq]));
+      const after = new Set(this.db.prepare('SELECT rowid FROM traces WHERE started_at > ? ORDER BY started_at').pluck().all(since ?? Number.MIN_SAFE_INTEGER) as number[]);
+      const uploads = new Map((this.db.prepare('SELECT trace_id AS id, uploaded_seq AS seq, uploaded_at AS at FROM uploads').all() as Array<{ id: string; seq: number; at: number }>).map(x => [x.id, x]));
+      const refusals = new Map((this.db.prepare('SELECT trace_id AS id, refused_seq AS seq, at FROM upload_refusals WHERE client_version = ?').all(clientVersion) as Array<{ id: string; seq: number; at: number }>).map(x => [x.id, x]));
+      const counts: { sent: number; lastAt?: number } = { sent: 0 };
+      const refused: Array<{ id: string; at: number }> = [];
+      const queued: Array<{ traceId: string; seq: number }> = [];
+      const there = new Set<string>();
+      for (const { r, id } of ids) {
+        there.add(id);
+        const seq = seqs.get(r) ?? 0;
+        const refusal = refusals.get(id);
+        const passedOver = refusal?.seq === seq;
+        if (refusal && passedOver) refused.push({ id, at: refusal.at });
+        if (!after.has(r)) continue;
+        const upload = uploads.get(id);
+        // A session marked before its first upload call (markSending, sequence 0) is not sent yet.
+        if (upload && upload.seq > 0) { counts.sent++; counts.lastAt = Math.max(counts.lastAt ?? upload.at, upload.at); }
+        if (!passedOver && seq > (upload?.seq ?? 0)) queued.push({ traceId: id, seq });
+      }
+      for (const id of this.sendFacts.keys()) if (!there.has(id)) this.sendFacts.delete(id);
+      const newest = refused.sort((a, b) => b.at - a.at).slice(0, 50).map(x => x.id);
+      return { counts, refused: newest.length ? this.refusedSessions(clientVersion, 50, newest) : [], queued };
+    })();
+  }
+
+  /**
+   * The next requests of a session read for their models, from the last one read: `seq` is set once all are. A request
+   * is only ever added, with a new change sequence, and its models never change. Undefined for a session that is gone.
+   */
+  private readFacts(traceId: string, seq: number): SendFacts | undefined {
+    let f = this.sendFacts.get(traceId);
+    if (!f) {
+      const t = this.db.prepare('SELECT project_path, agent_id, harness, model, endpoint_id, started_at FROM traces WHERE trace_id = ?').get(traceId) as Row | undefined;
+      if (!t) return undefined;
+      f = {
+        seq: -1, upto: 0, startedAt: num(t.started_at), models: new Map(),
+        of: { projectPath: String(t.project_path), agentId: String(t.agent_id), harness: String(t.harness ?? ''), model: String(t.model ?? ''), endpointId: String(t.endpoint_id ?? '') },
+      };
+      this.sendFacts.set(traceId, f);
+    }
+    const rows = this.db.prepare(`SELECT model_requested, model_served, MAX(r) AS upto, COUNT(*) AS n FROM
+      (SELECT rowid AS r, model_requested, model_served FROM requests INDEXED BY requests_trace WHERE trace_id = ? AND rowid > ? ORDER BY rowid LIMIT ?)
+      GROUP BY model_requested, model_served`).all(traceId, f.upto, MODEL_ROWS) as Row[];
+    let n = 0;
+    for (const r of rows) {
+      n += num(r.n);
+      f.upto = Math.max(f.upto, num(r.upto));
+      const [asked, served] = [optStr(r.model_requested), optStr(r.model_served)];
+      f.models.set(JSON.stringify([asked ?? null, served ?? null]), { ...(asked ? { asked } : {}), ...(served ? { served } : {}) });
+    }
+    if (n < MODEL_ROWS) f.seq = seq;
+    return f;
   }
 
   /**
@@ -1525,6 +1636,7 @@ export class TraceStore {
 
   /** A workspace snapshot's place in the session (turn-workspace.ts). */
   addWorkspacePoint(traceId: string, p: WorkspacePoint): void {
+    if (!this.hasTrace(traceId)) return;
     this.db.prepare(`INSERT OR REPLACE INTO workspace_points (trace_id, idx, at, kind, head, tree, ms, failed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(traceId, p.index, p.at, p.kind, p.head, p.tree, p.ms, p.failed ? 1 : 0);
   }
@@ -1541,6 +1653,7 @@ export class TraceStore {
    * deleted with the session. Past WORKSPACE_KEPT_BYTES for the session its text is not kept (unknown, never 0).
    */
   addWorkspaceVersion(traceId: string, index: number, filePath: string, v: StoredVersion | null): void {
+    if (!this.hasTrace(traceId)) return;
     let data: Buffer | null = null;
     if (v?.text !== undefined) {
       const kept = (this.db.prepare('SELECT COALESCE(SUM(length(data)), 0) AS n FROM workspace_versions WHERE trace_id = ?').get(traceId) as { n: number }).n;
@@ -1586,6 +1699,7 @@ export class TraceStore {
 
   /** Writes the fields given of the turn that began at `startedAt` (null included: unknown), the others untouched. */
   setTurnWorkspace(traceId: string, startedAt: number, fields: Partial<TurnWorkspaceView>): void {
+    if (!this.hasTrace(traceId)) return;
     const keys = Object.keys(fields).filter(k => k in WORKSPACE_COLUMNS) as Array<keyof TurnWorkspaceView>;
     const value = (k: keyof TurnWorkspaceView) => { const v = fields[k]; return typeof v === 'boolean' ? (v ? 1 : 0) : v ?? null; };
     this.db.prepare(`INSERT INTO workspace_turns (trace_id, started_at) VALUES (?, ?) ON CONFLICT(trace_id, started_at) DO NOTHING`).run(traceId, startedAt);
@@ -1648,10 +1762,12 @@ export class TraceStore {
   /**
    * A check is about to run: counted, and its next turn pushed forward, before it does, so a process that dies in it
    * leaves both on disk and the next launch does not pick the same session up at once. False, and the session never
-   * checked again, once FINAL_MAX_TRIES checks in a row began and never ended. A check that ends, whatever it found,
-   * takes its own off that count (noteFinalCheck): `tries` counts them all, and only spaces them.
+   * checked again, once FINAL_MAX_TRIES checks in a row began and never ended; false too for one deleted. A check
+   * that ends, whatever it found, takes its own off that count (noteFinalCheck): `tries` counts them all, and only
+   * spaces them.
    */
   beginFinalCheck(traceId: string, now: number): boolean {
+    if (!this.hasTrace(traceId)) return false;
     const old = this.workspaceFinal(traceId);
     if (old && old.unfinished >= FINAL_MAX_TRIES) {
       this.db.prepare(`UPDATE workspace_final SET state = 'never', checked_at = ?, reason = ? WHERE trace_id = ?`)
@@ -1670,6 +1786,7 @@ export class TraceStore {
    * hour on, doubling to a day, until the session is WORKSPACE_FINAL_DAYS old (workspaceToFinalize).
    */
   noteFinalCheck(traceId: string, result: string, now: number): void {
+    if (!this.hasTrace(traceId)) return;
     const tries = Math.max(1, this.workspaceFinal(traceId)?.tries ?? 1);
     const state = result === 'merged' || result === 'deleted' || result === 'done' ? 'done'
       : result === 'default-branch' || result === 'no-branch' ? 'never' : 'waiting';
@@ -1707,6 +1824,7 @@ export class TraceStore {
 
   /** Turns of one session added to a verdict's links (none taken away); how many were new. */
   addVerdictLinks(verdictId: number, traceId: string, startedAts: number[]): number {
+    if (!this.hasTrace(traceId)) return 0;
     const add = this.db.prepare('INSERT OR IGNORE INTO verdict_links (verdict_id, trace_id, turn_started_at) VALUES (?, ?, ?)');
     let added = 0;
     for (const at of startedAts) added += add.run(verdictId, traceId, at).changes;
@@ -1742,6 +1860,7 @@ export class TraceStore {
     const before = this.db.prepare('SELECT trace_id, turn_started_at FROM verdict_links WHERE verdict_id = ?').all(verdictId) as Row[];
     const key = (t: string, s: number) => `${t}\0${s}`;
     const old = new Set(before.map(r => key(String(r.trace_id), num(r.turn_started_at))));
+    links = links.filter(l => this.hasTrace(l.traceId));
     const next = new Set(links.map(l => key(l.traceId, l.startedAt)));
     const moved = new Set<string>();
     for (const k of old) if (!next.has(k)) moved.add(k.split('\0')[0]);
@@ -1830,6 +1949,7 @@ export class TraceStore {
 
   /** A file renamed whole at a boundary (the same blob under another path): its lines are followed through it. */
   addWorkspaceRename(traceId: string, index: number, from: string, to: string): void {
+    if (!this.hasTrace(traceId)) return;
     this.db.prepare('INSERT OR REPLACE INTO workspace_renames (trace_id, idx, from_path, to_path) VALUES (?, ?, ?, ?)').run(traceId, index, from, to);
   }
 
@@ -1841,7 +1961,7 @@ export class TraceStore {
   /** What Tars typed into an agent's terminal, and from whom: the authorship a turn is matched to. */
   noteTypedInput(t: TypedInput): void {
     const text = norm(t.text);
-    if (!text) return;
+    if (!text || (t.traceId !== undefined && !this.hasTrace(t.traceId))) return;
     this.db.prepare('INSERT INTO typed_inputs (agent_id, at, author, author_detail, text_norm, closed, task_ref) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(t.agentId, t.at, t.author, t.authorDetail ?? null, text, t.closed ? 1 : 0, t.taskRef ?? null);
     this.db.prepare('DELETE FROM typed_inputs WHERE at < ?').run(t.at - 7 * 86_400_000);
@@ -2325,6 +2445,13 @@ export class TraceStore {
     for (const h of hashes) drop.run(h);
   }
 
+  /** The hashes of the blobs a session's requests use, each once. */
+  private blobsOf(traceId: string): string[] {
+    return (this.db.prepare(`SELECT message_hash AS h FROM request_messages WHERE request_id IN (SELECT request_id FROM requests WHERE trace_id = ?)
+      UNION SELECT system_hash FROM requests WHERE trace_id = ? AND system_hash IS NOT NULL
+      UNION SELECT tools_hash FROM requests WHERE trace_id = ? AND tools_hash IS NOT NULL`).all(traceId, traceId, traceId) as Array<{ h: string }>).map(r => r.h);
+  }
+
   /**
    * Deletes the sessions, and buries each one that was there: its tombstone, owed to the back-office when the session
    * had been sent there and the reason is the user's or retention's. Called inside a transaction.
@@ -2332,9 +2459,7 @@ export class TraceStore {
   private deleteTraces(ids: string[], reason: TraceDeletionReason, at: number): number {
     let deleted = 0;
     for (const traceId of ids) {
-      const used = (this.db.prepare(`SELECT message_hash AS h FROM request_messages WHERE request_id IN (SELECT request_id FROM requests WHERE trace_id = ?)
-        UNION SELECT system_hash FROM requests WHERE trace_id = ? AND system_hash IS NOT NULL
-        UNION SELECT tools_hash FROM requests WHERE trace_id = ? AND tools_hash IS NOT NULL`).all(traceId, traceId, traceId) as Array<{ h: string }>).map(r => r.h);
+      const used = this.blobsOf(traceId);
       const sent = !!this.db.prepare('SELECT 1 FROM uploads WHERE trace_id = ?').get(traceId);
       this.db.prepare('DELETE FROM request_messages WHERE request_id IN (SELECT request_id FROM requests WHERE trace_id = ?)').run(traceId);
       this.db.prepare('DELETE FROM requests WHERE trace_id = ?').run(traceId);
@@ -2347,6 +2472,7 @@ export class TraceStore {
       for (const table of ['workspace_points', 'workspace_turns', 'workspace_versions', 'workspace_renames', 'workspace_final']) this.db.prepare(`DELETE FROM ${table} WHERE trace_id = ?`).run(traceId);
       this.db.prepare('DELETE FROM verdict_links WHERE trace_id = ?').run(traceId);
       const gone = this.db.prepare('DELETE FROM traces WHERE trace_id = ?').run(traceId).changes;
+      this.sendFacts.delete(traceId);
       if (gone) {
         this.db.prepare('INSERT INTO tombstones (trace_id, reason, at, owed) VALUES (?, ?, ?, ?)')
           .run(traceId, reason, at, sent && reason !== 'cap' ? 1 : 0);
@@ -2367,6 +2493,54 @@ export class TraceStore {
     }).immediate();
   }
 
+  /**
+   * The sessions kept of what the list leaves out now, oldest first, each with the model that is left out. Reads only.
+   * Undefined when their requests' models are not all read within `ms`, never a part of the answer: the next call goes
+   * on from there. An answer is the store at one moment, a session changed since it was read being read again first.
+   */
+  leftOut(rules: ListRules, ms = Infinity): Array<{ traceId: string; harness: string; model: string; startedAt: number }> | undefined {
+    const until = Date.now() + ms;
+    const all: Array<{ traceId: string; facts: SendFacts }> = [];
+    let read = false;
+    for (const { traceId, seq } of this.changeSeqs()) {
+      let facts = this.sendFacts.get(traceId);
+      while (facts?.seq !== seq) {
+        // One read at least in each call, so that the calls always come to an end.
+        if (read && Date.now() >= until) return undefined;
+        read = true;
+        facts = this.readFacts(traceId, seq);
+        if (!facts) break;
+      }
+      if (facts) all.push({ traceId, facts });
+    }
+    return all.flatMap(({ traceId, facts: { of: { harness, model }, startedAt, models } }) => {
+      const out = modelLeftOut(rules, { harness, model, requests: [...models.values()] });
+      return out === undefined ? [] : [{ traceId, harness, model: out, startedAt }];
+    }).sort((a, b) => a.startedAt - b.startedAt || (a.traceId < b.traceId ? -1 : 1));
+  }
+
+  /** Every session with its last change, read from the indexes of `traces` alone (uploadMarks says why). */
+  private changeSeqs(): Array<{ traceId: string; seq: number }> {
+    return this.db.transaction(() => {
+      const seqs = new Map((this.db.prepare('SELECT rowid AS r, updated_seq AS seq FROM traces WHERE updated_seq > 0 ORDER BY updated_seq').all() as Array<{ r: number; seq: number }>).map(x => [x.r, x.seq]));
+      return (this.db.prepare('SELECT rowid AS r, trace_id AS id FROM traces ORDER BY trace_id').all() as Array<{ r: number; id: string }>)
+        .map(({ r, id }) => ({ traceId: id, seq: seqs.get(r) ?? 0 }));
+    })();
+  }
+
+  /**
+   * Deletes this session if the list, as given, leaves it out under this harness and model: how many went. It is read
+   * again here, in the transaction that deletes it, never from what an earlier count kept of it.
+   */
+  removeOneLeftOut(rules: ListRules, what: { harness: string; model: string }, traceId: string, now = Date.now()): number {
+    return this.db.transaction(() => {
+      const t = this.db.prepare('SELECT harness, model FROM traces WHERE trace_id = ?').get(traceId) as Row | undefined;
+      if (!t || String(t.harness) !== what.harness) return 0;
+      if (modelLeftOut(rules, { harness: what.harness, model: String(t.model), requests: this.requestModels(traceId) }) !== what.model) return 0;
+      return this.deleteTraces([traceId], 'user', now);
+    }).immediate();
+  }
+
   /** The sessions a deletion names or selects. */
   selected(sel: { traceIds: string[] } | { filter: TraceFilter }): string[] {
     if ('traceIds' in sel) return Array.isArray(sel.traceIds) ? sel.traceIds.filter(x => typeof x === 'string') : [];
@@ -2376,10 +2550,11 @@ export class TraceStore {
 
   /**
    * Retention, then the cap: the ended sessions sent whole, then those sent in part, then those never sent, the oldest
-   * first in each. Past the cap with only open sessions, bodies stop. Then the tombstones past TOMBSTONE_DAYS go, but
-   * for those still owed to the back-office.
+   * first in each. Past the cap with only open sessions, bodies stop. With every session kept (`keepAll`), neither
+   * deletes one and bodies never stop. Then the tombstones past TOMBSTONE_DAYS go, but for those still owed to the
+   * back-office.
    */
-  sweep(o: { capBytes: number; retentionDays: number; now: number }): { deleted: number; bodiesDropped: boolean } {
+  sweep(o: SweepLimits): { deleted: number; bodiesDropped: boolean } {
     while (!this.scanTotals(SCAN_ROWS)) { /* the size first: the cap is held on the whole of it */ }
     let deleted = 0;
     for (;;) {
@@ -2393,21 +2568,46 @@ export class TraceStore {
    * One piece of a sweep: one session at most, in its own transaction, so that what else waits for the store goes in
    * between two. `more` until there is nothing left to delete. A size not whole yet holds no cap: only retention runs.
    */
-  sweepStep(o: { capBytes: number; retentionDays: number; now: number }): { deleted: number; bodiesDropped: boolean; more: boolean } {
+  sweepStep(o: SweepLimits): { deleted: number; bodiesDropped: boolean; more: boolean } {
     return this.db.transaction(() => {
       const size = this.bytes();
-      const expired = this.db.prepare('SELECT trace_id FROM traces WHERE ended_at IS NOT NULL AND ended_at < ? LIMIT 1').get(o.now - o.retentionDays * 86_400_000) as Row | undefined;
-      const over = size !== undefined && size > o.capBytes;
-      // What the back-office holds goes first: a session never sent is nowhere else. One sent in part comes between, since
-      // deleting it loses less than one never sent and more than one sent in full. Sequence 0 is a sending only begun
-      // (markSending): it counts as never sent.
+      const keep = o.keepAll === true || this.keepsEvery;
+      const expired = keep ? undefined : this.db.prepare('SELECT trace_id FROM traces WHERE ended_at IS NOT NULL AND ended_at < ? LIMIT 1').get(o.now - o.retentionDays * 86_400_000) as Row | undefined;
+      const over = !keep && size !== undefined && size > o.capBytes;
       const first = !expired && over ? this.db.prepare(`SELECT t.trace_id FROM traces t LEFT JOIN uploads u ON u.trace_id = t.trace_id WHERE t.ended_at IS NOT NULL
-        ORDER BY CASE WHEN COALESCE(u.uploaded_seq, 0) = 0 THEN 2 WHEN u.uploaded_seq < t.updated_seq THEN 1 ELSE 0 END, t.started_at ASC LIMIT 1`).get() as Row | undefined : undefined;
+        ORDER BY ${CAP_ORDER} LIMIT 1`).get() as Row | undefined : undefined;
       const next = expired ?? first;
       if (next) return { deleted: this.deleteTraces([String(next.trace_id)], expired ? 'retention' : 'cap', o.now), bodiesDropped: this.bodiesDropped, more: true };
       this.db.prepare('DELETE FROM tombstones WHERE owed = 0 AND at < ?').run(o.now - TOMBSTONE_DAYS * 86_400_000);
       if (size !== undefined) this.bodiesDropped = over;
       return { deleted: 0, bodiesDropped: this.bodiesDropped, more: false };
     }).immediate();
+  }
+
+  /** The ended sessions as a sweep takes them, those past their days first, and the open ones, which it never takes. */
+  sweepOrder(o: SweepLimits): { ended: Array<{ traceId: string; startedAt: number; expired: boolean }>; open: string[] } {
+    const ended = this.db.prepare(`SELECT t.trace_id, t.started_at, t.ended_at < ? AS expired FROM traces t LEFT JOIN uploads u ON u.trace_id = t.trace_id
+      WHERE t.ended_at IS NOT NULL ORDER BY expired DESC, ${CAP_ORDER}`).all(o.now - o.retentionDays * 86_400_000) as Row[];
+    const open = this.db.prepare('SELECT trace_id FROM traces WHERE ended_at IS NULL').all() as Row[];
+    return { ended: ended.map(r => ({ traceId: String(r.trace_id), startedAt: num(r.started_at), expired: r.expired === 1 })), open: open.map(r => String(r.trace_id)) };
+  }
+
+  /**
+   * What the store's size loses when the session goes and those that hold `others` are still there: its rows, and the
+   * blobs it alone still holds, which are added to `others`.
+   */
+  freedBy(traceId: string, others: Set<string>): number {
+    let freed = 0;
+    for (const [table, bytes] of Object.entries(COUNTED)) {
+      if (table === 'blobs') continue;
+      freed += num((this.db.prepare(`SELECT COALESCE(SUM(${bytes.replaceAll('X.', 'x.')}), 0) AS n FROM ${table} x WHERE x.trace_id = ?`).get(traceId) as Row).n);
+    }
+    const stored = this.db.prepare('SELECT stored FROM blobs WHERE hash = ?');
+    for (const h of this.blobsOf(traceId)) {
+      if (others.has(h)) continue;
+      others.add(h);
+      freed += num((stored.get(h) as Row | undefined)?.stored);
+    }
+    return freed;
   }
 }

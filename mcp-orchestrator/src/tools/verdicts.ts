@@ -30,7 +30,8 @@ export function registerVerdictTools(server: McpServer): void {
         const r = (await apiRequest("/api/verdicts", "POST", {
           gate: args.gate, pr: args.pr, head: args.head, verdict: args.verdict, branch: args.branch, testCommand: args.test_command,
           passed: args.passed, failed: args.failed, skipped: args.skipped, report: args.report,
-        })) as { changed: boolean; linked: Array<{ traceId: string; turnIndex: number }>; incomplete?: boolean };
+        })) as { recorded: boolean; changed: boolean; linked: Array<{ traceId: string; turnIndex: number }>; incomplete?: boolean };
+        if (!r.recorded) return text("Not recorded, and nothing went wrong: session recording is off in Tars's Settings, so there is no traced turn to link this verdict to. Your report stands as it is.");
         const sessions = new Set(r.linked.map(l => l.traceId)).size;
         return text(`Recorded ${args.gate} ${args.verdict} on #${args.pr} at ${args.head.slice(0, 9)}${r.changed ? "" : " (the same verdict was already recorded)"}: linked to ${r.linked.length} traced turn(s) in ${sessions} session(s)${r.incomplete ? "; some earlier commits on the branch were not checked in time" : ""}.`);
       },

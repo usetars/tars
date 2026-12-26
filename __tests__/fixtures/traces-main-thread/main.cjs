@@ -124,9 +124,11 @@ async function main() {
     traces: { record: true, projects: [], capBytes: storeBytes + 4 * 1024 ** 2, retentionDays: 30, pairs: [], excludeClosedModels: true, uploadUrl: `http://127.0.0.1:${ports.backOffice}`, uploadDeletedAt: Number(process.env.BENCH_SHARE_SINCE) },
   };
   const deps = {
-    getSettings: () => settings, setSettings: (s) => { settings = s; }, writeSettings: (s) => { fs.writeFileSync(path.join(HOME, 'settings.json'), JSON.stringify(s)); },
+    getSettings: () => settings, setSettings: (s) => { settings = s; }, writeSettings: (s) => { fs.writeFileSync(path.join(HOME, '.tars', 'app-settings.json'), JSON.stringify(s)); },
     getAgent: (id) => agents.get(id), emit() {}, clientVersion: '0.0.0-bench',
   };
+  // A sweep reads the limits from the disk too: none is deleted by limits that are nowhere written (BAC-1231).
+  deps.writeSettings(settings);
   registerTracesHandlers({ getAppSettings: deps.getSettings, setAppSettings: deps.setSettings, writeAppSettings: deps.writeSettings });
   const invoke = (name, ...args) => Promise.resolve(handlers.get(name)({}, ...args));
   const routes = [];
@@ -192,6 +194,8 @@ async function main() {
     const capBytes = Math.max(64 * 1024 ** 2, facts.atCap.bytes - 24 * 1024 ** 2);
     facts.capSet = capBytes;
     facts.set = await invoke('traces:setSettings', { capBytes });
+    // A cap that deletes is asked twice: with the count it gave (BAC-1231).
+    if (facts.set.wouldDelete) facts.set = await invoke('traces:setSettings', { capBytes, confirmDeletes: facts.set.wouldDelete.sessions });
     for (let i = 0; i < 1200; i++) {
       facts.last = await invoke('traces:stats');
       if (facts.last.bytes <= capBytes) break;

@@ -1,5 +1,7 @@
 import * as fs from 'fs';
 import type { PreviousRun } from './run-state';
+import { inSlices } from '../core/breath';
+import { fileLines } from '../utils/file-lines';
 import { envelopeValue } from '../utils/envelope-value';
 import { twoZones } from '../utils/two-zones';
 
@@ -26,26 +28,21 @@ type Block = { type?: string; id?: string; name?: string; tool_use_id?: string }
 /**
  * How the transcript's last turn ended: a tool call with no result, a prompt
  * or a tool result with no reply after it, or a reply written last. The last
- * line may be half written, as a crash leaves it: it is skipped.
+ * line may be half written, as a crash leaves it: it is skipped. Read while the rest of Tars runs (core/breath.ts).
  */
-export function turnCutOf(file: string | undefined): TurnCut {
+export async function turnCutOf(file: string | undefined): Promise<TurnCut> {
   if (!file) return { kind: 'unknown' };
-  let raw: string;
-  try {
-    raw = fs.readFileSync(file, 'utf-8');
-  } catch {
-    return { kind: 'unknown' };
-  }
   const open = new Map<string, string>();
-  let last: 'prompt' | 'result' | 'tool' | 'reply' | null = null;
-  for (const text of raw.split('\n')) {
-    if (!text.trim()) continue;
-    let entry: { type?: string; message?: { content?: unknown } };
+  // `as`: written only in `take`, which TypeScript does not follow.
+  let last = null as 'prompt' | 'result' | 'tool' | 'reply' | null;
+  const take = (line: Buffer) => {
+    let entry: { type?: string; message?: { content?: unknown } } | null;
     try {
-      entry = JSON.parse(text);
+      entry = JSON.parse(line.toString('utf-8'));
     } catch {
-      continue;
+      return;
     }
+    if (!entry) return;
     const content = entry.message?.content;
     const blocks: Block[] = Array.isArray(content) ? content as Block[] : [];
     if (entry.type === 'user') {
@@ -57,6 +54,15 @@ export function turnCutOf(file: string | undefined): TurnCut {
       for (const u of uses) open.set(u.id!, typeof u.name === 'string' ? u.name : 'a tool');
       last = uses.length > 0 ? 'tool' : 'reply';
     }
+  };
+  let fd: number | undefined;
+  try {
+    fd = fs.openSync(file, 'r');
+    await inSlices(fileLines(fd, fs.fstatSync(fd).size, take));
+  } catch {
+    return { kind: 'unknown' };
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
   }
   if (open.size > 0) return { kind: 'tool', tool: [...open.values()].at(-1)! };
   if (last === 'prompt' || last === 'result') return { kind: 'no-reply' };
@@ -66,6 +72,14 @@ export function turnCutOf(file: string | undefined): TurnCut {
 
 /** UTC first, then the machine's own (utils/two-zones.ts, 2.0.6). */
 const clock = (at: number): string => twoZones(at);
+
+const NOTE_OPENS = '[Tars] Tars stopped abruptly at ';
+
+/** A resume's note, from the start of its line to one of the two ends every version has given it, or to the line's own. */
+const NOTE = /^[ \t]*\[Tars\] Tars stopped abruptly at (?:.*before you hand anything again\.|.*whether it already took effect\.|.*)[ \t]*(?:\r?\n)?/gm;
+
+/** A text without the resume's notes in it, every other character as it was. */
+export const withoutResumeNote = (text: string): string => text.replace(NOTE, '');
 
 /** One line, in Tars's words: never the task's own. */
 export function resumeNote(input: {
@@ -82,7 +96,7 @@ export function resumeNote(input: {
         ? 'Your last reply was written, but Tars did not see your turn end.'
         : 'Tars could not read how your last turn ended.';
   const parts = [
-    `[Tars] Tars stopped abruptly at ${clock(input.stoppedAt)} (it was not quit) and has started again, resuming your conversation.`,
+    `${NOTE_OPENS}${clock(input.stoppedAt)} (it was not quit) and has started again, resuming your conversation.`,
     cut,
     'Nothing of that turn is sent again.',
     'Background tasks you had running were stopped with Tars.',
@@ -145,19 +159,23 @@ export async function resumeInterrupted(previous: PreviousRun, deps: ResumeDeps)
 
   const one = async (index: number): Promise<void> => {
     const record = previous.working[index];
-    const agent = deps.agent(record.agentId);
     const skip = (why: string) => {
       log(`[resume] ${record.agentId}: not resumed, ${why}`);
       outcomes[index] = { agentId: record.agentId, how: 'skipped', why };
     };
-    if (!agent) return skip('it was deleted since');
-    if (agent.status === 'stopped') return skip('it was stopped since');
-    if (agent.pathMissing) return skip('its folder is gone');
+    const leftAlone = (a: ResumeAgent | undefined): string | undefined =>
+      !a ? 'it was deleted since' : a.status === 'stopped' ? 'it was stopped since' : a.pathMissing ? 'its folder is gone' : undefined;
+    const found = deps.agent(record.agentId);
+    if (!found || leftAlone(found)) return skip(leftAlone(found)!);
+    const cut = await turnCutOf(deps.transcriptOf(found, record.sessionId));
+    // Asked again: the user may have stopped or removed it while its transcript was read.
+    const agent = deps.agent(record.agentId);
+    if (!agent || leftAlone(agent)) return skip(leftAlone(agent)!);
 
     const handedTo = fleet.filter((a) => a.requestedBy?.agentId === agent.id && a.id !== agent.id);
     const note = resumeNote({
       stoppedAt: previous.lastWriteAt,
-      cut: turnCutOf(deps.transcriptOf(agent, record.sessionId)),
+      cut,
       tmpDir: deps.tmpDirOf(agent.id),
       delegations: handedTo.map((a) => ({ name: a.name || a.id, resumed: workingIds.has(a.id) })),
     });
