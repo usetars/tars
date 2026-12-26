@@ -1,7 +1,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { isDeepStrictEqual } from 'util';
 import { APP_SETTINGS_FILE, DATA_DIR, privatePath } from '../constants';
 import type { AppSettings } from '../types';
+import { FileNotReadError, clearToWrite, jsonObject, readKeptFile, type KeptFile } from '../utils/kept-file';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
 import { keepOnOpenRouter, releasedBy } from './own-key-route';
 
@@ -71,24 +73,20 @@ function secretsOf(settings: Record<string, unknown>): Secrets {
   return out as Secrets;
 }
 
+/** The keys the settings carry, as the private file holds them. */
+export const keysOf = (settings: AppSettings): Secrets => secretsOf(settings as unknown as Record<string, unknown>);
+
+/** The private file, read: absent, read, or unreadable (utils/kept-file.ts). */
+export function readKeys(): KeptFile<Secrets> {
+  return readKeptFile(SECRETS_FILE, (text) => secretsOf(jsonObject(text)));
+}
+
 /** The private file: what it holds, `{}` when there is none, null when it cannot be read. */
 export function readSecretsFile(): Secrets | null {
-  let raw: string;
-  try {
-    raw = fs.readFileSync(SECRETS_FILE, 'utf-8');
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return {};
-    console.error(`[secrets] ${SECRETS_FILE} cannot be read: ${describeSecretFileError(err)}`);
-    return null;
-  }
-  try {
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return secretsOf(parsed);
-  } catch (err) {
-    console.error(`[secrets] ${SECRETS_FILE} cannot be read: ${describeSecretFileError(err)}`);
-    return null;
-  }
-  console.error(`[secrets] ${SECRETS_FILE} holds no object`);
+  const found = readKeys();
+  if (found.is === 'absent') return {};
+  if (found.is === 'read') return found.value;
+  console.error(`[secrets] ${SECRETS_FILE} cannot be read: ${found.why}`);
   return null;
 }
 
@@ -229,31 +227,42 @@ export function setSecret(current: AppSettings, field: string, value: string | n
 /**
  * The settings as the app saves them: the secrets to the private file first,
  * then the rest to app-settings.json, so that a stop between the two leaves
- * every key where the next load finds it. A private file that cannot be read
- * is set aside in the private folder rather than written over: the app loaded
- * without its keys, and a save would otherwise lose them for good. A save that
+ * every key where the next load finds it. A private file nobody can read now is
+ * neither written over nor moved: the save is refused (FileNotReadError), unless
+ * it changes no key, told against `last`, the keys the app held when it last
+ * read or wrote that file; the rest is saved then, and that file left alone. So
+ * is one that reads now and did not when the app loaded (`last.unread`): its keys
+ * are not in these settings. One that is damaged is copied beside itself before it is written, and a copy that
+ * cannot be made refuses the save. True when the keys were written. A save that
  * throws changed nothing: when app-settings.json cannot be written, the private
  * file is put back as it was, or removed if there was none (the Audit's I-3 on
  * #596). A failure of that too leaves the new keys: it is said in the log, and
  * the error is marked so the window is told so (keysKeptAfter).
  */
-export function saveSettingsSplit(settings: AppSettings): void {
-  const held = readSecretsFile();
-  if (held === null) setAside(SECRETS_FILE);
+export function saveSettingsSplit(settings: AppSettings, last?: { held: Secrets; unread: boolean }): boolean {
+  const next = keysOf(settings);
+  const found = readKeys();
+  const readTooLate = found.is === 'read' && last?.unread === true;
+  if ((readTooLate || (found.is === 'unreadable' && !found.bytes)) && last && isDeepStrictEqual(next, last.held)) {
+    writeSecretFileSync(APP_SETTINGS_FILE, JSON.stringify(withoutSecrets(settings), null, 2));
+    return false;
+  }
+  if (readTooLate) throw new FileNotReadError(SECRETS_FILE, 'EAGAIN');
+  clearToWrite(SECRETS_FILE, found);
+  const held = found.is === 'read' ? found.value : {};
   let before: string | null;
   try {
     before = fs.readFileSync(SECRETS_FILE, 'utf-8');
   } catch {
     before = null;
   }
-  const next = secretsOf(settings as unknown as Record<string, unknown>);
   writeSecrets(next);
   try {
     writeSecretFileSync(APP_SETTINGS_FILE, JSON.stringify(withoutSecrets(settings), null, 2));
   } catch (err) {
     // A save that set no key (a withdrawal's write, a consent, an endpoint saved without its key) wrote back what the
     // file held: there is nothing to put back, and nothing to say about the keys (the Audit's I-1 at ae56b8d6e).
-    if (JSON.stringify(next) === JSON.stringify(held ?? {})) throw err;
+    if (JSON.stringify(next) === JSON.stringify(held)) throw err;
     try {
       if (before === null) fs.rmSync(SECRETS_FILE, { force: true });
       else writeSecretFileSync(SECRETS_FILE, before);
@@ -264,6 +273,7 @@ export function saveSettingsSplit(settings: AppSettings): void {
     }
     throw err;
   }
+  return true;
 }
 
 /** The keys a save that threw left in the private file (its put-back failed too), or null. */
@@ -286,16 +296,6 @@ export function keysKeptAfter(err: unknown): boolean {
 export function withKeptKeys(settings: AppSettings, err: unknown): AppSettings | null {
   const kept = keptKeysOf(err);
   return kept ? { ...withoutSecrets(settings), ...kept } as AppSettings : null;
-}
-
-function setAside(file: string): void {
-  const aside = `${file}.unreadable-${Date.now()}`;
-  try {
-    fs.renameSync(file, aside);
-    console.error(`[secrets] ${path.basename(file)} could not be read and was kept as ${path.basename(aside)} in the private folder`);
-  } catch (err) {
-    console.error(`[secrets] ${path.basename(file)} could not be set aside: ${describeSecretFileError(err)}`);
-  }
 }
 
 /**

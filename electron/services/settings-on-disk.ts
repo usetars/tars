@@ -1,29 +1,40 @@
 import { isDeepStrictEqual } from 'util';
 import { APP_SETTINGS_FILE, privatePath } from '../constants';
 import type { AppSettings } from '../types';
-import { clearToWrite, jsonObject, readKeptFile } from '../utils/kept-file';
+import { FileNotReadError, clearToWrite, jsonObject, readKeptFile } from '../utils/kept-file';
 import { describeSecretFileError } from '../utils/secret-file';
 import { approvalsAsHeld } from './endpoint-approvals';
-import { sentryTokenOutOf, settingsToSave } from './sentry-token';
-import { migrateSecrets, readSecretsFile, saveSettingsSplit, switchOnUntouched } from './settings-secrets';
+import { sentryTokenOutOf, sentryTokenReads, sentryTokenUnread, settingsToSave } from './sentry-token';
+import { keysOf, migrateSecrets, readKeys, readSecretsFile, saveSettingsSplit, switchOnUntouched } from './settings-secrets';
 import { retireTelegramBot, withoutRetiredSettings } from './telegram-retired';
 import { traceSettingsOf } from './traces-runtime';
 
 /**
  * The settings, between their files and what Tars holds in memory (main.ts), under the rule of utils/kept-file.ts:
- * a file that could not be read is never written over by a new install's values.
+ * a file that could not be read is never written over by a new install's values, nor by a Tars that holds no key.
  *
- * When app-settings.json could not be read at the start, Tars runs on a new install's values and remembers them. The
- * file is read again before each save, and every few seconds: once it reads, the real settings come back, and what was
- * changed meanwhile is put on them, setting by setting (mergeAsked). Until then a save is refused, and says why. A file
- * that reads and holds nothing usable is copied into the private folder, then written: not in ~/.tars, where every copy
- * of that file is erased at a start, since it may hold a key (settings-secrets.ts, moveKeys).
+ * When app-settings.json, the keys' file or the Sentry token's could not be read at the start, Tars runs on a new
+ * install's values for what it held, and remembers them. The file is read again before each save, and every few seconds:
+ * once it reads, what it holds comes back, and what was changed meanwhile is put on it, setting by setting (mergeAsked).
+ *
+ * Until then a save is refused, and says why. While the keys alone are unread, one that changes no key is made, and
+ * their file is not touched (saveSettingsSplit). A file that reads and holds nothing usable is copied into the private
+ * folder, then written: for app-settings.json not in ~/.tars, where every copy of that file is erased at a start, since
+ * it may hold a key (settings-secrets.ts, moveKeys).
  */
 
 /** How often a file that could not be read is read again. */
 const READ_AGAIN_MS = 5_000;
 
-interface Loaded { settings: AppSettings; unread: boolean }
+type SettingsFile = 'settings' | 'keys' | 'token';
+/** Whether each file reads now, or is not there. */
+const READS: Record<SettingsFile, () => boolean> = {
+  settings: () => readKeptFile(APP_SETTINGS_FILE, jsonObject).is !== 'unreadable',
+  keys: () => readKeys().is !== 'unreadable',
+  token: sentryTokenReads,
+};
+
+interface Loaded { settings: AppSettings; unread: Set<SettingsFile> }
 
 const plainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -65,11 +76,18 @@ function readFiles(newInstall: AppSettings): Loaded {
   // Telegram bot (telegram-retired.ts).
   migrateSecrets();
   retireTelegramBot();
-  const keys = readSecretsFile() ?? {};
+  const unread = new Set<SettingsFile>();
+  const keys = readSecretsFile();
+  if (!keys) unread.add('keys');
   const found = readKeptFile(APP_SETTINGS_FILE, jsonObject);
   if (found.is !== 'read') {
-    if (found.is === 'unreadable') console.error(`Failed to load app settings: ${found.why}`);
-    return { settings: { ...newInstall, ...sentryTokenOutOf({}), ...keys }, unread: found.is === 'unreadable' };
+    if (found.is === 'unreadable') {
+      unread.add('settings');
+      console.error(`Failed to load app settings: ${found.why}`);
+    }
+    const settings = { ...newInstall, ...sentryTokenOutOf({}), ...keys };
+    if (sentryTokenUnread()) unread.add('token');
+    return { settings, unread };
   }
   const saved = found.value;
   // The Sentry token is kept in ~/.tars-private (sentry-token.ts), and so are the other secrets
@@ -80,13 +98,14 @@ function readFiles(newInstall: AppSettings): Loaded {
   } catch (err) {
     console.error(`[settings] the Sentry token could not leave app-settings.json: ${describeSecretFileError(err)}`);
   }
+  if (sentryTokenUnread()) unread.add('token');
   // A switch is on only for the boolean true: the file is in ~/.tars, which every agent can write, and "false" or 1
   // would read as on to a page that tests it for truth (the Audit's L1 on #360).
   // So is the owner's approval of each endpoint (endpoint-approvals.ts): the file alone approves none.
   // A service whose key was pasted and whose switch was never touched is on (switchOnUntouched): in memory, at each
   // start, never written by one.
   const settings = { ...newInstall, ...plain, ...keys, newInterface: saved.newInterface === true, chatsReadEachOther: saved.chatsReadEachOther === true } as unknown as AppSettings;
-  return { settings: approvalsAsHeld(switchOnUntouched(settings), { atBoot: true }), unread: false };
+  return { settings: approvalsAsHeld(switchOnUntouched(settings), { atBoot: true }), unread };
 }
 
 export interface SettingsOnDiskDeps {
@@ -102,7 +121,7 @@ export interface SettingsOnDiskDeps {
 export class SettingsOnDisk {
   /** What was held when the files were last read: what is asked since is told against it. */
   private asRead!: AppSettings;
-  private unread = false;
+  private unread = new Set<SettingsFile>();
   private watching = false;
   private timer: NodeJS.Timeout | null = null;
   /** The settings a caller wrote, and what they became with the real ones that came back in that very write. */
@@ -124,14 +143,14 @@ export class SettingsOnDisk {
 
   /** Why app-settings.json is not what Tars holds: nobody may read it now, or what it holds is no settings. */
   unreadSettings(): 'refused' | 'damaged' | undefined {
-    if (!this.unread) return undefined;
+    if (!this.unread.has('settings')) return undefined;
     const found = readKeptFile(APP_SETTINGS_FILE, jsonObject);
     return found.is === 'unreadable' && found.bytes ? 'damaged' : 'refused';
   }
 
   /** Whether everything the settings are made of was read. */
   allRead(): boolean {
-    return !this.unread;
+    return this.unread.size === 0;
   }
 
   /** Held in memory. Settings written a moment ago, which came back with the real ones, are held as they were written. */
@@ -149,7 +168,7 @@ export class SettingsOnDisk {
   }
 
   private readsNow(): boolean {
-    return this.unread && readKeptFile(APP_SETTINGS_FILE, jsonObject).is !== 'unreadable';
+    return [...this.unread].some((file) => READS[file]());
   }
 
   /**
@@ -167,10 +186,7 @@ export class SettingsOnDisk {
       this.deps.set(next);
     }
     try {
-      if (this.unread) clearToWrite(APP_SETTINGS_FILE, readKeptFile(APP_SETTINGS_FILE, jsonObject), privatePath('app-settings.json'));
       this.save(next);
-      this.unread = false;
-      this.asRead = next;
     } catch (err) {
       // The caller's change was not written: what came back stays, with what was already held.
       if (cameBack) {
@@ -185,9 +201,20 @@ export class SettingsOnDisk {
   }
 
   private save(settings: AppSettings): void {
+    if (this.unread.has('settings')) {
+      const found = readKeptFile(APP_SETTINGS_FILE, jsonObject);
+      // It reads since a moment ago only, and what it holds is not in these settings: the next save, or the next look,
+      // puts them together.
+      if (found.is === 'read') throw new FileNotReadError(APP_SETTINGS_FILE, 'EAGAIN');
+      clearToWrite(APP_SETTINGS_FILE, found, privatePath('app-settings.json'));
+    }
     // 0600 and atomic. The secrets go to ~/.tars-private (settings-secrets.json, and the Sentry token's own file), the
     // rest to app-settings.json.
-    saveSettingsSplit(withoutRetiredSettings(settingsToSave(settings)) as AppSettings);
+    const keysWritten = saveSettingsSplit(withoutRetiredSettings(settingsToSave(settings)) as AppSettings, { held: keysOf(this.asRead), unread: this.unread.has('keys') });
+    this.unread.delete('settings');
+    if (keysWritten) this.unread.delete('keys');
+    if (!sentryTokenUnread()) this.unread.delete('token');
+    this.asRead = settings;
   }
 
   /** The file read again, on its own: the real settings back in memory, and what was asked meanwhile written. */
@@ -199,7 +226,6 @@ export class SettingsOnDisk {
     if (!isDeepStrictEqual(next, this.asRead)) {
       try {
         this.save(next);
-        this.asRead = next;
       } catch (err) {
         console.error(`Failed to save app settings: ${describeSecretFileError(err)}`);
       }

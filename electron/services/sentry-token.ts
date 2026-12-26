@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import { APP_SETTINGS_FILE, privatePath } from '../constants';
+import { readKeptFile } from '../utils/kept-file';
 import { writeSecretFileSync } from '../utils/secret-file';
 
 /**
@@ -13,18 +14,30 @@ import { writeSecretFileSync } from '../utils/secret-file';
  */
 export const SENTRY_TOKEN_FILE = privatePath('sentry-token');
 
+/** The token's file, last read by readToken, was there and could not be read: the settings hold none, and it has one. */
+let unread = false;
+
+/** The token's file, read: absent, read, or unreadable (utils/kept-file.ts). */
+const readTokenFile = () => readKeptFile(SENTRY_TOKEN_FILE, (text) => text.trim());
+
 function readToken(): string {
-  try {
-    return fs.readFileSync(SENTRY_TOKEN_FILE, 'utf-8').trim();
-  } catch {
-    return '';
-  }
+  const found = readTokenFile();
+  unread = found.is === 'unreadable';
+  if (found.is === 'unreadable') console.error(`[settings] the Sentry token could not be read (${found.why}): its file is left as it is`);
+  return found.is === 'read' ? found.value : '';
 }
+
+/** Whether the settings hold no token only because its file could not be read. */
+export const sentryTokenUnread = (): boolean => unread;
+/** Whether that file reads now. */
+export const sentryTokenReads = (): boolean => readTokenFile().is !== 'unreadable';
 
 function writeToken(token: string): void {
   const value = token.trim();
-  if (value) writeSecretFileSync(SENTRY_TOKEN_FILE, value);
-  else fs.rmSync(SENTRY_TOKEN_FILE, { force: true });
+  if (value) {
+    writeSecretFileSync(SENTRY_TOKEN_FILE, value);
+    unread = false;
+  } else if (!unread) fs.rmSync(SENTRY_TOKEN_FILE, { force: true });
 }
 
 /**
@@ -46,7 +59,8 @@ export function sentryTokenOutOf<T extends { sentryAuthToken?: unknown }>(saved:
 /**
  * What goes into app-settings.json: everything but the token, which goes to
  * ~/.tars-private, or away when cleared. Settings that do not carry the key
- * leave the token as it is.
+ * leave the token as it is, and so do those that hold none because its file
+ * could not be read.
  */
 export function settingsToSave<T extends { sentryAuthToken?: unknown }>(settings: T): Omit<T, 'sentryAuthToken'> {
   const { sentryAuthToken, ...rest } = settings;
