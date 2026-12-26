@@ -11,8 +11,9 @@ import { refuseToRead } from '../../setup/unread-files';
  *
  * Every way it can fail, written before the code (2026-12-26), on real files:
  * K1. One of the two cannot be read at the start: one message, or the fold at quit, writes over it or erases it.
- * K2. The next start, both read, leaves out what they held, or what was handed over while the file alone could not be.
+ * K2. The next start, both read, leaves out what they held, or what was handed over while one of them could not be.
  * K3. A change the journal holds, of a message of the file, is lost.
+ * K4. The journal refused for good, what is handed over is written nowhere, and each start loses its messages.
  */
 
 let dir: string;
@@ -45,19 +46,42 @@ afterEach(() => {
 });
 
 const HELD = [['in the file', 'typed'], ['in the journal', 'waiting']];
+const MEANWHILE = ['handed meanwhile', 'waiting'];
+/** In any order: what the journal held is read after the file. */
+const inAnyOrder = (entries: string[][]) => [...entries].sort((a, b) => a[0].localeCompare(b[0]));
 
-it.each([
-  // The journal takes what is handed over meanwhile; when it is the one refused, that is in memory only.
-  ['the file', () => file, [...HELD, ['handed meanwhile', 'waiting']]],
-  ['the journal', () => inboxJournalOf(file), HELD],
-])('K1, K2, K3. %s cannot be read: neither is written over nor erased, and the next start has it all', (_which, refused, then) => {
+it('K1, K2, K3. the file cannot be read: neither is written over nor erased, and the next start has it all', () => {
   const [inFile, inJournal] = [fs.readFileSync(file), fs.readFileSync(inboxJournalOf(file))];
-  giveBack = refuseToRead(refused());
+  giveBack = refuseToRead(file);
   const inbox = make();
   inbox.add('w', say('handed meanwhile'));
   inbox.flush();
   readable();
   expect(fs.readFileSync(file).equals(inFile)).toBe(true);
+  // The journal took what was handed over, after what it held.
   expect(fs.readFileSync(inboxJournalOf(file)).subarray(0, inJournal.length).equals(inJournal)).toBe(true);
-  expect(kept(make())).toEqual(then);
+  expect(kept(make())).toEqual([...HELD, MEANWHILE]);
+});
+
+it('K1, K2, K3. the journal cannot be read: it is not erased, the file takes what is handed over, and the next start has it all', () => {
+  const inJournal = fs.readFileSync(inboxJournalOf(file));
+  giveBack = refuseToRead(inboxJournalOf(file));
+  const inbox = make();
+  inbox.add('w', say('handed meanwhile'));
+  inbox.flush();
+  readable();
+  expect(fs.readFileSync(inboxJournalOf(file)).subarray(0, inJournal.length).equals(inJournal)).toBe(true);
+  expect(inAnyOrder(kept(make()))).toEqual(inAnyOrder([...HELD, MEANWHILE]));
+});
+
+it('K4. the journal refused start after start: nothing handed over in any of them is lost', () => {
+  giveBack = refuseToRead(inboxJournalOf(file));
+  for (const text of ['handed first', 'handed second']) {
+    const inbox = make();
+    inbox.add('w', say(text));
+    inbox.flush();
+  }
+  expect(kept(make()).map(([text]) => text)).toEqual(['in the file', 'handed first', 'handed second']);
+  readable();
+  expect(inAnyOrder(kept(make()))).toEqual(inAnyOrder([...HELD, ['handed first', 'waiting'], ['handed second', 'waiting']]));
 });
