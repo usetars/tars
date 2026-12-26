@@ -27,7 +27,11 @@
  * W14 only a person can end it (a key refused, a limit whose end nobody knows) and the pause does not say what to do,
  *    or the queue is emptied into it one task at a time;
  * W15 what the owner must do before the address may be read is not said, stays said once it is done, or is written over
- *    a pause somebody set; or the queue does not go on by itself once it is done.
+ *    a pause somebody set; or the queue does not go on by itself once it is done;
+ * W16 (Frontend's review of 26/12) one of the owner's own model servers refused (a 503), its list of models still says it
+ *    is down, and a task is spent on it because time went by; or a list that reads is taken for the end of an overload,
+ *    and a task goes in before its delay; or a list that cannot be read holds the queue for good; or what the owner must
+ *    do first stays said once it is done.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { AgentStatus } from '../../../electron/types';
@@ -311,6 +315,61 @@ describe('a pause Tars set always ends by itself, or says what to do', () => {
     answer('approve its model server');
     await reading;
     expect(paused(agent)).toEqual({ since: 5, why: 'paused by you' });
+  });
+});
+
+describe("W16: one of the owner's own model servers refused, and Tars can read its list of models for free", () => {
+  const MINUTE = 60_000;
+  const DOWN = ['server_error', 'API Error: 503 Service Unavailable'] as const;
+
+  it('while the list says it is down, no task leaves the queue; once it reads, the first goes in', async () => {
+    const agent = withQueue({ endpointId: 'ep-000001' });
+    fails(agent, DOWN, 0);
+    for (const minutes of [2, 4, 30, 60, 600]) {
+      await checkModelWaits(minutes * MINUTE);
+      expect(paused(agent)?.why, `after ${minutes} minutes`).toMatch(/refused to answer/);
+    }
+    expect(line(agent)).toEqual(['second', 'third']);
+    reachable.mockResolvedValue(true);
+    await checkModelWaits(601 * MINUTE);
+    expect(paused(agent)).toBeUndefined();
+    expect(line(agent)).toEqual(['second', 'third']);
+  });
+
+  it('a list that reads, that says nothing or that cannot be read leaves the delays as they are', async () => {
+    const reads: Array<[string, () => Promise<unknown>]> = [
+      ['reads', async () => true], ['says nothing', async () => undefined], ['cannot be read', async () => { throw new Error('no settings'); }],
+    ];
+    for (const [what, read] of reads) {
+      reachable.mockImplementation(read);
+      const agent = withQueue({ endpointId: 'ep-000001' });
+      let at = 0;
+      for (const minutes of [2, 4]) {
+        fails(agent, DOWN, at);
+        await checkModelWaits(at + minutes * MINUTE - 1);
+        expect(paused(agent), `${what}: before ${minutes} minutes`).toBeDefined();
+        at += minutes * MINUTE;
+        await checkModelWaits(at);
+        expect(paused(agent), `${what}: after ${minutes} minutes`).toBeUndefined();
+      }
+    }
+  });
+
+  it('what the owner must do first is said while it is to do, and no longer once it is done', async () => {
+    const agent = withQueue({ endpointId: 'ep-000001' });
+    fails(agent, DOWN, 5);
+    reachable.mockResolvedValue('approve its model server');
+    await checkModelWaits(10 * MINUTE);
+    expect(paused(agent)).toEqual({ since: 5, why: 'approve its model server' });
+    for (const read of [false, true]) {
+      reachable.mockResolvedValue('approve its model server');
+      await checkModelWaits(6);
+      reachable.mockResolvedValue(read);
+      await checkModelWaits(7);
+      expect(paused(agent)?.why, String(read)).toMatch(/refused to answer/);
+    }
+    await checkModelWaits(5 + 2 * MINUTE);
+    expect(paused(agent)).toBeUndefined();
   });
 });
 

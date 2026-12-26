@@ -13,7 +13,8 @@ import type { MessageSender } from '../core/pty-manager';
  * was lost at a restart, with no list of what was lost, and a stop emptied the queue, so each item had to be sent
  * again by hand. The line of core/one-task.ts is written here at each change, with what hands each item over again
  * (its `replay`, set by the route that queued it), and restored at the next launch, paused: nothing goes in before
- * the owner or the orchestrator resumes it, and the orchestrator is told what waits.
+ * the owner or the orchestrator resumes it, and the orchestrator is told what waits. The pause Tars sets while a model
+ * does not answer is not written: what would lift it ends with Tars (model-wait.ts).
  *
  * In ~/.tars-private (0600): what one agent sent another is not for every agent to read, and ~/.tars is handed to
  * every agent. Only an item Tars can hand over again is kept.
@@ -35,7 +36,7 @@ export function keepQueue(queue: OneTaskQueue): void {
   unsubscribe?.();
   const save = () => {
     try {
-      writeSecretFileSync(QUEUES_FILE(), `${JSON.stringify({ version: VERSION, ...keptOf(queue.snapshot()) }, null, 2)}\n`);
+      writeSecretFileSync(QUEUES_FILE(), `${JSON.stringify({ version: VERSION, ...keptOf(queue.snapshotToKeep()) }, null, 2)}\n`);
     } catch (err) {
       console.warn('[agent-queues] the queues could not be kept:', err instanceof Error ? err.message : err);
     }
