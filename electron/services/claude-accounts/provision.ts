@@ -125,8 +125,9 @@ function readJsonOrUndefined(file: string): Record<string, unknown> | undefined 
   let text: string;
   try {
     text = fs.readFileSync(file, 'utf-8');
-  } catch {
-    return undefined;
+  } catch (err) {
+    // Only a file that is not there is none: one the system refuses holds something nobody has read.
+    return (err as NodeJS.ErrnoException).code === 'ENOENT' ? undefined : 'unreadable';
   }
   try {
     const parsed = JSON.parse(text);
@@ -140,14 +141,14 @@ function readJsonOrUndefined(file: string): Record<string, unknown> | undefined 
  * What would sign every account in with one credential, by name, never by
  * value: in ~/.claude/settings.json (its keys and its env) and in Tars's own
  * environment, which every CLI inherits. A provider switch turned on counts:
- * Bedrock, Vertex and the others sign in with their own credentials. A settings.json that does not parse
+ * Bedrock, Vertex and the others sign in with their own credentials. A settings.json that cannot be read
  * is named too, since nobody can tell what it holds.
  */
 export function claudeCredentialOverrides(home: string = os.homedir(), env: NodeJS.ProcessEnv = process.env): string[] {
   const found: string[] = [];
   const settings = readJsonOrUndefined(path.join(home, '.claude', 'settings.json'));
   if (settings === 'unreadable') {
-    found.push('~/.claude/settings.json, which does not parse');
+    found.push('~/.claude/settings.json, which cannot be read');
   } else if (settings) {
     for (const key of CREDENTIAL_KEYS) if (settings[key] !== undefined) found.push(`${key} in ~/.claude/settings.json`);
     const settingsEnv = settings.env && typeof settings.env === 'object' ? settings.env as Record<string, unknown> : {};

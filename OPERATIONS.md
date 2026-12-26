@@ -1463,9 +1463,9 @@ To look: `cat ~/.tars-private/run-state.json`. To get a normal start: quit Tars,
 `migrateFromClaudeManager()` runs on every boot. If `~/.claude-manager` exists it copies
 `agents.json`, `agents.backup.json`, `app-settings.json`, `kanban-tasks.json`,
 `scheduler-metadata.json`, `telegram-downloads/`, `scripts/` (**skipping anything that
-already exists in `~/.tars`**) then `rm -rf`s the old directory. It is one-way and
-destructive of the source. Back up `~/.claude-manager` before first launch of a renamed build
-if you care about it.
+already exists in `~/.tars`**), then deletes the old directory if everything in it was copied by
+that run. A copy that failed, a file skipped, or anything the list does not name keeps the whole
+directory; the log says which (`Left ~/.claude-manager as it is`).
 
 ### Recovering `agents.json`
 
@@ -2417,9 +2417,10 @@ provider's config and restart Tars.
 ### Bundled skills
 
 `installBundledSkills()` runs at the end of `setupMcpOrchestrator()`. Its `bundledSkills` list
-is currently **empty**; what it does do is *remove* stale `world-builder` skill directories
-from every provider's skill dir, and only when the `SKILL.md` content matches
-`/dorothy-world|create_zone|PokAImon/i`, so a user's own skill of that name is left alone.
+is currently **empty**; what it does do is *remove* the stale `world-builder/SKILL.md`
+from every provider's skill dir, and only when its content matches
+`/dorothy-world|create_zone|PokAImon/i`, so a user's own skill of that name is left alone. The
+folder goes only when nothing else is in it, and a folder that is a link is left alone.
 `skills/` in the repo holds `remember.md`.
 
 ### When an agent cannot see a tool

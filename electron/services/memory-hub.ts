@@ -150,6 +150,13 @@ function readObsidianNotes(settings: MemorySettings): { file: string; vault: str
   return out;
 }
 
+/** Adds a note at the end of a file, after one blank line. What the file holds is never written again. */
+function addNote(file: string, content: string): void {
+  const held = fs.existsSync(file) ? fs.readFileSync(file, 'utf-8') : '';
+  const gap = !held.trim() || /\n\r?\n$/.test(held) ? '' : held.endsWith('\n') ? '\n' : '\n\n';
+  fs.appendFileSync(file, `${gap}${content.trim()}\n`);
+}
+
 function writeObsidianNote(settings: MemorySettings, content: string, file?: string): { success: boolean; error?: string; path?: string } {
   const vault = obsidianVaults(settings)[0];
   if (!vault) return { success: false, error: 'No Obsidian vault is set up in Settings > Memory' };
@@ -160,9 +167,7 @@ function writeObsidianNote(settings: MemorySettings, content: string, file?: str
     const dir = path.join(vault, 'Tars');
     fs.mkdirSync(dir, { recursive: true });
     const target = path.join(dir, name);
-    const previous = fs.existsSync(target) ? fs.readFileSync(target, 'utf-8').trimEnd() : '';
-    const next = previous ? `${previous}\n\n${content.trim()}\n` : `${content.trim()}\n`;
-    fs.writeFileSync(target, next);
+    addNote(target, content);
     return { success: true, path: target };
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : String(err) };
@@ -536,9 +541,7 @@ export function writeProjectMemory(projectPath: string, content: string, file = 
   try {
     fs.mkdirSync(dir, { recursive: true });
     const target = path.join(dir, file);
-    const previous = fs.existsSync(target) ? fs.readFileSync(target, 'utf-8').trimEnd() : '';
-    const next = previous ? `${previous}\n\n${content.trim()}\n` : `${content.trim()}\n`;
-    fs.writeFileSync(target, next);
+    addNote(target, content);
     return { success: true, path: target };
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : String(err) };

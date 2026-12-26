@@ -1,7 +1,7 @@
 /**
  * A table taken out of a TOML file (codex's and grok's config.toml, written by their providers and the MCP page),
  * line by line: its header and every line up to the next table header or the file's end, and nothing of the line
- * before it.
+ * before it. The comments after its last key stay: they belong to what follows.
  *
  * The remover it replaces was one regex, copied in three files, that began with `\n?`: a table no blank line
  * separated from the line before it took that line's newline with it, so the line ran into whatever followed. On
@@ -23,16 +23,19 @@ export function removeTomlTable(content: string, key: string): string {
   const isTable = (line: string) => HEADER.exec(line)?.[1] === `[${key}]`;
   const out: string[] = [];
   let removing = false;
-  let removedAtEnd = false;
+  // While removing: the comments since its last key, and the blank lines among them.
+  let since: string[] = [];
   for (const line of lines) {
-    if (removing && HEADER.test(line)) removing = false;
-    if (!removing && isTable(line)) removing = true;
-    if (removing) removedAtEnd = true;
-    else { out.push(line); removedAtEnd = false; }
+    if (removing && HEADER.test(line)) { removing = false; out.push(...since); }
+    if (!removing && isTable(line)) { removing = true; since = []; }
+    if (!removing) out.push(line);
+    else if (/^\s*#/.test(line) || (since.length > 0 && !line.trim())) since.push(line);
+    else since = [];
   }
+  if (removing) out.push(...since);
   if (out.length === lines.length) return content;
   // A table removed from the end leaves no blank lines behind it.
-  if (removedAtEnd) while (out.length && out[out.length - 1].trim() === '') out.pop();
+  if (removing) while (out.length && out[out.length - 1].trim() === '') out.pop();
   const text = out.join('\n');
   return text === '' || text.endsWith('\n') ? text : `${text}\n`;
 }

@@ -13,6 +13,10 @@ import type { HermesConnection } from '../../../electron/types/hermes';
  * the image endpoint answers "Upload payload must be an image" and a relative
  * path answers "Path must be absolute". Both of those 400s were observed
  * against JeanBrasse's gateway, and a mocked `hermesRequest` would assert none of it.
+ *
+ * Written before their code (26/12): two files of the same name sent one after the other are one file on the gateway,
+ * the second over the first, which a conversation still names. Each is stored under a name of its own, its given name
+ * whole at the end of it; the Chat goes on showing the given name.
  */
 
 interface Received {
@@ -88,9 +92,20 @@ describe('uploadHermesAttachment', () => {
     expect(result.success).toBe(true);
     expect(received[0].pathname).toBe('/api/files/upload');
     // `~`-rooted counts as absolute to the gateway; a bare relative path does not.
-    expect(received[0].body.path).toBe('~/.hermes/uploads/brief.pdf');
+    expect(received[0].body.path).toMatch(/^~\/\.hermes\/uploads\/[0-9a-f]{8}-brief\.pdf$/);
     expect(received[0].body.overwrite).toBe(true);
     if (result.success) expect(result.attachment.isImage).toBe(false);
+    if (result.success) expect(result.attachment.name).toBe('brief.pdf');
+  });
+
+  it('stores two files of the same name apart', async () => {
+    reset();
+    reply = { status: 200, body: { ok: true, path: '/root/.hermes/uploads/x' } };
+    for (const base64 of ['b25l', 'dHdv']) {
+      await uploadHermesAttachment(conn(), { name: 'brief.pdf', mimeType: 'application/pdf', base64, bytes: 3 });
+    }
+    expect(received).toHaveLength(2);
+    expect(received[0].body.path).not.toBe(received[1].body.path);
   });
 
   it('cannot be made to write outside the upload directory', async () => {
@@ -101,7 +116,7 @@ describe('uploadHermesAttachment', () => {
       name: '../../../etc/passwd', mimeType: 'text/plain', base64: 'aGk=', bytes: 3,
     });
 
-    expect(received[0].body.path).toBe('~/.hermes/uploads/passwd');
+    expect(received[0].body.path).toMatch(/^~\/\.hermes\/uploads\/[0-9a-f]{8}-passwd$/);
   });
 
   it('keeps the name intact', async () => {
@@ -115,7 +130,7 @@ describe('uploadHermesAttachment', () => {
     // Written out because an over-eager sanitiser is easy to get wrong and
     // silent when it is: an earlier one stripped digits, capitals and every
     // letter in "f", turning brief.pdf into brie.pd.
-    expect(received[0].body.path).toBe('~/.hermes/uploads/Q3 Report v2.final.pdf');
+    expect(received[0].body.path).toMatch(/^~\/\.hermes\/uploads\/[0-9a-f]{8}-Q3 Report v2\.final\.pdf$/);
   });
 
   it('reports the gateway\'s own refusal rather than a generic failure', async () => {

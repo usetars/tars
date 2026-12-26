@@ -253,15 +253,19 @@ async function installBundledSkills(): Promise<void> {
 
   // Older Tars versions copied world-builder into every provider's skill
   // dir; agents still list it although its MCP tools are gone. Remove those
-  // copies, but only when the content is recognizably ours.
+  // copies, but only when the content is recognizably ours, and only the file
+  // Tars wrote: what a person put beside it stays, and so does a folder that
+  // is a link, which Tars never made.
   for (const provider of providers) {
     for (const dir of provider.getSkillDirectories()) {
-      const staleFile = path.join(dir, 'world-builder', 'SKILL.md');
+      const folder = path.join(dir, 'world-builder');
+      const staleFile = path.join(folder, 'SKILL.md');
       try {
-        if (fs.existsSync(staleFile)) {
+        if (fs.existsSync(staleFile) && !fs.lstatSync(folder).isSymbolicLink()) {
           const content = fs.readFileSync(staleFile, 'utf-8');
           if (/dorothy-world|create_zone|PokAImon/i.test(content)) {
-            fs.rmSync(path.join(dir, 'world-builder'), { recursive: true, force: true });
+            fs.rmSync(staleFile);
+            if (fs.readdirSync(folder).length === 0) fs.rmdirSync(folder);
             console.log(`[${provider.id}] removed stale world-builder skill from ${dir}`);
           }
         }
