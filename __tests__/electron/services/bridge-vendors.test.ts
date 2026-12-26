@@ -22,6 +22,8 @@ import type { AddressInfo } from 'net';
  * W9. The address found outlives its key: another key is sent to it with a conversation, unasked.
  * W10. A key no address takes is not said to be refused, to the agent or to Settings; or one no address answered for is.
  * W11. Settings' question sends a conversation, or is asked of a service that has one address.
+ * W12. A key saved with a line break inside is quoted in the log or in the answer, by the error of the request it does
+ *     not fit.
  */
 
 const TOKEN = 'b'.repeat(64);
@@ -140,6 +142,17 @@ describe('each vendor at its own address, with its own key', () => {
     expect(r.text).toContain('refused 401');
     expect(asked).toHaveLength(1);
     expect(r.text + JSON.stringify(log.mock.calls)).not.toContain('key-of-');
+    log.mockRestore();
+  });
+
+  it.each([['nvidia', 'nvidiaApiKey'], ['qwen', 'qwenApiKey'], ['custom', 'customOpenAIApiKey']])('W12. %s: a key with a line break inside is refused here, and never quoted', async (vendor, field) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    box.settings = { ...KEYS, customOpenAIBaseUrl: 'https://custom.invalid/v1', [field]: 'key-of-\nsomebody' };
+    const r = await ask(vendor);
+    expect(r.status).toBe(401);
+    expect(JSON.parse(r.text).error.message).toMatch(/^Key refused/);
+    expect(asked).toEqual([]);
+    expect(r.text + JSON.stringify(log.mock.calls)).not.toMatch(/key-of-|somebody/);
     log.mockRestore();
   });
 
@@ -270,6 +283,8 @@ describe('what Settings is told of a key', () => {
     expect(await state('qwenApiKey')).toBe('unknown');
     silent = [models(WORLD)];
     expect(await state('qwenApiKey')).toBe('unknown');
+    box.settings = { ...KEYS, qwenApiKey: 'key-of-\nsomebody' };
+    expect(await state('qwenApiKey')).toBe('refused');
     expect(told).toEqual([]);
   });
 

@@ -17,6 +17,8 @@ import * as fs from 'node:fs';
  *     click on it saves the opposite of what was meant.
  * N7. The window's list of switches parts from the engine's.
  * N8. A refused field, or a blank key, turns something on.
+ * N9. (The second reader's L1.) A key with a line break inside is kept: it fits no request, and the error that says so
+ *     quotes it.
  */
 
 import { DATA_DIR, PRIVATE_DIR } from '../../../electron/constants';
@@ -64,6 +66,15 @@ describe('a key set or cleared moves its own switch', () => {
   it('N8. a blank key turns nothing on, and a field Settings does not set changes nothing', () => {
     expect(set(settings(), 'mimoApiKey', '   ').mimoEnabled).toBe(false);
     expect(setSecret(settings(), 'mimoEnabled', 'x').ok).toBe(false);
+  });
+
+  it('N9. a key with a line break inside is refused, without being quoted; the ones around it are only trimmed', () => {
+    for (const broken of ['k-inv\nented', 'k-inv\r\nented', 'k-inv\u0000ented']) {
+      const r = setSecret(settings(), 'mimoApiKey', broken);
+      expect(r.ok).toBe(false);
+      expect(JSON.stringify(r)).not.toContain('k-inv');
+    }
+    expect(set(settings(), 'mimoApiKey', '\n k-invented\r\n').mimoApiKey).toBe('k-invented');
   });
 });
 
