@@ -241,9 +241,14 @@ describe('main.ts', () => {
     // 2.0.4 hands it main's onFatalError and what an agent tool error may name (error-report-start-coverage.test.ts).
     expect(main).toMatch(/startErrorReports\(\(\) => appSettings\.errorReportsEnabled === true[,)]/);
     expect(main.indexOf('startErrorReports(')).toBeLessThan(main.indexOf('app.whenReady()'));
-    const setters = main.match(/setAppSettings: \([^)]*\)[^\n]*=> \{[^}]*\}/g) ?? [];
+    // Every place that replaces them goes through one function since 2.1.3, as does what a file read again brings back.
+    const setters = main.match(/setAppSettings: [^\n]*/g) ?? [];
     expect(setters.length).toBeGreaterThanOrEqual(2);
-    for (const setter of setters) expect(setter, setter).toContain('errorReports.sync()');
+    for (const setter of setters) expect(setter).toBe('setAppSettings: holdAppSettings,');
+    const body = (name: string) => main.match(new RegExp(`\\nfunction ${name}\\([^]*?\\n\\}`))?.[0];
+    expect(body('holdAppSettings')).toContain('followAppSettings();');
+    expect(body('settingsBack')).toContain('followAppSettings();');
+    expect(body('followAppSettings')).toContain('errorReports.sync()');
   });
 });
 
