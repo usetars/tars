@@ -90,9 +90,10 @@ const withNewline = (text: string) => (text === '' || text.endsWith('\n') ? text
  * rewrites when its user trusts a folder (providers/codex-cli.ts), grok's. The same care, and `update` says what the
  * file becomes from what it holds (undefined: there is none), or undefined to leave it. A read that fails for any
  * reason but the file's absence throws, and nothing is written: a config that could not be read was never one to
- * replace. `parse` throws on what is not the file's language: a text that would not parse is never written
- * ('refused'), and the previous file stays. `asIs`: written exactly as `update` returns it, its end included, for a
- * change that takes something out and must leave every other byte of a person's file (utils/cut-entry.ts).
+ * replace. `parse` throws on what is not the file's language: a text that would not parse is never written, nor is one
+ * over a file that does not parse now ('refused'), and the previous file stays. `asIs`: written exactly as `update`
+ * returns it, its end included, for a change that takes something out and must leave every other byte of a person's
+ * file (utils/cut-entry.ts).
  */
 export function updateSharedTextSync(
   filePath: string,
@@ -105,15 +106,15 @@ export function updateSharedTextSync(
     const text = asIs ? next : withNewline(next);
     if (text === before) return 'unchanged';
     if (parse) {
-      try { parse(text); } catch { return 'refused'; }
+      try { if (before !== undefined) parse(before); parse(text); } catch { return 'refused'; }
     }
     return { write: text };
   }, createMode, parse) as Exclude<SharedJsonOutcome, 'unreadable'>;
 }
 
 /**
- * A CLI's JSON config written whole from what Tars computed (gemini's and amp's settings, the MCP page's files,
- * Qwen Code's per-agent settings): as updateSharedJsonSync writes, whatever the file held.
+ * A CLI's JSON config written whole from what Tars computed (amp's settings, Qwen Code's per-agent ones): as
+ * updateSharedJsonSync writes, whatever the file held. Never from a person's file that could not be read.
  */
 export function writeSharedJsonSync(filePath: string, value: unknown, { createMode = 0o600 }: { createMode?: number } = {}): SharedJsonOutcome {
   const text = `${JSON.stringify(value, null, 2)}\n`;

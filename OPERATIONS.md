@@ -2474,6 +2474,10 @@ edit to the command will be overwritten on next boot.
 Separate scripts from `hooks/gemini/`: `session-start.sh`, `user-prompt-submit.sh`,
 `post-tool-use.sh`, `on-stop.sh`, `session-end.sh`, `notification.sh`.
 
+A file that is not strict JSON (a comment, a comma too many) is left as it is, and the log says
+`Gemini hooks not configured`: Tars then hears nothing of that agent's turns until the file is
+mended and Tars started again. Until 2.1.3 it was replaced by Tars's hooks alone on macOS and Linux.
+
 ### What the hooks do
 
 - `session-start.sh`: POSTs `{agent_id, session_id, status: idle, source}` to
