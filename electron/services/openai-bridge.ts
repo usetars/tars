@@ -4,6 +4,7 @@ import { Readable } from 'stream';
 import { OPENAI_BRIDGE_PORT } from '../constants';
 import { bridgeAuthorized } from './bridge-token';
 import { readAppSettingsFromDisk, isValidOpenAIBaseUrl } from '../providers/cli-provider';
+import { plainText, withoutKey } from './key-out-of-answer';
 import type { AppSettings } from '../types';
 
 /**
@@ -89,35 +90,42 @@ import type { AppSettings } from '../types';
  *  take none) rather than a hard failure - only a missing base URL is fatal,
  *  which is what a vendor whose key is gone resolves to. */
 interface BridgeUpstream {
+  /** As Settings names it, for what an agent is told. */
+  name: string;
   resolveBaseUrl(settings: Partial<AppSettings>): string | null;
-  /** A vendor with two addresses, a key working at one only: the other one, the vendor's name, and its key's setting.
-   *  A conversation goes to the one that has taken the key, and to no other (addressFor). */
-  second?: { baseUrl: string; name: string; keyField: keyof AppSettings };
+  /** A vendor with two addresses, a key working at one only: the other one, and its key's setting. A conversation goes
+   *  to the one that has taken the key; where that is not known, to the first, then to this one if it refuses the key. */
+  second?: { baseUrl: string; keyField: keyof AppSettings };
   resolveApiKey(settings: Partial<AppSettings>): string | null;
 }
 
 const UPSTREAMS: Record<string, BridgeUpstream> = {
   venice: {
+    name: 'Venice AI',
     resolveBaseUrl: () => 'https://api.venice.ai/api/v1',
     resolveApiKey: (s) => s.veniceApiKey || null,
   },
   // The three below: addresses from each vendor's own documentation, read on 2026-12-26.
   nvidia: {
+    name: 'NVIDIA NIM',
     resolveBaseUrl: (s) => (s.nvidiaApiKey ? 'https://integrate.api.nvidia.com/v1' : null),
     resolveApiKey: (s) => s.nvidiaApiKey || null,
   },
   nous: {
+    name: 'Nous Portal',
     resolveBaseUrl: (s) => (s.nousPortalApiKey ? 'https://inference-api.nousresearch.com/v1' : null),
     resolveApiKey: (s) => s.nousPortalApiKey || null,
   },
   // Alibaba Cloud Model Studio. A key works in the region it was made in and is refused elsewhere (401), and does not
   // say which: the international address is asked, then the Chinese one.
   qwen: {
+    name: 'Qwen',
     resolveBaseUrl: (s) => (s.qwenApiKey ? 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1' : null),
-    second: { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', name: 'Qwen', keyField: 'qwenApiKey' },
+    second: { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', keyField: 'qwenApiKey' },
     resolveApiKey: (s) => s.qwenApiKey || null,
   },
   custom: {
+    name: 'Your custom server',
     // User-supplied, so it is trimmed of trailing slashes the same way every
     // other base-url field in this codebase is, and validated (protocol +
     // parses at all) before it is ever handed to fetch(); see
@@ -144,39 +152,103 @@ const printOf = (key: string) => crypto.createHash('sha256').update(key).digest(
 /** How long an address has to say whether it takes a key. */
 const KEY_QUESTION_MS = 15_000;
 
-type Address = { baseUrl: string } | { refused: true } | { unsaid: number };
+type Address = { baseUrl: string } | { refused: true } | { unsaid: string[] };
 
 /**
  * The address of a two-address vendor that takes this key: the one kept, or the first to answer its list of models,
  * a request that carries the key and no conversation. The second is asked only when the first refuses the key (401).
- * An address that answers anything else has not said, and nothing more is sent.
+ * Any other answer, or none, says nothing of the key: `unsaid` holds the addresses that have not refused it, and the
+ * conversation finds out (handleMessages). Nobody has seen what the vendor answers there to a real key.
  */
 async function addressFor(upstreamId: string, baseUrls: string[], apiKey: string, signal?: AbortSignal): Promise<Address> {
-  const print = printOf(apiKey);
   const kept = taken.get(upstreamId);
-  if (kept?.print === print) return { baseUrl: kept.baseUrl };
+  if (kept?.print === printOf(apiKey)) return { baseUrl: kept.baseUrl };
   taken.delete(upstreamId);
   const limit = AbortSignal.timeout(KEY_QUESTION_MS);
-  for (const baseUrl of baseUrls) {
-    const res = await fetch(`${baseUrl}/models`, {
-      headers: { Authorization: `Bearer ${apiKey}` },
-      redirect: 'manual',
-      signal: signal ? AbortSignal.any([signal, limit]) : limit,
-    });
+  for (const [i, baseUrl] of baseUrls.entries()) {
+    let res: Response;
+    try {
+      res = await fetch(`${baseUrl}/models`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        redirect: 'manual',
+        signal: signal ? AbortSignal.any([signal, limit]) : limit,
+      });
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      return { unsaid: baseUrls.slice(i) };
+    }
     await res.body?.cancel();
     if (res.ok) {
-      taken.set(upstreamId, { print, baseUrl });
+      keepAddress(upstreamId, apiKey, baseUrl);
       return { baseUrl };
     }
-    if (res.status !== 401) return { unsaid: res.status };
+    if (res.status !== 401) return { unsaid: baseUrls.slice(i) };
   }
   return { refused: true };
 }
+
+const keepAddress = (upstreamId: string, apiKey: string, baseUrl: string) => taken.set(upstreamId, { print: printOf(apiKey), baseUrl });
 
 /** A key a request's header takes. One that does not fit never reaches fetch, whose error quotes it. */
 const fitsHeader = (key: string) => /^[\x20-\x7e]+$/.test(key);
 
 const keyRefused = (name: string) => `Key refused: ${name} does not take the key set in Tars. Paste another in Settings, AI providers, ${name}.`;
+
+/** What is read of an answer that is no success, and how much of its words an agent is given. */
+const FAILURE_BYTES = 256 * 1024;
+const FAILURE_MS = 10_000;
+const FAILURE_WORDS = 2000;
+
+/** A vendor's words for an agent, without the key; null when Tars cannot make sure it is not in them. */
+function cleanWords(text: string, apiKey: string | null): string | null {
+  const clean = withoutKey(text, apiKey);
+  return clean === null ? null : clean.trim().slice(0, FAILURE_WORDS);
+}
+
+/** What a vendor answered in place of a model, read whole: null when it is too long, cut, not text, or may hold the key. */
+async function wordsOf(upstream: Response, apiKey: string | null): Promise<string | null> {
+  const reader = upstream.body?.getReader();
+  if (!reader) return '';
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  let whole = true;
+  const stop = () => { whole = false; reader.cancel().catch(() => { /* gone already */ }); };
+  const timer = setTimeout(stop, FAILURE_MS);
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > FAILURE_BYTES) { stop(); break; }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+  const text = whole ? plainText(Buffer.concat(chunks)) : null;
+  return text === null ? null : cleanWords(text, apiKey);
+}
+
+/** What happened, then the vendor's words for it (wordsOf). */
+function because(what: string, words: string | null): string {
+  if (words === null) return `${what}. Its words are not shown: Tars could not make sure that the key is not in them.`;
+  return words ? `${what}: ${words}` : `${what}, with no reason.`;
+}
+
+/** What an agent is told of an answer that is no success. */
+async function failureOf(upstreamId: string, upstream: Response, apiKey: string | null): Promise<string> {
+  const { name } = UPSTREAMS[upstreamId];
+  // A refused key in Tars's words alone: a vendor may show a part of it. The user's own server may mean something else.
+  if (upstream.status === 401 && upstreamId !== 'custom') {
+    await upstream.body?.cancel();
+    return keyRefused(name);
+  }
+  const words = await wordsOf(upstream, apiKey);
+  if (upstream.status !== 403) return because(`${name} answered HTTP ${upstream.status}`, words);
+  return `${because(`${name} refused the request (HTTP 403)`, words)} Look at its key in Settings, AI providers, and at what your account there may use.`;
+}
 
 /**
  * Whether a vendor takes the key Settings holds under `field`, for Settings to say. Asked without a conversation, and
@@ -373,6 +445,8 @@ function stopReasonFor(finishReason: string): string {
   return Object.hasOwn(STOP_REASON_MAP, finishReason) ? STOP_REASON_MAP[finishReason] : 'end_turn';
 }
 
+const noAnswer = (name: string, words: string | null) => because(`${name} gave no model's answer`, words);
+
 export function openAIResponseToAnthropic(json: Json, requestedModel: string): Record<string, unknown> {
   const choice = asObj(asArr(json.choices)[0]);
   const message = asObj(choice.message);
@@ -410,7 +484,11 @@ function sseWrite(res: http.ServerResponse, event: string, data: unknown): void 
   res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
-async function streamOpenAIAsAnthropic(upstream: Response, res: http.ServerResponse, requestedModel: string): Promise<void> {
+/**
+ * The vendor's stream, as Claude Code reads one. False when no model answered in it, or an error ended it: the agent is
+ * told, with the vendor's words, where an empty message would leave it silent.
+ */
+async function streamOpenAIAsAnthropic(upstream: Response, res: http.ServerResponse, requestedModel: string, name: string, apiKey: string | null): Promise<boolean> {
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache',
@@ -433,33 +511,44 @@ async function streamOpenAIAsAnthropic(upstream: Response, res: http.ServerRespo
   const toolBlocks = new Map<number, { index: number; id: string; name: string }>();
   let finishReason: string | null = null;
   let outputTokens = 0;
+  /** What came that is no part of an answer: an error, a page. */
+  let stray = '';
+  const keepStray = (text: string) => { if (stray.length <= FAILURE_BYTES) stray += `${text}\n`; };
+  let failed = false;
 
   // Response.body is a web ReadableStream; Readable.fromWeb gives it a typed,
   // guaranteed async iterator rather than relying on lib.dom for one.
-  const nodeStream = Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]);
+  const nodeStream = upstream.body ? Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]) : [];
   const decoder = new TextDecoder();
   let buffer = '';
 
-  for await (const chunk of nodeStream) {
-    buffer += decoder.decode(chunk as Buffer, { stream: true });
+  reading: for await (const chunk of nodeStream) {
+    buffer = (buffer + decoder.decode(chunk as Buffer, { stream: true })).replace(/\r\n/g, '\n');
     let idx: number;
     while ((idx = buffer.indexOf('\n\n')) !== -1) {
       const rawEvent = buffer.slice(0, idx);
       buffer = buffer.slice(idx + 2);
       const line = rawEvent.split('\n').find((l) => l.startsWith('data:'));
-      if (!line) continue;
+      if (!line) { keepStray(rawEvent); continue; }
       const data = line.slice(5).trim();
       if (data === '[DONE]') continue;
 
       let parsed: Json;
-      try { parsed = JSON.parse(data); } catch { continue; }
+      try { parsed = JSON.parse(data); } catch { keepStray(data); continue; }
+
+      // Some services write it with no `error`: a message, and no choice.
+      if (parsed.error || (typeof parsed.message === 'string' && !asArr(parsed.choices).length)) {
+        stray = data;
+        failed = true;
+        break reading;
+      }
 
       if (parsed.usage) {
         outputTokens = asNum(asObj(parsed.usage).completion_tokens) || outputTokens;
       }
 
       const choice = asObj(asArr(parsed.choices)[0]);
-      if (!choice.delta && !choice.finish_reason) continue;
+      if (!choice.delta && !choice.finish_reason) { keepStray(data); continue; }
       const delta = asObj(choice.delta);
 
       if (typeof delta.content === 'string' && delta.content.length > 0) {
@@ -495,6 +584,14 @@ async function streamOpenAIAsAnthropic(upstream: Response, res: http.ServerRespo
     }
   }
 
+  if (failed || (nextIndex === 0 && !finishReason)) {
+    const said = failed ? stray : stray + buffer;
+    const words = said.length > FAILURE_BYTES ? null : cleanWords(said, apiKey);
+    sseWrite(res, 'error', { type: 'error', error: { type: 'api_error', message: noAnswer(name, words) } });
+    res.end();
+    return false;
+  }
+
   if (textOpen) sseWrite(res, 'content_block_stop', { type: 'content_block_stop', index: textIndex });
   for (const block of toolBlocks.values()) {
     sseWrite(res, 'content_block_stop', { type: 'content_block_stop', index: block.index });
@@ -507,6 +604,7 @@ async function streamOpenAIAsAnthropic(upstream: Response, res: http.ServerRespo
   });
   sseWrite(res, 'message_stop', { type: 'message_stop' });
   res.end();
+  return true;
 }
 
 // ── /v1/messages/count_tokens ────────────────────────────────────────
@@ -566,53 +664,71 @@ async function handleMessages(
   // that carries nothing rather than treating it as absent.
   if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
 
-  const second = UPSTREAMS[upstreamId].second;
-  let base = baseUrl;
+  const { name, second } = UPSTREAMS[upstreamId];
+  let bases = [baseUrl];
   if (second && apiKey) {
     const address = await addressFor(upstreamId, [baseUrl, second.baseUrl], apiKey, signal);
     if ('refused' in address) {
-      sendError(res, 401, 'authentication_error', keyRefused(second.name));
+      sendError(res, 401, 'authentication_error', keyRefused(name));
       return;
     }
-    if ('unsaid' in address) {
-      sendError(res, 502, 'api_error', `${second.name} did not say whether it takes the key (HTTP ${address.unsaid}), so nothing was sent to it. Try again.`);
+    bases = 'unsaid' in address ? address.unsaid : [address.baseUrl];
+  }
+
+  let refused: { status: number; message: string } | undefined;
+  for (const base of bases) {
+    let upstream: Response;
+    try {
+      upstream = await fetch(`${base}/chat/completions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(openAIBody),
+        signal,
+        // The conversation follows no redirect away from the address it is sent to.
+        ...(second ? { redirect: 'manual' as const } : {}),
+      });
+    } catch (err) {
+      if (signal.aborted) throw err;
+      const code = asStr(asObj((err as Error).cause).code);
+      sendError(res, 502, 'api_error', `${name} could not be reached${code ? ` (${code})` : ''}.`);
       return;
     }
-    base = address.baseUrl;
-  }
 
-  const upstream = await fetch(`${base}/chat/completions`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(openAIBody),
-    signal,
-    // The conversation follows no redirect away from the address that took the key.
-    ...(second ? { redirect: 'manual' as const } : {}),
-  });
+    if (upstream.status === 401 || upstream.status === 403) {
+      // The key stopped working where it was taken: the next request asks again which address takes it.
+      if (second && upstream.status === 401) taken.delete(upstreamId);
+      const message = await failureOf(upstreamId, upstream, apiKey);
+      // The key may be the other address's. Of two refusals, a 403 is the one that says why.
+      if (!refused || refused.status === 401) refused = { status: upstream.status, message };
+      continue;
+    }
 
-  // The key stopped working where it was taken: said, and the next request asks again which address takes it.
-  if (second && upstream.status === 401) {
-    await upstream.body?.cancel();
-    taken.delete(upstreamId);
-    sendError(res, 401, 'authentication_error', keyRefused(second.name));
+    if (!upstream.ok) {
+      sendError(res, upstream.status, 'api_error', await failureOf(upstreamId, upstream, apiKey));
+      return;
+    }
+
+    const answered = openAIBody.stream
+      ? await streamOpenAIAsAnthropic(upstream, res, asStr(anthropicBody.model), name, apiKey)
+      : await answerWhole(upstream, res, asStr(anthropicBody.model), name, apiKey);
+    if (answered && second && apiKey) keepAddress(upstreamId, apiKey, base);
     return;
   }
+  if (refused) sendError(res, refused.status, refused.status === 401 ? 'authentication_error' : 'permission_error', refused.message);
+}
 
-  if (!upstream.ok) {
-    const text = await upstream.text().catch(() => '');
-    sendError(res, upstream.status, 'api_error', text || `Upstream returned HTTP ${upstream.status}`);
-    return;
+/** The vendor's answer read whole, as Claude Code reads one. False when it is no model's, which the agent is told. */
+async function answerWhole(upstream: Response, res: http.ServerResponse, requestedModel: string, name: string, apiKey: string | null): Promise<boolean> {
+  const text = await upstream.text();
+  let json: Json = {};
+  try { json = asObj(JSON.parse(text)); } catch { /* no JSON: no model's answer */ }
+  if (!asArr(json.choices).length) {
+    sendError(res, 502, 'api_error', noAnswer(name, text.length > FAILURE_BYTES ? null : cleanWords(text, apiKey)));
+    return false;
   }
-
-  if (openAIBody.stream) {
-    await streamOpenAIAsAnthropic(upstream, res, asStr(anthropicBody.model));
-    return;
-  }
-
-  const json = asObj(await upstream.json());
-  const anthropicResponse = openAIResponseToAnthropic(json, asStr(anthropicBody.model));
   res.writeHead(200, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(anthropicResponse));
+  res.end(JSON.stringify(openAIResponseToAnthropic(json, requestedModel)));
+  return true;
 }
 
 function handleCountTokens(anthropicBody: Json, res: http.ServerResponse): void {
@@ -676,9 +792,12 @@ export function startOpenAIBridgeServer(): void {
       await handleMessages(body, res, upstreamId, baseUrl, upstream.resolveApiKey(settings), controller.signal);
     } catch (err) {
       console.error(`OpenAI bridge error (${upstreamId}):`, err);
+      const message = `${upstream.name} stopped in the middle of its answer.`;
       if (!res.headersSent) {
-        sendError(res, 500, 'api_error', String(err));
+        sendError(res, 502, 'api_error', message);
       } else {
+        // Only a stream has sent its head by then.
+        sseWrite(res, 'error', { type: 'error', error: { type: 'api_error', message } });
         res.end();
       }
     }
