@@ -9,7 +9,8 @@
  *   - what GitHub holds is compared with those same sha256;
  *   - a refusal says what is on GitHub by then, and the exact next step;
  *   - no token goes out in what is printed;
- *   - a command mistyped starts nothing: only --publish or --publish-built, with the version, sends anything.
+ *   - a command mistyped starts nothing: only --build-only builds, and only --publish-built sends, with the version and
+ *     the fingerprint of the build.
  *
  * A file built is a plain file: a link in its place is refused, whatever it
  * leads to.
@@ -52,7 +53,7 @@ function lettersApart(a, b) {
 /**
  * The option npm kept for itself, as it was typed: one of `options`, the start of one (--build), or one misspelt by two
  * letters at most. npm hands its own settings over the same way, and none of them is that close. An option further off
- * is not told from those: with nothing passed on the script only builds, and a word passed on is refused.
+ * is not told from those: the script then gets nothing, or a word that is no option, and refuses both.
  */
 function keptByNpm(argv, options) {
   const bare = name => name.replace(/[-_]/g, '');
@@ -63,15 +64,15 @@ function keptByNpm(argv, options) {
 }
 
 /**
- * What the command asks for, or a Refusal that shows the command to type: a command mistyped never publishes. With no
- * option it builds and sends nothing; publishing takes a word said on purpose and the number of the version. `built` is
- * what --publish-built takes after that number.
+ * What the command asks for, or a Refusal that shows the commands to type: a command mistyped neither builds nor
+ * publishes, and one with no option received does not either. Publishing takes the number of the version, then `built`,
+ * whose last word is the fingerprint of the build.
  *
  * Without the two dashes (`npm run release --dry-run`), or when a shell drops them, npm keeps the option, passes on what
  * is left, and only sets npm_config_dry_run: read there (keptByNpm).
  */
 export function askedOf({ argv, npmRun, script, built }) {
-  const takes = new Map([['--build-only', []], ['--dry-run', []], ['--publish', ['<version>']], ['--publish-built', ['<version>', ...built]]]);
+  const takes = new Map([['--dry-run', []], ['--build-only', []], ['--publish-built', ['<version>', ...built]]]);
   const refused = (why, options = [...takes.keys()]) => {
     const forms = options.map(option => [option, ...takes.get(option)].join(' '));
     return new Refusal(`${why}. Nothing was started. Type, with the two dashes before the option:${forms.map(form => `\n  ${npmRun} -- ${form}`).join('')}`
@@ -80,7 +81,11 @@ export function askedOf({ argv, npmRun, script, built }) {
 
   const kept = keptByNpm(argv, [...takes.keys()]);
   if (kept) throw refused(`npm kept --${kept} for itself, so this would have been another run than the one asked for`, takes.has(`--${kept}`) ? [`--${kept}`] : undefined);
-  const [option, ...words] = argv.length ? argv : ['--build-only'];
+  if (!argv.length) {
+    throw new Refusal('no option received: none was typed, or npm kept it for itself. Nothing was started. A release is two commands, the build, then that build published:'
+      + ['--build-only', '--publish-built'].map(option => `\n  ${[npmRun, '--', option, ...takes.get(option)].join(' ')}`).join(''));
+  }
+  const [option, ...words] = argv;
   if (!takes.has(option)) throw refused(`unknown option ${option || '""'}`);
   if (words.some(word => word.startsWith('-'))) throw refused(`${argv.join(' ')}: one option at a time`);
   const expected = takes.get(option);
