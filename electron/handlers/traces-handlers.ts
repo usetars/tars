@@ -13,7 +13,7 @@ import {
 import type { TraceFilter } from '../services/trace-store';
 import { CLOSED_MODELS_WARNING, traceDecision } from '../services/trace-gate';
 import {
-  dropConsentFile, followDeletion, recordConsent, settingsNotWritten, traceUploader, uploadPersistence,
+  followDeletion, giveConsent, settingsNotWritten, traceUploader, uploadPersistence,
 } from '../services/traces-runtime';
 import { whenAnswered } from '../services/trace-db';
 import type { WouldDelete } from '../services/trace-db-local';
@@ -358,20 +358,11 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     const t = traceSettingsOf(deps.getAppSettings());
     if (!t.uploadUrl) return { ok: false, error: 'Set the back-office address first.' };
     if (traceUploader().isDeletionOwed()) return { ok: false, error: 'The deletion of what was shared is not confirmed yet: delete again, or give it up.' };
-    const at = new Date().toISOString();
-    // Given once written, never only in memory, where the uploader reads it (the Audit's L2 on #599): its own file
-    // first, then the settings, and the file taken back when the settings cannot be written.
-    try {
-      recordConsent(at);
-    } catch (err) {
-      console.error('[traces] consent not written:', err);
-      return { ok: false, error: settingsNotWritten(err) };
-    }
-    const unsaved = apply({ ...deps.getAppSettings(), traces: { ...t, uploadConsentAt: at } });
-    if (unsaved) {
-      dropConsentFile();
-      return { ok: false, error: unsaved };
-    }
+    const now = new Date().toISOString();
+    // Given once written, never only in memory, where the uploader reads it (the Audit's L2 on #599).
+    const given = giveConsent(now, () => apply({ ...deps.getAppSettings(), traces: { ...t, uploadConsentAt: now } }));
+    if (!given.ok) return given;
+    const { at } = given;
     // Training follows the switch, on with it (the owner's decision of 01/12). A yes Tars could not write leaves
     // training off, and says so.
     const training = setTraining(true);

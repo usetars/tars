@@ -199,6 +199,39 @@ export function recordConsent(at: string): void {
   fs.writeFileSync(TRACES_CONSENT_FILE, at, { mode: 0o600 });
 }
 
+/** Said in place of the share line, and to whoever turns sharing on meanwhile. */
+const SETTINGS_NOT_READ = 'Tars cannot read your settings: nothing is shared for now.';
+
+/**
+ * The consent given at `at`: its own file first, then the settings (`save`, which says why it could not write them).
+ * Refused before either is written while the settings or the consent cannot be read: the settings may name the time the
+ * file holds, and a file with another time is taken for a deletion once they are back (reconcileConsent). When the
+ * settings cannot be written, the file holds again what it held. One that stands is given already.
+ */
+export function giveConsent(at: string, save: () => string | null): { ok: true; at: string } | { ok: false; error: string } {
+  if (deps?.unreadSettings?.()) return { ok: false, error: SETTINGS_NOT_READ };
+  const stands = uploadConsentAt();
+  if (stands) return { ok: true, at: stands };
+  const held = readKeptFile(TRACES_CONSENT_FILE, (text) => text);
+  if (held.is === 'unreadable') return { ok: false, error: `Tars cannot read your consent to share (${held.why}): nothing was changed.` };
+  let error: string | null;
+  try {
+    recordConsent(at);
+    error = save();
+  } catch (err) {
+    console.error('[traces] consent not written:', err);
+    error = settingsNotWritten(err);
+  }
+  if (error === null) return { ok: true, at };
+  try {
+    if (held.is === 'read') recordConsent(held.value);
+    else dropConsentFile();
+  } catch (err) {
+    console.error(`[traces] the consent's file could not be put back as it was: ${describeSecretFileError(err)}`);
+  }
+  return { ok: false, error };
+}
+
 /**
  * A file of the private folder gone, or emptied, which reads as nothing: a full volume takes the unlink, and a folder
  * that may not be written takes the truncate. Null once one holds, else the reason, which the log says too.
@@ -524,18 +557,19 @@ let persistRetry: NodeJS.Timeout | null = null;
 const PERSIST_RETRY_MS = 60_000;
 
 /** Which note `unsaved` carries, for the window to key on rather than on the words (src/types/electron.d.ts). */
-export type UnsavedKind = 'consent-held' | 'revoke-comes-back' | 'owed';
+export type UnsavedKind = 'consent-held' | 'revoke-comes-back' | 'owed' | 'unread';
 let unsavedKind: UnsavedKind | undefined;
 
 /**
  * What the settings' last write said when it failed, for the window, and which note it is; nothing once one held. Or,
- * in the same place, that the consent cannot be read.
+ * in the same place, that the settings or the consent cannot be read ('unread'), which the window says for Off.
  */
 export function uploadPersistence(): { unsaved?: string; unsavedKind?: UnsavedKind } {
   if (unsaved) return { unsaved, unsavedKind };
+  if (deps?.unreadSettings?.()) return { unsaved: SETTINGS_NOT_READ, unsavedKind: 'unread' };
   const consent = consentOf(deps?.getSettings());
   return consent.is === 'unread'
-    ? { unsaved: `Tars cannot read your consent to share (${consent.why}): nothing is sent for now. Sharing goes on by itself once Tars can read it, and nothing you sent is deleted.` }
+    ? { unsaved: `Tars cannot read your consent to share (${consent.why}): nothing is sent for now. Sharing goes on by itself once Tars can read it, and nothing you sent is deleted.`, unsavedKind: 'unread' }
     : {};
 }
 

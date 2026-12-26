@@ -3932,8 +3932,9 @@ export interface UploadState {
    *  - 'consent-held': a revoke not yet saved holds the consent back, and nothing is shared meanwhile;
    *  - 'revoke-comes-back': a revoke or withdrawal not yet saved whose consent file stays, so a restart would share
    *    again what it stopped;
-   *  - 'owed': any other write owed (a withdrawal whose file went, a deletion's bookkeeping). */
-  unsavedKind?: 'consent-held' | 'revoke-comes-back' | 'owed';
+   *  - 'owed': any other write owed (a withdrawal whose file went, a deletion's bookkeeping);
+   *  - 'unread': nothing to save, the settings or the consent cannot be read, and nothing is shared meanwhile. */
+  unsavedKind?: 'consent-held' | 'revoke-comes-back' | 'owed' | 'unread';
   /** Say each plainly, not as an error:
    *  - 'registration_closed': "this back-office does not take new installs" (looked at again in 6 hours);
    *  - 'install_blocked': "this back-office blocked this install" (looked at again in 6 hours);
