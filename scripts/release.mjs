@@ -2,14 +2,14 @@
 /**
  * `npm run release`: the only way a Tars release is published.
  *
- *   npm run release                                               build and check it, and send nothing
- *   npm run release -- --publish <version>                        build it and publish it
- *   npm run release -- --publish-built <version> <fingerprint>    publish the build already made
  *   npm run release -- --dry-run                                  the checks alone: nothing is built or published
+ *   npm run release -- --build-only                               build and check it, and send nothing
+ *   npm run release -- --publish-built <version> <fingerprint>    publish that build
  *
- * A command mistyped never publishes. Publishing takes one of those two options and the version, which package.json and
- * the changelog's top entry both say; a word it does not know, one missing or one too many is refused before anything
- * starts, and so is an option typed without the two dashes, which npm keeps for itself.
+ * A command mistyped neither builds nor publishes. With no option, a word it does not know, one missing or one too many,
+ * it shows what to type and starts nothing, and so it does for an option typed without the two dashes, which npm keeps
+ * for itself. Publishing takes the version, which package.json and the changelog's top entry both say, and the
+ * fingerprint of the build.
  *
  * On 16/09 the procedure existed and was got around three ways: 1.7.0 and 1.7.1
  * were built in a worktree, so the release/ JeanBrasse opens stayed on 1.6.19; the
@@ -60,9 +60,10 @@
  * version, and 4, and says what the rest would do: nothing is built, published,
  * moved or deleted.
  *
- * `--publish <version>` does 1 to 9 in one go. In two steps, when the build itself is to be tried before anyone gets it:
+ * A release is always two commands, so that the build can be tried before anyone gets it, and nothing goes out that was
+ * not built and checked first.
  *
- * With no option, which `--build-only` says too, it does 1 to 4 and stops there. It writes, beside the build,
+ * `--build-only` does 1 to 4 and stops there. It writes, beside the build,
  * Tars-<version>-built.json: the commit built, the team that signed it, the date of
  * 1a, and the sha256 of the dmg, the zip and latest-mac.yml. It prints the record's own
  * sha256, its fingerprint. No record is left beside a build that failed a check, nor
