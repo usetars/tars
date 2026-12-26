@@ -3,7 +3,7 @@ import * as path from 'path';
 import { APP_SETTINGS_FILE, DATA_DIR, privatePath } from '../constants';
 import type { AppSettings } from '../types';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
-import { releasedBy } from './own-key-route';
+import { keepOnOpenRouter, releasedBy } from './own-key-route';
 
 /**
  * The settings' secrets, apart from the rest: in ~/.tars-private, which no
@@ -72,7 +72,7 @@ function secretsOf(settings: Record<string, unknown>): Secrets {
 }
 
 /** The private file: what it holds, `{}` when there is none, null when it cannot be read. */
-function readSecretsFile(): Secrets | null {
+export function readSecretsFile(): Secrets | null {
   let raw: string;
   try {
     raw = fs.readFileSync(SECRETS_FILE, 'utf-8');
@@ -194,12 +194,31 @@ export function switchOnUntouched(settings: AppSettings): AppSettings {
 }
 
 /**
+ * At a start (main.ts, before any agent is launched): the settings with the agents that stay on OpenRouter named, or
+ * null when there is nothing to do. `keysRead` is whether the load could read the keys: without them nobody would be
+ * named, so nothing is done and the next start does it. A start never writes the private files: the record alone goes
+ * into app-settings.json, beside what that file holds, and not through a save. An install with no file yet writes none
+ * here, its first save does. Throws when it cannot be written.
+ */
+export function keepRouteAtStart(settings: AppSettings, agents: Iterable<{ id: string; provider?: string }>, keysRead: boolean): AppSettings | null {
+  const next = keysRead ? keepOnOpenRouter(settings, agents) : null;
+  if (next && fs.existsSync(APP_SETTINGS_FILE)) {
+    const plain = readJson(APP_SETTINGS_FILE);
+    if (!plain) return null;
+    writeSecretFileSync(APP_SETTINGS_FILE, JSON.stringify({ ...plain, keptOnOpenRouter: next.keptOnOpenRouter }, null, 2));
+  }
+  return next;
+}
+
+/**
  * One secret set (a string) or cleared (null or ''), for secrets:set, and its service's switch with it (KEY_SWITCHES).
  * Refused for a field that is not one the window sets.
  */
 export function setSecret(current: AppSettings, field: string, value: string | null): { ok: true; settings: AppSettings } | { ok: false; error: string } {
   if (!(WINDOW_SET_FIELDS as readonly string[]).includes(field)) return { ok: false, error: `${field} is not a secret Settings sets` };
   if (value !== null && typeof value !== 'string') return { ok: false, error: 'a secret is a string, or null to clear it' };
+  // It fits no request, and the error that says so quotes it.
+  if (value !== null && /\p{Cc}/u.test(value.trim())) return { ok: false, error: 'a line break or a control character is inside it. Copy it again, on one line.' };
   const next = { ...current } as unknown as Record<string, unknown>;
   next[field] = value === null ? '' : value.trim();
   if (Object.hasOwn(KEY_SWITCHES, field)) next[KEY_SWITCHES[field as keyof typeof KEY_SWITCHES]] = next[field] !== '';

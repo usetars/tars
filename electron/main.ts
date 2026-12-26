@@ -91,7 +91,6 @@ import { inboxRecorder } from './services/agent-inbox-recorder';
 import { deliverLessonNotice, ensureLessonsKey, flushLessons, setLessonNotifier, startLessonSummaries, type LessonDeliveryDeps } from './services/lessons-runtime';
 import { registerLessonsHandlers } from './handlers/lessons-handlers';
 import { migrateDefaultCorrectors } from './services/default-correctors';
-import { keepOnOpenRouter } from './services/own-key-route';
 import { startErrorReports } from './services/error-reports';
 import { logLocally } from './services/local-log';
 import { lastLocalCommandAt } from './services/agent-truth';
@@ -206,7 +205,7 @@ import { chatNameOf, inboxAgentOf } from './core/chat-inbox';
 import { installSlotShims } from './services/heavy-slot-cli';
 import { startErrorTriage, stopErrorTriage } from './services/error-triage';
 import { sentryTokenOutOf, settingsToSave } from './services/sentry-token';
-import { SECRETS_FILE, migrateSecrets, readSecrets, saveSettingsSplit, switchOnUntouched } from './services/settings-secrets';
+import { SECRETS_FILE, keepRouteAtStart, migrateSecrets, readSecretsFile, saveSettingsSplit, switchOnUntouched } from './services/settings-secrets';
 import { approvalsAsHeld } from './services/endpoint-approvals';
 import { loadChromeSwitch } from './services/chrome-without-asking';
 import { loadAcceptedPrograms, newProgramQuestion } from './services/new-program-question';
@@ -257,6 +256,8 @@ Object.assign(process.env, currentFolderLookupsOff());
 
 /** False when app-settings.json could not be read: what is held then is the defaults, never to be written at launch. */
 let appSettingsRead = true;
+/** False when the keys' file could not be read: the keys are held as unset then, and nothing is drawn from that at launch. */
+let keysRead = true;
 let appSettings: AppSettings = loadAppSettings();
 
 /** The computer kept awake while an agent works, per keepAwake (services/keep-awake.ts). */
@@ -425,6 +426,8 @@ function loadAppSettings(): AppSettings {
   // then what a 2.0.4 left of Tars's own Telegram bot (services/telegram-retired.ts).
   migrateSecrets();
   retireTelegramBot();
+  const heldKeys = readSecretsFile();
+  keysRead = heldKeys !== null;
   try {
     if (fs.existsSync(APP_SETTINGS_FILE)) {
       const saved = JSON.parse(fs.readFileSync(APP_SETTINGS_FILE, 'utf-8'));
@@ -434,14 +437,15 @@ function loadAppSettings(): AppSettings {
       // which every agent can write, and "false" or 1 would read as on to a
       // page that tests it for truth (the Audit's L1 on #360).
       // So is the owner's approval of each endpoint (services/endpoint-approvals.ts): the file alone approves none.
-      // A service whose key was pasted and whose switch was never touched is on (switchOnUntouched).
-      return approvalsAsHeld(switchOnUntouched({ ...defaults, ...sentryTokenOutOf(saved), ...readSecrets(), newInterface: saved.newInterface === true, chatsReadEachOther: saved.chatsReadEachOther === true }), { atBoot: true });
+      // A service whose key was pasted and whose switch was never touched is on (switchOnUntouched): in memory, at
+      // each start, never written by one.
+      return approvalsAsHeld(switchOnUntouched({ ...defaults, ...sentryTokenOutOf(saved), ...heldKeys, newInterface: saved.newInterface === true, chatsReadEachOther: saved.chatsReadEachOther === true }), { atBoot: true });
     }
   } catch (err) {
     appSettingsRead = false;
     console.error(`Failed to load app settings: ${describeSecretFileError(err)}`);
   }
-  return { ...defaults, ...sentryTokenOutOf({}), ...readSecrets() };
+  return { ...defaults, ...sentryTokenOutOf({}), ...heldKeys };
 }
 
 /**
@@ -458,18 +462,15 @@ function writeAppSettingsFile(settings: AppSettings): void {
 
 /**
  * Once, at 2.1.3's first start and before any agent is launched: the agents that ran through OpenRouter go on there
- * (services/own-key-route.ts). Held in memory only once written, since an agent's command line reads the file; an
- * install with no file yet writes none here, its first save does. A file that could not be read is left as it is.
+ * (services/own-key-route.ts). Held in memory only once written, since an agent's command line reads the file. A file
+ * that could not be read, the settings' or the keys', is left as it is, and the next start does it (keepRouteAtStart).
  */
 function keepAgentsRoute(): void {
   if (!appSettingsRead) return;
-  const next = keepOnOpenRouter(appSettings, agents.values());
-  if (!next) return;
   try {
-    if (fs.existsSync(APP_SETTINGS_FILE)) writeAppSettingsFile(next);
-    appSettings = next;
+    appSettings = keepRouteAtStart(appSettings, agents.values(), keysRead) ?? appSettings;
   } catch (err) {
-    console.error('Failed to save which agents stay on OpenRouter:', err);
+    console.error(`Failed to save which agents stay on OpenRouter: ${describeSecretFileError(err)}`);
   }
 }
 

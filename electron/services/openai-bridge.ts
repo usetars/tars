@@ -173,6 +173,9 @@ async function addressFor(upstreamId: string, baseUrls: string[], apiKey: string
   return { refused: true };
 }
 
+/** A key a request's header takes. One that does not fit never reaches fetch, whose error quotes it. */
+const fitsHeader = (key: string) => /^[\x20-\x7e]+$/.test(key);
+
 const keyRefused = (name: string) => `Key refused: ${name} does not take the key set in Tars. Paste another in Settings, AI providers, ${name}.`;
 
 /**
@@ -186,6 +189,7 @@ export async function keyStateOf(field: string, settings: Partial<AppSettings>):
   const baseUrl = upstream.resolveBaseUrl(settings);
   const apiKey = upstream.resolveApiKey(settings);
   if (!upstream.second || !baseUrl || !apiKey) return 'unknown';
+  if (!fitsHeader(apiKey)) return 'refused';
   try {
     const address = await addressFor(id, [baseUrl, upstream.second.baseUrl], apiKey);
     return 'baseUrl' in address ? 'accepted' : 'refused' in address ? 'refused' : 'unknown';
@@ -548,6 +552,11 @@ async function handleMessages(
     openAIBody = anthropicRequestToOpenAI(anthropicBody);
   } catch (err) {
     sendError(res, 400, 'invalid_request_error', (err as Error).message);
+    return;
+  }
+
+  if (apiKey && !fitsHeader(apiKey)) {
+    sendError(res, 401, 'authentication_error', 'Key refused: the key set in Tars holds a line break or a character no key has. Paste it again in Settings, AI providers.');
     return;
   }
 
