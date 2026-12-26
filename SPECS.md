@@ -64,7 +64,7 @@ orchestrator agent's CLI
 - **The server decides message-vs-spawn.** `POST /api/agents/:id/dispatch` makes that call under the main process's single-threaded event loop. The earlier GET-status-then-POST pattern raced and could type into a dead PTY.
 - **Session ownership is explicit.** A dispatch tombstones the old session id; only the session registered by `SessionStart` may drive status. Hooks of a killed PTY survive the kill by seconds and would otherwise flip the new task's status.
 - **Providers are a strategy interface, not conditionals.** 19 methods on `CLIProvider`; 22 implementations. Adding a vendor is a file in `electron/providers/` plus one line in the registry.
-- **Thirteen of the twenty-two providers are the `claude` binary re-pointed.** `ANTHROPIC_BASE_URL` + the key as `ANTHROPIC_AUTH_TOKEN` in the PTY environment, with `ANTHROPIC_API_KEY` blank (`keyProviderEnv`), either at the vendor's Anthropic-compatible endpoint or through OpenRouter. Never as `ANTHROPIC_API_KEY`: an interactive Claude Code asks before it uses an API key it finds in its environment, and nothing answers that in an agent's terminal (measured on 2.1.302; SECURITY.md, §5). They inherit Claude Code's hooks, skills and MCP config for free.
+- **Thirteen of the twenty-two providers are the `claude` binary re-pointed.** `ANTHROPIC_BASE_URL` + the key as `ANTHROPIC_AUTH_TOKEN` in the PTY environment, with `ANTHROPIC_API_KEY` blank (`keyProviderEnv`), at the vendor's Anthropic-compatible endpoint, through Tars's own bridge for a vendor that has none (Venice, Qwen, NVIDIA, Nous: the bridge keeps the key), or through OpenRouter. Never as `ANTHROPIC_API_KEY`: an interactive Claude Code asks before it uses an API key it finds in its environment, and nothing answers that in an agent's terminal (measured on 2.1.302; SECURITY.md, §5). They inherit Claude Code's hooks, skills and MCP config for free. An agent on MiMo, Qwen, NVIDIA or Nous that ran through OpenRouter before 2.1.3, which first reads those four keys, stays there with its model until its service's key is pasted again (`keptOnOpenRouter` in `app-settings.json`, `services/own-key-route.ts`).
 - **Model list and prices come from models.dev, not from the source.** A model released today is selectable after the next 6-hour refresh, with no release.
 - **Memory is federated and provider-agnostic.** Six sources behind one hub, delivered two ways: a bundled MCP server every provider registers, and prompt injection for the CLIs with no session hook.
 - **Tars has no scheduler.** Cron jobs, the task board and long-running automation live in the user's Hermes gateway; Tars is a client and exposes an inbound webhook.
@@ -165,10 +165,10 @@ Next.js 16.4 App Router, static-exported (`ELECTRON_BUILD=1 next build` with `sr
 | `moonshot` | MoonshotAI (Kimi) | `claude` | `~/.claude` | `https://api.moonshot.ai/anthropic`, else OpenRouter |
 | `zhipu` | ZhipuAI (GLM) | `claude` | `~/.claude` | `https://open.bigmodel.cn/api/anthropic`, else OpenRouter |
 | `minimax` | MiniMax | `claude` | `~/.claude` | `https://api.minimax.io/anthropic`, else OpenRouter |
-| `qwen` | Qwen (Alibaba) | `claude` | `~/.claude` | OpenRouter only |
-| `mimo` | MiMo (Xiaomi) | `claude` | `~/.claude` | OpenRouter only |
-| `nvidia` | NVIDIA NIM | `claude` | `~/.claude` | OpenRouter only |
-| `nous-portal` | Nous Portal | `claude` | `~/.claude` | OpenRouter only |
+| `qwen` | Qwen (Alibaba) | `claude` | `~/.claude` | Tars's OpenAI bridge on `127.0.0.1` (`/qwen`), with the bridge's own token, else OpenRouter |
+| `mimo` | MiMo (Xiaomi) | `claude` | `~/.claude` | `https://api.xiaomimimo.com/anthropic`, else OpenRouter |
+| `nvidia` | NVIDIA NIM | `claude` | `~/.claude` | Tars's OpenAI bridge on `127.0.0.1` (`/nvidia`), with the bridge's own token, else OpenRouter |
+| `nous-portal` | Nous Portal | `claude` | `~/.claude` | Tars's OpenAI bridge on `127.0.0.1` (`/nous`), with the bridge's own token, else OpenRouter |
 | `venice` | Venice AI | `claude` | `~/.claude` | Tars's OpenAI bridge on `127.0.0.1` (`/venice`), with the bridge's own token |
 | `custom-openai` | Custom (OpenAI-compatible) | `claude` | `~/.claude` | Tars's OpenAI bridge on `127.0.0.1` (`/custom`), with the bridge's own token |
 | `ollama` | Ollama | `claude` | `~/.claude` | the Ollama server set in Settings, else `http://localhost:11434` |

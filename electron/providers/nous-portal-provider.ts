@@ -10,10 +10,15 @@ import type {
   HookConfig,
 } from './cli-provider';
 import { servedPathMatches, permissionModeFlag, roleToolFlags, promptOperand, effortFlag, resumeFlags, shellQuote, keyProviderEnv } from './cli-provider';
-import { DATA_DIR } from '../constants';
+import { DATA_DIR, OPENAI_BRIDGE_PORT } from '../constants';
 import { addMcpServerToJson, removeMcpServerFromJson } from '../utils/mcp-json';
+import { usesOwnKey } from '../services/own-key-route';
+import { getBridgeToken } from '../services/bridge-token';
 
 const OPENROUTER_BASE_URL = 'https://openrouter.ai/api'; // claude appends /v1/messages
+// Nous speaks OpenAI's format only: with its own key, its models are reached through Tars's bridge
+// (services/openai-bridge.ts), which holds its address and puts the key on the outbound call.
+const NOUS_BRIDGE_BASE_URL = `http://127.0.0.1:${OPENAI_BRIDGE_PORT}/nous`;
 
 export class NousPortalProvider implements CLIProvider {
   readonly id = 'nous-portal' as const;
@@ -23,6 +28,7 @@ export class NousPortalProvider implements CLIProvider {
 
   getModels(): ProviderModel[] {
     return [
+      { id: 'deepseek/deepseek-v4-pro', name: 'DeepSeek V4 Pro', description: 'Through Nous' },
       { id: 'nous/hermes-3-llama-3.1-405b', name: 'Hermes 3 405B', description: 'Flagship agentic' },
       { id: 'nous/hermes-3-llama-3.1-70b', name: 'Hermes 3 70B', description: 'Balanced' },
       { id: 'nous/hermes-2-pro-llama-3-8b', name: 'Hermes 2 Pro 8B', description: 'Fast & efficient' },
@@ -89,9 +95,10 @@ export class NousPortalProvider implements CLIProvider {
       CLAUDE_PROVIDER: this.id,
     };
 
-    // This vendor has no Anthropic-compatible endpoint; the claude binary
-    // can only reach its models through OpenRouter.
-    if (appSettings?.openRouterApiKey) {
+    // Its own key first, which stays in the bridge: the terminal gets the bridge's token. Without one, OpenRouter's.
+    if (appSettings?.nousPortalApiKey && usesOwnKey(this.id, agentId, appSettings)) {
+      Object.assign(vars, keyProviderEnv(NOUS_BRIDGE_BASE_URL, getBridgeToken()));
+    } else if (appSettings?.openRouterApiKey) {
       Object.assign(vars, keyProviderEnv(OPENROUTER_BASE_URL, appSettings.openRouterApiKey));
     }
 

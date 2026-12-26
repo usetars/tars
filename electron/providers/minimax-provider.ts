@@ -18,6 +18,7 @@ const OPENROUTER_BASE_URL = 'https://openrouter.ai/api'; // claude appends /v1/m
 
 /** Registry (OpenRouter-namespace) id -> vendor-native id for the direct endpoint. */
 const DIRECT_MODEL_MAP: Record<string, string> = {
+  'minimax/minimax-m4': 'MiniMax-M4',
   'minimax/minimax-m2': 'MiniMax-M2',
   'minimax/minimax-m1': 'MiniMax-M1',
   'minimax/minimax-01': 'MiniMax-Text-01'
@@ -40,6 +41,7 @@ export class MiniMaxProvider implements CLIProvider {
 
   getModels(): ProviderModel[] {
     return [
+      { id: 'minimax/minimax-m4', name: 'MiniMax M4', description: 'Flagship' },
       { id: 'minimax/minimax-m2', name: 'MiniMax M2', description: 'Agentic flagship' },
       { id: 'minimax/minimax-m1', name: 'MiniMax M1', description: 'Long-context reasoning' },
       { id: 'minimax/minimax-01', name: 'MiniMax Text-01', description: 'Fast' },
