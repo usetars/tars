@@ -141,7 +141,10 @@ export interface IpcHandlerDependencies {
   getMainWindow: () => Electron.BrowserWindow | null;
   getAppSettings: () => AppSettings;
   setAppSettings: (settings: AppSettings) => void;
-  /** The settings written; else why they were not, for the window to say. */
+  /**
+   * The settings written; else why they were not, for the window to say. After setAppSettings, which may add to them
+   * (main.ts, keepRouteOnceWritten), it is given what Tars holds: getAppSettings().
+   */
   saveAppSettings: (settings: AppSettings) => string | void;
   /** The settings written, or a throw saying why (settings-on-disk.ts write). */
   writeAppSettings: (settings: AppSettings) => void;
@@ -1963,7 +1966,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies, allowNewProgr
     const r = withCliKey(getAppSettings(), String(id) as CliKeyId, { key: field(p.key), envVar: field(p.envVar) });
     if (!r.ok) return { success: false, error: r.error };
     setAppSettings(r.settings);
-    const unsaved = saveAppSettings(r.settings);
+    const unsaved = saveAppSettings(getAppSettings());
     if (unsaved) return { success: false, error: unsaved };
     return { success: true, state: cliKeyStates(r.settings).find((c) => c.id === id) };
   });
@@ -2156,7 +2159,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies, allowNewProgr
       // Settings nothing reads any more (Tars's own Telegram bot's, defaultProvider) are dropped (telegram-retired.ts).
       const updatedSettings = withoutRetiredSettings(merge(currentSettings));
       setAppSettings(updatedSettings);
-      const unsaved = saveAppSettings(updatedSettings);
+      const unsaved = saveAppSettings(getAppSettings());
 
       // Reinitialize Slack bot if settings changed
       if (slackChanged) {

@@ -545,7 +545,7 @@ export function registerCLIPathsHandlers(deps: CLIPathsHandlerDependencies): voi
       const settings = getAppSettings();
       const updatedSettings = { ...settings, cliPaths: paths };
       setAppSettings(updatedSettings);
-      const unsaved = saveAppSettings(updatedSettings);
+      const unsaved = saveAppSettings(getAppSettings());
 
       return unsaved ? { success: false, error: unsaved } : { success: true };
     } catch (error) {

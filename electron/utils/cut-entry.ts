@@ -79,7 +79,8 @@ export function withoutJsonMember(text: string, parent: string | undefined, name
 function opensTable(line: string, parent: string, name: string): boolean {
   if (!line.includes(name)) return false;
   let header: unknown;
-  try { header = parseToml(line); } catch { return false; }
+  // Split at \n, a line of a file with Windows line ends keeps its \r, which TOML refuses alone.
+  try { header = parseToml(line.replace(/\r$/, '')); } catch { return false; }
   const own = (value: unknown, key: string): unknown =>
     (value && typeof value === 'object' && !Array.isArray(value) && Object.prototype.hasOwnProperty.call(value, key)
       ? (value as Record<string, unknown>)[key] : undefined);

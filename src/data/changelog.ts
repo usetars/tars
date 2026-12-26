@@ -24,6 +24,7 @@ export const CHANGELOG: Release[] = [
       'Tars now tells a model server of your own which session a request belongs to only for a conversation begun while session recording and sharing were both on, and stops as soon as you turn sharing off. The agent\'s own program may still send a session number of its own.',
       'After Tars stopped abruptly, it no longer sends an error report about it: it only writes a line in its log, on your computer. The reports you chose to send no longer carry the text of an error, except a few texts written in Tars\'s own code and the system\'s error codes.',
       'A worker no longer writes freely on Slack or Discord: it answers only where a person last wrote to it. A project\'s orchestrator, or the only agent of a project without one, still writes where you connected them. Only an orchestrator can now post on X.',
+      'An orchestrator now creates its agents in its own mode or a narrower one: in normal mode, it creates them in normal mode.',
       'When the process behind Tars\'s window stops, the window now says so, with Reload, instead of staying blank.',
       'Usage now adds up months of tasks without freezing the window.',
       'Your agents no longer try, each time they start, to open three old tool servers that are gone: the Telegram one of older versions of Tars, the world one of Dorothy, and Tasmania when it is off. Tars takes them out of your command-line tools\' settings, and leaves your other servers alone.',

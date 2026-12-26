@@ -1797,11 +1797,11 @@ describe('a release is a draft until GitHub holds exactly what was built', { tim
 
 describe('the notes of a release cover every version that never went out', { timeout: 30_000 }, () => {
   type Entry = [version: string, ...updates: string[]];
-  /** A checkout whose changelog holds these entries, newest first. */
+  /** A checkout whose changelog holds these entries, newest first, each version written as the real file writes it. */
   function withEntries(...entries: Entry[]) {
     const { dir } = checkout();
     fs.writeFileSync(path.join(dir, 'src', 'data', 'changelog.ts'), 'export interface Release { id: number; version: string; date: string; updates: string[] }\n\n'
-      + `export const CHANGELOG: Release[] = ${JSON.stringify(entries.map(([version, ...updates], i) => ({ id: entries.length - i, version, date: '2026-12-16', updates })), null, 2)};\n`);
+      + `export const CHANGELOG: Release[] = ${JSON.stringify(entries.map(([version, ...updates], i) => ({ id: entries.length - i, version, date: '2026-12-16', updates })), null, 2).replace(/"version": "([^"]+)"/g, "version: '$1'")};\n`);
     git(dir, 'commit', '-q', '-am', 'the changelog of the test');
     git(dir, 'push', '-q', 'origin', 'main');
     return dir;

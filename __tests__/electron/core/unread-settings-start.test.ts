@@ -33,6 +33,8 @@ import { EventEmitter } from 'node:events';
  *     Or another service's agents leave OpenRouter with it. Or the agents are at rest before the record is written.
  * U10. A setting saved over a damaged file leaves no record until the next start, so the agents stay refused; or it is
  *     made before the agents are read, naming nobody for good; or over a file that is only refused.
+ * U11. The record is made as a change is held, then the save of that change, by any page of Settings, writes the file
+ *     as it was before it: the record is in memory and not on disk, where an agent's command line reads it.
  */
 
 const { tmpHome, minted } = vi.hoisted(() => {
@@ -82,6 +84,7 @@ const handlers = new Map<string, Handler>();
 
 import { spawn } from 'node-pty';
 import { APP_SETTINGS_FILE, DATA_DIR, PRIVATE_DIR } from '../../../electron/constants';
+import { registerCLIPathsHandlers } from '../../../electron/handlers/cli-paths-handlers';
 import { registerIpcHandlers, type IpcHandlerDependencies } from '../../../electron/handlers/ipc-handlers';
 import { agents, initAgentPty } from '../../../electron/core/agent-manager';
 import { serviceKnownAgain } from '../../../electron/core/no-terminal';
@@ -517,6 +520,25 @@ describe('the service\'s own key pasted while the record cannot be read', () => 
     expect([ours.status, other.status]).toEqual(['idle', 'idle']);
     await byTheFile(ours);
     expect(opened().address).toBe(OPENROUTER);
+  });
+
+  it.each([
+    ['cliKeys:set', ['amp', { key: 'k-amp' }]],
+    ['cliPaths:save', [{ claude: '', additionalPaths: [] }]],
+    ['obsidian:addVault', ['/notes']],
+    ['obsidian:removeVault', ['/notes']],
+  ])('U11. %s keeps the record its own change makes', async (channel, args) => {
+    start(() => { cutInTheMiddle(APP_SETTINGS_FILE); });
+    const { getAppSettings, setAppSettings, saveAppSettings } = deps();
+    registerCLIPathsHandlers({ getAppSettings, setAppSettings, saveAppSettings, allowNewPrograms: async () => null });
+    agentsKnown = false;
+    expect(await handlers.get('app:saveSettings')!({}, { notifyOnStop: false })).toMatchObject({ success: true });
+    expect(onDisk()).not.toHaveProperty('keptOnOpenRouter');
+
+    agentsKnown = true;
+    expect(await handlers.get(channel)!({}, ...args)).toMatchObject({ success: true });
+    expect(memory.keptOnOpenRouter).toEqual(BOTH);
+    expect(onDisk().keptOnOpenRouter).toEqual(BOTH);
   });
 
   it('U10. a setting changed while the file is only refused makes no record, and writes nothing', async () => {
