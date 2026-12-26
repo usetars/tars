@@ -1,6 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import '../../setup/throwaway-home';
+import { describe, it, expect, vi } from 'vitest';
+import * as fs from 'fs';
+import * as path from 'path';
+
+vi.mock('../../../electron/core/agent-pty', async (original) => ({ ...(await original<object>()), cliRunningIn: (pty: unknown) => !!pty }));
+
 import { checkStatuses, statusFix, turnOnRecord, type StatusFacts, type TurnRecord } from '../../../electron/services/status-truth';
 import { agents } from '../../../electron/core/agent-manager';
+import { ptyProcesses } from '../../../electron/core/pty-manager';
 import type { AgentStatus } from '../../../electron/types';
 
 /**
@@ -42,14 +49,16 @@ import type { AgentStatus } from '../../../electron/types';
  *    after the agent came to rest, is kept (a start post lost): it is `running`, said `turn-on-record`;
  * S7 ... but a record whose last entry is older than the grace (a turn a killed CLI left open), or that was written
  *    before the rest began (the end is being written as the Stop lands), turns a resting agent `running`;
- * S8 a status the record rules do not own is changed: a permission dialog with its CLI, an error, stopped,
- *    asleep, completed;
+ * S8 a status the record rules do not own is changed: a permission dialog with its CLI, stopped, asleep, completed;
  * S9 an agent at rest whose CLI is gone is called `completed` or `running` (the sleep pass reads `no-cli` for it).
  * S10 (the Audit's L1) a message handed and not yet on record is called never taken within ten minutes (twenty
  *     passes): a UserPromptSubmit hook ran 36 s under load on 27/10, and the prompt's entry is written only once
  *     the hooks end; or a message the CLI queued itself is called never taken at all;
  * S11 (the Audit's Info 1) the pass puts a status right itself after the route had its say: a post the route
  *     refused (stale, another CLI's) is overridden. Only an agent there was nothing to post as is put right in place.
+ * S12 (26/12) an agent in error that works again, in a turn whose start never reached Tars, reads in error for as long
+ *     as it works; or one that failed and does nothing loses its error: to the failed turn's own last entry, to a
+ *     turn left open long ago, or to an end on record.
  */
 
 const E = 30_000;
@@ -193,11 +202,21 @@ describe('statusFix: the status put right from the record and the process', () =
   });
 
   it('S8: a status the record rules do not own is left alone', () => {
-    for (const status of ['error', 'stopped', 'asleep', 'completed'] as const) {
+    for (const status of ['stopped', 'asleep', 'completed'] as const) {
       expect(statusFix(facts({ status, record: { inTurn: true, lastAt: at(2_000) } }), E), status).toBeNull();
       expect(statusFix(facts({ status, cliRunning: false }), E), status).toBeNull();
     }
     expect(statusFix(facts({ status: 'waiting', waitingReason: 'permission', record: record(false, 5 * E) }), E)).toBeNull();
+  });
+
+  it('S12: in error, only a turn written lately and after the error is running', () => {
+    const failed = (o: Partial<StatusFacts>) => statusFix(facts({ status: 'error', statusSince: ago(60_000), ...o }), E);
+    expect(failed({ record: { inTurn: true, lastAt: at(2_000) } })).toEqual({ status: 'running', why: 'turn-on-record' });
+    expect(failed({ record: { inTurn: true, lastAt: at(59_000) } })).toBeNull();
+    expect(failed({ statusSince: ago(60 * 60_000), record: { inTurn: true, lastAt: at(5 * E) } })).toBeNull();
+    expect(failed({ record: record(false, 2_000) })).toBeNull();
+    expect(failed({ record: undefined })).toBeNull();
+    expect(failed({ cliRunning: false, record: { inTurn: true, lastAt: at(2_000) } })).toBeNull();
   });
 
   it('S9: at rest with no CLI stays as it is', () => {
@@ -226,6 +245,26 @@ describe('checkStatuses: the route\'s word is final (the Audit\'s Info 1 on #524
       expect(posts).toEqual(['gone', 'gone']);
     } finally {
       agents.delete('gone');
+    }
+  });
+
+  it('S12: an agent in error is looked at, and its error goes with it', async () => {
+    const dir = path.join(process.env.HOME!, '.claude', 'projects', '-p-error');
+    const id = '22222222-2222-4222-8222-222222222222';
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${id}.jsonl`), tail(said(new Date().toISOString())));
+    ptyProcesses.set('p-error', { pid: 1 } as never);
+    const agent = { ...running(), id: 'failed', status: 'error', error: 'API Error', projectPath: '/p-error', ptyId: 'p-error', currentSessionId: id } as AgentStatus;
+    agents.set(agent.id, agent);
+    // After the fleet took it: an agent put there has its status begin at once (watchStatus, core/agent-manager.ts).
+    agent.statusSince = new Date(Date.now() - 60_000).toISOString();
+    try {
+      await checkStatuses(async () => false);
+      expect(agent.status).toBe('running');
+      expect(agent.error).toBeUndefined();
+    } finally {
+      agents.delete(agent.id);
+      ptyProcesses.delete('p-error');
     }
   });
 });

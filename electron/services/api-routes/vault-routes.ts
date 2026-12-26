@@ -7,6 +7,8 @@ import { getVaultDb, ftsSearch } from '../vault-db';
 import { RouteApp, RouteContext, SendJson } from './types';
 import { isHardLinkInto, isWithinDir } from '../../utils/path-identity';
 import { landsUnderSafeRoot } from '../../utils/real-target';
+import { fileHead, servedType } from '../../utils/picture-file';
+import { pictureType } from '../../utils/picture-type';
 import { unlinkRetryingSync } from '../../platform/rename-replacing';
 import { resolveVaultId } from '../vault-ids';
 
@@ -334,7 +336,6 @@ export function registerVaultRoutes(app: RouteApp, ctx: RouteContext): void {
     }
     try {
       const ext = path.extname(resolved).toLowerCase();
-      const mimeType = MIME_TYPES[ext] || 'application/octet-stream';
       const stat = fs.statSync(resolved);
       // The guard above lets the attachments folder itself through, and a
       // folder read as a file is EISDIR.
@@ -350,6 +351,14 @@ export function registerVaultRoutes(app: RouteApp, ctx: RouteContext): void {
         sendJson({ error: 'Access denied: path outside allowed directory' }, 403);
         return;
       }
+      // Judged by its bytes, never by its name (utils/picture-file.ts). Asked for as a picture, which Chromium says in
+      // this header, only a PNG, JPEG, GIF or WebP is answered.
+      const head = fileHead(resolved);
+      if (req.raw.headers['sec-fetch-dest'] === 'image' && !pictureType(head)) {
+        sendJson({ error: 'Not a picture Tars shows' }, 415);
+        return;
+      }
+      const mimeType = servedType(head, MIME_TYPES[ext] || 'application/octet-stream');
       const stream = fs.createReadStream(resolved);
       // A read stream reports a file it cannot open or read with 'error', and
       // an 'error' nobody listens to is thrown: in the main process, the
@@ -364,6 +373,7 @@ export function registerVaultRoutes(app: RouteApp, ctx: RouteContext): void {
         req.res.writeHead(200, {
           'Content-Type': mimeType,
           'Content-Length': stat.size,
+          'X-Content-Type-Options': 'nosniff',
           'Cache-Control': 'public, max-age=3600',
         });
         stream.pipe(req.res);

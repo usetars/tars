@@ -1,8 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { reportLinkTarget } from '@/lib/report-links';
-import { localFileUrl } from '@/lib/local-file-url';
+import { isLocalPicture, shownPicture, SVG_NOT_SHOWN } from '@/lib/shown-picture';
 
 /**
  * A project's report, which an agent wrote (2.0.4, #471): a link opens a file of its folder here or a page in the
@@ -66,14 +66,18 @@ export function isSafeUrl(href: string): string {
 }
 
 /**
- * A local picture is read through this Tars's own API (localFileUrl). With no port known it has no source, and shows
- * its alt text as a missing picture does.
+ * A picture of a document: PNG, JPEG, GIF or WebP by its bytes (src/lib/shown-picture.ts). An SVG gives words, and
+ * anything else shows its alt text as a missing picture does. A local file is judged by the API that serves it: when
+ * it does not load, Tars is asked whether it is an SVG, for the words alone.
  */
-function resolveLocalSrc(src: string): string | undefined {
-  if (src.startsWith('/') || /^[A-Z]:\\/.test(src)) {
-    return localFileUrl(src) ?? undefined;
-  }
-  return src;
+function DocumentPicture({ address, alt, className }: { address: string; alt: string; className: string }) {
+  const shown = useMemo(() => shownPicture(address), [address]);
+  const [svgFile, setSvgFile] = useState<string | null>(null);
+  if (shown.svg || svgFile === address) return <span className="text-xs text-muted-foreground">{SVG_NOT_SHOWN}</span>;
+  const onError = isLocalPicture(address)
+    ? () => { window.electronAPI?.fs?.isSvg?.(address).then(svg => { if (svg) setSvgFile(address); }, () => undefined); }
+    : undefined;
+  return <img src={shown.src} alt={alt} className={className} onError={onError} />;
 }
 
 // Render inline markdown (bold, italic, code, images, links)
@@ -116,7 +120,7 @@ function renderInline(text: string, links?: ReportLinks): React.ReactNode {
           const alt = remaining.slice(2, closeBracket);
           const raw = remaining.slice(closeBracket + 2, closeParen);
           parts.push(links ? reportPicture(alt, raw, links, key++) : (
-            <img key={key++} src={resolveLocalSrc(raw)} alt={alt} className="max-w-full rounded my-2 inline-block" />
+            <DocumentPicture key={key++} address={raw} alt={alt} className="max-w-full rounded my-2 inline-block" />
           ));
           remaining = remaining.slice(closeParen + 1);
           continue;
@@ -279,7 +283,7 @@ export function SimpleMarkdown({ content, links }: { content: string; links?: Re
           const raw = trimmed.slice(closeBracket + 2, closeParen);
           elements.push(
             <div key={i} className="my-2">
-              {links ? reportPicture(alt, raw, links, 0) : <img src={resolveLocalSrc(raw)} alt={alt} className="max-w-full rounded" />}
+              {links ? reportPicture(alt, raw, links, 0) : <DocumentPicture address={raw} alt={alt} className="max-w-full rounded" />}
             </div>
           );
           continue;

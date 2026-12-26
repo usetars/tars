@@ -21,6 +21,19 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *    nothing to ask for but Claude, and says so ("my tool only makes Claude
  *    agents", measured by JeanBrasse on 2026-10-14).
  * 8. An effort or a permission mode outside its values reaches the API.
+ *
+ * On an inference endpoint (BAC-1252, create_agent on any model). How it fails,
+ * written before the code (2026-12-26):
+ * E1. The schema does not declare endpointId: the SDK drops it before the
+ *     handler, and the description does not say where to take an id and where
+ *     to give the endpoint's model.
+ * E2. endpointId is not sent with the provider and the model to POST /api/agents.
+ * E3. An endpointId that is not ep- followed by six lowercase hex digits
+ *     reaches the API.
+ * E4. endpointId is sent when nobody asked for one (absent or null).
+ * E5. The orchestrator cannot tell from the tool's words that it may create an
+ *     agent on any model already configured in Tars, without asking the user
+ *     for a server address or an API key.
  */
 
 vi.mock('../../mcp-orchestrator/src/utils/api.js', () => ({
@@ -126,5 +139,68 @@ describe('create_agent: any provider and any CLI (2.0.2)', () => {
     await expect(async () => create({ effort: 'extreme' })).rejects.toThrow();
     await expect(async () => create({ permissionMode: 'yolo' })).rejects.toThrow();
     expect(mockApiRequest).not.toHaveBeenCalled();
+  });
+});
+
+describe('create_agent: on an inference endpoint (BAC-1252)', () => {
+  it('E1. declares endpointId, and says where its id and the model come from', async () => {
+    const { registerAgentTools } = await import('../../mcp-orchestrator/src/tools/agents.js');
+    const server = makeFakeServer();
+    registerAgentTools(server as never);
+    const field = server.shapes.get('create_agent')!.endpointId;
+    expect(field, 'the schema declares endpointId').toBeDefined();
+    expect(field.parse('ep-0a0b0c')).toBe('ep-0a0b0c');
+    expect(field.parse(null)).toBeNull();
+    expect(field.parse(undefined)).toBeUndefined();
+    expect(field.description ?? '').toMatch(/endpoint_list/);
+    expect(field.description ?? '').toMatch(/model/);
+    expect(field.description ?? '').toMatch(/configured in Tars/);
+    expect(field.description ?? '').toMatch(/never ask/i);
+    expect(field.description ?? '').toMatch(/address/i);
+    expect(field.description ?? '').toMatch(/key/i);
+  });
+
+  it('E2. passes endpointId with the provider and the model on to the API', async () => {
+    const create = await loadCreateAgent();
+    await create({ name: 'remote', provider: 'claude', model: 'open-coder-1', endpointId: 'ep-0a0b0c', permissionMode: 'bypass' });
+    const [endpoint, method, body] = mockApiRequest.mock.calls[0];
+    expect([endpoint, method]).toEqual(['/api/agents', 'POST']);
+    expect(body).toMatchObject({ provider: 'claude', model: 'open-coder-1', endpointId: 'ep-0a0b0c', permissionMode: 'bypass' });
+  });
+
+  it('E3. refuses a malformed endpointId before the API', async () => {
+    const create = await loadCreateAgent();
+    for (const bad of ['ep-0A0B0C', 'ep-0a0b0', 'ep-0a0b0c1', '0a0b0c', 'not-an-id', '']) {
+      await expect(async () => create({ name: 'x', endpointId: bad }), bad).rejects.toThrow();
+    }
+    expect(mockApiRequest).not.toHaveBeenCalled();
+  });
+
+  it('E4. sends no endpointId when nobody asked for one', async () => {
+    const create = await loadCreateAgent();
+    await create({ name: 'plain', provider: 'codex', model: 'gpt-x' });
+    const body = mockApiRequest.mock.calls[0][2] as Record<string, unknown>;
+    expect('endpointId' in body).toBe(false);
+    await create({ name: 'own account', endpointId: null });
+    const withNull = mockApiRequest.mock.calls[1][2] as Record<string, unknown>;
+    expect(withNull.endpointId ?? undefined).toBeUndefined();
+  });
+
+  it('E5. says in create_agent that any model configured in Tars is ready, with no address or key to ask for', async () => {
+    const { registerAgentTools } = await import('../../mcp-orchestrator/src/tools/agents.js');
+    const server = makeFakeServer();
+    let description = '';
+    const fake = {
+      tool(name: string, desc: string, shape: Record<string, FieldSchema>, handler: (args: Record<string, unknown>) => Promise<unknown>) {
+        if (name === 'create_agent') description = desc;
+        return server.tool(name, desc, shape, handler);
+      },
+    };
+    registerAgentTools(fake as never);
+    expect(description).toMatch(/configured in Tars/i);
+    expect(description).toMatch(/endpoint_list/);
+    expect(description).toMatch(/never ask/i);
+    expect(description).toMatch(/address/i);
+    expect(description).toMatch(/key/i);
   });
 });

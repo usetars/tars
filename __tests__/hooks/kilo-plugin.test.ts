@@ -2,7 +2,7 @@
  * Tars's plugin for Kilo CLI (hooks/kilo/tars-kilo.js and its core, tars-kilo-core.mjs): what kilo's events become
  * on Tars's hook routes. Kilo (7.9.0, a fork of OpenCode) has no hooks: a plugin it loads receives every event of its
  * bus and a client of its own API (read in its bundle on 17/12: `event({event})`, `client.session.messages`,
- * `client.permission.reply`). The events replayed here are the shapes its bundle defines; the measure M1 records the
+ * its route for a permission's answer). The events replayed here are the shapes its bundle defines; the measure M1 records the
  * real ones (reports/kilo-full-plan.md).
  *
  * Written before the plugin. The ways it can fail:
@@ -37,6 +37,14 @@
  * 15. `session.idle` with no turn in progress posts the previous turn's answer and tokens again, or a second idle
  *     posts the turn twice.
  * 16. A turn interrupted by the person (`MessageAbortedError`) leaves Tars on `running`: it posts no idle status.
+ * And for an answer given in Tars, written before the code (read in kilo 7.9.0's own binary, 24/12: the client a plugin
+ * gets has no `permission`; its raw client posts `/permission/{requestID}/reply`, whose `true` is a settled question and
+ * `false` one still open; `permission.replied` says a question closed, and how):
+ * 18. The answer is given in a form kilo does not have, or by another way for a no than for a yes: kilo's card stays.
+ * 19. A reply that failed (an error returned, one thrown, a `false`, no event after it) is read as taken: Tars is not
+ *     told, or the question is not asked again.
+ * 20. Tars is told the question closed on the plugin's own reply, before kilo's event; or with another answer than the
+ *     one kilo took; or not at all when the person answers on kilo's card.
  * 17. Windows detection misses Kilo's install folder, `%USERPROFILE%\.kilo\bin` (the curl installer's `~/.kilo/bin`).
  */
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
@@ -51,9 +59,14 @@ const ROOT = 'ses_0123456789abcdefABCDEFghij';
 const CHILD = 'ses_zyxwvutsrqponmlkjihgfedcba';
 const ENV = { CLAUDE_AGENT_ID: 'agent-1', CLAUDE_MGR_API_TOKEN: 'tok' };
 
-function harness(opts: { env?: Record<string, string>; messages?: unknown[]; answer?: (route: string) => unknown; failSend?: boolean } = {}) {
+type Reply = { url: string; path: { requestID: string }; body: { reply: string; message?: string } };
+function harness(opts: {
+  env?: Record<string, string>; messages?: unknown[]; answer?: (route: string, body: Record<string, unknown>) => unknown; failSend?: boolean;
+  /** What kilo does with a reply: takes it and says so with its event (the default), or this. */
+  onReply?: (r: Reply) => unknown;
+} = {}) {
   const posts: Post[] = [];
-  const replies: unknown[] = [];
+  const replies: Reply[] = [];
   const client = {
     // Kilo 7.9.0's shape, measured on the VM (probe, 20/12): only `{ path: { id } }` returns the messages; a flat
     // `{ sessionID }` returns an error object instead of throwing.
@@ -64,15 +77,24 @@ function harness(opts: { env?: Record<string, string>; messages?: unknown[]; ans
           : { error: { name: 'UnknownError', data: { message: 'Unexpected server error. Check server logs for details.' } }, request: {}, response: {} }
       )),
     },
-    permission: { reply: vi.fn(async (r: unknown) => { replies.push(r); return { data: true }; }) },
+    // No `permission`, as in the real client: a plugin that reaches for it throws there too.
+    _client: {
+      post: vi.fn(async (r: Reply) => {
+        if (r.url !== '/permission/{requestID}/reply' || !r.path?.requestID || !['once', 'always', 'reject'].includes(r.body?.reply)) return { error: { name: 'BadRequest' } };
+        replies.push(r);
+        if (opts.onReply) return opts.onReply(r);
+        void ev('permission.replied', { sessionID: ROOT, requestID: r.path.requestID, reply: r.body.reply });
+        return { data: true };
+      }),
+    },
   };
   const send = vi.fn(async (route: string, body: Record<string, unknown>) => {
     if (opts.failSend) throw new Error('down');
     posts.push({ route, body });
-    return opts.answer?.(route) ?? { success: true };
+    return opts.answer?.(route, body) ?? { success: true };
   });
-  const plugin = createTarsKilo({ client, env: opts.env ?? ENV, send, pid: 4242, pollMs: 1 });
-  const ev = (type: string, properties: Record<string, unknown>) => plugin.event?.({ event: { id: 'e', type, properties } });
+  const plugin = createTarsKilo({ client, env: opts.env ?? ENV, send, pid: 4242, pollMs: 1, takenMs: 30 });
+  function ev(type: string, properties: Record<string, unknown>) { return plugin.event?.({ event: { id: 'e', type, properties } }); }
   return { plugin, posts, replies, client, ev };
 }
 
@@ -252,8 +274,62 @@ describe('a permission (8)', () => {
       const { replies, ev } = harness({ answer: (route) => (route === '/api/hooks/permission' ? { decision, reason: 'because' } : { success: true }) });
       await ev('session.created', { info: { id: ROOT } });
       await ev('permission.asked', asked);
-      expect(replies, decision).toEqual([expect.objectContaining({ requestID: 'per_1', reply, ...(reply === 'reject' ? { message: 'because' } : {}) })]);
+      expect(replies, decision).toEqual([expect.objectContaining({ path: { requestID: 'per_1' }, body: { reply, ...(reply === 'reject' ? { message: 'because' } : {}) } })]);
     }
+  });
+
+  const told = (posts: Post[]) => posts.filter((p) => p.route === '/api/hooks/permission-taken').map((p) => p.body);
+  /** Tars answers `decision` at the first ask, then holds the question. */
+  const once = (decision: string) => { let n = 0; return (route: string) => (route === '/api/hooks/permission' ? (n++ ? { decision: 'ask' } : { decision }) : { success: true }); };
+
+  it('Tars hears that a question closed from kilo\'s own event, with what kilo took (18, 20)', async () => {
+    for (const decision of ['allow', 'deny']) {
+      const { posts, ev } = harness({ answer: once(decision) });
+      await ev('session.created', { info: { id: ROOT } });
+      await ev('permission.asked', asked);
+      expect(told(posts), decision).toEqual([expect.objectContaining({ session_id: ROOT, tool_use_id: 'per_1', decision })]);
+    }
+  });
+
+  it('a reply kilo did not take is told to Tars with why, and the question asked again (19)', async () => {
+    const failures: Array<[string, () => unknown, RegExp]> = [
+      ['an error returned', () => ({ error: { name: 'PermissionNotFoundError' } }), /PermissionNotFoundError/],
+      ['an error thrown', () => { throw new Error('socket closed'); }, /socket closed/],
+      ['still open', () => ({ data: false }), /refused/],
+      ['no event', () => ({ data: true }), /did not say/],
+      ['no answer', () => new Promise(() => {}), /did not say/],
+    ];
+    for (const [name, onReply, why] of failures) {
+      const { posts, ev } = harness({ answer: once('deny'), onReply });
+      await ev('session.created', { info: { id: ROOT } });
+      await ev('permission.asked', asked);
+      expect(told(posts), name).toEqual([{ agent_id: 'agent-1', session_id: ROOT, tool_use_id: 'per_1', not_taken: expect.stringMatching(why) }]);
+      const routes = posts.map((p) => p.route);
+      expect(routes.lastIndexOf('/api/hooks/permission'), name).toBeGreaterThan(routes.indexOf('/api/hooks/permission-taken'));
+    }
+  });
+
+  it('an answer on kilo\'s own card is told too, and one of a question Tars handed back is not (20)', async () => {
+    const waiting = harness({ answer: (route) => (route === '/api/hooks/permission' ? { decision: 'pending' } : { success: true }) });
+    await waiting.ev('session.created', { info: { id: ROOT } });
+    const pending = waiting.ev('permission.asked', asked);
+    await waiting.ev('permission.replied', { sessionID: ROOT, requestID: 'per_1', reply: 'always' });
+    await pending;
+    expect(told(waiting.posts)).toEqual([expect.objectContaining({ tool_use_id: 'per_1', decision: 'allow' })]);
+    expect(waiting.replies).toEqual([]);
+
+    const back = harness({ answer: (route) => (route === '/api/hooks/permission' ? { decision: 'ask' } : { success: true }) });
+    await back.ev('session.created', { info: { id: ROOT } });
+    await back.ev('permission.asked', asked);
+    await back.ev('permission.replied', { sessionID: ROOT, requestID: 'per_1', reply: 'once' });
+    expect(told(back.posts)).toEqual([]);
+  });
+
+  it('the question says that its answer is confirmed (20)', async () => {
+    const { posts, ev } = harness({ answer: () => ({ decision: 'ask' }) });
+    await ev('session.created', { info: { id: ROOT } });
+    await ev('permission.asked', asked);
+    expect(posts.find((p) => p.route === '/api/hooks/permission')!.body.confirms).toBe(true);
   });
 
   it('asks again while Tars says pending, then applies the answer once', async () => {

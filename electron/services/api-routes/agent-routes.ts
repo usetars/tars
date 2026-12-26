@@ -15,7 +15,7 @@ import { launchPrompt, noteTurnCut, ptyProcesses, withdrawWaiting, writeProgramm
 import { agentInbox } from '../agent-inbox';
 import { recordLaunched } from '../agent-inbox-recorder';
 import { spawnAgentPty, cliRunningIn, cliStoppedIn } from '../../core/agent-pty';
-import { accountQuestionOnScreen } from '../../core/terminal-mirror';
+import { accountQuestionOnScreen, questionOutOfSight } from '../../core/terminal-mirror';
 import { accountEnvFor } from '../../core/account-env';
 import { NEW_CONVERSATION_LINE, NEW_CONVERSATION_NOTE } from '../../utils/claude-session-owner';
 import { stripAnsi } from '../../utils/ansi';
@@ -26,7 +26,7 @@ import { agentStatusOnExit, isQuitting } from '../../core/quit-state';
 import { clearStop, noteRestartAfterStop, stopAgent, stopReasonOf, watchEnds } from '../../core/agent-stop';
 import { diskRefusal, freeSpace } from '../../core/disk-space';
 import { noteWaker, wakeFromSleep } from '../../core/agent-asleep';
-import { VIA_OF_CHANNEL, clearSessionStart, noteSessionStart, type StartNote } from '../../core/session-start';
+import { VIA_OF_CHANNEL, clearSessionStart, nextTerminalResumes, noteSessionStart, type StartNote } from '../../core/session-start';
 import type { AgentWakeVia } from '../../types';
 import { sessionStarted, sessionStarting, SENDER_WAIT_MS, launchBegins, launchAbandoned, dialogShown, takeSlot } from '../../core/agent-launch';
 import { getProvider, isValidProvider } from '../../providers';
@@ -48,7 +48,7 @@ import { getSuperAgentInstructionsPath } from '../../utils';
 import { promptMemoryBlock, needsPromptInjection } from '../memory-hub';
 import { afterStopNote, bootstrapForHook, bootstrapText, guideForPrompt, guideIndex, guideTopic } from '../agent-guide';
 import { notePromptInjection } from '../start-context';
-import { noteHookInjection, waitForEndpointProxy } from '../traces-runtime';
+import { noteHookInjection, serviceRefusal, waitForEndpointProxy } from '../traces-runtime';
 import { ensureProjectFiles } from '../../utils/project-files';
 import { app } from 'electron';
 import { usableHermesConnection } from '../hermes-config';
@@ -62,6 +62,7 @@ import { answerToRead, readFinalAnswer, readFinalAnswerWhenReady, type AnswerRea
 import { typeLaunchTask } from '../../core/typed-task';
 import { accountDir } from '../claude-accounts/registry';
 import { announceTask, firstLineOf } from '../task-banner';
+import { outageLine } from '../model-wait';
 import { keptSender, queueRight, queueView, replayJobOf, type RunTaskReplay } from '../agent-queues';
 import { taskOfPrompt, requestTitle, enqueueRequest, requestDelivered, requestDropped, requestStartsSession, requestGivenUp, mayInterrupt, mayRestart, cutWorkOf, projectLeadMayRestart, projectLeadMaySteer } from '../../core/task-requests';
 import { clientRequestIdOf, liveReceipts, payloadHash, type ReceiptOutcome } from '../request-receipts';
@@ -181,16 +182,17 @@ function announceAgent(agent: AgentStatus): void {
 
 /**
  * A mode asked over the API that the agent may not have: none of Tars's (400), or wider than the agent's own (403).
- * One rule for a `session` and for the agent's `setting`. A session runs at its agent's mode or narrower: whoever
- * starts it, a /start, a /dispatch or a Hermes gateway's message, may lower it for that session, never raise it
- * (core/permission-ceiling.ts, the Audit's NOW-3 and R4.1, 2.0.4: the webhook started any agent of any project in
- * bypass). The setting those sessions read, which update_agent changes, may be kept or narrowed the same way,
- * whoever calls (the project's orchestrator, Tars's own pass), never widened (2.0.7: an orchestrator could put a
- * worker the user set to normal in bypass). Widening is the user's, in the window (agent:update), which does not come
- * here. Undefined when none was asked, or the one asked is fine.
+ * One rule for a `session`, for the agent's `setting` and for the agent it `creation` makes. A session runs at its
+ * agent's mode or narrower: whoever starts it, a /start, a /dispatch or a Hermes gateway's message, may lower it for
+ * that session, never raise it (core/permission-ceiling.ts, the Audit's NOW-3 and R4.1, 2.0.4: the webhook started
+ * any agent of any project in bypass). The setting those sessions read, which update_agent changes, may be kept or
+ * narrowed the same way, whoever calls (the project's orchestrator, Tars's own pass), never widened (2.0.7: an
+ * orchestrator could put a worker the user set to normal in bypass). And an agent created over the API runs in its
+ * creator's mode or narrower, never wider (2.1.3). Widening is the user's, in the window (agent:update), which does
+ * not come here. Undefined when none was asked, or the one asked is fine.
  */
 export function modeRefusal(
-  agent: AgentStatus, asked: unknown, of: 'session' | 'setting' = 'session',
+  agent: AgentStatus, asked: unknown, of: 'session' | 'setting' | 'creation' = 'session',
 ): { status: number; error: string } | undefined {
   if (asked === undefined || asked === null) return undefined;
   if (!isPermissionLevel(asked)) return { status: 400, error: 'permissionMode is one of plan, normal, auto, bypass.' };
@@ -198,11 +200,30 @@ export function modeRefusal(
   if (!raises(asked, own)) return undefined;
   const what = of === 'session'
     ? 'a session started for it may run narrower, never wider'
-    : 'its mode may be kept or narrowed over the API, never widened';
+    : of === 'creation'
+      ? 'an agent it creates runs in its own mode or narrower, never wider'
+      : 'its mode may be kept or narrowed over the API, never widened';
   return {
     status: 403,
     error: `${agent.name || agent.id} runs in ${own} mode: ${what}, and ${asked} is wider. Change its mode in Tars to widen it.`,
   };
+}
+
+/**
+ * The mode a new agent is born in (POST /api/agents). No mode asked: auto, never wider than the creator's own mode.
+ * One exception, on a model server: Claude Code cannot run auto there (endpointAutoRefusal), so an orchestrator in
+ * bypass creates its executors in bypass, and an agent created by someone narrower takes its creator's mode. An asked
+ * mode is checked by modeRefusal before this, and returned as asked.
+ */
+export function creationMode(
+  asked: AgentPermissionMode | undefined,
+  creator: { mode: PermissionLevel; orchestrator: boolean } | undefined,
+  claudeOnEndpoint: boolean,
+): AgentPermissionMode {
+  if (asked) return asked;
+  if (claudeOnEndpoint && creator?.orchestrator && creator.mode === 'bypass') return 'bypass';
+  if (creator && raises('auto', creator.mode)) return creator.mode;
+  return 'auto';
 }
 
 async function spawnAgentSession(
@@ -556,6 +577,7 @@ async function spawnAgentSessionInSlot(
   const launch = launchBegins(agent.id, { withTask: !!prompt.trim() });
   // Why this terminal opens, for its traced session (core/session-start.ts).
   noteSessionStart(agent.id, apiStartNote(agent, prompt, opts));
+  nextTerminalResumes(agent.id, !!resumeSessionId);
   let ptyProcess: ReturnType<typeof spawnAgentPty>;
   try {
     ptyProcess = spawnAgentPty({
@@ -717,7 +739,7 @@ async function spawnAgentSessionInSlot(
 export function projectAgent(agent: AgentStatus) {
   const { output, ...rest } = agent;
   return {
-    ...withoutCommandLines(rest), outputChunks: output.length,
+    ...withoutCommandLines(rest), currentTask: outageLine(agent) ?? agent.currentTask, outputChunks: output.length,
     ...(rest.permissionAsk ? { permissionAsk: maskedAsk(rest.permissionAsk) } : {}),
     ...(rest.waitingOn ? { waitingOn: { ...rest.waitingOn, text: redactSecrets(rest.waitingOn.text) } } : {}),
   };
@@ -815,8 +837,15 @@ const HELD_REASON = 'Somebody is typing in that terminal, has left something in 
 const DIALOG_REASON = 'That agent\'s CLI shows a dialog (a permission or a question), and a typed Enter would answer it. '
   + 'The message goes in by itself once the dialog is answered or refused.';
 
+/** The same, when the question is no longer on the agent's screen and nothing shows that it is over. */
+const OUT_OF_SIGHT_REASON = 'That agent\'s CLI asked a question that its screen no longer shows, and Tars cannot tell that it is over: '
+  + 'a typed Enter could answer it. The message goes in by itself once the agent\'s input field shows. The user is told too: '
+  + 'opening the agent shows what it waits for.';
+
 function heldReasonFor(agent: AgentStatus): string {
-  return dialogShown(agent, agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined) ? DIALOG_REASON : HELD_REASON;
+  const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
+  if (!dialogShown(agent, terminal)) return HELD_REASON;
+  return questionOutOfSight(terminal) ? OUT_OF_SIGHT_REASON : DIALOG_REASON;
 }
 
 /**
@@ -1146,15 +1175,35 @@ function busyText(agent: AgentStatus, ref?: string): string {
 }
 
 /**
+ * Why a task may not start the agent now, though its turn came: Tars cannot
+ * tell which service the agent runs on (serviceRefusal). A CLI already up in
+ * its terminal takes the task all the same.
+ */
+function startRefused(agent: AgentStatus): ReturnType<typeof serviceRefusal> {
+  return cliRunningIn(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined) ? null : serviceRefusal(agent.id);
+}
+
+/**
  * Waits for a queued task's turn: first in its agent's line, and the agent
  * free (no run, no turn in its terminal). Taken, its run is on record at once
  * (oneTaskQueue.takeTurn). False when it was cancelled, or its agent deleted.
+ * While the agent may not start (startRefused), the task keeps its place: the
+ * agent says why, once, and the task goes in when it may.
+ *
+ * Tars quitting, nobody's turn comes: its terminals are gone, so an agent cut in its work reads as free, and the task
+ * taken off the queue then was refused its session and lost. It keeps its place, for the next launch.
  */
 async function waitTurn(agent: AgentStatus, ref: string): Promise<boolean> {
   for (;;) {
+    if (isQuitting()) { await new Promise((r) => setTimeout(r, TASK_WAIT_STEP_MS)); continue; }
     if (!agents.has(agent.id)) { oneTaskQueue.cancel(ref, 'its agent was removed', 'agent_removed'); return false; }
     if (!oneTaskQueue.find(ref)) return false;
-    if (oneTaskQueue.takeTurn(agent.id, ref, terminalTurn(agent))) return true;
+    const turn = terminalTurn(agent);
+    const next = oneTaskQueue.queued(agent.id)[0]?.ref === ref && !turn && !oneTaskQueue.busyRun(agent.id) && !oneTaskQueue.pausedOf(agent.id);
+    const refused = next ? startRefused(agent) : null;
+    if (refused) {
+      if (agent.error !== refused.message) markNoTerminal(agent, refused, saveAgents);
+    } else if (oneTaskQueue.takeTurn(agent.id, ref, turn)) return true;
     await new Promise((r) => setTimeout(r, TASK_WAIT_STEP_MS));
   }
 }
@@ -2117,6 +2166,12 @@ const CHARACTERS: readonly AgentCharacter[] = ['robot', 'ninja', 'wizard', 'astr
 const EFFORTS: readonly AgentEffort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 const PERMISSION_MODES: readonly AgentPermissionMode[] = ['plan', 'normal', 'auto', 'bypass'];
 
+/** What an inference endpoint's id is (ep- and six lowercase hex), or why it is not one; null names the CLI's own account. */
+function endpointIdProblem(endpointId: unknown): string | null {
+  if (endpointId === null || (typeof endpointId === 'string' && /^ep-[0-9a-f]{6}$/.test(endpointId))) return null;
+  return 'endpointId is an inference endpoint\'s id (ep- and 6 hex), or null for the CLI\'s own account.';
+}
+
 /**
  * Who changes an agent's settings over the API (update_agent): Tars's own
  * pass, and an agent with the orchestrator's powers in the agent's project
@@ -2244,10 +2299,9 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
     update.secondaryProjectPath = secondaryProjectPath;
   }
   if (endpointId !== undefined) {
-    if (endpointId !== null && (typeof endpointId !== 'string' || !/^ep-[0-9a-f]{6}$/.test(endpointId))) {
-      return { status: 400, error: 'endpointId is an inference endpoint\'s id (ep- and 6 hex), or null for the CLI\'s own account.' };
-    }
-    update.endpointId = endpointId;
+    const wrong = endpointIdProblem(endpointId);
+    if (wrong) return { status: 400, error: wrong };
+    update.endpointId = endpointId as string | null;
   }
   if (traces !== undefined) {
     if (typeof traces !== 'boolean') return { status: 400, error: 'traces is true or false.' };
@@ -2529,7 +2583,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       projectPath: a.projectPath,
       secondaryProjectPath: a.secondaryProjectPath,
       skills: a.skills,
-      currentTask: a.currentTask,
+      currentTask: outageLine(a) ?? a.currentTask,
       lastActivity: a.lastActivity,
       character: a.character,
       branchName: a.branchName,
@@ -2676,7 +2730,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       return;
     }
 
-    const { projectPath, name, skills = [], character, permissionMode, secondaryProjectPath, provider, model, effort, cliPath } = req.body as {
+    const { projectPath, name, skills = [], character, permissionMode, secondaryProjectPath, provider, model, endpointId, effort, cliPath } = req.body as {
       projectPath: string;
       name?: string;
       skills?: string[];
@@ -2688,6 +2742,8 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       orchestratorMode?: boolean;
       provider?: string;
       model?: string;
+      /** An inference endpoint's id, or null for the CLI's own account (BAC-1252). */
+      endpointId?: string | null;
       effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
       cliPath?: string;
     };
@@ -2726,10 +2782,27 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       sendJson({ error: 'Invalid permission mode: plan, normal, auto or bypass' }, 400);
       return;
     }
+    // An agent it creates runs in its own mode or narrower, never wider (modeRefusal): the ceiling is the creator's
+    // mode, not the new agent's. Tars's own pass is not capped. No mode asked: auto, as before, capped at the
+    // creator's own mode.
+    if (driver.kind === 'agent') {
+      const wider = modeRefusal(driver.agent, permissionMode, 'creation');
+      if (wider) {
+        sendJson({ error: wider.error }, wider.status);
+        return;
+      }
+    }
+    const chosenProvider = provider ?? 'claude';
+    const creator = driver.kind === 'agent'
+      ? { mode: levelOf(driver.agent), orchestrator: hasOrchestratorPowers(driver.agent) }
+      : undefined;
+    const mode = creationMode(permissionMode, creator, !!endpointId && chosenProvider === 'claude');
     // Plan on a provider that has none would run as normal (the Audit's Low 2 on #407).
-    const noPlan = planModeRefusal(provider, permissionMode);
+    const noPlan = planModeRefusal(chosenProvider, mode);
     if (noPlan) {
-      sendJson({ error: noPlan }, 400);
+      // A creator in plan may give none of those modes: what works is said (HQ, 26/12).
+      const out = creator?.mode === 'plan' ? ' You run in plan mode, so you may give it none of those: create it with provider claude, which has plan mode, or ask the user to change your mode in Tars.' : '';
+      sendJson({ error: `${noPlan}${out}` }, 400);
       return;
     }
     if (cliPath !== undefined) {
@@ -2765,6 +2838,13 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       sendJson({ error: 'Invalid effort level' }, 400);
       return;
     }
+    if (endpointId !== undefined) {
+      const wrong = endpointIdProblem(endpointId);
+      if (wrong) {
+        sendJson({ error: wrong }, 400);
+        return;
+      }
+    }
     let role: AgentRole;
     try {
       role = requestedRole(req.body as { role?: unknown; orchestratorMode?: unknown }) ?? 'worker';
@@ -2796,8 +2876,23 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
     }
 
     const id = uuidv4();
+    // An inference endpoint, its harness and its model together, refused as update_agent refuses them (BAC-1252).
+    const chosenEndpoint = endpointId ?? undefined;
+    if (chosenEndpoint) {
+      const wrong = validateEndpointChoice(ctx.getAppSettings(), { endpointId: chosenEndpoint, provider: chosenProvider, model });
+      if (wrong) {
+        sendJson({ error: `Not created: ${wrong}` }, 400);
+        return;
+      }
+    }
+    // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964).
+    const noAuto = endpointAutoRefusal(chosenProvider, mode, chosenEndpoint);
+    if (noAuto) {
+      sendJson({ error: `Not created: ${noAuto}` }, 400);
+      return;
+    }
     // Refused as its first launch would be: an API-key provider without its key.
-    const keyRefusal = missingKeyRefusal(provider as AgentStatus['provider'], getProvider(provider as AgentStatus['provider']).getPtyEnvVars(id, projectPath, skills, ctx.getAppSettings(), { orchestratorMode: false }));
+    const keyRefusal = missingKeyRefusal(chosenProvider as AgentStatus['provider'], getProvider(chosenProvider as AgentStatus['provider']).getPtyEnvVars(id, projectPath, skills, ctx.getAppSettings(), { orchestratorMode: false }));
     if (keyRefusal) {
       sendJson({ error: keyRefusal }, 400);
       return;
@@ -2813,9 +2908,10 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       lastActivity: new Date().toISOString(),
       character,
       name: resolvedName,
-      permissionMode: permissionMode || 'auto',
-      provider: provider as AgentStatus['provider'],
+      permissionMode: mode,
+      provider: chosenProvider as AgentStatus['provider'],
       model,
+      ...(chosenEndpoint ? { endpointId: chosenEndpoint } : {}),
       effort,
       cliPath: knownPath,
     };
@@ -2887,7 +2983,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
   // GET /api/agents/:id/worktree-folders: the folders of the agent's project's .worktrees, each with its kind
   // (worktree, clone, folder, link), its branch and the agents in it, as the window's field lists them
   // (core/agent-worktree.ts, agent:worktree-folders). Read only; its own project's agents only.
-  app_.get(/^\/api\/agents\/([^/]+)\/worktree-folders$/, (req, sendJson) => {
+  app_.get(/^\/api\/agents\/([^/]+)\/worktree-folders$/, async (req, sendJson) => {
     const driver = resolveDriver(req, sendJson);
     if (!driver) return;
     const agent = agents.get(req.params.id);
@@ -2899,7 +2995,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       sendJson({ error: `${envelopeValue(agent.name || agent.id)} belongs to another project: an agent reads the worktrees of its own project only.`, code: 'other_project' }, 403);
       return;
     }
-    sendJson({ folders: listWorktreeFolders(agent.projectPath, Array.from(agents.values()).filter(a => a.projectPath === agent.projectPath)) });
+    sendJson({ folders: await listWorktreeFolders(agent.projectPath, Array.from(agents.values()).filter(a => a.projectPath === agent.projectPath)) });
   });
 
   // POST /api/agents/:id/checkpoint, `{ line }`: the line an agent writes
@@ -3200,6 +3296,13 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       // terminal), or tasks wait before this one. Queued or not, it has its
       // id from now, and takes its turn below.
       const waits = oneTaskQueue.mustQueue(agent.id, terminalTurn(agent));
+      // Nothing before it, and the agent may not start: its asker is told now, rather than left to wait.
+      const refused = waits ? null : startRefused(agent);
+      if (refused) {
+        markNoTerminal(agent, refused, saveAgents);
+        sendJson({ ok: false, started: false, outcome: 'error', error: refused.message, code: refused.code }, 503);
+        return;
+      }
       const behind = waits ? busyText(agent) : undefined;
       const queued = oneTaskQueue.enqueue(agent.id, {
         ...(requester ? { requesterId: requester } : {}), title: firstLineOf(task), how: 'task', from: senderName(agent, req),
@@ -3326,6 +3429,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       const usage = found.acp ?? (found.outcome !== 'running' && !answering.has(found.id) ? await terminalUsage(found) : undefined);
       // The line the agent last wrote about itself, while this task runs (core/agent-checkpoint.ts).
       const checkpoint = checkpointOfTask(agents.get(found.agentId), found);
+      const modelWait = found.outcome === 'running' ? outageLine({ id: found.agentId }) : undefined;
       sendJson({
         ...(timedOut ? { timeout: true } : {}),
         task: {
@@ -3339,6 +3443,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
           ...(taskRestarts.get(found.id) ? { restartedAfterStop: taskRestarts.get(found.id) } : {}),
           ...(taskNewConversations.get(found.id) ? { newConversation: taskNewConversations.get(found.id) } : {}),
           ...(checkpoint ? { checkpoint } : {}),
+          ...(modelWait ? { modelWait } : {}),
         },
       });
     } finally {

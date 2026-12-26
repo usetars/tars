@@ -9,7 +9,7 @@ import type {
   ProviderModel,
   HookConfig,
 } from './cli-provider';
-import { servedPathMatches, readAppSettingsFromDisk, roleToolFlags, promptOperand, effortFlag, resumeFlags, shellQuote, keyProviderEnv } from './cli-provider';
+import { servedPathMatches, readAppSettingsFromDisk, permissionModeFlag, roleToolFlags, promptOperand, effortFlag, resumeFlags, shellQuote, keyProviderEnv } from './cli-provider';
 import { DATA_DIR } from '../constants';
 import { addMcpServerToJson, removeMcpServerFromJson } from '../utils/mcp-json';
 
@@ -28,6 +28,7 @@ export class DeepSeekProvider implements CLIProvider {
   readonly id = 'deepseek' as const;
   readonly displayName = 'DeepSeek';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   /** OpenRouter-style ids ('vendor/model') are only valid via OpenRouter.
@@ -41,6 +42,7 @@ export class DeepSeekProvider implements CLIProvider {
 
   getModels(): ProviderModel[] {
     return [
+      { id: 'deepseek/deepseek-v4-pro', name: 'DeepSeek V4 Pro', description: 'Flagship' },
       { id: 'deepseek/deepseek-r1', name: 'DeepSeek R1', description: 'Reasoning model' },
       { id: 'deepseek/deepseek-chat', name: 'DeepSeek V3', description: 'Flagship chat' },
       { id: 'deepseek/deepseek-r1-distill-llama-70b', name: 'R1 Distill 70B', description: 'Distilled Llama' },
@@ -74,11 +76,7 @@ export class DeepSeekProvider implements CLIProvider {
 
     if (params.verbose) command += ' --verbose';
 
-    if (params.permissionMode === 'auto') {
-      command += ' --permission-mode auto';
-    } else if (params.permissionMode === 'bypass') {
-      command += ' --permission-mode bypassPermissions';
-    }
+    command += permissionModeFlag(params.permissionMode);
 
     command += roleToolFlags(params.orchestratorMode);
 

@@ -118,7 +118,9 @@ type Plan = { decision: 'allow' | 'deny'; held?: boolean; tell?: boolean };
 
 /**
  * The lead stand-in: it reads its worker's question; with `held`, it sends its worker a message at once, while the
- * dialog is on the worker's screen (the file `held.json`); it answers once the test has written `go`; with `tell`, it
+ * dialog is on the worker's screen (the file `held.json`); it answers once the test has written `go`, and, told that
+ * nothing was typed because the question had changed (codex lays it out again when its terminal's height changes), reads
+ * it again and answers that one, as an orchestrator does (`refused.json`), and for no other refusal; with `tell`, it
  * sends its instruction once the test has written `tell`. Its messages go through /api/agents/:id/dispatch, what
  * send_message calls, with its own token.
  */
@@ -134,7 +136,7 @@ function lead(home: string, plan: Plan): string {
     "const sleep = (ms) => new Promise(r => setTimeout(r, ms));",
     "process.stdout.write('lead ready\\r\\n');",
     "(async () => {",
-    "  let sentHeld = false;",
+    "  let sentHeld = false; const refused = [];",
     "  for (let i = 0; i < 480; i++) {",
     "    const read = await call('/api/worker-questions', 'GET');",
     "    const q = (read.body.questions || [])[0];",
@@ -146,6 +148,13 @@ function lead(home: string, plan: Plan): string {
     "    if (q && fs.existsSync(path.join(dir, 'go'))) {",
     "      fs.writeFileSync(path.join(dir, 'read.json'), JSON.stringify(read));",
     "      const answer = await call('/api/worker-questions/' + q.workerId + '/answer', 'POST', { decision: plan.decision, fingerprint: q.fingerprint, ...(plan.decision === 'deny' ? { reason: 'not that command' } : {}) });",
+    "      const { code, error } = answer.body;",
+    "      if (answer.status === 409 && (code === 'another-question' || code === 'no-question' || (code === 'not-delivered' && String(error).includes('nothing was typed')))) {",
+    "        refused.push({ code, error });",
+    "        fs.writeFileSync(path.join(dir, 'refused.json'), JSON.stringify(refused));",
+    "        await sleep(500);",
+    "        continue;",
+    "      }",
     "      fs.writeFileSync(path.join(dir, 'answer.json'), JSON.stringify(answer));",
     "      break;",
     "    }",
@@ -219,7 +228,7 @@ async function scenario(name: string, port: number, plan: Plan, body: (run: Run)
     const worker = () => shown.evaluate(async () => (await window.electronAPI!.agent!.get('cx')) as { status?: string; permissionAsk?: { chef?: { id: string }; fingerprint?: string } } | null);
     await body({ home, project, seen, page, worker, register, json, errors });
     recordValues({ plan, register: await register(), requests: seen, turnEnds: turnEnds(home), errors,
-      ...Object.fromEntries(['read.json', 'answer.json', 'held.json', 'sent.json'].filter((f) => fs.existsSync(path.join(home, f))).map((f) => [f, json(f)])) });
+      ...Object.fromEntries(['read.json', 'refused.json', 'answer.json', 'held.json', 'sent.json'].filter((f) => fs.existsSync(path.join(home, f))).map((f) => [f, json(f)])) });
     expect(errors).toEqual([]);
   } catch (err) {
     const fleet = page ? await page.evaluate(() => window.electronAPI!.agent!.list()).catch(() => null) : null;

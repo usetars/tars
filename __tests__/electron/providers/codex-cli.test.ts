@@ -15,7 +15,8 @@ import * as path from 'node:path';
  * 3. `--approve-for-me` handed to a codex that does not have it (an older install): exit 2 again. Which flags the
  *    installed codex has is read from its own `--help`, once per binary, never on every launch; a codex that cannot
  *    be asked is handed the stable flags only.
- * 4. bypass not codex's own bypass flag; normal handed flags, which would override the user's own codex settings.
+ * 4. bypass not codex's own bypass flag; normal handed nothing, so that codex's own default or the user's settings decide
+ *    whether it asks, or handed the workspace sandbox, in which codex edits the project without a question.
  * 5. The effort dropped (`"reasoning_effort": null` in codex's own session log for an agent set to low), handed in a
  *    form codex does not read, or at a level the model does not take, which codex refuses: clamped to the nearest
  *    level below that the model takes. An effort that is not one of Tars's levels is never handed over.
@@ -88,7 +89,8 @@ describe("codex's permission flags", () => {
       for (const mode of ['normal', 'auto', 'bypass', 'plan', undefined]) {
         const args = codexPermissionArgs(mode, accepts).join(' ');
         expect(args, String(mode)).not.toContain('--full-auto');
-        expect(args, String(mode)).not.toMatch(/untrusted|on-failure|on-request/);
+        expect(args, String(mode)).not.toMatch(/untrusted|on-failure/);
+        if (mode === 'auto' || mode === 'bypass') expect(args, mode).not.toContain('on-request');
       }
     }
   });
@@ -98,11 +100,19 @@ describe("codex's permission flags", () => {
     expect(codexPermissionArgs('auto', withOlder)).toEqual(['--ask-for-approval', 'never', '--sandbox', 'workspace-write']);
   });
 
-  it("bypass: codex's own bypass; normal (and plan, refused for codex upstream): codex's own settings", () => {
+  it("bypass: codex's own bypass; normal (and plan, refused for codex upstream): it reads alone and asks the person for the rest", () => {
     expect(codexPermissionArgs('bypass', with0163)).toEqual(['--dangerously-bypass-approvals-and-sandbox']);
-    expect(codexPermissionArgs('normal', with0163)).toEqual([]);
-    expect(codexPermissionArgs(undefined, with0163)).toEqual([]);
-    expect(codexPermissionArgs('plan', with0163)).toEqual([]);
+    for (const accepts of [with0163, withOlder]) {
+      for (const mode of ['normal', undefined, 'plan', 'everything']) {
+        expect(codexPermissionArgs(mode, accepts), String(mode)).toEqual(['--ask-for-approval', 'on-request', '--sandbox', 'read-only', '-c', 'approvals_reviewer=user']);
+      }
+    }
+  });
+
+  it('auto and bypass leave the reviewer the user set as it is', () => {
+    for (const accepts of [with0163, withOlder]) {
+      for (const mode of ['auto', 'bypass']) expect(codexPermissionArgs(mode, accepts).join(' '), mode).not.toContain('approvals_reviewer');
+    }
   });
 });
 

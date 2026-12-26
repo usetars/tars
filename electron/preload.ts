@@ -153,6 +153,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('agent:keepPermission', id, fingerprint),
     sendInput: (params: { id: string; input: string }) =>
       ipcRenderer.invoke('agent:input', params),
+    /** A line Tars makes for a gesture, never keys: it waits for a question on the screen to be answered. */
+    sendLine: (params: { id: string; line: string }) =>
+      ipcRenderer.invoke('agent:line', params),
     wake: (id: string) =>
       ipcRenderer.invoke('agent:wake', id),
     setFirstTask: (params: { id: string; task: string | null }) =>
@@ -243,6 +246,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('agent:message-waiting', listener);
       return () => ipcRenderer.removeListener('agent:message-waiting', listener);
     },
+    toolsStates: () => ipcRenderer.invoke('agent:toolsStates'),
+    toolsRetry: (id: string) => ipcRenderer.invoke('agent:toolsRetry', id),
+    toolsRestart: (id: string) => ipcRenderer.invoke('agent:toolsRestart', id),
+    onTools: (callback: (tools: { agentId: string; state: 'waiting' | 'cut' | 'unknown' | null; button: boolean }) => void) => {
+      const listener = (_: unknown, data: unknown) => callback(data as Parameters<typeof callback>[0]);
+      ipcRenderer.on('agent:tools', listener);
+      return () => ipcRenderer.removeListener('agent:tools', listener);
+    },
     /**
      * Restart the agent's CLI now, continuing its conversation. What a panel's
      * `restart` calls: a stop then a start begins a new conversation.
@@ -282,6 +293,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
       const listener = (_: unknown, view: unknown) => callback(view);
       ipcRenderer.on('agentQueue:changed', listener);
       return () => ipcRenderer.removeListener('agentQueue:changed', listener);
+    },
+  },
+
+  // The addresses of models that do not answer, and the agents that go on by themselves once they do (BAC-1254).
+  modelOutages: {
+    list: () => ipcRenderer.invoke('models:outages'),
+    onChanged: (callback: (outages: unknown) => void) => {
+      const listener = (_: unknown, outages: unknown) => callback(outages);
+      ipcRenderer.on('models:outagesChanged', listener);
+      return () => ipcRenderer.removeListener('models:outagesChanged', listener);
     },
   },
 
@@ -397,6 +418,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('fs:list-projects'),
     readTextFile: (filePath: string) =>
       ipcRenderer.invoke('fs:read-text-file', filePath),
+    isSvg: (filePath: string) =>
+      ipcRenderer.invoke('fs:is-svg', filePath),
     writeTextFile: (params: { filePath: string; content: string }) =>
       ipcRenderer.invoke('fs:write-text-file', params),
     readProjectFiles: (params: { paths: string[]; relative: string[] }) =>
@@ -417,13 +440,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   settings: {
     get: () =>
       ipcRenderer.invoke('settings:get'),
-    save: (settings: {
-      enabledPlugins?: Record<string, boolean>;
-      env?: Record<string, string>;
-      hooks?: Record<string, unknown>;
-      includeCoAuthoredBy?: boolean;
-      permissions?: { allow: string[]; deny: string[] };
-    }) =>
+    save: (settings: { includeCoAuthoredBy?: boolean }) =>
       ipcRenderer.invoke('settings:save', settings),
     getInfo: () =>
       ipcRenderer.invoke('settings:getInfo'),
@@ -517,6 +534,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   secrets: {
     set: (field: string, value: string | null) =>
       ipcRenderer.invoke('secrets:set', field, value),
+    // Whether its service takes the key set (2.1.3): asked of the service without a conversation, the key never comes back.
+    check: (field: string) =>
+      ipcRenderer.invoke('secrets:check', field),
   },
 
   // The owner's switch, Claude in Chrome acts without asking (2.0.7): its own channel, kept in ~/.tars-private.
@@ -533,6 +553,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('leadsAnswerWorkers:get'),
     set: (on: boolean) =>
       ipcRenderer.invoke('leadsAnswerWorkers:set', on),
+  },
+
+  // The owner's switch, agents are told of a red CI, a project at a time (each off by default): its own channel, in
+  // ~/.tars-private.
+  redCiAlerts: {
+    get: () =>
+      ipcRenderer.invoke('redCiAlerts:get'),
+    set: (projectPath: string, on: boolean) =>
+      ipcRenderer.invoke('redCiAlerts:set', projectPath, on),
   },
 
   appSettings: {
@@ -1018,6 +1047,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Updates
   updates: {
     check: () => ipcRenderer.invoke('app:checkForUpdates'),
+    lastCheckFailed: () => ipcRenderer.invoke('app:lastUpdateCheckFailed'),
     download: () => ipcRenderer.invoke('app:downloadUpdate'),
     quitAndInstall: () => ipcRenderer.invoke('app:quitAndInstall'),
     openExternal: (url: string) => ipcRenderer.invoke('app:openExternal', url),
@@ -1026,10 +1056,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('app:update-available', listener);
       return () => ipcRenderer.removeListener('app:update-available', listener);
     },
-    onUpdateNotAvailable: (callback: (info: { currentVersion: string; latestVersion: string }) => void) => {
+    onUpdateNotAvailable: (callback: (info: { currentVersion: string; latestVersion: string; noFileFor?: string }) => void) => {
       const listener = (_: unknown, info: Parameters<typeof callback>[0]) => callback(info);
       ipcRenderer.on('app:update-not-available', listener);
       return () => ipcRenderer.removeListener('app:update-not-available', listener);
+    },
+    onUpdateCheckFailed: (callback: () => void) => {
+      const listener = () => callback();
+      ipcRenderer.on('app:update-check-failed', listener);
+      return () => ipcRenderer.removeListener('app:update-check-failed', listener);
     },
     onDownloadProgress: (callback: (progress: { percent: number; bytesPerSecond: number; transferred: number; total: number }) => void) => {
       const listener = (_: unknown, progress: Parameters<typeof callback>[0]) => callback(progress);
@@ -1195,11 +1230,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('desktop:setTitleBarOverlay', colours),
   },
 
-  // "Send a diagnostic": the last 24 hours of health samples, once (handlers/diagnostic-handlers.ts).
-  diagnostic: {
-    send: () => ipcRenderer.invoke('diagnostic:send'),
-  },
-
   // The last error report's answer (2.0.4): for Settings' line beside the switch.
   errorReports: {
     last: () => ipcRenderer.invoke('errorReports:last'),
@@ -1256,7 +1286,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // pairs that may be traced, and the external reader's token (shown once when rotated).
   traces: {
     settings: () => ipcRenderer.invoke('traces:settings'),
-    setSettings: (s: { record?: boolean; projects?: string[]; capBytes?: number; retentionDays?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => ipcRenderer.invoke('traces:setSettings', s),
+    setSettings: (s: { record?: boolean; projects?: string[]; keepAll?: boolean; capBytes?: number; retentionDays?: number; confirmDeletes?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => ipcRenderer.invoke('traces:setSettings', s),
     pairs: () => ipcRenderer.invoke('traces:pairs'),
     addPair: (pair: { harness: string; models: string; note?: string }) => ipcRenderer.invoke('traces:addPair', pair),
     removePair: (pair: { harness: string; models: string }) => ipcRenderer.invoke('traces:removePair', pair),
@@ -1270,6 +1300,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ackDeletionCleared: () => ipcRenderer.invoke('traces:ackDeletionCleared'),
     offer: (q: { provider: string; model?: string; endpointId?: string; projectPath?: string }) => ipcRenderer.invoke('traces:offer', q),
     stats: () => ipcRenderer.invoke('traces:stats'),
+    agentsRecording: () => ipcRenderer.invoke('traces:agentsRecording'),
+    keptLeftOut: () => ipcRenderer.invoke('traces:keptLeftOut'),
+    removeLeftOut: (what: { harness: string; model: string }, shown: number) => ipcRenderer.invoke('traces:removeLeftOut', what, shown),
     list: (filter: Record<string, unknown>) => ipcRenderer.invoke('traces:list', filter),
     session: (traceId: string) => ipcRenderer.invoke('traces:session', traceId),
     requestMessages: (requestId: string) => ipcRenderer.invoke('traces:requestMessages', requestId),
@@ -1282,6 +1315,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
       const listener = () => callback();
       ipcRenderer.on('traces:changed', listener);
       return () => ipcRenderer.removeListener('traces:changed', listener);
+    },
+    recordingState: () => ipcRenderer.invoke('traces:recordingState'),
+    onRecordingState: (callback: (state: unknown) => void) => {
+      const listener = (_: unknown, state: unknown) => callback(state);
+      ipcRenderer.on('traces:recording', listener);
+      return () => ipcRenderer.removeListener('traces:recording', listener);
     },
   },
 

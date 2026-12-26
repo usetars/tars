@@ -5,6 +5,7 @@ import * as pty from 'node-pty';
 import { spawnPty } from './pty-spawn';
 import { managedCliEnv, readAppSettingsFromDisk } from '../providers/cli-provider';
 import { GROK_FOREIGN_SIGN_IN } from '../providers/grok-home';
+import { withoutToolsNote } from '../providers/cli-tools-note';
 import { chromeLaunchEnv } from '../services/chrome-without-asking';
 import { mintAgentToken, revokeTerminalToken, tarsInstanceId } from './agent-tokens';
 import { API_PORT } from '../constants';
@@ -17,7 +18,8 @@ import { refuseOnFullDisk } from './disk-space';
 import { launchedClaudeVersion, stateModLaunchEnv } from '../services/state-mod';
 import { agentTmpEnvOrNone } from '../services/agent-tmp';
 import { chatsReadEnv } from './chat-inbox';
-import { cliLaunchExit, reportHandledError } from '../services/error-reports/handled';
+import { cliLaunchExit } from '../services/error-reports/handled';
+import { logLocally } from '../services/local-log';
 import { noteCodexLaunch } from '../services/codex-sessions';
 import { piSessionWatch } from '../services/pi-sessions';
 import { ensureCodexProjectTrusted } from '../providers/codex-cli';
@@ -184,6 +186,8 @@ export function spawnAgentPty(opts: {
 
   // What Tars could not set for this CLI, said in its terminal once it is up (below).
   const notes: string[] = [];
+  const toolsNote = agentId ? withoutToolsNote(opts.binaryName) : undefined;
+  if (toolsNote) notes.push(toolsNote);
   const spawnedAt = Date.now();
   const spawned = spawnPty(opts.shell, opts.args, {
     name: TERMINAL_NAME,
@@ -278,7 +282,7 @@ export function spawnAgentPty(opts: {
     const failed = agentId && opts.runsCommand && exitCode !== undefined
       ? cliLaunchExit({ provider: opts.binaryName, exitCode, signal, livedMs: Date.now() - spawnedAt })
       : null;
-    if (failed) reportHandledError(failed);
+    if (failed) logLocally(failed);
   });
   // Before any caller subscribes, so a chunk is in the mirror before it is
   // broadcast. Here for the reason above: every agent terminal needs one. The

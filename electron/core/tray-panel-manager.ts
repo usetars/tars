@@ -1,5 +1,5 @@
 import { BrowserWindow, screen } from 'electron';
-import { hardenWindow, isDevBuild, resolveDevUrl, windowArguments } from './window-manager';
+import { hardenWindow, isDevBuild, resolveDevUrl, windowArguments, WINDOW_DISABLED_BLINK_FEATURES } from './window-manager';
 import * as path from 'path';
 import { isClickThatClosedPanel, isWindowsShell, trayPanelPosition } from '../platform/desktop-shell';
 import { devToolsAllowed } from './devtools-policy';
@@ -41,21 +41,13 @@ export function createTrayPanel(): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       additionalArguments: windowArguments(),
+      // XSLT is not used by Tars, it is off.
+      disableBlinkFeatures: WINDOW_DISABLED_BLINK_FEATURES,
     },
   });
 
   hardenWindow(trayPanel);
-
-  // The main window's rule (window-manager.ts, isDevBuild and resolveDevUrl):
-  // the build decides, not NODE_ENV, which the launching shell sets. This
-  // window carries the same preload bridge, and read NODE_ENV until the
-  // Audit's table on a3d7c125 (#4): a shipped build launched from a shell with
-  // NODE_ENV=development loaded whatever answered on localhost:3000.
-  if (isDevBuild()) {
-    trayPanel.loadURL(`${resolveDevUrl().replace(/\/+$/, '')}/tray-panel`);
-  } else {
-    trayPanel.loadURL('app://-/tray-panel/index.html');
-  }
+  loadPanel(trayPanel);
 
   trayPanel.on('blur', () => {
     hiddenByBlurAt = Date.now();
@@ -69,6 +61,19 @@ export function createTrayPanel(): BrowserWindow {
   return trayPanel;
 }
 
+function loadPanel(panel: BrowserWindow): void {
+  // The main window's rule (window-manager.ts, isDevBuild and resolveDevUrl):
+  // the build decides, not NODE_ENV, which the launching shell sets. This
+  // window carries the same preload bridge, and read NODE_ENV until the
+  // Audit's table on a3d7c125 (#4): a shipped build launched from a shell with
+  // NODE_ENV=development loaded whatever answered on localhost:3000.
+  if (isDevBuild()) {
+    panel.loadURL(`${resolveDevUrl().replace(/\/+$/, '')}/tray-panel`);
+  } else {
+    panel.loadURL('app://-/tray-panel/index.html');
+  }
+}
+
 export function toggleTrayPanel(trayBounds: Electron.Rectangle): void {
   if (trayPanel && !trayPanel.isDestroyed() && trayPanel.isVisible()) {
     hideTrayPanel();
@@ -80,6 +85,9 @@ export function toggleTrayPanel(trayBounds: Electron.Rectangle): void {
 
   if (!trayPanel || trayPanel.isDestroyed()) {
     createTrayPanel();
+  } else if (trayPanel.webContents.isCrashed()) {
+    // Its process stopped: blank, and it is made only once, so it is loaded again.
+    loadPanel(trayPanel);
   }
 
   // Windows: over the taskbar, wherever it is. The position

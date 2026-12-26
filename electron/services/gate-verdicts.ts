@@ -49,14 +49,17 @@ export interface VerdictDeps {
   /** The whole call's deadline, gh and git included (15 s). */
   deadlineMs?: number;
   now?: () => number;
+  /** Whether sessions are still recorded, asked again once git and gh have answered, before anything is written. */
+  may?: () => boolean;
 }
 export interface RecordResult {
   recorded: boolean;
   /**
    * Why it was not: a commit one of the recorder's own traced turns made is the judged head or an ancestor of it
-   * (`own-work`), or that check did not finish within the deadline (`unchecked`).
+   * (`own-work`), that check did not finish within the deadline (`unchecked`), or the owner records no session
+   * (`recording-off`), and a verdict is part of what is recorded.
    */
-  refused?: 'own-work' | 'unchecked';
+  refused?: 'own-work' | 'unchecked' | 'recording-off';
   changed: boolean;
   linked: Array<{ traceId: string; turnIndex: number }>;
   /** Ancestors left unchecked at the deadline. */
@@ -261,6 +264,7 @@ export async function recordVerdict(deps: VerdictDeps, caller: VerdictCaller, v:
     incomplete = r.incomplete;
     linked.push(...onBranch.filter(c => r.found.has(c.endHead)));
   }
+  if (deps.may?.() === false) return { recorded: false, refused: 'recording-off', changed: false, linked: [] };
   const changed = await store.recordVerdict({
     projectPath: caller.projectPath, gate: v.gate, pr: v.pr, head: v.head, verdict: v.verdict, at: now, by: caller.agentId,
     byName: caller.name, byRole: caller.role, branch: branch ?? undefined,
@@ -299,6 +303,7 @@ export async function relinkSession(deps: VerdictDeps, traceId: string, folder: 
       const r = await run.ancestors(folder, [...heads].filter(h => h !== vd.head), vd.head);
       links.push(...mine.filter(c => r.found.has(c.endHead)));
     }
+    if (deps.may?.() === false) return added > 0;
     added += await store.addVerdictLinks(vd.id, traceId, links.map(l => l.startedAt));
   }
   if (!added) return false;
@@ -324,8 +329,8 @@ export async function ciVerdicts(deps: VerdictDeps, caller: VerdictCaller, pr: n
     const skipped = checks.filter(c => c.bucket === 'skipping').length;
     const verdict: VerdictValue = failed ? 'no_merge' : 'merge';
     const branch = typeof view.headRefName === 'string' && BRANCH.test(view.headRefName) ? view.headRefName : undefined;
-    await recordVerdict(deps, { ...caller, agentId: 'tars', name: 'Tars', role: 'tars' }, { gate: 'ci', pr, head, verdict, branch, testCommand: 'gh pr checks', passed, failed, skipped });
-    return { verdict };
+    const r = await recordVerdict(deps, { ...caller, agentId: 'tars', name: 'Tars', role: 'tars' }, { gate: 'ci', pr, head, verdict, branch, testCommand: 'gh pr checks', passed, failed, skipped });
+    return r.recorded ? { verdict } : null;
   } catch {
     return null;
   }

@@ -1,4 +1,5 @@
 import { safeGit } from '../utils/safe-git';
+import { atOnce, inSlices } from '../core/breath';
 import { execFileHeld } from '../core/held-exec';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -149,12 +150,14 @@ function packageRepository(nodeModules: string): 'none' | 'some' | 'unknown' {
 /**
  * Whether any folder below `dir` (not `dir` itself) has a `.git`, at any
  * depth, links not followed: 'unknown' when a folder cannot be read or there
- * is more than SEARCH_LIMIT entries to look through.
+ * is more than SEARCH_LIMIT entries to look through. In steps: shared with the rest of Tars for the listing, in one go
+ * for the last look before a folder goes (core/breath.ts).
  */
-function gitBelow(dir: string, limit = SEARCH_LIMIT): 'none' | 'some' | 'unknown' {
+function* gitBelow(dir: string, limit = SEARCH_LIMIT): Generator<void, 'none' | 'some' | 'unknown'> {
   const stack = [dir];
   let seen = 0;
   while (stack.length) {
+    yield;
     const current = stack.pop()!;
     let entries: fs.Dirent[];
     try { entries = fs.readdirSync(current, { withFileTypes: true }); } catch { return 'unknown'; }
@@ -179,7 +182,7 @@ function gitBelow(dir: string, limit = SEARCH_LIMIT): 'none' | 'some' | 'unknown
 function orphanReason(dir: string): OrphanReason | null {
   const mark = gitMark(dir);
   if (mark !== 'none' && mark !== 'forgotten') return null;
-  if (gitBelow(dir) !== 'none') return null;
+  if (atOnce(gitBelow(dir)) !== 'none') return null;
   return mark === 'forgotten' ? 'git-forgot' : 'no-git';
 }
 
@@ -192,7 +195,7 @@ async function sizeOf(p: string): Promise<number> {
 }
 
 /** The newest mtime of the files in `dir`, caches and .git aside, a bounded walk. */
-function lastChangeOf(dir: string): string | null {
+function* lastChangeOf(dir: string): Generator<void, string | null> {
   const skip = new Set(['node_modules', '.next', '.git']);
   let newest = 0;
   let seen = 0;
@@ -202,6 +205,7 @@ function lastChangeOf(dir: string): string | null {
     let entries: fs.Dirent[];
     try { entries = fs.readdirSync(current, { withFileTypes: true }); } catch { continue; }
     for (const entry of entries) {
+      yield;
       seen++;
       const p = path.join(current, entry.name);
       if (entry.isDirectory()) { if (!skip.has(entry.name)) stack.push(p); continue; }
@@ -228,7 +232,7 @@ async function orphansOf(project: string, owned: Set<string>, searchLimit = SEAR
   const live = [...known, ...owned].map(real);
   const holdsLive = (dir: string) => live.some(w => inside(w, real(dir)) && w !== real(dir));
   const found: Array<Omit<OrphanFolder, 'sizeBytes' | 'lastChangedAt'>> = [];
-  const walk = (dir: string) => {
+  const walk = async (dir: string): Promise<void> => {
     let entries: fs.Dirent[];
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const entry of entries) {
@@ -236,20 +240,20 @@ async function orphansOf(project: string, owned: Set<string>, searchLimit = SEAR
       const p = path.join(dir, entry.name);
       const r = real(p);
       if (live.includes(r)) continue;
-      if (holdsLive(p)) { walk(p); continue; }
+      if (holdsLive(p)) { await walk(p); continue; }
       const mark = gitMark(p);
       // A repository, a live worktree of any repository, or a .git that
       // cannot be read: never offered.
       if (mark !== 'none' && mark !== 'forgotten') continue;
-      const below = gitBelow(p, searchLimit);
+      const below = await inSlices(gitBelow(p, searchLimit));
       if (below === 'unknown') continue;
       // Something with a .git below, at any depth: each folder around it is
       // looked at for itself.
-      if (below === 'some') { walk(p); continue; }
+      if (below === 'some') { await walk(p); continue; }
       found.push({ project, path: p, name: path.relative(base, p), reason: mark === 'forgotten' ? 'git-forgot' : 'no-git' });
     }
   };
-  walk(base);
+  await walk(base);
   return found;
 }
 
@@ -262,7 +266,7 @@ export async function listOrphanFolders(opts: { projects: string[]; owned: strin
     const orphans = await orphansOf(project, owned, opts.searchLimit);
     if (!orphans) { unreadProjects.push(project); continue; }
     for (const orphan of orphans) {
-      folders.push({ ...orphan, sizeBytes: await sizeOf(orphan.path), lastChangedAt: lastChangeOf(orphan.path) });
+      folders.push({ ...orphan, sizeBytes: await sizeOf(orphan.path), lastChangedAt: await inSlices(lastChangeOf(orphan.path)) });
     }
   }
   folders.sort((a, b) => b.sizeBytes - a.sizeBytes);

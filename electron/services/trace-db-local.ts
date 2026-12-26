@@ -1,6 +1,7 @@
 import * as fs from 'fs';
-import { SCAN_ROWS, TraceStore, isLocked, type TraceFilter, type Trainable } from './trace-store';
+import { SCAN_ROWS, TraceStore, isLocked, type SweepLimits, type TraceFilter, type Trainable } from './trace-store';
 import { sessionDocument, traceExportLines, type SessionDocument } from './trace-export';
+import type { ListRules } from './trace-gate';
 import { TraceUploader, type UploadBuild, type UploadPayload } from './trace-upload';
 
 /**
@@ -9,14 +10,22 @@ import { TraceUploader, type UploadBuild, type UploadPayload } from './trace-upl
  * document, an export, what a session's upload sends).
  *
  * What may take long is cut in pieces (LONG): a deletion by session, a sweep by session, an export by line, the first
- * count of a store 2.1.0 wrote by rows. The thread answers what else waits between two.
+ * count of a store 2.1.0 wrote by rows, the models of the sessions to share by time. The thread answers what else waits
+ * between two.
  */
 
 /** What a piece says when another program held the store: wait a little before the next. */
 export const LOCKED = 'locked';
+/** What a sweep would delete: how many sessions, and the start of the first and of the last (0 with none). */
+export interface WouldDelete { sessions: number; from: number; to: number }
 type Pieces<T> = Generator<typeof LOCKED | undefined, T, void>;
 /** Tries of one piece refused at a lock, each after better-sqlite3's own wait of 5 s. */
 const LOCKED_TRIES = 24;
+/** The longest the share state, and each piece of what it counts, reads the requests' models before it lets others by. */
+export const VIEW_MS = 200;
+
+/** The recorded sessions of one harness and model the owner's list leaves out now, and when the first and the last began. */
+export interface LeftOutKept { harness: string; model: string; sessions: number; from: number; to: number }
 
 export class LocalTraceDb extends TraceStore {
   constructor(file: string, trainable: Trainable) {
@@ -38,6 +47,15 @@ export class LocalTraceDb extends TraceStore {
     return TraceUploader.build(this, q);
   }
 
+  /** The models uploadView had no time to read, so that its next answer holds the queue. */
+  readQueued(clientVersion: string, since?: number): void {
+    whole(this.readingQueued(clientVersion, since));
+  }
+
+  *readingQueued(clientVersion: string, since?: number): Pieces<void> {
+    while (!this.uploadView(clientVersion, since, VIEW_MS).queue) yield;
+  }
+
   *counted(): Pieces<void> {
     while (!(yield* this.unlocked(() => this.scanTotals(SCAN_ROWS)))) yield;
   }
@@ -49,13 +67,15 @@ export class LocalTraceDb extends TraceStore {
 
   *sweeping(o: Parameters<TraceStore['sweep']>[0]): Pieces<ReturnType<TraceStore['sweep']>> {
     yield* this.counted();
-    let deleted = 0;
-    for (;;) {
-      const step = yield* this.unlocked(() => this.sweepStep(o));
-      deleted += step.deleted;
-      if (!step.more) return { deleted, bodiesDropped: step.bodiesDropped };
+    for (let deleted = 0; ; deleted++) {
+      if (!(yield* this.unlocked(() => this.sweepStep(o))).deleted) return { deleted };
       yield;
     }
+  }
+
+  /** The sessions a sweep by these limits would delete now: nothing is deleted, or written (BAC-1231). */
+  wouldDelete(o: SweepLimits): WouldDelete {
+    return this.expiredBy(o);
   }
 
   *removing(sel: Parameters<TraceStore['remove']>[0]): Pieces<ReturnType<TraceStore['remove']>> {
@@ -68,6 +88,38 @@ export class LocalTraceDb extends TraceStore {
       yield;
     }
     return done;
+  }
+
+  /** The sessions kept of what the owner's list leaves out now, by harness and model, the most first. Nothing is deleted. */
+  keptLeftOut(rules: ListRules): LeftOutKept[] {
+    return whole(this.countingLeftOut(rules));
+  }
+
+  *countingLeftOut(rules: ListRules): Pieces<LeftOutKept[]> {
+    const groups = new Map<string, LeftOutKept>();
+    for (const s of yield* this.readingLeftOut(rules)) {
+      const key = JSON.stringify([s.harness, s.model]);
+      const g = groups.get(key);
+      if (g) { g.sessions++; g.to = s.startedAt; } else groups.set(key, { harness: s.harness, model: s.model, sessions: 1, from: s.startedAt, to: s.startedAt });
+    }
+    return [...groups.values()].sort((a, b) => b.sessions - a.sessions || a.from - b.from);
+  }
+
+  /** Those of one harness and model: what a deletion looks at, one by one (trace-db.ts removeLeftOut). */
+  leftOutOf(rules: ListRules, what: { harness: string; model: string }): string[] {
+    return whole(this.findingLeftOut(rules, what));
+  }
+
+  *findingLeftOut(rules: ListRules, what: { harness: string; model: string }): Pieces<string[]> {
+    return (yield* this.readingLeftOut(rules)).filter(s => s.harness === what.harness && s.model === what.model).map(s => s.traceId);
+  }
+
+  private *readingLeftOut(rules: ListRules): Pieces<NonNullable<ReturnType<TraceStore['leftOut']>>> {
+    for (;;) {
+      const left = yield* this.unlocked(() => this.leftOut(rules, VIEW_MS));
+      if (left) return left;
+      yield;
+    }
   }
 
   *exporting(file: string, filter: TraceFilter): Pieces<{ sessions: number }> {
@@ -98,4 +150,4 @@ function whole<T>(pieces: Pieces<T>): T {
 }
 
 /** The calls cut in pieces, by name, and the generator that does each. */
-export const LONG = { stats: 'counting', sweep: 'sweeping', remove: 'removing', exportTo: 'exporting' } as const;
+export const LONG = { stats: 'counting', sweep: 'sweeping', remove: 'removing', keptLeftOut: 'countingLeftOut', leftOutOf: 'findingLeftOut', exportTo: 'exporting', readQueued: 'readingQueued' } as const;

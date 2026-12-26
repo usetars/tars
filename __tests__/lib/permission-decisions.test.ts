@@ -25,6 +25,7 @@ import type { AgentStatus, PermissionDecisionEntry } from '../../src/types/elect
  *     where only the lead's reason is the lead's to give;
  * 15. a refusal at the delay that reached nothing (codex: the delay types nothing, the worker still waits at its
  *     dialog for the person): read as a refusal the CLI took, where the question was left to the person;
+ * 16. an answer typed at a dialog that nothing confirmed read as one the CLI took: it says typed, not confirmed;
  * 14. a typed question's dialog (codex, Antigravity: `permissionAsk.screen`) is shown as the screen showed it, whole,
  *     in a fixed-width font: a character that hides or turns text was drawn as nothing, so the person allowed what
  *     they did not see; a CR LF read as two breaks; blank lines at its end pushed the answers out of the block.
@@ -52,6 +53,12 @@ describe('decisionLine', () => {
     const l = decisionLine({ ...base, cli: 'codex', decision: 'deny', delivered: 'typed' }, now);
     expect(l.word).toBe('denied');
     expect(l.delivered).toBe('typed at codex\'s dialog');
+  });
+
+  it('says a typed answer nothing confirmed is not confirmed (16)', () => {
+    for (const decision of ['allow', 'deny'] as const) {
+      expect(decisionLine({ ...base, cli: 'codex', decision, delivered: 'typed', deliveredWhy: 'no word of it in codex\'s log' }, now).delivered).toBe('typed, not confirmed');
+    }
   });
 
   it('flattens what an agent chose (1)', () => {

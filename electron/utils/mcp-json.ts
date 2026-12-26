@@ -14,12 +14,16 @@ type McpJson = { mcpServers?: Record<string, unknown>; [key: string]: unknown };
  * written beside the file and renamed over, with the file's mode kept, and
  * nothing written when the server is already as asked. A file that is not JSON
  * is left as it is, and the call fails saying so.
+ *
+ * `editOf`: the name the server has in the file, for a save from the page, which shows its program, its arguments and
+ * its variables: every other field of that entry stays (a timeout). Not those of an address given a program.
  */
-export function addMcpServerToJson(file: string, name: string, entry: Record<string, unknown>): void {
-  const outcome = updateSharedJsonSync<McpJson>(file, config => ({
-    ...config,
-    mcpServers: { ...config?.mcpServers, [name]: entry },
-  }));
+export function addMcpServerToJson(file: string, name: string, entry: Record<string, unknown>, editOf?: string): void {
+  const outcome = updateSharedJsonSync<McpJson>(file, config => {
+    const kept = { ...(editOf === undefined ? undefined : config?.mcpServers?.[editOf] as Record<string, unknown> | undefined) };
+    delete kept.env;
+    return { ...config, mcpServers: { ...config?.mcpServers, [name]: 'url' in kept ? entry : { ...kept, ...entry } } };
+  });
   if (outcome === 'unreadable') throw new Error(`${file} is not valid JSON: left untouched, ${name} not registered`);
   if (outcome === 'busy') throw new Error(`${file} kept changing: ${name} not registered`);
 }

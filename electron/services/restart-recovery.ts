@@ -12,7 +12,7 @@ import { carryWaitingDeliveries } from './bus-delivery';
 import { readCarryOver, startCarryOver } from './carry-over';
 import { resumeInterrupted, type ResumeAgent, type ResumeOutcome } from './crash-resume';
 import { agentTmpEnvOrNone } from './agent-tmp';
-import { endRun, recordResumed, recordRun, type PreviousRun } from './run-state';
+import { endRun, freezeRun, recordResumed, recordRun, type PreviousRun } from './run-state';
 import { leaveRunnersAsleep } from './chat-runners';
 import { clearSessionStart, noteSessionStart } from '../core/session-start';
 
@@ -118,6 +118,15 @@ export function startRestartRecovery(previous: PreviousRun | null): { flush: () 
   }
 
   return { flush: () => { writer.flush(); record(); }, resumed };
+}
+
+/** The quit begins (run-state.ts, freezeRun). Never throws: nothing of the quit waits on it. */
+export function holdRunForQuit(): void {
+  try {
+    freezeRun(agents.values());
+  } catch (err) {
+    console.error('[quit] the run record could not be held:', err);
+  }
 }
 
 /** At a quit: what is owed written now, and the run marked as ended cleanly. */

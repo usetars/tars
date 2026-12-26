@@ -1,5 +1,6 @@
 import type { AgentCharacter, AgentTemplateInput, TemplateExport } from '@/types/electron';
 import { getProviderDef } from '@/lib/providers';
+import { neverAsksLine } from '@/lib/plan-mode';
 import { isAbsolutePath, rendererPlatform } from '@/lib/display-path';
 
 /**
@@ -22,8 +23,8 @@ const PERMISSION_WORDS: Record<PermissionMode, string> = {
   bypass: 'Skip all checks',
 };
 
-/** The template form's words for a mode, so the review reads like the form that set it. */
-export const permissionWord = (mode: PermissionMode): string => PERMISSION_WORDS[mode];
+/** The template form's words for a mode, so the review reads like the form that set it, but for a program that never asks. */
+export const permissionWord = (mode: PermissionMode, neverAsks: string | null = null): string => (mode === 'normal' && neverAsks) || PERMISSION_WORDS[mode];
 
 // --- Characters that do not show ------------------------------------------
 
@@ -109,6 +110,8 @@ export interface TemplateFacts {
   /** Provider, and the model when the template names one: `claude · opus-5`. */
   runs: string;
   permissionMode: PermissionMode;
+  /** What manual says of a program that never asks (Amp, Pi). */
+  neverAsks?: string;
   folders: string[];
   skills: string[];
   prompt: TemplatePrompt | null;
@@ -129,10 +132,12 @@ export interface TemplateLike {
 export function templateFacts(t: TemplateLike): TemplateFacts {
   const prompt = (t.savedPrompt ?? '').trim();
   const shown = reveal(prompt);
+  const neverAsks = neverAsksLine([t.provider]);
   return {
     name: revealLine(t.displayName).text,
     runs: [t.provider || 'claude', t.model || t.localModel].filter(Boolean).join(' · '),
     permissionMode: t.permissionMode ?? 'normal',
+    ...(neverAsks ? { neverAsks } : {}),
     folders: (t.obsidianVaultPaths ?? []).map(folder => revealLine(folder).text),
     skills: (t.skills ?? []).map(skill => revealLine(skill).text),
     prompt: prompt ? { text: shown.text, characters: Array.from(prompt).length, hidden: shown.hidden } : null,

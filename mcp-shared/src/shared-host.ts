@@ -53,6 +53,12 @@ export type SharedDeps = { createServer: () => SharedServer; createTransport: ()
  */
 export const SHARED_TRANSPORT_OPTIONS = { sessionIdGenerator: undefined, enableJsonResponse: false } as const;
 
+/**
+ * The options every server here is built with, shared or on stdio: one call carries 10,000 elements at most, the items
+ * of its lists and the fields of its objects counted together. The SDK answers a larger one itself, before the tool.
+ */
+export const SHARED_SERVER_OPTIONS = { maxToolInputElements: 10_000 } as const;
+
 function header(req: http.IncomingMessage, name: string): string {
   const v = req.headers[name];
   return typeof v === "string" ? v : "";

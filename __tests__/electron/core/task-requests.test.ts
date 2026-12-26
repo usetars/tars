@@ -101,6 +101,11 @@
  *     ended and its asker told interrupted by <orchestrator> : <reason>, the
  *     queued requests stay, and another project's orchestrator, a chat's
  *     runner and a worker stay refused.
+ * And for an agent refused while Tars cannot read its settings (2.1.3,
+ * written before the code, 2026-12-26):
+ * 22. A resume that did not start its agent ends what still waits in the
+ *     agent's queue with the work in hand: its asker is told it ended, and it
+ *     goes in later all the same.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -360,6 +365,23 @@ describe('a launch after an abrupt stop, once the resume has run (the Audit\'s L
       expect(skipped.requestedBy).toBeUndefined();
       expect(failed.taskQueue).toEqual([]);
       expect(told.sort()).toEqual([['bot', 'cut'], ['qa', 'cut']]);
+    } finally {
+      setRequestsEndedHook(undefined);
+    }
+  });
+
+  it("22. leaves what waits in the agent's queue, and ends the rest", () => {
+    const told: string[] = [];
+    setRequestsEndedHook((_w, requests: TaskRequest[]) => { for (const r of requests) told.push(r.ref); });
+    try {
+      const w: RequestWorker = { id: 'f', ptyId: 'pty-f', taskQueue: [] };
+      const inHand = enqueueRequest(w, 'lead');
+      requestDelivered(w, inHand);
+      const waits = enqueueRequest(w, 'qa');
+      const lost = enqueueRequest(w, 'bot');
+      endUnresumed([w], [{ agentId: 'f', how: 'failed' }], (id) => (id === 'f' ? [waits] : []));
+      expect(w.taskQueue?.map((r) => r.ref)).toEqual([waits]);
+      expect(told.sort()).toEqual([inHand, lost].sort());
     } finally {
       setRequestsEndedHook(undefined);
     }

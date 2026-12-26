@@ -39,7 +39,7 @@ const list = async (provider: string) => (await handlers.get('mcp:list')!({}, { 
 const update = (provider: string, env: Record<string, string>) => handlers.get('mcp:update')!({}, { provider, name: 'docs', command: 'node', args: ['docs.js'], env });
 const fileText = (provider: string) => fs.readFileSync(provider === 'claude' ? claudeFile() : codexFile(), 'utf8');
 
-beforeAll(() => registerMcpConfigHandlers());
+beforeAll(() => registerMcpConfigHandlers(async () => null));
 beforeEach(() => {
   fs.rmSync(claudeFile(), { force: true });
   fs.rmSync(codexFile(), { force: true });

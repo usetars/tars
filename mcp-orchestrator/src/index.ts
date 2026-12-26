@@ -12,7 +12,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { serveShared, SHARED_TRANSPORT_OPTIONS } from "../../mcp-shared/src/shared-host.js";
+import { serveShared, SHARED_SERVER_OPTIONS, SHARED_TRANSPORT_OPTIONS } from "../../mcp-shared/src/shared-host.js";
 
 import { registerAgentTools, registerChatTools, registerDiskTools, registerGuideTools, registerHeavySlotTools, registerMessagingTools, registerRoomTools, registerWorktreeTools, registerWorkerQuestionTools, registerEndpointTools, registerVerdictTools } from "./tools/index.js";
 
@@ -22,7 +22,7 @@ function createServer(): McpServer {
   const server = new McpServer({
     name: "claude-mgr-orchestrator",
     version: "1.0.0",
-  });
+  }, SHARED_SERVER_OPTIONS);
 
   // Register all tool categories
   registerAgentTools(server);

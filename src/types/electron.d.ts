@@ -148,19 +148,14 @@ export interface LessonSummary {
   phone?: LessonPhone;
 }
 
-/** What "Send a diagnostic" answers: how many samples left and their first and last time (ISO), or why nothing did. */
 /** The last error report's answer (errorReports:last). */
 export interface ErrorReportsLast {
   /** When Sentry answered, ISO. */
   at: string;
-  kind: 'error' | 'handled' | 'agent-tool' | 'abrupt-end' | 'diagnostic';
+  kind: 'error' | 'handled' | 'agent-tool';
   /** Sentry's HTTP status; 0 when none came. */
   status: number;
 }
-
-export type DiagnosticAnswer =
-  | { sent: true; samples: number; from: string; to: string }
-  | { sent: false; reason: string };
 
 /** What gh says of github.com (electron/services/project-git.ts GhState): installed, signed in, and as whom. */
 export interface GhStatus { installed: boolean; signedIn: boolean | null; account: string | null; error: string | null }
@@ -396,6 +391,14 @@ export interface AgentMessageWaiting {
   /** Who they are from, each named once, oldest first. */
   from: string[];
 }
+
+/**
+ * An agent's tools after Tars was away more than 45 s (electron/services/tools-come-back.ts). `waiting`: Tars is
+ * bringing them back, at the agent's next rest; `cut`: it could not; `unknown`: its CLI says nothing of them until one
+ * is used. `button`: whether the window may offer to act, which it may not while Tars does, nor where only a restart
+ * would and it would lose something: a CLI that begins a new conversation, an agent at work, a text begun.
+ */
+export interface AgentTools { agentId: string; state: 'waiting' | 'cut' | 'unknown'; button: boolean }
 
 /**
  * What a restart that applies a changed launch setting waits on
@@ -1761,7 +1764,22 @@ export interface AgentQueueItem {
 export interface AgentQueue {
   agentId: string;
   paused?: { since: string; why: string };
+  /** Its model cannot be reached, and it goes on by itself: the line that says so. */
+  modelWait?: string;
   items: AgentQueueItem[];
+}
+
+/** modelOutages (2.1.3, BAC-1254): an address of a model that does not answer, and the agents that go on by themselves once it does. */
+export interface ModelOutage {
+  /** The model server's name, or the vendor's host. */
+  address: string;
+  /** The model server, when it is one of the owner's. */
+  endpointId?: string;
+  /** When the first of them was cut, ISO. */
+  since: string;
+  agents: Array<{ id: string; name: string }>;
+  /** All of it in one sentence. */
+  words: string;
 }
 
 type AgentQueueAnswer = { success: true; view: AgentQueue } | { success: false; error: string; code?: 'already_started' | 'not_found' };
@@ -1943,7 +1961,8 @@ export interface ElectronAPI {
     /** `{ success: false, cliRunning: true }` when a CLI still runs in the agent's terminal: nothing was typed. */
     /** `code: 'no_terminal'` when the machine had no terminal left: `error` says how many of how many and what frees one, and the agent reads 'error' with it (asleep, it stays asleep with it). */
     start: (params: { id: string; prompt: string; options?: { model?: string; resume?: boolean; provider?: AgentProvider; localModel?: string } }) => Promise<{ success: boolean; cliRunning?: boolean; error?: string; code?: 'no_terminal' }>;
-    get: (id: string) => Promise<AgentStatus | null>;
+    /** `cols` and `rows`: the size of the agent's terminal, while it has one. */
+    get: (id: string) => Promise<(AgentStatus & { cols?: number; rows?: number }) | null>;
     list: () => Promise<AgentStatus[]>;
     /** Ends the agent's terminal and everything its CLI started; the agent reads `stopped`, by "you". */
     stop: (id: string, reason?: string) => Promise<{ success: boolean }>;
@@ -1968,7 +1987,12 @@ export interface ElectronAPI {
      * before (answerPermission). False when no such question is held (answered, ended, or another one asked since).
      */
     keepPermission: (id: string, fingerprint: string) => Promise<{ success: boolean; error?: string }>;
-    /** Into the agent's terminal. Asleep, a key wakes it (`woke: true`); a lone Esc or Ctrl+C, a mouse or focus report does nothing. */
+    /**
+     * A line Tars makes for a gesture (a folder added, a skill dropped), into the agent's terminal: a message, which
+     * waits for a question on its screen to be answered (`held`), never keys. What a person types goes by sendInput.
+     */
+    sendLine: (params: { id: string; line: string }) => Promise<{ success: boolean; held?: boolean; woke?: boolean; error?: string }>;
+    /** The keys a person types, and those only. Into the agent's terminal, a question open or not. Asleep, a key wakes it (`woke: true`); a lone Esc or Ctrl+C, a mouse or focus report does nothing. */
     sendInput: (params: { id: string; input: string }) => Promise<{ success: boolean; woke?: boolean; error?: string }>;
     /** An asleep agent's CLI started on its own conversation, nothing typed; refused for one that is not asleep. */
     wake: (id: string) => Promise<{ success: boolean; error?: string }>;
@@ -2007,6 +2031,14 @@ export interface ElectronAPI {
      *  put back as it was. Pushed on every change, `waiting: 0` when it is
      *  over. Mirror of `agent:message-waiting` in electron/preload.ts. */
     onMessageWaiting?: (callback: (waiting: AgentMessageWaiting) => void) => () => void;
+    /** The agents whose tools are not known to work after Tars was away; one absent from the list has them. */
+    toolsStates?: () => Promise<{ success: boolean; agents: AgentTools[] }>;
+    /** Try again to bring an agent's tools back, at rest. `restart`: its CLI has no command for it, only `toolsRestart` does. */
+    toolsRetry?: (id: string) => Promise<{ success: boolean; restart?: true }>;
+    /** `restart`, only while it loses nothing. Refused with no `error`: it no longer may, and toolsStates says so. */
+    toolsRestart?: (id: string) => Promise<{ success: boolean; error?: string }>;
+    /** Pushed on every change, `state: null` once the tools are back. */
+    onTools?: (callback: (tools: { agentId: string; state: AgentTools['state'] | null; button: boolean }) => void) => () => void;
     /** Restart the agent's CLI now, continuing its conversation under a new
      *  session id, whatever it is doing. A stop then a start begins a new
      *  conversation instead. Mirror of `agent:restart`. */
@@ -2036,6 +2068,12 @@ export interface ElectronAPI {
     drop: (agentId: string) => Promise<AgentQueueAnswer & { dropped?: number }>;
     /** Each change of a queue (queued, moved, cancelled, dropped, paused, resumed, gone in), with the queue as it now reads. */
     onChanged: (callback: (view: AgentQueue) => void) => () => void;
+  };
+  /** The addresses of models that do not answer: empty when all do. */
+  modelOutages: {
+    list: () => Promise<ModelOutage[]>;
+    /** Each change, with all of them; an empty list once they answer. */
+    onChanged: (callback: (outages: ModelOutage[]) => void) => () => void;
   };
   skill: {
     install: (repo: string) => Promise<{ success: boolean; output?: string; message?: string }>;
@@ -2100,6 +2138,8 @@ export interface ElectronAPI {
   fs: {
     listProjects: () => Promise<{ path: string; name: string; lastModified?: string; custom?: boolean }[]>;
     readTextFile: (filePath: string) => Promise<{ content: string; error?: string }>;
+    /** Whether a file a page may show is an SVG by its bytes; false for any other file. */
+    isSvg: (filePath: string) => Promise<boolean>;
     writeTextFile: (params: { filePath: string; content: string }) => Promise<{ success: boolean; error?: string }>;
     readProjectFiles: (params: { paths: string[]; relative: string[] }) => Promise<{ files: Record<string, string> }>;
     addCustomProject: (projectPath: string) => Promise<{ success: boolean; projects?: string[]; error?: string }>;
@@ -2152,19 +2192,14 @@ export interface ElectronAPI {
   settings: {
     get: () => Promise<{
       enabledPlugins: Record<string, boolean>;
-      /** Each non-empty value comes as the mask; save takes the mask back as the value saved under its key. */
+      /** Each non-empty value comes as the mask. */
       env: Record<string, string>;
       hooks: Record<string, unknown>;
       includeCoAuthoredBy: boolean;
       permissions: { allow: string[]; deny: string[] };
     } | null>;
-    save: (settings: {
-      enabledPlugins?: Record<string, boolean>;
-      env?: Record<string, string>;
-      hooks?: Record<string, unknown>;
-      includeCoAuthoredBy?: boolean;
-      permissions?: { allow: string[]; deny: string[] };
-    }) => Promise<{ success: boolean; error?: string }>;
+    /** includeCoAuthoredBy alone: any other key is refused. */
+    save: (settings: { includeCoAuthoredBy?: boolean }) => Promise<{ success: boolean; error?: string }>;
     getInfo: () => Promise<{
       claudeVersion: string;
       configPath: string;
@@ -2372,6 +2407,8 @@ export interface ElectronAPI {
    */
   secrets?: {
     set: (field: string, value: string | null) => Promise<{ success: boolean; error?: string; set?: boolean }>;
+    /** Whether its service takes the key set (2.1.3). 'unknown' when nobody answered, or for a service Tars does not ask. */
+    check: (field: string) => Promise<{ state: 'accepted' | 'refused' | 'unknown' }>;
   };
 
   /**
@@ -2395,6 +2432,18 @@ export interface ElectronAPI {
   leadsAnswerWorkers?: {
     get: () => Promise<{ on: boolean }>;
     set: (on: boolean) => Promise<{ success: boolean; on: boolean; error?: string }>;
+  };
+
+  /**
+   * The owner's switch "tell agents of a red CI", a project at a time, each off by default: every two minutes Tars reads
+   * the checks of the GitHub repositories of the projects that are on, with `gh`, and tells a new red once to the agent
+   * that can repair it (electron/services/ci-watch.ts). Nothing is read for a project that is off. Kept in
+   * ~/.tars-private, set only here. `set` takes the project's folder, then true or false only; `projects` are the
+   * folders of the projects that are on, after the call.
+   */
+  redCiAlerts?: {
+    get: () => Promise<{ projects: string[] }>;
+    set: (projectPath: string, on: boolean) => Promise<{ success: boolean; projects: string[]; error?: string }>;
   };
 
   appSettings?: {
@@ -3149,8 +3198,7 @@ export interface ElectronAPI {
           // repository and publishes it (2.1.0).
           | { state: 'not_a_repository' | 'no_remote'; why: string; preview?: { content: string; checks: string[] } }
           | { state: 'not_github' | 'unknown_stack'; why: string };
-        // `leads`: one line, by which an older Claude Code reads this file the project has (2.1.2).
-        claudeMd: { state: 'offer'; path: string; content: string; leads?: string } | { state: 'present'; path: string };
+        claudeMd: { state: 'offer'; path: string; content: string } | { state: 'present'; path: string };
       }
     >;
     writeCi: (projectPath: string) => Promise<{ success: true; branch: string; worktree: string; file: string; pruned: string[] } | { success: false; error: string; code?: string; left?: string[] }>;
@@ -3289,6 +3337,8 @@ export interface ElectronAPI {
   // Updates
   updates?: {
     check: () => Promise<{ devMode?: boolean; error?: boolean; fallback?: boolean; currentVersion?: string } | null>;
+    /** Whether the last check failed, for a page opened after it: `onUpdateCheckFailed` says the ones that fail from then on. */
+    lastCheckFailed: () => Promise<boolean>;
     download: () => Promise<unknown>;
     quitAndInstall: () => Promise<{ started: boolean; error?: string }>;
     openExternal: (url: string) => Promise<{ success: boolean }>;
@@ -3300,10 +3350,14 @@ export interface ElectronAPI {
       downloadUrl?: string;
       releaseUrl?: string;
     }) => void) => () => void;
+    /** `noFileFor`: `latestVersion` is newer and has no file for this system, named here. Without it, nothing newer. */
     onUpdateNotAvailable: (callback: (info: {
       currentVersion: string;
       latestVersion: string;
+      noFileFor?: string;
     }) => void) => () => void;
+    /** A check that failed, asked for or automatic: whether Tars is up to date is not known. */
+    onUpdateCheckFailed: (callback: () => void) => () => void;
     onDownloadProgress: (callback: (progress: {
       percent: number;
       bytesPerSecond: number;
@@ -3417,12 +3471,6 @@ export interface ElectronAPI {
     setTitleBarOverlay: (colours: { color: string; symbolColor: string }) => Promise<{ success: boolean; error?: string }>;
   };
 
-  // "Send a diagnostic" (electron/handlers/diagnostic-handlers.ts).
-  diagnostic: {
-    /** Sends the last 24 hours of health samples (numbers, with the names of Tars's own calls and pages) once; refused with the reason, a sentence shown as is. */
-    send: () => Promise<DiagnosticAnswer>;
-  };
-
   keepAwake: {
     /**
      * The setting keepAwake as Tars reads it, whether it keeps the computer awake now, and since when (2.0.5);
@@ -3435,7 +3483,7 @@ export interface ElectronAPI {
   errorReports: {
     /**
      * The last error report sent and Sentry's answer (2.0.4), kept across restarts, or null when none was. `kind` is
-     * error, handled, agent-tool, abrupt-end or diagnostic; `status` is Sentry's HTTP status, 0 when none came.
+     * error, handled or agent-tool; `status` is Sentry's HTTP status, 0 when none came.
      */
     last: () => Promise<ErrorReportsLast | null>;
   };
@@ -3516,8 +3564,13 @@ export interface ElectronAPI {
      *  them is the other switch, giveUploadConsent / stopSharing. A change that takes away from recording or sharing
      *  (recording turned off, projects opted out, closed models left out) applies at once: ok, with
      *  `unsaved` while it is not written yet (Tars tries again every minute, and shares nothing meanwhile; when the
-     *  consent's file can be neither removed nor emptied, the words say a restart would share again instead). */
-    setSettings: (s: { record?: boolean; projects?: string[]; capBytes?: number; retentionDays?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => Promise<{ ok: true; settings: TraceSettingsView; unsaved?: string } | { ok: false; error: string }>;
+     *  consent's file can be neither removed nor emptied, the words say a restart would share again instead).
+     *  Recording turned off stops the sessions already open too, and nothing more of them is written; turned on again,
+     *  a conversation that ran meanwhile stays out until a new one begins (agentsRecording). */
+    /** `keepAll`: every recorded session is kept, whatever its days. Turned off, or with the days lowered, a patch
+     *  that would delete sessions changes nothing: it answers `wouldDelete`. The same patch with `confirmDeletes`, that
+     *  number of sessions, then changes the settings and deletes them; with more to delete by then, it asks again. */
+    setSettings: (s: { record?: boolean; projects?: string[]; keepAll?: boolean; capBytes?: number; retentionDays?: number; confirmDeletes?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => Promise<{ ok: true; settings: TraceSettingsView; unsaved?: string } | { ok: false; error: string; wouldDelete?: TraceWouldDelete }>;
     /** The harness and model pairs that may be traced (empty as Tars ships), and the closed-model default with the
      *  warning to show beside its switch. */
     pairs: () => Promise<TracePairsView>;
@@ -3560,6 +3613,14 @@ export interface ElectronAPI {
      *  main). No project or agent decides it since the two switches (18/12): `projectOptedIn` is always true. */
     offer: (q: { provider: string; model?: string; endpointId?: string; projectPath?: string }) => Promise<{ offered: boolean; code: TraceOfferCode; reason: string; projectOptedIn: boolean }>;
     stats: () => Promise<TraceStats>;
+    /** Every agent whose terminal runs on an endpoint; read again on onChanged. */
+    agentsRecording: () => Promise<TraceAgentRecording[]>;
+    /** The recorded sessions of what the owner's list leaves out now (a pair taken off, closed models left out), by
+     *  harness and model, the most first. Read it again after the list changed. Tars deletes none of them by itself. */
+    keptLeftOut: () => Promise<TraceLeftOutKept[]>;
+    /** Deletes those of one harness and model, whole, for good. `shown`: the `sessions` the window showed. With more
+     *  there by now nothing goes, and `kept` says what to show again. */
+    removeLeftOut: (what: { harness: string; model: string }, shown: number) => Promise<{ ok: true; deleted: number; kept: TraceLeftOutKept[] } | { ok: false; error: string; kept?: TraceLeftOutKept[] }>;
     list: (f: TraceFilter) => Promise<TraceList>;
     session: (traceId: string) => Promise<{ session: TraceSessionSummary; outcome?: TraceOutcome; turns: TraceTurnView[] } | null>;
     requestMessages: (requestId: string) => Promise<{ system?: unknown; tools?: unknown[]; input: TraceMessageView[]; output: TraceMessageView[] } | null>;
@@ -3576,6 +3637,10 @@ export interface ElectronAPI {
     revokeReaderToken: () => Promise<{ ok: true } | { ok: false; error: string }>;
     /** Throttled to once a second. */
     onChanged: (cb: () => void) => () => void;
+    /** Whether recording is stopped for the disk's free space, read now. */
+    recordingState: () => Promise<TraceRecordingState>;
+    /** Hears the stop and the return, in every window, as soon as Tars sees them (30 seconds at most). */
+    onRecordingState: (cb: (state: TraceRecordingState) => void) => () => void;
   };
   localApi: {
     /**
@@ -3681,14 +3746,34 @@ export interface EndpointWait {
  *  (18/12); kept for a window that still words them. */
 export type TraceOfferCode = 'traced' | 'recording-off' | 'no-endpoint' | 'endpoint-not-approved' | 'project-off' | 'agent-off' | 'closed-model' | 'not-on-list';
 
+/** Sessions already recorded of one harness and model the owner's list leaves out now, and when the first and the last
+ *  began (ms). A session goes by the model left out: its own, or one a request of it asked for or was served by. */
+export interface TraceLeftOutKept { harness: string; model: string; sessions: number; from: number; to: number }
+
+/** Whether an agent's conversation is recorded now. `recorded`; `waiting`: its first request says whether it is a new
+ *  conversation; `recording-off`: the owner's switch is off, since `since`; `lived-while-off`: recording is on again,
+ *  but this conversation ran while it was off (since `since`, absent when Tars does not know): it is not recorded, and
+ *  the next new one is; any other code as TraceOfferCode, since `since`. An agent on no endpoint is not listed. */
+export interface TraceAgentRecording {
+  agentId: string;
+  recorded: boolean;
+  code: 'recorded' | 'waiting' | 'lived-while-off' | Exclude<TraceOfferCode, 'traced' | 'project-off' | 'agent-off'>;
+  since?: number;
+}
+
 export interface TracePair { harness: string; models: string; note?: string }
 export interface TracePairsView { pairs: TracePair[]; excludeClosedModels: boolean; closedModelsWarning: string }
 export interface TraceSettingsView {
   /** The owner's switch (1): record my agents' sessions on this computer. */
   record: boolean;
   projects: string[];
+  /** Every recorded session is kept: the two limits below are then so high that nothing meets them, not to be shown. */
+  keepAll: boolean;
+  /** An earlier Tars's size cap, kept for it: nothing is deleted by it, and it is not to be shown as a limit. */
   capBytes: number;
   retentionDays: number;
+  /** While `keepAll`: the owner's two limits, which come back when it is turned off. */
+  limitsBefore?: { capBytes: number; retentionDays: number };
   pairs: TracePair[];
   /** On by default: Claude, GPT, o-series, Gemini and Grok models are left out. */
   excludeClosedModels: boolean;
@@ -3835,8 +3920,8 @@ export interface UploadState {
   /** The sessions an upload pass would send now: a change not sent, the trace gate as it is now (project and agent
    *  opted in, the endpoint there and approved, the pair on the list, closed models left out when that is on),
    *  started after the latest deletion's moment. Still counted while the consent, the address or an owed deletion
-   *  stops every session. */
-  pendingSessions: number;
+   *  stops every session. Absent while main is still counting them: say it is being read, never 0. */
+  pendingSessions?: number;
   /** The sessions sent and still on the back-office: those started after the latest deletion's moment. */
   sentSessions: number;
   lastUploadAt?: number;
@@ -3851,8 +3936,9 @@ export interface UploadState {
    *  - 'consent-held': a revoke not yet saved holds the consent back, and nothing is shared meanwhile;
    *  - 'revoke-comes-back': a revoke or withdrawal not yet saved whose consent file stays, so a restart would share
    *    again what it stopped;
-   *  - 'owed': any other write owed (a withdrawal whose file went, a deletion's bookkeeping). */
-  unsavedKind?: 'consent-held' | 'revoke-comes-back' | 'owed';
+   *  - 'owed': any other write owed (a withdrawal whose file went, a deletion's bookkeeping);
+   *  - 'unread': nothing to save, the settings or the consent cannot be read, and nothing is shared meanwhile. */
+  unsavedKind?: 'consent-held' | 'revoke-comes-back' | 'owed' | 'unread';
   /** Say each plainly, not as an error:
    *  - 'registration_closed': "this back-office does not take new installs" (looked at again in 6 hours);
    *  - 'install_blocked': "this back-office blocked this install" (looked at again in 6 hours);
@@ -3911,15 +3997,32 @@ export interface TraceRefusedSession {
   at: number;
 }
 
+/** The recorded sessions a change of settings would delete, and when the first and the last of them started (ms). */
+export interface TraceWouldDelete { sessions: number; from: number; to: number }
+
+/** Recording stops under `floorBytes` free on the disk and is back by itself at `resumeBytes` (BAC-1118). */
+export interface TraceRecordingState {
+  paused: boolean;
+  /** When it stopped (ms), while it is stopped: kept over a restart. */
+  since?: number;
+  /** Free space as last read, or null when it could not be. */
+  freeBytes: number | null;
+  floorBytes: number;
+  resumeBytes: number;
+}
+
 export interface TraceStats {
   bytes: number;
+  /** Every recorded session is kept, whatever its days. */
+  keepAll: boolean;
+  /** An earlier Tars's size cap: `bytes` is held to no number. */
   capBytes: number;
   retentionDays: number;
   sessions: number;
   requests: number;
   oldest?: number;
-  /** Past the cap with only open sessions: metadata kept, bodies dropped. */
-  bodiesDropped: boolean;
+  /** Never sent since 2.1.3: every request keeps its messages. To go with the Traces page's notice « At the cap ». */
+  bodiesDropped?: boolean;
   byProject: Array<{ projectPath: string; sessions: number; bytes: number }>;
 }
 
@@ -3974,6 +4077,9 @@ export interface TraceSessionSummary {
   unknownTurns: number;
   /** Whether the session may be used to train models: false once the switch was off at any moment while it ran. */
   consent: { training: boolean };
+  /** What happened to the computer while it ran. Between 'recording-stopped' and 'recording-resumed', or the session's
+   *  end, nothing of it was recorded. */
+  events?: Array<{ at: number; kind: 'sleep' | 'wake' | 'battery' | 'ac' | 'recording-stopped' | 'recording-resumed' }>;
 }
 
 /** What Tars knows of how a session ended: what is not known is absent. */

@@ -3,10 +3,11 @@ import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
 import { addMcpServerToJson, removeMcpServerFromJson } from '../utils/mcp-json';
-import { updateSharedTextSync, writeSharedJsonSync } from '../utils/shared-file';
+import { updateSharedTextSync } from '../utils/shared-file';
 import { removeTomlTable } from '../utils/toml-tables';
 import { parse as parseToml } from 'smol-toml';
 import { maskEnv, unmaskEnv } from '../utils/masked-env';
+import { newServer, type AllowNewPrograms } from '../services/new-program-question';
 
 // Tars-managed MCP servers, hidden from the Custom MCP UI
 const DOROTHY_MANAGED_MCPS = new Set([
@@ -24,6 +25,8 @@ interface McpServer {
   command: string;
   args: string[];
   env: Record<string, string>;
+  /** The name the file has it under, when the form renamed it. */
+  renamedFrom?: string;
 }
 
 // ── Provider config file paths ──────────────────────────────────────
@@ -83,16 +86,6 @@ function readClaudeMcp(): McpServer[] {
   }
 }
 
-/**
- * A CLI's MCP config file. Tars owns `mcpServers` and nothing else: every other
- * key belongs to that CLI and is read back and written out untouched, which is
- * why the rest of the shape stays `unknown` rather than being modelled.
- */
-interface McpConfigFile {
-  mcpServers?: Record<string, unknown>;
-  [key: string]: unknown;
-}
-
 // ── Gemini: JSON { mcpServers: { name: { command, args } }, ...other } ──
 
 function readGeminiMcp(): McpServer[] {
@@ -118,34 +111,8 @@ function readGeminiMcp(): McpServer[] {
   }
 }
 
-function writeGeminiMcp(action: 'update' | 'delete', server?: McpServer, deleteName?: string): void {
-  const configPath = getConfigPath('gemini');
-  let data: McpConfigFile = {};
-  if (fs.existsSync(configPath)) {
-    try {
-      data = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-    } catch {
-      data = {};
-    }
-  }
-  const servers = (data.mcpServers ??= {});
-
-  if (action === 'update' && server) {
-    servers[server.name] = {
-      command: server.command,
-      args: server.args,
-      ...(Object.keys(server.env).length > 0 ? { env: server.env } : {}),
-    };
-  } else if (action === 'delete' && deleteName) {
-    delete servers[deleteName];
-  }
-
-  // Written whole beside it, with its final newline, and parsed again (utils/shared-file.ts).
-  writeSharedJsonSync(configPath, data);
-}
-
 // ── Generic JSON MCP: { mcpServers: { name: { command, args, env } } }
-// Claude's format, also used by OpenCode, Pi and Qwen Code
+// Claude's format, also used by Gemini (among its other settings), OpenCode and Pi
 
 function readJsonMcp(provider: string): McpServer[] {
   const configPath = getConfigPath(provider);
@@ -181,7 +148,7 @@ function writeJsonMcp(provider: string, action: 'update' | 'delete', server?: Mc
       command: server.command,
       args: server.args,
       ...(Object.keys(server.env).length > 0 ? { env: server.env } : {}),
-    });
+    }, server.renamedFrom || server.name);
   } else if (action === 'delete' && deleteName) {
     removeMcpServerFromJson(configPath, deleteName);
   }
@@ -343,7 +310,7 @@ function updateServer(provider: string, server: McpServer): void {
   switch (provider) {
     case 'claude': writeJsonMcp('claude', 'update', server); break;
     case 'codex': writeCodexMcp('update', server); break;
-    case 'gemini': writeGeminiMcp('update', server); break;
+    case 'gemini': writeJsonMcp('gemini', 'update', server); break;
     case 'grok': writeCodexMcp('update', server, undefined, 'grok'); break;
     case 'opencode':
     case 'pi':
@@ -364,7 +331,7 @@ function deleteServer(provider: string, name: string): void {
   switch (provider) {
     case 'claude': writeJsonMcp('claude', 'delete', undefined, name); break;
     case 'codex': writeCodexMcp('delete', undefined, name); break;
-    case 'gemini': writeGeminiMcp('delete', undefined, name); break;
+    case 'gemini': writeJsonMcp('gemini', 'delete', undefined, name); break;
     case 'grok': writeCodexMcp('delete', undefined, name, 'grok'); break;
     case 'opencode':
     case 'pi':
@@ -392,9 +359,12 @@ function envToWrite(provider: string, name: string, sent: unknown, renamedFrom?:
   return unmaskEnv(sent, stored) as { env: Record<string, string> } | { error: string };
 }
 
+/** The CLI whose file a provider's servers are saved in: Claude Code's for every provider that runs its binary. */
+const CLI_NAMES: Record<string, string> = { codex: 'Codex', gemini: 'Gemini CLI', grok: 'Grok', opencode: 'OpenCode', pi: 'Pi', antigravity: 'Antigravity' };
+
 // ── IPC Registration ────────────────────────────────────────────────
 
-export function registerMcpConfigHandlers(): void {
+export function registerMcpConfigHandlers(allowNewPrograms: AllowNewPrograms): void {
   ipcMain.handle('mcp:list', async (_event, params: { provider: string }) => {
     try {
       const servers = listServers(params.provider).map(server => ({ ...server, env: maskEnv(server.env) as Record<string, string> }));
@@ -405,7 +375,7 @@ export function registerMcpConfigHandlers(): void {
     }
   });
 
-  ipcMain.handle('mcp:update', async (_event, params: {
+  ipcMain.handle('mcp:update', async (event, params: {
     provider: string;
     name: string;
     command: string;
@@ -415,13 +385,18 @@ export function registerMcpConfigHandlers(): void {
     renamedFrom?: string;
   }) => {
     try {
-      const env = envToWrite(params.provider, params.name, params.env, typeof params.renamedFrom === 'string' ? params.renamedFrom : undefined);
+      const renamedFrom = typeof params.renamedFrom === 'string' ? params.renamedFrom : undefined;
+      const env = envToWrite(params.provider, params.name, params.env, renamedFrom);
       if ('error' in env) return { success: false, error: env.error };
+      const found = newServer(CLI_NAMES[params.provider] ?? 'Claude Code', { command: params.command, args: params.args, env: env.env }, listServers(params.provider));
+      const refused = found.length > 0 ? await allowNewPrograms(event, found) : null;
+      if (refused) return { success: false, error: refused };
       updateServer(params.provider, {
         name: params.name,
         command: params.command,
         args: params.args,
         env: env.env,
+        renamedFrom,
       });
       return { success: true };
     } catch (err) {

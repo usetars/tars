@@ -3,14 +3,14 @@ import { EventEmitter } from 'events';
 
 /**
  * A task that never started, reported (2.0.4, F1 and F3 of the maintainer's go of 2026-10-18): when an agent's tool
- * delivered it, as that tool's error (`never-started`, the tool, the CLI); when the window or a bot did, as an error
- * Tars handled. The setup is task-never-started.test.ts's: the real dispatch, the real watch, fake timers.
+ * delivered it, as that tool's error (`never-started`, the tool, the CLI); when the window or a bot did, as a line of
+ * the local log (2.1.3: the privacy page announces no such report). The setup is task-never-started.test.ts's: the real dispatch, the real watch, fake timers.
  *
  * How it fails, written before the code (2026-10-19):
  * 1. A task an agent's MCP call delivered (delegate_task, through the API) never starts and nothing is reported, or it
  *    is reported without its tool, or as any tool but the one the call named.
- * 2. One the window started is reported as an agent's tool error (no agent called a tool), or not at all.
- * 3. The agent's name or the task's words are in what is reported.
+ * 2. One the window started is reported (no agent called a tool), or is not in the local log.
+ * 3. The agent's name or the task's words are in what is reported or logged.
  * 4. Over-correction: a task that did start is reported.
  */
 
@@ -55,6 +55,9 @@ vi.mock('../../../../electron/services/memory-hub', () => ({
   wrapDigestForPrompt: (d: string) => d,
 }));
 
+const logged = vi.hoisted(() => [] as string[]);
+vi.mock('../../../../electron/services/local-log', () => ({ logLocally: (line: string) => { logged.push(line); } }));
+
 import * as pty from 'node-pty';
 import { performDispatch } from '../../../../electron/services/api-routes/agent-routes';
 import { resetLaunches } from '../../../../electron/core/agent-launch';
@@ -77,7 +80,6 @@ const NAME = 'Zephyrine';
 const TASK = 'refactor the billing module for Acme Corp';
 
 let ctx: RouteContext;
-let handled: Error[];
 let toolErrors: Array<{ code: string; tool: string; cli: string }>;
 
 beforeEach(() => {
@@ -88,9 +90,9 @@ beforeEach(() => {
   uuidCounter = 0;
   broadcasts.length = 0;
   vi.mocked(pty.spawn).mockClear();
-  handled = [];
+  logged.length = 0;
   toolErrors = [];
-  setReportSinks({ handled: e => handled.push(e), agentTool: e => toolErrors.push(e) });
+  setReportSinks({ agentTool: e => toolErrors.push(e) });
   ctx = {
     mainWindow: { isDestroyed: () => false, webContents: { send: vi.fn() } } as never,
     appSettings: {} as AppSettings,
@@ -135,17 +137,15 @@ describe('a task that never started, reported', () => {
     await dispatchThenWait(agent, { tool: 'delegate_task', fromMcp: true, agentId: 'lead' });
     expect(agent.status).toBe('error');
     expect(toolErrors).toEqual([{ code: 'never-started', tool: 'delegate_task', cli: 'claude' }]);
-    expect(handled).toEqual([]);
+    expect(logged).toEqual([]);
     expect(JSON.stringify(toolErrors)).not.toMatch(new RegExp(`${NAME}|Acme`));
   });
 
-  it("2, 3. started from the window: an error Tars handled, named by the CLI, without the agent's name or the task", async () => {
+  it("2, 3. started from the window: a line of the local log with the CLI, without the agent's name or the task", async () => {
     const agent = putAgent({ id: 'w2', name: NAME, provider: 'claude' });
     await dispatchThenWait(agent);
     expect(toolErrors).toEqual([]);
-    expect(handled).toHaveLength(1);
-    expect(handled[0].name).toBe('TaskNeverStarted');
-    expect(handled[0].message).toBe('claude: the task never started, 600 s after it was sent');
+    expect(logged).toEqual(['[agent] claude: the task never started, 600 s after it was sent']);
   });
 
   it('4. a task that started is not reported', async () => {
@@ -157,6 +157,6 @@ describe('a task that never started, reported', () => {
       noteTurnStarted(agent);
     });
     expect(toolErrors).toEqual([]);
-    expect(handled).toEqual([]);
+    expect(logged).toEqual([]);
   });
 });

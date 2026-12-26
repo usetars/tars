@@ -16,6 +16,9 @@ import { describe, it, expect, vi } from 'vitest';
  * 6. once Tars typed a key, the keys held are written after it, into what the CLI shows next (codex's next queued
  *    dialog, where a held "1" says yes to a command nobody saw, or its field once the turn ended): they are dropped,
  *    and how many is returned, for the person to be told. When Tars typed nothing, they are written in order (2).
+ * And when the person last answered at the terminal (windowKeyAt), written before the code:
+ * 7. a key, a click or a raw write from the window is not counted, a dialog open or not; or a report of the terminal's
+ *    own (focus, the wheel, a reply) is, or a key still held is.
  */
 
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
@@ -23,7 +26,7 @@ vi.mock('electron', () => ({ app: { getPath: () => '/nowhere', getAppPath: () =>
 vi.mock('../../../electron/utils/broadcast', () => ({ broadcastToAllWindows: vi.fn() }));
 vi.mock('../../../electron/utils/agents-tick', () => ({ scheduleTick: vi.fn() }));
 
-import { holdForAnswer, writeHumanInput, writeWindowRaw, resetTerminalInput } from '../../../electron/core/pty-manager';
+import { holdForAnswer, writeHumanInput, writeWindowRaw, rememberTerminalOwner, resetTerminalInput, setDialogProbe, windowKeyAt } from '../../../electron/core/pty-manager';
 
 function fake(): { pty: never; written: string[] } {
   const written: string[] = [];
@@ -95,5 +98,30 @@ describe('while an answer is typed', () => {
     writeHumanInput(pty, 'b');
     expect(written.join('')).toBe('b');
     resetTerminalInput(pty);
+  });
+});
+
+describe('when the window last typed into a terminal', () => {
+  it.each([['no dialog', false], ['a dialog open', true]])('7. a key, a click, a raw write, and no report: %s', (_what, open) => {
+    vi.useFakeTimers();
+    setDialogProbe(() => open);
+    try {
+      const { pty } = fake();
+      if (open) rememberTerminalOwner(pty, 'cx');
+      expect(windowKeyAt(pty)).toBe(0);
+      const at = (time: number, write: () => void) => { vi.setSystemTime(time); write(); return windowKeyAt(pty); };
+      expect(at(1_000, () => writeHumanInput(pty, '1'))).toBe(1_000);
+      expect(at(2_000, () => writeHumanInput(pty, '\x1b[B'))).toBe(2_000);
+      expect(at(3_000, () => writeHumanInput(pty, '\x1b[<0;12;20M'))).toBe(3_000);
+      expect(at(4_000, () => writeWindowRaw(pty, '1'))).toBe(4_000);
+      for (const report of ['\x1b[I', '\x1b[O', '\x1b[<64;12;20M', '\x1b[12;20R']) expect(at(5_000, () => writeHumanInput(pty, report))).toBe(4_000);
+      const hold = holdForAnswer(pty)!;
+      expect(at(6_000, () => writeHumanInput(pty, '1'))).toBe(4_000);
+      expect(at(7_000, () => { hold.release(false); })).toBe(7_000);
+      resetTerminalInput(pty);
+    } finally {
+      setDialogProbe(null);
+      vi.useRealTimers();
+    }
   });
 });

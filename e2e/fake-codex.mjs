@@ -188,6 +188,8 @@ function ask(tag) {
   out(`\n\n  Would you like to run the following command?\n\n  $ echo ${tag}\n\n› 1. Yes, proceed (y)\n  2. Yes, and don't ask again for this command in this session (a)\n  3. No, and tell Codex what to do differently (esc)\n\n  Press enter to confirm or esc to cancel\n`);
   return new Promise((resolve) => { dialog = { kind: 'command', resolve }; });
 }
+/** The question answered, codex draws its field in its place at once, for the rest of the turn (0.178, its own code). */
+function answered() { out('\x1b[2J\x1b[H\n› '); }
 /** The form codex 0.163 draws before it calls an MCP server's tool; Enter submits Allow, the option shown selected. */
 function askTool(server, tool) {
   out(`\n◦ Calling ${server}.${tool}\n    + Show details\n\n  Field 1/1\n  Allow the ${server} MCP server to run tool "${tool}"?\n  › 1. Allow                   Run the tool and continue\n    2. Allow for this session  Run the tool and remember this choice for this session\n    3. Always allow            Run the tool and remember this choice for future tool calls\n    4. Cancel                  Cancel this tool call\n  enter to submit | esc to cancel\n`);
@@ -310,16 +312,20 @@ async function turn(text) {
   const delegate = /DELEGATE (\S+) (.+)$/m.exec(text);
   const echo = /ECHO (\w+)/.exec(text);
   if (approve) {
+    // In the rollout before the dialog, as codex writes each call.
+    const callId = `call_${randomUUID()}`;
+    write('response_item', { type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd: `echo ${approve[1]}` }), call_id: callId });
     const allowed = asks ? await ask(approve[1]) : true;
-    out('\x1b[2J\x1b[H');
+    if (allowed) write('response_item', { type: 'function_call_output', call_id: callId, output: approve[1] });
+    answered();
     answer = allowed ? `ran echo ${approve[1]}` : `did not run echo ${approve[1]}`;
   } else if (delegate && (!send || delegate.index < send.index)) {
     const allowed = asks ? await askTool('claude-mgr-orchestrator', 'delegate_task') : true;
-    if (asks) out('\x1b[2J\x1b[H');
+    if (asks) answered();
     answer = allowed ? await callTars('delegate_task', { id: delegate[1], prompt: delegate[2], timeoutSeconds: Number(process.env.FAKE_DELEGATE_TIMEOUT_S) || 90 }) : 'the call of delegate_task was cancelled';
   } else if (send) {
     const allowed = asks ? await askTool('claude-mgr-orchestrator', 'send_message') : true;
-    if (asks) out('\x1b[2J\x1b[H');
+    if (asks) answered();
     answer = allowed ? await sendThroughTars(send[1], send[2]) : 'the call of send_message was cancelled';
   } else if (echo) {
     answer = `echo ${echo[1]}`;

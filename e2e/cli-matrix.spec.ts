@@ -99,7 +99,7 @@ for (const newInterface of [false, true]) {
     const dir = path.join(home, '.tars');
     for (const d of [project, dir]) fs.mkdirSync(d, { recursive: true });
     // delegate_task waits 25 s at most in a stand-in: a pair whose task Tars holds does not hold the next pairs.
-    const fakes = writeFakeClis(home, undefined, { delegateTimeoutS: 25 }) as Record<string, string>;
+    const fakes = writeFakeClis(home, undefined, { delegateTimeoutS: 25 }) as unknown as Record<string, string>;
     const bin = path.join(home, 'bin');
     fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify(RUN.map((a) => ({
       id: a.id, name: a.name, character: 'robot', provider: a.provider, status: 'idle', role: a === RUN[0] ? 'orchestrator' : 'worker', projectPath: project, skills: [],

@@ -1,8 +1,11 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { isDeepStrictEqual } from 'util';
 import { APP_SETTINGS_FILE, DATA_DIR, privatePath } from '../constants';
 import type { AppSettings } from '../types';
+import { FileNotReadError, clearToWrite, jsonObject, readKeptFile, type KeptFile } from '../utils/kept-file';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
+import { keepOnOpenRouter, withKeyPasted } from './own-key-route';
 
 /**
  * The settings' secrets, apart from the rest: in ~/.tars-private, which no
@@ -70,24 +73,20 @@ function secretsOf(settings: Record<string, unknown>): Secrets {
   return out as Secrets;
 }
 
+/** The keys the settings carry, as the private file holds them. */
+export const keysOf = (settings: AppSettings): Secrets => secretsOf(settings as unknown as Record<string, unknown>);
+
+/** The private file, read: absent, read, or unreadable (utils/kept-file.ts). */
+export function readKeys(): KeptFile<Secrets> {
+  return readKeptFile(SECRETS_FILE, (text) => secretsOf(jsonObject(text)));
+}
+
 /** The private file: what it holds, `{}` when there is none, null when it cannot be read. */
-function readSecretsFile(): Secrets | null {
-  let raw: string;
-  try {
-    raw = fs.readFileSync(SECRETS_FILE, 'utf-8');
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return {};
-    console.error(`[secrets] ${SECRETS_FILE} cannot be read: ${describeSecretFileError(err)}`);
-    return null;
-  }
-  try {
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return secretsOf(parsed);
-  } catch (err) {
-    console.error(`[secrets] ${SECRETS_FILE} cannot be read: ${describeSecretFileError(err)}`);
-    return null;
-  }
-  console.error(`[secrets] ${SECRETS_FILE} holds no object`);
+export function readSecretsFile(): Secrets | null {
+  const found = readKeys();
+  if (found.is === 'absent') return {};
+  if (found.is === 'read') return found.value;
+  console.error(`[secrets] ${SECRETS_FILE} cannot be read: ${found.why}`);
   return null;
 }
 
@@ -169,43 +168,105 @@ export function keepSecrets(current: AppSettings, incoming: Partial<AppSettings>
   return merged;
 }
 
-/** One secret set (a string) or cleared (null or ''), for secrets:set. Refused for a field that is not one the window sets. */
+/**
+ * The switch each service's key moves (2.1.3): a key is enough. Set, the service is on; cleared, it is off; in between
+ * the person turns it as they like. Custom's is not here: it needs an address and a model besides its key.
+ */
+export const KEY_SWITCHES = {
+  openRouterApiKey: 'openRouterEnabled', deepSeekApiKey: 'deepSeekEnabled', mimoApiKey: 'mimoEnabled',
+  moonshotApiKey: 'moonshotEnabled', qwenApiKey: 'qwenEnabled', zhipuApiKey: 'zhipuEnabled', minimaxApiKey: 'minimaxEnabled',
+  nvidiaApiKey: 'nvidiaEnabled', nousPortalApiKey: 'nousPortalEnabled', veniceApiKey: 'veniceEnabled',
+  ollamaCloudApiKey: 'ollamaCloudEnabled',
+} as const satisfies Partial<Record<SecretField, keyof AppSettings>>;
+
+/**
+ * The settings at a start, with the switch on for a key pasted before 2.1.3 and never switched on: nothing is stored
+ * for a switch nobody touched. One turned off is stored false, and stays off.
+ */
+export function switchOnUntouched(settings: AppSettings): AppSettings {
+  const next = { ...settings };
+  for (const [key, enabled] of Object.entries(KEY_SWITCHES) as [keyof typeof KEY_SWITCHES, typeof KEY_SWITCHES[keyof typeof KEY_SWITCHES]][]) {
+    if (holds(next[key]) && next[enabled] === undefined) next[enabled] = true;
+  }
+  return next;
+}
+
+/**
+ * At a start (main.ts, before any agent is launched): the settings with the agents that stay on OpenRouter named, or
+ * null when there is nothing to do. `keysRead` is whether the load could read the keys: without them nobody would be
+ * named, so nothing is done and the next start does it. A start never writes the private files: the record alone goes
+ * into app-settings.json, beside what that file holds, and not through a save. An install with no file yet writes none
+ * here, its first save does. Throws when it cannot be written.
+ */
+export function keepRouteAtStart(settings: AppSettings, agents: Iterable<{ id: string; provider?: string }>, keysRead: boolean): AppSettings | null {
+  const next = keysRead ? keepOnOpenRouter(settings, agents) : null;
+  if (next && fs.existsSync(APP_SETTINGS_FILE)) {
+    const plain = readJson(APP_SETTINGS_FILE);
+    if (!plain) return null;
+    writeSecretFileSync(APP_SETTINGS_FILE, JSON.stringify({ ...plain, keptOnOpenRouter: next.keptOnOpenRouter, ownKeysPasted: undefined }, null, 2));
+  }
+  return next;
+}
+
+/**
+ * One secret set (a string) or cleared (null or ''), for secrets:set, and its service's switch with it (KEY_SWITCHES).
+ * Refused for a field that is not one the window sets.
+ */
 export function setSecret(current: AppSettings, field: string, value: string | null): { ok: true; settings: AppSettings } | { ok: false; error: string } {
   if (!(WINDOW_SET_FIELDS as readonly string[]).includes(field)) return { ok: false, error: `${field} is not a secret Settings sets` };
   if (value !== null && typeof value !== 'string') return { ok: false, error: 'a secret is a string, or null to clear it' };
+  // It fits no request, and the error that says so quotes it.
+  if (value !== null && /\p{Cc}/u.test(value.trim())) return { ok: false, error: 'a line break or a control character is inside it. Copy it again, on one line.' };
   const next = { ...current } as unknown as Record<string, unknown>;
   next[field] = value === null ? '' : value.trim();
-  return { ok: true, settings: next as unknown as AppSettings };
+  if (Object.hasOwn(KEY_SWITCHES, field)) next[KEY_SWITCHES[field as keyof typeof KEY_SWITCHES]] = next[field] !== '';
+  const settings = next as unknown as AppSettings;
+  return { ok: true, settings: next[field] === '' ? settings : withKeyPasted(settings, field) };
 }
 
 /**
  * The settings as the app saves them: the secrets to the private file first,
  * then the rest to app-settings.json, so that a stop between the two leaves
- * every key where the next load finds it. A private file that cannot be read
- * is set aside in the private folder rather than written over: the app loaded
- * without its keys, and a save would otherwise lose them for good. A save that
+ * every key where the next load finds it. A private file nobody can read now is
+ * neither written over nor moved: the save is refused (FileNotReadError), unless
+ * it changes no key, told against `last`, the keys the app held when it last
+ * read or wrote that file; the rest is saved then, that file left alone, and a
+ * key app-settings.json still holds stays there, its only place on the disk:
+ * when that file cannot be read either, the save is refused. So
+ * is one that reads now and did not when the app loaded (`last.unread`): its keys
+ * are not in these settings. One that is damaged is copied beside itself before it is written, and a copy that
+ * cannot be made refuses the save. True when the keys were written. A save that
  * throws changed nothing: when app-settings.json cannot be written, the private
  * file is put back as it was, or removed if there was none (the Audit's I-3 on
  * #596). A failure of that too leaves the new keys: it is said in the log, and
  * the error is marked so the window is told so (keysKeptAfter).
  */
-export function saveSettingsSplit(settings: AppSettings): void {
-  const held = readSecretsFile();
-  if (held === null) setAside(SECRETS_FILE);
+export function saveSettingsSplit(settings: AppSettings, last?: { held: Secrets; unread: boolean }): boolean {
+  const next = keysOf(settings);
+  const found = readKeys();
+  const readTooLate = found.is === 'read' && last?.unread === true;
+  if ((readTooLate || (found.is === 'unreadable' && !found.bytes)) && last && isDeepStrictEqual(next, last.held)) {
+    const plain = readKeptFile(APP_SETTINGS_FILE, jsonObject);
+    if (plain.is === 'unreadable' && !plain.bytes) throw new FileNotReadError(APP_SETTINGS_FILE, plain.why);
+    writeSecretFileSync(APP_SETTINGS_FILE, JSON.stringify({ ...withoutSecrets(settings), ...(plain.is === 'read' ? secretsOf(plain.value) : {}) }, null, 2));
+    return false;
+  }
+  if (readTooLate) throw new FileNotReadError(SECRETS_FILE, 'EAGAIN');
+  clearToWrite(SECRETS_FILE, found);
+  const held = found.is === 'read' ? found.value : {};
   let before: string | null;
   try {
     before = fs.readFileSync(SECRETS_FILE, 'utf-8');
   } catch {
     before = null;
   }
-  const next = secretsOf(settings as unknown as Record<string, unknown>);
   writeSecrets(next);
   try {
     writeSecretFileSync(APP_SETTINGS_FILE, JSON.stringify(withoutSecrets(settings), null, 2));
   } catch (err) {
     // A save that set no key (a withdrawal's write, a consent, an endpoint saved without its key) wrote back what the
     // file held: there is nothing to put back, and nothing to say about the keys (the Audit's I-1 at ae56b8d6e).
-    if (JSON.stringify(next) === JSON.stringify(held ?? {})) throw err;
+    if (JSON.stringify(next) === JSON.stringify(held)) throw err;
     try {
       if (before === null) fs.rmSync(SECRETS_FILE, { force: true });
       else writeSecretFileSync(SECRETS_FILE, before);
@@ -216,6 +277,7 @@ export function saveSettingsSplit(settings: AppSettings): void {
     }
     throw err;
   }
+  return true;
 }
 
 /** The keys a save that threw left in the private file (its put-back failed too), or null. */
@@ -238,16 +300,6 @@ export function keysKeptAfter(err: unknown): boolean {
 export function withKeptKeys(settings: AppSettings, err: unknown): AppSettings | null {
   const kept = keptKeysOf(err);
   return kept ? { ...withoutSecrets(settings), ...kept } as AppSettings : null;
-}
-
-function setAside(file: string): void {
-  const aside = `${file}.unreadable-${Date.now()}`;
-  try {
-    fs.renameSync(file, aside);
-    console.error(`[secrets] ${path.basename(file)} could not be read and was kept as ${path.basename(aside)} in the private folder`);
-  } catch (err) {
-    console.error(`[secrets] ${path.basename(file)} could not be set aside: ${describeSecretFileError(err)}`);
-  }
 }
 
 /**

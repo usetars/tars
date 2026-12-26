@@ -12,8 +12,9 @@ import { isRest, isWaitingOnAnswer } from '../../core/waiting';
 import { emitAgentStatus, agentStatusEmitter } from '../agent-events';
 import { onTurnEnded, onUsageLimit } from '../claude-accounts/switching';
 import { restPendingOf } from '../../core/agent-asleep';
+import { modelAnswered, modelFailed, outageLine } from '../model-wait';
 import { modRunsSession, noteModBeat, noteModSession } from '../state-mod';
-import { dropAsksAtTurnEnd, dropPermissionAsks, forgetLateAsk, holdPermissionAsk, logPermission, permissionHoldMs, questionFingerprint, subjectOf, takeLateAsk } from '../permission-asks';
+import { dropAsksAtTurnEnd, dropPermissionAsks, forgetLateAsk, holdPermissionAsk, logPermission, permissionHoldMs, permissionNotTaken, permissionTaken, PERMISSION_POLL_MS, questionFingerprint, subjectOf, takeLateAsk } from '../permission-asks';
 import { levelOf } from '../../core/permission-ceiling';
 import { chromeActsWithoutAsking, isClaudeInChromeTool } from '../chrome-without-asking';
 import { hasOrchestratorPowers } from '../../core/agent-role';
@@ -191,7 +192,8 @@ function fromAnotherCli(agent: AgentStatus, req: RouteRequest): boolean | Promis
  * places is how one of them was forgotten.
  */
 function isStoppedOnAFailure(agent: AgentStatus, waitingReason?: string): boolean {
-  if (agent.status !== 'error') return false;
+  // One an outage cut waits for the network, not for anyone (services/model-wait.ts).
+  if (agent.status !== 'error' && !outageLine(agent)) return false;
   return waitingReason === undefined || waitingReason === 'idle';
 }
 
@@ -302,6 +304,9 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       }
       agent.lastCleanOutput = output;
       saveAgents();
+      // A turn's answer: the Stop hook's, the state mod's, Kilo's. A closing session posts its last one again, unnamed.
+      const { hook, via } = req.body as { hook?: unknown; via?: unknown };
+      if (hook === 'Stop' || via === 'mod' || agent.provider === 'kilo') modelAnswered(agent);
     }
 
     sendJson({ success: true });
@@ -656,6 +661,9 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       // again fifteen seconds later, into a CLI that cannot run it, and its own
       // verdict would then replace the reason the CLI gave.
       agent.pendingDelivery = undefined;
+      // Before anybody hears the turn is over: the next task in line would take its turn. Cut by an outage, the agent
+      // goes on by itself: it is at work again here, its task open, and no failure is told (services/model-wait.ts).
+      modelFailed(agent, error_kind, error_message);
     }
 
     const waitChanged = oldWaitingReason !== agent.waitingReason
@@ -904,8 +912,25 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
         agentId: changed.id, status: changed.status, waitingReason: changed.waitingReason, permissionAsk: changed.permissionAsk ?? null,
       });
       scheduleTick();
-    }, permissionHoldMs(ctx.getAppSettings()));
+    }, permissionHoldMs(ctx.getAppSettings()), PERMISSION_POLL_MS, { confirms: (req.body as { confirms?: unknown }).confirms === true });
     sendJson(answer);
+  });
+
+  // POST /api/hooks/permission-taken
+  // What a CLI that asked with `confirms` did (kilo's plugin): its question closed, by `decision`, or it did not take
+  // Tars's answer (`not_taken`, why). Tars closes the question on this word, never on its own answer.
+  app.post('/api/hooks/permission-taken', (req, sendJson) => {
+    const { agent_id, tool_use_id, decision, not_taken } = req.body as { agent_id?: string; tool_use_id?: unknown; decision?: unknown; not_taken?: unknown };
+    const session_id = usableSessionId((req.body as { session_id?: string }).session_id);
+    const agent = agent_id ? agents.get(agent_id) : undefined;
+    if (!agent || !session_id || agent.currentSessionId !== session_id || typeof tool_use_id !== 'string') {
+      sendJson({ success: false });
+      return;
+    }
+    const id = tool_use_id.slice(0, 200);
+    if (decision === 'allow' || decision === 'deny') permissionTaken(agent.id, id, decision);
+    else if (typeof not_taken === 'string') permissionNotTaken(agent.id, id, oneLine(not_taken).slice(0, 300));
+    sendJson({ success: true });
   });
 
   app.post('/api/hooks/agent-stopped', async (req, sendJson) => {

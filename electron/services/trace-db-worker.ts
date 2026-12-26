@@ -1,5 +1,5 @@
 import { parentPort, workerData } from 'worker_threads';
-import { LOCKED, LONG, LocalTraceDb } from './trace-db-local';
+import { LOCKED, LONG, LocalTraceDb, VIEW_MS } from './trace-db-local';
 import { isLocked } from './trace-store';
 
 /**
@@ -9,10 +9,11 @@ import { isLocked } from './trace-store';
  * minutes: a request recorded is never lost to a lock (2.1.0 lost it).
  */
 
-interface Ask { id: number; call: string; args: unknown[] }
+/** `drops`: on a call that records, how many times recording had been turned off when it was asked. */
+interface Ask { id: number; call: string; args: unknown[]; drops?: number }
 
 const port = parentPort!;
-const { file, trainable: ids } = workerData as { file: string; trainable: string[] };
+const { file, trainable: ids, drops } = workerData as { file: string; trainable: string[]; drops: Int32Array };
 const LOCK_WAIT_MS = 200;
 const LOCK_FOR_MS = 2 * 60_000;
 
@@ -79,9 +80,13 @@ async function drain(): Promise<void> {
     const until = Date.now() + LOCK_FOR_MS;
     if (m.call in LONG) { void inPieces(m, args, until); continue; }
     for (;;) {
+      // Asked before recording was turned off, and not begun: never done, a call waiting for a lock included.
+      if (m.drops !== undefined && m.drops !== Atomics.load(drops, 0)) { done(m.id, undefined); break; }
       try {
         // Told of a lock rather than having the request dropped: it is tried again below.
         if (m.call === 'ingest') args[1] = { locked: 'throw' };
+        // Answered with what it has by then: what waits behind it does not wait for the rest (readQueued).
+        if (m.call === 'uploadView') args[2] = VIEW_MS;
         done(m.id, (store() as unknown as Calls)[m.call](...args));
         break;
       } catch (err) {

@@ -24,7 +24,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * capitals (INSTALL(1), INSTALL(2) upper-cased: the endpoint is told them in lower case, the value's contract) and takes
  * a deletion. Each step is one turn of each agent, and what the endpoint saw of that turn:
  * 1. Sharing off, though the endpoint's settings still say the old `sendSessionHeaders: true`: no header at all.
- * 2. Sharing on, no registration: the session headers on every request of both harnesses, no X-Install-Id.
+ * 2. Sharing on, no registration: X-Agent-Id on every request of both harnesses, no X-Install-Id. The number of a
+ *    conversation (X-Session-Id) goes for one begun after sharing was turned on, and never for one begun before (25/12):
+ *    the same two terminals have none, opened again they have it. So have those of steps 5 and 5b none.
  * 3. Registered with the back-office: INSTALL(1), on every request of both harnesses.
  * 4. After "delete everything" at the back-office (a DELETE answered 200, sharing taken back): no header, INSTALL(1)
  *    never again.
@@ -34,7 +36,11 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *     no X-Install-Id, and the app's log says why once, in a line that names no id.
  * 6. (The owner's ruling of 01/12: his approval turns an endpoint's traces on.) A save that still says traces off, as
  *    a form of an older Tars sends it, sharing on: the headers stop, or the setting is kept.
- * 7. Sharing turned off (`traces:stopSharing`): a header goes.
+ * 7. Recording turned off in the middle of both conversations, sharing still on: the agent or the install still goes, or
+ *    a conversation loses its number (X-Session-Id) or gets another. The endpoint keeps a conversation by that number.
+ * 8. Q's terminal opened again while recording is off, then recording turned on: Q's conversation has a number, at the
+ *    first turn or at the one after; or O's, begun before, loses its own.
+ * 9. Sharing turned off (`traces:stopSharing`): a header goes.
  * The artefact: values.json (each step's headers as the endpoint saw them, per agent), the endpoint's request log,
  * the back-office's request log, the fakes' log, the app's log.
  */
@@ -48,7 +54,7 @@ type Api = { electronAPI: Record<string, Record<string, (...a: unknown[]) => Pro
 type Entry = Record<string, unknown> & { method?: string; url?: string; headers?: Record<string, string> };
 
 test('an endpoint is told the install\'s back-office id only with the owner\'s switch, only while registered, never an id deleted', async () => {
-  test.setTimeout(4 * 60_000);
+  test.setTimeout(6 * 60_000);
   const home = fs.mkdtempSync('/tmp/dorothy-e2e-install-header-');
   const project = path.join(home, 'projects', 'project-a');
   const dir = path.join(home, '.tars');
@@ -162,9 +168,10 @@ test('an endpoint is told the install\'s back-office id only with the owner\'s s
       expect.soft(seen.length, `both harnesses reached the endpoint in ${step}`).toBeGreaterThanOrEqual(2);
       return seen;
     };
-    /** Every request carried the session headers, both agents among them, and this install header (null: none). */
-    const withHeaders = (seen: Seen[], install: string | null) => {
-      expect.soft(seen.every(s => s.session !== null && s.agent !== null), 'the session headers on every request').toBe(true);
+    /** Every request named its agent, both among them, with this install header (null: none), and its conversation's number or none. */
+    const withHeaders = (seen: Seen[], install: string | null, numbered = true) => {
+      expect.soft(seen.every(s => s.agent !== null), 'the agent on every request').toBe(true);
+      expect.soft(seen.every(s => (s.session !== null) === numbered), numbered ? 'the number on every request' : 'no number for a conversation begun before').toBe(true);
       expect.soft(new Set(seen.map(s => s.agent)), 'both agents told apart').toEqual(new Set([Q, O]));
       expect.soft(seen.map(s => s.install), 'the install header').toEqual(seen.map(() => install));
     };
@@ -178,6 +185,17 @@ test('an endpoint is told the install\'s back-office id only with the owner\'s s
     const consent = await api<{ ok: boolean; error?: string }>('traces', 'giveUploadConsent');
     keep({ consent });
     expect.soft(consent.ok, `consent: ${consent.error}`).toBe(true);
+    withHeaders(await turn('2-begun-before'), null, false);
+    const readyOf = (id: string) => lines(fakeLog).filter(e => e.agent === id && (id === Q ? e.hook === 'SessionStart' : e.launch)).length;
+    const openAgain = async (ids: string[]) => {
+      const before = Object.fromEntries(ids.map(id => [id, readyOf(id)]));
+      for (const id of ids) {
+        await api('agent', 'stop', id);
+        await page.evaluate((id) => ((window as unknown as Api).electronAPI.agent.start as (p: unknown) => Promise<unknown>)({ id, prompt: '' }), id);
+      }
+      await expect.poll(() => ids.every(id => readyOf(id) > before[id]), { timeout: 30_000, message: 'ready again' }).toBe(true);
+    };
+    await openAgain([Q, O]);
     withHeaders(await turn('2-on-unregistered'), null);
 
     // 3. Registered.
@@ -196,7 +214,7 @@ test('an endpoint is told the install\'s back-office id only with the owner\'s s
     const secondPass = await pass();
     keep({ again, secondPass });
     expect.soft(again.ok, `consent again: ${again.error}`).toBe(true);
-    withHeaders(await turn('5-registered-again'), INSTALL(2));
+    withHeaders(await turn('5-registered-again'), INSTALL(2), false);
 
     // 5b. A back-office that issues an id that is no canonical uuid (install.3): no install header, and one neutral log
     // line.
@@ -206,7 +224,7 @@ test('an endpoint is told the install\'s back-office id only with the owner\'s s
     const thirdPass = await pass();
     keep({ deletedAgain, thirdConsent, thirdPass });
     expect.soft(deletedAgain.ok && thirdConsent.ok, `step 5b: deleted and shared again: ${deletedAgain.error ?? thirdConsent.error ?? ''}`).toBe(true);
-    withHeaders(await turn('5b-not-a-uuid'), null);
+    withHeaders(await turn('5b-not-a-uuid'), null, false);
     const said = fs.readFileSync(appLog, 'utf8').split('\n').filter(l => /not a canonical uuid/i.test(l));
     keep({ notUuidLog: said });
     expect.soft(said, 'step 5b: the log says why, once').toHaveLength(1);
@@ -218,12 +236,34 @@ test('an endpoint is told the install\'s back-office id only with the owner\'s s
     keep({ tracesOff, afterTracesOff: await view() });
     expect.soft(tracesOff.ok, `step 6: the save: ${tracesOff.error}`).toBe(true);
     expect.soft(await view(), 'step 6: no trace setting kept').not.toHaveProperty('allowTraces');
-    withHeaders(await turn('6-old-traces-off'), null);
+    await openAgain([Q, O]);
+    const last = await turn('6-old-traces-off');
+    withHeaders(last, null);
 
-    // 7. Sharing turned off (the one switch): no header.
+    // 7. Recording turned off in the middle of both conversations: each keeps its number, and nothing else goes.
+    const numberOf = (id: string) => last.find(s => s.agent === id)?.session ?? 'none seen';
+    const recording = async (record: boolean) => expect(await api<{ ok: boolean }>('traces', 'setSettings', { record })).toMatchObject({ ok: true });
+    const numbers = (seen: Seen[]) => [...new Set(seen.map(s => s.session))].sort();
+    const noneNamed = (seen: Seen[], what: string) => expect.soft(seen.every(s => s.agent === null && s.install === null), what).toBe(true);
+    await recording(false);
+    const off7 = await turn('7-recording-off');
+    expect.soft(numbers(off7), 'step 7: each conversation keeps its number').toEqual([numberOf(Q), numberOf(O)].sort());
+    noneNamed(off7, 'step 7: neither the agent nor the install');
+
+    // 8. Q begins again while recording is off, then recording is turned on: no number for Q, O keeps its own.
+    await openAgain([Q]);
+    const begun = await turn('8-begun-while-off');
+    await recording(true);
+    const on = await turn('8-on-again');
+    for (const [seen, when] of [[begun, 'while off'], [on, 'on again']] as const) {
+      expect.soft(new Set(numbers(seen)), `step 8: none for Q, its own for O, ${when}`).toEqual(new Set([null, numberOf(O)]));
+      noneNamed(seen, `step 8: neither the agent nor the install, ${when}`);
+    }
+
+    // 9. Sharing turned off (the one switch): no header.
     const off = await api<{ ok: boolean }>('traces', 'stopSharing');
-    expect.soft(off.ok, 'step 7: sharing off').toBe(true);
-    noHeader(await turn('7-sharing-off'), 'step 7: sharing off, no header');
+    expect.soft(off.ok, 'step 9: sharing off').toBe(true);
+    noHeader(await turn('9-sharing-off'), 'step 9: sharing off, no header');
 
     const deletedAt = Object.keys(steps).indexOf('4-deleted');
     const afterDelete = Object.entries(steps).slice(deletedAt).flatMap(([, s]) => s.map(x => x.install));

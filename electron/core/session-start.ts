@@ -61,6 +61,7 @@ export function noteSessionStart(agentId: string, note: StartNote, now: number =
 /** A start is over: its note goes, read by its spawn or not (a start that opened no terminal). */
 export function clearSessionStart(agentId: string): void {
   notes.delete(agentId);
+  continuing.delete(agentId);
 }
 
 /** The note for this spawn, once; none past its window. */
@@ -72,4 +73,31 @@ export function takeSessionStart(agentId: string, now: number = Date.now()): Sta
     trigger: note.trigger, ...(note.via ? { via: note.via } : {}), ...(note.taskRef ? { taskRef: note.taskRef } : {}),
     ...(note.requesterAgentId ? { requesterAgentId: note.requesterAgentId } : {}),
   };
+}
+
+/** The agents whose next terminal continues a conversation, as the start that opens it knows. */
+const continuing = new Set<string>();
+let inTerminal: ((agentId: string) => void) | undefined;
+
+/**
+ * Whether the next terminal of this agent continues a conversation Tars resumes, or begins a new one: said just before
+ * it opens. A conversation that lived while recording was off is not recorded (services/traces-runtime.ts), and its
+ * first request does not always show its past: its harness may have compacted it.
+ */
+export function nextTerminalResumes(agentId: string, resumes = true): void {
+  if (resumes) continuing.add(agentId); else continuing.delete(agentId);
+}
+
+/** What was said of the terminal opening now, once. */
+export function takeTerminalResumes(agentId: string): boolean {
+  return continuing.delete(agentId);
+}
+
+/** The launch typed into this agent's terminal, open already, continues a conversation. */
+export function terminalResumes(agentId: string): void {
+  inTerminal?.(agentId);
+}
+
+export function setTerminalResumesSink(sink: ((agentId: string) => void) | undefined): void {
+  inTerminal = sink;
 }

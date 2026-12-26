@@ -8,7 +8,8 @@ import { isElectron } from '@/hooks/useElectron';
 import { onAgentMoveLine } from '@/hooks/useClaudeAccounts';
 import { TERMINAL_CONFIG } from '../constants';
 import { getTerminalTheme } from '@/components/AgentWorld/constants';
-import { attachShiftEnterHandler, disposeTerminalSafely, keySender, passWheelToProgram, stripTerminalReplies, suppressMouseTracking } from '@/lib/terminal';
+import { attachShiftEnterHandler, disposeTerminalSafely, keySender, passWheelToProgram, showLastRows, stripTerminalReplies, suppressMouseTracking } from '@/lib/terminal';
+import { questionOpen } from '@/lib/permission-ask';
 
 interface TerminalEntry {
   terminal: Terminal;
@@ -18,6 +19,8 @@ interface TerminalEntry {
   disposed: boolean;
   lastCols: number;
   lastRows: number;
+  /** The agent's program has a question open: its terminal keeps the size the question was drawn at (questionOpen). */
+  keepSize: boolean;
   /** Sends typed keys to the agent's terminal, and says so in the panel when there is none. */
   typeKeys: (input: string) => void;
 }
@@ -37,10 +40,18 @@ const MIN_FONT_SIZE = 8;
 const MAX_FONT_SIZE = 24;
 const DEFAULT_FONT_SIZE = 11;
 
-// Safely fit a terminal and sync PTY dimensions
+// Safely fit a terminal and sync PTY dimensions. While its agent's question is
+// open it keeps its size, its last rows in sight: a program given another size
+// draws its question again, and one no longer whole on its screen takes no
+// answer from Tars.
 function safeFit(agentId: string, entry: TerminalEntry) {
   if (entry.disposed) return;
   try {
+    if (entry.keepSize) {
+      showLastRows(entry.container, entry.terminal);
+      return;
+    }
+    entry.container.scrollTop = 0;
     entry.fitAddon.fit();
     const { cols, rows } = entry.terminal;
     // Only resize PTY if dimensions actually changed
@@ -73,6 +84,8 @@ export function useMultiTerminal({ agents, initialFontSize, onFontSizeChange, th
   // reads them is gone: 48 of them for six notches reached nothing. None is
   // sent; the panel's notice offers the history view and a restart instead.
   const leftFullscreenRef = useRef<Set<string>>(new Set());
+  // The agents with a question open, for a panel made meanwhile.
+  const askingRef = useRef<Set<string>>(new Set());
   // The PTY each panel last saw under its agent. A new PTY is born at the last
   // size anybody asked for, which the Agents window or the tray may have asked
   // after this panel did, so a panel that meets a new PTY resends its own size
@@ -200,6 +213,7 @@ export function useMultiTerminal({ agents, initialFontSize, onFontSizeChange, th
         disposed: false,
         lastCols: 0,
         lastRows: 0,
+        keepSize: askingRef.current.has(agentId),
         // An idle agent has no terminal since #164: keys typed into its panel
         // are said to go nowhere instead of being dropped. See keySender.
         typeKeys: keySender(term, input => (isElectron()
@@ -217,6 +231,8 @@ export function useMultiTerminal({ agents, initialFontSize, onFontSizeChange, th
       if (isElectron() && window.electronAPI?.agent?.get) {
         try {
           const agent = await window.electronAPI.agent.get(agentId);
+
+          if (entry.keepSize && agent?.cols && agent.rows) term.resize(agent.cols, agent.rows);
 
           const hasPty = agent?.ptyId;
           const isInactive = agent?.status === 'idle' || agent?.status === 'completed' || agent?.status === 'error' || agent?.status === 'stopped';
@@ -262,6 +278,8 @@ export function useMultiTerminal({ agents, initialFontSize, onFontSizeChange, th
         if (!cleaned) return;
         sendOrBroadcast(cleaned);
       });
+
+      term.onWriteParsed(() => { if (entry.keepSize && !entry.disposed) showLastRows(container, term); });
 
       // ResizeObserver: auto-fit when container dimensions change
       const resizeObserver = new ResizeObserver(() => {
@@ -352,6 +370,18 @@ export function useMultiTerminal({ agents, initialFontSize, onFontSizeChange, th
     for (const agent of agents) notePty(agent.id, agent.ptyId);
   }, [agents, notePty]);
 
+  // A question that opens keeps its terminal as it is; one that is over gives
+  // the terminal its panel's size again, once.
+  useEffect(() => {
+    askingRef.current = new Set(agents.filter(questionOpen).map(a => a.id));
+    terminalsRef.current.forEach((entry, agentId) => {
+      const keepSize = askingRef.current.has(agentId);
+      if (entry.keepSize === keepSize) return;
+      entry.keepSize = keepSize;
+      debouncedFit(agentId);
+    });
+  }, [agents, debouncedFit]);
+
   // The panel's own text, as it shows it: the active screen, and the history
   // above it on the normal one. Null when this agent has no panel.
   const terminalText = useCallback((agentId: string): string | null => {
@@ -370,21 +400,6 @@ export function useMultiTerminal({ agents, initialFontSize, onFontSizeChange, th
     if (entry && !entry.disposed) {
       entry.terminal.write(data);
     }
-  }, []);
-
-  // Send input to agent PTY
-  const sendInput = useCallback(async (agentId: string, input: string) => {
-    if (!isElectron()) return;
-    await window.electronAPI!.agent.sendInput({ id: agentId, input });
-  }, []);
-
-  // Broadcast input to all terminals
-  const broadcastInput = useCallback(async (input: string) => {
-    if (!isElectron()) return;
-    const promises = Array.from(terminalsRef.current.keys()).map(agentId =>
-      window.electronAPI!.agent.sendInput({ id: agentId, input })
-    );
-    await Promise.allSettled(promises);
   }, []);
 
   // Clear a specific terminal
@@ -521,8 +536,6 @@ export function useMultiTerminal({ agents, initialFontSize, onFontSizeChange, th
   return {
     registerContainer,
     unregisterContainer,
-    sendInput,
-    broadcastInput,
     clearTerminal,
     focusTerminal,
     fitTerminal,

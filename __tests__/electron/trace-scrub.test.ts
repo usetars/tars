@@ -68,7 +68,7 @@ describe('scrubbing a trace', () => {
 
   it('3: keys with a known shape go', () => {
     const samples: Array<[string, string]> = [
-      ['sk-proj-' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4', 'openai_key'],
+      ['sk-proj-' + 'NotARealKey12345678901234567', 'openai_key'],
       ['sk-ant-api03-' + 'x'.repeat(40), 'anthropic_key'],
       ['ghp_' + 'A'.repeat(36), 'github_token'],
       ['github_pat_' + 'B'.repeat(50), 'github_token'],

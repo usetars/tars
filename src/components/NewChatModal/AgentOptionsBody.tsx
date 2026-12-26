@@ -8,7 +8,7 @@ import { OptionRow, OPTION_CONTROL_WIDTH } from './OptionsRow';
 import { SkillsField } from './SkillsField';
 import OrchestratorModeToggle from './OrchestratorModeToggle';
 import { EFFORT_LEVELS } from './logic';
-import { hasPlanMode, noPlanReason } from '@/lib/plan-mode';
+import { hasPlanMode, neverAsksLine, noPlanReason } from '@/lib/plan-mode';
 
 const EFFORT_OPTIONS: SegmentedOption<AgentEffort>[] = EFFORT_LEVELS.map(level => ({ value: level, label: level }));
 
@@ -47,6 +47,7 @@ export function AgentOptionsBody(props: {
   provider?: string;
 }) {
   const [detectedClis, setDetectedClis] = useState<DetectedCli[]>([]);
+  const neverAsks = neverAsksLine([props.provider]);
 
   useEffect(() => {
     window.electronAPI?.cliPaths?.detect().then((paths) => {
@@ -98,10 +99,13 @@ export function AgentOptionsBody(props: {
           ariaLabel="Permission mode"
           options={PERMISSION_OPTIONS.map(option => (option.value === 'plan' && !hasPlanMode(props.provider)
             ? { ...option, disabled: true, title: noPlanReason(props.provider) }
-            : option))}
+            : option.value === 'normal' && neverAsks ? { ...option, title: neverAsks } : option))}
           value={props.permissionMode}
           onChange={props.onPermissionModeChange}
         />
+        {props.permissionMode === 'normal' && neverAsks && (
+          <p className="mt-1.5 text-right text-[11px] text-muted-foreground">{neverAsks}</p>
+        )}
       </OptionRow>
 
       <OrchestratorModeToggle

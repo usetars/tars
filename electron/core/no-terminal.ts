@@ -4,7 +4,7 @@ import { scheduleTick } from '../utils/agents-tick';
 import { emitAgentStatus } from '../services/agent-events';
 import { NO_TERMINAL_HEAD, NoTerminalLeft } from './pty-pool';
 import { PORT_HELD_HEAD, PortNotOurs } from './api-listening';
-import { ModelServersNotReady, isModelServersReason } from './model-servers';
+import { ModelServersNotReady, isModelServersReason, isSettingsUnreadReason } from './model-servers';
 
 /**
  * An agent the machine had no terminal for (core/pty-pool.ts) says why, whatever started it: the window's start, a
@@ -49,6 +49,21 @@ function announceStatus(agent: AgentStatus): void {
 export function clearNoTerminal(agent: AgentStatus): void {
   const why = agent.error;
   if (why && (why.startsWith(NO_TERMINAL_HEAD) || why.startsWith(PORT_HELD_HEAD) || isModelServersReason(why))) agent.error = undefined;
+}
+
+/**
+ * The settings are read: an agent refused because they were not (services/own-key-route.ts) is at rest again, so the
+ * window's own start, which takes agents at rest, starts it as usual. Any other failure stays.
+ */
+export function serviceKnownAgain(fleet: Iterable<AgentStatus>, stillUnknown: (agent: AgentStatus) => boolean, save: () => void): void {
+  const back = [...fleet].filter((agent) => agent.error && isSettingsUnreadReason(agent.error) && !stillUnknown(agent));
+  for (const agent of back) {
+    agent.error = undefined;
+    if (agent.status === 'error') agent.status = 'idle';
+  }
+  if (back.length === 0) return;
+  save();
+  for (const agent of back) announceStatus(agent);
 }
 
 /**

@@ -9,7 +9,7 @@ import type {
   ProviderModel,
   HookConfig,
 } from './cli-provider';
-import { servedPathMatches, readAppSettingsFromDisk, roleToolFlags, promptOperand, effortFlag, resumeFlags, shellQuote, keyProviderEnv } from './cli-provider';
+import { servedPathMatches, readAppSettingsFromDisk, permissionModeFlag, roleToolFlags, promptOperand, effortFlag, resumeFlags, shellQuote, keyProviderEnv } from './cli-provider';
 import { DATA_DIR } from '../constants';
 import { addMcpServerToJson, removeMcpServerFromJson } from '../utils/mcp-json';
 
@@ -25,6 +25,7 @@ export class MoonshotProvider implements CLIProvider {
   readonly id = 'moonshot' as const;
   readonly displayName = 'MoonshotAI (Kimi)';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   /** OpenRouter-style ids ('vendor/model') are only valid via OpenRouter.
@@ -38,6 +39,7 @@ export class MoonshotProvider implements CLIProvider {
 
   getModels(): ProviderModel[] {
     return [
+      { id: 'moonshotai/kimi-k3.1-pro', name: 'Kimi K3.1 Pro', description: 'Flagship' },
       { id: 'moonshotai/kimi-k2', name: 'Kimi K2', description: 'Flagship agentic' },
       { id: 'moonshotai/moonlight-16k', name: 'Moonlight 16K', description: 'Efficient chat' },
       { id: 'moonshotai/kimi-vl-a3b-thinking', name: 'Kimi VL Thinking', description: 'Vision + reasoning' },
@@ -58,8 +60,7 @@ export class MoonshotProvider implements CLIProvider {
       command += ` --model '${this.mapModelForEndpoint(params.model)}'`;
     }
     if (params.verbose) command += ' --verbose';
-    if (params.permissionMode === 'auto') command += ' --permission-mode auto';
-    else if (params.permissionMode === 'bypass') command += ' --permission-mode bypassPermissions';
+    command += permissionModeFlag(params.permissionMode);
     command += roleToolFlags(params.orchestratorMode);
     command += effortFlag(params.effort);
     command += ` --add-dir ${shellQuote(DATA_DIR)}`;

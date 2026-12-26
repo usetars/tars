@@ -12,7 +12,7 @@ import { scheduleTick } from '../utils/agents-tick';
 import { hasOrchestratorPowers } from './agent-role';
 import { watchEnds } from './agent-stop';
 import { clearSessionStart, noteSessionStart } from './session-start';
-import { noteTarsEnding, waitForEndpointProxy } from '../services/traces-runtime';
+import { noteTarsEnding, serviceRefusal, waitForEndpointProxy } from '../services/traces-runtime';
 import type { AgentStatus } from '../types';
 
 /**
@@ -401,9 +401,10 @@ async function restartNow(agent: AgentStatus, cause: 'settings' | 'asked'): Prom
   agent.error = undefined;
   try {
     const conversation = agent.resumableSessionId ?? null;
-    // On a model server, not before the endpoint proxy listens: refused here, the agent keeps the CLI it has.
+    // On a model server, not before the endpoint proxy listens, nor while Tars cannot tell the agent's service: refused
+    // here, the agent keeps the CLI it has.
     const endedMeanwhile = watchEnds(agent);
-    const notReady = agent.endpointId ? await waitForEndpointProxy(agent.id) : null;
+    const notReady = agent.endpointId ? await waitForEndpointProxy(agent.id) : serviceRefusal(agent.id);
     const ended = endedMeanwhile();
     if (ended) return { success: false, error: ended };
     if (notReady && (agent.status === 'running' || agent.status === 'waiting')) return { success: false, error: notReady.message };

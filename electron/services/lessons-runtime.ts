@@ -20,10 +20,13 @@ import { digestOf, lastDueAt, summaryAtOf, summaryOf, testWeekOf, type LessonSum
 
 let key: Buffer | undefined;
 let loading: Promise<void> | undefined;
+/** The key's file could not be read: it is asked for again at the next lesson, and at each look of the weekly clock. */
+let keyUnread = false;
 /**
  * The tripwire's key (services/lessons-key.ts); until it is in hand nothing is given or recorded. Made only when the
  * first lesson is recorded (`make`), so an install that never learns one never touches the system's store; unsealed at
- * start when it was made before. Once per run: a key that did not unseal is not asked for again until the next start.
+ * start when it was made before. Once per run: a key that did not unseal is not asked for again until the next start; one
+ * whose file could not be read is (keyUnread).
  *
  * A test build only (DOROTHY_E2E, never packaged) takes its key from DOROTHY_E2E_LESSONS_KEY, 64 hex digits, so that an
  * E2E run never writes into the account's real keychain.
@@ -36,7 +39,14 @@ export function ensureLessonsKey(make: boolean, env: NodeJS.ProcessEnv = process
     return Promise.resolve();
   }
   if (!make && !loading && !fs.existsSync(LESSONS_KEY_FILE())) return Promise.resolve();
-  return (loading ??= loadLessonsKey().then((k) => { key = k; }));
+  return (loading ??= loadLessonsKey().then((k) => {
+    key = k;
+    keyUnread = false;
+  }, (err: unknown) => {
+    loading = undefined;
+    keyUnread = true;
+    console.warn(`[lessons] no lesson is given or recorded for now: ${err instanceof Error ? err.message : String(err)}`);
+  }));
 }
 
 /** One name per line, `#` opening a comment: the list scripts/check-private-names.mjs reads too. */
@@ -245,6 +255,7 @@ const FIRST_LOOK_MS = 30_000;
 export function startLessonSummaries(deps: LessonDeliveryDeps): () => void {
   const week = testWeek(deps);
   const look = (): void => {
+    if (keyUnread) void ensureLessonsKey(false);
     runLessonSummaries(deps).catch((err: unknown) => console.warn(`[lessons] the weekly summary failed: ${err instanceof Error ? err.message : String(err)}`));
   };
   const first = setTimeout(look, week ? 0 : FIRST_LOOK_MS);

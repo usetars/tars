@@ -134,6 +134,14 @@ export interface CLIProvider {
   buildInteractiveCommand(params: InteractiveCommandParams): string;
 
   /**
+   * A restart goes on with the agent's conversation: buildInteractiveCommand, given `resumeSessionId` and
+   * `forkSession`, names that session. Absent: it begins a new conversation, and no window offers a restart as a
+   * repair (services/tools-come-back.ts). __tests__/electron/providers/restart-keeps-conversation.test.ts holds each
+   * provider to its command.
+   */
+  readonly restartKeepsConversation?: boolean;
+
+  /**
    * The CLI has no interactive form that takes a starting prompt (amp): its
    * command never carries the task, and every launch with one types it in once
    * the CLI runs (core/typed-task.ts). Absent: the task is on the command line.
@@ -300,6 +308,15 @@ function bothInstructionFiles(): object {
 }
 
 /**
+ * The mode of an agent for the claude binary, always named: with none on the line Claude Code takes its own default,
+ * which is auto since 2.1.283. Anything but auto and bypass asks, no mode included, and so does plan, which the
+ * providers behind an API key do not have (plan-mode.ts); Claude Code's own provider names its plan itself.
+ */
+export function permissionModeFlag(mode: AgentPermissionMode | undefined): string {
+  return ` --permission-mode ${mode === 'auto' ? 'auto' : mode === 'bypass' ? 'bypassPermissions' : 'default'}`;
+}
+
+/**
  * The flags of an agent's role on the claude binary: an orchestrator's restriction, or a worker's, each with Claude
  * Code's own computer use denied and both of a project's instruction files read.
  */
@@ -425,6 +442,19 @@ export function managedCliEnv(binaryName: string, notes?: string[]): Record<stri
  */
 export function keyProviderEnv(baseUrl: string, key: string): Record<string, string> {
   return { ANTHROPIC_BASE_URL: baseUrl, ANTHROPIC_AUTH_TOKEN: key, ANTHROPIC_API_KEY: '' };
+}
+
+/**
+ * A model under the name the address it is asked at takes. A vendor's own address takes its own name (`mimo-v2.6-pro`),
+ * OpenRouter `vendor/model` (`xiaomi/mimo-v2.6-pro`), and an agent may hold either: the picker offers the vendor's own
+ * names, Tars's own list holds OpenRouter's. `renamed`: names the vendor withdrew, to the ones it gives in their place.
+ * Another vendor's prefix stays: at Alibaba, `ZHIPU/GLM-5.3` is that model's whole name.
+ */
+export function vendorModelId(model: string, vendor: string, ownKey: boolean, renamed: Record<string, string> = {}): string {
+  const prefix = `${vendor}/`;
+  if (!ownKey) return model.includes('/') ? model : prefix + model;
+  const bare = model.startsWith(prefix) ? model.slice(prefix.length) : model;
+  return Object.hasOwn(renamed, bare) ? renamed[bare] : bare;
 }
 
 export function safeEffort(effort: string | undefined): string | undefined {

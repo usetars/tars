@@ -4,7 +4,7 @@ import * as path from 'path';
 /**
  * A file Tars could not read, set aside beside it before anything is written over it: one rule and one name for every
  * store that keeps its file as it was (agents.json since 2.1.2). Not for the stores that move a broken file aside and
- * carry on with a fresh one (agent-inbox.ts, settings-secrets.ts).
+ * carry on with a fresh one (agent-inbox.ts).
  *
  * - `bytes` exactly as read, at 0600, under `<file name>.unreadable-<ISO time, ':' and '.' as '-'>` beside `file`: the
  *   time alone, never a word of the content.

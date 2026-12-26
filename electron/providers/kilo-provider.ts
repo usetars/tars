@@ -1,11 +1,9 @@
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
-import { pathToFileURL } from 'url';
 import type { AppSettings } from '../types';
 import { keyEnvFor } from '../services/cli-keys';
 import { endpointLaunchForAgent } from '../services/traces-runtime';
-import { getHooksPath, hooksPathFor } from '../utils/hooks-path';
 import { updateSharedJsonSync } from '../utils/shared-file';
 import { DATA_DIR } from '../constants';
 import type {
@@ -16,6 +14,7 @@ import type {
   HookConfig,
   PtyLaunch,
 } from './cli-provider';
+import { bundledPlugin } from './bundled-plugin';
 import { safeEffort } from './cli-provider';
 import { KILO_SESSION_ID } from './kilo-cli';
 
@@ -31,7 +30,8 @@ import { KILO_SESSION_ID } from './kilo-cli';
  * - KILO_CONFIG_CONTENT: Tars's plugin (hooks/kilo/tars-kilo.js, which reports the agent's turns), its MCP servers by
  *   role, its effort, and on an inference endpoint the endpoint's provider. Kilo resolves `{env:...}` in it.
  * - KILO_PERMISSION: Tars's rules, which kilo lays over every config layer, the project's included (its config
- *   loader, "Runtime permission overlay"); they come after kilo's own rules (measured with `kilo agent list`).
+ *   loader, "Runtime permission overlay"); they come after kilo's own rules (measured with `kilo agent list`). An agent
+ *   of the configuration comes after them: Tars's plugin lays them over each one too (hooks/ask-first.mjs, 2.1.3).
  * - KILO_NO_DAEMON: with a `kilo daemon` running, kilo's TUI and `run` attach to it, and its process runs the tools
  *   and the MCP servers with its own environment, so the agent would speak to Tars without its token.
  * - KILO_DISABLE_SESSION_INGEST and KILO_DISABLE_SHARE: signed in to a Kilo account, kilo sends its sessions to
@@ -46,15 +46,6 @@ import { KILO_SESSION_ID } from './kilo-cli';
  */
 
 export { KILO_SESSION_ID };
-
-/** Tars's bundled hooks folder; unit tests call getPtyEnvVars outside Electron, where app.getAppPath is absent. */
-function kiloHooksPath(): string {
-  try {
-    return getHooksPath();
-  } catch {
-    return hooksPathFor(process.cwd());
-  }
-}
 
 /** The servers only an agent with the orchestrator's powers gets (services/mcp-roles.ts ORCHESTRATOR_ONLY_MCP). */
 const ORCHESTRATOR_ONLY = new Set(['claude-mgr-telegram', 'dorothy-x']);
@@ -130,6 +121,7 @@ export class KiloProvider implements CLIProvider {
   readonly id = 'kilo' as const;
   readonly displayName = 'Kilo';
   readonly binaryName = 'kilo';
+  readonly restartKeepsConversation = true;
 
   /** Kilo's own config folder, read for what it holds: Tars never writes there. */
   get configDir(): string {
@@ -194,7 +186,7 @@ export class KiloProvider implements CLIProvider {
       try { config = JSON.parse(endpointContent) as Record<string, unknown>; } catch { config = {}; }
     }
 
-    config.plugin = [pathToFileURL(path.join(kiloHooksPath(), 'kilo', 'tars-kilo.js')).href];
+    config.plugin = [bundledPlugin('kilo', 'tars-kilo.js')];
 
     const mcp: Record<string, unknown> = {};
     for (const [name, server] of Object.entries(readRecord())) {

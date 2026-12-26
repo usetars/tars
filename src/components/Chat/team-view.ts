@@ -71,7 +71,7 @@ export function statusInk(agent: RoomAgent): string {
  * Not `statusLine`: that is the last raw line its terminal printed, which for
  * an idle CLI is its shell prompt. A prompt is not a description of work.
  */
-export function agentDetail(agent: RoomAgent, lastSpokeAt?: string, held = 0, joinedAt?: string): string {
+export function agentDetail(agent: RoomAgent, lastSpokeAt?: string, held = 0, joinedAt?: string, tools?: string): string {
   // Why it stopped before what it was asked, on any CLI: an agent whose turn
   // failed still has its task set, and the reason is the part worth reading.
   const reason = errorReason(agent);
@@ -82,6 +82,8 @@ export function agentDetail(agent: RoomAgent, lastSpokeAt?: string, held = 0, jo
   if (agent.launching) return joinedAt ? `joined at ${joinedAt}` : 'starting its session';
   // What is in the way right now: its terminal holds messages behind a draft.
   if (held > 0) return 'a draft in its field';
+  // Its tools cut after Tars was away, unless it is stopped or asks something first.
+  if (tools && !shownStopped(agent) && !agent.waitingOn) return tools;
   if (!agent.hasEndOfTurn) return 'turns not visible';
   // Before the task, which a stopped agent can still carry: it is on nothing.
   if (shownStopped(agent)) return 'no live session';

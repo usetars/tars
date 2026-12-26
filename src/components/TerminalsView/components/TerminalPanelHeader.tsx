@@ -8,7 +8,10 @@ import { errorReason } from '@/app/agents/constants';
 import { stopLine } from '@/lib/stop-line';
 import { asleepLine, wakingLine } from '@/lib/asleep-line';
 import { providerWord } from '@/lib/providers';
+import { neverAsksLine } from '@/lib/plan-mode';
 import AgentStatusWord from '@/components/AgentStatusWord';
+import { AgentToolsButton, toolsInk, useAgentTools } from '@/components/AgentToolsButton';
+import { toolsLine } from '@/lib/agent-tools';
 import { AgentAccountControl } from '@/components/ClaudeAccounts/AgentAccountControl';
 
 interface TerminalPanelHeaderProps {
@@ -51,6 +54,7 @@ export default function TerminalPanelHeader({
   // button offered start and a click typed `cd '...' && claude ...` into the
   // running claude. Frame: `Agent error · reason`.
   const isLive = agent.cliRunning === true;
+  const neverAsks = neverAsksLine([agent.provider]);
   const reason = errorReason(agent);
   // Who stopped it, when and why. Frame: `Agent stopped · who and why`.
   const stop = stopLine(agent);
@@ -58,6 +62,8 @@ export default function TerminalPanelHeader({
   // Frame: `Agent asleep · and how it wakes`.
   const waking = wakingLine(agent);
   const sleep = waking ?? asleepLine(agent);
+  // Its tools cut after Tars was away, and the button that brings them back.
+  const tools = useAgentTools(agent.id);
   // The line the agent last wrote about itself (#513): under the header's row, on the Dashboard only.
   const checkpoint = agent.checkpoint;
 
@@ -132,6 +138,11 @@ export default function TerminalPanelHeader({
         <span className="flex-1 min-w-0 text-[11px] text-text-secondary truncate" title={sleep}>
           {sleep}
         </span>
+      ) : tools ? (
+        <span data-tools-line className="flex-1 min-w-0 flex items-center gap-2">
+          <span className={`min-w-0 text-[11px] truncate ${toolsInk(tools)}`} title={toolsLine(tools)}>{toolsLine(tools)}</span>
+          <AgentToolsButton agentId={agent.id} tools={tools} />
+        </span>
       ) : branch && (
         <span className="text-[10px] font-mono text-muted-foreground truncate max-w-[120px] shrink-[3]">
           {branch}
@@ -145,7 +156,7 @@ export default function TerminalPanelHeader({
         </span>
       )}
 
-      {!reason && !stop && !sleep && (
+      {!reason && !stop && !sleep && !tools && (
         <>
           {/* Permission mode indicator */}
           {(agent.permissionMode === 'auto' || (!agent.permissionMode && agent.skipPermissions)) && (
@@ -158,11 +169,15 @@ export default function TerminalPanelHeader({
               <ShieldOff className="w-3 h-3 text-danger" />
             </span>
           )}
-          {agent.permissionMode === 'normal' && (
+          {agent.permissionMode === 'normal' && (neverAsks ? (
+            <span title={neverAsks}>
+              <ShieldOff className="w-3 h-3 text-danger" />
+            </span>
+          ) : (
             <span title="Normal mode - asks for permissions">
               <Shield className="w-3 h-3 text-primary" />
             </span>
-          )}
+          ))}
 
           {/* Effort indicator */}
           {agent.effort === 'high' && (

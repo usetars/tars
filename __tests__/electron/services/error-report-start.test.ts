@@ -28,9 +28,9 @@ import { parseEnvelope } from '@sentry/core';
  * 6. The setting's default is not false, in the settings main starts with.
  * 7. A settings change is not followed: main.ts never tells the reports
  *    that the settings were replaced.
- * 8. (QA's I9) The facts main hands the reports are not this machine's: an
- *    empty home folder, or none, would let every path through, and no test
- *    of report.ts alone would see it.
+ * 8. (QA's I9) The facts main hands the reports are not this machine's: with
+ *    another folder for Tars's own code, or none, no report would say where it
+ *    broke, and no test of report.ts alone would see it.
  * 9. (QA's I1) A packaged Tars sends its reports wherever
  *    DOROTHY_ERROR_REPORTS_DSN says; or a development run cannot be pointed
  *    at a stand-in.
@@ -64,7 +64,7 @@ vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events');
   electron.ipcMain ??= new EventEmitter();
   return {
-    app: { getVersion: () => '1.9.1', isReady: () => false, getPath: () => '/tmp', get isPackaged() { return electron.packaged; } },
+    app: { getVersion: () => '1.9.1', isReady: () => false, getPath: () => '/tmp', getAppPath: () => '/Applications/Tars.app/Contents/Resources/app.asar', get isPackaged() { return electron.packaged; } },
     ipcMain: electron.ipcMain,
   };
 });
@@ -119,7 +119,8 @@ describe('the SDK in the main process', () => {
     const options = init.mock.calls[0][0];
 
     expect(options.dsn).toBe(ERROR_REPORTS_DSN);
-    expect(options.dsn).toBe('https://d3d853ef128291b07daad0c136b0c82d@o4511321063620608.ingest.de.sentry.io/4512140890996816');
+    // Written once: the triage reads the same one (error-triage.ts), so a new address is one line to change.
+    expect(options.dsn).toMatch(/^https:\/\/[0-9a-f]{32}@o\d+\.ingest\.de\.sentry\.io\/\d+$/);
     expect(options.defaultIntegrations).toBe(false);
     expect(options.integrations.map((i: { name: string }) => i.name))
       .toEqual(['OnUncaughtException', 'OnUnhandledRejection', 'LinkedErrors']);
@@ -146,15 +147,22 @@ describe('the SDK in the main process', () => {
 });
 
 describe('what the reports are started with', () => {
-  it('8. rewrites this machine\'s home folder and name, through the beforeSend main hands the SDK', async () => {
+  it('8. tells Tars\'s own files from any other by the folder it runs from, through the beforeSend main hands the SDK', async () => {
     const start = await fresh();
     await start(() => true).sync();
     const { beforeSend } = init.mock.calls[0][0];
     const value = `ENOENT ${os.homedir()}/clients/acme/notes.md on ${os.hostname()}`;
+    const frames = [
+      { filename: `${os.homedir()}/clients/acme/build.js`, function: 'build', lineno: 1 },
+      { filename: '/Applications/Tars.app/Contents/Resources/app.asar/electron/dist/main.js', function: 'boot', lineno: 2 },
+    ];
 
-    const report = beforeSend({ exception: { values: [{ type: 'Error', value }] } });
+    const report = beforeSend({ exception: { values: [{ type: 'Error', value, mechanism: { type: 'generic', handled: false }, stacktrace: { frames } }] } });
 
-    expect(report.exception.values[0].value).toBe('ENOENT ~/clients/acme/notes.md on <host>');
+    expect(report.exception.values).toEqual([{
+      type: 'Error', value: '(message not sent)', mechanism: { type: 'generic', handled: false },
+      stacktrace: { frames: [{ filename: 'electron/dist/main.js', function: 'boot', lineno: 2 }] },
+    }]);
   });
 
   it('9. reads DOROTHY_ERROR_REPORTS_DSN in a development run only', async () => {
@@ -233,9 +241,14 @@ describe('main.ts', () => {
     // 2.0.4 hands it main's onFatalError and what an agent tool error may name (error-report-start-coverage.test.ts).
     expect(main).toMatch(/startErrorReports\(\(\) => appSettings\.errorReportsEnabled === true[,)]/);
     expect(main.indexOf('startErrorReports(')).toBeLessThan(main.indexOf('app.whenReady()'));
-    const setters = main.match(/setAppSettings: \([^)]*\)[^\n]*=> \{[^}]*\}/g) ?? [];
+    // Every place that replaces them goes through one function since 2.1.3, as does what a file read again brings back.
+    const setters = main.match(/setAppSettings: [^\n]*/g) ?? [];
     expect(setters.length).toBeGreaterThanOrEqual(2);
-    for (const setter of setters) expect(setter, setter).toContain('errorReports.sync()');
+    for (const setter of setters) expect(setter).toBe('setAppSettings: holdAppSettings,');
+    const body = (name: string) => main.match(new RegExp(`\\nfunction ${name}\\([^]*?\\n\\}`))?.[0];
+    expect(body('holdAppSettings')).toContain('followAppSettings();');
+    expect(body('settingsBack')).toContain('followAppSettings();');
+    expect(body('followAppSettings')).toContain('errorReports.sync()');
   });
 });
 

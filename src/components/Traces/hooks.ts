@@ -1,8 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { TraceFilter, TraceSessionSummary, TraceStats } from '@/types/electron';
-import { reasonOf } from '@/lib/traces-format';
+import type { TraceFilter, TraceRecordingState, TraceSessionSummary, TraceStats } from '@/types/electron';
+import { reasonOf, sizeOf } from '@/lib/traces-format';
 
 /** The traces channel, or nothing in a browser without the desktop app. */
 export const tracesApi = () => (typeof window !== 'undefined' ? window.electronAPI?.traces : undefined);
@@ -32,6 +32,47 @@ export function useUnsavedNote<T = string>() {
   }, []);
   useTracesChanged(() => { void check(); });
   return [note, setNote] as const;
+}
+
+const GIB = 1024 ** 3;
+
+/**
+ * What the window says while nothing is recorded for the disk's free space, with main's own number
+ * (services/recording-pause.ts): it stops under 5 GB and is back at 6, so any space under 6 may be free. Rounded, it is
+ * never the 6 it waits for.
+ */
+function stopSentence(freeBytes: number | null): string {
+  if (freeBytes === null) return 'Recording stopped. It is back by itself when 6 GB is free on this disk.';
+  return `Recording stopped: ${sizeOf(Math.min(freeBytes, 5.9 * GIB))} is free on this disk. It is back by itself at 6 GB.`;
+}
+
+/**
+ * What to say while main has stopped recording for the disk's free space, else null: asked as the page opens, then heard
+ * at each change, and asked again every 5 s while it is stopped, since the space moves meanwhile.
+ */
+export function useRecordingStopped(): string | null {
+  const [state, setState] = useState<TraceRecordingState | null>(null);
+  /** Grows with each change told, and as the page closes: an answer to an older question is dropped. */
+  const news = useRef(0);
+  const ask = useCallback(() => {
+    const at = news.current;
+    void tracesApi()?.recordingState?.()
+      .then((s) => { if (news.current === at) setState(s); })
+      .catch((e: unknown) => console.warn('[traces] reading whether recording is stopped failed:', e));
+  }, []);
+  useEffect(() => {
+    const told = news;
+    const off = tracesApi()?.onRecordingState?.((s) => { told.current++; setState(s); });
+    ask();
+    return () => { told.current++; off?.(); };
+  }, [ask]);
+  const stopped = state?.paused === true;
+  useEffect(() => {
+    if (!stopped) return;
+    const again = setInterval(ask, 5000);
+    return () => clearInterval(again);
+  }, [stopped, ask]);
+  return state?.paused ? stopSentence(state.freeBytes) : null;
 }
 
 /** traces.stats: storage against the cap, retention, the oldest session, whether bodies are being dropped. */

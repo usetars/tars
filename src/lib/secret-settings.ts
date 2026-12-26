@@ -52,7 +52,19 @@ export function secretIsSet(settings: WithSecrets | null | undefined, field: str
   return settings?.secretsSet?.[field] === true;
 }
 
-/** The page's copy once secrets.set has answered for `field`: what it said of that one, the others kept. */
+/** The switch each service's key moves in main when it is set or cleared (settings-secrets.ts, KEY_SWITCHES): the same list. */
+export const KEY_SWITCHES: Readonly<Record<string, string>> = {
+  openRouterApiKey: 'openRouterEnabled', deepSeekApiKey: 'deepSeekEnabled', mimoApiKey: 'mimoEnabled',
+  moonshotApiKey: 'moonshotEnabled', qwenApiKey: 'qwenEnabled', zhipuApiKey: 'zhipuEnabled', minimaxApiKey: 'minimaxEnabled',
+  nvidiaApiKey: 'nvidiaEnabled', nousPortalApiKey: 'nousPortalEnabled', veniceApiKey: 'veniceEnabled',
+  ollamaCloudApiKey: 'ollamaCloudEnabled',
+};
+
+/**
+ * The page's copy once secrets.set has answered for `field`: what it said of that one, the others kept, and its
+ * service's switch where main put it.
+ */
 export function withSecretState<T extends WithSecrets>(settings: T, field: string, set: boolean): T {
-  return { ...settings, secretsSet: { ...settings.secretsSet, [field]: set } };
+  const moved = Object.hasOwn(KEY_SWITCHES, field) ? { [KEY_SWITCHES[field]]: set } : {};
+  return { ...settings, ...moved, secretsSet: { ...settings.secretsSet, [field]: set } };
 }

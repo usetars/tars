@@ -10,8 +10,9 @@ import { assertThrowaway } from '../../setup/throwaway-dirs';
 /**
  * The sweep of the trace store in the safe-start record (BAC-1057, the Audit's M2 and M3 on #1020), written before the
  * code. How it fails:
- * 1. A launch that skips the sweep at its start runs it all the same: an hour later, or once a request recorded by an
- *    agent finds the store past its cap.
+ * 1. A launch that skips the sweep at its start runs it all the same: an hour later, or once a request is recorded. Or a
+ *    request sweeps in any launch, since the store is larger than the number of bytes in the settings: from then on,
+ *    each request would.
  * 2. The hourly sweep is not on the record while it runs: Tars dies in it three minutes or three days after its start,
  *    and the next launch does not know.
  * 3. Two sweeps overlap (the store's part of the first has ended, not its branch checks): the end of one takes the step
@@ -49,7 +50,7 @@ let sweeps: number;
 
 function start(skip: boolean): void {
   runtime.traceStore();
-  vi.spyOn(runtime.traceStore(), 'sweep').mockImplementation(() => { sweeps++; return { deleted: 0, bodiesDropped: false } as never; });
+  vi.spyOn(runtime.traceStore(), 'sweep').mockImplementation(() => { sweeps++; return { deleted: 0 } as never; });
   vi.spyOn(runtime.turnWorkspace(), 'finalizeDue').mockImplementation(() => new Promise((resolve) => { checks.push(() => resolve([])); }));
   runtime.startTracesRuntime({
     getSettings: () => settings, setSettings: () => {}, writeSettings: () => {}, getAgent: (id) => (id === 'a' ? agent : undefined), emit: () => {},
@@ -75,7 +76,7 @@ afterEach(() => {
 });
 
 describe('the traces sweep in the safe-start record', () => {
-  it('1 and 4. a launch that skips the sweep starts none by the hour nor for a request past the cap, and runs the one the user asks for', async () => {
+  it('1 and 4. a launch that skips the sweep starts none by the hour nor for a request, and runs the one the user asks for', async () => {
     start(true);
     await vi.advanceTimersByTimeAsync(3 * HOUR + 1000);
     expect(sweeps, 'after three hours').toBe(0);
@@ -83,9 +84,9 @@ describe('the traces sweep in the safe-start record', () => {
     runtime.openEndpointSession('a');
     vi.spyOn(runtime.traceStore(), 'ingest').mockReturnValue(true as never);
     vi.spyOn(runtime.traceStore(), 'bytes').mockReturnValue(10_000_000 as never);
-    (proxy.deps as Recorded).record({ traceId: 'tr-other' });
+    (proxy.deps as Recorded).record({ traceId: runtime.liveTraceOf('a')! });
     await vi.advanceTimersByTimeAsync(10);
-    expect(sweeps, 'after a request past the cap').toBe(0);
+    expect(sweeps, 'after a request, in a large store').toBe(0);
     expect(said).toEqual(['skipped']);
 
     void runtime.sweepTraces();
@@ -94,7 +95,7 @@ describe('the traces sweep in the safe-start record', () => {
     expect(said).toEqual(['skipped', 'begin', 'end']);
   });
 
-  it('1. a launch that does not skip it sweeps by the hour and for a request past the cap', async () => {
+  it('1. a launch that does not skip it sweeps by the hour, never for a request, however large the store', async () => {
     start(false);
     await settle();
     expect(sweeps).toBe(1);
@@ -104,8 +105,9 @@ describe('the traces sweep in the safe-start record', () => {
     runtime.openEndpointSession('a');
     vi.spyOn(runtime.traceStore(), 'ingest').mockReturnValue(true as never);
     vi.spyOn(runtime.traceStore(), 'bytes').mockReturnValue(10_000_000 as never);
-    (proxy.deps as Recorded).record({ traceId: 'tr-other' });
-    expect(sweeps).toBe(3);
+    (proxy.deps as Recorded).record({ traceId: runtime.liveTraceOf('a')! });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(sweeps, 'after a request, in a large store').toBe(2);
   });
 
   it('2. every sweep is on the record while it runs, the hourly one too', async () => {

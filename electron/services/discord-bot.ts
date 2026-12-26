@@ -226,7 +226,7 @@ function usageReport(stats: ClaudeUsageStats): string {
 
 // ============== The commands ==============
 
-async function startCommand(text: string, say: Say, appSettings: AppSettings): Promise<void> {
+async function startCommand(text: string, say: Say, appSettings: AppSettings, channelId: string): Promise<void> {
   const parts = text.slice(5).trim().split(' ');
   const agentName = parts[0].toLowerCase();
   const task = parts.slice(1).join(' ');
@@ -246,7 +246,7 @@ async function startCommand(text: string, say: Say, appSettings: AppSettings): P
   try {
     // Resumes the agent's last conversation on its first start after a restart, as Telegram does.
     await startWithTask(fleetFor(appSettings), agent, task, 'Discord', {
-      resume: true,
+      resume: true, channelId,
       onDropped: info => say(dropNotice(agent.name || agent.id, info)).catch(err => console.error('[discord] could not say a message was not delivered:', err)),
       reply: outcome => {
         if (outcome === 'no-terminal') return say('❌ Failed to initialize agent terminal.');
@@ -278,7 +278,7 @@ async function stopCommand(text: string, say: Say, appSettings: AppSettings): Pr
 }
 
 /** The words Discord answers to, the first that matches; anything else goes to the orchestrator. */
-const COMMANDS: Array<[(lowerText: string) => boolean, (text: string, say: Say, appSettings: AppSettings) => Promise<unknown>]> = [
+const COMMANDS: Array<[(lowerText: string) => boolean, (text: string, say: Say, appSettings: AppSettings, channelId: string) => Promise<unknown>]> = [
   [lowerText => lowerText === 'help' || lowerText === '', (_text, say) => say(HELP)],
   [lowerText => lowerText === 'status', (_text, say) => {
     const list = listedAgents(agents.values());
@@ -314,7 +314,7 @@ export async function handleDiscordCommand(text: string, channelId: string, say:
   const lowerText = text.toLowerCase().trim();
   const command = COMMANDS.find(([matches]) => matches(lowerText));
   if (command) {
-    await command[1](text, say, appSettings);
+    await command[1](text, say, appSettings, channelId);
     return;
   }
   await sendToSuperAgentFromDiscord(channelId, text, say, appSettings);
@@ -337,12 +337,13 @@ export async function sendToSuperAgentFromDiscord(channelId: string, message: st
     await deliverFromChannel({
       projectPath: target.projectPath, text: target.text,
       context: `[FROM DISCORD channel_id=${channelId} - Use send_discord MCP tool with channel_id="${channelId}" to respond!]`,
-      sender: { kind: 'channel', channel: 'Discord' },
+      sender: { kind: 'channel', channel: 'Discord', channelId },
       tell: (said, chat) => say(`👑 ${chat ? `${chatTag(chat)} ` : ''}${said}`),
       toOrchestrator: async (said) => {
         await forwardToOrchestrator(fleetFor(appSettings), superAgent, 'Discord', {
           message: said.replace(/\r?\n/g, ' ').trim(),
           context: `[FROM DISCORD channel_id=${channelId} - Use send_discord MCP tool with channel_id="${channelId}" to respond!]`,
+          sender: { kind: 'channel', channel: 'Discord', channelId },
           // Its own mode, as from Slack: Discord is no reason to lift its permissions.
           permissionMode: superAgent.permissionMode ?? (superAgent.skipPermissions ? 'bypass' : 'normal'),
           resume: true,

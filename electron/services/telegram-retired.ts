@@ -8,7 +8,7 @@ import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-fi
  * the relay to the user's Hermes only (hermes-relay.ts): send_telegram, ask_user, the event reports, the Sentry
  * go-ahead.
  *
- * What a 2.0.4 left of the bot goes at the next launch, before the settings are read (main.ts loadAppSettings): its
+ * What a 2.0.4 left of the bot goes at the next launch, before the settings are read (settings-on-disk.ts): its
  * six fields in ~/.tars/app-settings.json, its token and its /auth token in ~/.tars-private/settings-secrets.json
  * (or in app-settings.json, where an older Tars kept them), and its log of what it sent. When the bot had been set
  * up (a token, the switch on, a chat), `telegramBotRetired` says so once, so that the window can tell the owner the

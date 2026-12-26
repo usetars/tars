@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { OTHER_SPACE_MARK, TAB_MARK, lineNamesEveryField, permissionAskLine, questionFields, refusalStep } from '../../src/lib/permission-ask';
+import { OTHER_SPACE_MARK, TAB_MARK, lineNamesEveryField, permissionAskLine, questionFields, questionOpen, refusalStep, refusedLine } from '../../src/lib/permission-ask';
 import type { AgentStatus } from '../../src/types/electron';
 
 /**
@@ -303,5 +303,70 @@ describe('a panel\'s line names every field', () => {
 
   it('an empty field says it is empty above its box (19)', () => {
     expect(questionFields({ file_path: '/p/a.ts', content: '' }, [])[1]).toEqual({ name: 'content', lines: [''], size: 'empty' });
+  });
+});
+
+/**
+ * Whether an agent's program has a question open: its terminal then keeps its size in the agent's window. Written
+ * before the code. How it can fail:
+ * 1. a question Tars holds reads as none;
+ * 2. a dialog of the program's own, which Tars holds nothing of, reads as none;
+ * 3. an answer on its way reads as the end: Tars lets go of the question before it types the key, and the program still
+ *    waits;
+ * 4. a question that is over reads as open, from what the page still carries of it;
+ * 5. an agent at its prompt, which waits on nothing, reads as asking.
+ */
+describe('questionOpen', () => {
+  const ask = { tool: 'Bash', askedAt: '2026-12-24T08:00:00.000Z', until: '2026-12-24T08:10:00.000Z', subject: 'npm test', fields: { command: 'npm test' } };
+  const waitingOn = { kind: 'permission' as const, text: 'npm test' };
+  const of = (over: Partial<AgentStatus>) => questionOpen(over as AgentStatus);
+
+  it('is open while Tars holds it, or the program shows its own (1, 2)', () => {
+    expect(of({ status: 'waiting', permissionAsk: ask })).toBe(true);
+    expect(of({ status: 'waiting', waitingOn })).toBe(true);
+    expect(of({ status: 'waiting', waitingOn: { kind: 'question', text: 'which one' } })).toBe(true);
+  });
+
+  it('stays open until the program goes on, not until Tars lets go of it (3)', () => {
+    expect(of({ status: 'waiting', permissionAsk: undefined, waitingOn })).toBe(true);
+    expect(of({ status: 'running', permissionAsk: undefined, waitingOn })).toBe(false);
+  });
+
+  it('is over once the agent works, and none at a prompt (4, 5)', () => {
+    expect(of({ status: 'running', permissionAsk: ask, waitingOn })).toBe(false);
+    expect(of({ status: 'idle' })).toBe(false);
+    expect(of({ status: 'waiting' })).toBe(false);
+  });
+});
+
+/**
+ * Why an answer to a question on a program's screen is not taken, in the window's words, from the reason the engine
+ * wrote down (electron/services/screen-questions.ts). Frame: `Agent states (2.1.3) · agent window, an answer refused`.
+ * Written before the code. How it can fail:
+ * 1. the engine's own marks are shown: the field's name before the reason, `nothing was typed` twice;
+ * 2. it does not say which answer was not taken, or what to do now;
+ * 3. it sends to the terminal for a question that can be answered again here, or leaves out the terminal when only it
+ *    can answer;
+ * 4. a reason it does not know is dropped, or none given reads as an empty one.
+ */
+describe('refusedLine', () => {
+  it('says which answer, why and what to do, without the engine\'s marks (1, 2)', () => {
+    expect(refusedLine('allow', 'dialog: Tars has no proof that it is whole on the screen: answer it in its terminal'))
+      .toBe('Not allowed: the whole question is no longer on its screen. Answer it in the terminal.');
+    expect(refusedLine('deny', 'the dialog on its screen had changed: nothing was typed'))
+      .toBe('Not denied: the question on its screen had changed. Nothing was typed.');
+  });
+
+  it('names the terminal when only it can answer, and only then (3)', () => {
+    expect(refusedLine('allow', 'nothing was typed: a key or a click in its terminal may have answered it: answer it in its terminal'))
+      .toBe('Not allowed: a key or a click in its terminal may have answered it. Answer it in the terminal.');
+    expect(refusedLine('allow', 'keys kept coming from the window: nothing was typed'))
+      .toBe('Not allowed: keys kept coming from the window. Nothing was typed.');
+  });
+
+  it('keeps a reason it does not know, and stands without one (4)', () => {
+    expect(refusedLine('deny', 'its terminal could not be written to: EIO')).toBe('Not denied: its terminal could not be written to: EIO. Nothing was typed.');
+    expect(refusedLine('allow', undefined)).toBe('Not allowed. Nothing was typed.');
+    expect(refusedLine('allow', 'nothing was typed')).toBe('Not allowed. Nothing was typed.');
   });
 });

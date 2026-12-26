@@ -3,11 +3,12 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { randomBytes } from 'node:crypto';
+import Database from 'better-sqlite3';
 import { TraceStore, type WireRecord, type TraceMeta } from '../../electron/services/trace-store';
 
 /**
  * The trace store (native traces): SQLite under ~/.tars/traces, content-hashed compressed blobs,
- * turns, timing, usage, authorship, a size cap and a retention, and a cursor for an external trace reader.
+ * turns, timing, usage, authorship, a retention, and a cursor for an external trace reader.
  *
  * How it fails, written before the code (19/11):
  * 1. The history resent on every request stores its messages again: the blobs grow with every request.
@@ -20,13 +21,13 @@ import { TraceStore, type WireRecord, type TraceMeta } from '../../electron/serv
  *    a turn are not measured.
  * 7. A turn's author is not the one Tars typed (orchestrator, user, chat...); a closed model's words do not set
  *    `mixed`; an instruction Tars did not type is not counted in `unknown_turns`, or sets `mixed`.
- * 8. The cap is exceeded after a sweep; a sweep drops a blob a remaining request still uses; retention deletes a
- *    session still open.
+ * 8. A sweep deletes a session for the size of the store, or drops a blob a remaining request still uses; retention
+ *    deletes a session still open.
  * 9. The cursor misses a session written between two reads, or never shows a session that grew again.
  * 10. A filter (project, harness, model, endpoint, date) is ignored.
  * 11. A delete leaves turns, requests or blobs of the deleted sessions behind.
  * 12. A message read back is not the message that was stored (compression round trip).
- * 13. Past the cap, the store keeps writing bodies; or it stops recording the requests' metadata too.
+ * 13. A request an earlier Tars recorded without its messages, past its size cap, cannot be read.
  * 14. A request whose bodies cannot be parsed throws out of ingest (the proxy must never fail on the recorder).
  * Added before their code, the owner's decision of 26/11 (TTFT measures the model):
  * 17. A streamed request's ttft is its first byte, though the proxy said when the first chunk with content came; or
@@ -67,6 +68,13 @@ function turn(traceId: string, history: unknown[], instruction: string, at: numb
   const h2 = [...h1, toolCall, toolResult];
   store.ingest(rec(traceId, chatReq(h2), chatResp({ role: 'assistant', content: 'done' }, 'stop'), at + 400, 100));
   return { at: at + 500, history: [...h2, { role: 'assistant', content: 'done' }] };
+}
+
+/** The requests recorded so far as an earlier Tars left those past its size cap: without their messages. */
+function withoutBodies(): void {
+  const db = new Database(path.join(dir, 'traces.db'));
+  db.exec('UPDATE requests SET bodies_dropped = 1; DELETE FROM request_messages;');
+  db.close();
 }
 
 beforeEach(() => {
@@ -149,20 +157,22 @@ describe('the trace store', () => {
     expect(store.session('t1')!.session).toMatchObject({ mixed: false, unknownTurns: 1 });
   });
 
-  it('8: a sweep brings the store under its cap from the oldest ended session, keeps shared blobs and open sessions', () => {
+  it('8: a sweep of a store larger than the number of the settings deletes nothing, and past their days keeps what others use', () => {
     for (const id of ['old', 'mid', 'new']) {
       store.openTrace(meta(id, { startedAt: clock }));
       turn(id, [user(`${id} ${randomBytes(10_000).toString('hex')}`)], 'shared instruction', clock);
       clock += 10_000;
+      if (id === 'old') store.endTrace('old', clock);
     }
-    store.endTrace('old', clock);
+    clock += 3 * 86_400_000;
     store.endTrace('mid', clock);
     const before = store.stats().bytes;
-    store.sweep({ capBytes: Math.floor(before * 0.8), retentionDays: 30, now: clock });
-    const ids = store.list({}).sessions.map(s => s.traceId);
-    expect(ids).not.toContain('old');
-    expect(ids).toContain('new');
-    expect(store.stats().bytes).toBeLessThanOrEqual(Math.floor(before * 0.8));
+    const sweep = (retentionDays: number) => store.sweep({ capBytes: Math.floor(before * 0.1), retentionDays, now: clock });
+    expect(sweep(30).deleted).toBe(0);
+    expect(store.stats()).toMatchObject({ sessions: 3, bytes: before });
+    // Its days take the first one alone, and the store stays over that number.
+    expect(sweep(1).deleted).toBe(1);
+    expect(store.list({}).sessions.map(s => s.traceId).sort()).toEqual(['mid', 'new']);
     // The instruction blob both kept sessions use is still readable.
     const req = store.session('mid')!.turns[0].requests[0];
     expect(store.requestMessages(req.requestId)!.input.some(m => JSON.stringify(m.parts).includes('shared instruction'))).toBe(true);
@@ -249,14 +259,14 @@ describe('the trace store', () => {
     expect(read.raw.output).toEqual({ role: 'assistant', content: 'ok' });
   });
 
-  it('13: past the cap, metadata is kept and bodies are not', () => {
+  it('13: a request an earlier Tars recorded without its messages, past its size cap, still reads', () => {
     store.openTrace(meta('t1'));
-    store.setBodiesDropped(true);
     turn('t1', [], 'a', clock);
+    withoutBodies();
     const view = store.session('t1')!;
     expect(view.session.requestCount).toBe(2);
     expect(view.turns[0].requests[0].bodiesDropped).toBe(true);
-    expect(store.stats().blobs).toBe(0);
+    expect(store.requestMessages(view.turns[0].requests[0].requestId)!.input).toEqual([]);
   });
 
   it('14: bodies that cannot be read are recorded as such, without throwing', () => {

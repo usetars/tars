@@ -70,6 +70,8 @@ import * as path from 'node:path';
  *     Tars could not turn it off, and the agent's terminal says so and why, where the user sees the agent start, not
  *     only in a log. It says no more than Tars knows: not that the updater is on (the user's or the project's own
  *     settings may turn it off), and no folder to fix when the app could not even say where its data folder is.
+ * 15. gemini: Tars left the user's settings file as it is, so the agent starts without Tars's tools, and nothing in its
+ *     terminal says so (what is said, and when: cli-settings-kept.test.ts, N1 to N5).
  */
 
 const spawnCalls: Array<{ args: string[]; env: Record<string, string>; terminal: unknown }> = [];
@@ -115,6 +117,7 @@ vi.mock('../../../electron/providers/agy-models', async (load) => ({
 }));
 
 import { managedCliEnv } from '../../../electron/providers/cli-provider';
+import { addMcpServerToJson } from '../../../electron/utils/mcp-json';
 import * as updatesOff from '../../../electron/providers/updates-off';
 import { getAllProviders } from '../../../electron/providers';
 import { initAgentPty, agents } from '../../../electron/core/agent-manager';
@@ -422,5 +425,24 @@ describe('gemini: a file Tars cannot write never stops the agent, and the user i
     void shellReady(spawnCalls[0].terminal as never).then(() => { ready = true; });
     await new Promise((resolve) => setTimeout(resolve, SHELL_QUIET_MS * 4));
     expect(ready, 'Tars\'s line was taken for a shell at its prompt, and a launch would be typed into a shell still starting').toBe(false);
+  });
+});
+
+describe("gemini: its settings file, left as it was, is said where the agent starts (15)", () => {
+  it('in its terminal, once', async () => {
+    const file = path.join(os.homedir(), '.gemini', 'settings.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{ // kept by hand\n}\n');
+    expect(() => addMcpServerToJson(file, 'claude-mgr-orchestrator', { command: 'node' })).toThrow('not valid JSON');
+    try {
+      const a = agent({ id: 'w-gemini-left', provider: 'gemini' });
+      agents.set(a.id, a);
+      await initAgentPty(a, null, vi.fn(), vi.fn());
+      expect(spawnCalls.length, 'the agent did not start').toBe(1);
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(agents.get(a.id)!.output.join('').split("This Gemini agent starts without Tars's tools")).toHaveLength(2);
+    } finally {
+      fs.rmSync(file);
+    }
   });
 });

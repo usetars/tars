@@ -925,6 +925,25 @@ describe('a message its worker\'s CLI never took (PR #524, the Audit\'s M1)', ()
   });
 });
 
+describe('while Tars quits', () => {
+  // How this fails, written before its fix (the Test Engineer's M2 on piece F of BAC-1135):
+  // 1. The CLI says goodbye as its terminal ends (session-end.sh posts `completed`), and the work the quit cut is told as
+  //    finished at the next launch, where it goes on.
+  // 2. That spends the link to whoever handed it over: its real end is told to nobody.
+  it('an agent cut in its turn has not finished: nothing is owed for it, and whoever asked stays linked', async () => {
+    attachTerminal('pty-orch');
+    putAgent({ id: 'orch', name: 'Orchestrator', status: 'running', ptyId: 'pty-orch' });
+    putAgent({ id: 'qa', name: 'QA-Tars', status: 'running', requestedBy: { agentId: 'orch', ptyId: '' } });
+    move('qa', 'running');
+
+    (await import('../../../electron/core/quit-state')).beginQuit();
+    ptyManager.ptyProcesses.clear();
+    move('qa', 'completed');
+    expect(watch.owedNews()).toEqual([]);
+    expect(agentManager.agents.get('qa')!.requestedBy?.agentId).toBe('orch');
+  });
+});
+
 describe('what a restart of Tars kept in a queue (2.0.5, lot 2)', () => {
   // How this fails, written before its fix (seen in e2e/agent-queue.spec.ts, F7):
   // 1. The note that an agent's queue was kept, paused, reads as news overtaken by later work (it carries no
@@ -987,5 +1006,39 @@ describe('a start Tars could not confirm (the Audit\'s Low on #549)', () => {
     expect(said).toMatch(/may have run/);
     expect(said).not.toMatch(/never (ran|began|started)/);
     expect(said).toContain('t-0000abcd');
+  });
+});
+
+describe('a task cut because its model did not answer (BAC-1245)', () => {
+  // How this fails, written before its code: whoever handed the task reads "is now error", as for a result, not that
+  // it is unfinished, nor why, nor what waits; or the same words are said of an error that is the task's own.
+  async function ends(kind: string, message: string): Promise<string> {
+    const terminal = attachTerminal('pty-lead');
+    putAgent({ id: 'lead', name: 'Lead', status: 'idle', ptyId: 'pty-lead' });
+    putAgent({ id: 'w3', name: 'Worker', status: 'running', workHandedAt: new Date().toISOString(), requestedBy: { agentId: 'lead', ptyId: '', taskRef: 't-0000abce' } });
+    const { oneTaskQueue } = await import('../../../electron/core/one-task');
+    const { modelFailed } = await import('../../../electron/services/model-wait');
+    oneTaskQueue.enqueue('w3', { title: 'the next one' });
+    const agent = agentManager.agents.get('w3')!;
+    agent.error = message;
+    modelFailed(agent, kind, message);
+    move('w3', 'error');
+    return received(terminal);
+  }
+
+  it('is told to its asker as unfinished, with why, its id and what waits', async () => {
+    const said = await ends('server_error', 'API Error: Unable to connect to API (ENOTFOUND)');
+    expect(said).toMatch(/did not finish/);
+    expect(said).toMatch(/could not be reached/);
+    expect(said).toContain('ENOTFOUND');
+    expect(said).toMatch(/Nothing was retried/);
+    expect(said).toMatch(/1 .*wait/);
+    expect(said).toContain('t-0000abce');
+  });
+
+  it("the task's own error is told as before", async () => {
+    const said = await ends('invalid_request', 'API Error: 400');
+    expect(said).toMatch(/is now error/);
+    expect(said).not.toMatch(/could not be reached|did not finish/);
   });
 });

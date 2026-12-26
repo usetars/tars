@@ -8,6 +8,7 @@ import type { RoomAgent } from '@/hooks/useRoomAgents';
 import { DayRow, MessageRow, NewBelowBand, NoticeRow, SystemRow } from './RoomRow';
 import { ConversationEmpty } from './ConversationEmpty';
 import { useFollowBottom } from '@/hooks/useFollowBottom';
+import { pickedPicture, SVG_NOT_SHOWN } from '@/lib/shown-picture';
 import { NeedsStrip } from './NeedsStrip';
 import { RoomComposer } from './RoomComposer';
 import type { ComposerFailure, ComposerTarget } from './RoomComposer';
@@ -93,7 +94,7 @@ export function RoomView({
   const [notInterrupted, setNotInterrupted] = useState<string | null>(null);
   /** Files staged for the message being written; an image keeps a local URL
    *  of the bytes it was picked with, for its tile. */
-  const [staged, setStaged] = useState<Array<{ file: BusAttachment; preview?: string }>>([]);
+  const [staged, setStaged] = useState<Array<{ file: BusAttachment; preview?: string; svg?: boolean }>>([]);
   const [attaching, setAttaching] = useState(false);
   const [dragging, setDragging] = useState(false);
   const dragDepth = useRef(0);
@@ -175,18 +176,19 @@ export function RoomView({
     setAttaching(true);
     setFailure(f => (f?.kind === 'attach' ? null : f));
     const r = await onStage(files);
-    setAttaching(false);
     // Each staged file finds the file it came from, by name and then by
     // order, for an image's tile: the bus makes a name safe to write, which
     // can change it.
     const unused = [...files];
-    const added = r.attachments.map(file => {
+    const added = await Promise.all(r.attachments.map(async file => {
       const at = unused.findIndex(f => f.name === file.name);
       const source = unused.splice(at >= 0 ? at : 0, 1)[0];
-      const preview = file.isImage && source ? URL.createObjectURL(source) : undefined;
+      const picked = file.isImage && source ? await pickedPicture(source) : undefined;
+      const preview = picked?.picture ? URL.createObjectURL(picked.picture) : undefined;
       if (preview) previews.current.push(preview);
-      return { file, preview };
-    });
+      return { file, preview, svg: picked?.svg };
+    }));
+    setAttaching(false);
     if (added.length) setStaged(prev => [...prev, ...added]);
     if (r.error) setFailure({ kind: 'attach', message: r.error });
   };
@@ -367,13 +369,13 @@ export function RoomView({
         onPasteFiles={onStage ? files => { void addFiles(files); } : undefined}
         attachments={staged.length ? (
           <div className="flex flex-wrap gap-2">
-            {staged.map(({ file, preview }) => preview ? (
+            {staged.map(({ file, preview, svg }) => preview ? (
               <ImageTile key={file.id} src={preview} name={file.name} title={file.path} onRemove={() => removeStaged(file.id)} />
             ) : (
               <AttachmentTile
                 key={file.id}
                 name={file.name}
-                meta={`${kindOf(file.name)} · ${fileSize(file.bytes)}`}
+                meta={svg ? SVG_NOT_SHOWN : `${kindOf(file.name)} · ${fileSize(file.bytes)}`}
                 isImage={file.isImage}
                 // Where the agents will read it: worth reading, too long for the tile.
                 title={file.path}

@@ -159,13 +159,13 @@ describe("the trace store's size, kept as it is written", () => {
     expect(size).toBe(summed(path.join(copy, 'traces.db')));
   });
 
-  it('3: a store of 2.1.0 says no size until it is counted, and deletes no session for its cap before that', () => {
+  it('3: a store of 2.1.0 says no size until it is counted, and a sweep before that deletes nothing', () => {
     session('t1');
     session('t2');
     as210();
     store = new TraceStore(file);
     expect(store.bytes(), 'a part, or 0, read as the size').toBeUndefined();
-    expect(store.sweepStep({ capBytes: 1, retentionDays: 30, now: clock })).toMatchObject({ deleted: 0, more: false });
+    expect(store.sweepStep({ capBytes: 1, retentionDays: 30, now: clock }).deleted).toBe(0);
     while (!store.scanTotals(3)) { /* a piece at a time */ }
     expect(store.bytes()).toBe(summed());
     expect(store.bytes()).toBeGreaterThan(0);
@@ -295,8 +295,8 @@ describe("the trace store's size, kept as it is written", () => {
       return n;
     })();
     store = new TraceStore(file);
-    // A cap the old size just held: the first sweep after the update finds nothing to delete.
-    expect(store.sweep({ capBytes: asBefore, retentionDays: 30, now: clock })).toEqual({ deleted: 0, bodiesDropped: false });
+    // The number of the settings is of no weight: the first sweep after the update finds nothing to delete.
+    expect(store.sweep({ capBytes: 1, retentionDays: 30, now: clock }).deleted).toBe(0);
     expect(store.stats()).toMatchObject({ sessions: 3, bytes: asBefore });
   });
 
@@ -317,7 +317,7 @@ describe("the trace store's size, kept as it is written", () => {
     expect(store.stats()).toMatchObject({ bytes: summed(), sessions: 2, requests: 8 });
     session('t3');
     expect(store.remove({ traceIds: ['t1'] }).deleted).toBe(1);
-    expect(store.sweep({ capBytes: 1, retentionDays: 30, now: clock })).toMatchObject({ deleted: 2 });
+    expect(store.sweep({ capBytes: 1, retentionDays: 30, now: clock + 31 * 86_400_000 })).toMatchObject({ deleted: 2 });
     expect(store.bytes()).toBe(summed());
     expect(store.bytes()).toBe(0);
     const db = new Database(file, { readonly: true });

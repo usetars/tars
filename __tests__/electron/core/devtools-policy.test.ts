@@ -31,8 +31,8 @@ import { devToolsAllowed, appMenuTemplate, appMenuFor, applyAppMenu, type AppMen
  * its code:
  * M1. macOS's menu is not the frame's: Tars, Edit, View, Window, Help, in that order; Tars's own items About Tars,
  *     Settings... on Cmd+comma, Services, Hide Tars, Hide Others, Show All, Quit Tars, with the frame's separators.
- * M2. A build without Developer Tools (packaged, or a test build under the packaged rule) has Reload, Force Reload or
- *     Toggle Developer Tools anywhere in its menu, or one of their shortcuts (Cmd+R, Shift+Cmd+R, Alt+Cmd+I).
+ * M2. A build without Developer Tools (packaged, or a test build under the packaged rule) has Force Reload or Toggle
+ *     Developer Tools anywhere in its menu, or one of their shortcuts (Cmd+R, Shift+Cmd+R, Alt+Cmd+I).
  * M3. The macOS menu loses what people use: Edit's undo, redo, cut, copy, paste, paste and match style, delete and
  *     select all (a text field on macOS takes its shortcuts from the menu, so without Edit nothing can be pasted);
  *     View's actual size, zoom in, zoom out and full screen; Window's minimize, zoom, close and bring all to front;
@@ -45,6 +45,9 @@ import { devToolsAllowed, appMenuTemplate, appMenuFor, applyAppMenu, type AppMen
  *     core/desktop-lifecycle.ts).
  * M8. applyAppMenu leaves Electron's default menu where Tars sets none (it must set null, or the default comes back with
  *     its Developer Tools), or builds macOS's menu without the actions it was given.
+ * M9. A packaged build's View has no Reload (2.1.3: the way back from a window that stopped), or has it with a key, or
+ *     as Electron's role, which brings Cmd+R with it: a key pressed by mistake would load the window again. Or a
+ *     development build has two.
  */
 
 function flatten(items: MenuItemConstructorOptions[]): MenuItemConstructorOptions[] {
@@ -63,6 +66,7 @@ const actions: AppMenuActions = {
   openSettings: () => calls.push('settings'),
   openRepository: () => calls.push('repository'),
   reportIssue: () => calls.push('issue'),
+  reloadWindow: () => calls.push('reload'),
 };
 const click = (i: MenuItemConstructorOptions | undefined) => (i?.click as unknown as (() => void) | undefined)?.();
 
@@ -95,7 +99,7 @@ describe("Tars's menu", () => {
   });
 
   for (const allow of [false, true]) {
-    it(`M2, M6. macOS, ${allow ? 'a development build: Reload, Force Reload and Developer Tools are in View' : 'no Developer Tools: no Reload, no Force Reload, no Developer Tools, nor their keys'}`, () => {
+    it(`M2, M6. macOS, ${allow ? 'a development build: Reload, Force Reload and Developer Tools are in View' : 'no Developer Tools: no Force Reload, no Developer Tools, nor their keys'}`, () => {
       const t = appMenuTemplate('darwin', allow, actions)!;
       const devRoles = ['reload', 'forcereload', 'toggledevtools'];
       if (allow) {
@@ -103,7 +107,7 @@ describe("Tars's menu", () => {
       } else {
         for (const role of devRoles) expect(roles(t), role).not.toContain(role);
         expect(accelerators(t).filter((a) => /(cmd|command|cmdorctrl)\+r$|shift\+(cmd|command|cmdorctrl)\+r|alt\+(cmd|command)\+i|ctrl\+shift\+i|f12/.test(a))).toEqual([]);
-        expect(JSON.stringify(t)).not.toMatch(/devtools|reload/i);
+        expect(JSON.stringify(t)).not.toMatch(/devtools|force.?reload/i);
       }
     });
   }
@@ -131,6 +135,17 @@ describe("Tars's menu", () => {
     click(item(t, 'Tars on GitHub'));
     click(item(t, 'Report an Issue'));
     expect(calls).toEqual(['repository', 'issue']);
+  });
+
+  it('M9. a packaged build has one Reload, in View, without a key, through the action; a development build keeps Electron\'s', () => {
+    const t = appMenuTemplate('darwin', false, actions)!;
+    expect(words(submenu(t, 'View'))).toEqual(['resetZoom', 'zoomIn', 'zoomOut', '-', 'togglefullscreen', '-', 'Reload']);
+    const reload = item(t, 'Reload');
+    expect(reload?.role).toBeUndefined();
+    expect(reload?.accelerator).toBeUndefined();
+    click(reload);
+    expect(calls).toEqual(['reload']);
+    expect(words(submenu(appMenuTemplate('darwin', true, actions)!, 'View'))).toEqual(['resetZoom', 'zoomIn', 'zoomOut', '-', 'togglefullscreen', '-', 'reload', 'forceReload', 'toggleDevTools']);
   });
 
   it('M7. Windows and Linux get no menu, in any build', () => {

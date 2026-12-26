@@ -115,7 +115,7 @@
           },
           {
             "name": "create_agent",
-            "description": "Create a new agent, on any provider Tars runs or on a CLI binary of your choosing. Defaults to YOUR project when projectPath is omitted; another project is refused unless allowCrossProject is true. The agent will be in 'idle' state until started. By default, agents run with --dangerously-skip-permissions for autonomous operation.",
+            "description": "Create a new agent, on any provider Tars runs, on a CLI binary of your choosing, or on any model configured in Tars: an inference endpoint listed by endpoint_list (give its endpointId and one of the endpoint's models in model; never ask the user for a server address or an API key). Defaults to YOUR project when projectPath is omitted; another project is refused unless allowCrossProject is true. The agent will be in 'idle' state until started. By default, agents run with --dangerously-skip-permissions for autonomous operation.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -169,6 +169,18 @@
                   "type": "string",
                   "description": "The model, as the provider names it (e.g. 'opus' for claude, 'gpt-6-luna' for codex). Omit for the provider's default."
                 },
+                "endpointId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^ep-[0-9a-f]{6}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The inference endpoint ID of a model server already configured in Tars, or null for the CLI's own account; take the id from endpoint_list and give one of its models in model. Never ask the user for an address or a key: endpoint_list shows the servers and models Tars already has."
+                },
                 "effort": {
                   "type": "string",
                   "enum": [
@@ -188,7 +200,7 @@
                     "auto",
                     "bypass"
                   ],
-                  "description": "plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto."
+                  "description": "plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto, never wider than the caller's own mode."
                 },
                 "cliPath": {
                   "type": "string",
@@ -6544,7 +6556,7 @@
           },
           {
             "name": "create_agent",
-            "description": "Create a new agent, on any provider Tars runs or on a CLI binary of your choosing. Defaults to YOUR project when projectPath is omitted; another project is refused unless allowCrossProject is true. The agent will be in 'idle' state until started. By default, agents run with --dangerously-skip-permissions for autonomous operation.",
+            "description": "Create a new agent, on any provider Tars runs, on a CLI binary of your choosing, or on any model configured in Tars: an inference endpoint listed by endpoint_list (give its endpointId and one of the endpoint's models in model; never ask the user for a server address or an API key). Defaults to YOUR project when projectPath is omitted; another project is refused unless allowCrossProject is true. The agent will be in 'idle' state until started. By default, agents run with --dangerously-skip-permissions for autonomous operation.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -6598,6 +6610,18 @@
                   "type": "string",
                   "description": "The model, as the provider names it (e.g. 'opus' for claude, 'gpt-6-luna' for codex). Omit for the provider's default."
                 },
+                "endpointId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^ep-[0-9a-f]{6}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The inference endpoint ID of a model server already configured in Tars, or null for the CLI's own account; take the id from endpoint_list and give one of its models in model. Never ask the user for an address or a key: endpoint_list shows the servers and models Tars already has."
+                },
                 "effort": {
                   "type": "string",
                   "enum": [
@@ -6617,7 +6641,7 @@
                     "auto",
                     "bypass"
                   ],
-                  "description": "plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto."
+                  "description": "plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto, never wider than the caller's own mode."
                 },
                 "cliPath": {
                   "type": "string",
@@ -8073,7 +8097,7 @@
           },
           {
             "name": "create_agent",
-            "description": "Create a new agent, on any provider Tars runs or on a CLI binary of your choosing. Defaults to YOUR project when projectPath is omitted; another project is refused unless allowCrossProject is true. The agent will be in 'idle' state until started. By default, agents run with --dangerously-skip-permissions for autonomous operation.",
+            "description": "Create a new agent, on any provider Tars runs, on a CLI binary of your choosing, or on any model configured in Tars: an inference endpoint listed by endpoint_list (give its endpointId and one of the endpoint's models in model; never ask the user for a server address or an API key). Defaults to YOUR project when projectPath is omitted; another project is refused unless allowCrossProject is true. The agent will be in 'idle' state until started. By default, agents run with --dangerously-skip-permissions for autonomous operation.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -8127,6 +8151,18 @@
                   "type": "string",
                   "description": "The model, as the provider names it (e.g. 'opus' for claude, 'gpt-6-luna' for codex). Omit for the provider's default."
                 },
+                "endpointId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^ep-[0-9a-f]{6}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The inference endpoint ID of a model server already configured in Tars, or null for the CLI's own account; take the id from endpoint_list and give one of its models in model. Never ask the user for an address or a key: endpoint_list shows the servers and models Tars already has."
+                },
                 "effort": {
                   "type": "string",
                   "enum": [
@@ -8146,7 +8182,7 @@
                     "auto",
                     "bypass"
                   ],
-                  "description": "plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto."
+                  "description": "plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto, never wider than the caller's own mode."
                 },
                 "cliPath": {
                   "type": "string",
@@ -9530,7 +9566,7 @@
           },
           {
             "name": "create_agent",
-            "description": "Create a new agent, on any provider Tars runs or on a CLI binary of your choosing. Defaults to YOUR project when projectPath is omitted; another project is refused unless allowCrossProject is true. The agent will be in 'idle' state until started. By default, agents run with --dangerously-skip-permissions for autonomous operation.",
+            "description": "Create a new agent, on any provider Tars runs, on a CLI binary of your choosing, or on any model configured in Tars: an inference endpoint listed by endpoint_list (give its endpointId and one of the endpoint's models in model; never ask the user for a server address or an API key). Defaults to YOUR project when projectPath is omitted; another project is refused unless allowCrossProject is true. The agent will be in 'idle' state until started. By default, agents run with --dangerously-skip-permissions for autonomous operation.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -9584,6 +9620,18 @@
                   "type": "string",
                   "description": "The model, as the provider names it (e.g. 'opus' for claude, 'gpt-6-luna' for codex). Omit for the provider's default."
                 },
+                "endpointId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^ep-[0-9a-f]{6}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The inference endpoint ID of a model server already configured in Tars, or null for the CLI's own account; take the id from endpoint_list and give one of its models in model. Never ask the user for an address or a key: endpoint_list shows the servers and models Tars already has."
+                },
                 "effort": {
                   "type": "string",
                   "enum": [
@@ -9603,7 +9651,7 @@
                     "auto",
                     "bypass"
                   ],
-                  "description": "plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto."
+                  "description": "plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto, never wider than the caller's own mode."
                 },
                 "cliPath": {
                   "type": "string",

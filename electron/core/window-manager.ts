@@ -5,6 +5,7 @@ import { getAppBasePath } from '../utils';
 import { openExternalUrl, OPENS_WEB } from '../utils/external-url';
 import { API_PORT, MIME_TYPES } from '../constants';
 import { localFileServes } from '../utils/window-file-access';
+import { fileHead, servedType } from '../utils/picture-file';
 import { titleBarOptions } from '../platform/desktop-shell';
 import { installEditContextMenu } from './edit-context-menu';
 import { devToolsAllowed } from './devtools-policy';
@@ -20,6 +21,13 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /** Where `npm run dev` serves the renderer. */
 const DEFAULT_DEV_URL = 'http://localhost:3000';
+
+/**
+ * Blink features Tars does not use, off in every window it opens. XSLT is not used by Tars, it is off.
+ * Electron passes this to the renderer process at launch (webPreferences.disableBlinkFeatures); a name
+ * Chromium does not know is ignored without an error, so e2e/window-blink-features.spec.ts checks the effect.
+ */
+export const WINDOW_DISABLED_BLINK_FEATURES = 'XSLT';
 
 /**
  * Is this an unpackaged (development) run?
@@ -117,10 +125,12 @@ export function getMainWindow(): BrowserWindow | null {
 /**
  * Bring the main window back, wherever it went: hidden to the tray (Windows
  * closes to it), minimised, or behind another app. The tray menu's Show Tars
- * and a second launch (single instance) both land here.
+ * and a second launch (single instance) both land here. A window whose process
+ * stopped is blank: the app is loaded in it again.
  */
 export function revealMainWindow(): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.webContents.isCrashed()) loadApp(mainWindow);
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
@@ -128,6 +138,20 @@ export function revealMainWindow(): void {
   // second launch hands over from the front); `steal` does there, and the
   // others focus the app's window, which the line above did already.
   app.focus({ steal: true });
+}
+
+function loadApp(window: BrowserWindow): void {
+  window.webContents.loadURL(appStartUrl()).catch(() => { /* shown by showLoadFailures */ });
+}
+
+/**
+ * The macOS menu's Reload (core/devtools-policy.ts): the page the window is on,
+ * again. On the page that says the window stopped or did not open, the app.
+ */
+export function reloadMainWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (isAppUrl(mainWindow.webContents.getURL())) mainWindow.webContents.reload();
+  else loadApp(mainWindow);
 }
 
 /**
@@ -190,6 +214,8 @@ export function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       additionalArguments: windowArguments(),
+      // XSLT is not used by Tars, it is off.
+      disableBlinkFeatures: WINDOW_DISABLED_BLINK_FEATURES,
       // No renderer of ours ever needs to reach out on its own.
       webviewTag: false,
       // An unfocused window is throttled by default, which for a test run
@@ -211,8 +237,8 @@ export function createWindow() {
 
   hardenWindow(mainWindow);
 
-  // A page that does not load is said in the window, with Reload, never left
-  // blank (core/load-failure.ts).
+  // A page that does not load, or whose process stops, is said in the window,
+  // with Reload, never left blank (core/load-failure.ts).
   const startUrl = appStartUrl();
   showLoadFailures(mainWindow.webContents, startUrl);
 
@@ -342,7 +368,7 @@ export function setupProtocolHandler() {
 
       if (filePath && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
         const ext = path.extname(filePath).toLowerCase();
-        const mimeType = MIME_TYPES[ext] || 'application/octet-stream';
+        const mimeType = servedType(fileHead(filePath), MIME_TYPES[ext] || 'application/octet-stream');
         return new Response(await fs.promises.readFile(filePath), {
           headers: { 'Content-Type': mimeType },
         });

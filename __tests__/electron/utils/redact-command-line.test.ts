@@ -6,7 +6,7 @@ import { redactCommandLine } from '../../../electron/utils/redact-command-line';
  * secret it was handed. redactSecrets was written for logs and messages; command lines carry secrets in flags, and the
  * Audit's gate of #546 (M1, reports/AUDIT-PR546.md) found eleven common forms it left in clear.
  *
- * How it fails, written before the code (28/10). The Audit's table first, each value fake but realistic:
+ * How it fails, written before the code (28/10). The Audit's table first, each value fake and saying so:
  * C1. A URL with an empty user keeps its password: `redis-cli -u redis://:S3cretPassw0rd9@cache:6379`.
  * C2. MySQL's attached `-p` keeps it: `mysql -uroot -pS3cretPassw0rd9 shop`.
  * C3. `--password` followed by a space keeps it: `pg_dump --password S3cretPassw0rd9 shop`.
@@ -15,10 +15,10 @@ import { redactCommandLine } from '../../../electron/utils/redact-command-line';
  * C6. `docker login -p` keeps it: `docker login -u me -p S3cretPassw0rd9 registry.example`.
  * C7. OpenSSL's `-pass pass:` keeps it: `openssl enc -aes-256-cbc -pass pass:S3cretPassw0rd9 -in f`.
  * C8. A Stripe live key stays: `stripe --api-key sk_live_<24 letters and digits>`.
- * C9. A Hugging Face token stays: `python up.py --token hf_9v8BmYYN3mN1xpxz7p96E9YQL9d6JU1Jdk`.
+ * C9. A Hugging Face token stays: `python up.py --token hf_NotARealKey12345678901234567890123`.
  * C10. An AWS secret access key stays: `aws ... --secret wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY`, and so it does
  *     with no flag before it.
- * C11. A `--token` with no known prefix stays: `vercel deploy --token NEh73v9aNrkm2fSt6f0fBS9J`.
+ * C11. A `--token` with no known prefix stays: `vercel deploy --token NotARealKey1234567890123`.
  * And from the orchestrator's decision on the gate (task t-2be3810b):
  * C12. A flag whose name says password, pass, secret, token, key or auth keeps its value, attached with `=` or after a
  *     space (`--client-secret=`, `--auth-token x`, `--apikey x`, `-pass x`); a restricted live key (`rk_live_`) stays.
@@ -54,7 +54,7 @@ import { redactCommandLine } from '../../../electron/utils/redact-command-line';
  */
 
 const SECRET = 'S3cretPassw0rd9';
-const V = 'Ab3dEf6hIj9kLm2n';
+const V = 'NotARealKey12345';
 // Vendor shapes built at run time, as the live keys below: push protection refuses one written whole.
 const k = (...parts: string[]) => parts.join('');
 // Live-key shapes built at run time: GitHub's push protection refuses one written whole, even a fake.
@@ -70,10 +70,10 @@ describe('a command line as the window shows it', () => {
       [`sshpass -p ${SECRET} ssh deploy@host`, SECRET],
       [`docker login -u me -p ${SECRET} registry.example`, SECRET],
       [`openssl enc -aes-256-cbc -pass pass:${SECRET} -in f`, SECRET],
-      [`stripe --api-key ${live('sk', '9xS5rWptLtB0JQampvxShrUp')}`, '9xS5rWptLtB0JQampvxShrUp'],
-      ['python up.py --token hf_9v8BmYYN3mN1xpxz7p96E9YQL9d6JU1Jdk', '9v8BmYYN3mN1xpxz7p96E9YQL9d6JU1Jdk'],
+      [`stripe --api-key ${live('sk', 'NotARealKey1234567890123')}`, 'NotARealKey1234567890123'],
+      ['python up.py --token hf_NotARealKey12345678901234567890123', 'NotARealKey12345678901234567890123'],
       ['aws s3 cp f s3://b --secret wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY', 'wJalrXUtnFEMI'],
-      ['vercel deploy --token NEh73v9aNrkm2fSt6f0fBS9J', 'NEh73v9aNrkm2fSt6f0fBS9J'],
+      ['vercel deploy --token NotARealKey1234567890123', 'NotARealKey1234567890123'],
     ]) {
       expect(redactCommandLine(line), line).not.toContain(secret);
     }
@@ -96,9 +96,9 @@ describe('a command line as the window shows it', () => {
 
   it('C13. what redactSecrets masks stays masked', () => {
     for (const [line, secret] of [
-      ['claude --key sk-ant-api03-9xS5rWptLtB0JQampvxShrUpQ', 'sk-ant-api03-9xS5rWptLtB0JQampvxShrUpQ'],
+      ['claude --key sk-ant-api03-NotARealKey12345678901234', 'sk-ant-api03-NotARealKey12345678901234'],
       [`psql postgres://app:${SECRET}@db/x`, SECRET],
-      ['curl -H "Authorization: Bearer 9xS5rWptLtB0JQampvxShrUp" x', '9xS5rWptLtB0JQampvxShrUp'],
+      ['curl -H "Authorization: Bearer NotARealKey1234567890123" x', 'NotARealKey1234567890123'],
       [`env OPENAI_API_KEY=${SECRET} node a.js`, SECRET],
     ]) {
       expect(redactCommandLine(line), line).not.toContain(secret);
@@ -146,7 +146,7 @@ describe('a command line as the window shows it', () => {
   });
 
   it('C34. by default, an argument of eight characters or more that is not a flag, a path or a number is masked', () => {
-    expect(redactCommandLine('deploy-tool run Xk9pQ2mZ7vB4')).toBe('deploy-tool run [redacted]');
+    expect(redactCommandLine('deploy-tool run NotARealKey1')).toBe('deploy-tool run [redacted]');
     expect(redactCommandLine('curl https://hooks.example.com/services/T0/B0/XYZ')).toBe('curl [redacted]');
   });
 

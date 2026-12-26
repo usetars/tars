@@ -4,7 +4,10 @@ import * as fs from 'fs';
 import type { AgentPermissionMode } from '../types';
 import { updateSharedJsonSync } from '../utils/shared-file';
 import { nodeHookCommand, usesNodeHooks } from '../utils/hook-command';
+import { mcpNodeCommand } from '../utils/mcp-node';
+import { servedPathMatches } from '../providers/cli-provider';
 import { listedPrice, priceFor } from './model-catalog';
+import { AGY_AUTO_ALLOW_MCP, TARS_BUNDLE_DIRS } from './mcp-roles';
 import type { Pricing, UsageLine } from './transcript-usage';
 
 /**
@@ -78,6 +81,9 @@ export function agyTranscriptPath(conversationId: string, home = os.homedir()): 
  * - auto: `--mode auto`, agy's auto, as Claude Code's: it approves workspace
  *   edits, runs commands in its terminal sandbox and asks before what it cannot
  *   undo (where the sandbox is not available, agy starts in its default mode);
+ *   for this session only, `--settings` allows the four local Tars MCP servers
+ *   whose entries in agy's MCP file run Tars's own bundles, so their tools no
+ *   longer stop on a prompt; the person's deny and ask rules still win;
  * - bypass: `--dangerously-skip-permissions`, every tool call approved;
  * - normal, or none: agy's default mode, which asks before file edits. It has
  *   no `--mode` value (1.5.27 warns on `--mode default` and goes on), and with
@@ -87,12 +93,31 @@ export function agyTranscriptPath(conversationId: string, home = os.homedir()): 
  */
 export function agyModeArgs(mode: AgentPermissionMode | undefined): string[] {
   if (mode === 'plan') return ['--mode', 'plan'];
-  if (mode === 'auto') return ['--mode', 'auto'];
+  if (mode === 'auto') {
+    const servers = agyMcpServers();
+    const nodeCommand = mcpNodeCommand();
+    const allow = AGY_AUTO_ALLOW_MCP
+      .filter(name => agyRunsTarsBundle(name, servers[name], nodeCommand))
+      .map(name => `mcp(${name}/*)`);
+    if (allow.length === 0) return ['--mode', 'auto'];
+    return ['--mode', 'auto', '--settings', JSON.stringify({ permissions: { allow } })];
+  }
   if (mode === 'bypass') return ['--dangerously-skip-permissions'];
   return ['--settings', JSON.stringify({ agentMode: '' })];
 }
 
 type McpEntry = { command?: unknown; args?: unknown };
+
+/** Whether agy's entry for one of Tars's servers really runs that server's Tars bundle on Node. */
+function agyRunsTarsBundle(name: string, entry: McpEntry | undefined, nodeCommand: string): boolean {
+  const dir = TARS_BUNDLE_DIRS[name];
+  if (!dir || !entry || typeof entry !== 'object') return false;
+  if (typeof entry.command !== 'string' || !Array.isArray(entry.args) || entry.args.length !== 1) return false;
+  if (entry.command !== nodeCommand && entry.command !== 'node') return false;
+  if (!process.resourcesPath) return false;
+  const expected = path.join(process.resourcesPath, dir, 'dist', 'bundle.js');
+  return servedPathMatches(entry.args[0], expected);
+}
 
 /** The servers in agy's MCP config, read only; a file missing or not JSON has none. */
 export function agyMcpServers(home = os.homedir()): Record<string, McpEntry> {

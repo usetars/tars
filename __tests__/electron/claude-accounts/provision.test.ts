@@ -48,7 +48,10 @@
  *   the Audit's gate of #263). The copy leaves them all out, and
  *   claudeCredentialOverrides names the ones Claude Code would sign in with,
  *   from the file and from Tars's own environment, so the option can refuse
- *   to turn on while every account would in fact run on that one credential.
+ *   to turn on while every account would in fact run on that one credential;
+ * - a file that is there and cannot be read taken for one that is not (26/12): with ~/.claude.json refused by the
+ *   system, the account lost the servers, the theme and the bypass acceptance it had, and a ~/.claude/settings.json
+ *   refused counted as holding no credential.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { claudeAccountsNotPorted } from '../../setup/platform-limits';
@@ -445,6 +448,22 @@ describe.skipIf(claudeAccountsNotPorted())(".claude.json, the account's own", ()
     provisionAccountDir(dir, home);
     expect(readJson(file).mcpServers).toEqual({ keep: { command: 'k' } });
   });
+
+  it("leaves the account's file alone when ~/.claude.json is there and cannot be read", () => {
+    provisionAccountDir(dir, home);
+    const file = path.join(dir, '.claude.json');
+    fs.writeFileSync(file, JSON.stringify({ mcpServers: { keep: { command: 'k' } }, theme: 'dark', hasCompletedOnboarding: true }));
+    // A folder of that name: there, and no read of it answers, on every system and for root too.
+    const source = path.join(home, '.claude.json');
+    fs.rmSync(source, { force: true });
+    fs.mkdirSync(source);
+    try {
+      provisionAccountDir(dir, home);
+    } finally {
+      fs.rmdirSync(source);
+    }
+    expect(readJson(file)).toMatchObject({ mcpServers: { keep: { command: 'k' } }, theme: 'dark' });
+  });
 });
 
 describe.skipIf(claudeAccountsNotPorted())('credentials Claude Code would use instead of the account', () => {
@@ -494,6 +513,17 @@ describe.skipIf(claudeAccountsNotPorted())('credentials Claude Code would use in
     expect(claudeCredentialOverrides(home, {}).join(' ')).toContain('apiKeyHelper');
     fs.writeFileSync(path.join(claudeDir, 'settings.json'), '{ broken');
     expect(claudeCredentialOverrides(home, {}).join(' ')).toMatch(/settings.json/);
+  });
+
+  it('names a settings.json that is there and cannot be read', () => {
+    const file = path.join(claudeDir, 'settings.json');
+    fs.rmSync(file, { force: true });
+    fs.mkdirSync(file, { recursive: true });
+    try {
+      expect(claudeCredentialOverrides(home, {}).join(' ')).toMatch(/settings.json/);
+    } finally {
+      fs.rmdirSync(file);
+    }
   });
 });
 

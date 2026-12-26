@@ -28,7 +28,6 @@ import {
   priceUnknownKeys,
   projectOptions,
   providerText,
-  sinceDaysFor,
   sourceText,
   startLabel,
   taskText,
@@ -114,7 +113,7 @@ function withPicked(all: string, total: number, options: FilterOption[], picked:
  * page, a pager under each (`Usage · pages`). Memoised: a hover on the page's charts redraws none of it.
  */
 export const TaskCosts = memo(function TaskCosts({ start, length, control }: {
-  /** The window's first moment: the page's own, not the 24-hour periods usage.tasks counts in. */
+  /** The window's first moment: the tasks are asked from it. */
   start: Date;
   /** `14 DAYS`, for the captions. */
   length: string;
@@ -151,7 +150,7 @@ export const TaskCosts = memo(function TaskCosts({ start, length, control }: {
     const read = window.electronAPI?.usage?.tasks;
     if (!read) return;
     const mine = ++asked.current;
-    read({ sinceDays: sinceDaysFor(new Date(startMs), Date.now()) }).then(
+    read({ since: startMs }).then(
       answer => { if (asked.current === mine) { setReport(answer); setError(null); } },
       (err: unknown) => { if (asked.current === mine) setError(err instanceof Error ? err.message : String(err)); },
     );

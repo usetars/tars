@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { DATA_DIR_SHELL, dataPath } from '../constants';
+import { DATA_DIR_SHELL, LEGACY_DATA_DIR, dataPath } from '../constants';
 import { updateSharedJsonSync } from './shared-file';
 import { usesNodeHooks, nodeHookCommand, parseNodeHookCommand, isTarsHooksFile, shHookCommand } from './hook-command';
 import { shellWord } from './shell-quote';
@@ -389,22 +389,29 @@ function isTarsShStatusLine(command: unknown): boolean {
   return typeof command === 'string' && (command === SCRIPT_PATH || shellWord(command) === SCRIPT_PATH);
 }
 
+/** Whether settings.json's `statusLine` is one Tars wrote. */
+function isTarsStatusLine(configured: unknown, platform: NodeJS.Platform, hooksDir?: string): boolean {
+  const command = configured && typeof configured === 'object' ? (configured as { command?: unknown }).command : undefined;
+  return isTarsShStatusLine(command) || (usesNodeHooks(platform) && isTarsNodeStatusLine(command, hooksDir ?? getHooksPath()));
+}
+
 /**
  * Enable the statusline: install script + add config to Claude settings.json
+ *
+ * Turned on in Settings, it takes the place of whichever is there: that is the choice. `atStart` it only refreshes
+ * Tars's own, from this data folder or the one before 2.0.4: another one was set since, by the person, and stays.
  */
-export function enableStatusLine({ platform = process.platform, hooksDir }: StatusLineOptions = {}): void {
+export function enableStatusLine({ platform = process.platform, hooksDir, atStart }: StatusLineOptions & { atStart?: boolean } = {}): void {
   const nodeForm = usesNodeHooks(platform);
   const command = nodeForm ? nodeStatusLineCommand(hooksDir ?? getHooksPath()) : shHookCommand(SCRIPT_PATH);
   if (!nodeForm) installScript();
 
-  updateClaudeSettings(settings => ({
-    ...settings,
-    statusLine: {
-      type: 'command',
-      command,
-      padding: 1,
-    },
-  }));
+  updateClaudeSettings(settings => {
+    const set = settings.statusLine;
+    if (atStart && set !== undefined && !isTarsStatusLine(set, platform, hooksDir)
+      && (set as { command?: unknown } | null)?.command !== path.join(LEGACY_DATA_DIR, 'statusline.sh')) return undefined;
+    return { ...settings, statusLine: { type: 'command', command, padding: 1 } };
+  });
 }
 
 /**
@@ -418,12 +425,7 @@ export function disableStatusLine({ platform = process.platform, hooksDir }: Sta
     // delete whichever statusline happens to be configured. Deleting a key we
     // did not write is how a setting disappears with nobody able to say what
     // removed it.
-    const configured = settings.statusLine as { command?: unknown } | undefined;
-    const isOurs = !!configured
-      && typeof configured === 'object'
-      && (isTarsShStatusLine(configured.command)
-        || (usesNodeHooks(platform) && isTarsNodeStatusLine(configured.command, hooksDir ?? getHooksPath())));
-    if (!isOurs) return undefined;
+    if (!isTarsStatusLine(settings.statusLine, platform, hooksDir)) return undefined;
     const withoutOurs = { ...settings };
     delete withoutOurs.statusLine;
     return withoutOurs;

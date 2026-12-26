@@ -84,6 +84,7 @@ async function registerCliPaths() {
     getAppSettings: () => settings,
     setAppSettings: (next) => { settings = next; },
     saveAppSettings: () => {},
+    allowNewPrograms: async () => null,
   });
   return { getSettings: () => settings };
 }
@@ -151,7 +152,8 @@ describe('cliPaths saves leave no cli-paths.json behind', () => {
 
   it('F2. a window save through app:saveSettings writes no file, including when a field is cleared', async () => {
     unpin = pinPlatform('darwin');
-    let settings = {} as AppSettings;
+    // Already the user's: the question a new one asks is new-program-channels.test.ts's.
+    let settings = { cliPaths: { claude: '/opt/tools/claude', gh: '/opt/gh/bin/gh', additionalPaths: ['/custom/bin'] } } as unknown as AppSettings;
     const { registerIpcHandlers } = await import('../../../electron/handlers/ipc-handlers');
     registerIpcHandlers(windowDeps(() => settings, (next) => { settings = next; }, () => {}));
 

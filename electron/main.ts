@@ -21,11 +21,13 @@ import { uncaught } from './uncaught';
 // starts anything; the uncaught guard is in place for it.
 import './core/packaged-guard';
 
-import { startGithubWatch } from './services/github-watch';
+import { chooseGh, readGhAnswer, startGithubWatch } from './services/github-watch';
+import { CI_EVERY_MS, loadCiSwitch, startCiWatch } from './services/ci-watch';
+import { ciAuthors, ciRepos, readCiResults } from './services/ci-watch-sources';
 import { onRelayReply, onRelayStatus, relayEnabled, relaySend, relayWasSent, startHermesRelay, tellUser } from './services/hermes-relay';
 import { startRelayRouting } from './services/hermes-relay-routing';
 import { reportsOn } from './services/event-reports';
-import { app, dialog, ipcMain, Notification, powerMonitor, powerSaveBlocker } from 'electron';
+import { app, autoUpdater, dialog, ipcMain, Notification, powerMonitor, powerSaveBlocker } from 'electron';
 import { applyAppMenu } from './core/devtools-policy';
 import { stopSharedMcp } from './services/mcp-shared';
 import * as fs from 'fs';
@@ -41,7 +43,7 @@ import { readSamples, onlyKnown, type Vocabulary } from './services/health/sampl
 import { APP_PAGES } from './services/health/pages';
 import { abruptEndPayload } from './services/health/abrupt-end';
 import { crashTypeSince } from './platform/crash-type';
-import { registerDiagnosticHandlers } from './handlers/diagnostic-handlers';
+import { registerErrorReportHandlers } from './handlers/error-report-handlers';
 
 // Core modules
 import {
@@ -52,6 +54,7 @@ import {
   isDevBuild,
   revealMainWindow,
   openPageInMainWindow,
+  reloadMainWindow,
 } from './core/window-manager';
 import { claimSingleInstance, installDesktopShell } from './core/desktop-lifecycle';
 import { openExternalUrl, OPENS_HTTPS } from './utils/external-url';
@@ -71,22 +74,25 @@ import {
   pluginPtyProcesses,
   endAllTerminals,
   setFieldProbe,
+  heldDialogWords,
   setHeldDialogAlert,
   setMessageRecorder,
   writeProgrammaticInput,
   onDialogKeys,
   holdForAnswer,
+  windowKeyAt,
 } from './core/pty-manager';
 import { askDialogOnly, createOwnerAnswers, transcriptFileOf } from './services/owner-answers';
 import { ownerWords } from './services/owner-words';
 import { accountDir } from './services/claude-accounts/registry';
-import { dialogOpen, dialogShown } from './core/agent-launch';
+import { dialogOpen, dialogShown, questionAsked } from './core/agent-launch';
 import { agentInbox } from './services/agent-inbox';
 import { inboxRecorder } from './services/agent-inbox-recorder';
 import { deliverLessonNotice, ensureLessonsKey, flushLessons, setLessonNotifier, startLessonSummaries, type LessonDeliveryDeps } from './services/lessons-runtime';
 import { registerLessonsHandlers } from './handlers/lessons-handlers';
 import { migrateDefaultCorrectors } from './services/default-correctors';
 import { startErrorReports } from './services/error-reports';
+import { logLocally } from './services/local-log';
 import { lastLocalCommandAt } from './services/agent-truth';
 
 import { runShutdownSteps } from './core/shutdown';
@@ -97,12 +103,13 @@ import { ptyTestMax, terminalsNearFullNote } from './core/pty-pool';
 import { readFleetResources } from './services/fleet-resources-runtime';
 
 // Services
-import { startApiServer, stopApiServer, getApiServerState, apiServerEmitter } from './services/api-server';
+import { apiAnswers, startApiServer, stopApiServer, getApiServerState, apiServerEmitter } from './services/api-server';
 import { registerApiStateHandlers } from './handlers/api-state-handlers';
 import { getEndpointProxyState, endpointProxyEmitter } from './services/endpoint-proxy';
 import { registerEndpointProxyStateHandlers } from './handlers/endpoint-proxy-state-handlers';
 import { startOpenAIBridgeServer, stopOpenAIBridgeServer } from './services/openai-bridge';
-import { ensureEndpointProxy, flushTraces, noteCliInterrupt, noteToolCall, startTracesRuntime, stopTracesRuntime } from './services/traces-runtime';
+import { ensureEndpointProxy, flushTraces, noteCliInterrupt, noteToolCall, recordingSettingsChanged, settleTraceSettings, startTracesRuntime, stopTracesRuntime } from './services/traces-runtime';
+import { tellRecording } from './services/recording-pause';
 import {
   initSlackBot,
   getSlackApp,
@@ -141,13 +148,13 @@ import {
 import { registerIpcHandlers, IpcHandlerDependencies } from './handlers/ipc-handlers';
 import { startLoadWatch } from './handlers/load-handlers';
 import { noteApiPhase } from './core/api-listening';
-import { registerCLIPathsHandlers } from './handlers/cli-paths-handlers';
+import { detectedPrograms, registerCLIPathsHandlers } from './handlers/cli-paths-handlers';
 import { registerBusHandlers } from './handlers/bus-handlers';
 import { registerChatHandlers } from './handlers/chat-handlers';
 import { flushBus } from './services/bus-store';
 import { registerVaultHandlers } from './handlers/vault-handlers';
 import { registerVaultProjectFilesHandlers } from './handlers/vault-project-files-handlers';
-import { registerReviewHandlers } from './handlers/review-handlers';
+import { knownProjects, registerReviewHandlers } from './handlers/review-handlers';
 import { registerAgentQueueHandlers } from './handlers/agent-queue-handlers';
 import { registerTemplateHandlers } from './handlers/template-handlers';
 import { registerTeamTemplateHandlers } from './handlers/team-template-handlers';
@@ -157,17 +164,21 @@ import { registerOverseerHandlers } from './handlers/overseer-handlers';
 import { startOverseerWatch, stopOverseerWatch, migrateOverseerOutOfAgentReach } from './services/overseer';
 import { migrateWebhookSecretOutOfAgentReach } from './services/hermes-webhook-secret';
 import { startAgentWatch, stopAgentWatch, watchInterruptedTurns, tellQueuesKept, tellLeadOfQuestion, tellLeadRefused } from './services/agent-watch';
-import { endRequestsAtLaunch, endUnresumed } from './core/task-requests';
-import { keepQueue, keptQueueRefs, restoreQueues } from './services/agent-queues';
+import { endUnresumed } from './core/task-requests';
+import { lastLookAtQueues, settleQueues } from './services/agent-queues';
 import { oneTaskQueue } from './core/one-task';
 import { replayQueuedItem } from './services/api-routes/agent-routes';
 import { startTaskWatch, turnInterrupted } from './services/task-watch';
+import { startModelWait } from './services/model-wait';
+import * as modelCheck from './services/model-check';
+import { typeAgain } from './services/turn-again';
+import { twoZones } from './utils/two-zones';
 import { cliRunningIn, terminalIsTheCli } from './core/agent-pty';
-import { beginRun, endStep, noteSkipped, noteStep, recordHeld, startNotice, type PreviousRun } from './services/run-state';
-import { endRestartRecovery, startRestartRecovery } from './services/restart-recovery';
+import { beginRun, endStep, followUpdateQuit, noteSkipped, noteStep, recordHeld, startNotice, type PreviousRun } from './services/run-state';
+import { endRestartRecovery, holdRunForQuit, startRestartRecovery } from './services/restart-recovery';
 import { startStallWatch, stopStallWatch, readProcesses, cliProcess, processTreeOf } from './services/stall-watch';
 import { filesOpenBy, openFilesReadable } from './platform/open-files';
-import { startCodexSessionWatch, type HookPost } from './services/codex-sessions';
+import { codexSessionWatch, startCodexSessionWatch, type HookPost } from './services/codex-sessions';
 import { startAgyDialogWatch } from './services/agy-dialogs';
 import { startPiSessionWatch, piSessionDir } from './services/pi-sessions';
 import { codexHome, codexSignInGap, loginShellCodexHome } from './providers/codex-cli';
@@ -176,7 +187,7 @@ import { getProvider } from './providers';
 import { scheduleTick } from './utils/agents-tick';
 import { cliPathDirs } from './utils/cli-path-dirs';
 import { terminalTokenOf } from './core/agent-tokens';
-import { agyDialogOnScreen, askQuestionOnScreen, codexDialogOnScreen, screenText } from './core/terminal-mirror';
+import { askQuestionOnScreen, questionOutOfSight, screenText } from './core/terminal-mirror';
 import { startSleepWatch, stopSleepWatch } from './services/agent-sleep';
 import { startStatusWatch, stopStatusWatch } from './services/status-truth';
 import { startBornWatch, stopBornWatch } from './services/born-watch';
@@ -193,20 +204,21 @@ import { giveSlotBackForOwner, startHeavySlot, stopHeavySlot, slotStatus } from 
 import { chatNameOf, inboxAgentOf } from './core/chat-inbox';
 import { installSlotShims } from './services/heavy-slot-cli';
 import { startErrorTriage, stopErrorTriage } from './services/error-triage';
-import { sentryTokenOutOf, settingsToSave } from './services/sentry-token';
-import { SECRETS_FILE, migrateSecrets, readSecrets, saveSettingsSplit } from './services/settings-secrets';
-import { approvalsAsHeld } from './services/endpoint-approvals';
+import { SECRETS_FILE } from './services/settings-secrets';
+import { SettingsOnDisk, notSaved } from './services/settings-on-disk';
+import { keepAgentsRoute, keepRouteOnceWritten, type RouteRecordDeps } from './services/route-record';
 import { loadChromeSwitch } from './services/chrome-without-asking';
+import { loadAcceptedPrograms, newProgramQuestion } from './services/new-program-question';
 import { loadLeadsSwitch, onDecision } from './services/lead-answers';
 import { dropPermissionAsks, endPermissionAsks, holdPermissionAsk, permissionHoldMs, PERMISSION_POLL_MS, setPermissionNotices } from './services/permission-asks';
 import { startScreenQuestions } from './services/screen-questions';
-import { retireTelegramBot, withoutRetiredSettings } from './services/telegram-retired';
 import { agentStatusEmitter, emitAgentStatus } from './services/agent-events';
 import { createKeepAwake } from './services/keep-awake';
 import { endAcpRunsOnQuit, agentsRunningOverAcp } from './services/acp/delegate';
 import { retentionLog, startTmpRetention } from './services/agent-tmp';
+import { startToolsComeBack } from './services/tools-come-back';
 import { sweepRunTokenFolders } from './services/acp/run-token-file';
-import { describeSecretFileError, ensureSecretFileMode, narrowDataDir, closeSecretsToOtherAccounts } from './utils/secret-file';
+import { ensureSecretFileMode, narrowDataDir, closeSecretsToOtherAccounts } from './utils/secret-file';
 import { HERMES_CONNECTION_FILE, configuredHermesConnection } from './services/hermes-config';
 import { createHermesSessionWatch, setHermesSessionWatch } from './services/hermes-session-watch';
 import { probeHermes } from './services/hermes-client';
@@ -241,7 +253,25 @@ for (const stream of [process.stdout, process.stderr]) {
 // it is started in, which is often a project's (platform/git-command.ts).
 Object.assign(process.env, currentFolderLookupsOff());
 
-let appSettings: AppSettings = loadAppSettings();
+/** The settings' files, and what comes of one that could not be read (services/settings-on-disk.ts). */
+const settingsOnDisk = new SettingsOnDisk({
+  newInstall: newInstallSettings,
+  get: () => appSettings,
+  set: (settings) => { appSettings = settings; },
+  back: settingsBack,
+});
+let appSettings: AppSettings = settingsOnDisk.load();
+/** Whether loadAgents ran: before it, the record of who stays on OpenRouter would name nobody, for good. */
+let agentsRead = false;
+/** Which agents stay on OpenRouter, and the keys pasted for them (services/route-record.ts). */
+const routeRecord: RouteRecordDeps = {
+  disk: settingsOnDisk,
+  get: () => appSettings,
+  set: (settings) => { appSettings = settings; },
+  agents: () => agents.values(),
+  agentsKnown: () => agentsRead && !agentsLoadFailure(),
+  saveAgents,
+};
 
 /** The computer kept awake while an agent works, per keepAwake (services/keep-awake.ts). */
 const keepAwake = createKeepAwake({ blocker: powerSaveBlocker, settings: () => appSettings, agents: () => agents.values() });
@@ -327,8 +357,15 @@ function memoryGuardEveryMs(): number {
   return process.env.DOROTHY_E2E === '1' && Number.isFinite(asked) && asked >= 200 ? asked : 5 * 60_000;
 }
 
-function loadAppSettings(): AppSettings {
-  const defaults: AppSettings = {
+/** How often the CI of the projects' repositories is read: 2 minutes, or a test build's own (200 ms at least). */
+function ciEveryMs(): number {
+  const asked = Number(process.env.DOROTHY_CI_EVERY_MS);
+  return process.env.DOROTHY_E2E === '1' && !app.isPackaged && Number.isFinite(asked) && asked >= 200 ? asked : CI_EVERY_MS;
+}
+
+/** The settings of an install that has none yet. */
+function newInstallSettings(): AppSettings {
+  return {
     notificationsEnabled: true,
     notifyOnWaiting: true,
     notifyOnComplete: true,
@@ -399,44 +436,43 @@ function loadAppSettings(): AppSettings {
       additionalPaths: [],
     },
   };
-  // Every key out of ~/.tars before anything reads one (services/settings-secrets.ts),
-  // then what a 2.0.4 left of Tars's own Telegram bot (services/telegram-retired.ts).
-  migrateSecrets();
-  retireTelegramBot();
-  try {
-    if (fs.existsSync(APP_SETTINGS_FILE)) {
-      const saved = JSON.parse(fs.readFileSync(APP_SETTINGS_FILE, 'utf-8'));
-      // The Sentry token is kept in ~/.tars-private (services/sentry-token.ts),
-      // and so are the other secrets (settings-secrets.json).
-      // The switch is on only for the boolean true: the file is in ~/.tars,
-      // which every agent can write, and "false" or 1 would read as on to a
-      // page that tests it for truth (the Audit's L1 on #360).
-      // So is the owner's approval of each endpoint (services/endpoint-approvals.ts): the file alone approves none.
-      return approvalsAsHeld({ ...defaults, ...sentryTokenOutOf(saved), ...readSecrets(), newInterface: saved.newInterface === true, chatsReadEachOther: saved.chatsReadEachOther === true }, { atBoot: true });
-    }
-  } catch (err) {
-    console.error(`Failed to load app settings: ${describeSecretFileError(err)}`);
-  }
-  return { ...defaults, ...sentryTokenOutOf({}), ...readSecrets() };
+}
+
+/** The settings held in memory, and what follows them told. */
+function holdAppSettings(settings: AppSettings): void {
+  settingsOnDisk.hold(settings);
+  keepRouteOnceWritten(routeRecord);
+  followAppSettings();
+}
+
+function followAppSettings(): void {
+  recordingSettingsChanged();
+  void errorReports.sync();
+  keepAwake.sync();
 }
 
 /**
- * The settings written, or a throw saying why. For a caller that must not hold in memory what is not on disk (the
- * traces' and endpoints' settings, traces-handlers.ts: a consent to upload set in memory and never written was
- * answered ok, the Audit's L2 on #599).
+ * Settings that could not be read at the start are back while Tars runs (services/settings-on-disk.ts): what the start
+ * did with a new install's values is done with them, and the window reads them again.
  */
-function writeAppSettingsFile(settings: AppSettings): void {
-  ensureDataDir();
-  // 0600 and atomic. The secrets go to ~/.tars-private (settings-secrets.json,
-  // and the Sentry token's own file), the rest to app-settings.json.
-  saveSettingsSplit(withoutRetiredSettings(settingsToSave(settings)) as AppSettings);
+function settingsBack(): void {
+  followAppSettings();
+  if (!agentsLoadFailure()) keepAgentsRoute(routeRecord);
+  settleTraceSettings();
+  startSlackBot();
+  startDiscordBot();
+  reloadMainWindow();
 }
 
-function saveAppSettingsToFile(settings: AppSettings) {
+/** The settings written; else why, for the window to say. The change holds in memory until Tars quits. */
+function saveAppSettingsToFile(settings: AppSettings): string | undefined {
   try {
-    writeAppSettingsFile(settings);
+    settingsOnDisk.write(settings);
+    keepRouteOnceWritten(routeRecord);
+    return undefined;
   } catch (err) {
     console.error('Failed to save app settings:', err);
+    return notSaved(err);
   }
 }
 
@@ -465,9 +501,9 @@ function createIpcDependencies(): IpcHandlerDependencies {
     // Functions
     getMainWindow,
     getAppSettings: () => appSettings,
-    setAppSettings: (settings: AppSettings) => { appSettings = settings; void errorReports.sync(); keepAwake.sync(); },
+    setAppSettings: holdAppSettings,
     saveAppSettings: saveAppSettingsToFile,
-    writeAppSettings: writeAppSettingsFile,
+    writeAppSettings: (settings) => settingsOnDisk.write(settings),
     saveAgents,
     initAgentPty: (agent: AgentStatus) => initAgentPty(
       agent,
@@ -478,10 +514,7 @@ function createIpcDependencies(): IpcHandlerDependencies {
     handleStatusChangeNotification: handleStatusChangeNotificationWrapper,
     isSuperAgent,
     getMcpOrchestratorPath,
-    initSlackBot: () => initSlackBot(() => appSettings, (settings) => {
-      appSettings = settings;
-      saveAppSettingsToFile(settings);
-    }, getMainWindow()),
+    initSlackBot: startSlackBot,
     initDiscordBot: startDiscordBot,
     getSlackApp,
 
@@ -496,12 +529,19 @@ function createIpcDependencies(): IpcHandlerDependencies {
   };
 }
 
+/** The Slack bot on the settings as they are now, and the channel it detects saved. */
+function startSlackBot() {
+  initSlackBot(() => appSettings, saveFoundChannel, getMainWindow());
+}
+
 /** The Discord bot on the settings as they are now; the channel it detects is saved like Slack's. */
 function startDiscordBot() {
-  initDiscordBot(() => appSettings, (settings) => {
-    appSettings = settings;
-    saveAppSettingsToFile(settings);
-  }, getMainWindow());
+  initDiscordBot(() => appSettings, saveFoundChannel, getMainWindow());
+}
+
+function saveFoundChannel(settings: AppSettings) {
+  settingsOnDisk.hold(settings);
+  saveAppSettingsToFile(settings);
 }
 
 // ============== API Server Initialization ==============
@@ -538,8 +578,9 @@ function initApiServer() {
   // the projects and agents the user opted in.
   startTracesRuntime({
     getSettings: () => appSettings,
-    setSettings: (settings) => { appSettings = settings; },
-    writeSettings: writeAppSettingsFile,
+    setSettings: (settings) => settingsOnDisk.hold(settings),
+    writeSettings: (settings) => settingsOnDisk.write(settings),
+    unreadSettings: () => settingsOnDisk.unreadSettings(),
     getAgent: (id) => agents.get(id),
     clientVersion: app.getVersion(),
     launchedBinary: (agent) => agent.cliPath || getProvider(agent.provider).resolveBinaryPath(appSettings),
@@ -549,6 +590,12 @@ function initApiServer() {
     packaged: app.isPackaged,
     queue: oneTaskQueue,
     emit: (channel, payload) => { const w = getMainWindow(); if (w && !w.isDestroyed()) w.webContents.send(channel, payload); },
+    // The phone through the user's own Hermes: with no connection saved, nothing is sent (hermes-relay.ts).
+    onRecording: (state, moment) => tellRecording(state, moment, {
+      windows: s => broadcastToAllWindows('traces:recording', s),
+      system: (title, body) => sendNotification(title, body, undefined, appSettings),
+      phone: text => { tellUser(text).catch((err: unknown) => console.warn(`[traces] the stop of recording did not reach the phone: ${(err as Error).message}`)); },
+    }),
     startupSweep: {
       skip: skipsStartupStep('traces-sweep'),
       begin: () => { noteStep('traces-sweep'); maybeKillInStartupStep('traces-sweep'); },
@@ -679,7 +726,7 @@ app.whenReady().then(async () => {
     // another program's configuration file, once per launch, for anyone who
     // had never opened that switch.
     if (appSettings.statusLineEnabled === true) {
-      enableStatusLine();
+      enableStatusLine({ atStart: true });
     } else if (appSettings.statusLineEnabled === false) {
       disableStatusLine();
     }
@@ -706,6 +753,10 @@ app.whenReady().then(async () => {
   loadChromeSwitch();
   // And the owner's switch, leads answer their workers' questions (BAC-906), the same way and for the same reason.
   loadLeadsSwitch();
+  // And the programs the user allowed (services/new-program-question.ts), the same way and for the same reason.
+  loadAcceptedPrograms();
+  // And the owner's switch, agents are told of a red CI, a project at a time (services/ci-watch.ts).
+  loadCiSwitch();
   // A worker's question now its lead's: the lead is told to read it with its tool; refused at the delay, the lead
   // and the person are told (services/lead-answers.ts). Each decision reaches the window as it is written.
   setPermissionNotices({
@@ -723,6 +774,8 @@ app.whenReady().then(async () => {
   await Promise.race([ensureLessonsKey(false), new Promise<void>((resolve) => { setTimeout(resolve, 3000).unref?.(); })]);
   // Load agents from disk
   loadAgents();
+  agentsRead = true;
+  if (!agentsLoadFailure()) keepAgentsRoute(routeRecord);
   // Once, at this version's first launch, the reviewers named before it become their project's correctors: here,
   // before the API server answers, so no name given over it is taken for an old one (services/default-correctors.ts).
   migrateDefaultCorrectors(agents.values());
@@ -730,6 +783,9 @@ app.whenReady().then(async () => {
   // before this run's record replaces it (services/run-state.ts).
   previousRun = beginRun({ appVersion: app.getVersion() });
   startupSafeMode = previousRun?.safeMode === true;
+  // An update that goes through sends this as it quits Tars, on every system: written in the run's record, it tells the
+  // version it installs whose agents to resume (BAC-1135). This one only writes it.
+  followUpdateQuit((quits) => { autoUpdater.on('before-quit-for-update', quits); });
   const holdAsked = Number(process.env.DOROTHY_E2E_START_HOLD_MS);
   const holdMs = process.env.DOROTHY_E2E === '1' && !app.isPackaged && Number.isFinite(holdAsked) && holdAsked >= 200 ? holdAsked : 120_000;
   setTimeout(() => recordHeld(), holdMs).unref?.();
@@ -761,7 +817,7 @@ app.whenReady().then(async () => {
       for (const project of new Set([...agents.values()].map((a) => a.projectPath))) void tellOrchestratorAsTars(project, note);
     },
   });
-  registerDiagnosticHandlers({ reports: errorReports, samplesFile: HEALTH_FILE, known: healthWords });
+  registerErrorReportHandlers(errorReports);
   // The local API's state, the process holding its port, and Retry (handlers/api-state-handlers.ts).
   registerApiStateHandlers({
     ipc: ipcMain,
@@ -794,6 +850,7 @@ app.whenReady().then(async () => {
     },
     openRepository: () => { openExternalUrl(`https://github.com/${GITHUB_REPO}`, OPENS_HTTPS, 'the Help menu'); },
     reportIssue: () => { openExternalUrl(`https://github.com/${GITHUB_REPO}/issues/new`, OPENS_HTTPS, 'the Help menu'); },
+    reloadWindow: reloadMainWindow,
   });
   createWindow();
   uncaught.windowOpened();
@@ -833,8 +890,9 @@ app.whenReady().then(async () => {
   registerMcpOrchestratorHandlers();
   registerCLIPathsHandlers({
     getAppSettings: () => appSettings,
-    setAppSettings: (settings) => { appSettings = settings; void errorReports.sync(); keepAwake.sync(); },
+    setAppSettings: holdAppSettings,
     saveAppSettings: saveAppSettingsToFile,
+    allowNewPrograms: newProgramQuestion(getMainWindow, () => detectedPrograms(appSettings.cliPaths)),
   });
 
   // Register agent template handlers (no deps, self-contained)
@@ -930,25 +988,22 @@ app.whenReady().then(async () => {
   startHermesSessionWatch();
 
   // Initialize services
-  initSlackBot(() => appSettings, (settings) => {
-    appSettings = settings;
-    saveAppSettingsToFile(settings);
-  }, getMainWindow());
+  startSlackBot();
   startDiscordBot();
   initApiServer();
+  // From here, settings that could not be read are read again until they can be (services/settings-on-disk.ts).
+  settingsOnDisk.watch();
   // Delegation reports back on its own from here: an agent that finishes tells
   // whoever dispatched it, without the orchestrator having to ask.
   // What the last run owed, its waiting room messages, the run record, and,
   // after an abrupt stop, the agents that were working resumed with a note
   // (services/restart-recovery.ts). After the launcher and the API are up.
-  // The abrupt end of the last run: its version, uptime, the OS's crash type,
-  // its last health sample, now that every handler is registered.
+  // The abrupt end of the last run, in the local log: its version, uptime, the OS's crash type, its last health
+  // sample, now that every handler is registered. Not reported: the privacy page does not announce it.
   if (previousRun) {
     const samples = lastRunSamples.map((s) => onlyKnown(s, healthWords));
     const payload = abruptEndPayload(previousRun, samples, crashTypeSince(previousRun.startedAt));
-    void errorReports.sendHealth('abrupt-end', payload as unknown as Record<string, unknown>).then((result) => {
-      if (!result.sent) console.log(`[health] the abrupt end of the last run was not reported: ${result.reason}`);
-    });
+    logLocally(`[health] the last run ended without quitting: ${JSON.stringify(payload)}`);
   }
   const restarted = startRestartRecovery(previousRun);
   recovery = restarted;
@@ -978,29 +1033,41 @@ app.whenReady().then(async () => {
   // What the agents' queues kept from the run before is not ended: it waits, paused (2.0.5, services/agent-queues.ts).
   const settleAgents = (resumed: string[]) => {
     confirmChatRunners();
-    endRequestsAtLaunch(agents.values(), new Set(resumed), keptQueueRefs());
-    saveAgents();
     // The agents' queues back, paused, each item waiting to be handed over again, and each project's orchestrator
     // told what waits; kept from now on at each change.
-    const restoredQueues = restoreQueues(oneTaskQueue, replayQueuedItem);
-    keepQueue(oneTaskQueue);
-    tellQueuesKept(restoredQueues);
+    settleQueues(oneTaskQueue, {
+      workers: () => agents.values(), resumed: new Set(resumed), saved: () => saveAgents(), replay: replayQueuedItem, tell: tellQueuesKept,
+    });
   };
   // Agents Tars could not read are settled once "Try again" reads them (core/agents-load-notice.ts), none resumed:
   // with none in memory, each waiting task would be cancelled as its agent gone, and its file written without it.
-  if (agentsLoadFailure()) onAgentsLoadedLate(() => settleAgents([]));
+  if (agentsLoadFailure()) onAgentsLoadedLate(() => { keepAgentsRoute(routeRecord); settleAgents([]); });
   else settleAgents(previousRun && !previousRun.resumedAndCrashedAgain ? previousRun.working.map((w) => w.agentId) : []);
   // And once the resume has run, the work in hand of each worker it did not
   // relaunch (deleted, stopped or whose folder is gone since, a launch that
   // failed) is ended and told: kept until then, it waited on an end that
   // never came (the Audit's Low on #351).
   void restarted.resumed.then((outcomes) => {
-    endUnresumed(agents.values(), outcomes);
+    endUnresumed(agents.values(), outcomes, (id) => oneTaskQueue.queued(id).map((task) => task.ref));
     saveAgents();
   });
   // The tasks the Usage page prices: who handed what, from turn to rest
   // (services/task-ledger.ts).
   startTaskWatch();
+  // The queues that wait for a model to answer again (services/model-wait.ts).
+  // An agent an outage cut goes on by itself then, and the owner hears of it once (BAC-1254).
+  startModelWait(modelCheck, {
+    goOn: typeAgain,
+    failed: (agent) => {
+      handleStatusChangeNotificationWrapper(agent, agent.status);
+      emitAgentStatus(agent.id);
+      broadcastToAllWindows('agent:status', { type: 'status', agentId: agent.id, status: agent.status, timestamp: new Date().toISOString() });
+      scheduleTick();
+    },
+    back: (names, since) => sendNotification(`${names.length === 1 ? names[0] : `${names.length} agents`} went on with ${names.length === 1 ? 'its' : 'their'} work`,
+      `The model answers again. The outage began at ${twoZones(since)}.`, undefined, appSettings),
+    changed: (outages) => { broadcastToAllWindows('models:outagesChanged', outages); scheduleTick(); },
+  });
   // And an agent that reads running while it does nothing is told to whoever
   // handed it the work (services/stall-watch.ts).
   startStallWatch();
@@ -1092,14 +1159,14 @@ app.whenReady().then(async () => {
     post: postAsTerminal('agy-dialogs'),
     dialogTitle: (agentId) => {
       const agent = agents.get(agentId);
-      return agyDialogOnScreen(agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined);
+      return questionAsked(agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined);
     },
   });
   startCodexSessionWatch({
     post: postAsTerminal('codex-sessions'),
     dialogTitle: (agentId) => {
       const agent = agents.get(agentId);
-      return codexDialogOnScreen(agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined);
+      return questionAsked(agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined);
     },
     // codex's turn_aborted, the same (trace feature B3).
     interrupted: (agentId, sessionId) => { if (turnInterrupted(agentId, sessionId)) noteCliInterrupt(agentId); },
@@ -1182,6 +1249,8 @@ app.whenReady().then(async () => {
       if (agent) void holdPermissionAsk(agent, question, askChanged, permissionHoldMs(appSettings), PERMISSION_POLL_MS, opts).catch(() => undefined);
     },
     drop: (agentId) => dropPermissionAsks(agentId),
+    logged: (agentId) => codexSessionWatch.loggedOf(agentId),
+    keyedAt: (pty) => windowKeyAt(pty),
     // Nothing from the window goes into its terminal while the answer is typed (the Audit's M3 on #926).
     holdInput: (pty) => holdForAnswer(pty),
     // The person's keys Tars dropped because it typed the answer meanwhile (the Audit's N1 on #926): said, never lost silently.
@@ -1200,7 +1269,7 @@ app.whenReady().then(async () => {
       ...[...agents.values()].filter(a => !!a.ptyId && ptyProcesses.has(a.ptyId)).map(a => a.id),
       ...agentsRunningOverAcp(),
     ],
-    knownAgentIds: () => [...agents.keys()],
+    knownAgentIds: () => (agentsLoadFailure() ? null : [...agents.keys()]),
     sessionsOf: (id) => {
       const a = agents.get(id);
       return [a?.currentSessionId, a?.resumableSessionId].filter((s): s is string => !!s);
@@ -1229,14 +1298,15 @@ app.whenReady().then(async () => {
   setHeldDialogAlert((agentId, count, heldMs) => {
     const agent = agents.get(agentId);
     const name = agent?.name || `Agent ${agentId.slice(0, 6)}`;
-    const minutes = Math.max(1, Math.round(heldMs / 60_000));
     sendNotification(
       `${name} is waiting for your answer`,
-      `${count === 1 ? 'A message has' : `${count} messages have`} been waiting for ${minutes} minute${minutes === 1 ? '' : 's'} behind a question this agent asks. Open the agent and answer it: ${count === 1 ? 'the message goes' : 'the messages go'} in right after.`,
+      heldDialogWords(count, heldMs, questionOutOfSight(agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined)),
       agentId,
       appSettings,
     );
   });
+  // An agent open while Tars was away more than 45 s has its tools again, or the window is told (tools-come-back.ts).
+  startToolsComeBack({ power: powerMonitor, apiAnswers });
   // And the keys the window types into a dialog witness the owner's answer to an orchestrator's AskUserQuestion,
   // which Tars then reads in the transcript and records as the owner's words (services/owner-answers.ts, BAC-625).
   const ownerAnswers = createOwnerAnswers({
@@ -1295,7 +1365,8 @@ app.whenReady().then(async () => {
 
   // Registration only has to finish before an agent starts, not before the
   // window paints. It used to hold the main thread through the first render.
-  void setupMcpOrchestrator(appSettings).catch(err =>
+  // Settings that could not be read say nothing of the user's own server: its entry is left (dead-mcp-servers.ts).
+  void setupMcpOrchestrator(settingsOnDisk.unreadSettings() ? undefined : appSettings).catch(err =>
     console.error('MCP registration failed:', err));
   setupMemoryBackends(appSettings);
   await configureStatusHooks();
@@ -1335,6 +1406,21 @@ app.whenReady().then(async () => {
   // PRs merged and changes requested in the agents' repositories, read with
   // `gh` while the reports go out (the relay is on), for the user's event reports.
   startGithubWatch(() => [...agents.values()].map(agent => agent.projectPath).filter(Boolean), reportsOn);
+
+  // A check that turns red on main or on a pull request, told once to the agent that can repair it, for the
+  // projects the owner turned on (services/ci-watch.ts).
+  chooseGh(app.isPackaged);
+  const ciAgent = (agent: AgentStatus) => ({ id: agent.id, projectPath: agent.projectPath, folder: agent.worktreePath || agent.projectPath });
+  startCiWatch(ciEveryMs(), {
+    projects: () => [...agents.values()].map(agent => agent.projectPath).filter(Boolean),
+    repos: (on) => ciRepos(on, knownProjects()),
+    gh: readGhAnswer,
+    results: (repos) => readCiResults(appSettings.ciResultsFolder, repos),
+    authors: (on, repos, branch, commit) => ciAuthors([...agents.values()].filter(agent => on.includes(agent.projectPath)).map(ciAgent), repos, branch, commit),
+    agent: (id) => { const agent = agents.get(id); return agent && ciAgent(agent); },
+    tellAgent: (id, text) => { const agent = agents.get(id); return agent ? tellAgentAsTars(agent, text) : Promise.resolve('gone'); },
+    tellOrchestrator: tellOrchestratorAsTars,
+  });
 
   const notice = startNotice({ safeMode: startupSafeMode, shortCrashes: previousRun?.shortCrashes ?? 0, skipped: startupSkipped });
   if (notice) {
@@ -1390,6 +1476,8 @@ app.on('before-quit', (event) => {
     if (endingTerminals) return;
     endingTerminals = true;
     console.log('App quitting, saving agents and ending every terminal...');
+    // Who is at work, before any terminal ends and reads as at rest.
+    holdRunForQuit();
     // First, before anything waits: the quit begins (nothing new is spawned
     // from here on, no exit is its agent's news), and every terminal has its
     // tree read and its hangup sent before endAllTerminals first yields. The
@@ -1407,6 +1495,10 @@ app.on('before-quit', (event) => {
       ['flushBus', flushBus],
       // Whatever the autosave had not written yet, the agents' output with it (BAC-929).
       ['saveAgents', flushAgents],
+      // Settings or keys that could not be read, and a change they refused: read once more, and written if they read.
+      ['settingsLastLook', () => settingsOnDisk.lastLook()],
+      // The same for the tasks that wait their turn.
+      ['queuesLastLook', lastLookAtQueues],
       // Before the app exits, which neither the stop's timer nor a run left
       // reparented to launchd would wait for: at most a second, then SIGKILL.
       ['endAcpRunsOnQuit', endAcpRunsOnQuit],

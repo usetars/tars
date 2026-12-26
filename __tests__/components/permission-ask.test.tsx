@@ -23,7 +23,9 @@ vi.mock('react', async (importOriginal) => ({
  *    so the question never showed, or read the whole fleet again for it;
  * 2. an event carrying null (an answer, ask in terminal, the ten minutes, a
  *    stop) leaves the question answered on screen, the agent still waiting;
- * 3. a tick carrying the question, its event missed, shows none.
+ * 3. a tick carrying the question, its event missed, shows none;
+ * 24. (written before its code) a tick that says what the agent waits on, a dialog of its own, or that it waits on
+ *     nothing any more, leaves the page's copy as it was: its terminal is resized under the dialog, or never again.
  *
  * The line (PermissionAskNotice):
  * 4. allow, deny or ask in terminal sends another decision than its own, or
@@ -70,6 +72,14 @@ vi.mock('react', async (importOriginal) => ({
  *     one withheld is offered allow (its L1);
  * 20. a read that failed after `another-question` says Tars holds no question, which it may still hold, and offers no
  *     way to read it again (its L2).
+ *
+ * A question read on a program's screen (codex; frame `Agent states (2.1.3) · agent window, a long question`). Written
+ * before the code:
+ * 21. the window writes it twice, as the screen showed it and again as its field, or leaves out a field that says
+ *     something else;
+ * 22. how many lines it has is not said beside its time, or is said of a question that names its fields' sizes itself;
+ * 23. one Tars cannot allow is written twice, or its reason is not under its title, or is said there in the engine's own
+ *     words, or an allow is offered, or no deny; a withheld question of a hook loses what it said.
  */
 
 type Tick = (items: AgentTickItem[]) => void;
@@ -157,6 +167,29 @@ describe('useElectronAgents reads what a waiting agent waits on', () => {
     tick!([tickItem(a, { status: 'waiting' })]);
     await settle();
     expect(hook.result.agents[0].permissionAsk).toBeUndefined();
+  });
+});
+
+describe('what a tick says an agent waits on', () => {
+  it('is what the page then knows, and so is nothing (24)', async () => {
+    let tick: Tick | undefined;
+    const listed = [agent({ status: 'waiting' })];
+    const noop = () => () => {};
+    g.window = { electronAPI: { agent: {
+      list: vi.fn(async () => listed), onOutput: noop, onError: noop, onComplete: noop, onStatus: noop,
+      onTick: (cb: Tick) => { tick = cb; return () => {}; },
+    } } };
+    const hook = mount(() => useElectronAgents());
+    await settle();
+    const waitingOn = { kind: 'permission' as const, text: 'npm test' };
+    tick!([tickItem(listed[0], { status: 'waiting', waitingOn })]);
+    await settle();
+    expect(hook.result.agents[0].waitingOn).toEqual(waitingOn);
+    tick!([tickItem(listed[0], { status: 'waiting' })]);
+    await settle();
+    expect(hook.result.agents[0].waitingOn).toBeUndefined();
+    hook.unmount();
+    delete g.window;
   });
 });
 
@@ -513,6 +546,46 @@ describe('the line answers the question Tars holds', () => {
       expect(all.map(b => b.text)).toEqual(['allow', 'deny', 'ask in terminal']);
       expect((all[2].props as { variant?: string }).variant).toBe('ghost');
       expect((all[0].props as { variant?: string }).variant).not.toBe('ghost');
+    });
+
+    const SCREEN = ['Would you like to run the following command?', '', '$ npm run build', '', '› 1. Yes, proceed (y)', '  2. No'].join('\n');
+    const TYPED = { ...ASK, tool: 'codex', subject: 'Would you like to run the following command?', answerVia: 'typed' as const, screen: SCREEN };
+
+    it('a question read on a screen is written once (21)', () => {
+      const once = mount(() => PermissionAskNotice({ agent: asking({ permissionAsk: { ...TYPED, fields: { dialog: SCREEN } } }), layout: 'window' }));
+      expect(textOf(once.result as never).split('$ npm run build').length - 1).toBe(1);
+      expect(elements(once.result).some(e => 'data-ask-screen' in (e.props ?? {}))).toBe(true);
+      expect(buttons(once.result).map(b => b.text)).toEqual(['allow', 'deny', 'ask in terminal']);
+
+      const more = mount(() => PermissionAskNotice({ agent: asking({ permissionAsk: { ...TYPED, fields: { dialog: SCREEN, folder: '/tmp/harbor' } } }), layout: 'window' }));
+      expect(textOf(more.result as never)).toContain('/tmp/harbor');
+    });
+
+    it('it says how many lines it has beside its time, and only it does (22)', () => {
+      const typed = mount(() => PermissionAskNotice({ agent: asking({ permissionAsk: { ...TYPED, fields: { dialog: SCREEN } } }), layout: 'window' }));
+      // Its time names the day too, any day but the question's own.
+      expect(textOf(typed.result as never)).toMatch(/6 lines · asked (?:on \d+ \w+ )?at \d\d:\d\d/);
+      const one = mount(() => PermissionAskNotice({ agent: asking({ permissionAsk: { ...TYPED, screen: 'Proceed?', fields: { dialog: 'Proceed?' } } }), layout: 'window' }));
+      expect(textOf(one.result as never)).toMatch(/1 line · asked (?:on|at) /);
+      const hook = mount(() => PermissionAskNotice({ agent: asking(), layout: 'window' }));
+      expect(textOf(hook.result as never)).not.toMatch(/lines? · asked (?:on|at) /);
+    });
+
+    it('one Tars cannot allow is written once, its reason under its title, refused or answered in the terminal (23)', () => {
+      const why = 'dialog: Tars has no proof that it is whole on the screen: answer it in its terminal';
+      const held = asking({ permissionAsk: { ...TYPED, fields: { dialog: SCREEN }, withheld: true, withheldWhy: why } });
+      const view = mount(() => PermissionAskNotice({ agent: held, layout: 'window' }));
+      const text = textOf(view.result as never);
+      expect(text.split('$ npm run build').length - 1).toBe(1);
+      expect(text).toContain('Not allowed: the whole question is no longer on its screen. Answer it in the terminal.');
+      expect(text.indexOf('Not allowed')).toBeLessThan(text.indexOf('$ npm run build'));
+      expect(text).not.toMatch(/withheld|no proof|dialog:/);
+      expect(buttons(view.result).map(b => b.text)).toEqual(['deny', 'ask in terminal']);
+
+      const file = asking({ permissionAsk: { ...ASK, tool: 'Write', subject: 'Write /p/a.ts', fields: { file_path: '/p/a.ts' }, withheld: true, withheldWhy: 'content: past what a request carries' } });
+      const hook = mount(() => PermissionAskNotice({ agent: file, layout: 'window' }));
+      expect(textOf(hook.result as never)).toContain('content: past what a request carries');
+      expect(textOf(hook.result as never)).not.toContain('Not allowed');
     });
 
     it('each field by its name, a long one with its size above it (16)', async () => {

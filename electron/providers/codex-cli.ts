@@ -197,16 +197,25 @@ const rolloutFound = new Map<string, string>();
  * The rollout file codex keeps a session in, $CODEX_HOME/sessions/<y>/<m>/<d>/rollout-<time>-<id>.jsonl, under the
  * day the session began, which `codex resume <id>` appends to (measured on 0.163). Looked for first in the days the
  * id itself names (a version 7 id begins with its time in milliseconds), then in every day; undefined when codex has
- * no such session.
+ * no such session. A pass over many sessions hands the same `listed` to each: a folder it has listed is not read again,
+ * so a session with no rollout costs it no more than the others (task-cost.ts). It lives for that pass only.
  */
-export function codexRolloutOf(sessionId: string, home: string = codexHome()): string | undefined {
+export function codexRolloutOf(sessionId: string, home: string = codexHome(), listed?: Map<string, string[]>): string | undefined {
   if (!CODEX_SESSION_ID.test(sessionId)) return undefined;
   const key = `${home}\0${sessionId}`;
   const known = rolloutFound.get(key);
   if (known && fs.existsSync(known)) return known;
   const sessions = path.join(home, 'sessions');
   const suffix = `-${sessionId.toLowerCase()}.jsonl`;
-  const numbered = (dir: string): string[] => { try { return fs.readdirSync(dir).filter(n => /^\d+$/.test(n)); } catch { return []; } };
+  const namesIn = (dir: string): string[] => {
+    let names = listed?.get(dir);
+    if (!names) {
+      try { names = fs.readdirSync(dir); } catch { names = []; }
+      listed?.set(dir, names);
+    }
+    return names;
+  };
+  const numbered = (dir: string): string[] => namesIn(dir).filter(n => /^\d+$/.test(n));
   const days: string[] = [];
   const at = parseInt(sessionId.slice(0, 8) + sessionId.slice(9, 13), 16);
   for (const t of [at - 86_400_000, at, at + 86_400_000]) {
@@ -215,9 +224,7 @@ export function codexRolloutOf(sessionId: string, home: string = codexHome()): s
   }
   for (const y of numbered(sessions)) for (const m of numbered(path.join(sessions, y))) for (const d of numbered(path.join(sessions, y, m))) days.push(path.join(y, m, d));
   for (const day of new Set(days)) {
-    let names: string[];
-    try { names = fs.readdirSync(path.join(sessions, day)); } catch { continue; }
-    const name = names.find(n => n.startsWith('rollout-') && n.toLowerCase().endsWith(suffix));
+    const name = namesIn(path.join(sessions, day)).find(n => n.startsWith('rollout-') && n.toLowerCase().endsWith(suffix));
     if (name) {
       const file = path.join(sessions, day, name);
       rolloutFound.set(key, file);
@@ -395,19 +402,22 @@ export function codexAccepts(binaryPath: string, cliDirs: string[] = []): (flag:
 }
 
 /**
- * The flags a Tars permission mode becomes for codex. Never `--full-auto` (0.163 refuses it, exit 2), nor an
- * approval policy that waits for a person, whom nobody is in an agent's terminal:
+ * The flags a Tars permission mode becomes for codex. Never `--full-auto` (0.163 refuses it, exit 2), nor, in auto and
+ * bypass, an approval policy that waits for a person, whom nobody is in an agent's terminal:
  * - auto: codex's automatic review of each approval (`--approve-for-me`, 0.163) where the installed codex has it,
  *   else no approval asked inside the workspace sandbox (`-a never -s workspace-write`, the stable flags);
  * - bypass: codex's own bypass;
- * - normal: nothing, so codex asks as the user set it to (plan is refused for codex before it gets here).
+ * - normal: codex asks before it writes, and before a command its own sandbox would stop (`-a on-request -s
+ *   read-only`). In `workspace-write`, its default in a git folder, it edits the project without a question. The person
+ *   answers, whoever reviews by the user's own config (`approvals_reviewer`, codex 0.178). Plan is refused for codex
+ *   before it gets here, and what is not a mode asks too.
  */
 export function codexPermissionArgs(mode: string | undefined, accepts: (flag: string) => boolean): string[] {
   if (mode === 'bypass') return ['--dangerously-bypass-approvals-and-sandbox'];
   if (mode === 'auto') {
     return accepts('--approve-for-me') ? ['--approve-for-me'] : ['--ask-for-approval', 'never', '--sandbox', 'workspace-write'];
   }
-  return [];
+  return ['--ask-for-approval', 'on-request', '--sandbox', 'read-only', '-c', 'approvals_reviewer=user'];
 }
 
 /** A model of the account, as codex lists it. */

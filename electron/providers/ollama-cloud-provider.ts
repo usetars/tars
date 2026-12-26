@@ -9,7 +9,7 @@ import type {
   ProviderModel,
   HookConfig,
 } from './cli-provider';
-import { servedPathMatches, roleToolFlags, promptOperand, effortFlag, resumeFlags, shellQuote, keyProviderEnv } from './cli-provider';
+import { servedPathMatches, permissionModeFlag, roleToolFlags, promptOperand, effortFlag, resumeFlags, shellQuote, keyProviderEnv } from './cli-provider';
 import { DATA_DIR } from '../constants';
 import { addMcpServerToJson, removeMcpServerFromJson } from '../utils/mcp-json';
 
@@ -40,6 +40,7 @@ export class OllamaCloudProvider implements CLIProvider {
   readonly id = 'ollama-cloud' as const;
   readonly displayName = 'Ollama Cloud';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   getModels(): ProviderModel[] {
@@ -83,11 +84,7 @@ export class OllamaCloudProvider implements CLIProvider {
 
     if (params.verbose) command += ' --verbose';
 
-    if (params.permissionMode === 'auto') {
-      command += ' --permission-mode auto';
-    } else if (params.permissionMode === 'bypass') {
-      command += ' --permission-mode bypassPermissions';
-    }
+    command += permissionModeFlag(params.permissionMode);
 
     command += roleToolFlags(params.orchestratorMode);
 

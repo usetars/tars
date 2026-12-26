@@ -34,6 +34,7 @@ export class QwenCodeProvider implements CLIProvider {
   readonly id = 'qwen-code' as const;
   readonly displayName = 'Qwen Code';
   readonly binaryName = 'qwen';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.qwen');
 
   /** The user's own models (~/.qwen/settings.json modelProviders), read, never written. */

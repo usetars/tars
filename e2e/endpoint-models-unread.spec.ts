@@ -64,11 +64,9 @@ test('an endpoint whose models are not known says why, in Edit agent, in New age
   });
   await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()));
   const address = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  // A port nobody listens on: opened once to have one of its own, then closed.
-  const closed = http.createServer();
-  await new Promise<void>(r => closed.listen(0, '127.0.0.1', () => r()));
-  const closedAddress = `http://127.0.0.1:${(closed.address() as { port: number }).port}`;
-  await new Promise<void>(r => closed.close(() => r()));
+  // A port nobody listens on: below the range the system hands out for port 0 (32768 on Linux, 49152 on macOS and Windows),
+  // so the app started next cannot be given it for its own debugging port ("HTTP 404" where ECONNREFUSED was expected).
+  const closedAddress = `http://127.0.0.1:${apiPort(32060)}`;
 
   const agentOf = (id: string) => `eeee5555-0000-4000-8000-000000${id.slice(3)}`;
   fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify(CASES.map(c => ({

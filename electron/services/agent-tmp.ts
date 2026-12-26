@@ -18,7 +18,7 @@ import { DATA_DIR } from '../constants';
  *
  * Kept 7 days and 20 GB in all (10 GB when the disk has under 30 GB free),
  * oldest first, or the disk fills up again as it did that night: see
- * enforceTmpRetention.
+ * enforceTmpRetention. An agent's `codex/` stays as long as the agent.
  */
 
 export const TMP_ROOT = path.join(DATA_DIR, 'tmp');
@@ -131,8 +131,8 @@ export interface RetentionDeps {
   now?: () => number;
   /** Agents whose CLI runs now, in a terminal or a delegated run: nothing of theirs is deleted. */
   liveAgentIds: () => string[];
-  /** Every agent of the fleet: a folder of none of them belongs to a deleted agent. */
-  knownAgentIds: () => string[];
+  /** Every agent of the fleet: a folder of none of them belongs to a deleted agent. Null when the fleet could not be read: then, as when it is empty, nothing is deleted. */
+  knownAgentIds: () => string[] | null;
   /** The sessions an agent runs or would resume: their folders in its `c/` are kept while it runs, whatever their age. */
   sessionsOf?: (agentId: string) => string[];
   /** Free space on the disk that holds the root, or null when it cannot be read. */
@@ -217,9 +217,13 @@ async function isRealDir(p: string): Promise<boolean> {
  * `t/`, each Claude Code session folder of its `c/`
  * (`claude-<uid>/<project>/<session>`), and the whole folder of an agent the
  * fleet no longer has, or anything at the top that is not a real folder.
+ * Apart, the `codex/` of each agent of the fleet, which is never a unit: its
+ * databases hold what codex keeps nowhere else (thread names, goals, its
+ * queue, memories).
  */
-async function unitsOf(root: string, known: Map<string, string>): Promise<Array<{ path: string; owner: string }>> {
+async function unitsOf(root: string, known: Map<string, string>): Promise<{ units: Array<{ path: string; owner: string }>; databases: string[] }> {
   const units: Array<{ path: string; owner: string }> = [];
+  const databases: string[] = [];
   for (const top of await childrenOf(root)) {
     const owner = known.get(path.basename(top));
     if (!owner || !(await isRealDir(top))) {
@@ -235,17 +239,19 @@ async function unitsOf(root: string, known: Map<string, string>): Promise<Array<
     };
     await walk(path.join(top, 'c'), 1);
     for (const other of await childrenOf(top)) {
-      if (!['t', 'c'].includes(path.basename(other))) units.push({ path: other, owner });
+      if (path.basename(other) === 'codex') databases.push(other);
+      else if (!['t', 'c'].includes(path.basename(other))) units.push({ path: other, owner });
     }
   }
-  return units;
+  return { units, databases };
 }
 
 /**
  * One pass: deletes what nothing touched for 7 days, or for a day when its
  * agent runs (never the folder of the session it runs or would resume), then
  * the oldest first while the whole is over the cap, nothing of a running agent
- * there. Never through a
+ * there. The `codex/` of an agent of the fleet is never deleted, running or
+ * not, and is out of the cap: its size is logged. Never through a
  * link (a link is deleted as the link it is), nothing outside the root, and
  * nothing at all when the root itself is a link.
  */
@@ -289,7 +295,12 @@ export async function enforceTmpRetention(deps: RetentionDeps): Promise<Retentio
     }
   };
 
-  const known = new Map(deps.knownAgentIds().map((id) => [shortIdOf(id), id] as const));
+  const fleet = deps.knownAgentIds();
+  if (!fleet?.length) {
+    log('[agent-tmp] the agents could not be read, or there are none: no folder is known to be a deleted agent\'s, so nothing is deleted');
+    return result;
+  }
+  const known = new Map(fleet.map((id) => [shortIdOf(id), id] as const));
   const sessionsOf = deps.sessionsOf ?? (() => []);
   /** A folder of a session its agent runs or would resume (`c/<claude-uid>/<project>/<session>`). */
   const isLiveSession = (p: string, owner: string, running: Set<string>): boolean => {
@@ -298,7 +309,14 @@ export async function enforceTmpRetention(deps: RetentionDeps): Promise<Retentio
   };
   const units: Unit[] = [];
   const seen = new Set<string>();
-  for (const { path: p, owner } of await unitsOf(root, known)) {
+  const found = await unitsOf(root, known);
+  const sizes: string[] = [];
+  for (const dir of found.databases) {
+    const m = await measure(dir);
+    sizes.push(`${path.basename(path.dirname(dir))} ${m ? `${m.bytes} bytes` : 'not read'}`);
+  }
+  if (sizes.length > 0) log(`[agent-tmp] codex databases kept with their agents, out of the cap: ${sizes.join(', ')}`);
+  for (const { path: p, owner } of found.units) {
     seen.add(p);
     const last = measures.get(p);
     // Weighed from the last pass while it cannot be deletable yet: touched

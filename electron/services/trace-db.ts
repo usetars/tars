@@ -1,7 +1,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { Worker } from 'worker_threads';
-import { LocalTraceDb } from './trace-db-local';
+import { LocalTraceDb, type LeftOutKept } from './trace-db-local';
+import type { ListRules } from './trace-gate';
 import type { UploadPayload } from './trace-upload';
 
 /**
@@ -21,12 +22,18 @@ import type { UploadPayload } from './trace-upload';
 
 type Asked<F> = F extends (...args: infer A) => infer R ? (...args: A) => Promise<R> : never;
 /** The store's calls that only its own thread may make: pieces, transactions and what it is told at its start. */
-type Inside = 'close' | 'inTransaction' | 'setBodiesDropped' | 'waitForLock' | 'scanTotals' | 'sweepStep' | 'counted' | 'counting' | 'sweeping' | 'removing' | 'exporting';
+type Inside = 'close' | 'inTransaction' | 'waitForLock' | 'scanTotals' | 'sweepStep' | 'expiredBy' | 'counted' | 'counting' | 'sweeping' | 'removing' | 'exporting'
+  | 'leftOut' | 'countingLeftOut' | 'findingLeftOut' | 'readingQueued';
 
 export type TraceDb = { [K in Exclude<keyof LocalTraceDb, Inside>]: Asked<LocalTraceDb[K]> } & {
   /** The sessions that may be used to train models, as the private list says now: from the next call on. */
   setTrainable(traceIds: string[]): Promise<void>;
-  /** Every call made so far answered, and those their answers made: true, or false when `ms` ran out first. */
+  /** What was asked so far that records something of a session, and is not done yet, never is: recording was turned off. */
+  dropWaiting(): void;
+  /**
+   * Every call made so far answered, and those their answers made: true, or false when `ms` ran out first. A count
+   * (COUNTS) is not waited for: it writes nothing, and lets the others by.
+   */
   idle(ms: number): Promise<boolean>;
   /** What was asked is done, then the store is closed. */
   close(): Promise<void>;
@@ -34,12 +41,50 @@ export type TraceDb = { [K in Exclude<keyof LocalTraceDb, Inside>]: Asked<LocalT
   readonly dead: boolean;
 };
 
+/** The calls that record something of a session: dropWaiting drops those still waiting. Its end is not one of them. */
+const RECORDS: ReadonlySet<string> = new Set<keyof LocalTraceDb>([
+  'openTrace', 'openSession', 'setStart', 'setHarnessVersion', 'setEnvironment', 'addEvent', 'addLostDemand', 'linkTask',
+  'applyPrStates', 'applyHarnessCompactions', 'noteTypedInput', 'ingest', 'addIntervention', 'reviseUnknownCut', 'noteToolCall',
+  'addWorkspacePoint', 'addWorkspaceVersion', 'addWorkspaceRename', 'setTurnWorkspace', 'setSurvival',
+  'recordVerdict', 'addVerdictLinks', 'refreshGates',
+]);
+
+/** The calls that only count, in pieces: a quit does not wait for them (idle). */
+const COUNTS: ReadonlySet<string> = new Set<keyof LocalTraceDb>(['readQueued', 'keptLeftOut', 'leftOutOf']);
+
 /** Beside this file once compiled, inside app.asar too, where Electron's worker threads read. */
 const WORKER_FILE = path.join(__dirname, 'trace-db-worker.js');
 
 /** `then` with a call's answer: at once when the store answers in place (a unit test's), else when its thread does. */
 export function whenAnswered<T, R>(answer: T | Promise<T>, then: (value: T) => R | Promise<R>): R | Promise<R> {
   return answer instanceof Promise ? answer.then(then) : then(answer);
+}
+
+/** What went and what is there afterwards; or how many went before it failed, and whether it had begun to delete. */
+export type LeftOutRemoval = { deleted: number; kept: LeftOutKept[] } | { deleted: number; failed: { error: string; nothingDeleted: boolean } };
+type LeftOutCalls = { [K in 'leftOutOf' | 'removeOneLeftOut' | 'keptLeftOut']: (...args: Parameters<LocalTraceDb[K]>) => ReturnType<LocalTraceDb[K]> | Promise<ReturnType<LocalTraceDb[K]>> };
+
+/**
+ * The sessions one harness and model left out are deleted for, on the owner's word: `shown` is the number the window
+ * showed, and nothing goes when there are more by now. They are found first, all of them or none. Then each is one call
+ * of its own, with the list as it stands at that moment: the store reads the session again and leaves it when the list
+ * no longer leaves it out under that model (trace-store.ts removeOneLeftOut). The first failure ends it.
+ */
+export async function removeLeftOut(db: LeftOutCalls, rules: () => ListRules, what: { harness: string; model: string }, shown: number): Promise<LeftOutRemoval> {
+  let deleted = 0;
+  let nothingDeleted = true;
+  try {
+    const found = await db.leftOutOf(rules(), what);
+    if (found.length <= shown) {
+      for (const traceId of found) {
+        nothingDeleted = false;
+        deleted += await db.removeOneLeftOut(rules(), what, traceId);
+      }
+    }
+    return { deleted, kept: await db.keptLeftOut(rules()) };
+  } catch (err) {
+    return { deleted, failed: { error: (err as Error).message, nothingDeleted } };
+  }
 }
 
 export function openTraceDb(file: string, trainable: { has(traceId: string): boolean; all(): string[] }): TraceDb {
@@ -50,10 +95,12 @@ export function openTraceDb(file: string, trainable: { has(traceId: string): boo
 }
 
 function inThread(file: string, trainable: string[]): TraceDb {
-  const worker = new Worker(WORKER_FILE, { name: 'tars-traces', workerData: { file, trainable } });
+  // Counts the times recording was turned off, read by the thread before each call that records.
+  const drops = new Int32Array(new SharedArrayBuffer(4));
+  const worker = new Worker(WORKER_FILE, { name: 'tars-traces', workerData: { file, trainable, drops } });
   // Never what keeps Tars from ending: the quit waits for it on its own (traces-runtime.ts flushTraces).
   worker.unref();
-  const pending = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>();
+  const pending = new Map<number, { call: string; resolve(v: unknown): void; reject(e: Error): void }>();
   let calls = 0;
   let dead = false;
   let closed: Promise<void> | undefined;
@@ -74,16 +121,17 @@ function inThread(file: string, trainable: string[]): TraceDb {
   const ask = (call: string, args: unknown[]) => new Promise<unknown>((resolve, reject) => {
     if (dead || (closed && call !== 'close')) { reject(new Error('the trace store is closed')); return; }
     const id = ++calls;
-    pending.set(id, { resolve, reject });
-    try { worker.postMessage({ id, call, args }); } catch (err) { pending.delete(id); reject(err as Error); }
+    pending.set(id, { call, resolve, reject });
+    try { worker.postMessage({ id, call, args, ...(RECORDS.has(call) ? { drops: Atomics.load(drops, 0) } : {}) }); } catch (err) { pending.delete(id); reject(err as Error); }
   });
   const own: Record<string, unknown> = {
+    dropWaiting: () => { Atomics.add(drops, 0, 1); },
     idle: async (ms: number) => {
       const until = Date.now() + ms;
       for (let quiet = 0; quiet < 3;) {
         if (Date.now() > until) return false;
         // A few turns with nothing asked: an answer may ask for more.
-        quiet = pending.size ? 0 : quiet + 1;
+        quiet = [...pending.values()].some(p => !COUNTS.has(p.call)) ? 0 : quiet + 1;
         await new Promise(r => setTimeout(r, 5));
       }
       return true;
@@ -108,5 +156,5 @@ function inThread(file: string, trainable: string[]): TraceDb {
 
 function inPlace(file: string, trainable: { has(traceId: string): boolean }): TraceDb {
   const db = new LocalTraceDb(file, (traceId) => trainable.has(traceId));
-  return Object.assign(db, { setTrainable: () => undefined, idle: async () => true, dead: false }) as unknown as TraceDb;
+  return Object.assign(db, { setTrainable: () => undefined, dropWaiting: () => undefined, idle: async () => true, dead: false }) as unknown as TraceDb;
 }

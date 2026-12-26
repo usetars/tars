@@ -28,8 +28,7 @@ export type CiOffer =
   | { state: 'not_a_repository' | 'no_remote'; why: string; preview?: { content: string; checks: string[] } }
   | { state: 'not_github' | 'unknown_stack'; why: string };
 
-/** `leads`: what is offered is one line that has an older Claude Code read this file of the project's. */
-export type ClaudeMdOffer = { state: 'offer'; path: string; content: string; leads?: string } | { state: 'present'; path: string };
+export type ClaudeMdOffer = { state: 'offer'; path: string; content: string } | { state: 'present'; path: string };
 
 const CI_BRANCH = 'chore/ci';
 const CI_FILE = path.join('.github', 'workflows', 'ci.yml');
@@ -209,12 +208,15 @@ function claudeMd(projectPath: string, team: readonly TeamMember[], branch: stri
 /** What the window offers for a project: its CI workflow and its instructions file (`file`, instructionsFileFor), or why not. */
 export async function setupOffer(projectPath: string, team: readonly TeamMember[], file: InstructionsFile = 'AGENTS.md'): Promise<{ ci: CiOffer; claudeMd: ClaudeMdOffer }> {
   const has = instructionsOf(projectPath, file);
-  // An AGENTS.md alone, and a Claude Code that does not read it: a CLAUDE.md that imports it, never a second set of rules.
-  const leads = file === 'CLAUDE.md' && has && path.basename(has) === 'AGENTS.md' && exists(path.join(projectPath, has)) ? has.split(path.sep).join('/') : undefined;
+  // An AGENTS.md alone, and a Claude Code that does not read it: a full CLAUDE.md, as 2.1.1 wrote, never an import.
+  // An agent whose folder is a worktree or a subfolder would climb to an importing CLAUDE.md and stop on Claude Code's
+  // question to allow an external CLAUDE.md import (2.1.2).
+  const full = file === 'CLAUDE.md' && has && path.basename(has) === 'AGENTS.md' && exists(path.join(projectPath, has));
   const branch = (await isRepository(projectPath)) ? await localDefault(projectPath) : 'main';
   return {
     ci: await ciOffer(projectPath),
-    claudeMd: leads ? { state: 'offer', path: path.join(projectPath, file), content: `@${leads}\n`, leads }
+    claudeMd: full
+      ? { state: 'offer', path: path.join(projectPath, file), content: claudeMd(projectPath, team, branch) }
       : has ? { state: 'present', path: path.join(projectPath, has) }
         : { state: 'offer', path: path.join(projectPath, file), content: claudeMd(projectPath, team, branch) },
   };
@@ -281,14 +283,14 @@ export function acceptedProject(value: unknown, knownProjects: readonly string[]
  * On the owner's yes: the offered file, at the project's root, never over an instructions file it has, nor beside
  * one. Refused, `path` is the file the project has.
  */
-export async function writeClaudeMd(projectPath: string, team: readonly TeamMember[], file: InstructionsFile = 'AGENTS.md'): Promise<{ path: string; leads?: string } | { error: string; code: 'exists'; path: string }> {
+export async function writeClaudeMd(projectPath: string, team: readonly TeamMember[], file: InstructionsFile = 'AGENTS.md'): Promise<{ path: string } | { error: string; code: 'exists'; path: string }> {
   const offer = (await setupOffer(projectPath, team, file)).claudeMd;
   if (offer.state === 'present') {
     const name = path.relative(projectPath, offer.path);
     return { error: `The project has ${name.startsWith('AGENTS') ? 'an' : 'a'} ${name} already: ${offer.path}. Tars writes nothing over it.`, code: 'exists', path: offer.path };
   }
   fs.writeFileSync(offer.path, offer.content, { flag: 'wx' });
-  return { path: offer.path, ...(offer.leads ? { leads: offer.leads } : {}) };
+  return { path: offer.path };
 }
 
 /** What the first run says of that step: the file written, or the one the project has, by its name. */
@@ -296,7 +298,6 @@ export function claudeMdSaid(projectPath: string, written: Awaited<ReturnType<ty
   const name = path.relative(projectPath, written.path);
   return { done: true, text: 'code' in written
     ? `It has its ${name} already: nothing was written over it.`
-    : written.leads ? `Wrote a one-line ${name}: your version of Claude Code reads ${written.leads} through it.`
     : `Wrote ${name}: the checks, each agent's area, and how a change is delivered.` };
 }
 

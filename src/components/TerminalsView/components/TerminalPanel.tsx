@@ -181,7 +181,7 @@ function TerminalPanel({
 
       {/* Terminal body */}
       <div className="flex-1 min-h-0 overflow-hidden relative bg-background">
-        <div ref={containerRef} className="absolute inset-0" />
+        <div ref={containerRef} className="absolute inset-0 overflow-hidden" />
         {/* Asleep, under the last screen of the CLI it slept in: since when,
             and that a key wakes it; coming back, that its CLI starts again.
             Over the terminal rather than written into it: the screen opens

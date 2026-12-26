@@ -24,7 +24,10 @@ const asar = require('@electron/asar') as { getRawHeader(a: string): { headerSiz
  * K3. `NODE_OPTIONS=--require <file>` loads that file.
  * K4. A byte changed in a file of app.asar that Tars reads at start (electron/dist/main.js), and it starts.
  * K5. `--remote-debugging-port=<port>` answers, even for a moment, or the build starts.
- * K6. A byte changed in an unpacked hook, and it starts; or it quits without naming the file.
+ * K6. A byte changed in an unpacked hook, and it starts; or it quits without naming the file. Or it quits, and another
+ *     program of the machine that opens the port left free answers in its place: the build is said started (matin-2,
+ *     26/12: the refusal in its stderr, and an answer 14 s later). K6 reads the build itself, never a port; elsewhere
+ *     only Tars's own answer counts, while the build runs.
  * K7. An MCP bundle no longer runs on ELECTRON_RUN_AS_NODE (RunAsNode must stay on).
  * K8. The manifest beside the archive changed, and it starts (macOS: Info.plist names another hash).
  * And from the Audit's NO-MERGE on #864 at 0cb65501c6:
@@ -96,10 +99,30 @@ async function everAnswered(port: number, pathName: string, ms: number): Promise
   return false;
 }
 
+/** Whether what listens on this port answers as Tars's API does, not merely answers. */
+async function tarsAnswers(port: number): Promise<boolean> {
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(400) });
+    return res.ok && (await res.json() as { ok?: unknown }).ok === true;
+  } catch {
+    return false;
+  }
+}
+
+/** The last lines of a build that has just quit reach this process a moment after its exit does. */
+const lastLines = () => new Promise((r) => setTimeout(r, 500));
+
+/** Started: its API answered while it ran. A build that has quit has not started, whatever answers on its port. */
 async function startsWithApi(app: string, args: string[], env: Record<string, string> = {}, ms = 60_000) {
   const port = await freePort();
   const run = start(app, args, { DOROTHY_API_PORT: String(port), ...env });
-  const started = await everAnswered(port, '/api/health', ms);
+  const end = Date.now() + ms;
+  let started = false;
+  while (!started && run.exited() === 'running' && Date.now() < end) {
+    started = await tarsAnswers(port) && run.exited() === 'running';
+    if (!started) await new Promise((r) => setTimeout(r, 50));
+  }
+  if (!started) await lastLines();
   return { run, started, port };
 }
 
@@ -198,12 +221,19 @@ test('K6. a byte changed in an unpacked hook stops the start, naming the file', 
   const hooks = path.join(resourcesOf(copy.app), 'app.asar.unpacked', 'hooks');
   const hook = fs.readdirSync(hooks).find((f) => f.endsWith('.sh'))!;
   flipByte(path.join(hooks, hook), 0);
-  const { run, started } = await startsWithApi(copy.app, [], {}, 15_000);
-  keep('K6', { hook, started, stderr: run.stderr().split('\n').filter((l) => /packaged-guard|changed:/.test(l)).slice(0, 5) });
+  const run = start(copy.app, [], { DOROTHY_API_PORT: String(await freePort()) });
+  // What a build that goes on writes on its own output, in K1's words: main.ts went past the guard.
+  const wentOn = () => /Registering app:\/\/ protocol/.test(run.stdout());
+  for (const end = Date.now() + 15_000; run.exited() === 'running' && !wentOn() && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
+  await lastLines();
+  const seen = { pid: run.child.pid, exit: run.exited(), wentOn: wentOn() };
+  keep('K6', { hook, ...seen, stderr: run.stderr().split('\n').filter((l) => /packaged-guard|changed:/.test(l)).slice(0, 5) });
   await stop(run);
   fs.rmSync(copy.dir, { recursive: true, force: true });
-  expect(started).toBe(false);
+  expect(seen.wentOn, 'the build went on past its guard').toBe(false);
   expect(run.stderr()).toContain(`changed: app.asar.unpacked/hooks/${hook}`);
+  // On macOS the box that says why may hold the process until someone closes it.
+  if (process.platform !== 'darwin') expect(seen.exit, 'the code it quit with').toBe(1);
 });
 
 test('K7. an MCP bundle still runs on ELECTRON_RUN_AS_NODE', async () => {

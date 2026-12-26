@@ -1,3 +1,5 @@
+import { isQuitting } from './quit-state';
+
 /**
  * The window's own page when the app's page does not load (the owner's decision of 11/12, "Une ligne et Reload", frame
  * 68-72 of the chapter 1 board; `Window · its page did not load (2.1.0)` in design/tars-redesign.pen). Until 2.1.0 the
@@ -19,7 +21,17 @@
  *   renderer keeps in its own storage, out of reach here, and dark is its default (the window's backgroundColor too).
  *   Geist where the system has it, else the system's font: the app's fonts are behind app:// as well.
  * - Reload is 32 px tall, DESIGN.md's standard control (the frame draws B's 40).
- * Its failures: __tests__/electron/core/load-failure.test.ts; the real window: e2e/window-load-failure.spec.ts.
+ *
+ * The same page when the process that draws the window stops (2.1.3): a crash, no memory left, a kill. It left the
+ * window blank too, while the agents, whose terminals the main process holds, went on.
+ * - "Tars's window stopped.", and Chromium's reason with the exit code: the window did open, so the other title would
+ *   not be true. Reload is the same link.
+ * - Not for a process that ended as asked (`clean-exit`), nor while Tars quits, nor in a window already closed.
+ * - Once: if this page's own process stops, it is not loaded again, which could go on without end. The window is then
+ *   blank until the menu's Reload or Show Tars loads the app (window-manager.ts). The app's page back, the next stop
+ *   is said again.
+ * Its failures: __tests__/electron/core/load-failure.test.ts; the real window: e2e/window-load-failure.spec.ts and
+ * e2e/window-stopped.spec.ts.
  */
 
 /** Chromium's net::ERR_ABORTED: a load another navigation replaced, which is no failure. */
@@ -46,6 +58,12 @@ export function failedResponse(e: { url: string; httpResponseCode: number; httpS
   return { url: e.url, error: `${e.httpResponseCode} ${e.httpStatusText}`.trim() };
 }
 
+/** render-process-gone's report: why the process stopped, or null when it ended as asked. */
+export function stoppedProcess(e: { reason: string; exitCode: number }): string | null {
+  if (e.reason === 'clean-exit') return null;
+  return `${e.reason === 'oom' ? 'out of memory' : e.reason.replace(/-/g, ' ')} · exit code ${e.exitCode}`;
+}
+
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
@@ -70,41 +88,67 @@ const STYLE = [
 ].join('');
 
 /** The page itself, as a data: URL the window loads. Reload goes to `appUrl`. */
-export function loadFailurePage(failure: LoadFailure, appUrl: string): string {
+function pageSaying(title: string, line: string, appUrl: string): string {
   const html = '<!doctype html><html lang="en"><head><meta charset="utf-8">'
     + `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">`
     + `<title>Tars</title><style>${STYLE}</style></head><body><main>`
     + MARK
-    + '<h1>Tars could not open its window.</h1>'
-    + `<p>${escapeHtml(failure.url)} · ${escapeHtml(failure.error)}</p>`
+    + `<h1>${escapeHtml(title)}</h1>`
+    + `<p>${escapeHtml(line)}</p>`
     + `<a href="${escapeHtml(appUrl)}">${ROTATE_CCW}Reload</a>`
     + '</main></body></html>';
   return DATA_PAGE + encodeURIComponent(html);
+}
+
+/** The page of a window whose page did not load. */
+export function loadFailurePage(failure: LoadFailure, appUrl: string): string {
+  return pageSaying('Tars could not open its window.', `${failure.url} · ${failure.error}`, appUrl);
+}
+
+/** The page of a window whose process stopped, `why` from stoppedProcess. */
+export function stoppedPage(why: string, appUrl: string): string {
+  return pageSaying("Tars's window stopped.", why, appUrl);
 }
 
 /** What showLoadFailures needs of the window's webContents. */
 export interface LoadFailureContents {
   on(event: 'did-fail-load', listener: (event: unknown, errorCode: number, errorDescription: string, validatedURL: string, isMainFrame: boolean) => void): unknown;
   on(event: 'did-navigate', listener: (event: unknown, url: string, httpResponseCode: number, httpStatusText: string) => void): unknown;
+  on(event: 'render-process-gone', listener: (event: unknown, details: { reason: string; exitCode: number }) => void): unknown;
   loadURL(url: string): Promise<void>;
+  isDestroyed(): boolean;
 }
 
-/** Puts the page in the window whenever its page does not load (window-manager.ts createWindow). */
+/** Puts the page in the window whenever its page does not load, or its process stops (window-manager.ts createWindow). */
 export function showLoadFailures(contents: LoadFailureContents, appUrl: string): void {
-  const show = (failure: LoadFailure | null): void => {
-    if (!failure) return;
-    console.error(`[window] its page did not load: ${failure.url} · ${failure.error}`);
-    // Once the failed navigation is over: loaded in the same tick, Chromium can abort it with the one it is ending.
+  /** This page is in the window, or on its way there: until another page is, a stop is this page's own. */
+  let showing = false;
+  const load = (page: string): void => {
+    showing = true;
+    // Once the failed navigation is over, or the process gone: loaded in the same tick, Chromium can abort it.
     setTimeout(() => {
-      contents.loadURL(loadFailurePage(failure, appUrl)).catch((err: unknown) => {
+      if (isQuitting() || contents.isDestroyed()) return;
+      contents.loadURL(page).catch((err: unknown) => {
         console.error(`[window] the page saying so did not load either: ${err instanceof Error ? err.message : String(err)}`);
       });
     }, 0);
+  };
+  const show = (failure: LoadFailure | null): void => {
+    if (!failure) return;
+    console.error(`[window] its page did not load: ${failure.url} · ${failure.error}`);
+    load(loadFailurePage(failure, appUrl));
   };
   contents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     show(failedLoad({ errorCode, errorDescription, validatedURL, isMainFrame }));
   });
   contents.on('did-navigate', (_event, url, httpResponseCode, httpStatusText) => {
+    if (!url.startsWith('data:')) showing = false;
     show(failedResponse({ url, httpResponseCode, httpStatusText }));
+  });
+  contents.on('render-process-gone', (_event, details) => {
+    const why = stoppedProcess(details);
+    if (!why || isQuitting()) return;
+    console.error(`[window] its process stopped: ${why}`);
+    if (!showing) load(stoppedPage(why, appUrl));
   });
 }

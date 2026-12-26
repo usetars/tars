@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { parse as parseToml } from 'smol-toml';
-import { launchSandboxed, recordValues, removeHome, stepShot } from './fixture.mjs';
+import { answerNewPrograms, launchSandboxed, recordValues, removeHome, stepShot } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
@@ -28,12 +28,14 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * The artefact: values.json (the file before and after each step), a screenshot, the app's trace with E2E_TRACE=on.
  */
 
+// The user's server is not dorothy-world, which Tars takes out of every CLI at its start when it runs Dorothy's
+// bundle (dead-mcp-servers.ts). The shape is the same: a table with no blank line after it.
 const BEFORE = [
   'model = "gpt-5.3-codex"',
   '',
-  '[mcp_servers.dorothy-world]',
+  '[mcp_servers.atlas]',
   'command = "node"',
-  'args = ["/Users/someone/mcp-world/dist/bundle.js"]',
+  'args = ["/Users/someone/atlas/dist/bundle.js"]',
   '[mcp_servers.docs]',
   'command = "node"',
   'args = ["/Users/someone/docs/dist/bundle.js"]',
@@ -68,6 +70,8 @@ for (const newInterface of [false, true]) {
       env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: port, DOROTHY_E2E: '1' },
     });
     try {
+      // The server saved in 2 is new, so Tars asks (new-program-question.spec.ts).
+      await answerNewPrograms(app, ['Allow']);
       const page = await app.firstWindow();
       await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI);
@@ -79,7 +83,7 @@ for (const newInterface of [false, true]) {
       keep({ deleted, afterDelete, afterDeleteParse: parses(afterDelete) });
       expect(parses(afterDelete), 'config.toml does not parse after the delete').toBeUndefined();
       const parsed = parseToml(afterDelete) as { mcp_servers?: Record<string, { args?: string[] }>; tui?: unknown };
-      expect.soft(parsed.mcp_servers?.['dorothy-world']?.args).toEqual(['/Users/someone/mcp-world/dist/bundle.js']);
+      expect.soft(parsed.mcp_servers?.atlas?.args).toEqual(['/Users/someone/atlas/dist/bundle.js']);
       expect.soft(parsed.mcp_servers?.docs).toBeUndefined();
       expect.soft(parsed.tui).toEqual({ notice: true });
       expect.soft(afterDelete.endsWith('\n')).toBe(true);

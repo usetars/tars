@@ -55,7 +55,8 @@ export interface GwsAuthStatus {
 export interface GwsHandlerDependencies {
   getAppSettings: () => AppSettings;
   setAppSettings: (settings: AppSettings) => void;
-  saveAppSettings: (settings: AppSettings) => void;
+  /** The settings written; else why they were not, for the window to say. */
+  saveAppSettings: (settings: AppSettings) => string | void;
 }
 
 function deriveServicesFromScopes(scopes: string[]): Record<string, ServiceAccess> {
