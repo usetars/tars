@@ -2,6 +2,7 @@ import * as http from 'http';
 import * as https from 'https';
 import * as fs from 'fs';
 import * as path from 'path';
+import { randomUUID } from 'crypto';
 import { HermesConnection, resolveHermesBaseUrl, sessionToken } from '../types/hermes';
 import { DATA_DIR, privatePath } from '../constants';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
@@ -652,7 +653,8 @@ export function safeUploadName(name: string): string {
  * /api/chat/image-upload, which names the file itself and refuses anything
  * that is not an image ("Upload payload must be an image"), and everything
  * else goes through /api/files/upload, which takes the destination path and
- * insists it be absolute or `~`-rooted.
+ * insists it be absolute or `~`-rooted. It writes over what is there, so each
+ * file gets a start of its own: a conversation still names the one before it.
  *
  * Nothing is inlined into the message. The gateway's agent has file tools, so
  * a path is both smaller and more useful than a base64 blob: it can read the
@@ -681,7 +683,7 @@ export async function uploadHermesAttachment(
     : await gatewayCall(conn, '/api/files/upload', {
       method: 'POST',
       timeoutMs: 120_000,
-      body: { path: `~/.hermes/uploads/${name}`, data_url: dataUrl, overwrite: true },
+      body: { path: `~/.hermes/uploads/${randomUUID().slice(0, 8)}-${name}`, data_url: dataUrl, overwrite: true },
     });
 
   if (status >= 300) return refused(status, errorDetail(status, body).slice(0, 200));
