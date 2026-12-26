@@ -4,6 +4,7 @@ import type { AppSettings } from '../types';
 import { FileNotReadError, clearToWrite, jsonObject, readKeptFile } from '../utils/kept-file';
 import { describeSecretFileError } from '../utils/secret-file';
 import { approvalsAsHeld } from './endpoint-approvals';
+import { withPastedKeys } from './own-key-route';
 import { sentryTokenOutOf, sentryTokenReads, sentryTokenUnread, settingsToSave } from './sentry-token';
 import { keysOf, migrateSecrets, readKeys, readSecretsFile, saveSettingsSplit, switchOnUntouched } from './settings-secrets';
 import { retireTelegramBot, withoutRetiredSettings } from './telegram-retired';
@@ -67,10 +68,13 @@ export function mergeAsked(before: unknown, asked: unknown, real: unknown): unkn
   return asked;
 }
 
-/** The traces' settings are always handed whole, defaults included: what changed is told against those defaults. */
+/**
+ * The traces' settings are always handed whole, defaults included: what changed is told against those defaults. A
+ * service's key pasted meanwhile counts for the agents that stay on OpenRouter, whose record is back (own-key-route.ts).
+ */
 function settingsWithAsked(before: AppSettings, asked: AppSettings, real: AppSettings): AppSettings {
   const from = asked.traces && !before.traces ? { ...before, traces: traceSettingsOf(before) } : before;
-  return mergeAsked(from, asked, real) as AppSettings;
+  return withPastedKeys(mergeAsked(from, asked, real) as AppSettings);
 }
 
 /** The files, as Tars holds them: the keys out of ~/.tars first, before anything reads one. */

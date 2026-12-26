@@ -1496,7 +1496,8 @@ While `app-settings.json` cannot be read, an agent on MiMo, Qwen, NVIDIA or Nous
 key and OpenRouter's are set: that file says which of the two it runs on (`keptOnOpenRouter`). The agent says so, and
 its waiting tasks stay in its queue. Refused, the file is read again by itself and the agent starts then. Damaged, it
 holds nothing to come back: save any setting to write it anew, and these agents then run on OpenRouter until their
-service's key is pasted again.
+service's key is pasted again. That key pasted while the file cannot be read counts too, once it is read or written
+anew.
 
 If the fleet comes back empty:
 

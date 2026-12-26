@@ -35,10 +35,32 @@ export function keepOnOpenRouter(settings: AppSettings, agents: Iterable<{ id: s
   for (const { id, provider } of agents) {
     if (provider && Object.hasOwn(READ_SINCE_213, provider) && settings.openRouterApiKey && settings[READ_SINCE_213[provider as Service]]) kept[id] = provider;
   }
-  return { ...settings, keptOnOpenRouter: kept };
+  return withPastedKeys({ ...settings, keptOnOpenRouter: kept });
 }
 
 /** The record once a service's key is pasted: the person's decision that its agents use it. */
-export function releasedBy(field: string, kept: Record<string, string>): Record<string, string> {
+function releasedBy(field: string, kept: Record<string, string>): Record<string, string> {
   return Object.fromEntries(Object.entries(kept).filter(([, service]) => READ_SINCE_213[service as Service] !== field));
+}
+
+/**
+ * The settings once a key is pasted. While the record is missing (routeUnknown) the decision is kept beside it, in the
+ * settings themselves, so that it follows them however they come back: read again, written anew, or as Tars quits.
+ */
+export function withKeyPasted(settings: AppSettings, field: string): AppSettings {
+  if (!(Object.values(READ_SINCE_213) as string[]).includes(field)) return settings;
+  return withPastedKeys({ ...settings, ownKeysPasted: [...new Set([...pastedIn(settings), field])] });
+}
+
+/** The keys pasted while the record was missing, applied to it once it is there. */
+export function withPastedKeys(settings: AppSettings): AppSettings {
+  if (!settings.keptOnOpenRouter || !settings.ownKeysPasted) return settings;
+  const { ownKeysPasted: _applied, ...rest } = settings;
+  void _applied;
+  return { ...rest, keptOnOpenRouter: pastedIn(settings).reduce((kept, field) => releasedBy(field, kept), settings.keptOnOpenRouter) };
+}
+
+/** app-settings.json is in ~/.tars, which every agent can write: anything but a list is none. */
+function pastedIn(settings: AppSettings): string[] {
+  return Array.isArray(settings.ownKeysPasted) ? settings.ownKeysPasted : [];
 }
