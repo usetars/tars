@@ -692,8 +692,8 @@ async function handleMessages(
       headers,
       body: JSON.stringify(openAIBody),
       signal,
-      // The conversation follows no redirect away from the address it is sent to.
-      ...(second ? { redirect: 'manual' as const } : {}),
+      // The conversation follows no redirect away from an address that is in this file; the user's own server may.
+      ...(upstreamId === 'custom' ? {} : { redirect: 'manual' as const }),
     });
   } catch (err) {
     if (signal.aborted) throw err;
