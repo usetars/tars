@@ -1129,9 +1129,10 @@ export interface TraceSettings {
   record: boolean;
   /** The projects an earlier 2.1.0 build traced: read by nothing since the two switches, kept on disk. */
   projects: string[];
-  /** Every recorded session is kept: Tars deletes none by its days nor by the cap (services/trace-limits.ts). */
+  /** Every recorded session is kept: Tars deletes none by its days (services/trace-limits.ts). */
   keepAll: boolean;
-  /** The two limits: so high while `keepAll` that a Tars that knows nothing of it deletes nothing either. */
+  /** The two limits: so high while `keepAll` that a Tars that knows nothing of it deletes nothing either. The days
+   *  delete; `capBytes` is an earlier Tars's size cap, which this one deletes nothing by. */
   capBytes: number;
   retentionDays: number;
   /** While `keepAll`: the owner's two limits, which come back when it is turned off. */

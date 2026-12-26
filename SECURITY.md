@@ -1963,7 +1963,7 @@ else.
 - They hold sessions in full: prompts, files read, tool results.
 - They also hold the versions of each file a traced turn changed, compressed, to count how many of its lines last.
   Those never leave the store: not in the export, not in the read API, not in the upload. They are deleted with
-  their session and count against the cap.
+  their session.
 - Reading the agent's checkout for that never writes into it: every git call goes through safeGit with
   `--no-optional-locks` (no index refresh, no index.lock) and only reads (`rev-parse`, `ls-files`, `diff-files`,
   `cat-file`, `ls-tree`, `merge-base`, `show-ref`); a dirty file is read and hashed by Tars, never written as an
@@ -1986,10 +1986,11 @@ else.
   owner sends from an agent's pane (the field's words when Enter is pressed alone), kept beside them: those older than
   7 days go whenever the next words are noted, and all of a session's go with it. The upload sends a turn's author by kind and what was done to the turn (its
   interventions: kinds, times, delays), never these words apart from the messages they are.
-- What is kept is bounded: off by default for every project and every agent, a size cap and a retention set in
-  Settings, and a delete in the back-office. The owner may choose to keep every session: Tars then deletes none by
+- What is kept is bounded: off by default for every project and every agent, a retention, 30 days
+  unless changed, and a delete in the back-office. No size bounds it: recording stops when less than 5 GiB is free on
+  the disk, and nothing is deleted for room. The owner may choose to keep every session: Tars then deletes none by
   itself.
-- A deleted session leaves a tombstone: its id, why it went (user, retention, cap) and when, nothing of its content.
+- A deleted session leaves a tombstone: its id, why it went (user, retention, or cap from a Tars before 2.1.3) and when, nothing of its content.
   The reader's token lists them at `GET /api/traces/deletions`, so the reader deletes its copies. They are kept 365
   days; one still owed to the back-office stays until it is sent.
 
@@ -2122,7 +2123,7 @@ recordings on, in Settings, General, Session recording, after a confirmation tha
   (`DELETE /v1/sessions/{id}`, the install's token), first in each pass and retried as every other call. It goes with
   sharing off as well, since it carries only the id of a session the back-office already holds, and only to the
   install the session went to, at the address set; never while a whole deletion is owed or under way. A session the
-  cap removes stays there: the cap frees this disk and says nothing of the data. "Sent" starts at the session's first
+  size cap of a Tars before 2.1.3 removed stays there: it freed this disk and said nothing of the data. "Sent" starts at the session's first
   upload call, so one deleted while its batches land, or after a pass that failed half way, is owed its delete too. A
   new install, a whole deletion that went through, or an install that is gone forgets the deletes owed to the old one.
 

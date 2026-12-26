@@ -31,21 +31,20 @@ import type { StartContext } from './start-context';
  *   (noteTypedInput). A turn takes the author whose words its instruction holds; a closed model's words set `mixed`;
  *   a turn nobody can be found for is `unknown` and counted in `unknown_turns`, which an external trace
  *   reader may filter out. Unknown never sets `mixed`.
- * - **Cap and retention**: sweep() deletes ended sessions until the store is under its cap, the ones the back-office
- *   holds in full, then in part, then the ones never sent, the oldest first in each, and any ended session past its
- *   days; an open session is never deleted by either. Past the cap with only open sessions left, bodies are no longer written
- *   (setBodiesDropped) and the requests' metadata still is.
- * - **Tombstones**: every session deleted (the user's delete, retention, the cap) leaves its id, why it went and when,
+ * - **Retention**: sweep() deletes the ended sessions past their days, never an open one, and never one for the size of
+ *   the store, which no number holds. A Tars before 2.1.3 had a size cap: it left requests without their messages
+ *   (`bodies_dropped`), which are still read, and tombstones filed under `cap`.
+ * - **Tombstones**: every session deleted (the user's delete, retention) leaves its id, why it went and when,
  *   in the same transaction, and nothing else of it, so every copy can follow: a reader of the loopback read API
  *   (deletions(), GET /api/traces/deletions) and the back-office, which the uploader owes a per-session delete for a
- *   session it sent and the user or retention deleted (`owed`; the cap frees this disk and says nothing of the data).
+ *   session it sent and the user or retention deleted (`owed`).
  *   "Sent" is from the session's first upload call on (markSending): a delete while its batches land is owed too.
  *   A tombstone is kept TOMBSTONE_DAYS, then pruned by the sweep; one still owed stays until it is sent, or until what
  *   was sent is forgotten (resetUploads: a new install, or a whole deletion that went through, covers it).
  *
  * - **Workspace** (turn-workspace.ts): per turn, the agent's checkout at its start and end (HEAD, a tree hash), its
  *   files and lines, and the share of its added lines that survive; the file versions kept to count that stay here,
- *   local only, counted against the cap and deleted with the session.
+ *   local only, and deleted with the session.
  *
  * - **Size** (P0 of 20/12): kept in `store_totals` by the store's own triggers, in the transaction of each write, never
  *   summed: at 2 GB a sum read the whole table, for each request. What 2.1.0 wrote is counted once, a piece at a time.
@@ -296,7 +295,7 @@ export interface TraceFilter {
 
 export interface TraceTotals { count: number; bytes: number; tokensIn: number; tokensCached: number; tokensOut: number }
 
-/** Why a session went: the user deleted it, it passed its days (retention), or the store passed its cap. */
+/** Why a session went: the user deleted it, it passed its days (retention), or a Tars before 2.1.3 took it for its size cap. */
 export type TraceDeletionReason = 'user' | 'retention' | 'cap';
 /** A tombstone as a reader gets it: the back-office's deletions feed's fields (the upload API v1), one install. */
 export interface TraceDeletion { sessionId: string; reason: TraceDeletionReason; at: number }
@@ -630,7 +629,7 @@ const ADDED_COLUMNS: ReadonlyArray<readonly [table: string, column: string, type
   ['traces', 'compactions_omitted', 'INTEGER'],
   // A store made before the training stamp (trace feature A5) gets its column; its sessions then read false.
   ['traces', 'training', 'INTEGER'],
-  // What a request's links to its messages, its history keys and its parameters weigh, which the cap leaves out
+  // What a request's links to its messages, its history keys and its parameters weigh, which the size leaves out
   // (COUNTED); none on a request 2.1.0 or 2.1.1 wrote.
   ['requests', 'link_bytes', 'INTEGER'],
   // Why a session's branch is not checked again (state 'never'), and its checks begun in a row that never ended: none
@@ -639,16 +638,16 @@ const ADDED_COLUMNS: ReadonlyArray<readonly [table: string, column: string, type
   ['workspace_final', 'unfinished', 'INTEGER'],
 ];
 
-/** Per request, what the cap counts on top of its blobs: the rows themselves. */
+/** Per request, what the size counts on top of its blobs: the rows themselves. */
 const ROW_BYTES = 512;
 
 /**
- * What the store's size is made of, per table: the bytes a row counts for (`X` is the row). It is what 2.1.1 counted, so
- * the same work reaches the cap when it did then: an update never makes a session go sooner (BAC-1113).
+ * What the store's size is made of, per table: the bytes a row counts for (`X` is the row). It is what 2.1.1 counted
+ * (BAC-1113): this Tars deletes nothing by it, but an earlier one opened later goes by the same totals.
  *
  * Left out: what a request's links to its messages, its history keys and its parameters weigh. They are most of the
- * file, a history being linked again by every request, and counting them would bring the cap several times sooner and
- * delete sessions 2.1.1 kept, some never sent. The weight stays written with each request (`link_bytes`), to be read.
+ * file, a history being linked again by every request, and counted they would make that earlier Tars delete sessions
+ * several times sooner, some never sent. The weight stays written with each request (`link_bytes`), to be read.
  */
 const COUNTED: Readonly<Record<string, string>> = {
   blobs: 'X.stored',
@@ -718,15 +717,8 @@ CREATE INDEX IF NOT EXISTS requests_tools ON requests(tools_hash);
  */
 const LINK_BYTES = 235;
 
-/** What a sweep holds the store to. `keepAll`: it deletes no session, whatever the two numbers say (trace-limits.ts). */
-export interface SweepLimits { capBytes: number; retentionDays: number; keepAll?: boolean; now: number }
-
-/**
- * The order the cap takes ended sessions in (`t`, with its row `u` of uploads): what the back-office holds goes first,
- * since a session never sent is nowhere else. One sent in part comes between, since deleting it loses less than one
- * never sent and more than one sent in full. Sequence 0 is a sending only begun (markSending): it counts as never sent.
- */
-const CAP_ORDER = 'CASE WHEN COALESCE(u.uploaded_seq, 0) = 0 THEN 2 WHEN u.uploaded_seq < t.updated_seq THEN 1 ELSE 0 END, t.started_at ASC';
+/** What a sweep deletes by: the days alone. `keepAll`: it deletes no session, whatever they say (trace-limits.ts). */
+export interface SweepLimits { retentionDays: number; keepAll?: boolean; now: number }
 
 /** How long after its end a session's branch is still watched for a merge or a deletion (as the PR watch, 14 days). */
 const WORKSPACE_FINAL_DAYS = 14;
@@ -968,7 +960,6 @@ interface SendFacts { seq: number; upto: number; startedAt: number; of: Omit<Que
 
 export class TraceStore {
   private db: Database.Database;
-  private bodiesDropped = false;
   private keepsEvery = false;
   /** What decides whether each session may be sent, or is left out, kept from one count to the next: only what is new is read. Never what a deletion goes by. */
   private readonly sendFacts = new Map<string, SendFacts>();
@@ -1003,7 +994,7 @@ export class TraceStore {
   }
 
   /**
-   * The store's size as the cap counts it, kept as it is written: undefined while the rows of a store 2.1.0 wrote are
+   * The store's size (COUNTED), kept as it is written: undefined while the rows of a store 2.1.0 wrote are
    * not all counted yet (scanTotals), never a part of it.
    */
   bytes(): number | undefined {
@@ -1032,15 +1023,9 @@ export class TraceStore {
     this.db.close();
   }
 
-  /** Past the cap with nothing left to delete: metadata only, until a sweep makes room. */
-  setBodiesDropped(dropped: boolean): void {
-    this.bodiesDropped = dropped;
-  }
-
-  /** Whether every session is kept, from this call on: a sweep under way deletes no other, and requests keep their messages. */
+  /** Whether every session is kept, from this call on: a sweep under way deletes no other. */
   keepEvery(on: boolean): void {
     this.keepsEvery = on;
-    if (on) this.bodiesDropped = false;
   }
 
   private nextSeq(): number {
@@ -1649,7 +1634,7 @@ export class TraceStore {
   }
 
   /**
-   * A file's version at a boundary, kept to measure survival: compressed, local only, counted against the cap and
+   * A file's version at a boundary, kept to measure survival: compressed, local only, counted in the store's size and
    * deleted with the session. Past WORKSPACE_KEPT_BYTES for the session its text is not kept (unknown, never 0).
    */
   addWorkspaceVersion(traceId: string, index: number, filePath: string, v: StoredVersion | null): void {
@@ -2105,9 +2090,8 @@ export class TraceStore {
     let added = 0;
     let links = 0;
     let newMessages = 0;
-    const dropped = this.bodiesDropped;
     let toolsHash: string | undefined;
-    if (req && !dropped) {
+    if (req) {
       if (req.system !== undefined) added += this.putBlob(req.system).added;
       if (req.tools) { const t = this.putBlob(req.tools); toolsHash = t.hash; added += t.added; }
       const link = this.db.prepare('INSERT INTO request_messages (request_id, position, message_hash, direction) VALUES (?, ?, ?, ?)');
@@ -2124,8 +2108,6 @@ export class TraceStore {
         link.run(requestId, req.input.length, b.hash, 'output');
         links++;
       }
-    } else if (req?.tools) {
-      toolsHash = hashOf(req.tools);
     }
     let toolErrors = 0;
     if (req && rec.surface === 'anthropic_messages' && !opens) {
@@ -2154,7 +2136,7 @@ export class TraceStore {
       // A request the harness or Tars cut is no error of the endpoint's: its cancel says what happened. One the
       // endpoint or the proxy cut keeps its error (trace feature B3).
       rec.status, cutByCaller ? null : rec.error ?? resp.error ?? null, resp.finishReason ?? null, req?.stream ? 1 : 0, rec.requestBody.length, rec.responseBody.length,
-      newMessages, rec.attempts, rec.heldMs, dropped ? 1 : 0, typeof rec.liveSessions === 'number' ? rec.liveSessions : null,
+      newMessages, rec.attempts, rec.heldMs, 0, typeof rec.liveSessions === 'number' ? rec.liveSessions : null,
       rec.timing?.rttMs ?? null, rec.timing?.clockOffsetMs ?? null, rec.timing?.queueMs ?? null, rec.timing?.upstreamMs ?? null,
       rec.cancel ? JSON.stringify(rec.cancel) : null, reset ? JSON.stringify(reset) : null,
       keys, linkBytes);
@@ -2203,11 +2185,11 @@ export class TraceStore {
   /**
    * How this request's history rewrites the last main request's (trace-wire.ts historyRewrite), or nothing: never for a
    * history kept server-side (`previous_response_id`, only the new items sent), nor when either request's bodies were
-   * not kept (past the cap: nothing to compare). The tokens it dropped: the earlier prompt less this one, as the
+   * not kept (by a Tars before 2.1.3, past its size cap: nothing to compare). The tokens it dropped: the earlier prompt less this one, as the
    * endpoint counted them, when both are known and it shrank.
    */
   private rewriteOf(rec: WireRecord, req: NonNullable<ReturnType<typeof parseRequest>>, promptTokens: number, harness: string): { reset?: ContextReset; kept?: boolean; again: boolean } | undefined {
-    if (this.bodiesDropped || req.params.previous_response_id !== undefined) return undefined;
+    if (req.params.previous_response_id !== undefined) return undefined;
     const prev = this.db.prepare(`SELECT request_id, tokens_in, history_keys FROM requests WHERE trace_id = ? AND side = 0 AND bodies_dropped = 0
       AND history_keys IS NOT NULL ORDER BY rowid DESC LIMIT 1`).get(rec.traceId) as Row | undefined;
     const keys = jsonOf<string[]>(prev?.history_keys) ?? [];
@@ -2426,13 +2408,13 @@ export class TraceStore {
    * The store's size (bytes()), counts, and per project the sessions and the bytes they wrote first. A blob shared by
    * two projects counts for the one that wrote it.
    */
-  stats(): { bytes: number; sessions: number; requests: number; blobs: number; oldest?: number; bodiesDropped: boolean; byProject: Array<{ projectPath: string; sessions: number; bytes: number }> } {
+  stats(): { bytes: number; sessions: number; requests: number; blobs: number; oldest?: number; byProject: Array<{ projectPath: string; sessions: number; bytes: number }> } {
     // An older store's rows counted to the last first: its size is never said in part.
     while (!this.scanTotals(SCAN_ROWS)) { /* the next piece */ }
     const counts = new Map((this.db.prepare('SELECT src, n FROM store_totals').all() as Array<{ src: string; n: number }>).map(r => [r.src, r.n]));
     const t = this.db.prepare('SELECT COUNT(*) AS n, MIN(started_at) AS oldest FROM traces').get() as { n: number; oldest: number | null };
     const byProject = this.db.prepare('SELECT project_path AS projectPath, COUNT(*) AS sessions, COALESCE(SUM(bytes), 0) AS bytes FROM traces GROUP BY project_path ORDER BY project_path').all() as Array<{ projectPath: string; sessions: number; bytes: number }>;
-    return { bytes: this.bytes() ?? 0, sessions: t.n, requests: counts.get('requests') ?? 0, blobs: counts.get('blobs') ?? 0, oldest: t.oldest ?? undefined, bodiesDropped: this.bodiesDropped, byProject };
+    return { bytes: this.bytes() ?? 0, sessions: t.n, requests: counts.get('requests') ?? 0, blobs: counts.get('blobs') ?? 0, oldest: t.oldest ?? undefined, byProject };
   }
 
   /**
@@ -2549,65 +2531,33 @@ export class TraceStore {
   }
 
   /**
-   * Retention, then the cap: the ended sessions sent whole, then those sent in part, then those never sent, the oldest
-   * first in each. Past the cap with only open sessions, bodies stop. With every session kept (`keepAll`), neither
-   * deletes one and bodies never stop. Then the tombstones past TOMBSTONE_DAYS go, but for those still owed to the
-   * back-office.
+   * Retention: the ended sessions past their days go, never one for the size of the store. With every session kept
+   * (`keepAll`), none goes. Then the tombstones past TOMBSTONE_DAYS go, but for those still owed to the back-office.
    */
-  sweep(o: SweepLimits): { deleted: number; bodiesDropped: boolean } {
-    while (!this.scanTotals(SCAN_ROWS)) { /* the size first: the cap is held on the whole of it */ }
+  sweep(o: SweepLimits): { deleted: number } {
     let deleted = 0;
-    for (;;) {
-      const step = this.sweepStep(o);
-      deleted += step.deleted;
-      if (!step.more) return { deleted, bodiesDropped: step.bodiesDropped };
-    }
+    while (this.sweepStep(o).deleted) deleted++;
+    return { deleted };
   }
 
   /**
    * One piece of a sweep: one session at most, in its own transaction, so that what else waits for the store goes in
-   * between two. `more` until there is nothing left to delete. A size not whole yet holds no cap: only retention runs.
+   * between two. None deleted: there is nothing left to delete.
    */
-  sweepStep(o: SweepLimits): { deleted: number; bodiesDropped: boolean; more: boolean } {
+  sweepStep(o: SweepLimits): { deleted: number } {
     return this.db.transaction(() => {
-      const size = this.bytes();
-      const keep = o.keepAll === true || this.keepsEvery;
-      const expired = keep ? undefined : this.db.prepare('SELECT trace_id FROM traces WHERE ended_at IS NOT NULL AND ended_at < ? LIMIT 1').get(o.now - o.retentionDays * 86_400_000) as Row | undefined;
-      const over = !keep && size !== undefined && size > o.capBytes;
-      const first = !expired && over ? this.db.prepare(`SELECT t.trace_id FROM traces t LEFT JOIN uploads u ON u.trace_id = t.trace_id WHERE t.ended_at IS NOT NULL
-        ORDER BY ${CAP_ORDER} LIMIT 1`).get() as Row | undefined : undefined;
-      const next = expired ?? first;
-      if (next) return { deleted: this.deleteTraces([String(next.trace_id)], expired ? 'retention' : 'cap', o.now), bodiesDropped: this.bodiesDropped, more: true };
+      const expired = o.keepAll === true || this.keepsEvery ? undefined
+        : this.db.prepare('SELECT trace_id FROM traces WHERE ended_at IS NOT NULL AND ended_at < ? LIMIT 1').get(o.now - o.retentionDays * 86_400_000) as Row | undefined;
+      if (expired) return { deleted: this.deleteTraces([String(expired.trace_id)], 'retention', o.now) };
       this.db.prepare('DELETE FROM tombstones WHERE owed = 0 AND at < ?').run(o.now - TOMBSTONE_DAYS * 86_400_000);
-      if (size !== undefined) this.bodiesDropped = over;
-      return { deleted: 0, bodiesDropped: this.bodiesDropped, more: false };
+      return { deleted: 0 };
     }).immediate();
   }
 
-  /** The ended sessions as a sweep takes them, those past their days first, and the open ones, which it never takes. */
-  sweepOrder(o: SweepLimits): { ended: Array<{ traceId: string; startedAt: number; expired: boolean }>; open: string[] } {
-    const ended = this.db.prepare(`SELECT t.trace_id, t.started_at, t.ended_at < ? AS expired FROM traces t LEFT JOIN uploads u ON u.trace_id = t.trace_id
-      WHERE t.ended_at IS NOT NULL ORDER BY expired DESC, ${CAP_ORDER}`).all(o.now - o.retentionDays * 86_400_000) as Row[];
-    const open = this.db.prepare('SELECT trace_id FROM traces WHERE ended_at IS NULL').all() as Row[];
-    return { ended: ended.map(r => ({ traceId: String(r.trace_id), startedAt: num(r.started_at), expired: r.expired === 1 })), open: open.map(r => String(r.trace_id)) };
-  }
-
-  /**
-   * What the store's size loses when the session goes and those that hold `others` are still there: its rows, and the
-   * blobs it alone still holds, which are added to `others`.
-   */
-  freedBy(traceId: string, others: Set<string>): number {
-    let freed = 0;
-    for (const [table, bytes] of Object.entries(COUNTED)) {
-      if (table === 'blobs') continue;
-      freed += num((this.db.prepare(`SELECT COALESCE(SUM(${bytes.replaceAll('X.', 'x.')}), 0) AS n FROM ${table} x WHERE x.trace_id = ?`).get(traceId) as Row).n);
-    }
-    const stored = this.db.prepare('SELECT stored FROM blobs WHERE hash = ?');
-    for (const h of this.blobsOf(traceId)) {
-      if (others.has(h)) continue;
-      others.add(h);
-      freed += num((stored.get(h) as Row | undefined)?.stored);
-    }
-    return freed;
+  /** The sessions a sweep by these days would delete now: how many, and the start of the first and of the last (0 with none). */
+  expiredBy(o: SweepLimits): { sessions: number; from: number; to: number } {
+    const r = this.db.prepare('SELECT COUNT(*) AS n, MIN(started_at) AS first, MAX(started_at) AS last FROM traces WHERE ended_at IS NOT NULL AND ended_at < ?')
+      .get(o.now - o.retentionDays * 86_400_000) as Row;
+    return { sessions: num(r.n), from: num(r.first), to: num(r.last) };
   }
 }

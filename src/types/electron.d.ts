@@ -3567,7 +3567,7 @@ export interface ElectronAPI {
      *  consent's file can be neither removed nor emptied, the words say a restart would share again instead).
      *  Recording turned off stops the sessions already open too, and nothing more of them is written; turned on again,
      *  a conversation that ran meanwhile stays out until a new one begins (agentsRecording). */
-    /** `keepAll`: every recorded session is kept, by no days and no cap. Turned off, or with a number lowered, a patch
+    /** `keepAll`: every recorded session is kept, whatever its days. Turned off, or with the days lowered, a patch
      *  that would delete sessions changes nothing: it answers `wouldDelete`. The same patch with `confirmDeletes`, that
      *  number of sessions, then changes the settings and deletes them; with more to delete by then, it asks again. */
     setSettings: (s: { record?: boolean; projects?: string[]; keepAll?: boolean; capBytes?: number; retentionDays?: number; confirmDeletes?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => Promise<{ ok: true; settings: TraceSettingsView; unsaved?: string } | { ok: false; error: string; wouldDelete?: TraceWouldDelete }>;
@@ -3769,6 +3769,7 @@ export interface TraceSettingsView {
   projects: string[];
   /** Every recorded session is kept: the two limits below are then so high that nothing meets them, not to be shown. */
   keepAll: boolean;
+  /** An earlier Tars's size cap, kept for it: nothing is deleted by it, and it is not to be shown as a limit. */
   capBytes: number;
   retentionDays: number;
   /** While `keepAll`: the owner's two limits, which come back when it is turned off. */
@@ -4012,15 +4013,16 @@ export interface TraceRecordingState {
 
 export interface TraceStats {
   bytes: number;
-  /** Every recorded session is kept: `bytes` is held to no cap. */
+  /** Every recorded session is kept, whatever its days. */
   keepAll: boolean;
+  /** An earlier Tars's size cap: `bytes` is held to no number. */
   capBytes: number;
   retentionDays: number;
   sessions: number;
   requests: number;
   oldest?: number;
-  /** Past the cap with only open sessions: metadata kept, bodies dropped. */
-  bodiesDropped: boolean;
+  /** Never sent since 2.1.3: every request keeps its messages. To go with the Traces page's notice « At the cap ». */
+  bodiesDropped?: boolean;
   byProject: Array<{ projectPath: string; sessions: number; bytes: number }>;
 }
 

@@ -1303,15 +1303,15 @@ function changed(): void {
   changedTimer.unref?.();
 }
 
-/** A sweep asked for while one runs, by each request past the cap: one more after it, not one for each. */
+/** A sweep asked for while one runs: one more after it, not one for each. */
 let sweeping: 'no' | 'once' | 'again' = 'no';
 let sweepWaiters: Array<() => void> = [];
 /** The sweeps under way, branch checks included: two may overlap, and they are one step of the safe-start record. */
 let sweepsUnderWay = 0;
 
 /**
- * A sweep nobody asked for, by the hour or for a request past the cap: none in a launch that skips the start's, which
- * would run what that launch was told to leave out. The user's own (the traces' settings saved) calls sweepTraces.
+ * A sweep nobody asked for, by the hour: none in a launch that skips the start's, which would run what that launch was
+ * told to leave out. The user's own (the traces' settings saved) calls sweepTraces.
  */
 function sweepByItself(): void {
   if (!deps?.startupSweep?.skip) void sweepTraces();
@@ -1365,9 +1365,9 @@ function keepAllWithoutSettings(): void {
 }
 
 /** What a sweep by these limits would delete now, without deleting it. */
-export function sessionsToDelete(limits: OwnLimits): WouldDelete | Promise<WouldDelete> {
+export function sessionsToDelete(limits: Pick<OwnLimits, 'retentionDays'>): WouldDelete | Promise<WouldDelete> {
   if (!store && !fs.existsSync(TRACES_DB_FILE)) return { sessions: 0, from: 0, to: 0 };
-  return traceStore().wouldDelete({ capBytes: limits.capBytes, retentionDays: limits.retentionDays, now: Date.now() });
+  return traceStore().wouldDelete({ retentionDays: limits.retentionDays, now: Date.now() });
 }
 
 export function sweepTraces(): Promise<void> {
@@ -1386,7 +1386,7 @@ export function sweepTraces(): Promise<void> {
   const swept = new Promise<void>((resolve) => {
     let done = false;
     const finish = () => { if (done) return; done = true; resolve(); };
-    ask('', () => traceStore().sweep({ keepAll: t.keepAll, capBytes: t.capBytes, retentionDays: t.retentionDays, now: Date.now() }), (r) => {
+    ask('', () => traceStore().sweep({ keepAll: t.keepAll, retentionDays: t.retentionDays, now: Date.now() }), (r) => {
       if (r.deleted) changed();
       // The private list of sessions whose training is off keeps only the sessions the store still holds.
       pruneAllowed();
@@ -1571,12 +1571,7 @@ function ensureProxy(): void {
       if (!requestRecorded(rec)) return;
       if (!traceRecordingAllowed()) return;
       ask(`a request of ${rec.traceId} was not recorded`, () => traceStore().ingest(rec), (recorded) => {
-        if (!recorded) return;
-        changed();
-        // Its size as it stands, kept by the store: undefined while an older store is counted, which its first sweep does.
-        ask('the size of the store was not read', () => traceStore().bytes(), (bytes) => {
-          if (bytes !== undefined && bytes > traceSettingsOf(d.getSettings()).capBytes) sweepByItself();
-        });
+        if (recorded) changed();
       });
     },
     onHold: (e) => {
