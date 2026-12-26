@@ -23,6 +23,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 7. it writes over the file with no copy, or a copy that is not byte for byte what was there, or the copy is gone after
  *    a restart;
  * 8. the other file loses anything, or what is changed or pasted then is not kept.
+ * And, with neither file readable at the start:
+ * 9. a tool server of the person's (`tasmania`), its option on and its program away for now (a disk not mounted), leaves
+ *    a CLI's settings, as if its option was off.
  * Each case first proves its file is what it says (unread-files.ts), and the refused one is read again just before it is
  * judged: a run whose account reads everything (root, an administrator) is red, never green.
  * The artefact: values.json, the screenshots, and with E2E_TRACE=on the app's trace. No key is recorded in values.json.
@@ -31,8 +34,10 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 const PORT = 31731;
 const KEYS = { mimoApiKey: 'sk-e2e-invented-mimo-key', openRouterApiKey: 'sk-e2e-invented-router-key' };
-// The first is the other way round in a new install.
+const AWAY = '/tars-e2e-disk-not-mounted';
+// The first and tasmaniaEnabled are the other way round in a new install.
 const SETTINGS = {
+  tasmaniaEnabled: true, tasmaniaServerPath: `${AWAY}/tasmania/dist/index.js`,
   notificationsEnabled: false, autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9',
   slackEnabled: false, discordEnabled: false, socialDataEnabled: false, xPostingEnabled: false,
 };
@@ -82,6 +87,11 @@ async function unreadable(file: string): Promise<() => Promise<void>> {
 test('settings and keys tars cannot read at the start are left as they are, and come back with the setting changed meanwhile', async () => {
   test.setTimeout(300_000);
   const { home, settingsFile, keysFile, errors, launch } = sandbox();
+  const claudeFile = path.join(home, '.claude.json');
+  fs.writeFileSync(claudeFile, JSON.stringify({ mcpServers: {
+    'dorothy-world': { type: 'stdio', command: 'node', args: [`${AWAY}/mcp-world/dist/bundle.js`], env: {} },
+    tasmania: { type: 'stdio', command: 'node', args: [SETTINGS.tasmaniaServerPath], env: {} },
+  } }), { mode: 0o600 });
   /** What tells a file written again from one left alone, without reading it. */
   const mark = (file: string) => { const s = fs.statSync(file); return { id: s.ino, size: s.size, at: s.mtimeMs }; };
   const marks = () => ({ settings: mark(settingsFile), keys: mark(keysFile) });
@@ -109,6 +119,11 @@ test('settings and keys tars cannot read at the start are left as they are, and 
     expect(answer.error).toContain('cannot read app-settings.json');
     expect(marks(), 'a file nobody could read was written').toEqual(before);
     await stepShot(first.page, '01-while-unread');
+    // 9. Both would go in one write: once dorothy-world is out, the start has looked at tasmania too.
+    const servers = () => Object.keys(json(claudeFile).mcpServers as object);
+    await expect.poll(servers, { timeout: 60_000 }).not.toContain('dorothy-world');
+    keep({ serversLeft: servers() });
+    expect(servers(), 'taken out though its option was not known').toContain('tasmania');
 
     // 3, 4. The files read again: no restart, nothing pressed.
     await giveBack();
