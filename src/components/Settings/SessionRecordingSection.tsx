@@ -7,7 +7,7 @@ import { oneReadAtATime } from '@/lib/one-read-at-a-time';
 import { reasonOf } from '@/lib/traces-format';
 import { shareOnLine } from '@/lib/share-traces-line';
 import { runningWord } from '@/lib/upload-words';
-import { tracesApi } from '@/components/Traces/hooks';
+import { RECORDING_STOPPED, tracesApi, useRecordingStopped } from '@/components/Traces/hooks';
 import { stateWord } from '@/components/Traces/UploadView';
 import { SettingsRow } from './SettingsRow';
 import { Toggle } from './Toggle';
@@ -61,6 +61,7 @@ function useRecording() {
  */
 export const SessionRecordingSection = () => {
   const { settings, setSettings, upload, setUpload, error, read } = useRecording();
+  const stopped = useRecordingStopped();
   const [recordError, setRecordError] = useState<string | null>(null);
   const [recordBusy, setRecordBusy] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
@@ -126,8 +127,8 @@ export const SessionRecordingSection = () => {
     finally { setShareBusy(false); void read(); }
   };
 
-  // One label a row, and a line under it only when something is wrong: a change refused (the owner's rule, a label a
-  // row and nothing under it). The sessions themselves are counted on the Traces page.
+  // One label a row, and a line under it only when something is wrong: a change refused, or recording stopped for the
+  // disk (the owner's rule, a label a row and nothing under it). The sessions themselves are counted on the Traces page.
   const deleteAll = async () => {
     const api = tracesApi();
     if (!api) return;
@@ -180,7 +181,8 @@ export const SessionRecordingSection = () => {
   /** A deletion owed or still running at the back-office: the one state « Give up this deletion » shows in. */
   const deletionPending = owed || !!deleteValue?.running;
 
-  const recordValue: { text: string; tone: Tone } | null = recordError ? { text: `not changed · ${recordError}`, tone: 'error' } : null;
+  const recordValue: { text: string; tone: Tone } | null = recordError ? { text: `not changed · ${recordError}`, tone: 'error' }
+    : recording && stopped ? { text: RECORDING_STOPPED, tone: 'waiting' } : null;
 
   const status = upload && shared ? stateWord(upload, settings?.uploadDeletedAt) : null;
   // No address and nothing else to say: one label, and Not available in the control column (frame 5.19).
@@ -206,6 +208,7 @@ export const SessionRecordingSection = () => {
   return (
     <>
       <SettingsRow
+        wrap={recording && stopped}
         label="Record sessions"
         description={recordValue ? <Value data-record-value="" text={recordValue.text} tone={recordValue.tone} /> : undefined}
         control={<Toggle label="Record sessions" enabled={recording} disabled={!settings || recordBusy} onChange={() => { void setRecord(); }} />}

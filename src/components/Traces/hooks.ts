@@ -34,6 +34,25 @@ export function useUnsavedNote<T = string>() {
   return [note, setNote] as const;
 }
 
+/** What the window says while nothing is recorded for the disk's free space: the numbers are main's (services/recording-pause.ts). */
+export const RECORDING_STOPPED = 'Recording stopped: less than 5 GB is free on this disk. It is back by itself at 6 GB.';
+
+/** Whether main stopped recording for the disk's free space: asked as the page opens, then heard at each change. */
+export function useRecordingStopped(): boolean {
+  const [stopped, setStopped] = useState(false);
+  useEffect(() => {
+    const api = tracesApi();
+    // A change told since the question left is newer than its answer; a page closed takes neither.
+    let ask = true;
+    const off = api?.onRecordingState?.((s) => { ask = false; setStopped(s.paused); });
+    void api?.recordingState?.()
+      .then((s) => { if (ask) setStopped(s.paused); })
+      .catch((e: unknown) => console.warn('[traces] reading whether recording is stopped failed:', e));
+    return () => { ask = false; off?.(); };
+  }, []);
+  return stopped;
+}
+
 /** traces.stats: storage against the cap, retention, the oldest session, whether bodies are being dropped. */
 export function useTraceStats() {
   const [stats, setStats] = useState<TraceStats | null>(null);
