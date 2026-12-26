@@ -1,5 +1,6 @@
 import type * as pty from 'node-pty';
 import { dataPath } from '../constants';
+import { waitsOnItself } from '../core/agent-asleep';
 import { cliLaunchedAt, dialogShown, sessionStarting } from '../core/agent-launch';
 import { agents } from '../core/agent-manager';
 import { cliStoppedIn } from '../core/agent-pty';
@@ -34,8 +35,8 @@ import { SHARED_MCP_SERVERS, sharedMcpTarget } from './mcp-shared';
  * `unknown` until one of their tools calls Tars.
  *
  * The window's button is offered here (`button`). Where only a restart helps, it is one that loses nothing: the CLI goes
- * on with the very conversation on its screen (CLIProvider.restartKeepsConversation), and nobody works or writes there.
- * Elsewhere the line stands alone.
+ * on with the very conversation on its screen (CLIProvider.restartKeepsConversation), and nobody works or writes there,
+ * in the background either, which Tars has to know. Elsewhere the line stands alone.
  */
 
 export const OUTAGE_MS = 45_000;
@@ -69,13 +70,15 @@ function restartKeepsAll(agent: AgentStatus, terminal: pty.IPty, o: Owed): boole
   if (!provider.restartKeepsConversation || !agent.currentSessionId || agent.resumableSessionId !== agent.currentSessionId) return false;
   if (agent.status === 'running' || sessionStarting(agent) || dialogShown(agent, terminal) || fieldInUse(terminal)) return false;
   if (provider.binaryName === 'claude' && !claudeFieldEmpty(terminal)) return false;
+  // Its Stop hook counts what it left at work; with no count, only Claude Code's transcript says it.
+  if (!agent.restPending && provider.binaryName !== 'claude') return false;
   if (!o.backgroundRead) {
     // Months of a transcript, read in slices once: every look after it reads only what came since.
     void readBackgroundAhead(agent).then(() => { o.backgroundRead = true; });
     return false;
   }
   const since = cliLaunchedAt(terminal) ?? (Date.parse(agent.sessionRegisteredAt ?? '') || 0);
-  return !pendingBackgroundWork(agent, since).length && resolveResumeSessionId(agent) !== null;
+  return !waitsOnItself(agent.restPending, () => pendingBackgroundWork(agent, since)) && resolveResumeSessionId(agent) !== null;
 }
 
 function offers(o: Owed): boolean {
