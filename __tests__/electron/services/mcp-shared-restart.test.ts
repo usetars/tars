@@ -23,14 +23,25 @@ import * as path from 'node:path';
  *     fires after the stop.
  * R8. ensureSharedMcp called while a retry is pending leaves the old timer alive (two processes, two timers).
  * R9. Over-correction: a healthy server is killed at START_WAIT_MS, or a normal restart waits on the backoff.
+ *
+ * Whatever fails around it, a server that ended is started again (written before the code, 26/12):
+ * R10. onGiveUp throws, as a write of claude's files does on a full disk, and the retry is never scheduled; or the
+ *      files that were not written are left on the entry of a server that is down, and never asked for again.
+ * R11. onReturn throws out of a timer, and the shared entry is never asked for again; or, once written, it still is.
+ * R12. spawn throws instead of emitting its error: at the first start, which then rejects for every server; in a retry,
+ *      after which nothing starts it again; or it is tried again in a loop that never waits.
  */
 
-const spawnHook = vi.hoisted(() => ({ failNext: false }));
+const spawnHook = vi.hoisted(() => ({ failNext: false, throws: 0 }));
 vi.mock('child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('child_process')>();
   return {
     ...actual,
     spawn: ((...args: Parameters<typeof actual.spawn>) => {
+      if (spawnHook.throws > 0) {
+        spawnHook.throws -= 1;
+        throw Object.assign(new Error('spawn EBADF'), { code: 'EBADF' });
+      }
       if (!spawnHook.failNext) return actual.spawn(...args);
       spawnHook.failNext = false;
       const fake = new actual.ChildProcess();
@@ -65,6 +76,7 @@ async function until(cond: () => boolean, ms = 15_000): Promise<void> {
 }
 
 beforeEach(() => {
+  Object.assign(spawnHook, { failNext: false, throws: 0 });
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-shared-restart-'));
   script = file('server.cjs');
@@ -190,6 +202,75 @@ describe('a shared MCP server that is given up comes back', { timeout: 30_000 },
     await until(() => sharedMcpTarget(NAME) !== undefined);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(runs()).toBe(6);
+    expect(gaveUp).toEqual([NAME]);
+  });
+
+  it('R10. a give-up whose files cannot be written: the server is started again, and the files are asked for again', async () => {
+    const gaveUp: string[] = [];
+    await ensureSharedMcp({ [NAME]: script }, ENV, name => {
+      gaveUp.push(name);
+      if (gaveUp.length === 1) throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+    });
+    await until(() => gaveUp.length === 1);
+    expect(runs()).toBe(5);
+
+    fs.writeFileSync(file('hold'), '');
+    let seen = 5;
+    // The first retry ends too: its files are written then, and not a third time.
+    for (const delay of BACKOFF.slice(0, 3)) {
+      await vi.advanceTimersByTimeAsync(delay + 1);
+      seen += 1;
+      await until(() => runs() === seen && sharedMcpTarget(NAME) !== undefined);
+      fs.writeFileSync(file('quit'), '');
+      await until(() => sharedMcpTarget(NAME) === undefined);
+      fs.rmSync(file('quit'));
+      expect(gaveUp).toEqual([NAME, NAME]);
+    }
+    await vi.advanceTimersByTimeAsync(BACKOFF[3] + 1);
+    await until(() => runs() === 9 && sharedMcpTarget(NAME) !== undefined);
+  });
+
+  it('R11. a return whose files cannot be written is asked for again, and the server still restarts after it', async () => {
+    const gaveUp: string[] = [];
+    const returned: string[] = [];
+    await ensureSharedMcp({ [NAME]: script }, ENV, name => gaveUp.push(name), name => {
+      returned.push(name);
+      if (returned.length === 1) throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+    });
+    await until(() => gaveUp.length === 1);
+    fs.writeFileSync(file('hold'), '');
+    await vi.advanceTimersByTimeAsync(BACKOFF[0] + 1);
+    await until(() => runs() === 6 && sharedMcpTarget(NAME) !== undefined);
+
+    await vi.advanceTimersByTimeAsync(HEALTHY);
+    expect(returned).toEqual([NAME]);
+    await vi.advanceTimersByTimeAsync(HEALTHY);
+    expect(returned, 'the return was not asked for again').toEqual([NAME, NAME]);
+    await vi.advanceTimersByTimeAsync(3 * HEALTHY);
+    expect(returned, 'the return was asked for once written').toEqual([NAME, NAME]);
+
+    fs.writeFileSync(file('quit'), '');
+    await until(() => sharedMcpTarget(NAME) === undefined);
+    fs.rmSync(file('quit'));
+    await until(() => runs() === 7 && sharedMcpTarget(NAME) !== undefined);
+  });
+
+  it('R12. a spawn that throws is a death: at the first start, and in each retry, until one starts', async () => {
+    fs.writeFileSync(file('hold'), '');
+    const gaveUp: string[] = [];
+    // The first start and its four restarts at once, then the first two retries.
+    spawnHook.throws = 7;
+    expect(await ensureSharedMcp({ [NAME]: script }, ENV, name => gaveUp.push(name))).toEqual([]);
+    expect(spawnHook.throws, 'five starts, then a wait').toBe(2);
+    expect(gaveUp).toEqual([NAME]);
+
+    await vi.advanceTimersByTimeAsync(BACKOFF[0] + 1);
+    expect(spawnHook.throws).toBe(1);
+    await vi.advanceTimersByTimeAsync(BACKOFF[1] + 1);
+    expect(spawnHook.throws).toBe(0);
+    expect(runs()).toBe(0);
+    await vi.advanceTimersByTimeAsync(BACKOFF[2] + 1);
+    await until(() => runs() === 1 && sharedMcpTarget(NAME) !== undefined);
     expect(gaveUp).toEqual([NAME]);
   });
 });
