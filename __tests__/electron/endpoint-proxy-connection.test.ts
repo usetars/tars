@@ -64,6 +64,13 @@ import { heldPort } from '../setup/held-port';
  * 23. The endpoint is approved at another address, or with other headers or another key, meanwhile: the request still
  *     goes to the old address, or with the old headers or key; or it is lost, where the new ones are approved.
  * 24. A request that did not leave because the approval was gone is recorded as one the endpoint failed.
+ *
+ * The end of the hold (26/12; the PC's run of e2e/model-relay-survives-a-freeze.spec.ts: held 14 s of 40)
+ * 25. The next wait would pass the ceiling: the request is given up there, up to 36 s before it, and the harness reads
+ *     an error although the endpoint is back before the ceiling.
+ * 26. The last try, at the ceiling, is followed by another, or its answer is not passed as it came.
+ * 27. The harness is stopped during that last wait: the request goes all the same, or the window still says it waits.
+ * 28. The endpoint itself asks for a wait past the ceiling: it is asked sooner than it said.
  */
 
 const SESSION: ProxySession = { token: 'tok-agent-1', traceId: 'trace-01', agentId: 'agent-1', endpointId: 'ep-000001', traced: true };
@@ -506,6 +513,61 @@ describe('an endpoint that is really away', () => {
     expect(up.bodies).toHaveLength(0);
     await expect.poll(() => records.length).toBe(1);
     expect(JSON.stringify(records[0])).not.toContain(KEY);
+  });
+
+  // A ceiling of 30 s: the first three waits end between 11.2 s and 16.8 s, and the fourth, 24 s at least, would pass it.
+  it('25: is held to the ceiling when the next wait would pass it: back before it, it answers', async () => {
+    resolveWith(() => (clock < 20_000 ? { error: 'ENOTFOUND' } : {}));
+    await startProxy({ hold: 30 });
+    expect(await post()).toEqual({ status: 200, text: '{"ok":true}' });
+    expect(slept()).toBe(30_000);
+    expect(up.bodies).toHaveLength(1);
+    expect(holds.at(-1)).toMatchObject({ cleared: true });
+  });
+
+  it('25 and 26: gone for good, it is asked a last time at the ceiling, and no more', async () => {
+    const looked = resolveWith(() => ({ error: 'ENOTFOUND' }));
+    await startProxy({ hold: 30 });
+    expect((await post()).status).toBe(502);
+    expect(slept()).toBe(30_000);
+    expect(looked()).toBe(5);
+    await expect.poll(() => records.length).toBe(1);
+    expect(records[0]).toMatchObject({ attempts: 5, cancel: { by: 'proxy', cause: 'hold_ceiling' } });
+  });
+
+  it('26: still busy at the ceiling, its answer passes as it came', async () => {
+    up.handler = (_q, res) => { res.writeHead(503, { 'Content-Type': 'application/json' }); res.end('{"busy":true}'); };
+    await startProxy({ hold: 30 });
+    expect(await post()).toEqual({ status: 503, text: '{"busy":true}' });
+    expect(slept()).toBe(30_000);
+    expect(up.bodies).toHaveLength(5);
+  });
+
+  it('27: a harness stopped during the last wait: nothing more is asked, and the window no longer says it waits', async () => {
+    const looked = resolveWith(() => ({ error: 'ENOTFOUND' }));
+    const harness = new AbortController();
+    await startProxy({ hold: 30 }, {
+      sleep: async (ms, signal) => {
+        sleeps.push(ms);
+        clock += ms;
+        if (clock < 30_000) return;
+        harness.abort();
+        if (!signal.aborted) await new Promise<void>(r => signal.addEventListener('abort', () => r(), { once: true }));
+      },
+    });
+    expect(await post('{}', harness.signal).catch((err: Error) => err.name)).toBe('AbortError');
+    await expect.poll(() => records.length).toBe(1);
+    expect(records[0]).toMatchObject({ status: 499, attempts: 4, cancel: { by: 'harness', cause: 'abandoned_while_held' } });
+    expect(looked()).toBe(4);
+    expect(holds.at(-1)).toMatchObject({ cleared: true });
+  });
+
+  it('28: busy, and asking for a wait past the ceiling: its answer passes at once', async () => {
+    up.handler = (_q, res) => { res.writeHead(503, { 'Retry-After': '45' }); res.end('{}'); };
+    await startProxy({ hold: 30 });
+    expect((await post()).status).toBe(503);
+    expect(sleeps).toEqual([]);
+    expect(up.bodies).toHaveLength(1);
   });
 
   it('11: is given up when it takes the connection and never answers the handshake', async () => {
