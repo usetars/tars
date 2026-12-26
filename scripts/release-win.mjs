@@ -3,10 +3,14 @@
  * `npm run release:win`: the Windows half of a release, added to the release
  * `npm run release` has published.
  *
- *   npm run release:win -- --dry-run   the checks, the artifacts of this version if built; nothing else
- *   npm run release:win                build on Windows and add the Windows files to v<version>
- *   npm run release:win -- --build-only                           build and check them, and send nothing
- *   npm run release:win -- --publish-built <folder> <fingerprint>  send the files --build-only made
+ *   npm run release:win                                build it and check it, and send nothing
+ *   npm run release:win -- --publish <version>         build it and add the Windows files to v<version>
+ *   npm run release:win -- --publish-built <version> <folder> <fingerprint>   send the files built before
+ *   npm run release:win -- --dry-run                   the checks, the artifacts of this version if built; nothing else
+ *
+ * A command mistyped never sends. Sending takes one of those two options and the version, which package.json and the
+ * changelog's top entry both say; a word it does not know, one missing or one too many is refused before anything
+ * starts, and so is an option typed without the two dashes, which npm keeps for itself.
  *
  * A version is released once, for both platforms. `npm run release`, on a
  * Mac, publishes v<version> with the dmg, the zip and latest-mac.yml. This,
@@ -49,9 +53,9 @@
  * `--dry-run` does 1, and 3 when release/ holds a Windows build of this
  * version, and says what the rest would do: nothing is built or published.
  *
- * In two steps, when the machine that builds has no right to write on GitHub:
+ * `--publish <version>` does 1 to 5 in one go. In two steps, when the machine that builds has no right to write on GitHub:
  *
- * `--build-only` does 1 but for what it asks of GitHub, then 2 and 3, and stops
+ * With no option, which `--build-only` says too, it does 1 but for what it asks of GitHub, then 2 and 3, and stops
  * there. It never runs gh, so it needs neither gh nor an account, and has
  * nothing to send with. Its steps run npm's packages, so each is handed a
  * closed list of variables (BUILD_VARIABLES), an empty home, a gh that refuses
@@ -63,7 +67,7 @@
  * the four files), and prints them with the record's own sha256, the
  * fingerprint. No record is left beside a build that failed a check.
  *
- * `--publish-built` takes the folder those four files and their record were
+ * `--publish-built` takes the version, the folder those four files and their record were
  * received in, and the fingerprint as the build printed it, by another way than
  * the files: whoever could change a file on its way could change its record too.
  * It builds nothing. It does 1 again (but for the electron installed, which
@@ -89,7 +93,7 @@ import { fileURLToPath } from 'node:url';
 import { npmCommand } from './npm-command.mjs';
 import { publishRepo, run, sha256Of } from './prune-releases.mjs';
 import {
-  commands, compareByHand, fingerprints, firstLine, ghJson, lookAt, readBack, refuseKeptByNpm, tagTarget, theFilesBuilt, whatIsThere,
+  askedOf, checkAskedVersion, commands, compareByHand, fingerprints, firstLine, ghJson, lookAt, readBack, tagTarget, theFilesBuilt, whatIsThere,
   withCopies, withoutTokens,
 } from './release-files.mjs';
 import { checkElectron, parseLatestMac, Refusal } from './release.mjs';
@@ -99,18 +103,7 @@ export const RELEASE_BRANCH = 'main';
 const ARCH = 'x64';
 /** What the packaged app runs with node from app.asar.unpacked/hooks on Windows. */
 const NODE_HOOKS = ['tars-hook.mjs', 'tars-hook-lib.mjs', 'statusline.mjs'];
-/** Each option as it is typed, with what it takes. */
-const USAGES = ['--dry-run', '--build-only', '--publish-built <folder> <fingerprint>'];
-
-export function parseArgs(argv) {
-  const [option, folder, record] = argv;
-  if (argv.every(arg => arg === '--dry-run')) return { dryRun: argv.length > 0 };
-  if (option === '--build-only' && argv.length === 1) return { dryRun: false, buildOnly: true };
-  if (option === '--publish-built' && argv.length === 3 && /^[0-9a-f]{64}$/.test(record)) {
-    return { dryRun: false, publishBuilt: { folder, record } };
-  }
-  throw new Refusal(`cannot take ${argv.join(' ')}: release:win takes --dry-run, --build-only, --publish-built <folder> <the fingerprint --build-only printed>, or nothing for the whole release`);
-}
+const NPM_RUN = 'npm run release:win';
 
 function readPackage(root) {
   return JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -491,7 +484,7 @@ async function checkRelease({ repo, version, head, names, again }) {
   const { state, reason, assets } = await whatIsThere({ repo, tag });
   if (state === 'unknown') throw new Refusal(`could not read ${tag} on ${repo}: ${reason}`);
   if (state !== 'public') {
-    throw new Refusal(`${tag} is ${state === 'draft' ? 'still a draft' : 'not released'} on ${repo}: npm run release publishes it first, from a Mac, and the Windows files are added to it`);
+    throw new Refusal(`${tag} is ${state === 'draft' ? 'still a draft' : 'not released'} on ${repo}: npm run release -- --publish ${version} publishes it first, from a Mac, and the Windows files are added to it`);
   }
 
   const target = await tagTarget(repo, tag);
@@ -510,11 +503,8 @@ async function checkRelease({ repo, version, head, names, again }) {
   if (there.length) throw new Refusal(halfThere({ repo, tag, wanted, there, again }));
 }
 
-/** The command of the whole release, which a refusal says to run again. */
-const WHOLE = 'npm run release:win';
-
 /** The Windows files an attempt left, and the commands that make way for the next one: latest.yml first, which is what offers the version. */
-function halfThere({ repo, tag, wanted, there, again = WHOLE }) {
+function halfThere({ repo, tag, wanted, there, again }) {
   const missing = wanted.filter(name => !there.includes(name));
   return `${tag} on ${repo} already carries ${there.join(', ')}${missing.length ? `, and not ${missing.join(', ')}` : ''}, left by an attempt that stopped. Delete what it left, then run ${again} again:`
     + commands(...[...there].reverse().map(name => `release delete-asset ${tag} ${name} --repo ${repo} --yes`));
@@ -593,7 +583,7 @@ async function recordBuild({ prints, releaseDir, version, head, repo, log }) {
   for (const [name, { size, sha256 }] of Object.entries(files)) log(`   ${name}  ${size} bytes  sha256 ${sha256}`);
   log(`   ${basename(path)}, their record`);
   log('   to send them, from a checkout of that commit signed in to GitHub, with nothing merged into main meanwhile:');
-  log(`   npm run release:win -- --publish-built <folder> ${await sha256Of(path)}`);
+  log(`   npm run release:win -- --publish-built ${version} <folder> ${await sha256Of(path)}`);
 }
 
 const uploadArgs = ({ repo, tag, paths }) => ['release', 'upload', tag, ...paths, '--repo', repo];
@@ -610,7 +600,7 @@ function offeredBut(err, { repo, tag, head, files, names, again }) {
  * Steps 4 and 5, for the files built here as for the ones received: those of `files`, their fingerprints by name, sent
  * from `dir`. `again` is the command that takes the next attempt.
  */
-async function publish({ dir, files, setup, repo, version, head, names, again = WHOLE, log }) {
+async function publish({ dir, files, setup, repo, version, head, names, again, log }) {
   const tag = `v${version}`;
   // The build took minutes, or was made elsewhere: GitHub is asked again, so
   // that nothing goes up to a release that has since stopped being the latest,
@@ -634,13 +624,18 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
   // Every line goes through here: what gh or git prints may hold a token.
   const log = line => print(withoutTokens(line));
   try {
-    refuseKeptByNpm({ argv, usages: USAGES, npmRun: WHOLE, script: 'scripts/release-win.mjs' });
-    const { dryRun, buildOnly, publishBuilt } = parseArgs(argv);
+    const asked = askedOf({ argv, npmRun: NPM_RUN, script: 'scripts/release-win.mjs', built: ['<folder>', '<fingerprint>'] });
+    const dryRun = asked.option === '--dry-run';
+    const buildOnly = asked.option === '--build-only';
+    const publishBuilt = asked.option === '--publish-built';
     const toplevel = await run('git', ['rev-parse', '--show-toplevel'], { cwd });
     if (toplevel.code !== 0) throw new Refusal(`${cwd} is not inside a git checkout`);
     const root = toplevel.stdout.trim();
     const pkg = readPackage(root);
     const version = pkg.version;
+    checkAskedVersion({ root, version, asked });
+    // The command that takes the next attempt, which a refusal says to run again.
+    const again = publishBuilt ? asked.typed(version) : `${NPM_RUN} -- --publish ${version}`;
     let repo;
     try {
       repo = publishRepo(root);
@@ -654,12 +649,11 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
     // The checkout first: what package.json says only counts once it is the commit.
     const { head, electron } = await checkCheckout(root, { building: !publishBuilt });
     if (publishBuilt) {
-      const folder = resolve(cwd, publishBuilt.folder);
+      const folder = resolve(cwd, asked.folder);
       const own = mkdtempSync(join(tmpdir(), 'tars-release-win-sent-'));
       try {
-        const files = await receivedBuild({ folder, own, fingerprint: publishBuilt.record, version, head, repo, names });
+        const files = await receivedBuild({ folder, own, fingerprint: asked.fingerprint, version, head, repo, names });
         log(`1. checks passed: HEAD ${head.slice(0, 7)} is origin/${RELEASE_BRANCH}, tracked tree clean, and the files in ${folder} are the ones built from it, by the record printed then`);
-        const again = `${WHOLE} -- --publish-built ${/\s/.test(publishBuilt.folder) ? `"${publishBuilt.folder}"` : publishBuilt.folder} ${publishBuilt.record}`;
         await publish({ dir: own, files, repo, version, head, names, again, log });
       } finally {
         removeOwn(own);
@@ -677,7 +671,7 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
       await recordBuild({ prints, releaseDir, version, head, repo, log });
       return 0;
     }
-    await checkRelease({ repo, version, head, names });
+    await checkRelease({ repo, version, head, names, again });
     log(`1. checks passed: HEAD ${head.slice(0, 7)} is origin/${RELEASE_BRANCH}, tracked tree clean, electron ${electron} installed as locked, v${version} released on that commit, the latest release, without the Windows files`);
 
     const releaseDir = join(root, 'release');
@@ -711,7 +705,7 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
       return 0;
     }
 
-    await publish({ dir: releaseDir, files, setup: artifacts.setup, repo, version, head, names, log });
+    await publish({ dir: releaseDir, files, setup: artifacts.setup, repo, version, head, names, again, log });
     return 0;
   } catch (err) {
     if (err instanceof Refusal) {

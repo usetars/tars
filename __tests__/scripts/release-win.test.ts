@@ -8,19 +8,18 @@ import { createRequire } from 'node:module';
 import { cannotSymlink } from '../setup/symlink-privilege';
 import { fakeGh, publishedAssets, sha256, type FakeGh, type FakeGhState } from './fake-gh';
 import {
-  artifactNames, buildEnv, builderArgs, buildSteps, closedEnv, main, NEVER_LOADED, parseArgs, readAsarFile,
+  artifactNames, buildEnv, builderArgs, buildSteps, closedEnv, main, NEVER_LOADED, readAsarFile,
   runSteps, verifyWindowsArtifacts, windowsBuilderConfig,
 } from '../../scripts/release-win.mjs';
 import { publishRepo } from '../../scripts/prune-releases.mjs';
-import { Refusal } from '../../scripts/release.mjs';
 
 /**
  * `npm run release:win`: the Windows build of a version `npm run release` has
  * released, added to that same release, which every installed Tars reads.
  *
  * How it can fail, each case below:
- *  - the arguments: anything but --dry-run taken, such as a --publish or a
- *    build number that would release a version of its own;
+ *  - the arguments: a word it does not know taken, or a build number that
+ *    would release a version of its own;
  *  - the version: anything but package.json's, so the app, the installer's
  *    name and latest.yml say another version than macOS's;
  *  - the build: a step missing or out of order (the renderer, main, the seven
@@ -63,7 +62,7 @@ import { Refusal } from '../../scripts/release.mjs';
  *    of the folder; an upload that stopped half way, or a read-back that failed,
  *    without a word on what is on the release, or with the command of the whole
  *    release, which builds, in place of its own; the copy it sends from left behind;
- *  - without an option: anything of the above changing the release it always
+ *  - built and sent in one go (no option then, --publish <version> since 26/12): anything of the above changing the release it always
  *    made, its steps, their environment, or what it asks of GitHub.
  * And, written before the code (25/12), what is sent, what a cut leaves and what a refusal says:
  *  W1. one of the four files changes once it is checked, before the upload or while it runs, and is sent as it is by then;
@@ -76,9 +75,15 @@ import { Refusal } from '../../scripts/release.mjs';
  *  W6. gh loses the answer to an upload that went through, and the release stops for it;
  *  W7. a file that is gone or is a link is not said to take another build; a folder of copies is left behind; a token
  *      in what gh prints is printed again.
- * And, written before the code (26/12), an option lost on its way: without the two dashes, npm takes it for its own, says
- * so in npm_config_<option> alone, and the script gets no argument:
- *  L1. `npm run release:win --build-only`, or --dry-run, or --publish-built, is the whole release: it builds and sends;
+ * And, written before the code (26/12), a command mistyped that sends. Sending takes a word said on purpose and the number
+ * of the version; everything else, no option at all included, builds at most:
+ *  M1. with no option, something is sent, or GitHub asked;
+ *  M2. a word mistyped, missing, too many, or two options that contradict each other, starts anything at all;
+ *  M3. the number is not the one of package.json, or not the changelog's, and the release goes on;
+ *  M4. the refusal does not show the command to type;
+ *  L1. an option typed without its two dashes: npm keeps it, says so in npm_config_<option> alone, and the script takes
+ *      what is left for a command;
+ *  L1b. The same option misspelt (`npm run release:win --build`), which npm keeps as well, builds instead of stopping;
  *  L2. it is refused without the command to type, or once something was built or GitHub asked;
  *  L3. an option that did arrive is refused because npm kept one of the same name too.
  * No test runs electron-builder or reaches GitHub: the build is a function that
@@ -89,28 +94,14 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const REAL_PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const VERSION = '1.9.6';
 const REPO = 'acme/tars';
+/** Built and sent in one go, the only way it is typed. */
+const PUBLISH = ['--publish', VERSION];
 const PKG = { ...REAL_PKG, version: VERSION, build: { ...REAL_PKG.build, publish: { provider: 'github', owner: 'acme', repo: 'tars' } } };
 /** The MCP bundles among package.json's extra resources: the state mod beside them (mods/tars-state) has no build. */
 const MCPS = REAL_PKG.build.extraResources.map((e: { from: string }) => e.from).filter((from: string) => from.startsWith('mcp-'));
 const WINDOWS_FILES = [`Tars-Setup-${VERSION}.exe`, `Tars-Setup-${VERSION}.exe.blockmap`, `Tars-Windows-${VERSION}-x64.zip`, 'latest.yml'];
 
 describe('what it is asked', () => {
-  it('reads --dry-run, and refuses anything else', () => {
-    expect(parseArgs([])).toEqual({ dryRun: false });
-    expect(parseArgs(['--dry-run'])).toEqual({ dryRun: true });
-    for (const argv of [['--publish'], ['--n', '3'], ['--dry']]) expect(() => parseArgs(argv)).toThrow(Refusal);
-  });
-
-  it('reads --build-only and --publish-built alone, the second with its folder and its record\'s sha256', () => {
-    const record = 'a'.repeat(64);
-    expect(parseArgs(['--build-only'])).toEqual({ dryRun: false, buildOnly: true });
-    expect(parseArgs(['--publish-built', 'received', record])).toEqual({ dryRun: false, publishBuilt: { folder: 'received', record } });
-    for (const argv of [
-      ['--build-only', '--dry-run'], ['--dry-run', '--build-only'], ['--build-only', '--publish-built', 'received', record],
-      ['--publish-built'], ['--publish-built', 'received'], ['--publish-built', 'received', 'abc'], ['--publish-built', record, 'received'],
-    ]) expect(() => parseArgs(argv), argv.join(' ')).toThrow(Refusal);
-  });
-
   it('hands electron-builder the Windows config, for Windows, never publishing by itself, and no version of its own', () => {
     const args = builderArgs('C:\\repo\\build\\electron-builder-win.json');
     expect(args).toContain('--win');
@@ -460,7 +451,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     gh.allowPublishing();
     const before = fs.readFileSync(path.join(dir, 'package.json'));
 
-    const { code, out } = await releaseWin(dir);
+    const { code, out } = await releaseWin(dir, ...PUBLISH);
 
     expect(out).toContain('GitHub serves exactly what was built');
     expect(code).toBe(0);
@@ -512,7 +503,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
   });
 
   it.each<[string, (head: string) => FakeGhState, RegExp]>([
-    ['a version npm run release has not released', () => ({}), /v1\.9\.6 is not released on acme\/tars: npm run release publishes it first/],
+    ['a version npm run release has not released', () => ({}), /v1\.9\.6 is not released on acme\/tars: npm run release -- --publish 1\.9\.6 publishes it first/],
     ['a release whose tag is on another commit', () => releasedOnMac('f'.repeat(40)), /v1\.9\.6 points at f{40}, not at HEAD/],
     ['a release that is no longer the latest', head => releasedOnMac(head, { latest: 'v1.9.7' }), /the latest release on acme\/tars is v1\.9\.7, not v1\.9\.6/],
     ['a release that already carries latest.yml', head => {
@@ -534,10 +525,10 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
       const state = releasedOnMac(head);
       state.releases![`v${VERSION}`].draft = true;
       return state;
-    }, /v1\.9\.6 is still a draft on acme\/tars: npm run release publishes it first/],
+    }, /v1\.9\.6 is still a draft on acme\/tars: npm run release -- --publish 1\.9\.6 publishes it first/],
     ['a GitHub it cannot ask', () => ({ offline: true }), /could not read v1\.9\.6 on acme\/tars: error connecting/],
   ])('refuses %s, before building, in a dry run as in a real one', async (_what, state, message) => {
-    for (const argv of [['--dry-run'], []]) {
+    for (const argv of [['--dry-run'], PUBLISH]) {
       const { dir, head } = co();
       gh.setState(state(head));
       gh.allowPublishing();
@@ -557,7 +548,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     gh.setState(releasedOnMac(head));
     gh.allowPublishing();
 
-    const { code, out } = await releaseWin(dir);
+    const { code, out } = await releaseWin(dir, ...PUBLISH);
 
     expect(code).toBe(1);
     expect(out).toContain('is not origin/main');
@@ -568,8 +559,8 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
   it('refuses a tracked file that differs from HEAD', async () => {
     const { dir, head } = co();
     gh.setState(releasedOnMac(head));
-    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ ...PKG, version: '1.9.7' }));
-    const { code, out } = await releaseWin(dir);
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ ...PKG, description: 'not committed' }));
+    const { code, out } = await releaseWin(dir, ...PUBLISH);
     expect(code).toBe(1);
     expect(out).toMatch(/tracked files differ/);
     expect(built).toEqual([]);
@@ -580,7 +571,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     gh.setState(releasedOnMac(head, { serve: { manifest: `version: ${VERSION}\n` } }));
     gh.allowPublishing();
 
-    const { code, out } = await releaseWin(dir);
+    const { code, out } = await releaseWin(dir, ...PUBLISH);
 
     expect(code).toBe(1);
     expect(out).toContain('the latest.yml GitHub serves is not the one checked');
@@ -598,7 +589,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     gh.setState(state(head));
     gh.allowPublishing();
 
-    const { code, out } = await releaseWin(dir);
+    const { code, out } = await releaseWin(dir, ...PUBLISH);
 
     expect(code).toBe(1);
     expect(out).toMatch(message);
@@ -628,7 +619,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
       gh.setState(state);
     };
 
-    const { code, out } = await releaseWin(dir);
+    const { code, out } = await releaseWin(dir, ...PUBLISH);
 
     expect(code).toBe(1);
     expect(out).toMatch(message);
@@ -640,14 +631,14 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     const onHead = co();
     gh.setState(releasedOnMac(onHead.head, { annotatedTags: true }));
     gh.allowPublishing();
-    const passed = await releaseWin(onHead.dir);
+    const passed = await releaseWin(onHead.dir, ...PUBLISH);
     expect(passed.out).toContain('GitHub serves exactly what was built');
     expect(passed.code).toBe(0);
     expect(gh.calls().filter(args => args[0] === 'api' && /\/git\/tags\//.test(args[1])).length).toBeGreaterThanOrEqual(2);
 
     const elsewhere = co();
     gh.setState(releasedOnMac('d'.repeat(40), { annotatedTags: true }));
-    const refused = await releaseWin(elsewhere.dir);
+    const refused = await releaseWin(elsewhere.dir, ...PUBLISH);
     expect(refused.code).toBe(1);
     expect(refused.out).toMatch(/v1\.9\.6 points at d{40}, not at HEAD/);
   });
@@ -659,7 +650,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     const npmCommand = (): never => {
       throw new Error('cannot find npm-cli.js to run npm without a shell: looked at C:\\nowhere');
     };
-    for (const argv of [['--dry-run'], []]) {
+    for (const argv of [['--dry-run'], PUBLISH]) {
       const { code, out } = await releaseWinWith(dir, argv, { npmCommand });
       expect(code).toBe(1);
       expect(out).toContain('release:win: stopped. cannot find npm-cli.js to run npm without a shell');
@@ -670,7 +661,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
 
   const RECORD = `Tars-Windows-${VERSION}-built.json`;
 
-  it('without an option, --build-only changes nothing: the steps, the whole environment and the questions to GitHub', async () => {
+  it('--publish is the release it always made, --build-only changes nothing of it: the steps, the whole environment and the questions to GitHub', async () => {
     const { dir, head } = co();
     gh.setState(releasedOnMac(head));
     gh.allowPublishing();
@@ -680,7 +671,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     fs.writeFileSync(record, 'of an earlier --build-only');
     let labels: string[] = [];
 
-    const { code } = await releaseWinWith(dir, [], {
+    const { code } = await releaseWinWith(dir, PUBLISH, {
       build: async (steps: { args: string[]; label?: string }[], on) => {
         labels = steps.map(s => s.label ?? '');
         await build(steps, on);
@@ -705,12 +696,105 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     ]);
   });
 
+  const PRINT = 'a'.repeat(64);
+  const PUBLISHING = 'npm run release:win -- --publish <version>';
+  const SENDING = 'npm run release:win -- --publish-built <version> <folder> <fingerprint>';
+  it.each([
+    [['--build-onyl'], 'unknown option --build-onyl', PUBLISHING],
+    [['--dry'], 'unknown option --dry', PUBLISHING],
+    [['--n', '3'], 'unknown option --n', PUBLISHING],
+    [['--pubilsh', VERSION], 'unknown option --pubilsh', PUBLISHING],
+    [['/publish', VERSION], 'unknown option /publish', PUBLISHING],
+    [['\u2013publish', VERSION], 'unknown option \u2013publish', PUBLISHING],
+    [['publish', VERSION], 'unknown option publish', PUBLISHING],
+    [[`--publish=${VERSION}`], `unknown option --publish=${VERSION}`, PUBLISHING],
+    [[VERSION], `unknown option ${VERSION}`, PUBLISHING],
+    [['received', PRINT], 'unknown option received', PUBLISHING],
+    [['--publish'], '--publish takes <version>', PUBLISHING],
+    [['--publish', `v${VERSION}`], `v${VERSION} is not a version number`, PUBLISHING],
+    [['--publish', VERSION, 'received'], 'a word too many', PUBLISHING],
+    [['--publish', '1.9.7'], 'package.json says 1.9.6', `npm run release:win -- --publish ${VERSION}`],
+    [['--publish', VERSION, '--dry-run'], 'one option at a time', PUBLISHING],
+    [['--dry-run', '--publish', VERSION], 'one option at a time', PUBLISHING],
+    [['--build-only', '--publish', VERSION], 'one option at a time', PUBLISHING],
+    [['--build-only', '--dry-run'], 'one option at a time', PUBLISHING],
+    [['--dry-run', '--dry-run'], 'one option at a time', PUBLISHING],
+    [['--build-only', '--publish-built', VERSION, 'received', PRINT], 'one option at a time', SENDING],
+    [['--build-only', 'received'], 'a word too many', 'npm run release:win -- --build-only'],
+    [['--publish-built'], '--publish-built takes <version> <folder> <fingerprint>', SENDING],
+    [['--publish-built', 'received', PRINT], '--publish-built takes <version> <folder> <fingerprint>', SENDING],
+    [['--publish-built', VERSION, 'received'], '--publish-built takes <version> <folder> <fingerprint>', SENDING],
+    [['--publish-built', 'received', VERSION, PRINT], 'received is not a version number', SENDING],
+    [['--publish-built', VERSION, PRINT, 'received'], 'is not the fingerprint', SENDING],
+    [['--publish-built', VERSION, 'received', 'abc'], 'is not the fingerprint', SENDING],
+    [['--publish-built', '1.9.7', 'my files', PRINT], 'package.json says 1.9.6', `npm run release:win -- --publish-built ${VERSION} "my files" ${PRINT}`],
+  ])('M2, M3, M4. refuses %j with the command to type, and nothing is built or sent', async (argv, refusal, command) => {
+    const { dir, head } = co();
+    gh.setState(releasedOnMac(head));
+    gh.allowPublishing();
+
+    const { code, out } = await releaseWin(dir, ...argv);
+
+    expect(built, 'it built').toEqual([]);
+    expect(gh.calls(), 'GitHub was asked').toEqual([]);
+    expect(out).toContain(refusal);
+    expect(`${out}\n`).toContain(`\n  ${command}\n`);
+    expect(code).toBe(1);
+  });
+
+  it.each([[PUBLISH], [['--publish-built', VERSION, 'received', PRINT]]])('M3. refuses %j when the top entry of the changelog is another version', async (argv) => {
+    const { dir } = co();
+    const changelog = path.join(dir, 'src', 'data', 'changelog.ts');
+    fs.writeFileSync(changelog, fs.readFileSync(changelog, 'utf8').replace(`version: '${VERSION}'`, "version: '1.9.7'"));
+    git(dir, 'commit', '-q', '-a', '-m', 'another version on top');
+    git(dir, 'push', '-q', 'origin', 'main');
+    gh.setState(releasedOnMac(git(dir, 'rev-parse', 'HEAD').trim()));
+    gh.allowPublishing();
+
+    const { code, out } = await releaseWin(dir, ...argv);
+
+    expect(built, 'it built').toEqual([]);
+    expect(gh.calls(), 'GitHub was asked').toEqual([]);
+    expect(out).toContain('src/data/changelog.ts says 1.9.7');
+    expect(code).toBe(1);
+  });
+
+  it.each([
+    ['nothing typed', undefined],
+    ['a setting of npm that is no option of ours', 'npm_config_build_from_source'],
+  ])('M1. with no option received (%s): builds, records the build, asks GitHub nothing and sends nothing', async (_what, kept) => {
+    const { dir, head } = co();
+    gh.setState(releasedOnMac(head));
+    gh.allowPublishing();
+    if (kept) vi.stubEnv(kept, 'true');
+
+    const { code, out } = await releaseWin(dir);
+
+    expect(out).toContain('nothing was sent');
+    expect(code).toBe(0);
+    expect(built).toHaveLength(1);
+    expect(fs.existsSync(path.join(dir, 'release', RECORD))).toBe(true);
+    expect(gh.calls()).toEqual([]);
+    expect(gh.state()).toEqual(releasedOnMac(head));
+  });
+
   it.each([
     ['--build-only', 'true', [], 'npm run release:win -- --build-only'],
     ['--dry-run', 'true', [], 'npm run release:win -- --dry-run'],
-    ['--publish-built', 'received', [], 'npm run release:win -- --publish-built <folder> <fingerprint>'],
-    ['--publish-built', 'true', ['received', 'a'.repeat(64)], 'npm run release:win -- --publish-built <folder> <fingerprint>'],
-    ['--build-only', 'true', ['--dry-run'], 'npm run release:win -- --build-only'],
+    ['--publish', 'true', [VERSION], PUBLISHING],
+    ['--publish', VERSION, [], PUBLISHING],
+    ['--publish-built', 'true', [VERSION, 'received', PRINT], SENDING],
+    ['--publish-built', VERSION, [], SENDING],
+    ['--dry-run', 'true', PUBLISH, 'npm run release:win -- --dry-run'],
+    ['--build-only', 'true', PUBLISH, 'npm run release:win -- --build-only'],
+    ['--build', 'true', [], PUBLISHING],
+    ['--biuld-only', 'true', [], PUBLISHING],
+    ['--dry', 'true', [], PUBLISHING],
+    ['--pub', 'true', [], PUBLISHING],
+    ['--pubilsh', 'true', [], PUBLISHING],
+    ['--pubilsh', VERSION, [], PUBLISHING],
+    ['--publish-buitl', 'true', [], SENDING],
+    ['--buidl-only', 'true', PUBLISH, PUBLISHING],
   ])('L1, L2. %s kept by npm (%s), %j received: refused with the command to type, nothing built nor asked', async (option, value, argv, command) => {
     const { dir, head } = co();
     gh.setState(releasedOnMac(head));
@@ -768,7 +852,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     }));
     expect(JSON.parse(recorded.toString())).toEqual({ version: VERSION, commit: head, repo: REPO, files });
     for (const [name, { size, sha256: print }] of Object.entries(files)) expect(out).toContain(`${name}  ${size} bytes  sha256 ${print}`);
-    expect(out).toContain(`--publish-built <folder> ${hex(recorded)}`);
+    expect(out).toContain(`npm run release:win -- --publish-built ${VERSION} <folder> ${hex(recorded)}`);
   });
 
   /** A step of the build that takes what it can: the credentials it was handed, its home, gh, a push. */
@@ -897,7 +981,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     // The machine that sends does not build: electron is not asked for.
     fs.rmSync(path.join(root, 'node_modules'), { recursive: true });
 
-    const { code, out } = await releaseWin(dir, '--publish-built', folder, print());
+    const { code, out } = await releaseWin(dir, '--publish-built', VERSION, folder, print());
 
     expect(out).toContain('GitHub serves exactly what was built');
     expect(code).toBe(0);
@@ -965,7 +1049,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     const r = await received();
     const print = breakIt(r) || r.print();
 
-    const { code, out } = await releaseWin(r.dir, '--publish-built', r.folder, print);
+    const { code, out } = await releaseWin(r.dir, '--publish-built', VERSION, r.folder, print);
 
     expect(code).toBe(1);
     expect(out).toMatch(message);
@@ -983,7 +1067,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
       if (line.startsWith(CHECKED)) for (const name of [...WINDOWS_FILES, RECORD]) fs.writeFileSync(path.join(folder, name), 'changed since');
     };
 
-    const { code } = await releaseWin(dir, '--publish-built', folder, printed);
+    const { code } = await releaseWin(dir, '--publish-built', VERSION, folder, printed);
 
     expect(code).toBe(0);
     expect(windowsServed()).toEqual(Object.fromEntries(WINDOWS_FILES.map(name => [name, `sha256:${files[name].sha256}`])));
@@ -1002,7 +1086,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
       fs.writeFileSync(path.join(tmp, copies[0], name), 'changed since');
     };
 
-    const { code, out } = await releaseWin(dir, '--publish-built', folder, print());
+    const { code, out } = await releaseWin(dir, '--publish-built', VERSION, folder, print());
 
     expect(copies).toHaveLength(1);
     expect(code).toBe(1);
@@ -1026,16 +1110,16 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     gh.setState(releasedOnMac(head, change));
     const { files } = JSON.parse(fs.readFileSync(path.join(folder, RECORD), 'utf8'));
 
-    let last = await releaseWin(dir, '--publish-built', folder, print());
+    let last = await releaseWin(dir, '--publish-built', VERSION, folder, print());
 
     expect(last.code).toBe(1);
     expect(last.out).toContain(said);
-    expect(last.out).toContain(`run npm run release:win -- --publish-built ${folder} ${print()} again`);
+    expect(last.out).toContain(`run npm run release:win -- --publish-built ${VERSION} ${folder} ${print()} again`);
     // GitHub back as it should be: a second attempt at most, for the one that could not say what was left.
     gh.setState({ ...gh.state(), offline: false, serve: undefined });
     for (let attempt = 0; attempt < 2 && last.code !== 0; attempt++) {
       follow(last.out);
-      last = await releaseWin(dir, '--publish-built', folder, print());
+      last = await releaseWin(dir, '--publish-built', VERSION, folder, print());
     }
     expect(last.out).toContain('GitHub serves exactly what was built');
     expect(last.code).toBe(0);
@@ -1047,7 +1131,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     const { dir, folder, print, record } = await received();
     fs.writeFileSync(path.join(folder, 'another.exe'), 'x');
     record(r => { r.files['another.exe'] = { size: 1, sha256: hex(Buffer.from('x')) }; });
-    const { code } = await releaseWin(dir, '--publish-built', folder, print());
+    const { code } = await releaseWin(dir, '--publish-built', VERSION, folder, print());
     expect(code).toBe(0);
     expect(gh.state().releases![`v${VERSION}`].assets.map(a => a.name)).not.toContain('another.exe');
     expect(Object.keys(windowsServed())).toEqual(WINDOWS_FILES);
@@ -1062,7 +1146,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify(pkg));
     git(dir, 'commit', '-q', '-a', '-m', 'another name');
     git(dir, 'push', '-q', 'origin', 'main');
-    for (const argv of [['--build-only'], ['--publish-built', root, 'a'.repeat(64)]]) {
+    for (const argv of [['--build-only'], ['--publish-built', VERSION, root, 'a'.repeat(64)]]) {
       const { code, out } = await releaseWin(dir, ...argv);
       expect(code).toBe(1);
       expect(out).toContain(`package.json names ${name}, which is not a plain file name`);
@@ -1077,7 +1161,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     git(dir, 'add', '.');
     git(dir, 'commit', '-q', '-m', 'merged since');
     git(dir, 'push', '-q', 'origin', 'main');
-    const { code, out } = await releaseWin(dir, '--publish-built', folder, print());
+    const { code, out } = await releaseWin(dir, '--publish-built', VERSION, folder, print());
     expect(code).toBe(1);
     expect(out).toMatch(/was built from [0-9a-f]{7}, and HEAD is/);
     expect(writes()).toEqual([]);
@@ -1098,7 +1182,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     return { dir, head };
   }
   async function releasesNow(dir: string) {
-    const { code, out } = await releaseWin(dir);
+    const { code, out } = await releaseWin(dir, ...PUBLISH);
     expect(out).toContain('GitHub serves exactly what was built');
     expect(code).toBe(0);
     expect(windowsServed()).toEqual(asBuilt(dir));
@@ -1108,7 +1192,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     const { dir } = ready();
     onLine = (line) => { if (line.startsWith('3. ')) fs.writeFileSync(path.join(dir, 'release', name), 'written meanwhile'); };
 
-    const { code, out } = await releaseWin(dir);
+    const { code, out } = await releaseWin(dir, ...PUBLISH);
 
     expect(out, 'its checks passed first').toContain('3. artifacts checked');
     expect(out).toContain(`${name} is not the file that was built: build again`);
@@ -1122,7 +1206,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     duringBuild = () => { checked = asBuilt(dir); };
     gh.setState({ ...gh.state(), writeAsUploadStarts: { [path.join(dir, 'release', name)]: 'written meanwhile' } });
 
-    const { code, out } = await releaseWin(dir);
+    const { code, out } = await releaseWin(dir, ...PUBLISH);
 
     expect(fs.readFileSync(path.join(dir, 'release', name), 'utf8'), 'the folder did change').toBe('written meanwhile');
     expect(windowsServed()).toEqual(checked);
@@ -1134,7 +1218,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     const { dir } = ready({ serve: { digests: { [name]: sha256('written meanwhile') } } });
     gh.setState({ ...gh.state(), writeAsUploadStarts: { [path.join(dir, 'release', name)]: 'written meanwhile' } });
 
-    const { code, out } = await releaseWin(dir);
+    const { code, out } = await releaseWin(dir, ...PUBLISH);
 
     expect(out).toContain(`GitHub serves ${name} with ${sha256('written meanwhile')}, the file built is sha256:`);
     expect(out).not.toContain('GitHub serves exactly what was built');
@@ -1159,7 +1243,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
   it.each(cuts)('W4, W5. a cut %s %s is sent: what it leaves is said, and the commands given make way for the release', async (when, file) => {
     const { dir } = ready({ cut: { call: 'upload', file, when } });
 
-    const stopped = await releaseWin(dir);
+    const stopped = await releaseWin(dir, ...PUBLISH);
 
     expect(stopped.code).toBe(1);
     expect(stopped.out).toContain('gh release upload failed: error connecting');
@@ -1168,7 +1252,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     expect(givenCommands(stopped.out), 'every file left, latest.yml first').toEqual(removals);
     expect(stopped.out).toContain(left.length ? `already carries ${left.join(', ')}` : `${tag} on ${REPO} carries none of its Windows files`);
     if (left.length) {
-      const again = await releaseWin(dir);
+      const again = await releaseWin(dir, ...PUBLISH);
       expect(again.code).toBe(1);
       expect(again.out).not.toContain('its Windows build is released');
       expect(givenCommands(again.out)).toEqual(removals);
@@ -1186,14 +1270,14 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
   it('W4. a network that stays down: what is left is not known, and the next run says it', async () => {
     const { dir } = ready({ cut: { call: 'upload', file: WINDOWS_FILES[1], when: 'after', stays: true } });
 
-    const { code, out } = await releaseWin(dir);
+    const { code, out } = await releaseWin(dir, ...PUBLISH);
 
     expect(code).toBe(1);
     expect(out).toContain(`Which of its Windows files are on ${tag} is not known`);
-    expect(out).toContain('npm run release:win again');
+    expect(out).toContain(`run npm run release:win -- --publish ${VERSION} again`);
     expect(givenCommands(out)).toEqual([]);
     gh.setState({ ...gh.state(), offline: false });
-    const again = await releaseWin(dir);
+    const again = await releaseWin(dir, ...PUBLISH);
     expect(again.out).toContain(`already carries ${WINDOWS_FILES[0]}, ${WINDOWS_FILES[1]}`);
     follow(again.out);
     await releasesNow(dir);
@@ -1203,7 +1287,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     const { dir } = ready();
     onLine = (line) => { if (line.startsWith('4. ')) gh.setState({ ...gh.state(), offline: true }); };
 
-    const { code, out } = await releaseWin(dir);
+    const { code, out } = await releaseWin(dir, ...PUBLISH);
 
     expect(code).toBe(1);
     expect(out).toContain('do not announce it');
@@ -1215,7 +1299,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
     const { dir } = ready();
     onLine = (line) => { if (line.startsWith('3. ')) fs.rmSync(path.join(dir, 'release', name)); };
 
-    const { code, out } = await releaseWin(dir);
+    const { code, out } = await releaseWin(dir, ...PUBLISH);
 
     expect(code).toBe(1);
     expect(out).toContain(`release:win: stopped. ${name} does not exist in release/: build again`);
@@ -1232,7 +1316,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
       fs.symlinkSync(`${file}.elsewhere`, file);
     };
 
-    const { code, out } = await releaseWin(dir);
+    const { code, out } = await releaseWin(dir, ...PUBLISH);
 
     expect(code).toBe(1);
     expect(out).toContain(`${name} is a link, not the file that was built: build again`);
@@ -1255,7 +1339,7 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
       for (const { state, dir, head } of made) {
         gh.setState(releasedOnMac(head, state));
         gh.allowPublishing();
-        const { out } = await releaseWin(dir);
+        const { out } = await releaseWin(dir, ...PUBLISH);
         if (state.cut) expect(out).toContain('gh release upload failed: HTTP 401');
         expect(out).not.toContain(token.slice(4, 20));
         expect(fs.readdirSync(own).filter(name => /^tars-release-/.test(name))).toEqual([]);
