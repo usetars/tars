@@ -141,8 +141,9 @@ export interface IpcHandlerDependencies {
   getMainWindow: () => Electron.BrowserWindow | null;
   getAppSettings: () => AppSettings;
   setAppSettings: (settings: AppSettings) => void;
-  saveAppSettings: (settings: AppSettings) => void;
-  /** The settings written, or a throw saying why (main.ts writeAppSettingsFile). */
+  /** The settings written; else why they were not, for the window to say. */
+  saveAppSettings: (settings: AppSettings) => string | void;
+  /** The settings written, or a throw saying why (settings-on-disk.ts write). */
   writeAppSettings: (settings: AppSettings) => void;
   saveAgents: () => void;
   initAgentPty: (agent: AgentStatus) => Promise<string>;
@@ -1952,7 +1953,8 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies, allowNewProgr
     const r = withCliKey(getAppSettings(), String(id) as CliKeyId, { key: field(p.key), envVar: field(p.envVar) });
     if (!r.ok) return { success: false, error: r.error };
     setAppSettings(r.settings);
-    saveAppSettings(r.settings);
+    const unsaved = saveAppSettings(r.settings);
+    if (unsaved) return { success: false, error: unsaved };
     return { success: true, state: cliKeyStates(r.settings).find((c) => c.id === id) };
   });
 
@@ -2144,7 +2146,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies, allowNewProgr
       // Settings nothing reads any more (Tars's own Telegram bot's, defaultProvider) are dropped (telegram-retired.ts).
       const updatedSettings = withoutRetiredSettings(merge(currentSettings));
       setAppSettings(updatedSettings);
-      saveAppSettings(updatedSettings);
+      const unsaved = saveAppSettings(updatedSettings);
 
       // Reinitialize Slack bot if settings changed
       if (slackChanged) {
@@ -2159,7 +2161,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies, allowNewProgr
       const memoryBackendsChanged = Object.keys(newSettings).some(k => k.startsWith('memoryGbrain') || k.startsWith('memoryHoncho'));
       if (memoryBackendsChanged) {
         const { setupMemoryBackends } = await import('../services/mcp-orchestrator');
-        setupMemoryBackends(updatedSettings);
+        setupMemoryBackends(getAppSettings());
       }
 
       // Toggle Claude Code statusline
@@ -2172,7 +2174,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies, allowNewProgr
         }
       }
 
-      return { success: true };
+      return unsaved ? { success: false, error: unsaved } : { success: true };
     } catch (err) {
       console.error('Failed to save app settings:', err);
       return { success: false, error: String(err) };

@@ -108,7 +108,7 @@ import { registerApiStateHandlers } from './handlers/api-state-handlers';
 import { getEndpointProxyState, endpointProxyEmitter } from './services/endpoint-proxy';
 import { registerEndpointProxyStateHandlers } from './handlers/endpoint-proxy-state-handlers';
 import { startOpenAIBridgeServer, stopOpenAIBridgeServer } from './services/openai-bridge';
-import { ensureEndpointProxy, flushTraces, noteCliInterrupt, noteToolCall, recordingSettingsChanged, startTracesRuntime, stopTracesRuntime } from './services/traces-runtime';
+import { ensureEndpointProxy, flushTraces, noteCliInterrupt, noteToolCall, recordingSettingsChanged, settleTraceSettings, startTracesRuntime, stopTracesRuntime } from './services/traces-runtime';
 import { tellRecording } from './services/recording-pause';
 import {
   initSlackBot,
@@ -204,15 +204,14 @@ import { giveSlotBackForOwner, startHeavySlot, stopHeavySlot, slotStatus } from 
 import { chatNameOf, inboxAgentOf } from './core/chat-inbox';
 import { installSlotShims } from './services/heavy-slot-cli';
 import { startErrorTriage, stopErrorTriage } from './services/error-triage';
-import { sentryTokenOutOf, settingsToSave } from './services/sentry-token';
-import { SECRETS_FILE, keepRouteAtStart, migrateSecrets, readSecretsFile, saveSettingsSplit, switchOnUntouched } from './services/settings-secrets';
-import { approvalsAsHeld } from './services/endpoint-approvals';
+import { SECRETS_FILE, keepRouteAtStart } from './services/settings-secrets';
+import { SettingsOnDisk } from './services/settings-on-disk';
+import { FileNotReadError } from './utils/kept-file';
 import { loadChromeSwitch } from './services/chrome-without-asking';
 import { loadAcceptedPrograms, newProgramQuestion } from './services/new-program-question';
 import { loadLeadsSwitch, onDecision } from './services/lead-answers';
 import { dropPermissionAsks, endPermissionAsks, holdPermissionAsk, permissionHoldMs, PERMISSION_POLL_MS, setPermissionNotices } from './services/permission-asks';
 import { startScreenQuestions } from './services/screen-questions';
-import { retireTelegramBot, withoutRetiredSettings } from './services/telegram-retired';
 import { agentStatusEmitter, emitAgentStatus } from './services/agent-events';
 import { createKeepAwake } from './services/keep-awake';
 import { endAcpRunsOnQuit, agentsRunningOverAcp } from './services/acp/delegate';
@@ -254,11 +253,14 @@ for (const stream of [process.stdout, process.stderr]) {
 // it is started in, which is often a project's (platform/git-command.ts).
 Object.assign(process.env, currentFolderLookupsOff());
 
-/** False when app-settings.json could not be read: what is held then is the defaults, never to be written at launch. */
-let appSettingsRead = true;
-/** False when the keys' file could not be read: the keys are held as unset then, and nothing is drawn from that at launch. */
-let keysRead = true;
-let appSettings: AppSettings = loadAppSettings();
+/** The settings' files, and what comes of one that could not be read (services/settings-on-disk.ts). */
+const settingsOnDisk = new SettingsOnDisk({
+  newInstall: newInstallSettings,
+  get: () => appSettings,
+  set: (settings) => { appSettings = settings; },
+  back: settingsBack,
+});
+let appSettings: AppSettings = settingsOnDisk.load();
 
 /** The computer kept awake while an agent works, per keepAwake (services/keep-awake.ts). */
 const keepAwake = createKeepAwake({ blocker: powerSaveBlocker, settings: () => appSettings, agents: () => agents.values() });
@@ -350,8 +352,9 @@ function ciEveryMs(): number {
   return process.env.DOROTHY_E2E === '1' && !app.isPackaged && Number.isFinite(asked) && asked >= 200 ? asked : CI_EVERY_MS;
 }
 
-function loadAppSettings(): AppSettings {
-  const defaults: AppSettings = {
+/** The settings of an install that has none yet. */
+function newInstallSettings(): AppSettings {
+  return {
     notificationsEnabled: true,
     notifyOnWaiting: true,
     notifyOnComplete: true,
@@ -422,42 +425,31 @@ function loadAppSettings(): AppSettings {
       additionalPaths: [],
     },
   };
-  // Every key out of ~/.tars before anything reads one (services/settings-secrets.ts),
-  // then what a 2.0.4 left of Tars's own Telegram bot (services/telegram-retired.ts).
-  migrateSecrets();
-  retireTelegramBot();
-  const heldKeys = readSecretsFile();
-  keysRead = heldKeys !== null;
-  try {
-    if (fs.existsSync(APP_SETTINGS_FILE)) {
-      const saved = JSON.parse(fs.readFileSync(APP_SETTINGS_FILE, 'utf-8'));
-      // The Sentry token is kept in ~/.tars-private (services/sentry-token.ts),
-      // and so are the other secrets (settings-secrets.json).
-      // The switch is on only for the boolean true: the file is in ~/.tars,
-      // which every agent can write, and "false" or 1 would read as on to a
-      // page that tests it for truth (the Audit's L1 on #360).
-      // So is the owner's approval of each endpoint (services/endpoint-approvals.ts): the file alone approves none.
-      // A service whose key was pasted and whose switch was never touched is on (switchOnUntouched): in memory, at
-      // each start, never written by one.
-      return approvalsAsHeld(switchOnUntouched({ ...defaults, ...sentryTokenOutOf(saved), ...heldKeys, newInterface: saved.newInterface === true, chatsReadEachOther: saved.chatsReadEachOther === true }), { atBoot: true });
-    }
-  } catch (err) {
-    appSettingsRead = false;
-    console.error(`Failed to load app settings: ${describeSecretFileError(err)}`);
-  }
-  return { ...defaults, ...sentryTokenOutOf({}), ...heldKeys };
+}
+
+/** The settings held in memory, and what follows them told. */
+function holdAppSettings(settings: AppSettings): void {
+  settingsOnDisk.hold(settings);
+  followAppSettings();
+}
+
+function followAppSettings(): void {
+  recordingSettingsChanged();
+  void errorReports.sync();
+  keepAwake.sync();
 }
 
 /**
- * The settings written, or a throw saying why. For a caller that must not hold in memory what is not on disk (the
- * traces' and endpoints' settings, traces-handlers.ts: a consent to upload set in memory and never written was
- * answered ok, the Audit's L2 on #599).
+ * Settings that could not be read at the start are back while Tars runs (services/settings-on-disk.ts): what the start
+ * did with a new install's values is done with them, and the window reads them again.
  */
-function writeAppSettingsFile(settings: AppSettings): void {
-  ensureDataDir();
-  // 0600 and atomic. The secrets go to ~/.tars-private (settings-secrets.json,
-  // and the Sentry token's own file), the rest to app-settings.json.
-  saveSettingsSplit(withoutRetiredSettings(settingsToSave(settings)) as AppSettings);
+function settingsBack(): void {
+  followAppSettings();
+  if (!agentsLoadFailure()) keepAgentsRoute();
+  settleTraceSettings();
+  startSlackBot();
+  startDiscordBot();
+  reloadMainWindow();
 }
 
 /**
@@ -466,19 +458,24 @@ function writeAppSettingsFile(settings: AppSettings): void {
  * that could not be read, the settings' or the keys', is left as it is, and the next start does it (keepRouteAtStart).
  */
 function keepAgentsRoute(): void {
-  if (!appSettingsRead) return;
+  if (settingsOnDisk.unreadSettings()) return;
   try {
-    appSettings = keepRouteAtStart(appSettings, agents.values(), keysRead) ?? appSettings;
+    appSettings = keepRouteAtStart(appSettings, agents.values(), settingsOnDisk.allRead()) ?? appSettings;
   } catch (err) {
     console.error(`Failed to save which agents stay on OpenRouter: ${describeSecretFileError(err)}`);
   }
 }
 
-function saveAppSettingsToFile(settings: AppSettings) {
+/** The settings written; else why, for the window to say. The change holds in memory until Tars quits. */
+function saveAppSettingsToFile(settings: AppSettings): string | undefined {
   try {
-    writeAppSettingsFile(settings);
+    settingsOnDisk.write(settings);
+    return undefined;
   } catch (err) {
     console.error('Failed to save app settings:', err);
+    return err instanceof FileNotReadError
+      ? `${err.message}. Your change is on for now, and is saved as soon as that file can be read.`
+      : `Tars could not save the settings (${describeSecretFileError(err)}). Your change is on until Tars quits.`;
   }
 }
 
@@ -507,9 +504,9 @@ function createIpcDependencies(): IpcHandlerDependencies {
     // Functions
     getMainWindow,
     getAppSettings: () => appSettings,
-    setAppSettings: (settings: AppSettings) => { appSettings = settings; recordingSettingsChanged(); void errorReports.sync(); keepAwake.sync(); },
+    setAppSettings: holdAppSettings,
     saveAppSettings: saveAppSettingsToFile,
-    writeAppSettings: writeAppSettingsFile,
+    writeAppSettings: (settings) => settingsOnDisk.write(settings),
     saveAgents,
     initAgentPty: (agent: AgentStatus) => initAgentPty(
       agent,
@@ -520,10 +517,7 @@ function createIpcDependencies(): IpcHandlerDependencies {
     handleStatusChangeNotification: handleStatusChangeNotificationWrapper,
     isSuperAgent,
     getMcpOrchestratorPath,
-    initSlackBot: () => initSlackBot(() => appSettings, (settings) => {
-      appSettings = settings;
-      saveAppSettingsToFile(settings);
-    }, getMainWindow()),
+    initSlackBot: startSlackBot,
     initDiscordBot: startDiscordBot,
     getSlackApp,
 
@@ -538,12 +532,19 @@ function createIpcDependencies(): IpcHandlerDependencies {
   };
 }
 
+/** The Slack bot on the settings as they are now, and the channel it detects saved. */
+function startSlackBot() {
+  initSlackBot(() => appSettings, saveFoundChannel, getMainWindow());
+}
+
 /** The Discord bot on the settings as they are now; the channel it detects is saved like Slack's. */
 function startDiscordBot() {
-  initDiscordBot(() => appSettings, (settings) => {
-    appSettings = settings;
-    saveAppSettingsToFile(settings);
-  }, getMainWindow());
+  initDiscordBot(() => appSettings, saveFoundChannel, getMainWindow());
+}
+
+function saveFoundChannel(settings: AppSettings) {
+  settingsOnDisk.hold(settings);
+  saveAppSettingsToFile(settings);
 }
 
 // ============== API Server Initialization ==============
@@ -580,8 +581,9 @@ function initApiServer() {
   // the projects and agents the user opted in.
   startTracesRuntime({
     getSettings: () => appSettings,
-    setSettings: (settings) => { appSettings = settings; },
-    writeSettings: writeAppSettingsFile,
+    setSettings: (settings) => settingsOnDisk.hold(settings),
+    writeSettings: (settings) => settingsOnDisk.write(settings),
+    unreadSettings: () => settingsOnDisk.unreadSettings(),
     getAgent: (id) => agents.get(id),
     clientVersion: app.getVersion(),
     launchedBinary: (agent) => agent.cliPath || getProvider(agent.provider).resolveBinaryPath(appSettings),
@@ -887,7 +889,7 @@ app.whenReady().then(async () => {
   registerMcpOrchestratorHandlers();
   registerCLIPathsHandlers({
     getAppSettings: () => appSettings,
-    setAppSettings: (settings) => { appSettings = settings; recordingSettingsChanged(); void errorReports.sync(); keepAwake.sync(); },
+    setAppSettings: holdAppSettings,
     saveAppSettings: saveAppSettingsToFile,
     allowNewPrograms: newProgramQuestion(getMainWindow, () => detectedPrograms(appSettings.cliPaths)),
   });
@@ -985,12 +987,11 @@ app.whenReady().then(async () => {
   startHermesSessionWatch();
 
   // Initialize services
-  initSlackBot(() => appSettings, (settings) => {
-    appSettings = settings;
-    saveAppSettingsToFile(settings);
-  }, getMainWindow());
+  startSlackBot();
   startDiscordBot();
   initApiServer();
+  // From here, settings that could not be read are read again until they can be (services/settings-on-disk.ts).
+  settingsOnDisk.watch();
   // Delegation reports back on its own from here: an agent that finishes tells
   // whoever dispatched it, without the orchestrator having to ask.
   // What the last run owed, its waiting room messages, the run record, and,

@@ -82,8 +82,10 @@ export interface TracesDeps {
   getSettings(): AppSettings;
   /** Holds the settings in memory, where the uploader, the proxy and the window read them. */
   setSettings(settings: AppSettings): void;
-  /** Writes the settings to disk, or throws saying why (main.ts writeAppSettingsFile). */
+  /** Writes the settings to disk, or throws saying why (settings-on-disk.ts write). */
   writeSettings(settings: AppSettings): void;
+  /** Why the settings held are not the file's (settings-on-disk.ts): nobody may read it now, or it holds no settings. */
+  unreadSettings?(): 'refused' | 'damaged' | undefined;
   getAgent(id: string): AgentStatus | undefined;
   /** Tells the window: 'traces:changed', 'endpoints:waiting', 'endpoints:changed'. */
   emit(channel: string, payload?: unknown): void;
@@ -1292,7 +1294,9 @@ function keepAllWithoutSettings(): void {
   ask('the recorded sessions were not counted, so none is deleted', () => traceStore().stats(), (s) => {
     if (!deps || !limitsUnknown) return;
     limitsUnknown = false;
-    if (!s.sessions) return;
+    // A file nobody may read now is not written over, and its own limits come back with it: a sweep keeps every session
+    // meanwhile (sweepLimits reads the file each time).
+    if (!s.sessions || deps.unreadSettings?.() === 'refused') return;
     console.error('[traces] the settings say nothing of what to delete: every recorded session is kept');
     const settings = deps.getSettings();
     const t = traceSettingsOf(settings);
@@ -1421,16 +1425,25 @@ export function startTracesRuntime(d: TracesDeps): void {
   // The tool calls of Qwen Code's and opencode's traced sessions, from their own logs (harness-tool-logs.ts).
   harnessLogsTimer = setInterval(() => { recordingSettingsChanged(); harnessLogs.tick(); }, HARNESS_LOGS_EVERY_MS);
   harnessLogsTimer.unref?.();
-  // A consent its file does not hold is none, before anything is sent (it fails closed).
-  reconcileConsent();
-  // An endpoint's earlier "no", asked again once, before anything is sent (the owner's ruling of 01/12).
-  askEndpointNoAgain();
-  // A consent given before the two switches, asked again once, before anything is sent (18/12).
-  askConsentAgainForTwoSwitches();
-  // The settings the window no longer shows (the advanced traces, the Windows shell), put back once, before anything
-  // is sent (18/12).
-  resetHiddenSettings();
+  settleTraceSettings();
   uploadPass();
+}
+
+/**
+ * What a start settles in the settings before anything is sent, on the settings the file holds and on no others: asked
+ * of a new install's values, each would be recorded as done. Settings that could not be read are settled once they are
+ * back (main.ts settingsBack), and share nothing until then: they say no consent.
+ */
+export function settleTraceSettings(): void {
+  if (deps?.unreadSettings?.()) return;
+  // A consent its file does not hold is none (it fails closed).
+  reconcileConsent();
+  // An endpoint's earlier "no", asked again once (the owner's ruling of 01/12).
+  askEndpointNoAgain();
+  // A consent given before the two switches, asked again once (18/12).
+  askConsentAgainForTwoSwitches();
+  // The settings the window no longer shows (the advanced traces, the Windows shell), put back once (18/12).
+  resetHiddenSettings();
 }
 
 /** Whether an endpoint may be told whose session this is: not while recording is off, nor of a conversation it left out, nor before that is known. */
