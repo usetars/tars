@@ -4,6 +4,7 @@ import { RouteApp, RouteContext, RouteRequest, SendJson } from './types';
 import { agents } from '../../core/agent-manager';
 import { ptyProcesses } from '../../core/pty-manager';
 import { cliRunningIn } from '../../core/agent-pty';
+import { isQuitting } from '../../core/quit-state';
 import { configuredHermesConnection } from '../hermes-config';
 import {
   addHermesTaskComment, createHermesTask, deleteHermesTask, fetchHermesBoard, getHermesTask, hermesVersion, updateHermesTask,
@@ -185,7 +186,8 @@ function typeInto(agent: AgentStatus, item: Owed, ctx: RouteContext): 'typed' | 
 let routeCtx: RouteContext | null = null;
 agentStatusEmitter.on('fleet-change', (agentId: string) => {
   const list = owed.get(agentId);
-  if (!list?.length || !routeCtx) return;
+  // Tars quitting, what is owed is carried to the next launch: nothing more starts here.
+  if (!list?.length || !routeCtx || isQuitting()) return;
   const agent = agents.get(agentId);
   if (!agent) { owed.delete(agentId); return; }
   if (whenToType(stateOf(agent), list[0].purpose) !== 'now') return;
