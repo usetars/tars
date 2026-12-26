@@ -1369,6 +1369,8 @@ export class TraceStore {
       // Taken now: no longer refused.
       this.db.prepare('DELETE FROM upload_refusals WHERE trace_id = ?').run(traceId);
     }).immediate();
+    // Forgotten here and in markRefused, never by a reading of the share state: another count may still need the rest.
+    this.sendFacts.delete(traceId);
   }
 
   /**
@@ -1382,6 +1384,7 @@ export class TraceStore {
       ON CONFLICT(trace_id) DO UPDATE SET refused_seq = excluded.refused_seq, client_version = excluded.client_version,
         status = excluded.status, code = excluded.code, details_json = excluded.details_json, at = excluded.at`)
       .run(r.traceId, r.seq, r.clientVersion, r.status, r.code, r.details?.length ? JSON.stringify(r.details) : null, r.at, r.traceId);
+    this.sendFacts.delete(r.traceId);
   }
 
   /**
@@ -1538,6 +1541,8 @@ export class TraceStore {
   /**
    * How each session stands with the back-office, at one moment. Read from the indexes of `traces` and the two small
    * tables of the uploads alone, never from the sessions' own rows: a few hundred pages for thousands of sessions.
+   * Those two are read whole, with no index of their own: a row per session sent or refused, some 90 to a page. By the
+   * page's cost on a cold disk (0.11 ms), 100,000 rows would take half of a piece (VIEW_MS): an index is for then.
    */
   private uploadMarks(clientVersion: string, since?: number) {
     return this.db.transaction(() => {

@@ -32,18 +32,20 @@ assertThrowaway({ DATA_DIR, PRIVATE_DIR });
  *  3. The state waits for the models of every request to be read; or it gives a number before they are: 0, or a part.
  *  4. The models are read with sharing off, when no number is shown; or twice at once; or again by itself.
  *  5. A session recorded while they are read waits for the end of it, or more than 2 s.
- *  6. A quit while they are read loses what was recorded, or waits for the count.
+ *  6. A quit while they are read loses what was recorded, or waits for the count; or the store's thread ends on an error
+ *     in the log, or never ends.
  *  7. The number is not the one the sending pass's own rule gives: a session sent, sent then grown, refused, refused then
  *     changed, refused by another version, started before the deletion, asking for or served by a closed model, on an
  *     endpoint no longer there, off the owner's list, or deleted.
- *  8. What was read before is kept past a change: a request recorded since is not looked at, or a deleted session stays.
+ *  8. What was read before is kept past a change: a request recorded since is not looked at, or a deleted session stays;
+ *     or past its use, once the session is sent or refused; or a session forgotten so is read again in part only.
  *  9. Read in several goes, with sessions changing between two, the number differs from the one read in one go.
  * 10. A deletion made during a reading: the state counts from the moment before it.
  * 11. A reading or a count that fails leaves no line in ~/.tars/logs/traces.log, where an installed Tars keeps it, or a
  *     line without its reason or its time, or one that runs over several lines.
  * 12. A failure that lasts writes a line at each ask, or at each new uploader; its end is not said; or a count that
  *     fails and a state that is read say each other's end in turn.
- * 13. The line holds a path, a quotation, or anything after one.
+ * 13. The line holds a path, a quotation, or anything after one; or, as the error's code, anything but a code.
  * 14. A reading cut by a quit is written as a failure.
  * 15. Recording turned off while the state is read (dropWaiting): what waited to be recorded is written all the same, or
  *     the state or the count is dropped with it, and the number never comes.
@@ -152,6 +154,15 @@ describe('one reading at a time', () => {
     expect(said(new Error('"go on" is not valid JSON'))).toBe('no reason given');
     expect(said(undefined)).toBe('no reason given');
     expect(said(new Error('x'.repeat(5000))).length).toBe(200);
+  });
+
+  it('13: a code is written only in capitals, digits and underscores', () => {
+    const said = (code: unknown) => { let line = ''; new ShareStateLog(l => { line = l; }).failed('reading the share state', Object.assign(new Error('disk I/O error'), { code })); return line.replace('[traces] reading the share state: failed, ', ''); };
+    expect(said('SQLITE_IOERR_READ')).toBe('disk I/O error, SQLITE_IOERR_READ');
+    expect(said('ERR_2')).toBe('disk I/O error, ERR_2');
+    for (const code of ['/work/project-a', 'C:\\work', 'a title', 'EIO /work', 'EIO\nEIO', 'eio', '', { path: '/work' }, null, undefined]) {
+      expect(said(code), JSON.stringify(code)).toBe('disk I/O error');
+    }
   });
 
   it('10: a deletion made during a reading: the state is read from its moment', async () => {
@@ -331,6 +342,33 @@ describe("the number is the sending pass's own", () => {
     expect(pending()).toBe(byThePass());
   });
 
+  it('8: what is sent or refused is kept no longer, and is read again whole once it changes', () => {
+    settings.since = 5000;
+    excludeClosedModels = false;
+    open('closed-first', 'gpt-5');
+    const u = uploaderOn(store);
+    const pending = () => (u.state() as UploadStateView).pendingSessions;
+    const kept = () => [...(store as unknown as { sendFacts: Map<string, unknown> }).sendFacts.keys()].sort();
+    const queued = ['asked-closed', 'closed-first', 'endpoint-gone', 'grown', 'new', 'off-list', 'opened-only', 'refused-by-another', 'refused-changed', 'sending', 'served-closed'];
+    pending();
+    expect(kept(), 'what a pass would look at').toEqual(queued);
+    sent('closed-first');
+    refuse('sending');
+    store.remove({ traceIds: ['new'] });
+    const left = queued.filter(id => !['closed-first', 'sending', 'new'].includes(id));
+    expect(kept(), 'before any other state is read').toEqual(left);
+    expect(pending()).toBe(byThePass());
+    expect(kept(), 'and after').toEqual(left);
+    // Its closed model is in its first requests, read before it was sent.
+    excludeClosedModels = true;
+    const before = pending();
+    store.ingest(request('closed-first', 'open-coder-1', 'open-coder-1'));
+    expect(pending(), 'a closed model of before it was sent').toBe(before);
+    store.ingest(request('sending', 'open-coder-1', 'open-coder-1'));
+    expect(pending(), 'refused, then changed').toBe(before! + 1);
+    expect(pending()).toBe(byThePass());
+  });
+
   it('3 and 9: read in several goes with changes between two, no number until the last, and then the same', () => {
     settings.since = 5000;
     // Longer than one go reads, its closed model last.
@@ -462,6 +500,8 @@ describe('on the store\'s own thread', () => {
       ask(db.openTrace(session(`tr_quit_${i}`)));
       for (let k = 0; k < 5; k++) ask(db.ingest(request(`tr_quit_${i}`, 'open-coder-1', 'open-coder-1')));
     }
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const quitting = db;
     const began = performance.now();
     // What a quit does (traces-runtime.ts flushTraces, then stopTracesRuntime).
     const finished = await db.idle(3000);
@@ -475,6 +515,8 @@ describe('on the store\'s own thread', () => {
     expect(closed).toBeLessThan(5000);
     expect(lost).toEqual([]);
     expect(last?.pendingSessions, 'the count was still going on').toBeUndefined();
+    await vi.waitFor(() => expect(quitting.dead, 'its thread has ended').toBe(true), 10_000);
+    expect(errors.mock.calls, 'and on no error').toEqual([]);
     expect(rows(`SELECT COUNT(*) AS n FROM traces WHERE trace_id LIKE 'tr_quit_%'`)).toBe(20);
     expect(rows('SELECT COUNT(*) AS n FROM requests')).toBe(before + 100);
   }, 5 * 60_000);
