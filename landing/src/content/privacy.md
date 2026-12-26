@@ -1,26 +1,26 @@
 # Tars Privacy Policy
 
-Last updated: 2026-12-17.
+Last updated: 2026-12-26.
 
 This policy covers two things: the Tars desktop app, and the website that offers it for download.
 
 ## The short version
 
-- Tars is a desktop app that runs on your Mac. There is no Tars account, and the app collects no analytics. Nothing goes to a Tars server unless you turn on Share traces.
-- Error reports are off unless you turn them on. Turned on, Tars sends Sentry a short report when it meets an error, whether it caught it or not, and when it refuses a tool call of one of your agents: what failed, where in Tars's own code, the version, your system and a random id for your installation. For an error Tars caught, its message is never sent: only its kind and its system codes. For one it did not catch, its message is sent with your home folder, your user and machine names and keys taken out, and it can still name a file, a folder, a command or an address.
+- Tars is a desktop app that runs on your computer. There is no Tars account, and the app collects no analytics. Nothing goes to a Tars server unless you turn on Share recordings.
+- Error reports are off unless you turn them on. Turned on, Tars sends Sentry a short report when it meets an error, whether it caught it or not, and when it refuses a tool call of one of your agents: what failed, where in Tars's own code, the version, your system and a random id for your installation. For an error Tars caught, its message is never sent: only its kind and its system codes. For one it did not catch, its message is sent only when it is one of a few fixed texts written in Tars's own code, or the system's error code and the name of the system call that failed. Any other message is not sent.
 - What Tars stores, it stores in folders in your home directory, on your machine.
-- Data leaves your machine only toward services you connect yourself, and toward Tars's traces server if you turn on Share traces: the AI providers whose command-line tools or API keys you use, integrations such as Slack or Discord that you turn on, your own Hermes, through which Tars reaches your Telegram, and Sentry if you turn error reports on. Each of them receives data under its own terms, not ours.
+- Data leaves your machine only toward services you connect yourself, and toward Tars's traces server if you turn on Share recordings: the AI providers whose command-line tools or API keys you use, integrations such as Slack or Discord that you turn on, your own Hermes, through which Tars reaches your Telegram, and Sentry if you turn error reports on. Each of them receives data under its own terms, not ours.
 - The website measures no audience.
 
 ## Who runs what
 
-Tars is open-source software published by Cooper Labs (contact@cooperlabs.xyz). When you run Tars, you run it: the app, the agents it starts and the data they handle are on your computer, under your macOS account. Nobody operating this project receives your keys. Nobody receives your prompts, your code, your files or your usage either, unless you turn on Share traces: then the sessions it names go to Tars's traces server, with secrets masked first (see Share traces below). Otherwise, the one thing we can receive is the error reports you choose to send, described below.
+Tars is open-source software published by Cooper Labs (contact@cooperlabs.xyz). When you run Tars, you run it: the app, the agents it starts and the data they handle are on your computer, under your macOS account. Nobody operating this project receives your keys. Nobody receives your prompts, your code, your files or your usage either, unless you turn on Share recordings: then the sessions it names go to Tars's traces server, with secrets masked first (see Share recordings below). Otherwise, the one thing we can receive is the error reports you choose to send, described below.
 
 ## What stays on your machine
 
 Tars keeps its data in these places:
 
-- **`~/.dorothy/`** (the folder keeps the project's former name). It holds:
+- **`~/.tars/`** (`~/.dorothy/` in versions before 2.0.4). It holds:
   - your settings (`app-settings.json`), which since 2.0.4 hold none of your keys, tokens or passwords;
   - your agents and the last part of each agent's terminal output (`agents.json`, with a backup copy);
   - projects and templates;
@@ -35,7 +35,7 @@ Tars keeps its data in these places:
   - a log of CLI updates;
   - if you turned error reports on, the random id of your installation and when the last reports left, and Sentry's answer to the last one (`error-reports.json`).
 
-  At every start, Tars closes this folder to the other accounts on your Mac: the folder and its subfolders can be opened by your user account only, and the files directly in it are readable by your account only.
+  At every start, Tars closes this folder to the other accounts on your computer: the folder and its subfolders can be opened by your user account only, and the files directly in it are readable by your account only.
 - **`~/.tars-private/`**: the API keys, bot tokens and passwords you enter in Settings (`settings-secrets.json`), the token that local programs use to talk to Tars, your Hermes connection and its sign-in, your conversation with the super chat (the fleet overseer), the list of Hermes sessions that conversation was held in, the Hermes webhook secret, and, if you use several Claude accounts, their list: each account's name, its place in the order and the thresholds, never a credential. This folder is readable by your user account only, and Tars does not point the agents it starts at it. Settings says whether a key is set and never shows it back, and Tars shows the secrets it creates, such as a Hermes webhook secret, in a window of its own. When an agent searches memory, the super chat's Hermes sessions are left out of what it gets back.
 - **`~/.claude/` and your other CLIs' settings.** So that it can follow your agents, Tars adds entries to the configuration of the command-line tools it runs:
   - hooks in `~/.claude/settings.json`, which run in every Claude Code session on your account, including sessions you start outside Tars. They report only to Tars's local address, 127.0.0.1;
@@ -44,7 +44,7 @@ Tars keeps its data in these places:
 
   Claude Code writes its own conversation transcripts in `~/.claude/projects/`. Tars reads them to show usage and past sessions, and does not send them anywhere.
 - **`~/.claude-accounts/`**: if you use several Claude accounts, one Claude Code folder for each account after the first. Each signs in through Claude Code's own login, and the sign-in stays Claude Code's, in your keychain on macOS: Tars never reads it. The agents started on an account run in its folder, and its transcripts and history are kept with those of `~/.claude`.
-- **Hook logs.** The hooks append agent and session identifiers, tool names and short status lines to `~/.dorothy/logs/hooks.log` and `~/.dorothy/logs/hooks-debug.log`, readable by your account only. Versions before 1.8.0 wrote them to `/tmp/dorothy-hooks.log` and `/tmp/dorothy-hooks-debug.log` instead, and those files stay until you delete them.
+- **Hook logs.** The hooks append agent and session identifiers, tool names and short status lines to `~/.tars/logs/hooks.log` and `~/.tars/logs/hooks-debug.log`, readable by your account only. Versions before 1.8.0 wrote them to `/tmp/dorothy-hooks.log` and `/tmp/dorothy-hooks-debug.log` instead, and those files stay until you delete them.
 - **The app's own browser profile**, in `~/Library/Application Support/Tars/`: window state and interface preferences such as the theme.
 
 Local traffic stays local. Tars listens on 127.0.0.1 only: port 31415 for its hooks and tools, and 31416 for its OpenAI-compatible bridge. It does not accept connections from other machines.
@@ -57,12 +57,11 @@ Nothing below happens unless you set it up, except where a sentence says otherwi
 
 - **AI coding CLIs you installed** (Claude Code, Codex, Gemini CLI, Grok, OpenCode, Amp, Pi). Tars starts them in your project folders. Your prompts, your code and their tool output then go to that CLI's vendor, under the account you are signed in with. Tars adds its own instructions to the prompts it sends, such as the agent's name and project. For CLIs other than Claude Code, it also adds a digest of the project's memory.
 - **AI providers you add with an API key** (OpenRouter, DeepSeek, Moonshot/Kimi, MiniMax, Xiaomi MiMo, Zhipu, Qwen, Venice, NVIDIA, Nous Portal, Ollama Cloud, or any OpenAI-compatible address you enter). Tars points the Claude Code program at that provider with your key, so prompts, code and tool output go to that provider. For OpenRouter, Tars also sends its name and the address of its source repository as attribution.
-- **Delegation over the Agent Client Protocol.** To run a delegated task, Tars downloads and runs the matching adapter package from the npm registry (`npx`).
 - **Telegram, through your own Hermes**, once you connect Tars to a Hermes with the tars-relay plugin, in Settings, Connected apps, Hermes. Tars has no Telegram bot of its own and holds no Telegram token: your orchestrators' messages and questions, and the event reports (an agent gone to error, a pull request merged or with changes requested), go as plain text to your Hermes gateway, which delivers them to you on Telegram with its own bot, and your replies come back the same way. Tars removes text that looks like an API key or token before sending them. Without that connection, nothing reaches Telegram. Versions before 2.0.5 had a bot of their own: at its first launch, 2.0.5 removes that bot's token and settings from your machine, and you can revoke the token with Telegram's BotFather.
 - **Slack**, if you turn it on and enter its tokens. Messages in the workspace the bot is part of, and the agents' replies. The bot answers only the members you list in Settings, and tells anyone else their Slack ID.
 - **Discord**, if you turn it on and enter a bot token. Discord delivers to the bot the messages of the channels it can see and the direct messages sent to it. In a server channel, Tars acts only on a message that mentions the bot, unless you turn that requirement off, and only from the members you list in Settings; it does not store the others. It tells anyone else who mentions it or writes to it directly their Discord ID. The agents' replies and the orchestrator's answers go back through Discord as they were written, and every message the bot posts asks Discord to notify nobody. The invite link Tars gives asks Discord to let the bot see channels and send messages, in channels, threads and direct messages, and nothing else.
 - **X and SocialData**, if you enter their credentials. Agents can then search through SocialData with your key and, while the Posting switch in Settings is on, post, reply to and delete posts on the X account you connected.
-- **Hermes.** Tars talks to the gateway saved in Settings, Connected apps, Hermes. Until one is saved it contacts no gateway, not even one at the default address on your own Mac, 127.0.0.1:9119, unless you press Test connection or Sign in on that page, which reach the address the form shows. The gateway receives:
+- **Hermes.** Tars talks to the gateway saved in Settings, Connected apps, Hermes. Until one is saved it contacts no gateway, not even one at the default address on your own computer, 127.0.0.1:9119, unless you press Test connection or Sign in on that page, which reach the address the form shows. The gateway receives:
   - your conversation with the super chat, together with a snapshot of the fleet: each agent's name, project, status and recent output, and the files you attach to your messages;
   - the agents' kanban tasks, which live on the Hermes board, and the kanban and scheduling calls you make;
   - memory searches;
@@ -82,7 +81,7 @@ Nothing below happens unless you set it up, except where a sentence says otherwi
   - Tars's version, whether the error came from the main process or the window, the name and version of your operating system, and the version of Electron;
   - a random id made on your Mac for this installation, so that repeats of one problem can be told apart from many people meeting it.
 
-  Before a report leaves, Tars writes your home folder as `~`, your user name as `<user>`, your computer's name as `<host>` and a macOS temporary folder as `<tmp>`, masks text that looks like an API key or token, and replaces any quoted passage longer than 24 characters that contains a space by its length. The message of an error Tars did not catch can still name a file, a folder, a command or an address, or hold a short piece of text Tars was handling when it failed. An error Tars caught sends no message at all.
+  Before a report leaves, Tars builds it from lists written in its own code. It does not search a text for things to mask: what is on no list is not sent. An error's type is sent when it is on the list, and as `OtherError` when it is not. The message of an error Tars did not catch is sent when it is one of a few fixed texts written in Tars's own code, or the system's error code and the name of the system call that failed; any other message is replaced by `(message not sent)`. A place in the code is sent only when it is in a file of Tars or of a library it ships, without the folder Tars is installed in. An error Tars caught sends no message at all.
 
   When Tars refuses a tool call one of your agents made to it (a message it would not deliver, a task it would not hand on), or a task an agent handed on never starts, it sends a shorter report: the code of its answer (for example `403 worker_may_not_order`), the name of the Tars tool, the name of the command-line tool the agent runs (such as claude or codex), Tars's version and the random id. Nothing the agent wrote, no task, no agent or project name, no path.
 
@@ -104,9 +103,9 @@ The download site is separate from the app.
 ## What you control, and how to delete it
 
 - Every integration is off until you set it up. Turn it off, or remove its credentials, in Settings.
-- Error reports are off until you turn them on, and turning them off stops them at once. Deleting `~/.dorothy/error-reports.json` gives your installation a new random id the next time reports are on. To have the reports you already sent deleted, write to contact@cooperlabs.xyz with the id that file holds.
+- Error reports are off until you turn them on, and turning them off stops them at once. Deleting `~/.tars/error-reports.json` gives your installation a new random id the next time reports are on. To have the reports you already sent deleted, write to contact@cooperlabs.xyz with the id that file holds.
 - To remove everything Tars stored, quit Tars and delete:
-  - `~/.dorothy/` and `~/.tars-private/`;
+  - `~/.tars/` and `~/.tars-private/`;
   - `~/Library/Application Support/Tars/`;
   - from versions before 1.8.0, the hook logs in `/tmp/` (named above).
 - To remove Tars's entries from your CLIs:
