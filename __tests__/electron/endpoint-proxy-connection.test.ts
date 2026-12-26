@@ -45,6 +45,16 @@ import { heldPort } from '../setup/held-port';
  * 13. The time given to a connection cuts an answer that takes longer than it.
  * 14. A certificate that is refused is taken for a network failure, and asked again until the ceiling.
  * 15. A harness that hangs up while the proxy connects leaves it connecting.
+ *
+ * What a request says of its session, chosen as it leaves and never as it came (26/12)
+ * 16. Recording turned off while the request is held, for the network or for a pause of the endpoint: the next try still
+ *     names the agent and the install (X-Agent-Id, X-Install-Id).
+ * 17. The same, turned off while the connection is being made, which can take 30 s: chosen before it, they still go.
+ * 18. Sharing turned off, or the install deleted, or the endpoint refused meanwhile: the ids still go; or the harness's
+ *     own X-Session-Id, which Tars's had replaced, does not come back.
+ * 19. What tells the ids fails at that moment: the error is thrown out of a connection's event, and ends Tars.
+ * 20. A harness sends `Expect: 100-continue`: Node writes the headers before the connection, the ids cannot be added
+ *     any more, and the request fails.
  */
 
 const SESSION: ProxySession = { token: 'tok-agent-1', traceId: 'trace-01', agentId: 'agent-1', endpointId: 'ep-000001', traced: true };
@@ -306,6 +316,100 @@ describe('a request of which a byte has left', () => {
     expect(up.connections).toBe(1);
     expect(up.bodies).toEqual(['{"n":1}', '{"n":2}']);
     expect(sleeps).toEqual([]);
+  });
+});
+
+describe('what a request says of its session', () => {
+  const INSTALL = '0a0b0c0d-1111-4222-8333-444455556666';
+  let sharing: boolean;
+  let installId: string | undefined;
+  let named: { session: boolean; agent: boolean };
+  /** The three ids of each request the endpoint got, and what each was answered. */
+  let ids: Array<Record<string, unknown>>;
+  let answers: number[];
+  const naming: Partial<ProxyDeps> = {
+    targetOf: () => ({ baseUrl: `http://${NAME}:${up.port}/v1`, key: KEY, holdMaxSeconds: 120, sendSessionHeaders: sharing, installId }),
+    namesSession: () => named,
+  };
+  const own = async () => {
+    const res = await fetch(`${base}/v1/responses`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Session-Id': 'harness-own', Authorization: `Bearer ${SESSION.token}` }, body: '{}' });
+    await res.text();
+    return res.status;
+  };
+  const all = { session: 'trace-01', agent: 'agent-1', install: INSTALL };
+
+  beforeEach(() => {
+    sharing = true; installId = INSTALL; named = { session: true, agent: true }; ids = []; answers = [];
+    up.handler = (req, res) => {
+      ids.push({ session: req.headers['x-session-id'], agent: req.headers['x-agent-id'], install: req.headers['x-install-id'] });
+      const status = answers.shift() ?? 200;
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end('{"ok":true}');
+    };
+  });
+
+  it('16: recording turned off while there is no network: the request leaves without the agent and the install', async () => {
+    resolveWith(n => (n === 1 ? { error: 'ENOTFOUND' } : {}));
+    await startProxy({}, { ...naming, sleep: async () => { named = { session: true, agent: false }; } });
+    expect(await own()).toBe(200);
+    expect(ids).toEqual([{ session: 'trace-01', agent: undefined, install: undefined }]);
+  });
+
+  it('16: recording turned off while the endpoint pauses: the first try named them, the next does not', async () => {
+    answers = [503];
+    await startProxy({}, { ...naming, sleep: async () => { named = { session: true, agent: false }; } });
+    expect(await own()).toBe(200);
+    expect(ids).toEqual([all, { session: 'trace-01', agent: undefined, install: undefined }]);
+  });
+
+  it('17: recording turned off while the connection is being made', async () => {
+    resolveWith(() => { named = { session: true, agent: false }; return {}; });
+    await startProxy({}, naming);
+    expect(await own()).toBe(200);
+    expect(ids).toEqual([{ session: 'trace-01', agent: undefined, install: undefined }]);
+  });
+
+  it("18: sharing turned off while the request is held: none of the three goes, and the harness's own number is back", async () => {
+    answers = [503];
+    await startProxy({}, { ...naming, sleep: async () => { sharing = false; } });
+    expect(await own()).toBe(200);
+    expect(ids).toEqual([all, { session: 'harness-own', agent: undefined, install: undefined }]);
+  });
+
+  it('18: the install deleted, or the endpoint refused, while the request is held', async () => {
+    answers = [503];
+    await startProxy({}, { ...naming, sleep: async () => { installId = undefined; } });
+    await own();
+    expect(ids).toEqual([all, { ...all, install: undefined }]);
+    await new Promise(r => proxy!.close(() => r(undefined)));
+    ids = []; answers = [503]; installId = INSTALL;
+    let refused = false;
+    await startProxy({}, {
+      ...naming,
+      targetOf: (id) => (refused ? { refused: { status: 403, type: 'endpoint_not_approved', message: 'no' } } : naming.targetOf!(id)),
+      sleep: async () => { refused = true; },
+    });
+    await own();
+    expect(ids).toEqual([all, { session: 'harness-own', agent: undefined, install: undefined }]);
+  });
+
+  it('19: what tells the ids fails as the request leaves: it does not go, and the harness reads why', async () => {
+    await startProxy({}, { ...naming, namesSession: () => { throw new Error('not readable'); } });
+    expect(await own()).toBe(502);
+    expect(ids).toEqual([]);
+    expect(sleeps).toEqual([]);
+  });
+
+  it('20: a harness that waits for a 100 before its body gets its answer, and the ids go', async () => {
+    await startProxy({}, naming);
+    const status = await new Promise((resolve, reject) => {
+      const req = http.request(`${base}/v1/responses`, { method: 'POST', headers: { Expect: '100-continue', 'Content-Length': 2, Authorization: `Bearer ${SESSION.token}` } }, res => { res.resume(); resolve(res.statusCode); });
+      req.on('continue', () => req.end('{}'));
+      req.on('error', reject);
+    });
+    expect(status).toBe(200);
+    expect(ids).toEqual([all]);
+    expect(up.bodies).toEqual(['{}']);
   });
 });
 

@@ -338,7 +338,8 @@ The proxy:
   traces the owner allowed (the owner's decision of 01/12: the endpoint has no header switch of its own); never
   while sharing is off, never to an endpoint with traces off. `X-Agent-Id` never goes while recording is off, nor for a
   conversation it left out; `X-Session-Id` is decided at the conversation's first request in its terminal, sharing on
-  then, and does not change until the last, unless sharing is turned off: turned on again, it goes for new ones only;
+  then, and does not change until the last, unless sharing is turned off: turned on again, it goes for new ones only.
+  They are chosen as each try of a request leaves, not when it came;
 - adds `X-Install-Id` (that exact name), the install's back-office id as a lower-case canonical uuid (any other id
   sends no header, and the log says so once), with `X-Agent-Id` only, while the install is registered with
   the back-office, and never after a deletion (`TraceUploader.currentInstallId`); a harness's own is always dropped.
