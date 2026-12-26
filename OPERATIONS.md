@@ -2100,9 +2100,10 @@ on the first signed build an N-API module of such a server failed there and load
 **Shared between agents** (2.0.5, `services/mcp-shared.ts`). The six run once for every agent: orchestrator, memory,
 kanban, vault, socialdata and x (mcp-telegram, which stayed per agent, is gone in 2.0.5).
 - **How they run.** `setupMcpOrchestrator` starts each with `TARS_MCP_SHARED=1` on the app's own Node, writes a
-  secret on its stdin, and reads the loopback port it says on its stdout (`listening <port>`). It is started again
-  if it ends, at most five times a minute; the quit closes its stdin and stops it by its own process
-  (`stopSharedMcp`).
+  secret on its stdin, and reads the loopback port it says on its stdout (`listening <port>`). It is always started
+  again if it ends: at once, then, after five ends in a minute or five without 3 minutes of good health, after 5 s,
+  15 s, 30 s, and every 60 s until it stays up 3 minutes. A start that says no port within 15 s counts as an end. The
+  quit closes its stdin and stops it by its own process (`stopSharedMcp`).
 - **How a claude agent reaches them.** Tars writes each into the role files claude agents are started with
   (`--mcp-config ~/.claude/mcp.json`, made when missing, and a worker's `mcp-worker.json` where there is one, without
   x) as `{ type: 'http', url: 'http://127.0.0.1:<API_PORT>/api/mcp/<name>', headers:
@@ -2118,10 +2119,11 @@ kanban, vault, socialdata and x (mcp-telegram, which stayed per agent, is gone i
   - 404 for a server that is not shared;
   - 503 while it is not running.
 - **The other CLIs** (codex, gemini, Qwen Code, opencode, kilo, pi, amp, grok) keep their per-agent copies, registered as
-  before. So does claude for a shared server that did not start, or that gave up later (five ends in a minute): its
-  HTTP entries are taken out (`dropSharedMcpEntries`) and the per-agent copy is written where they were
+  before. So does claude for a shared server that did not start, or that was given up later (the ends above) while it
+  is retried: its HTTP entries are taken out (`dropSharedMcpEntries`) and the per-agent copy is written where they were
   (`writeClaudeCopy`): in `~/.claude/mcp.json`, and in `mcp-worker.json` only for a server workers may have. Never
-  in `~/.claude.json`, which every claude session loads.
+  in `~/.claude.json`, which every claude session loads. Its HTTP entries come back once it has stayed up 3 minutes,
+  for the agents started from then on.
 - **The stream.** Every shared server builds its transport from `SHARED_TRANSPORT_OPTIONS` (`mcp-shared/src/shared-host.ts`):
   stateless, answering over an event stream, so a long tool's progress keeps claude's request alive.
 - **Before the API listens.** The app marks its API `starting` as it boots, before its window and its IPC, so no
