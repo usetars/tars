@@ -21,6 +21,7 @@ const hoisted = vi.hoisted(() => ({
   callMcpTool: vi.fn(),
   probeMcpEndpoint: vi.fn(),
   writeFileSync: vi.fn(),
+  appendFileSync: vi.fn(),
   mkdirSync: vi.fn(),
   existsSync: vi.fn(() => false),
   readFileSync: vi.fn(() => ''),
@@ -85,6 +86,7 @@ describe('writeMemory dispatch', () => {
     ]);
     // The project file must NOT have been touched as a side effect.
     expect(hoisted.writeFileSync).not.toHaveBeenCalled();
+    expect(hoisted.appendFileSync).not.toHaveBeenCalled();
   });
 
   it('attempts every named target and reports each on its own', async () => {
@@ -104,6 +106,7 @@ describe('writeMemory dispatch', () => {
       expect(r.error).toMatch(/not set up in Settings/i);
     }
     expect(hoisted.writeFileSync).not.toHaveBeenCalled();
+    expect(hoisted.appendFileSync).not.toHaveBeenCalled();
     expect(hoisted.appendHermesMemory).not.toHaveBeenCalled();
   });
 
