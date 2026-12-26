@@ -30,13 +30,18 @@ import * as path from 'path';
  * 12. a stream left open, or a request refused, is read as tools that answer;
  * 13. many agents at rest get it at the same instant, or the last of them waits without end, or those that wait their
  *     turn come after another agent's second try.
+ * What the window may offer, for a CLI only a restart helps (written before the code, 26/12):
+ * 14. its Restart is offered though it begins a new conversation: the CLI goes on with none, Tars finds no record of
+ *     this one, or would go on with another than the one on the screen; or it is not offered where nothing is lost;
+ * 15. it is offered, or done once pressed, while the agent works, its background work included, or over a text begun;
+ * 16. the window is not told as the offer comes and goes, or shows it a look too long after a press that was refused.
  */
 
 const { tmpHome, record, log, told } = vi.hoisted(() => ({
   log: [] as string[],
-  told: [] as Array<{ agentId: string; state: string | null }>,
+  told: [] as Array<{ agentId: string; state: string | null; button?: boolean }>,
   tmpHome: process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:os').tmpdir(), `tars-tools-back-${process.pid}-${Date.now()}`),
-  record: { at: undefined as number | undefined },
+  record: { at: undefined as number | undefined, background: [] as string[] },
 }));
 
 vi.mock('os', async (importOriginal) => {
@@ -60,6 +65,8 @@ vi.mock('../../../electron/services/agent-tmp', async (importOriginal) => {
 vi.mock('../../../electron/services/agent-truth', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../electron/services/agent-truth')>(),
   lastLocalCommandAt: () => record.at,
+  readBackgroundAhead: async () => undefined,
+  pendingBackgroundWork: () => record.background,
 }));
 
 import { EventEmitter } from 'events';
@@ -72,7 +79,8 @@ import {
 } from '../../../electron/core/pty-manager';
 import { noteToolsCall, noteToolsRequest } from '../../../electron/core/tools-heard';
 import { SHARED_MCP_SERVERS, setSharedMcpTarget } from '../../../electron/services/mcp-shared';
-import { retryTools, startToolsComeBack, toolsStates } from '../../../electron/services/tools-come-back';
+import { restartLosesNothing, retryTools, startToolsComeBack, toolsStates } from '../../../electron/services/tools-come-back';
+import { transcriptPath } from '../../../electron/utils/resume-session';
 import type { AgentStatus } from '../../../electron/types';
 
 const COMMAND = '\x1b[200~/mcp reconnect all\x1b[201~';
@@ -124,6 +132,11 @@ const asked = (id: string, server = KANBAN, status = 200, method = 'POST', ua: s
 const commands = (t: Terminal) => t.written.filter(w => w === COMMAND).length;
 /** Until the command's Enter is in. */
 const entered = async (t: Terminal) => { for (let i = 0; i < 600 && !t.written.includes('\r'); i++) await pass(100); expect(t.written).toContain('\r'); };
+/** Its CLI registered this session, the one Tars would go on with. */
+const session = (id: string, current: string, resumable = current) => Object.assign(agents.get(id)!, { currentSessionId: current, resumableSessionId: resumable });
+const KILO_SESSION = `ses_${'a1'.repeat(13)}`;
+const UUID = '4ab31f00-ce51-4676-ab80-4023cf6e3f4e';
+const buttonOf = (id: string) => toolsStates().find(s => s.agentId === id)?.button;
 const stateOf = (id: string) => toolsStates().find(s => s.agentId === id)?.state;
 
 beforeEach(async () => {
@@ -133,6 +146,7 @@ beforeEach(async () => {
   log.length = 0;
   told.length = 0;
   record.at = undefined;
+  record.background = [];
   power = new EventEmitter();
   agents.clear();
   ptyProcesses.clear();
@@ -675,12 +689,98 @@ describe('the other CLIs, and the window', () => {
   });
 
   it('9. for a CLI with no such command, the window is told that only a restart does it', async () => {
-    const t = open('a', { provider: 'codex', cli: 'codex' });
+    const t = open('a', { provider: 'kilo', cli: 'kilo' });
+    session('a', KILO_SESSION);
     held(60_000);
     await pass(60_000);
+    expect(buttonOf('a')).toBe(true);
     expect(retryTools('a')).toEqual({ success: false, restart: true });
+    expect(restartLosesNothing('a')).toBe(true);
     expect(retryTools('nobody')).toEqual({ success: false });
+    expect(restartLosesNothing('nobody')).toBe(false);
     await pass(60_000);
     expect(t.written).toEqual([]);
+  });
+
+  it.each([['gemini', 'gemini'], ['opencode', 'opencode'], ['amp', 'amp'], ['pi', 'pi'], ['antigravity', 'agy']])(
+    '14. %s, which a restart starts on a new conversation, keeps its line and is offered none', async (provider, cli) => {
+      open('a', { provider, cli });
+      session('a', UUID);
+      held(60_000);
+      await pass(60_000);
+      expect(toolsStates()).toEqual([{ agentId: 'a', state: 'unknown', button: false }]);
+      expect(retryTools('a')).toEqual({ success: false });
+      expect(restartLosesNothing('a')).toBe(false);
+    });
+
+  it('14. a Claude Code older than the command is offered it once the record of its conversation is there', async () => {
+    open('a');
+    session('a', UUID);
+    asked('a', KANBAN, 200, 'POST', 'claude-code/2.1.200 (cli)');
+    held(60_000);
+    await pass(60_000);
+    expect([stateOf('a'), buttonOf('a')]).toEqual(['cut', false]);
+    const file = transcriptPath(tmpHome, UUID, tmpHome);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '');
+    await pass(10_000);
+    expect(buttonOf('a')).toBe(true);
+    // A text on the screen Tars never saw typed.
+    terminals[0].show(field('❯\u00a0dictated' + CARET));
+    await pass(10_000);
+    expect(buttonOf('a')).toBe(false);
+  });
+
+  it.each([['none is known', undefined, undefined], ['another would be gone on with', KILO_SESSION, `ses_${'b2'.repeat(13)}`]])(
+    '14. not offered when %s', async (_what, current, resumable) => {
+      open('a', { provider: 'kilo', cli: 'kilo' });
+      if (current) session('a', current, resumable);
+      held(60_000);
+      await pass(60_000);
+      expect([stateOf('a'), buttonOf('a')]).toEqual(['unknown', false]);
+      expect(restartLosesNothing('a')).toBe(false);
+    });
+
+  it('15, 16. gone while the agent works or a text is begun, back after, and the window told each time', async () => {
+    const t = open('a', { provider: 'kilo', cli: 'kilo' });
+    session('a', KILO_SESSION);
+    held(60_000);
+    await pass(60_000);
+    const agent = agents.get('a')!;
+    const offered = async (yes: boolean) => {
+      await pass(15_000);
+      expect(told.at(-1)).toEqual({ agentId: 'a', state: 'unknown', button: yes });
+      expect(buttonOf('a')).toBe(yes);
+      expect(restartLosesNothing('a')).toBe(yes);
+      expect(retryTools('a')).toEqual(yes ? { success: false, restart: true } : { success: false });
+    };
+    await offered(true);
+    agent.status = 'running';
+    await offered(false);
+    agent.status = 'idle';
+    await offered(true);
+    record.background = ['b1'];
+    await offered(false);
+    record.background = [];
+    await offered(true);
+    writeHumanInput(t as never, 'hel');
+    await offered(false);
+    writeHumanInput(t as never, '\x7f\x7f\x7f');
+    await offered(true);
+    // Said on a change, not at every look.
+    const before = told.length;
+    await pass(60_000);
+    expect(told.length).toBe(before);
+  });
+
+  it('15, 16. pressed as the agent has just begun to work: refused, and the window reads that it is not offered', async () => {
+    open('a', { provider: 'kilo', cli: 'kilo' });
+    session('a', KILO_SESSION);
+    held(60_000);
+    await pass(60_000);
+    expect(buttonOf('a')).toBe(true);
+    agents.get('a')!.status = 'running';
+    expect(restartLosesNothing('a')).toBe(false);
+    expect(buttonOf('a')).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import type * as pty from 'node-pty';
 import { dataPath } from '../constants';
-import { dialogShown, sessionStarting } from '../core/agent-launch';
+import { cliLaunchedAt, dialogShown, sessionStarting } from '../core/agent-launch';
 import { agents } from '../core/agent-manager';
 import { cliStoppedIn } from '../core/agent-pty';
 import { fieldInUse, ptyProcesses, writeProgrammaticInput } from '../core/pty-manager';
@@ -9,9 +9,10 @@ import { toolsHeardIn } from '../core/tools-heard';
 import { getProvider } from '../providers';
 import type { AgentStatus } from '../types';
 import { broadcastToAllWindows } from '../utils/broadcast';
+import { resolveResumeSessionId } from '../utils/resume-session';
 import { versionAtLeast } from '../utils/version';
 import { retentionLog } from './agent-tmp';
-import { lastLocalCommandAt } from './agent-truth';
+import { lastLocalCommandAt, pendingBackgroundWork, readBackgroundAhead } from './agent-truth';
 import { SHARED_MCP_SERVERS, sharedMcpTarget } from './mcp-shared';
 
 /**
@@ -31,6 +32,10 @@ import { SHARED_MCP_SERVERS, sharedMcpTarget } from './mcp-shared';
  *
  * The other CLIs run copies of the servers of their own, and have no such command here: after Tars was held, theirs are
  * `unknown` until one of their tools calls Tars.
+ *
+ * The window's button is offered here (`button`). Where only a restart helps, it is one that loses nothing: the CLI goes
+ * on with the very conversation on its screen (CLIProvider.restartKeepsConversation), and nobody works or writes there.
+ * Elsewhere the line stands alone.
  */
 
 export const OUTAGE_MS = 45_000;
@@ -49,8 +54,8 @@ const COMMAND = '/mcp reconnect all';
 const COMMAND_SINCE = '2.1.284';
 
 /** `waiting`: Tars is bringing them back. `cut`: it could not. `unknown`: a CLI that says nothing of them. */
-export interface AgentTools { agentId: string; state: 'waiting' | 'cut' | 'unknown' }
-type Owed = AgentTools & { backAt: number; tries: number; typedAt?: number; atRest?: boolean };
+export interface AgentTools { agentId: string; state: 'waiting' | 'cut' | 'unknown'; button: boolean }
+type Owed = AgentTools & { backAt: number; tries: number; typedAt?: number; atRest?: boolean; backgroundRead?: boolean };
 
 const owed = new Map<pty.IPty, Owed>();
 const log = (agent: AgentStatus | undefined, id: string, what: string) =>
@@ -58,10 +63,45 @@ const log = (agent: AgentStatus | undefined, id: string, what: string) =>
 const terminalOf = (agent: AgentStatus | undefined) => (agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined);
 const canReconnect = (terminal: pty.IPty) => versionAtLeast(toolsHeardIn(terminal)?.version ?? '0.0.0', COMMAND_SINCE);
 
+/** Whether a restart now loses nothing: its CLI goes on with this very conversation, and nobody works or writes there. */
+function restartKeepsAll(agent: AgentStatus, terminal: pty.IPty, o: Owed): boolean {
+  const provider = getProvider(agent.provider);
+  if (!provider.restartKeepsConversation || !agent.currentSessionId || agent.resumableSessionId !== agent.currentSessionId) return false;
+  if (agent.status === 'running' || sessionStarting(agent) || dialogShown(agent, terminal) || fieldInUse(terminal)) return false;
+  if (provider.binaryName === 'claude' && !claudeFieldEmpty(terminal)) return false;
+  if (!o.backgroundRead) {
+    // Months of a transcript, read in slices once: every look after it reads only what came since.
+    void readBackgroundAhead(agent).then(() => { o.backgroundRead = true; });
+    return false;
+  }
+  const since = cliLaunchedAt(terminal) ?? (Date.parse(agent.sessionRegisteredAt ?? '') || 0);
+  return !pendingBackgroundWork(agent, since).length && resolveResumeSessionId(agent) !== null;
+}
+
+function offers(o: Owed): boolean {
+  const agent = agents.get(o.agentId);
+  const terminal = terminalOf(agent);
+  if (!agent || !terminal || o.state === 'waiting') return false;
+  return canReconnect(terminal) || restartKeepsAll(agent, terminal, o);
+}
+
+/** Whether the button is offered now, and the windows told when that has changed. */
+function offer(o: Owed): boolean {
+  const button = offers(o);
+  if (button !== o.button) {
+    o.button = button;
+    broadcastToAllWindows('agent:tools', { agentId: o.agentId, state: o.state, button });
+  }
+  return button;
+}
+
 /** The agent's tools as the window and the log have them: null once they are back, or its CLI is gone. */
 function say(o: Owed, state: AgentTools['state'] | null): void {
-  if (state) o.state = state;
-  broadcastToAllWindows('agent:tools', { agentId: o.agentId, state });
+  if (state) {
+    o.state = state;
+    o.button = offers(o);
+  }
+  broadcastToAllWindows('agent:tools', { agentId: o.agentId, state, button: !!state && o.button });
   log(agents.get(o.agentId), o.agentId, state ?? 'back, or its CLI has ended');
 }
 
@@ -72,7 +112,7 @@ function comeBack(whole: boolean): void {
     if (!terminal || cliStoppedIn(terminal)) continue;
     const shares = !!toolsHeardIn(terminal)?.servers.size;
     if (!shares && (!whole || getProvider(agent.provider).binaryName === 'claude')) continue;
-    const o: Owed = { agentId: agent.id, state: !shares ? 'unknown' : canReconnect(terminal) ? 'waiting' : 'cut', tries: 0, backAt: Date.now() };
+    const o: Owed = { agentId: agent.id, state: !shares ? 'unknown' : canReconnect(terminal) ? 'waiting' : 'cut', button: false, tries: 0, backAt: Date.now() };
     owed.set(terminal, o);
     say(o, o.state);
   }
@@ -117,14 +157,24 @@ function look(terminal: pty.IPty, o: Owed, late: boolean): void {
 }
 
 /** What the window shows of each agent whose tools are not known to work; an agent absent from it has them. */
-export const toolsStates = (): AgentTools[] => [...owed.values()].map(({ agentId, state }) => ({ agentId, state }));
+export const toolsStates = (): AgentTools[] => [...owed.values()].map(({ agentId, state, button }) => ({ agentId, state, button }));
+
+/**
+ * Whether the restart the window asks for may go, looked at again as it is pressed: what the window shows is one look
+ * old, and the agent may have begun to work since.
+ */
+export function restartLosesNothing(agentId: string): boolean {
+  const terminal = terminalOf(agents.get(agentId));
+  const o = terminal && owed.get(terminal);
+  return !!o && offer(o) && !canReconnect(terminal);
+}
 
 /** The window's button: two more tries, at rest as ever. `restart`: this CLI has no such command, a restart does it. */
 export function retryTools(agentId: string): { success: boolean; restart?: true } {
   const terminal = terminalOf(agents.get(agentId));
   const o = terminal && owed.get(terminal);
   if (!terminal || !o) return { success: false };
-  if (!canReconnect(terminal)) return { success: false, restart: true };
+  if (!canReconnect(terminal)) return restartLosesNothing(agentId) ? { success: false, restart: true } : { success: false };
   Object.assign(o, { tries: 0, typedAt: undefined, atRest: false });
   say(o, 'waiting');
   return { success: true };
@@ -165,6 +215,7 @@ export function startToolsComeBack({ power, apiAnswers, now = () => performance.
     }
     for (const [terminal, o] of [...owed]) settle(terminal, o);
     for (const [terminal, o] of [...owed].sort((a, b) => a[1].tries - b[1].tries)) look(terminal, o, late > LATE_MS);
+    for (const o of owed.values()) offer(o);
   }, LOOK_EVERY_MS);
   return () => { clearInterval(timer); owed.clear(); };
 }

@@ -87,6 +87,7 @@ export class GrokProvider implements CLIProvider {
   readonly id = 'grok' as const;
   readonly displayName = 'Grok CLI';
   readonly binaryName = 'grok';
+  readonly restartKeepsConversation = true;
 
   /** grok's folder at this moment: `$GROK_HOME` or `~/.grok`, never one kept from another moment (grok-home.ts). */
   get configDir(): string {

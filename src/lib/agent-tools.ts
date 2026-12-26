@@ -9,6 +9,8 @@ import type { AgentTools } from '@/types/electron';
  */
 export interface ShownTools {
   state: AgentTools['state'];
+  /** Whether main offers to act on it now. */
+  button: boolean;
   /** Its CLI has no command that brings its tools back: only a restart does. */
   restart: boolean;
   /** A press is on its way. */
@@ -25,9 +27,9 @@ const LINE: Record<AgentTools['state'], string> = {
 
 export const toolsLine = (tools: ShownTools): string => tools.failed ?? LINE[tools.state];
 
-/** The button's word, or null: while Tars brings them back there is nothing to press. */
+/** The button's word, or null where main offers none: Tars brings them back, or a restart would lose something. */
 export const toolsButton = (tools: ShownTools): 'Retry' | 'Restart' | null =>
-  tools.state === 'waiting' ? null : tools.restart ? 'Restart' : 'Retry';
+  !tools.button ? null : tools.restart ? 'Restart' : 'Retry';
 
 let shown: ReadonlyMap<string, ShownTools> = new Map();
 const listeners = new Set<() => void>();
@@ -46,19 +48,19 @@ function put(agentId: string, tools: ShownTools | null): void {
   for (const listener of listeners) listener();
 }
 
-const fresh = (state: AgentTools['state']): ShownTools => ({ state, restart: false, busy: false });
+const fresh = (state: AgentTools['state'], button: boolean): ShownTools => ({ state, button, restart: false, busy: false });
 
 function start(): void {
   if (started) return;
   started = true;
   const agent = api();
-  agent?.onTools?.(({ agentId, state }) => {
+  agent?.onTools?.(({ agentId, state, button }) => {
     fromEvent.add(agentId);
-    put(agentId, state && fresh(state));
+    put(agentId, state && fresh(state, button));
   });
   agent?.toolsStates?.()
     .then(result => {
-      for (const { agentId, state } of result?.agents ?? []) if (!fromEvent.has(agentId)) put(agentId, fresh(state));
+      for (const { agentId, state, button } of result?.agents ?? []) if (!fromEvent.has(agentId)) put(agentId, fresh(state, button));
     })
     .catch(() => {});
 }
@@ -82,17 +84,18 @@ export async function pressTools(agentId: string): Promise<void> {
   const answer = (tools: ShownTools | null) => { if (shown.get(agentId) === pressed) put(agentId, tools); };
   try {
     if (before.restart) {
-      const result = await agent.restart?.(agentId);
+      const result = await agent.toolsRestart?.(agentId);
       // Restarted: the event of its new session ends the line, and the button stays off until then.
-      if (!result?.success) answer({ ...before, failed: result?.error || 'It did not restart' });
-      return;
+      if (result?.success) return;
+      if (result?.error) return answer({ ...before, failed: result.error });
+    } else {
+      const result = await agent.toolsRetry?.(agentId);
+      if (result?.success) return answer(before);
+      if (result?.restart) return answer({ ...before, restart: true });
     }
-    const result = await agent.toolsRetry?.(agentId);
-    if (result?.success) return answer(before);
-    if (result?.restart) return answer({ ...before, restart: true });
-    // Owed nothing any more: what Tars says now.
+    // Owed nothing any more, or not to be restarted now: what Tars says.
     const now = (await agent.toolsStates?.())?.agents.find(a => a.agentId === agentId);
-    answer(now ? fresh(now.state) : null);
+    answer(now ? fresh(now.state, now.button) : null);
   } catch {
     answer(before);
   }

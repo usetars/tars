@@ -248,7 +248,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
     toolsStates: () => ipcRenderer.invoke('agent:toolsStates'),
     toolsRetry: (id: string) => ipcRenderer.invoke('agent:toolsRetry', id),
-    onTools: (callback: (tools: { agentId: string; state: 'waiting' | 'cut' | 'unknown' | null }) => void) => {
+    toolsRestart: (id: string) => ipcRenderer.invoke('agent:toolsRestart', id),
+    onTools: (callback: (tools: { agentId: string; state: 'waiting' | 'cut' | 'unknown' | null; button: boolean }) => void) => {
       const listener = (_: unknown, data: unknown) => callback(data as Parameters<typeof callback>[0]);
       ipcRenderer.on('agent:tools', listener);
       return () => ipcRenderer.removeListener('agent:tools', listener);

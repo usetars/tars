@@ -134,6 +134,14 @@ export interface CLIProvider {
   buildInteractiveCommand(params: InteractiveCommandParams): string;
 
   /**
+   * A restart goes on with the agent's conversation: buildInteractiveCommand, given `resumeSessionId` and
+   * `forkSession`, names that session. Absent: it begins a new conversation, and no window offers a restart as a
+   * repair (services/tools-come-back.ts). __tests__/electron/providers/restart-keeps-conversation.test.ts holds each
+   * provider to its command.
+   */
+  readonly restartKeepsConversation?: boolean;
+
+  /**
    * The CLI has no interactive form that takes a starting prompt (amp): its
    * command never carries the task, and every launch with one types it in once
    * the CLI runs (core/typed-task.ts). Absent: the task is on the command line.

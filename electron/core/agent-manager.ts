@@ -3,7 +3,7 @@ import { hasClaudeHooks, resetHooksHeard, typedOnlyAtRest } from './end-of-turn'
 import { keyPrintOf } from '../services/cli-keys';
 import { readAppSettingsFromDisk } from '../providers/cli-provider';
 import { agentRecovered, reportEvent } from '../services/event-reports';
-import { isResumeNote } from '../services/crash-resume';
+import { withoutResumeNote } from '../services/crash-resume';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -969,10 +969,14 @@ export function loadAgents() {
       agent.permissionAsk = undefined;
       agent.restPending = undefined;
       // Until 2.0.7 the note of a resume after an abrupt stop replaced its role, which every session start shows, a
-      // summary of the conversation included: it read of a new stop each time (BAC-1253). Off the file too.
-      if (isResumeNote(agent.savedPrompt)) {
-        agent.savedPrompt = undefined;
-        markAgentsDirty();
+      // summary of the conversation included: it read of a new stop each time (BAC-1253). Off the file too. The note
+      // alone: what somebody wrote around it in the edit form is the agent's role.
+      if (typeof agent.savedPrompt === 'string') {
+        const role = withoutResumeNote(agent.savedPrompt);
+        if (role !== agent.savedPrompt) {
+          agent.savedPrompt = role.trim() ? role : undefined;
+          markAgentsDirty();
+        }
       }
       // `output` is typed as required but is runtime state: nothing writes it
       // to agents.json, so every agent read back from disk arrives without it.
