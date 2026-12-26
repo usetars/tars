@@ -4,6 +4,7 @@ import * as path from 'path';
 import { randomBytes, timingSafeEqual } from 'crypto';
 import { API_TOKEN_FILE, APP_SETTINGS_FILE, BRIDGE_TOKEN_FILE, DATA_DIR, ENDPOINT_PROXY_PORT, TRACES_UPLOAD_URL, privatePath } from '../constants';
 import type { AgentStatus, AppSettings, InferenceEndpoint, TraceSettings } from '../types';
+import { readKeptFile } from '../utils/kept-file';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
 import { hasOrchestratorPowers } from '../core/agent-role';
 import { ModelServersNotReady, notApprovedWords, notReadyWords } from '../core/model-servers';
@@ -174,6 +175,9 @@ function markGap(traceId: string, kind: 'recording-stopped' | 'recording-resumed
  * rename and even a truncate (ENOSPC) but takes an unlink, while a folder that may not be written refuses an unlink
  * and a rename (EACCES) but takes a truncate. So a withdrawal unlinks this file, or else truncates it, and a start
  * whose settings still say consent with no such file, a partial one or another time has none: it fails closed.
+ *
+ * A file that is there and that nobody can read now says neither yes nor no (utils/kept-file.ts): nothing is sent
+ * while it lasts, and nothing is taken back, written or deleted. It is read again, and sending goes on once it reads.
  */
 export const TRACES_CONSENT_FILE = privatePath('traces-upload-consent');
 
@@ -221,21 +225,29 @@ export function dropConsentFile(): boolean {
   return dropPrivateFile(TRACES_CONSENT_FILE, "the consent's file") === null;
 }
 
+/** What the consent's file says of the settings' consent: it holds the very same time, it does not, or it cannot be read. */
+function consentOf(settings: AppSettings | undefined): { is: 'stands' | 'none' } | { is: 'unread'; why: string } {
+  const at = traceSettingsOf(settings).uploadConsentAt;
+  if (!at) return { is: 'none' };
+  const found = readKeptFile(TRACES_CONSENT_FILE, (text) => text);
+  if (found.is === 'unreadable') return { is: 'unread', why: found.why };
+  return { is: found.is === 'read' && found.value === at ? 'stands' : 'none' };
+}
+
 /** Whether the settings' consent stands: its file holds the very same time. */
 export function consentStands(settings: AppSettings | undefined): boolean {
-  const at = traceSettingsOf(settings).uploadConsentAt;
-  if (!at) return false;
-  try {
-    return fs.readFileSync(TRACES_CONSENT_FILE, 'utf8') === at;
-  } catch {
-    return false;
-  }
+  return consentOf(settings).is === 'stands';
 }
+
+/** The start could not read the consent: what it settles first (settleTraceSettings) is still to do, and nothing goes. */
+let unsettled = false;
+let settleAgain: NodeJS.Timeout | null = null;
+const SETTLE_AGAIN_MS = 5_000;
 
 /** The consent the uploader acts on: the settings' in memory, and only while it stands. */
 export function uploadConsentAt(): string | undefined {
   const settings = deps?.getSettings();
-  return consentStands(settings) ? traceSettingsOf(settings).uploadConsentAt : undefined;
+  return !unsettled && consentStands(settings) ? traceSettingsOf(settings).uploadConsentAt : undefined;
 }
 
 /**
@@ -515,9 +527,16 @@ const PERSIST_RETRY_MS = 60_000;
 export type UnsavedKind = 'consent-held' | 'revoke-comes-back' | 'owed';
 let unsavedKind: UnsavedKind | undefined;
 
-/** What the settings' last write said when it failed, for the window, and which note it is; nothing once one held. */
+/**
+ * What the settings' last write said when it failed, for the window, and which note it is; nothing once one held. Or,
+ * in the same place, that the consent cannot be read.
+ */
 export function uploadPersistence(): { unsaved?: string; unsavedKind?: UnsavedKind } {
-  return unsaved ? { unsaved, unsavedKind } : {};
+  if (unsaved) return { unsaved, unsavedKind };
+  const consent = consentOf(deps?.getSettings());
+  return consent.is === 'unread'
+    ? { unsaved: `Tars cannot read your consent to share (${consent.why}): nothing is sent for now. Sharing goes on by itself once Tars can read it, and nothing you sent is deleted.` }
+    : {};
 }
 
 /**
@@ -589,8 +608,10 @@ export function holdRevoke(settings: AppSettings): string | undefined {
   deps.setSettings(settings);
   if (persistSettings()) return undefined;
   const at = traceSettingsOf(settings).uploadConsentAt;
-  if (at && !consentHeldForRevoke && consentStands(settings)) {
-    if (dropConsentFile()) consentHeldForRevoke = at;
+  const consent = consentOf(settings).is;
+  if (at && !consentHeldForRevoke && consent !== 'none') {
+    // One nobody can read is left there: whether it still says yes is not known, so it could not be put back.
+    if (consent === 'stands' && dropConsentFile()) consentHeldForRevoke = at;
     else revokeComesBack = true;
     // Once more, so the note says what a restart would do.
     persistSettings();
@@ -651,12 +672,13 @@ function installHeld(): boolean {
  * latest of the one kept, now and the newest session's start, as deleteEverywhere sets it, and the DELETE is owed
  * while the install is still here. The only other withdrawal, a 401's, drops the install with it: taken for a
  * deletion, it owes nothing and holds back only the sessions recorded before it, which a new consent then never sends.
+ * A file that cannot be read is no withdrawal: nothing is done then.
  */
 export function reconcileConsent(): void {
   if (!deps) return;
   const settings = deps.getSettings();
   const t = traceSettingsOf(settings);
-  if (!t.uploadConsentAt || consentStands(settings)) return;
+  if (!t.uploadConsentAt || consentOf(settings).is !== 'none') return;
   console.error('[traces] the settings say consent and its file does not: no consent, and taken for a deletion');
   const since = Math.max(t.uploadDeletedAt ?? 0, Date.now());
   withdrawUploadConsent({ owed: t.uploadDeletionOwed === true || installHeld(), since, by: 'start' });
@@ -1432,10 +1454,23 @@ export function startTracesRuntime(d: TracesDeps): void {
 /**
  * What a start settles in the settings before anything is sent, on the settings the file holds and on no others: asked
  * of a new install's values, each would be recorded as done. Settings that could not be read are settled once they are
- * back (main.ts settingsBack), and share nothing until then: they say no consent.
+ * back (main.ts settingsBack), and share nothing until then: they say no consent. Neither is any of it settled while
+ * the consent's file cannot be read, since whether this install shares is not known: it is looked at again until it is.
  */
 export function settleTraceSettings(): void {
   if (deps?.unreadSettings?.()) return;
+  const waited = unsettled;
+  const consent = consentOf(deps?.getSettings());
+  unsettled = consent.is === 'unread';
+  if (consent.is === 'unread') {
+    if (waited) return;
+    console.error(`[traces] the consent to share cannot be read (${consent.why}): nothing is sent until it can, and nothing is taken back`);
+    settleAgain = setInterval(settleTraceSettings, SETTLE_AGAIN_MS);
+    settleAgain.unref?.();
+    return;
+  }
+  if (settleAgain) clearInterval(settleAgain);
+  settleAgain = null;
   // A consent its file does not hold is none (it fails closed).
   reconcileConsent();
   // An endpoint's earlier "no", asked again once (the owner's ruling of 01/12).
@@ -1444,6 +1479,9 @@ export function settleTraceSettings(): void {
   askConsentAgainForTwoSwitches();
   // The settings the window no longer shows (the advanced traces, the Windows shell), put back once (18/12).
   resetHiddenSettings();
+  if (!waited) return;
+  deps?.emit('traces:changed');
+  if (running) uploadPass();
 }
 
 /** Whether an endpoint may be told whose session this is: not while recording is off, nor of a conversation it left out, nor before that is known. */
@@ -1641,6 +1679,9 @@ export function stopTracesRuntime(): void {
   lastKeys.clear();
   tarsEndings.clear();
   clearRequestInFlight();
+  if (settleAgain) clearInterval(settleAgain);
+  settleAgain = null;
+  unsettled = false;
   // A consent dropped for a revoke that is still not written stays dropped: the next start reads closed.
   consentHeldForRevoke = undefined;
   revokeComesBack = false;
