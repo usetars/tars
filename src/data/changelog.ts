@@ -17,7 +17,7 @@ export const CHANGELOG: Release[] = [
       'An agent on a model server of your own no longer loses a request because your computer was frozen or offline for a moment. Tars makes the connection again, for two minutes unless you set another limit, and tells the agent if the server stays away. A request that may already have left is never sent twice.',
       'An agent cut by a network outage now goes on with its work by itself once its model answers again, on the same task and in the same conversation. Until then its card says that it waits for the network, instead of showing an error. It never does so over a text you began, nor after you wrote to it or stopped it.',
       'An agent that failed and works again no longer keeps showing its error.',
-      'An agent that was resumed after Tars stopped abruptly is told so once. Agents resumed by an older version were told again each time their conversation was summarized, as if Tars had just stopped. Those agents have no role left: write it again in their edit form.',
+      'An agent that was resumed after Tars stopped abruptly is told so once. Agents resumed by an older version were told again each time their conversation was summarized, as if Tars had just stopped. If such an agent has no role left, write it again in its edit form.',
       'When an agent\'s tools stay cut after Tars was away, its card, its panel and its chat now say so, with a button that brings them back.',
       'Electron is updated to 44.13.3.',
     ],

@@ -75,8 +75,11 @@ const clock = (at: number): string => twoZones(at);
 
 const NOTE_OPENS = '[Tars] Tars stopped abruptly at ';
 
-/** Whether a text is a resume's note, as every version has written it. */
-export const isResumeNote = (text: unknown): boolean => typeof text === 'string' && text.trimStart().startsWith(NOTE_OPENS);
+/** A resume's note, from the start of its line to one of the two ends every version has given it, or to the line's own. */
+const NOTE = /^[ \t]*\[Tars\] Tars stopped abruptly at (?:.*before you hand anything again\.|.*whether it already took effect\.|.*)[ \t]*(?:\r?\n)?/gm;
+
+/** A text without the resume's notes in it, every other character as it was. */
+export const withoutResumeNote = (text: string): string => text.replace(NOTE, '');
 
 /** One line, in Tars's words: never the task's own. */
 export function resumeNote(input: {
