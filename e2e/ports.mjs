@@ -8,6 +8,12 @@
  * offset that is not a whole number is refused rather than read as 0, which
  * would put the run on another run's ports.
  *
+ * Runs side by side on Linux go down, not up: 0, -900, then -1800. The suites
+ * take 31301 to 32166 and Linux hands out 32768 and up by itself, so no second
+ * run fits above the first. -2000 is the lowest, which keeps `next dev` over
+ * 1024. Under -1301 the suites meet the ports the unit tests hold (24000 to
+ * 29999, __tests__/setup/held-port.ts): no vitest beside such a run.
+ *
  * Read by playwright.config.ts, the global setup and every spec, so the
  * server the config starts and the URL the specs open are the same one.
  */
@@ -15,8 +21,8 @@
 function readOffset() {
   const raw = process.env.E2E_PORT_OFFSET;
   if (raw === undefined || raw === '') return 0;
-  if (!/^\d+$/.test(raw) || Number(raw) > 20_000) {
-    throw new Error(`E2E_PORT_OFFSET must be a whole number from 0 to 20000, not ${JSON.stringify(raw)}`);
+  if (!/^-?\d+$/.test(raw) || Number(raw) < -2_000 || Number(raw) > 20_000) {
+    throw new Error(`E2E_PORT_OFFSET must be a whole number from -2000 to 20000, not ${JSON.stringify(raw)}`);
   }
   return Number(raw);
 }

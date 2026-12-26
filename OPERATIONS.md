@@ -262,7 +262,9 @@ or a mock:
    renderer) or a mutant, and see it red.
 
 Two E2E runs share the machine when each takes its own `E2E_PORT_OFFSET` (`e2e/ports.mjs`): it
-moves `next dev` (3100) and every suite's API port together. Unset, nothing moves. Each also needs
+moves `next dev` (3100) and every suite's API port together. Unset, nothing moves. On Linux a second
+run takes -900 and a third -1800, never beside vitest for the third: above, the system hands out the
+ports itself, from 32768. Each also needs
 a worktree of its own: Next locks the folder, and a second `next dev` in the same one stops at
 once, whatever its port. Before its first spec a run looks at what the specs asked for need
 (`e2e/preflight.mjs`) and refuses, naming it, a port already taken or an MCP server's bundle that
