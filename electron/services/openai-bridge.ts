@@ -93,8 +93,8 @@ interface BridgeUpstream {
   /** As Settings names it, for what an agent is told. */
   name: string;
   resolveBaseUrl(settings: Partial<AppSettings>): string | null;
-  /** A vendor with two addresses, a key working at one only: the other one, and its key's setting. A conversation goes
-   *  to the one that has taken the key; where that is not known, to the first, then to this one if it refuses the key. */
+  /** A vendor with two addresses, a key working at one only: the other one, and its key's setting. It is sent a
+   *  conversation only once it said that it takes the key (addressFor). */
   second?: { baseUrl: string; keyField: keyof AppSettings };
   resolveApiKey(settings: Partial<AppSettings>): string | null;
 }
@@ -152,20 +152,22 @@ const printOf = (key: string) => crypto.createHash('sha256').update(key).digest(
 /** How long an address has to say whether it takes a key. */
 const KEY_QUESTION_MS = 15_000;
 
-type Address = { baseUrl: string } | { refused: true } | { unsaid: string[] };
+/** `took` is false where the first address said nothing of the key; `unsaid`, the first refused it and the second said neither yes nor no. */
+type Address = { baseUrl: string; took: boolean } | { refused: true } | { unsaid: true };
 
 /**
- * The address of a two-address vendor that takes this key: the one kept, or the first to answer its list of models,
- * a request that carries the key and no conversation. The second is asked only when the first refuses the key (401).
- * Any other answer, or none, says nothing of the key: `unsaid` holds the addresses that have not refused it, and the
- * conversation finds out (handleMessages). Nobody has seen what the vendor answers there to a real key.
+ * The address of a two-address vendor a conversation goes to: the one kept, or the first to answer its list of models,
+ * a request that carries the key and no conversation. The second is asked only when the first refuses the key (401),
+ * and is never the answer until it said yes itself (HQ's rule of 26/12). Any other answer of the first, or none, says
+ * nothing of the key: the conversation goes there. Nobody has seen what the vendor answers there to a real key.
  */
 async function addressFor(upstreamId: string, baseUrls: string[], apiKey: string, signal?: AbortSignal): Promise<Address> {
   const kept = taken.get(upstreamId);
-  if (kept?.print === printOf(apiKey)) return { baseUrl: kept.baseUrl };
+  if (kept?.print === printOf(apiKey)) return { baseUrl: kept.baseUrl, took: true };
   taken.delete(upstreamId);
   const limit = AbortSignal.timeout(KEY_QUESTION_MS);
   for (const [i, baseUrl] of baseUrls.entries()) {
+    const nothingSaid: Address = i === 0 ? { baseUrl, took: false } : { unsaid: true };
     let res: Response;
     try {
       res = await fetch(`${baseUrl}/models`, {
@@ -175,14 +177,14 @@ async function addressFor(upstreamId: string, baseUrls: string[], apiKey: string
       });
     } catch (err) {
       if (signal?.aborted) throw err;
-      return { unsaid: baseUrls.slice(i) };
+      return nothingSaid;
     }
     await res.body?.cancel();
     if (res.ok) {
       keepAddress(upstreamId, apiKey, baseUrl);
-      return { baseUrl };
+      return { baseUrl, took: true };
     }
-    if (res.status !== 401) return { unsaid: baseUrls.slice(i) };
+    if (res.status !== 401) return nothingSaid;
   }
   return { refused: true };
 }
@@ -193,6 +195,9 @@ const keepAddress = (upstreamId: string, apiKey: string, baseUrl: string) => tak
 const fitsHeader = (key: string) => /^[\x20-\x7e]+$/.test(key);
 
 const keyRefused = (name: string) => `Key refused: ${name} does not take the key set in Tars. Paste another in Settings, AI providers, ${name}.`;
+
+const secondUnsaid = (name: string) =>
+  `${name}'s international address refused the key set in Tars, and its address in China has not said that it takes it. Try again in a moment, or check the key in Settings, AI providers.`;
 
 /** What is read of an answer that is no success, and how much of its words an agent is given. */
 const FAILURE_BYTES = 256 * 1024;
@@ -264,7 +269,7 @@ export async function keyStateOf(field: string, settings: Partial<AppSettings>):
   if (!fitsHeader(apiKey)) return 'refused';
   try {
     const address = await addressFor(id, [baseUrl, upstream.second.baseUrl], apiKey);
-    return 'baseUrl' in address ? 'accepted' : 'refused' in address ? 'refused' : 'unknown';
+    return 'refused' in address ? 'refused' : 'took' in address && address.took ? 'accepted' : 'unknown';
   } catch {
     return 'unknown';
   }
@@ -666,56 +671,49 @@ async function handleMessages(
   if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
 
   const { name, second } = UPSTREAMS[upstreamId];
-  let bases = [baseUrl];
+  let base = baseUrl;
   if (second && apiKey) {
     const address = await addressFor(upstreamId, [baseUrl, second.baseUrl], apiKey, signal);
     if ('refused' in address) {
       sendError(res, 401, 'authentication_error', keyRefused(name));
       return;
     }
-    bases = 'unsaid' in address ? address.unsaid : [address.baseUrl];
+    if ('unsaid' in address) {
+      sendError(res, 503, 'api_error', secondUnsaid(name));
+      return;
+    }
+    base = address.baseUrl;
   }
 
-  let refused: { status: number; message: string } | undefined;
-  for (const base of bases) {
-    let upstream: Response;
-    try {
-      upstream = await fetch(`${base}/chat/completions`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(openAIBody),
-        signal,
-        // The conversation follows no redirect away from the address it is sent to.
-        ...(second ? { redirect: 'manual' as const } : {}),
-      });
-    } catch (err) {
-      if (signal.aborted) throw err;
-      const code = asStr(asObj((err as Error).cause).code);
-      sendError(res, 502, 'api_error', `${name} could not be reached${code ? ` (${code})` : ''}.`);
-      return;
-    }
-
-    if (upstream.status === 401 || upstream.status === 403) {
-      // The key stopped working where it was taken: the next request asks again which address takes it.
-      if (second && upstream.status === 401) taken.delete(upstreamId);
-      const message = await failureOf(upstreamId, upstream, apiKey);
-      // The key may be the other address's. Of two refusals, a 403 is the one that says why.
-      if (!refused || refused.status === 401) refused = { status: upstream.status, message };
-      continue;
-    }
-
-    if (!upstream.ok) {
-      sendError(res, upstream.status, 'api_error', await failureOf(upstreamId, upstream, apiKey));
-      return;
-    }
-
-    const answered = openAIBody.stream
-      ? await streamOpenAIAsAnthropic(upstream, res, asStr(anthropicBody.model), name, apiKey)
-      : await answerWhole(upstream, res, asStr(anthropicBody.model), name, apiKey);
-    if (answered && second && apiKey) keepAddress(upstreamId, apiKey, base);
+  let upstream: Response;
+  try {
+    upstream = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(openAIBody),
+      signal,
+      // The conversation follows no redirect away from the address it is sent to.
+      ...(second ? { redirect: 'manual' as const } : {}),
+    });
+  } catch (err) {
+    if (signal.aborted) throw err;
+    const code = asStr(asObj((err as Error).cause).code);
+    sendError(res, 502, 'api_error', `${name} could not be reached${code ? ` (${code})` : ''}.`);
     return;
   }
-  if (refused) sendError(res, refused.status, refused.status === 401 ? 'authentication_error' : 'permission_error', refused.message);
+
+  if (!upstream.ok) {
+    // Refused on its way, a conversation goes nowhere else: the next request asks again, first, which address takes the key.
+    if (second && upstream.status === 401) taken.delete(upstreamId);
+    const type = upstream.status === 401 ? 'authentication_error' : upstream.status === 403 ? 'permission_error' : 'api_error';
+    sendError(res, upstream.status, type, await failureOf(upstreamId, upstream, apiKey));
+    return;
+  }
+
+  const answered = openAIBody.stream
+    ? await streamOpenAIAsAnthropic(upstream, res, asStr(anthropicBody.model), name, apiKey)
+    : await answerWhole(upstream, res, asStr(anthropicBody.model), name, apiKey);
+  if (answered && second && apiKey) keepAddress(upstreamId, apiKey, base);
 }
 
 /** The vendor's answer read whole, as Claude Code reads one. False when it is no model's, which the agent is told. */

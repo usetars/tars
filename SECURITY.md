@@ -858,10 +858,11 @@ file that does not parse is left as it is. What it closes and what it does not:
   a CLI Tars did not start reads nothing from Tars. The agents on Tars's OpenAI bridge (Venice, Qwen, NVIDIA, Nous, a custom endpoint) present the bridge's own token
   (`~/.tars-private/bridge-token`, `services/bridge-token.ts`), which the bridge alone takes and the API refuses:
   they were handed the shared token, and an agent in bypass read it in its environment (the Audit's L3 on #466).
-  For a service with two addresses (Qwen), the bridge first asks each for its list of models, with the key and no
-  conversation, and a conversation goes to the one that takes the key, never to one that refused it. Where that question
-  is not answered as expected, the conversation goes to the first address, and to the second only when the first refuses
-  the key (401, 403). The address that answered is kept, for that key alone. What a service says when it fails reaches the
+  For a service with two addresses (Qwen), the bridge first asks the international one for its list of models, with the
+  key and nothing the person or an agent wrote, and the Chinese one only when the first refuses the key (401): never for
+  another answer (403, 404, 5xx) or an outage. **The Chinese address is sent a conversation only once it said that it
+  takes the key.** A conversation refused on its way is sent nowhere else: the key is asked about again, before the next
+  one. The address that took the key is kept, for that key alone. What a service says when it fails reaches the
   agent with the service's name and without the key: a refused key (401) in Tars's own words, any other answer, and
   every one of a custom server, with every copy of the key taken out, and none of its words where Tars cannot make sure of that (`services/key-out-of-answer.ts`).
 - **Not closed**: an agent in bypass mode runs as the user and reads the whole disk, `~/.tars-private`
