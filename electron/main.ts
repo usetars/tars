@@ -1269,7 +1269,7 @@ app.whenReady().then(async () => {
       ...[...agents.values()].filter(a => !!a.ptyId && ptyProcesses.has(a.ptyId)).map(a => a.id),
       ...agentsRunningOverAcp(),
     ],
-    knownAgentIds: () => [...agents.keys()],
+    knownAgentIds: () => (agentsLoadFailure() ? null : [...agents.keys()]),
     sessionsOf: (id) => {
       const a = agents.get(id);
       return [a?.currentSessionId, a?.resumableSessionId].filter((s): s is string => !!s);
