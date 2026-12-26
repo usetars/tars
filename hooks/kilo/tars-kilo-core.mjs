@@ -4,6 +4,7 @@
 // Tars's decision, through kilo's API: nothing is typed into its terminal. tars-kilo.js is the plugin kilo loads; it
 // exports one function, since kilo starts every function a plugin module exports.
 
+import { askFirst } from '../ask-first.mjs';
 import { apiUrl, bearer, curl, headBytes, tarsProvesInstance } from '../tars-hook-lib.mjs';
 
 /** What the other hooks post of an answer (hooks/on-stop.sh). */
@@ -183,6 +184,12 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000, takenMs 
   }
 
   return {
+    /** The rules of its terminal, over those an agent of the configuration has: kilo lays KILO_PERMISSION before them. */
+    config: async (config) => {
+      let rules;
+      try { rules = JSON.parse(env.KILO_PERMISSION ?? ''); } catch { return; }
+      askFirst(config, rules);
+    },
     event: async ({ event }) => {
       try {
         const p = event?.properties ?? {};
