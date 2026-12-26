@@ -181,16 +181,17 @@ function announceAgent(agent: AgentStatus): void {
 
 /**
  * A mode asked over the API that the agent may not have: none of Tars's (400), or wider than the agent's own (403).
- * One rule for a `session` and for the agent's `setting`. A session runs at its agent's mode or narrower: whoever
- * starts it, a /start, a /dispatch or a Hermes gateway's message, may lower it for that session, never raise it
- * (core/permission-ceiling.ts, the Audit's NOW-3 and R4.1, 2.0.4: the webhook started any agent of any project in
- * bypass). The setting those sessions read, which update_agent changes, may be kept or narrowed the same way,
- * whoever calls (the project's orchestrator, Tars's own pass), never widened (2.0.7: an orchestrator could put a
- * worker the user set to normal in bypass). Widening is the user's, in the window (agent:update), which does not come
- * here. Undefined when none was asked, or the one asked is fine.
+ * One rule for a `session`, for the agent's `setting` and for the agent it `creation` makes. A session runs at its
+ * agent's mode or narrower: whoever starts it, a /start, a /dispatch or a Hermes gateway's message, may lower it for
+ * that session, never raise it (core/permission-ceiling.ts, the Audit's NOW-3 and R4.1, 2.0.4: the webhook started
+ * any agent of any project in bypass). The setting those sessions read, which update_agent changes, may be kept or
+ * narrowed the same way, whoever calls (the project's orchestrator, Tars's own pass), never widened (2.0.7: an
+ * orchestrator could put a worker the user set to normal in bypass). And an agent created over the API runs in its
+ * creator's mode or narrower, never wider (2.1.3). Widening is the user's, in the window (agent:update), which does
+ * not come here. Undefined when none was asked, or the one asked is fine.
  */
 export function modeRefusal(
-  agent: AgentStatus, asked: unknown, of: 'session' | 'setting' = 'session',
+  agent: AgentStatus, asked: unknown, of: 'session' | 'setting' | 'creation' = 'session',
 ): { status: number; error: string } | undefined {
   if (asked === undefined || asked === null) return undefined;
   if (!isPermissionLevel(asked)) return { status: 400, error: 'permissionMode is one of plan, normal, auto, bypass.' };
@@ -198,7 +199,9 @@ export function modeRefusal(
   if (!raises(asked, own)) return undefined;
   const what = of === 'session'
     ? 'a session started for it may run narrower, never wider'
-    : 'its mode may be kept or narrowed over the API, never widened';
+    : of === 'creation'
+      ? 'an agent it creates runs in its own mode or narrower, never wider'
+      : 'its mode may be kept or narrowed over the API, never widened';
   return {
     status: 403,
     error: `${agent.name || agent.id} runs in ${own} mode: ${what}, and ${asked} is wider. Change its mode in Tars to widen it.`,
@@ -2733,8 +2736,20 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       sendJson({ error: 'Invalid permission mode: plan, normal, auto or bypass' }, 400);
       return;
     }
+    // An agent it creates runs in its own mode or narrower, never wider (modeRefusal): the ceiling is the creator's
+    // mode, not the new agent's. Tars's own pass is not capped. No mode asked: auto, as before, capped at the
+    // creator's own mode.
+    if (driver.kind === 'agent') {
+      const wider = modeRefusal(driver.agent, permissionMode, 'creation');
+      if (wider) {
+        sendJson({ error: wider.error }, wider.status);
+        return;
+      }
+    }
+    const creatorMode = driver.kind === 'agent' ? levelOf(driver.agent) : undefined;
+    const mode = permissionMode || (creatorMode && raises('auto', creatorMode) ? creatorMode : 'auto');
     // Plan on a provider that has none would run as normal (the Audit's Low 2 on #407).
-    const noPlan = planModeRefusal(provider, permissionMode);
+    const noPlan = planModeRefusal(provider, mode);
     if (noPlan) {
       sendJson({ error: noPlan }, 400);
       return;
@@ -2820,7 +2835,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       lastActivity: new Date().toISOString(),
       character,
       name: resolvedName,
-      permissionMode: permissionMode || 'auto',
+      permissionMode: mode,
       provider: provider as AgentStatus['provider'],
       model,
       effort,
