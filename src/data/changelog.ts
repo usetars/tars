@@ -30,6 +30,7 @@ export const CHANGELOG: Release[] = [
       'Paste an AI provider\'s key in Settings and that provider is on, with no switch to turn on. Custom still needs its address and its model. The keys of MiMo, Qwen, NVIDIA and Nous are now used, where their agents always went through OpenRouter; an agent that already ran that way stays there until you paste its key again. Qwen, MiMo, NVIDIA and Nous have not been tried with a real key yet.',
       'A new agent no longer starts by default on a model its service has withdrawn. An agent that already has a model keeps it.',
       'When Tars cannot read your settings, your keys or the tasks waiting for your agents, it no longer writes a new file over them. It leaves the file as it is and tries again by itself, and once it can be read, what it holds comes back without a restart. A damaged file is copied before Tars writes a new one.',
+      'Tars no longer replaces the settings file of Gemini CLI when it cannot read it, for instance because it holds a comment. It leaves that file as it is, as it does for Codex and Grok, and the agent\'s terminal says when it starts without Tars\'s tools, and why. Before Tars first writes in the settings of another program, it now keeps a dated copy of them on your computer. If it cannot make that copy, it writes nothing.',
       'Electron is updated to 44.13.3.',
     ],
   },

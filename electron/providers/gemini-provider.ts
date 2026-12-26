@@ -17,7 +17,8 @@ import type {
 } from './cli-provider';
 import { servedPathMatches, shellQuote } from './cli-provider';
 import { geminiRoleArgs } from '../services/mcp-roles';
-import { writeSharedJsonSync } from '../utils/shared-file';
+import { updateSharedJsonSync, writeSharedJsonSync } from '../utils/shared-file';
+import { addMcpServerToJson } from '../utils/mcp-json';
 
 export class GeminiProvider implements CLIProvider {
   readonly id = 'gemini' as const;
@@ -159,27 +160,6 @@ export class GeminiProvider implements CLIProvider {
 
     const settingsPath = path.join(this.configDir, 'settings.json');
 
-    if (!fs.existsSync(this.configDir)) {
-      fs.mkdirSync(this.configDir, { recursive: true });
-    }
-
-    let settings: {
-      hooks?: Record<string, Array<{ matcher?: string; hooks: Array<{ type: string; command: string; timeout?: number }> }>>;
-      [key: string]: unknown;
-    } = {};
-
-    if (fs.existsSync(settingsPath)) {
-      try {
-        settings = JSON.parse(fs.readFileSync(settingsPath, 'utf-8'));
-      } catch {
-        settings = {};
-      }
-    }
-
-    if (!settings.hooks) {
-      settings.hooks = {};
-    }
-
     const hookFiles = [
       { type: 'AfterTool', file: 'post-tool-use.sh', matcher: '*' },
       { type: 'AfterAgent', file: 'on-stop.sh', matcher: undefined },
@@ -200,17 +180,17 @@ export class GeminiProvider implements CLIProvider {
     const specs = hookFiles.map(({ type, file, matcher }) => ({
       type, rel: `gemini/${file}`, matcher, ...(type === 'BeforeAgent' ? { formerTypes: ['UserPromptSubmit'] } : {}),
     }));
-    let updated = mergeShHooks(settings.hooks as HookTable, specs, hooksDir, this.configDir, 10000);
-
-    // The agent token through Gemini's environment redaction, as on win32.
-    if (allowAgentToken(settings)) updated = true;
-
-    if (updated) {
-      writeSharedJsonSync(settingsPath, settings);
-      console.log('Gemini hooks configured/updated in', settingsPath);
-    } else {
-      console.log('Gemini hooks already configured');
-    }
+    // A file that is not JSON is the person's: left as it is, as on win32. It was replaced by the hooks alone, at each start.
+    type Settings = { hooks?: HookTable; security?: Record<string, unknown>; [key: string]: unknown };
+    const outcome = updateSharedJsonSync<Settings>(settingsPath, current => {
+      const settings: Settings = current ?? {};
+      const updated = mergeShHooks(settings.hooks ??= {}, specs, hooksDir, this.configDir, 10000);
+      // The agent token through Gemini's environment redaction, as on win32.
+      return allowAgentToken(settings) || updated ? settings : undefined;
+    });
+    if (outcome === 'written') console.log('Gemini hooks configured/updated in', settingsPath);
+    else if (outcome === 'unchanged') console.log('Gemini hooks already configured');
+    else console.warn(`Gemini hooks not configured: ${settingsPath} ${outcome === 'unreadable' ? 'is not valid JSON, left untouched' : 'kept changing'}`);
   }
 
   async registerMcpServer(name: string, command: string, args: string[]): Promise<void> {
@@ -231,27 +211,7 @@ export class GeminiProvider implements CLIProvider {
       console.warn(`[gemini] gemini mcp add failed (${cliFailureText(err)}), writing settings.json instead`);
     }
 
-    const settingsPath = path.join(this.configDir, 'settings.json');
-
-    if (!fs.existsSync(this.configDir)) {
-      fs.mkdirSync(this.configDir, { recursive: true });
-    }
-
-    let settings: { mcpServers?: Record<string, unknown>; [key: string]: unknown } = {};
-    if (fs.existsSync(settingsPath)) {
-      try {
-        settings = JSON.parse(fs.readFileSync(settingsPath, 'utf-8'));
-      } catch {
-        settings = {};
-      }
-    }
-
-    if (!settings.mcpServers) {
-      settings.mcpServers = {};
-    }
-
-    (settings.mcpServers as Record<string, unknown>)[name] = { command, args };
-    writeSharedJsonSync(settingsPath, settings);
+    addMcpServerToJson(path.join(this.configDir, 'settings.json'), name, { command, args });
     console.log(`[gemini] Registered MCP server ${name} in settings.json (fallback)`);
   }
 

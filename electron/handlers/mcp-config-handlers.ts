@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
 import { addMcpServerToJson, removeMcpServerFromJson } from '../utils/mcp-json';
-import { updateSharedTextSync, writeSharedJsonSync } from '../utils/shared-file';
+import { updateSharedTextSync } from '../utils/shared-file';
 import { removeTomlTable } from '../utils/toml-tables';
 import { parse as parseToml } from 'smol-toml';
 import { maskEnv, unmaskEnv } from '../utils/masked-env';
@@ -84,16 +84,6 @@ function readClaudeMcp(): McpServer[] {
   }
 }
 
-/**
- * A CLI's MCP config file. Tars owns `mcpServers` and nothing else: every other
- * key belongs to that CLI and is read back and written out untouched, which is
- * why the rest of the shape stays `unknown` rather than being modelled.
- */
-interface McpConfigFile {
-  mcpServers?: Record<string, unknown>;
-  [key: string]: unknown;
-}
-
 // ── Gemini: JSON { mcpServers: { name: { command, args } }, ...other } ──
 
 function readGeminiMcp(): McpServer[] {
@@ -119,34 +109,8 @@ function readGeminiMcp(): McpServer[] {
   }
 }
 
-function writeGeminiMcp(action: 'update' | 'delete', server?: McpServer, deleteName?: string): void {
-  const configPath = getConfigPath('gemini');
-  let data: McpConfigFile = {};
-  if (fs.existsSync(configPath)) {
-    try {
-      data = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-    } catch {
-      data = {};
-    }
-  }
-  const servers = (data.mcpServers ??= {});
-
-  if (action === 'update' && server) {
-    servers[server.name] = {
-      command: server.command,
-      args: server.args,
-      ...(Object.keys(server.env).length > 0 ? { env: server.env } : {}),
-    };
-  } else if (action === 'delete' && deleteName) {
-    delete servers[deleteName];
-  }
-
-  // Written whole beside it, with its final newline, and parsed again (utils/shared-file.ts).
-  writeSharedJsonSync(configPath, data);
-}
-
 // ── Generic JSON MCP: { mcpServers: { name: { command, args, env } } }
-// Claude's format, also used by OpenCode, Pi and Qwen Code
+// Claude's format, also used by Gemini (among its other settings), OpenCode and Pi
 
 function readJsonMcp(provider: string): McpServer[] {
   const configPath = getConfigPath(provider);
@@ -344,7 +308,7 @@ function updateServer(provider: string, server: McpServer): void {
   switch (provider) {
     case 'claude': writeJsonMcp('claude', 'update', server); break;
     case 'codex': writeCodexMcp('update', server); break;
-    case 'gemini': writeGeminiMcp('update', server); break;
+    case 'gemini': writeJsonMcp('gemini', 'update', server); break;
     case 'grok': writeCodexMcp('update', server, undefined, 'grok'); break;
     case 'opencode':
     case 'pi':
@@ -365,7 +329,7 @@ function deleteServer(provider: string, name: string): void {
   switch (provider) {
     case 'claude': writeJsonMcp('claude', 'delete', undefined, name); break;
     case 'codex': writeCodexMcp('delete', undefined, name); break;
-    case 'gemini': writeGeminiMcp('delete', undefined, name); break;
+    case 'gemini': writeJsonMcp('gemini', 'delete', undefined, name); break;
     case 'grok': writeCodexMcp('delete', undefined, name, 'grok'); break;
     case 'opencode':
     case 'pi':

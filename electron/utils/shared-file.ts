@@ -1,5 +1,7 @@
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
+import { DATA_DIR, privatePath } from '../constants';
 import { renameReplacingSync } from '../platform/rename-replacing';
 
 /** What updateSharedJsonSync did. */
@@ -50,6 +52,9 @@ const ATTEMPTS = 3;
  * files are read all the time; it is retried for about a second
  * (platform/rename-replacing.ts).
  *
+ * Before the first write the file is copied (copyOnce, below). `copy: false`: for a change that takes something out
+ * which no copy may keep (core/key-fragments.ts).
+ *
  * Every file written here ends with a newline, and is parsed again once
  * written: one that does not parse is replaced by what it held before (28/10:
  * ~/.codex/config.toml was left without its final newline, codex added its own
@@ -58,7 +63,7 @@ const ATTEMPTS = 3;
 export function updateSharedJsonSync<T>(
   filePath: string,
   update: (current: T | undefined) => T | undefined,
-  { createMode = 0o600 }: { createMode?: number } = {},
+  { createMode = 0o600, copy = true }: { createMode?: number; copy?: boolean } = {},
 ): SharedJsonOutcome {
   return replaceShared(filePath, before => {
     let current: T | undefined;
@@ -79,7 +84,7 @@ export function updateSharedJsonSync<T>(
     if (next === undefined) return 'unchanged';
     const contents = JSON.stringify(next, null, 2);
     return contents === unchanged ? 'unchanged' : { write: `${contents}\n` };
-  }, createMode, parsesAsJson);
+  }, createMode, parsesAsJson, copy);
 }
 
 const parsesAsJson = (text: string) => { JSON.parse(text); };
@@ -90,9 +95,10 @@ const withNewline = (text: string) => (text === '' || text.endsWith('\n') ? text
  * rewrites when its user trusts a folder (providers/codex-cli.ts), grok's. The same care, and `update` says what the
  * file becomes from what it holds (undefined: there is none), or undefined to leave it. A read that fails for any
  * reason but the file's absence throws, and nothing is written: a config that could not be read was never one to
- * replace. `parse` throws on what is not the file's language: a text that would not parse is never written
- * ('refused'), and the previous file stays. `asIs`: written exactly as `update` returns it, its end included, for a
- * change that takes something out and must leave every other byte of a person's file (utils/cut-entry.ts).
+ * replace. `parse` throws on what is not the file's language: a text that would not parse is never written, nor is one
+ * over a file that does not parse now ('refused'), and the previous file stays. `asIs`: written exactly as `update`
+ * returns it, its end included, for a change that takes something out and must leave every other byte of a person's
+ * file (utils/cut-entry.ts).
  */
 export function updateSharedTextSync(
   filePath: string,
@@ -105,31 +111,91 @@ export function updateSharedTextSync(
     const text = asIs ? next : withNewline(next);
     if (text === before) return 'unchanged';
     if (parse) {
-      try { parse(text); } catch { return 'refused'; }
+      try { if (before !== undefined) parse(before); parse(text); } catch { return 'refused'; }
     }
     return { write: text };
   }, createMode, parse) as Exclude<SharedJsonOutcome, 'unreadable'>;
 }
 
 /**
- * A CLI's JSON config written whole from what Tars computed (gemini's and amp's settings, the MCP page's files,
- * Qwen Code's per-agent settings): as updateSharedJsonSync writes, whatever the file held.
+ * A CLI's JSON config written whole from what Tars computed (amp's settings, Qwen Code's per-agent ones): as
+ * updateSharedJsonSync writes, whatever the file held. Never from a person's file that could not be read.
  */
 export function writeSharedJsonSync(filePath: string, value: unknown, { createMode = 0o600 }: { createMode?: number } = {}): SharedJsonOutcome {
   const text = `${JSON.stringify(value, null, 2)}\n`;
   return replaceShared(filePath, before => (before === text ? 'unchanged' : { write: text }), createMode, parsesAsJson);
 }
 
+/** The files the last write left as they were, and why: an outcome, or an error's code. Forgotten once written. */
+const left = new Map<string, string>();
+/** Why Tars left this file as it was, when it did (providers/cli-tools-note.ts says it to the agent's user). */
+export const sharedFileLeft = (filePath: string): string | undefined => left.get(filePath);
+
+function replaceShared(...args: Parameters<typeof replaceOrLeave>): SharedJsonOutcome {
+  try {
+    const outcome = replaceOrLeave(...args);
+    if (outcome === 'written') left.delete(args[0]);
+    else if (outcome !== 'unchanged') left.set(args[0], outcome);
+    return outcome;
+  } catch (err) {
+    left.set(args[0], (err as NodeJS.ErrnoException).code ?? 'an error');
+    throw err;
+  }
+}
+
+/**
+ * Where a file's copy goes: beside it in a CLI's own folder, in the home. Anywhere else, or where a repository could
+ * take it (a project, dotfiles, a home under git), an agent's `git add -A` would publish it, keys and all: then under
+ * the file's own path in ~/.tars-private, which no agent is handed, and which git leaves alone if the home is its own.
+ */
+function copyFolder(target: string): string {
+  const dir = path.dirname(target);
+  const inHome = path.relative(fs.realpathSync(os.homedir()), dir);
+  const above = [dir];
+  while (path.dirname(above[0]) !== above[0]) above.unshift(path.dirname(above[0]));
+  if (!above.some(at => fs.existsSync(path.join(at, '.git'))) && (inHome === '' || /^\.[^.]/.test(inHome))) return dir;
+  const root = privatePath('settings-copies');
+  const own = path.join(root, dir.replace(/^([A-Za-z]):/, '$1'));
+  fs.mkdirSync(own, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(root, '.gitignore'), '*\n');
+  return own;
+}
+
+/**
+ * Another program's file, copied (copyFolder) before Tars first writes it: `<name>.tars-backup-<date>`, with the
+ * file's mode, since it may hold a key. Once: a copy of that name there, whatever its date, is what says it was made.
+ * Made under another name and read again before it gets its own, so that a copy cut short is never taken for one.
+ * False when the file changed meanwhile; throws when it cannot be made, and the file is then not written.
+ */
+function copyOnce(target: string, before: string, mode: number): boolean {
+  const place = path.join(copyFolder(target), path.basename(target));
+  const name = `${place}.tars-backup-`;
+  if (fs.readdirSync(path.dirname(place)).some(entry => entry.startsWith(path.basename(name)))) return true;
+  const tmp = `${place}.tars-${process.pid}.copy.tmp`;
+  try {
+    fs.copyFileSync(target, tmp, fs.constants.COPYFILE_EXCL);
+    fs.chmodSync(tmp, mode);
+    if (fs.readFileSync(tmp, 'utf-8') !== before) return false;
+    renameReplacingSync(tmp, name + new Date().toISOString().slice(0, 10));
+    return true;
+  } finally {
+    removeTemp(tmp);
+  }
+}
+
 /**
  * The loop both share. `next` reads the file's text (undefined: there is none) and says what to write, or that
  * nothing is to be; it runs again from the file as it is now if the file changed while the new one was written.
  */
-function replaceShared(
+function replaceOrLeave(
   filePath: string,
   next: (before: string | undefined) => { write: string } | 'unchanged' | 'unreadable' | 'refused',
   createMode: number,
   parse?: (text: string) => unknown,
+  copy = true,
 ): SharedJsonOutcome {
+  // Nothing to copy of a file of Tars's own, in its data folder.
+  const copied = copy && !filePath.startsWith(DATA_DIR + path.sep);
   // The file a link points at, so the rename replaces it and not the link.
   const target = fs.existsSync(filePath) ? fs.realpathSync(filePath) : filePath;
 
@@ -145,7 +211,8 @@ function replaceShared(
       if (!fs.existsSync(path.dirname(target))) fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(tmp, outcome.write, { mode });
 
-      if (readIfPresent(target) !== before) {
+      const kept = !copied || !before?.trim() || copyOnce(target, before, mode);
+      if (!kept || readIfPresent(target) !== before) {
         // Written to while this was being prepared: start again from that.
         removeTemp(tmp);
         continue;

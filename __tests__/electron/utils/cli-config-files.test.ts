@@ -145,13 +145,14 @@ describe('F5. every header is one, whatever its key holds, and no value line is'
 
 describe('F6. a file that does not parse once written is put back', () => {
   it('as it was, when there was one; gone, when there was none', () => {
-    // A parse that passes the text before the rename and fails the file read after it: another writer, between.
-    const failsTheSecondTime = () => { let calls = 0; return () => { if (++calls > 1) throw new Error('not TOML'); }; };
+    // A parse that passes what is read before the rename (the file there was, the text) and fails the file read after it:
+    // another writer, between.
+    const failsAfter = (passes: number) => { let calls = 0; return () => { if (++calls > passes) throw new Error('not TOML'); }; };
     seed(codexFile(), 'model = "x"\n');
-    expect(updateSharedTextSync(codexFile(), () => 'model = "y"\n', { parse: failsTheSecondTime() })).toBe('refused');
+    expect(updateSharedTextSync(codexFile(), () => 'model = "y"\n', { parse: failsAfter(2) })).toBe('refused');
     expect(read(codexFile())).toBe('model = "x"\n');
     const fresh = path.join(os.homedir(), '.codex', 'fresh.toml');
-    expect(updateSharedTextSync(fresh, () => 'model = "y"\n', { parse: failsTheSecondTime() })).toBe('refused');
+    expect(updateSharedTextSync(fresh, () => 'model = "y"\n', { parse: failsAfter(1) })).toBe('refused');
     expect(fs.existsSync(fresh)).toBe(false);
   });
 });

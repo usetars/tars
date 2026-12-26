@@ -1399,6 +1399,7 @@ work.
 | `~/.tars/agents.backup.json` | same | last good copy, taken from content just parsed successfully, and only when what a restart reads back changes (an agent added, removed, set, stopped), never for a status beat (BAC-929) |
 | `~/.tars/agent-output/<id>.json` | same | an agent's last 100 terminal chunks, which a restart gives back; written every 2 minutes for the agents whose terminal printed, and at quit. In `agents.json` until 2.1.0, moved out at the first load |
 | `~/.tars/app-settings.json` | `electron/main.ts` (`saveAppSettingsToFile`) | every setting but the secrets: Slack/X/Jira switches, CLI paths, memory backends' addresses. At each launch, before it is read, `electron/services/telegram-retired.ts` takes out the six fields of Tars's own Telegram bot (gone since 2.0.5) and, if the bot had been set up, writes `telegramBotRetired: { at, hadToken }` once |
+| `~/.tars-private/settings-copies/` | `electron/utils/shared-file.ts` (`copyFolder`) | another program's settings as they were before Tars first wrote them (2.1.3), under each file's own path, for the files a git repository could take; the others have their copy beside them |
 | `~/.tars-private/settings-secrets.json` | `electron/services/settings-secrets.ts` (`saveSettingsSplit`) | every secret of the settings: the bots' tokens, provider and CLI keys, SocialData's, X's, Jira's, Hermes's gateway token, gbrain's and Honcho's, mode `0600` (in `app-settings.json` until 2.0.4, moved at the first start with every copy of it erased) |
 | `~/.tars-private/api-token` | `electron/services/api-server.ts` | 32 random bytes hex, mode `0600` (in `~/.dorothy` until 2.0.4) |
 | `~/.tars-private/hermes-connection.json` | `electron/services/hermes-config.ts` | gateway mode/url/ssh (in `~/.dorothy` until 2.0.4); its token is in `~/.tars-private/hermes-token` |
@@ -1611,7 +1612,16 @@ mv ~/.tars ~/.tars.bak-$(date +%F)
 
 This drops agents, settings, the API token, the vault and the usage ledger. It does **not**
 undo what Tars wrote into `~/.claude/settings.json`, `~/.claude.json`, `~/.codex/config.toml`,
-`~/.gemini/settings.json` or `~/.grok/config.toml`: see the two sections below for those.
+`~/.gemini/settings.json` or `~/.grok/config.toml`: see the two sections below for those. Since
+2.1.3 Tars copies such a file before it first writes it, as `<name>.tars-backup-<date>`, with the
+file's own mode (`copyOnce`, `electron/utils/shared-file.ts`): beside it, or, where a git repository
+could take the copy (a project, dotfiles, a home under git) and anywhere outside the CLIs' folders in
+the home, under the file's own path in `~/.tars-private/settings-copies/`.
+It holds what the file held that day, Tars's older lines included, and its keys if it had any. One
+copy is ever made: while it is there no other is, and once you delete it the next write makes a new
+one. When it cannot be made, the file is not written. A file the CLI itself writes for Tars
+(`codex mcp add`, `gemini mcp add`) is not copied first, nor is a `.claude.json` when Tars only takes
+pieces of old keys out of it (`electron/core/key-fragments.ts`): the copy would keep them.
 
 ---
 
@@ -2473,6 +2483,12 @@ edit to the command will be overwritten on next boot.
 
 Separate scripts from `hooks/gemini/`: `session-start.sh`, `user-prompt-submit.sh`,
 `post-tool-use.sh`, `on-stop.sh`, `session-end.sh`, `notification.sh`.
+
+A file that is not strict JSON (a comment, a comma too many) is left as it is, and the log says
+`Gemini hooks not configured`. If Tars's lines are not in it yet, the agent runs without Tars's
+tools and Tars hears nothing of its turns until the file is mended and Tars started again: its
+terminal says so as it starts, and why (`electron/providers/cli-tools-note.ts`, for Codex and Grok
+too). Until 2.1.3 the file was replaced by Tars's hooks alone on macOS and Linux.
 
 ### What the hooks do
 
