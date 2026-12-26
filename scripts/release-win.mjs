@@ -89,8 +89,8 @@ import { fileURLToPath } from 'node:url';
 import { npmCommand } from './npm-command.mjs';
 import { publishRepo, run, sha256Of } from './prune-releases.mjs';
 import {
-  commands, compareByHand, fingerprints, firstLine, ghJson, lookAt, readBack, tagTarget, theFilesBuilt, whatIsThere, withCopies,
-  withoutTokens,
+  commands, compareByHand, fingerprints, firstLine, ghJson, lookAt, readBack, refuseKeptByNpm, tagTarget, theFilesBuilt, whatIsThere,
+  withCopies, withoutTokens,
 } from './release-files.mjs';
 import { checkElectron, parseLatestMac, Refusal } from './release.mjs';
 
@@ -99,6 +99,9 @@ export const RELEASE_BRANCH = 'main';
 const ARCH = 'x64';
 /** What the packaged app runs with node from app.asar.unpacked/hooks on Windows. */
 const NODE_HOOKS = ['tars-hook.mjs', 'tars-hook-lib.mjs', 'statusline.mjs'];
+/** Each option as it is typed, with what it takes. */
+const USAGES = ['--dry-run', '--build-only', '--publish-built <folder> <fingerprint>'];
+
 export function parseArgs(argv) {
   const [option, folder, record] = argv;
   if (argv.every(arg => arg === '--dry-run')) return { dryRun: argv.length > 0 };
@@ -631,6 +634,7 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
   // Every line goes through here: what gh or git prints may hold a token.
   const log = line => print(withoutTokens(line));
   try {
+    refuseKeptByNpm({ argv, usages: USAGES, npmRun: WHOLE, script: 'scripts/release-win.mjs' });
     const { dryRun, buildOnly, publishBuilt } = parseArgs(argv);
     const toplevel = await run('git', ['rev-parse', '--show-toplevel'], { cwd });
     if (toplevel.code !== 0) throw new Refusal(`${cwd} is not inside a git checkout`);

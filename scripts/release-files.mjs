@@ -8,7 +8,8 @@
  *     first, and that folder always goes;
  *   - what GitHub holds is compared with those same sha256;
  *   - a refusal says what is on GitHub by then, and the exact next step;
- *   - no token goes out in what is printed.
+ *   - no token goes out in what is printed;
+ *   - an option npm kept for itself stops the release before anything starts.
  *
  * A file built is a plain file: a link in its place is refused, whatever it
  * leads to.
@@ -35,6 +36,21 @@ export function withoutTokens(text) {
     if (value && value.length >= 8) shown = shown.replaceAll(value, '***');
   }
   return shown;
+}
+
+/**
+ * Refuses when npm took one of the script's options for its own. Without the two dashes (`npm run release --build-only`),
+ * or when a shell drops them, npm passes nothing on and only sets npm_config_build_only: the script would see no option,
+ * which is the whole release. `usages` are the options as they are typed, with what each takes.
+ */
+export function refuseKeptByNpm({ argv, usages, npmRun, script }) {
+  for (const usage of usages) {
+    const option = usage.split(' ')[0];
+    const kept = process.env[`npm_config_${option.slice(2).replaceAll('-', '_')}`];
+    if (kept === undefined || argv.includes(option)) continue;
+    throw new Refusal(`npm kept ${option} for itself, so this would have been another run than the one asked for. Nothing was started. Type the two dashes before it:`
+      + `\n  ${npmRun} -- ${usage}\nor, where the shell drops them:\n  node ${script} ${usage}`);
+  }
 }
 
 /** gh's answer as JSON, or a Refusal. */

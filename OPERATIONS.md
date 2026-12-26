@@ -1043,7 +1043,9 @@ npm run release -- --publish-built <fingerprint>   # that very build published: 
   again. The Windows half comes after the publication, from the same commit, so `main` waits for it too.
 - A build that fails a check leaves no record. `--build-only` again, or `npm run release`, writes over a build of the
   same version that was never published.
-- One option at a time. An unknown one is refused, and nothing starts.
+- One option at a time. An unknown one is refused, and nothing starts. So is an option typed without the two dashes
+  (`npm run release --build-only`): npm keeps it for itself, and the script says the command to type.
+  `npm run release:win` does the same.
 
 Between two releases, `release/` of the main checkout holds the last release's build, its
 `latest-mac.yml` included. The dry run says so and checks the artifacts only once `release/` holds
