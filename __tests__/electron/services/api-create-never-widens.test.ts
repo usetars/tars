@@ -29,6 +29,8 @@ import { heldPort } from '../../setup/held-port';
  * 5. A mode the creator's own or narrower is refused, or Tars's own pass is capped (it creates in bypass).
  * 6. The refusal is not a 403, or does not name the creator's mode, the one asked, "narrow" and "in Tars".
  * 7. A mode that is none of the four no longer answers 400, or a caller with no identity is let through.
+ * 8. A creator in plan, on a CLI with no plan mode, is told to ask for a mode it may not give, with no way out: the
+ *    advice says to create it on Claude Code, which works, or to ask the user to change its mode.
  */
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-create-mode-'));
@@ -228,5 +230,24 @@ describe('what stays as it was', () => {
     const shared = await create({ name: 'nobody' }, api.getApiToken());
     expect(shared.status).toBe(403);
     expect(agents.size).toBe(before);
+  });
+});
+
+describe('a creator in plan, on a CLI with no plan mode', () => {
+  it('8. is told what works, and it works; another creator is told to ask for another mode', async () => {
+    const token = tokens.mintAgentToken('w-plan');
+    const refused = await create({ name: 'Coder', provider: 'codex' }, token);
+    expect(refused.status).toBe(400);
+    expect(String(refused.body.error)).toMatch(/has no plan mode here/);
+    expect(String(refused.body.error)).toMatch(/provider claude/);
+    expect(String(refused.body.error)).toMatch(/ask the user to change your mode in Tars/);
+
+    const onClaude = await create({ name: 'Planner', provider: 'claude' }, token);
+    expect(onClaude.status, JSON.stringify(onClaude.body)).toBe(200);
+    expect(created(onClaude.body)?.permissionMode).toBe('plan');
+
+    const lead = await create({ name: 'Coder', provider: 'codex', permissionMode: 'plan' });
+    expect(lead.status).toBe(400);
+    expect(String(lead.body.error)).not.toMatch(/You run in plan mode/);
   });
 });
