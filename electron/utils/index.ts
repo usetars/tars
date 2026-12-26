@@ -100,7 +100,7 @@ export function ensureAgentInstructions(): void {
 /**
  * Migrate data from ~/.claude-manager to ~/.tars on first launch after rebrand.
  * Only copies files that don't already exist in the new location to avoid overwriting newer data.
- * Removes the old directory after successful migration.
+ * Removes the old directory only once everything in it was copied, by this run: nothing that has no copy is deleted.
  */
 export function migrateFromClaudeManager() {
   if (!fs.existsSync(OLD_DATA_DIR)) return;
@@ -117,6 +117,7 @@ export function migrateFromClaudeManager() {
     'scripts',
   ];
 
+  const copied = new Set<string>();
   for (const item of items) {
     const src = path.join(OLD_DATA_DIR, item);
     const dest = path.join(DATA_DIR, item);
@@ -129,6 +130,7 @@ export function migrateFromClaudeManager() {
 
     try {
       fs.cpSync(src, dest, { recursive: true });
+      copied.add(item);
       console.log(`  Migrated ${item}`);
     } catch (err) {
       console.error(`  Failed to migrate ${item}:`, err);
@@ -136,6 +138,11 @@ export function migrateFromClaudeManager() {
   }
 
   try {
+    const left = fs.readdirSync(OLD_DATA_DIR).filter(name => !copied.has(name));
+    if (left.length > 0) {
+      console.log(`Left ~/.claude-manager as it is, not copied from it: ${left.join(', ')}`);
+      return;
+    }
     fs.rmSync(OLD_DATA_DIR, { recursive: true, force: true });
     console.log('Removed ~/.claude-manager');
   } catch (err) {

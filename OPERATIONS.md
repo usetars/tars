@@ -1472,9 +1472,9 @@ To look: `cat ~/.tars-private/run-state.json`. To get a normal start: quit Tars,
 `migrateFromClaudeManager()` runs on every boot. If `~/.claude-manager` exists it copies
 `agents.json`, `agents.backup.json`, `app-settings.json`, `kanban-tasks.json`,
 `scheduler-metadata.json`, `telegram-downloads/`, `scripts/` (**skipping anything that
-already exists in `~/.tars`**) then `rm -rf`s the old directory. It is one-way and
-destructive of the source. Back up `~/.claude-manager` before first launch of a renamed build
-if you care about it.
+already exists in `~/.tars`**), then deletes the old directory if everything in it was copied by
+that run. A copy that failed, a file skipped, or anything the list does not name keeps the whole
+directory; the log says which (`Left ~/.claude-manager as it is`).
 
 ### Recovering `agents.json`
 
