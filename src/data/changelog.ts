@@ -22,6 +22,7 @@ export const CHANGELOG: Release[] = [
       'Your agents no longer try to open old tool servers that do not exist any more each time they start. Tars takes out only the ones it had added itself, and leaves yours alone.',
       'Paste a service\'s key in Settings and your agents can use it right away, with nothing else to switch on.',
       'A new agent no longer starts on a model its service has withdrawn.',
+      'When Tars cannot read your settings, your keys or the tasks waiting for your agents, it no longer replaces them with an empty file. It leaves the file as it is and tries again by itself, and once it can be read, what it holds comes back without a restart. A damaged file is copied before Tars writes a new one.',
       'Electron is updated to 44.13.3.',
     ],
   },
