@@ -73,6 +73,11 @@ export async function turnCutOf(file: string | undefined): Promise<TurnCut> {
 /** UTC first, then the machine's own (utils/two-zones.ts, 2.0.6). */
 const clock = (at: number): string => twoZones(at);
 
+const NOTE_OPENS = '[Tars] Tars stopped abruptly at ';
+
+/** Whether a text is a resume's note, as every version has written it. */
+export const isResumeNote = (text: unknown): boolean => typeof text === 'string' && text.trimStart().startsWith(NOTE_OPENS);
+
 /** One line, in Tars's words: never the task's own. */
 export function resumeNote(input: {
   stoppedAt: number;
@@ -88,7 +93,7 @@ export function resumeNote(input: {
         ? 'Your last reply was written, but Tars did not see your turn end.'
         : 'Tars could not read how your last turn ended.';
   const parts = [
-    `[Tars] Tars stopped abruptly at ${clock(input.stoppedAt)} (it was not quit) and has started again, resuming your conversation.`,
+    `${NOTE_OPENS}${clock(input.stoppedAt)} (it was not quit) and has started again, resuming your conversation.`,
     cut,
     'Nothing of that turn is sent again.',
     'Background tasks you had running were stopped with Tars.',
