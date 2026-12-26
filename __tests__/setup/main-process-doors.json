@@ -21,6 +21,7 @@
   "agent:start": "open",
   "agent:stop": "open",
   "agent:task-stop": "read 25/12",
+  "agent:toolsRestart": "sliced: one agent looked up in memory, its transcript already read in slices, then agent:restart's own work",
   "agent:toolsRetry": "short: one agent looked up in memory, a flag set",
   "agent:toolsStates": "short: the few agents owed their tools, in memory",
   "agent:update": "long: git worktree add",
@@ -475,7 +476,7 @@
   "services/screen-questions.ts x1": "read 25/12",
   "services/stall-watch.ts x1": "read 25/12",
   "services/status-truth.ts x1": "read 25/12",
-  "services/tools-come-back.ts x1": "short: agents in memory, 256 KB at most of a transcript that changed",
+  "services/tools-come-back.ts x1": "sliced: agents in memory, 256 KB at most of a transcript that changed; for a CLI only a restart helps, its transcript read in slices first (readBackgroundAhead), then what came since",
   "services/traces-runtime.ts x5": "short: the disk's free space every 30 seconds, the recording switch in memory, and the rest as read on 25/12",
   "services/user-questions.ts x1": "read 25/12",
   "utils/agents-tick.ts x1": "read 25/12"
