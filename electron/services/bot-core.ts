@@ -251,13 +251,13 @@ async function claimLaunch(agent: AgentStatus): Promise<object | null> {
  */
 async function typeLaunch(
   fleet: BotFleet, agent: AgentStatus, ptyProcess: pty.IPty, launch: Launch, task: string, before: StatusBefore,
-  from: BotChannel, handedOver: string,
+  sender: MessageSender, handedOver: string,
 ): Promise<pty.IPty> {
   // darwin/linux: typed once the shell is at its prompt. win32 types
   // nothing, the CLI replaces the shell: no prompt to wait for.
   if (launch.platform !== 'win32') await shellReady(ptyProcess);
   // Work handed over, for the task its first turn opens (task-ledger.ts).
-  noteHandOff(agent.id, { ...handOffFrom({ kind: 'channel', channel: from }), text: handedOver });
+  noteHandOff(agent.id, { ...handOffFrom(sender), text: handedOver });
   let cli: pty.IPty;
   try {
     cli = await launchIntoTerminal(agent, ptyProcess, launch, fleet);
@@ -274,7 +274,7 @@ async function typeLaunch(
   noteLaunch(cli, launchSettings(agent));
   fleet.saveAgents();
   // Started from a chat, and just as able to come up with no task.
-  armTaskStartWatch(agent, agent.ptyId, task, { kind: 'channel', channel: from });
+  armTaskStartWatch(agent, agent.ptyId, task, sender);
   return cli;
 }
 
@@ -326,8 +326,17 @@ export type Reply<Outcome, Detail = undefined> = (outcome: Outcome, detail?: Det
  */
 export async function startWithTask(
   fleet: BotFleet, agent: AgentStatus, task: string, from: BotChannel,
-  opts: { resume: boolean; reply: Reply<StartOutcome>; onDropped?: (info?: DropInfo) => void },
+  opts: {
+    resume: boolean; reply: Reply<StartOutcome>; onDropped?: (info?: DropInfo) => void;
+    /** Where the person wrote from, on Slack and Discord (BAC-1243): kept with the message so the agent may answer there. */
+    channelId?: string; threadTs?: string;
+  },
 ): Promise<void> {
+  const sender: MessageSender = {
+    kind: 'channel', channel: from,
+    ...(opts.channelId ? { channelId: opts.channelId } : {}),
+    ...(opts.threadTs ? { threadTs: opts.threadTs } : {}),
+  };
   const permissionMode = agent.permissionMode ?? (agent.skipPermissions ? 'bypass' : 'normal');
   // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964):
   // refused before a slot is taken or a terminal opened, as from the window and the API.
@@ -359,7 +368,7 @@ export async function startWithTask(
     }
     if (cliRunningIn(ptyProcess)) {
       const outcome = writeProgrammaticInput(ptyProcess, task, true, {
-        agentId: agent.id, from, sender: { kind: 'channel', channel: from },
+        agentId: agent.id, from, sender,
         onDropped: opts.onDropped,
       });
       if (outcome === 'refused') {
@@ -390,7 +399,7 @@ export async function startWithTask(
       resumeSessionId,
       binaryPath,
       workingDir,
-      prompt: withGuide(agent, provider, launchPrompt({ kind: 'channel', channel: from }, task)),
+      prompt: withGuide(agent, provider, launchPrompt(sender, task)),
       model: agent.model,
       permissionMode,
       effort: agent.effort,
@@ -409,10 +418,10 @@ export async function startWithTask(
     });
     const start = launchIn(agent, ptyProcess, workingDir, command);
     const before = markRunning(agent, task);
-    const cli = await typeLaunch(fleet, agent, ptyProcess, start, task, before, from, task);
+    const cli = await typeLaunch(fleet, agent, ptyProcess, start, task, before, sender, task);
     // The message this session starts on is in the agent's inbox, typed into its terminal (the Audit's M1 on #713).
-    recordLaunched(agentInbox(), agent.id, agent.ptyId, { sender: { kind: 'channel', channel: from }, text: task });
-    typeLaunchTask(provider, cli, { prompt: withGuide(agent, provider, launchPrompt({ kind: 'channel', channel: from }, task)), skills: [...new Set(agent.skills || [])], isSuperAgent: hasOrchestratorPowers(agent) });
+    recordLaunched(agentInbox(), agent.id, agent.ptyId, { sender, text: task });
+    typeLaunchTask(provider, cli, { prompt: withGuide(agent, provider, launchPrompt(sender, task)), skills: [...new Set(agent.skills || [])], isSuperAgent: hasOrchestratorPowers(agent) });
     await opts.reply('started');
   } catch (err) {
     if (launch) launchAbandoned(agent.id, launch);
@@ -472,6 +481,7 @@ export async function forwardToOrchestrator(
   const noAuto = endpointAutoRefusal(getProvider(orchestrator.provider).id, opts.permissionMode, orchestrator.endpointId);
   if (noAuto) throw new Error(noAuto);
   const prompt = opts.context ? `${opts.context} ${opts.message}` : opts.message;
+  const sender: MessageSender = opts.sender ?? { kind: 'channel', channel: from };
   let launch: object | null = null;
   try {
     launch = await claimLaunch(orchestrator);
@@ -494,7 +504,7 @@ export async function forwardToOrchestrator(
       // ends by itself in a moment.
       let heldForPerson = false;
       const outcome = writeProgrammaticInput(ptyProcess, prompt, true, {
-        agentId: orchestrator.id, from, sender: opts.sender ?? { kind: 'channel', channel: from }, task: opts.message,
+        agentId: orchestrator.id, from, sender, task: opts.message,
         onHeld: () => { heldForPerson = true; },
         onDropped: opts.onDropped,
       });
@@ -528,7 +538,7 @@ export async function forwardToOrchestrator(
       resumeSessionId,
       binaryPath,
       workingDir,
-      prompt: withGuide(orchestrator, provider, launchPrompt(opts.sender ?? { kind: 'channel', channel: from }, prompt)),
+      prompt: withGuide(orchestrator, provider, launchPrompt(sender, prompt)),
       model: orchestrator.model,
       permissionMode: opts.permissionMode,
       effort: orchestrator.effort,
@@ -542,10 +552,10 @@ export async function forwardToOrchestrator(
     });
     const start = launchIn(orchestrator, ptyProcess, workingDir, command);
     const before = markRunning(orchestrator, opts.message);
-    const cli = await typeLaunch(fleet, orchestrator, ptyProcess, start, prompt, before, from, opts.message);
+    const cli = await typeLaunch(fleet, orchestrator, ptyProcess, start, prompt, before, sender, opts.message);
     // The message this session starts on is in the orchestrator's inbox, typed into its terminal (the Audit's M1 on #713).
-    recordLaunched(agentInbox(), orchestrator.id, orchestrator.ptyId, { sender: opts.sender ?? { kind: 'channel', channel: from }, text: prompt });
-    typeLaunchTask(provider, cli, { prompt: withGuide(orchestrator, provider, launchPrompt(opts.sender ?? { kind: 'channel', channel: from }, prompt)), skills: [...new Set(orchestrator.skills || [])], isSuperAgent: true });
+    recordLaunched(agentInbox(), orchestrator.id, orchestrator.ptyId, { sender, text: prompt });
+    typeLaunchTask(provider, cli, { prompt: withGuide(orchestrator, provider, launchPrompt(sender, prompt)), skills: [...new Set(orchestrator.skills || [])], isSuperAgent: true });
     await opts.reply('started');
   } catch (err) {
     if (launch) launchAbandoned(orchestrator.id, launch);

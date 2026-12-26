@@ -102,9 +102,15 @@ const CHANNELS = new Set(['Telegram', 'Slack', 'Discord', 'Hermes']);
  */
 export function keptSender(raw: unknown): MessageSender | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
-  const s = raw as { kind?: unknown; id?: unknown; name?: unknown; channel?: unknown };
+  const s = raw as { kind?: unknown; id?: unknown; name?: unknown; channel?: unknown; channelId?: unknown; threadTs?: unknown };
   if (s.kind === 'tars') return { kind: 'tars' };
-  if (s.kind === 'channel' && typeof s.channel === 'string' && CHANNELS.has(s.channel)) return { kind: 'channel', channel: s.channel as 'Telegram' };
+  if (s.kind === 'channel' && typeof s.channel === 'string' && CHANNELS.has(s.channel)) {
+    return {
+      kind: 'channel', channel: s.channel as 'Telegram',
+      ...(typeof s.channelId === 'string' && s.channelId ? { channelId: s.channelId } : {}),
+      ...(typeof s.threadTs === 'string' && s.threadTs ? { threadTs: s.threadTs } : {}),
+    };
+  }
   if (s.kind === 'agent' && typeof s.id === 'string' && s.id && (s.name === undefined || typeof s.name === 'string')) {
     return { kind: 'agent', id: s.id, ...(s.name !== undefined ? { name: s.name as string } : {}) };
   }

@@ -597,7 +597,14 @@ const MAX_WAITING_MESSAGES = 20;
 export type MessageSender =
   | { kind: 'agent'; id: string; name?: string }
   | { kind: 'tars' }
-  | { kind: 'channel'; channel: 'Telegram' | 'Slack' | 'Discord' | 'Hermes' }
+  | {
+      kind: 'channel';
+      channel: 'Telegram' | 'Slack' | 'Discord' | 'Hermes';
+      /** Where a person wrote from, on Slack and Discord: the only channel the worker may answer in (BAC-1243). */
+      channelId?: string;
+      /** The Slack thread the message is in, when it has one. */
+      threadTs?: string;
+    }
   /**
    * The user: their reply on Telegram to a question an agent asked them
    * (services/user-questions.ts), taken only from their own private chat. Made
