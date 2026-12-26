@@ -258,6 +258,15 @@ export function noteQuitForUpdate(opts: Options = {}): void {
   updateQuitAt = (opts.now ?? Date.now)();
 }
 
+/** At the start: Tars is told when an update quits it. A system where it cannot be is said, and Tars starts all the same. */
+export function followUpdateQuit(subscribe: (quits: () => void) => void): void {
+  try {
+    subscribe(() => noteQuitForUpdate());
+  } catch (err) {
+    console.error('[run-state] an update that quits Tars cannot be followed here: this run will not know why it closes:', err);
+  }
+}
+
 /** The quit begins: who is at work is written before any terminal ends, with why Tars quits when an update quits it. */
 export function freezeRun(agents: Parameters<typeof recordRun>[0], opts: Options = {}): void {
   if (!current || frozen) return;

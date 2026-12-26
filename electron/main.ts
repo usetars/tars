@@ -174,7 +174,7 @@ import * as modelCheck from './services/model-check';
 import { typeAgain } from './services/turn-again';
 import { twoZones } from './utils/two-zones';
 import { cliRunningIn, terminalIsTheCli } from './core/agent-pty';
-import { beginRun, endStep, noteQuitForUpdate, noteSkipped, noteStep, recordHeld, startNotice, type PreviousRun } from './services/run-state';
+import { beginRun, endStep, followUpdateQuit, noteSkipped, noteStep, recordHeld, startNotice, type PreviousRun } from './services/run-state';
 import { endRestartRecovery, holdRunForQuit, startRestartRecovery } from './services/restart-recovery';
 import { startStallWatch, stopStallWatch, readProcesses, cliProcess, processTreeOf } from './services/stall-watch';
 import { filesOpenBy, openFilesReadable } from './platform/open-files';
@@ -785,7 +785,7 @@ app.whenReady().then(async () => {
   startupSafeMode = previousRun?.safeMode === true;
   // An update that goes through sends this as it quits Tars, on every system: written in the run's record, it tells the
   // version it installs whose agents to resume (BAC-1135). This one only writes it.
-  autoUpdater.on('before-quit-for-update', () => noteQuitForUpdate());
+  followUpdateQuit((quits) => { autoUpdater.on('before-quit-for-update', quits); });
   const holdAsked = Number(process.env.DOROTHY_E2E_START_HOLD_MS);
   const holdMs = process.env.DOROTHY_E2E === '1' && !app.isPackaged && Number.isFinite(holdAsked) && holdAsked >= 200 ? holdAsked : 120_000;
   setTimeout(() => recordHeld(), holdMs).unref?.();
