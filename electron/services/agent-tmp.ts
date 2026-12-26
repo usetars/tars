@@ -131,8 +131,8 @@ export interface RetentionDeps {
   now?: () => number;
   /** Agents whose CLI runs now, in a terminal or a delegated run: nothing of theirs is deleted. */
   liveAgentIds: () => string[];
-  /** Every agent of the fleet: a folder of none of them belongs to a deleted agent. */
-  knownAgentIds: () => string[];
+  /** Every agent of the fleet: a folder of none of them belongs to a deleted agent. Null when the fleet could not be read. */
+  knownAgentIds: () => string[] | null;
   /** The sessions an agent runs or would resume: their folders in its `c/` are kept while it runs, whatever their age. */
   sessionsOf?: (agentId: string) => string[];
   /** Free space on the disk that holds the root, or null when it cannot be read. */
@@ -295,7 +295,12 @@ export async function enforceTmpRetention(deps: RetentionDeps): Promise<Retentio
     }
   };
 
-  const known = new Map(deps.knownAgentIds().map((id) => [shortIdOf(id), id] as const));
+  const fleet = deps.knownAgentIds();
+  if (!fleet) {
+    log('[agent-tmp] the agents could not be read, so no folder is known to be a deleted agent\'s: nothing is deleted until they are');
+    return result;
+  }
+  const known = new Map(fleet.map((id) => [shortIdOf(id), id] as const));
   const sessionsOf = deps.sessionsOf ?? (() => []);
   /** A folder of a session its agent runs or would resume (`c/<claude-uid>/<project>/<session>`). */
   const isLiveSession = (p: string, owner: string, running: Set<string>): boolean => {
