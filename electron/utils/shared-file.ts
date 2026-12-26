@@ -91,17 +91,18 @@ const withNewline = (text: string) => (text === '' || text.endsWith('\n') ? text
  * file becomes from what it holds (undefined: there is none), or undefined to leave it. A read that fails for any
  * reason but the file's absence throws, and nothing is written: a config that could not be read was never one to
  * replace. `parse` throws on what is not the file's language: a text that would not parse is never written
- * ('refused'), and the previous file stays.
+ * ('refused'), and the previous file stays. `asIs`: written exactly as `update` returns it, its end included, for a
+ * change that takes something out and must leave every other byte of a person's file (utils/cut-entry.ts).
  */
 export function updateSharedTextSync(
   filePath: string,
   update: (current: string | undefined) => string | undefined,
-  { createMode = 0o600, parse }: { createMode?: number; parse?: (text: string) => unknown } = {},
+  { createMode = 0o600, parse, asIs = false }: { createMode?: number; parse?: (text: string) => unknown; asIs?: boolean } = {},
 ): Exclude<SharedJsonOutcome, 'unreadable'> {
   return replaceShared(filePath, before => {
     const next = update(before);
     if (next === undefined) return 'unchanged';
-    const text = withNewline(next);
+    const text = asIs ? next : withNewline(next);
     if (text === before) return 'unchanged';
     if (parse) {
       try { parse(text); } catch { return 'refused'; }

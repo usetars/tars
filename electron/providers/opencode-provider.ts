@@ -22,12 +22,12 @@ import { updateSharedJsonSync } from '../utils/shared-file';
  * too. Each server is `mcp.<name>`, and a local one is started with opencode's
  * whole environment, the agent's token in it.
  */
-function mcpConfigFile(): string {
+export function mcpConfigFile(): string {
   return path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'opencode', 'opencode.json');
 }
 
 /** Where Tars wrote them until 2.0.4, which opencode never reads. */
-const legacyMcpFile = (): string => path.join(os.homedir(), '.opencode', 'config.json');
+export const legacyMcpFile = (): string => path.join(os.homedir(), '.opencode', 'config.json');
 
 type OpencodeConfig = { mcp?: Record<string, unknown>; [key: string]: unknown };
 type LegacyConfig = { mcpServers?: Record<string, unknown>; [key: string]: unknown };
