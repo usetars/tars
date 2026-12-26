@@ -1639,7 +1639,7 @@ curl -s -H "Authorization: Bearer $TOKEN" $API/api/memory/status | jq
 | GET | `/api/agents` · `/api/agents/:id` · `/:id/bootstrap` · `/:id/health` · `/:id/output` · `/:id/wait` |
 | POST | `/api/agents` · `/:id/start` · `/:id/dispatch` · `/:id/run-task` · `/:id/stop` · `/:id/message` (for `/dispatch` and `/message`, `:id` may be `requester` or `orchestrator`: whoever asked the caller for its current task, a chat's runner included, else its project's orchestrator; the answer's `deliveredTo` says which) |
 | GET | `/api/guide` · `/api/guide?topic=<id>` (what `tars_guide` reads: the topics of the agents' guide, `electron/services/agent-guide.ts`, stamped with the running Tars's version; a topic with the caller's project folder in it, an unknown one a 404 that lists the topics) |
-| GET | `/api/tasks/:id` · `/api/tasks?clientRequestId=` (a delegated task as the ledger keeps it; `?wait=<s>` holds the request until the task ends, 120 s at most, and answers `timeout: true` if it has not: what `delegate_task` waits on, segment after segment, since run-task answers once the run has started, with `answer: 'started'`) |
+| GET | `/api/tasks/:id` · `/api/tasks?clientRequestId=` (a delegated task as the ledger keeps it; `?wait=<s>` holds the request until the task ends, 120 s at most, and answers `timeout: true` if it has not: what `delegate_task` waits on, segment after segment, since run-task answers once the run has started, with `answer: 'started'`; the tool caps its whole call at 45 s, BAC-1242) |
 | POST | `/api/tasks/:ref/cancel` (`{ reason? }`: a request still queued at a worker, taken back by its requester, or by the project's orchestrator with a reason; `not_your_task` 403, `reason_required` 400, `already_delivered` 409) |
 | DELETE | `/api/agents/:id` |
 | POST | `/api/heavy-slot/ask` (`{ pid, priority?, label?, untilTurnEnds? }`: the heavy-run slot, `electron/services/heavy-slot.ts`; an agent's own token; `pid` under the agent's terminal) · `/api/heavy-slot/tickets/:id/give-back` |
@@ -1920,7 +1920,9 @@ agent died.
     prints the ticket; `tars-slot give-back <ticket>`; `tars-slot status`.
   - The MCP tools `heavy_slot_take`, `heavy_slot_give_back`, `heavy_slot_status`: the lease is then the agent's CLI's,
     for the turn. Tars gives it back when the agent's turn ends (its Stop, or `idle` on record), granted or still
-    waiting, and tells the holder and its orchestrator. A `tars-slot run` lease is its own process's and stays.
+    waiting, and tells the holder and its orchestrator. `heavy_slot_take` waits at most 45 s per call (a larger
+    `wait_seconds` is accepted and brought down to 45); if not granted by then it returns its ticket, to call it again
+    with. A `tars-slot run` lease is its own process's and stays.
 - **Where `tars-slot` comes from.** `~/.tars/bin/tars-slot` (and `tars-slot.cmd` on Windows), a shim that names no app
   path: it runs `$TARS_NODE $TARS_SLOT_SCRIPT`, which every agent terminal is given, with `TARS_SLOT` naming the shim
   and `~/.tars/bin` **last** on its PATH (`services/heavy-slot-cli.ts`): first, a file any agent put there would run
@@ -2109,7 +2111,9 @@ report):
 - **Parallel delegation**: `delegate_task` with `timeoutSeconds: 1` to each agent, then `wait_for_agent` and
   `task_status`. Claude Code runs the tool calls of one message one after another: measured with claude 2.1.321,
   two waiting `delegate_task` calls in one message ran their 20 s of work in series (40 s), handed with a short
-  timeout they overlapped (`reports/workflow-runs/parallel`).
+  timeout they overlapped (`reports/workflow-runs/parallel`). Every orchestration tool waits at most 45 s per call
+  (BAC-1242): past that `delegate_task` says the task is still running or queued, names its id and `task_status`,
+  and the task keeps going in the agent's terminal.
 - **A release gate**: `delegate_task` with `gate: true`, from the project's orchestrator only (`run-task` refuses it
   from anyone else, `gate_is_the_orchestrators`). The worker's link carries it (`requestedBy.gate`), and its heavy
   runs for that task may take `gate` in the slot; any other task's are given `normal`.
@@ -3511,8 +3515,8 @@ jq -c '[.caller, .id, .outcome.body.taskRef // .outcome.body.taskId, .outcome.st
 | costs plausible but stale | catalogue served from disk after a failed fetch; delete `~/.tars/model-catalog*.json` and restart |
 | Claude costs zero | no transcripts under `~/.claude/projects/` for the window being shown |
 | an orchestrator says its send was answered `duplicate` and nothing reached the agent | the first call with that `clientRequestId` was made and answered; read its receipt (above) for what came of it. Only a first call answered 300 or more is tried again |
-| a delegated task ran twice, its second copy typed into the agent's terminal five minutes after the first, or `delegate_task` answered `clientRequestId ... was already used for another request: nothing was sent` while the run kept working | an orchestrator server older than 2.0.4: it held one `run-task` request for the whole run, Node's fetch cut it at 300 s (`fetch failed`), and the tool took that for "no run started". Since 2.0.4 run-task answers once the run has started and no request waits more than 150 s; a request that gets no answer is asked again under the same `clientRequestId`, and the terminal is used only when Tars answered that no run started (`retryWithDispatch`, or `502` with `started: false`). An agent started before the update keeps its old server until its CLI restarts |
-| `delegate_task` says the task may still be working | Tars did not answer for 90 s (asked again with backoff), or the task outlived `timeoutSeconds`, the tool's wait, which never stops it. Nothing else was started: follow it with `task_status` and the `clientRequestId` the result names, or the receipts line above |
+| a delegated task ran twice, its second copy typed into the agent's terminal five minutes after the first, or `delegate_task` answered `clientRequestId ... was already used for another request: nothing was sent` while the run kept working | an orchestrator server older than 2.0.4: it held one `run-task` request for the whole run, Node's fetch cut it at 300 s (`fetch failed`), and the tool took that for "no run started". Since 2.0.4 run-task answers once the run has started and each request waits at most the remaining part of the tool's 45 s cap (BAC-1242; 150 s before it); a request that gets no answer is asked again under the same `clientRequestId`, and the terminal is used only when Tars answered that no run started (`retryWithDispatch`, or `502` with `started: false`). An agent started before the update keeps its old server until its CLI restarts |
+| `delegate_task` says the task may still be working | Tars did not answer for 90 s (asked again with backoff), or the task outlived the tool's wait (45 s at most per call; a larger `timeoutSeconds` is brought down to 45), which never stops it. Nothing else was started: follow it with `task_status` and the `taskId` or `clientRequestId` the result names, or the receipts line above |
 | a delegated task reads `stopReason: interrupted` | Tars stopped while the run worked; its asker was told at the next launch, and nothing was retried |
 | a task with no cost (`costUSD: null`) | none of its sessions left a transcript: another provider's CLI over PTY, or a turn whose hook sent no session id |
 | "of which ~$X over quota" never shows under the total cost | `~/.tars/token-stats.json` is 0 bytes. A status line script older than 2026-09-22 can never refill an empty file (jq given nothing prints nothing, and that is moved back over it); the fixed script is installed at the next launch while the status line is on |

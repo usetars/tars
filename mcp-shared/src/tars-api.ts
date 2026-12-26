@@ -156,7 +156,14 @@ export async function apiRequest(
   // server-side long-poll resolves. The proof before it waits as long.
   const isLongPoll = endpoint.includes("/wait");
   const timeoutMs = timeoutMsOverride ?? (isLongPoll ? 600_000 : TARS_WAIT_MS);
+  const startedAt = Date.now();
   const { token, anotherTars } = await credentials(timeoutMs);
+  // The proof before the call shares its deadline: a hung port cannot give
+  // the request itself a second full timeout and hold the caller past it.
+  // The message still names the timeout the caller gave, the whole wait it
+  // was promised, so its exact wording does not depend on a millisecond of
+  // clock spent on the proof.
+  const leftMs = Math.max(1, timeoutMs - (Date.now() - startedAt));
   if (token) {
     headers["Authorization"] = `Bearer ${token}`;
   }
@@ -178,7 +185,7 @@ export async function apiRequest(
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, timeoutMs);
+  }, leftMs);
 
   const options: RequestInit = {
     method,

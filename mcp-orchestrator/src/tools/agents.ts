@@ -7,6 +7,7 @@ import { randomUUID } from "crypto";
 import { z } from "zod";
 import { problem, registerTools, text, tool, type Tool, type ToolResult } from "../../../mcp-shared/src/tools.js";
 import { apiRequest, getCallerIdentity } from "../utils/api.js";
+import { MAX_TOOL_WAIT_SECONDS } from "./wait-limit.js";
 
 /** What each refusal of POST /api/tasks/:ref/cancel means, for the agent that asked (core/task-cancel.ts). */
 const CANCEL_REFUSALS: Record<string, string> = {
@@ -272,6 +273,22 @@ function taskText(task: TaskView): string {
  * too, because a failed segment is simply the next one's problem.
  */
 const WAIT_SEGMENT_SECONDS = 120;
+/** Kept back from every long-poll so the server answers its own timeout before the client aborts at the deadline. */
+const WAIT_MARGIN_MS = 500;
+/** A timeoutSeconds above the cap is accepted, never refused: an agent left open keeps working. */
+function clampWaitSeconds(seconds: number, min = 1): number {
+  return Math.min(Math.max(Number.isFinite(seconds) ? seconds : MAX_TOOL_WAIT_SECONDS, min), MAX_TOOL_WAIT_SECONDS);
+}
+
+/** How long a delegation still in flight is followed when its asker repeats the same call without an id. */
+const INFLIGHT_TTL_MS = 10 * 60_000;
+/**
+ * Delegations whose 45 s wait ended with the task still in flight, by caller
+ * and exact request. Asking again for the same task reuses its clientRequestId,
+ * so Tars's receipt follows the first task and hands nothing twice. Cleared
+ * when the task ends, so a later identical task runs anew.
+ */
+const inflightDelegations = new Map<string, { clientRequestId: string; at: number }>();
 /**
  * How long the API may be unreachable before a wait gives up on it.
  *
@@ -297,13 +314,30 @@ async function waitForAgentStatus(id: string, timeoutSeconds: number): Promise<W
   let failingSince = 0;
   let backoffMs = FAILURE_BACKOFF_START_MS;
   let last: WaitResult | undefined;
+  let lastError: unknown;
 
   for (;;) {
-    const remainingSec = Math.ceil((deadline - Date.now()) / 1000);
-    if (remainingSec <= 0) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) {
+      if (!last && lastError) throw lastError;
       return last ?? { status: "running", timeout: true };
     }
-    const segment = Math.min(WAIT_SEGMENT_SECONDS, remainingSec);
+    // A segment shorter than what is left, so the server's `timeout: true`
+    // arrives before the client's own abort at the deadline.
+    const segment = Math.min(WAIT_SEGMENT_SECONDS, Math.floor((remainingMs - WAIT_MARGIN_MS) / 1000));
+    if (segment < 1) {
+      // Too little time left for a long poll. Never heard from Tars: its
+      // failure is the answer, not a made-up timeout.
+      if (!last && lastError) throw lastError;
+      try {
+        const read = (await apiRequest(`/api/agents/${id}`, "GET", undefined, Math.max(1, remainingMs))) as { agent?: WaitResult };
+        if (read.agent) return { ...read.agent, timeout: read.agent.status === "running" };
+      } catch (err) {
+        lastError = err;
+      }
+      if (!last && lastError) throw lastError;
+      return last ?? { status: "running", timeout: true };
+    }
 
     const startedAt = Date.now();
     try {
@@ -311,20 +345,25 @@ async function waitForAgentStatus(id: string, timeoutSeconds: number): Promise<W
         `/api/agents/${id}/wait?timeout=${segment}`,
         "GET",
         undefined,
-        (segment + 30) * 1000
+        Math.max(1, remainingMs)
       )) as WaitResult;
       failingSince = 0;
       backoffMs = FAILURE_BACKOFF_START_MS;
+      lastError = undefined;
     } catch (err) {
+      lastError = err;
       // A segment that dies takes the rest of the wait with it only if they
       // keep dying, for long enough that the API is not coming back. One
       // dropped connection, or a Tars restart, is not a reason to abandon an
       // agent that is still working.
       const now = Date.now();
       if (!failingSince) failingSince = now;
-      if (now - failingSince >= FAILURE_GRACE_MS || now >= deadline) throw err;
+      if (now - failingSince >= FAILURE_GRACE_MS || now >= deadline) {
+        if (last) return last;
+        throw err;
+      }
 
-      await new Promise((r) => setTimeout(r, Math.min(backoffMs, deadline - now)));
+      await new Promise((r) => setTimeout(r, Math.min(backoffMs, Math.max(0, deadline - now))));
       backoffMs = Math.min(backoffMs * 2, FAILURE_BACKOFF_MAX_MS);
       continue;
     }
@@ -337,7 +376,7 @@ async function waitForAgentStatus(id: string, timeoutSeconds: number): Promise<W
     // hot loop against the API. Pause before asking again. Only the degenerate
     // case pays this: a poll that really waited has already spent its segment.
     if (Date.now() - startedAt < segment * 500) {
-      await new Promise((r) => setTimeout(r, 1000));
+      await new Promise((r) => setTimeout(r, Math.min(1000, Math.max(0, deadline - Date.now()))));
     }
   }
 }
@@ -369,9 +408,6 @@ type RunAnswer = {
   /** A model asked for this task: taken (a session started for it) or not, and the agent's own. */
   model?: { asked: string; taken: boolean; own?: string; ranOn?: string };
 };
-
-/** How long run-task may take to answer with the task's id: one segment, as every wait. */
-const RUN_START_WAIT_SECONDS = WAIT_SEGMENT_SECONDS;
 
 /** Tars answered (a status came back), as opposed to a request that never got an answer. */
 function answerOf(err: unknown): { status: number; body: Record<string, unknown> } | null {
@@ -429,7 +465,7 @@ function deliveredResult(taskId: string, note: string | undefined): ToolResult {
  */
 async function runTask(
   id: string, prompt: string, model: string | undefined, waitSeconds: number, clientRequestId: string,
-  allowCrossProject: boolean | undefined, follow: boolean, gate?: boolean,
+  allowCrossProject: boolean | undefined, follow: boolean, gate?: boolean, state?: { pending?: boolean },
 ): Promise<ToolResult> {
   const deadline = Date.now() + waitSeconds * 1000;
   const followIt = `follow it with task_status({ clientRequestId: "${clientRequestId}" }) rather than delegating the task again`;
@@ -442,19 +478,25 @@ async function runTask(
   let started: RunAnswer | undefined;
   let failingSince = 0;
   let backoffMs = FAILURE_BACKOFF_START_MS;
+  let lastError: unknown;
   while (!started) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0 && lastError) {
+      return problem(`Tars could not be reached about this delegation to agent ${id} (${(lastError as Error).message}). The task may still be working in its terminal: ${followIt}.`);
+    }
     try {
-      started = (await apiRequest(`/api/agents/${encodeURIComponent(id)}/run-task`, "POST", body, (RUN_START_WAIT_SECONDS + 30) * 1000)) as RunAnswer;
+      started = (await apiRequest(`/api/agents/${encodeURIComponent(id)}/run-task`, "POST", body, Math.max(1, remainingMs))) as RunAnswer;
     } catch (err) {
       // Tars answered: that is the answer (refused, never started, an id used for another request).
       if (answerOf(err)) return problem(`Not delegated: ${(err as Error).message}`);
       // No answer at all: the task may have been handed over. Ask again, for a while.
+      lastError = err;
       const now = Date.now();
       if (!failingSince) failingSince = now;
       if (now - failingSince >= FAILURE_GRACE_MS || now >= deadline) {
         return problem(`Tars could not be reached about this delegation to agent ${id} (${(err as Error).message}). The task may still be working in its terminal: ${followIt}.`);
       }
-      await new Promise((r) => setTimeout(r, Math.min(backoffMs, deadline - now)));
+      await new Promise((r) => setTimeout(r, Math.min(backoffMs, Math.max(0, deadline - now))));
       backoffMs = Math.min(backoffMs * 2, FAILURE_BACKOFF_MAX_MS);
     }
   }
@@ -476,17 +518,35 @@ async function runTask(
   }
   failingSince = 0;
   backoffMs = FAILURE_BACKOFF_START_MS;
+  lastError = undefined;
   for (;;) {
-    const remainingSec = Math.ceil((deadline - Date.now()) / 1000);
-    if (remainingSec <= 0) {
-      if (waiting) return text(`${queuedText(waiting)} delegate_task stopped waiting after ${waitSeconds} s; nothing else was started.`);
+    const stillRunning = (): ToolResult => {
+      if (state) state.pending = true;
+      if (waiting) {
+        return text(`${queuedText(waiting)} delegate_task stopped waiting after ${waitSeconds} s: the task is still waiting its turn, and nothing else was started. Follow it with task_status({ taskId: "${taskId}" }).`);
+      }
       // No failure, for every lead: an error here read as one, and the task was handed again (BAC-906, line 4).
       return text(`Task ${taskId} is still running in agent ${id}'s terminal: only your wait of ${waitSeconds} s is over, and this is no failure. Do not hand it again. Its end is typed into your terminal when it comes (end your turn to get it), or read it with task_status({ taskId: "${taskId}" }).`);
+    };
+    const unreachable = (why: unknown): ToolResult => {
+      if (waiting) return problem(`${notStartedText(waiting, null)} (${(why as Error).message})`);
+      return problem(`Tars could not be reached while task ${taskId} ran on agent ${id} (${(why as Error).message}). The task may still be working in its terminal: ${followIt}.`);
+    };
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) {
+      if (lastError) return unreachable(lastError);
+      return stillRunning();
     }
-    const segment = Math.min(WAIT_SEGMENT_SECONDS, remainingSec);
+    const segment = Math.min(WAIT_SEGMENT_SECONDS, Math.floor((remainingMs - WAIT_MARGIN_MS) / 1000));
+    if (segment < 1) {
+      // Too little time left for a long poll: say so now, never past the cap.
+      if (lastError) return unreachable(lastError);
+      return stillRunning();
+    }
     const askedAt = Date.now();
     try {
-      const found = (await apiRequest(`/api/tasks/${encodeURIComponent(taskId)}?wait=${segment}`, "GET", undefined, (segment + 30) * 1000)) as { task: RunAnswer & TaskView };
+      const found = (await apiRequest(`/api/tasks/${encodeURIComponent(taskId)}?wait=${segment}`, "GET", undefined, Math.max(1, remainingMs))) as { task: RunAnswer & TaskView };
+      lastError = undefined;
       failingSince = 0;
       backoffMs = FAILURE_BACKOFF_START_MS;
       waiting = found.task.outcome === "queued" || found.task.outcome === "starting" ? found.task : undefined;
@@ -497,18 +557,18 @@ async function runTask(
         return runText({ ...found.task, taskId }, modelNoteOf(found.task.model ?? started.model) + stopNote(found.task.restartedAfterStop ? found.task : started) + newConversationNote(found.task.newConversation ? found.task : started));
       }
       // Not held open (an older Tars, or a wait answered at once): no hot loop.
-      if (Date.now() - askedAt < segment * 500) await new Promise((r) => setTimeout(r, 1000));
+      if (Date.now() - askedAt < segment * 500) await new Promise((r) => setTimeout(r, Math.min(1000, Math.max(0, deadline - Date.now()))));
     } catch (err) {
       // A task that had not started: lost with a restart, or no longer queued (notStartedText).
       const lost = waiting ? notStartedText(waiting, err) : null;
       if (lost) return problem(lost);
+      lastError = err;
       const now = Date.now();
       if (!failingSince) failingSince = now;
       if (now - failingSince >= FAILURE_GRACE_MS || now >= deadline) {
-        if (waiting) return problem(`${notStartedText(waiting, null)} (${(err as Error).message})`);
-        return problem(`Tars could not be reached while task ${taskId} ran on agent ${id} (${(err as Error).message}). The task may still be working in its terminal: ${followIt}.`);
+        return unreachable(err);
       }
-      await new Promise((r) => setTimeout(r, Math.min(backoffMs, deadline - now)));
+      await new Promise((r) => setTimeout(r, Math.min(backoffMs, Math.max(0, deadline - now))));
       backoffMs = Math.min(backoffMs * 2, FAILURE_BACKOFF_MAX_MS);
     }
   }
@@ -521,8 +581,8 @@ async function runTask(
  * "sent no response or progress for 1811s; aborting", and a progress
  * notification resets that clock: measured on a 150 s call with the limit
  * lowered to seconds, silent it was aborted, with progress every 5 s it
- * completed. Without this, a delegation longer than half an hour went on in
- * the agent while the orchestrator that asked for it had stopped listening.
+ * completed. Since 2.1.3 no orchestration tool waits more than 45 s
+ * (BAC-1242), so this is a safety net for a call that outlives the cap.
  */
 export function keepCallerListening(
   extra: { _meta?: { progressToken?: string | number }; sendNotification?: (n: never) => Promise<void> } | undefined,
@@ -798,7 +858,7 @@ const AGENT_TOOLS: Tool[] = [
 
   tool({
     name: "start_agent",
-    description: "Deprecated: use delegate_task, which hands the task the same way and waits for its answer. start_agent is kept as an alias for 2.0.4: it hands the task to the agent's own terminal (the session its card shows, or the one Tars starts for it on its conversation) exactly as delegate_task does, and answers at once with the task's id instead of waiting (task_status follows it). One task at a time: an agent at work gets it queued. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\").",
+    description: "Deprecated: use delegate_task, which hands the task the same way and waits for its answer (at most 45 s per call). start_agent is kept as an alias for 2.0.4: it hands the task to the agent's own terminal (the session its card shows, or the one Tars starts for it on its conversation) exactly as delegate_task does, and answers at once with the task's id instead of waiting (task_status follows it). One task at a time: an agent at work gets it queued. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\").",
     schema: {
       id: z.string().describe("The agent ID"),
       prompt: z.string().describe("The task or instruction for the agent to work on"),
@@ -808,7 +868,7 @@ const AGENT_TOOLS: Tool[] = [
     },
     failure: "starting agent",
     async run({ id, prompt, model, allowCrossProject, clientRequestId }) {
-      return runTask(id, prompt, model, RUN_START_WAIT_SECONDS, clientRequestId || randomUUID(), allowCrossProject, false);
+      return runTask(id, prompt, model, MAX_TOOL_WAIT_SECONDS, clientRequestId || randomUUID(), allowCrossProject, false);
     },
   }),
 
@@ -968,31 +1028,35 @@ const AGENT_TOOLS: Tool[] = [
   // Long-poll, no polling loop
   tool({
     name: "wait_for_agent",
-    description: "Wait for an agent to finish its current task. Uses long-polling for efficient waiting: returns as soon as the agent's status changes (no 5-second polling delay). Returns immediately if agent is already idle/waiting/completed/error/stopped. Not for an answer to a message: it is typed into your terminal when it comes, and two agents that wait on each other wait for nothing.",
+    description: "Wait for an agent to finish its current task, at most 45 s per call (a larger timeoutSeconds is accepted and brought down to 45). Uses long-polling for efficient waiting: returns as soon as the agent's status changes (no 5-second polling delay). Returns immediately if agent is already idle/waiting/completed/error/stopped. When the wait ends with the agent still working, it says the agent is still in progress and how to follow it: call wait_for_agent again for another wait of up to 45 s, or read get_agent_output. Not for an answer to a message: it is typed into your terminal when it comes, and two agents that wait on each other wait for nothing.",
     schema: {
       id: z.string().describe("The agent ID"),
-      timeoutSeconds: z.number().optional().describe("Maximum time to wait in seconds (default: 300)"),
+      timeoutSeconds: z.number().optional().describe("Maximum time to wait in seconds: 45 at most (default 45). A larger value is accepted and brought down to 45."),
     },
     failure: "waiting for agent",
     readOnly: true,
-    async run({ id, timeoutSeconds = 300 }, extra) {
-      // As delegate_task's: any timeoutSeconds is taken, and Claude Code gives up a call silent for 30 minutes
-      // (the QA's F8 of the 2.0.5 final verification: the keep-alive everyone counted on was delegate_task's only).
+    async run({ id, timeoutSeconds = MAX_TOOL_WAIT_SECONDS }, extra) {
+      const waitSeconds = clampWaitSeconds(timeoutSeconds);
+      const startedAt = Date.now();
+      let agentName = id;
+      try {
+        const agentData = (await apiRequest(`/api/agents/${id}`, "GET", undefined, 2_000)) as { agent?: { name?: string } };
+        agentName = agentData.agent?.name || id;
+      } catch {
+        // The wait's own answer stands, by its id.
+      }
+      const elapsedSec = Math.ceil((Date.now() - startedAt) / 1000);
+      // Kept as a safety net: a call waits at most 45 s, well under Claude Code's 30-minute silence limit.
       const stopProgress = keepCallerListening(extra);
       let data: WaitResult;
       try {
-        data = await waitForAgentStatus(id, timeoutSeconds);
+        data = await waitForAgentStatus(id, Math.max(1, waitSeconds - elapsedSec));
       } finally {
         stopProgress();
       }
 
-      const agentData = (await apiRequest(`/api/agents/${id}`)) as {
-        agent: { name?: string };
-      };
-      const agentName = agentData.agent.name || id;
-
       if (data.timeout) {
-        return problem(`Timeout after ${timeoutSeconds}s. Agent "${agentName}" is still '${data.status}'. Use get_agent_output to check progress.`);
+        return text(`Timeout after ${waitSeconds}s: Agent "${agentName}" is still '${data.status}' (still in progress). Call wait_for_agent again for another wait of up to ${MAX_TOOL_WAIT_SECONDS} s, or read get_agent_output to check progress.`);
       }
 
       if (data.status === "completed" || data.status === "idle") {
@@ -1031,23 +1095,38 @@ const AGENT_TOOLS: Tool[] = [
 
   tool({
     name: "delegate_task",
-    description: "Delegate a task to an agent and wait for its answer: the primary tool for handing work. The task goes into the agent's own permanent terminal, the session its card shows, which keeps its conversation, its memory and its background work; with no CLI running there, Tars starts that session on its conversation with the task. You get back the agent's full final answer for this task, why it ended (completed, error, stopped, interrupted), and its tokens and cost where its CLI lets Tars read them (claude: all of them; other CLIs: see the guide's delegation topic). An agent runs one task at a time: a task given to an agent already working waits its turn in that agent's queue, and this keeps waiting and returns its real result; if your wait ends first, the answer says which task it is queued behind, from whom, since when, and how to follow it (task_status) or take it back (task_cancel). The task is never stopped when your wait ends: it goes on in the agent's terminal, and that answer is no failure: never hand it again. To have several tasks run at once (a CLI that makes its tool calls one at a time), hand each with a short timeoutSeconds (30), then end your turn (each end is typed into your terminal) or read task_status. A task still waiting its turn is kept across a restart of Tars, its agent's queue paused: this says so, and it goes in once the queue is resumed (agent_queue), so do not ask for it again. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\"). Write the prompt as a spec in five parts: Target (what must be true at the end), Change (what to do), Constraints (what must not break), May touch (the files, folders and tools the agent may use), Proof (the observable check of acceptance the agent runs and reports); the guide's delegation topic says more.",
+    description: "Delegate a task to an agent and wait for its answer, at most 45 s per call (a larger timeoutSeconds is accepted and brought down to 45): the primary tool for handing work. The task goes into the agent's own permanent terminal, the session its card shows, which keeps its conversation, its memory and its background work; with no CLI running there, Tars starts that session on its conversation with the task. You get back the agent's full final answer for this task, why it ended (completed, error, stopped, interrupted), and its tokens and cost where its CLI lets Tars read them (claude: all of them; other CLIs: see the guide's delegation topic). An agent runs one task at a time: a task given to an agent already working waits its turn in that agent's queue, and this waits for it, at most 45 s; if the 45 s end first, the answer says the task is still running (or still queued, and behind which task, from whom, since when), names its task id, and says how to follow it (task_status) or take it back (task_cancel). The task is never stopped when your wait ends: it goes on in the agent's terminal, and that answer is no failure: never hand it again; calling delegate_task again for the same task while it is still in flight follows it and hands it nothing twice. To have several tasks run at once (a CLI that makes its tool calls one at a time), hand each with a short timeoutSeconds (1), then end your turn (each end is typed into your terminal) or read task_status. A task still waiting its turn is kept across a restart of Tars, its agent's queue paused: this says so, and it goes in once the queue is resumed (agent_queue), so do not ask for it again. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\"). Write the prompt as a spec in five parts: Target (what must be true at the end), Change (what to do), Constraints (what must not break), May touch (the files, folders and tools the agent may use), Proof (the observable check of acceptance the agent runs and reports); the guide's delegation topic says more.",
     schema: {
       id: z.string().describe("The agent ID to delegate to"),
       prompt: z.string().describe("The task, as a spec, a line each. Target: the end state. Change: what to do. Constraints: what must not break. May touch: the files, folders and tools allowed. Proof: the observable check of acceptance."),
       model: z.string().optional().describe("Optional model for this task only; the agent's saved model is not changed. Taken only when Tars starts the agent's session for the task: an open session keeps its own model, and the answer says so. Aliases: 'sonnet', 'opus', 'haiku', 'opusplan', 'sonnet[1m]' (1M context). Omit to use the agent's configured default."),
-      timeoutSeconds: z.number().optional().describe("How long this call waits for the answer, in seconds: 3600 (an hour) when omitted. The task itself is not stopped there: it goes on in the agent's terminal, and task_status reads its end. A short one (30) hands the task and returns, the task running on."),
+      timeoutSeconds: z.number().optional().describe("How long this call waits for the answer, in seconds: 45 (the maximum) when omitted. A larger value is accepted and brought down to 45. The task itself is not stopped there: it goes on in the agent's terminal, and task_status reads its end. A short one (1) hands the task and returns at once, the task running on."),
       allowCrossProject: z.boolean().optional().describe(CROSS_PROJECT),
-      clientRequestId: z.string().optional().describe("An id of 8 to 128 characters for this delegation. Calling again with the same id answers with the first call's task (task_status reads it), and nothing is handed over twice. Omitted: one is made for this call."),
+      clientRequestId: z.string().optional().describe("An id of 8 to 128 characters for this delegation. Calling again with the same id answers with the first call's task (task_status reads it), and nothing is handed over twice. Omitted: one is made for this call, and reused while the same task is still in flight."),
       gate: z.boolean().optional().describe("The task is a release gate (QA's full run before a merge or a release): the agent's heavy runs for it go first in the machine's heavy-run slot. The project's orchestrator's only."),
     },
     failure: "delegating task",
-    async run({ id, prompt, model, timeoutSeconds = 3600, allowCrossProject, clientRequestId: givenId, gate }, extra) {
-      // Claude Code abandons an MCP call silent for 30 minutes; a delegation
-      // can last an hour. Progress while it waits keeps the caller listening.
+    async run({ id, prompt, model, timeoutSeconds = MAX_TOOL_WAIT_SECONDS, allowCrossProject, clientRequestId: givenId, gate }, extra) {
+      const waitSeconds = clampWaitSeconds(timeoutSeconds);
+      const { agentId: caller } = getCallerIdentity();
+      const key = `${caller}\0${id}\0${model ?? ""}\0${gate ? "1" : "0"}\0${prompt}`;
+      const seen = inflightDelegations.get(key);
+      const clientRequestId = givenId
+        || (seen && Date.now() - seen.at < INFLIGHT_TTL_MS ? seen.clientRequestId : randomUUID());
+      // Kept as a safety net: a call waits at most 45 s, well under Claude Code's 30-minute silence limit.
       const stopProgress = keepCallerListening(extra);
+      const state: { pending?: boolean } = {};
       try {
-        return await runTask(id, prompt, model, Math.max(timeoutSeconds, 1), givenId || randomUUID(), allowCrossProject, true, gate);
+        const result = await runTask(id, prompt, model, waitSeconds, clientRequestId, allowCrossProject, true, gate, state);
+        if (!givenId) {
+          if (state.pending) {
+            for (const [k, v] of inflightDelegations) if (Date.now() - v.at >= INFLIGHT_TTL_MS) inflightDelegations.delete(k);
+            inflightDelegations.set(key, { clientRequestId, at: Date.now() });
+          } else if (inflightDelegations.get(key)?.clientRequestId === clientRequestId) {
+            inflightDelegations.delete(key);
+          }
+        }
+        return result;
       } finally {
         stopProgress();
       }

@@ -139,7 +139,10 @@ describe('a wait that outlasts the undici ceiling', () => {
     const result = await waitForAgent({ id: 'w', timeoutSeconds: 2 });
 
     const asked = requestedWaits();
-    expect(asked[0]).toBe(2);
+    // A segment leaves a margin so the server answers its own timeout before
+    // the client's deadline (BAC-1242: the tool waits 2 s at most, not 2 + 30).
+    expect(asked[0]).toBe(1);
+    expect(asked[0]).toBeLessThanOrEqual(2);
     // This server answers instantly, which is not a poll being held open. The
     // wait must not become a hot loop against the API because of it: a couple
     // of requests over two seconds, not hundreds.
