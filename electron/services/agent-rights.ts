@@ -1,5 +1,6 @@
 import { agents } from '../core/agent-manager';
 import { hasOrchestratorPowers } from '../core/agent-role';
+import { replyTargetOf } from '../core/reply-target';
 import { agentInbox } from './agent-inbox';
 import type { AgentStatus } from '../types';
 
@@ -14,8 +15,16 @@ import type { AgentStatus } from '../types';
  * caller is the agent its bearer token names.
  */
 
-/** The one line a refused caller is given: what only an orchestrator does, and whom to ask. */
-export const ASK_YOUR_ORCHESTRATOR = 'An orchestrator creates agents and writes to Slack or Discord: send_message to "orchestrator" and ask it.';
+/** What a caller refused on Slack or Discord is told: the rule, and whom to ask, who is somebody "orchestrator" reaches. */
+export function writeRefusal(callerAgentId: string | undefined): string {
+  if (!callerAgentId || !agents.has(callerAgentId)) {
+    return 'Only an agent of Tars writes to Slack or Discord, with its own token: an orchestrator, or a worker where a person last wrote to it.';
+  }
+  const rule = 'A worker writes to Slack or Discord only where a person last wrote to it';
+  return replyTargetOf('orchestrator', callerAgentId, agents)
+    ? `${rule}: ask the project's orchestrator (send_message to "orchestrator").`
+    : `${rule}, and this project has no orchestrator: the user can make one in the Agents page of Tars.`;
+}
 
 export type ChannelReply = { channel: 'Slack' | 'Discord'; channelId: string; threadTs?: string };
 

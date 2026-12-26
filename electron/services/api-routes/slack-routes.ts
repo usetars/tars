@@ -1,6 +1,6 @@
 import { RouteApp, RouteContext } from './types';
 import { chatHeadOf } from '../chat-senders';
-import { ASK_YOUR_ORCHESTRATOR, callerRights, mayWriteSlack } from '../agent-rights';
+import { callerRights, mayWriteSlack, writeRefusal } from '../agent-rights';
 
 export function registerSlackRoutes(app: RouteApp, ctx: RouteContext): void {
   // POST /api/slack/send
@@ -9,7 +9,7 @@ export function registerSlackRoutes(app: RouteApp, ctx: RouteContext): void {
     // without one, and a worker answering the Slack message a person last sent it, in that channel and thread.
     const rights = req.internal ? undefined : callerRights(req.callerAgentId);
     if (!req.internal && (!rights || !mayWriteSlack(rights))) {
-      sendJson({ error: ASK_YOUR_ORCHESTRATOR }, 403);
+      sendJson({ error: writeRefusal(req.callerAgentId) }, 403);
       return;
     }
     const { message } = req.body as { message: string };

@@ -1,7 +1,7 @@
 import { RouteApp, RouteContext } from './types';
 import { sendDiscordMessage } from '../discord-bot';
 import { chatHeadOf } from '../chat-senders';
-import { ASK_YOUR_ORCHESTRATOR, callerRights, mayWriteDiscord } from '../agent-rights';
+import { callerRights, mayWriteDiscord, writeRefusal } from '../agent-rights';
 
 export function registerDiscordRoutes(app: RouteApp, ctx: RouteContext): void {
   // POST /api/discord/send: send_discord, an agent answering in Discord.
@@ -10,7 +10,7 @@ export function registerDiscordRoutes(app: RouteApp, ctx: RouteContext): void {
     // without one, and a worker answering the Discord message a person last sent it, in that channel only.
     const rights = req.internal ? undefined : callerRights(req.callerAgentId);
     if (!req.internal && (!rights || !mayWriteDiscord(rights))) {
-      sendJson({ error: ASK_YOUR_ORCHESTRATOR }, 403);
+      sendJson({ error: writeRefusal(req.callerAgentId) }, 403);
       return;
     }
     const { message, channel_id } = req.body as { message?: string; channel_id?: string };
