@@ -2,6 +2,15 @@
 /**
  * `npm run release`: the only way a Tars release is published.
  *
+ *   npm run release                                               build and check it, and send nothing
+ *   npm run release -- --publish <version>                        build it and publish it
+ *   npm run release -- --publish-built <version> <fingerprint>    publish the build already made
+ *   npm run release -- --dry-run                                  the checks alone: nothing is built or published
+ *
+ * A command mistyped never publishes. Publishing takes one of those two options and the version, which package.json and
+ * the changelog's top entry both say; a word it does not know, one missing or one too many is refused before anything
+ * starts, and so is an option typed without the two dashes, which npm keeps for itself.
+ *
  * On 16/09 the procedure existed and was got around three ways: 1.7.0 and 1.7.1
  * were built in a worktree, so the release/ JeanBrasse opens stayed on 1.6.19; the
  * purge assumed every old version was published and 1.6.19 was not; and the
@@ -51,15 +60,15 @@
  * version, and 4, and says what the rest would do: nothing is built, published,
  * moved or deleted.
  *
- * In two steps, when the build itself is to be tried before anyone gets it:
+ * `--publish <version>` does 1 to 9 in one go. In two steps, when the build itself is to be tried before anyone gets it:
  *
- * `--build-only` does 1 to 4 and stops there. It writes, beside the build,
+ * With no option, which `--build-only` says too, it does 1 to 4 and stops there. It writes, beside the build,
  * Tars-<version>-built.json: the commit built, the team that signed it, the date of
  * 1a, and the sha256 of the dmg, the zip and latest-mac.yml. It prints the record's own
  * sha256, its fingerprint. No record is left beside a build that failed a check, nor
  * beside one another build wrote over.
  *
- * `--publish-built <fingerprint>` takes it as the build printed it, not from release/:
+ * `--publish-built <version> <fingerprint>` takes the fingerprint as the build printed it, not from release/:
  * whoever could change a file there could change the record too. It publishes that
  * build, and never builds, signs, or asks for the signing identity. It does 1 again
  * (but for the electron installed, which nothing uses, and 1a, whose date it reads in
@@ -67,10 +76,6 @@
  * unless the record is the one printed, HEAD is the commit built and the three files
  * are the ones recorded, does 3 again, then 4 to 9. So main takes no merge between the two, or the build is no longer
  * what main holds and is made again.
- *
- * One option at a time, and an unknown one is refused: it used to be ignored,
- * and a mistyped one would have built and published. So is one of these three
- * typed without the two dashes, which npm keeps for itself.
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -88,7 +93,7 @@ import {
 import { finishDmg, preflight as macPreflight, Refusal, verifyQuarantined } from './mac-signing.mjs';
 import { verifyHardening } from './packaged-hardening.mjs';
 import {
-  commands, compareAssets, compareByHand, fingerprints, firstLine, ghJson, lookAt, readBack, refuseKeptByNpm, tagExists,
+  askedOf, checkAskedVersion, commands, compareAssets, compareByHand, fingerprints, firstLine, ghJson, lookAt, readBack, tagExists,
   theFilesBuilt, whatIsThere, withCopies, withoutTokens,
 } from './release-files.mjs';
 import { checkFreshness, stillFresh } from './release-freshness.mjs';
@@ -543,29 +548,21 @@ function publicBut(err, { repo, tag, head, files }) {
       : compareByHand({ repo, tag, head, files }));
 }
 
-/** Each option as it is typed, with what it takes. */
-const USAGES = ['--dry-run', '--build-only', '--publish-built <fingerprint>'];
-const OPTIONS = USAGES.map(usage => usage.split(' ')[0]);
-
 export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), log: print = console.log, signing = MAC_SIGNING, freshness = checkFreshness } = {}) {
   // Every line goes through here: what gh or git prints may hold a token.
   const log = line => print(withoutTokens(line));
-  const dryRun = argv.includes('--dry-run');
-  const buildOnly = argv.includes('--build-only');
-  const publishBuilt = argv.includes('--publish-built');
-  const fingerprint = argv[0] === '--publish-built' && /^[0-9a-f]{64}$/.test(argv[1] ?? '') ? argv[1] : undefined;
   try {
-    refuseKeptByNpm({ argv, usages: USAGES, npmRun: 'npm run release', script: 'scripts/release.mjs' });
-    const options = fingerprint ? [argv[0], ...argv.slice(2)] : argv;
-    const unknown = options.find(arg => !OPTIONS.includes(arg));
-    if (unknown !== undefined) throw new Refusal(`unknown option ${unknown}: it takes ${USAGES.join(', ')}, or nothing for the whole release`);
-    if (options.length > 1) throw new Refusal(`${argv.join(' ')}: one at a time`);
-    if (publishBuilt && !fingerprint) throw new Refusal('--publish-built takes the fingerprint --build-only printed, the sha256 of its record');
+    const asked = askedOf({ argv, npmRun: 'npm run release', script: 'scripts/release.mjs', built: ['<fingerprint>'] });
+    const dryRun = asked.option === '--dry-run';
+    const buildOnly = asked.option === '--build-only';
+    const publishBuilt = asked.option === '--publish-built';
+    const { fingerprint } = asked;
 
     const toplevel = await run('git', ['rev-parse', '--show-toplevel'], { cwd });
     if (toplevel.code !== 0) throw new Refusal(`${cwd} is not inside a git checkout`);
     const root = toplevel.stdout.trim();
     const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
+    checkAskedVersion({ root, version, asked });
     const repo = publishRepo(root);
     const canonical = await canonicalReleaseDir(root);
     if (canonical.error) throw new Refusal(canonical.error);
@@ -672,7 +669,7 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
       if (changed) log(`   the build changed tracked files, which the publication refuses: put them back with git checkout -- <file>\n${changed}`);
       log(`   v${version} is built, not published: ${artifacts.dmg}`);
       log(`   its record: ${record}`);
-      log(`   to publish this very build, with nothing merged into main meanwhile: npm run release -- --publish-built ${createHash('sha256').update(recorded).digest('hex')}`);
+      log(`   to publish this very build, with nothing merged into main meanwhile: npm run release -- --publish-built ${version} ${createHash('sha256').update(recorded).digest('hex')}`);
       return 0;
     }
 

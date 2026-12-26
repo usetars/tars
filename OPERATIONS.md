@@ -776,7 +776,7 @@ npm run electron:build
 `build:renderer` + `tsc` + all six MCP bundles + `electron-builder --mac`
 (targets `dmg` and `zip`), then `scripts/prune-releases.mjs`. It needs a Developer ID
 Application identity in the keychain (*Signing and notarization*): without one it fails. Output: `release/` of the checkout
-it runs in. To publish, do not stop here: `npm run release` runs this build itself, see
+it runs in. To publish, do not stop here: `npm run release -- --publish <version>` runs this build itself, see
 *Cut a release*.
 
 electron-builder config lives inline in `package.json` under `"build"`:
@@ -1017,18 +1017,27 @@ Before it, as always: the version bumped in `package.json`, its entry at the top
 the final e2e and the CLI matrix, `npm run e2e:matrix`).
 
 ```bash
-npm run release -- --dry-run   # the checks, the artifacts of this version if built, the notes; nothing else
-npm run release                # the release
+npm run release -- --dry-run             # the checks, the artifacts of this version if built, the notes; nothing else
+npm run release                          # steps 1 to 4 below: built, signed, notarized and checked, published nowhere
+npm run release -- --publish <version>   # the release, steps 1 to 9
 ```
+
+**A command mistyped never publishes.** Publishing takes `--publish` or `--publish-built`, and the number of the
+version: `package.json` and the top entry of `src/data/changelog.ts` both have to say it. With no option at all it
+builds and sends nothing. An unknown word, one missing, one too many or a second option stops it before anything
+starts, with the command to type. So does an option typed without the two dashes, misspelt or not
+(`npm run release --dry-run`, `npm run release --build`): npm keeps it for itself. One too far from any of ours to be
+recognised (`npm run release --fast`) only builds. `npm run release:win` follows the same rule, by the same code
+(`askedOf` in `scripts/release-files.mjs`).
 
 **In two steps, when the signed build itself is to be tried before anyone gets it:**
 
 ```bash
-npm run release -- --build-only                    # steps 1 to 4 below: built, signed, notarized and checked, published nowhere
-npm run release -- --publish-built <fingerprint>   # that very build published: steps 1, 3 and 4 again, then 5 to 9
+npm run release                                              # steps 1 to 4 below; --build-only says the same
+npm run release -- --publish-built <version> <fingerprint>   # that very build published: steps 1, 3 and 4 again, then 5 to 9
 ```
 
-- `--build-only` writes `release/Tars-<version>-built.json` beside the build once every check has passed: the commit
+- The first writes `release/Tars-<version>-built.json` beside the build once every check has passed: the commit
   built, the team that signed, the date of check 1a with what it accepted, and the sha256 of the dmg, the zip and
   `latest-mac.yml`. It prints the command that publishes it, with the record's own sha256: the fingerprint. **Take it
   from the build's output, not from `release/`**: whoever could change a file there could change its record too.
@@ -1041,11 +1050,8 @@ npm run release -- --publish-built <fingerprint>   # that very build published: 
   the version is on GitHub already. It does not ask 1a again: `npm run check:freshness` just before says what is new since the build.
 - **Nothing is merged into `main` between the two**: the build would no longer be what `main` holds, and it is made
   again. The Windows half comes after the publication, from the same commit, so `main` waits for it too.
-- A build that fails a check leaves no record. `--build-only` again, or `npm run release`, writes over a build of the
-  same version that was never published.
-- One option at a time. An unknown one is refused, and nothing starts. So is an option typed without the two dashes
-  (`npm run release --build-only`): npm keeps it for itself, and the script says the command to type.
-  `npm run release:win` does the same.
+- A build that fails a check leaves no record. `npm run release` again, or `--publish <version>`, writes over a build of
+  the same version that was never published.
 
 Between two releases, `release/` of the main checkout holds the last release's build, its
 `latest-mac.yml` included. The dry run says so and checks the artifacts only once `release/` holds
@@ -1178,15 +1184,18 @@ has its own lock and its own deployment, and is not read.
 
 #### Windows: `npm run release:win`
 
-A version is released once, for both platforms: `npm run release` publishes it from a Mac,
-then, on a Windows machine and from the same commit, `npm run release:win` builds the Windows
-app and adds its files to that same release. Nothing about the version changes: the Windows
+A version is released once, for both platforms: `npm run release -- --publish <version>` publishes
+it from a Mac, then, on a Windows machine and from the same commit,
+`npm run release:win -- --publish <version>` builds the Windows app and adds its files to that same release. Nothing about the version changes: the Windows
 build carries `package.json`'s.
 
 ```powershell
-npm run release:win -- --dry-run   # the checks, the artifacts of this version if built; nothing else
-npm run release:win                # build, check, and add the Windows files to v<version>
+npm run release:win -- --dry-run             # the checks, the artifacts of this version if built; nothing else
+npm run release:win                          # built and checked, sent nowhere
+npm run release:win -- --publish <version>   # build, check, and add the Windows files to v<version>
 ```
+
+With no option it sends nothing, and a command mistyped starts nothing, as on macOS (*Cut a release*).
 
 `scripts/release-win.mjs` stops at the first thing that is not as it should be:
 
@@ -1225,11 +1234,11 @@ half a Windows build from a released one, and refuses a version still a draft.
 **In two steps, when the Windows machine has no right to write on GitHub:**
 
 ```powershell
-npm run release:win -- --build-only                            # on Windows: built and checked, sent nowhere
-npm run release:win -- --publish-built <folder> <fingerprint>  # anywhere signed in to GitHub: those very files sent
+npm run release:win                                                      # on Windows: built and checked, sent nowhere; --build-only says the same
+npm run release:win -- --publish-built <version> <folder> <fingerprint>  # anywhere signed in to GitHub: those very files sent
 ```
 
-- `--build-only` does 1 without asking GitHub, then 2 and 3. It never runs `gh`, so it needs neither `gh` nor an
+- The first does 1 without asking GitHub, then 2 and 3. It never runs `gh`, so it needs neither `gh` nor an
   account, and it can run before macOS has published the version. It writes `release/Tars-Windows-<version>-built.json`
   (the commit, the repository, the size and sha256 of the four files) and prints all of it, with the record's own
   sha256: the fingerprint. A build that fails a check leaves no record, nor does one whose files change while they are

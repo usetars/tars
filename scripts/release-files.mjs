@@ -9,7 +9,7 @@
  *   - what GitHub holds is compared with those same sha256;
  *   - a refusal says what is on GitHub by then, and the exact next step;
  *   - no token goes out in what is printed;
- *   - an option npm kept for itself stops the release before anything starts.
+ *   - a command mistyped starts nothing: only --publish or --publish-built, with the version, sends anything.
  *
  * A file built is a plain file: a link in its place is refused, whatever it
  * leads to.
@@ -17,7 +17,7 @@
  * Tested through both scripts, in __tests__/scripts/release.test.ts and
  * __tests__/scripts/release-win.test.ts.
  */
-import { constants, copyFileSync, lstatSync, mkdtempSync, rmSync } from 'node:fs';
+import { constants, copyFileSync, lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { Refusal } from './mac-signing.mjs';
@@ -38,19 +38,81 @@ export function withoutTokens(text) {
   return shown;
 }
 
-/**
- * Refuses when npm took one of the script's options for its own. Without the two dashes (`npm run release --build-only`),
- * or when a shell drops them, npm passes nothing on and only sets npm_config_build_only: the script would see no option,
- * which is the whole release. `usages` are the options as they are typed, with what each takes.
- */
-export function refuseKeptByNpm({ argv, usages, npmRun, script }) {
-  for (const usage of usages) {
-    const option = usage.split(' ')[0];
-    const kept = process.env[`npm_config_${option.slice(2).replaceAll('-', '_')}`];
-    if (kept === undefined || argv.includes(option)) continue;
-    throw new Refusal(`npm kept ${option} for itself, so this would have been another run than the one asked for. Nothing was started. Type the two dashes before it:`
-      + `\n  ${npmRun} -- ${usage}\nor, where the shell drops them:\n  node ${script} ${usage}`);
+/** How many letters to change, add or take out to make `b` of `a`. */
+function lettersApart(a, b) {
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
   }
+  return row[b.length];
+}
+
+/**
+ * The option npm kept for itself, as it was typed: one of `options`, the start of one (--build), or one misspelt by two
+ * letters at most. npm hands its own settings over the same way, and none of them is that close. An option further off
+ * is not told from those: with nothing passed on the script only builds, and a word passed on is refused.
+ */
+function keptByNpm(argv, options) {
+  const bare = name => name.replace(/[-_]/g, '');
+  return Object.keys(process.env)
+    .map(name => /^npm_config_(\w+)$/i.exec(name)?.[1].toLowerCase().replaceAll('_', '-'))
+    .filter(name => name && !argv.includes(`--${name}`))
+    .find(name => options.map(bare).some(option => (name.length >= 3 && option.startsWith(bare(name))) || lettersApart(bare(name), option) <= 2));
+}
+
+/**
+ * What the command asks for, or a Refusal that shows the command to type: a command mistyped never publishes. With no
+ * option it builds and sends nothing; publishing takes a word said on purpose and the number of the version. `built` is
+ * what --publish-built takes after that number.
+ *
+ * Without the two dashes (`npm run release --dry-run`), or when a shell drops them, npm keeps the option, passes on what
+ * is left, and only sets npm_config_dry_run: read there (keptByNpm).
+ */
+export function askedOf({ argv, npmRun, script, built }) {
+  const takes = new Map([['--build-only', []], ['--dry-run', []], ['--publish', ['<version>']], ['--publish-built', ['<version>', ...built]]]);
+  const refused = (why, options = [...takes.keys()]) => {
+    const forms = options.map(option => [option, ...takes.get(option)].join(' '));
+    return new Refusal(`${why}. Nothing was started. Type, with the two dashes before the option:${forms.map(form => `\n  ${npmRun} -- ${form}`).join('')}`
+      + `\nor, where the shell drops them:${forms.map(form => `\n  node ${script} ${form}`).join('')}`);
+  };
+
+  const kept = keptByNpm(argv, [...takes.keys()]);
+  if (kept) throw refused(`npm kept --${kept} for itself, so this would have been another run than the one asked for`, takes.has(`--${kept}`) ? [`--${kept}`] : undefined);
+  const [option, ...words] = argv.length ? argv : ['--build-only'];
+  if (!takes.has(option)) throw refused(`unknown option ${option || '""'}`);
+  if (words.some(word => word.startsWith('-'))) throw refused(`${argv.join(' ')}: one option at a time`);
+  const expected = takes.get(option);
+  if (words.length < expected.length) throw refused(`${option} takes ${expected.join(' ')}`, [option]);
+  if (words.length > expected.length) throw refused(`${argv.join(' ')}: a word too many`, [option]);
+  const [version, ...rest] = words;
+  if (version !== undefined && !/^\d+\.\d+\.\d+$/.test(version)) throw refused(`${version || '""'} is not a version number`, [option]);
+  const fingerprint = rest.at(-1);
+  if (fingerprint !== undefined && !/^[0-9a-f]{64}$/.test(fingerprint)) {
+    throw refused(`${fingerprint || '""'} is not the fingerprint --build-only printed, the sha256 of its record`, [option]);
+  }
+  return {
+    option, version, fingerprint, folder: rest.length > 1 ? rest[0] : undefined,
+    /** The same command for `number`, as it is typed. */
+    typed: number => [`${npmRun} --`, option, number, ...rest.map(word => (/\s/.test(word) ? `"${word}"` : word))].join(' '),
+  };
+}
+
+/** Refuses to publish another version than the one typed: package.json's and the changelog's top entry are both it. */
+export function checkAskedVersion({ root, version, asked }) {
+  if (asked.version === undefined) return;
+  const changelog = 'src/data/changelog.ts';
+  let top;
+  try {
+    top = /\bversion: *'([^']+)'/.exec(readFileSync(join(root, changelog), 'utf8'))?.[1];
+  } catch (err) {
+    throw new Refusal(`${changelog} cannot be read: ${err.message}`);
+  }
+  const others = [['package.json', version], [changelog, top]].filter(([, says]) => says !== asked.version);
+  if (!others.length) return;
+  throw new Refusal(`${asked.version} was typed, and ${others.map(([file, says]) => `${file} says ${says ?? 'no version'}`).join(', and ')}. Nothing was started.`
+    + (top === version ? ` To publish ${version}:\n  ${asked.typed(version)}` : ' Both have to say the version published.'));
 }
 
 /** gh's answer as JSON, or a Refusal. */
