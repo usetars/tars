@@ -17,6 +17,7 @@ import { WINDOWS_ONLY, cutInTheMiddle, empty, heldByAnotherProgram, interruptedW
  *  K6. A write goes over a damaged file with no copy of it, or the copy is not its exact bytes.
  *  K7. A copy that cannot be made does not stop the write.
  *  K8. What is said of the failure quotes the file.
+ *  K9. A file in a folder that is no folder, so that is not there, reads as unreadable.
  */
 
 let dir: string;
@@ -38,6 +39,11 @@ describe('a file Tars keeps', () => {
   it('K3. is absent only when it is not there', () => {
     expect(read()).toEqual({ is: 'absent' });
     expect(() => clearToWrite(file, read())).not.toThrow();
+  });
+
+  it('K9. is absent when a file stands where its folder would be', () => {
+    fs.writeFileSync(path.join(dir, 'no-folder'), '');
+    expect(readKeptFile(path.join(dir, 'no-folder', 'state.json'), jsonObject)).toEqual({ is: 'absent' });
   });
 
   it('is read whole', () => {
