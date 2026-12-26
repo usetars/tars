@@ -7,6 +7,8 @@
  * C3 an agent is read at another provider's address, or one with no address Tars knows, or a bridge on this
  *    computer, which always answers, is taken for reachable;
  * C4 an agent on one of the owner's model servers is read at the vendor's address, not at its server's own list;
+ * C6 a model server whose approval is gone, or one taken out of Tars, is still called; or nothing says what to do;
+ * C7 a model server that answers with a refusal is taken for a network still cut, and its queue waits for good;
  * C5 the reset of a limit is guessed: a window whose reset is past or unknown, or another provider's limit.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -16,7 +18,14 @@ vi.mock('../../../electron/providers', () => ({
   getProvider: (id: string) => ({ getPtyEnvVars: () => (h.settings[id] ? { ANTHROPIC_BASE_URL: h.settings[id] } : {}) }),
 }));
 vi.mock('../../../electron/providers/cli-provider', () => ({ readAppSettingsFromDisk: () => h.settings }));
-vi.mock('../../../electron/services/inference-endpoints', () => ({ checkHealth: h.health }));
+vi.mock('../../../electron/services/inference-endpoints', () => ({
+  checkHealth: h.health,
+  // As the proxy decides it: no such endpoint, or none approved at the address it has now.
+  endpointTarget: (settings: { inferenceEndpoints?: Array<{ id: string; approved: boolean; approvedBaseUrl?: string; baseUrl: string }> }, id: string) => {
+    const e = settings.inferenceEndpoints?.find((x) => x.id === id);
+    return e?.approved && e.approvedBaseUrl === e.baseUrl ? { baseUrl: e.baseUrl } : { refused: { status: e ? 403 : 404 } };
+  },
+}));
 vi.mock('../../../electron/services/claude-accounts/counters', () => ({ readAccountUsage: () => h.usage }));
 vi.mock('../../../electron/services/claude-accounts/switching', () => ({
   usageLimitFrom: (_message: string, usage: { fiveHour?: { resetsAt: number } } | undefined, now: number) => ({
@@ -28,6 +37,7 @@ import { modelReachable, limitResetOf } from '../../../electron/services/model-c
 import type { AgentStatus } from '../../../electron/types';
 
 const agent = (over: Partial<AgentStatus>) => ({ id: 'a', ...over }) as unknown as AgentStatus;
+const SERVER = { id: 'ep-00000a', name: 'Home', baseUrl: 'https://home.example/v1', approved: true, approvedBaseUrl: 'https://home.example/v1' };
 let fetched: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
@@ -66,18 +76,37 @@ describe('whether the model may answer again', () => {
 
   it('C3: no address known, or a bridge on this computer, says nothing', async () => {
     h.settings = { venice: 'http://127.0.0.1:31416' };
-    expect(await modelReachable(agent({ provider: 'venice' }))).toBe(false);
-    expect(await modelReachable(agent({ provider: 'pi' }))).toBe(false);
+    expect(await modelReachable(agent({ provider: 'venice' }))).toBeUndefined();
+    expect(await modelReachable(agent({ provider: 'pi' }))).toBeUndefined();
     expect(fetched).not.toHaveBeenCalled();
   });
 
   it("C4: on one of the owner's model servers, its own list of models", async () => {
+    h.settings = { inferenceEndpoints: [SERVER] };
     h.health.mockResolvedValueOnce({ health: { ok: true } }).mockResolvedValueOnce({ health: { ok: false } });
     const on = agent({ provider: 'claude', endpointId: 'ep-00000a' });
     expect(await modelReachable(on)).toBe(true);
     expect(await modelReachable(on)).toBe(false);
     expect(h.health).toHaveBeenCalledWith(h.settings, 'ep-00000a');
     expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it('C6: one the owner no longer approves, or took out, is not called, and what to do is said', async () => {
+    const on = agent({ provider: 'claude', endpointId: 'ep-00000a' });
+    for (const gone of [{ ...SERVER, approved: false }, { ...SERVER, baseUrl: 'https://moved.example/v1' }]) {
+      h.settings = { inferenceEndpoints: [gone] };
+      expect(await modelReachable(on)).toMatch(/^approve its model server "Home" in Settings/);
+    }
+    h.settings = { inferenceEndpoints: [] };
+    expect(await modelReachable(on)).toMatch(/^choose another model/);
+    expect(h.health).not.toHaveBeenCalled();
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it('C7: one that answers with a refusal is not a network still cut', async () => {
+    h.settings = { inferenceEndpoints: [SERVER] };
+    h.health.mockResolvedValue({ health: { ok: false, status: 401 } });
+    expect(await modelReachable(agent({ provider: 'claude', endpointId: 'ep-00000a' }))).toBeUndefined();
   });
 });
 

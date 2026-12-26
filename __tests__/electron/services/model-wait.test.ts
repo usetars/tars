@@ -19,7 +19,15 @@
  * W9 resumed by hand, or the agent gone, while an address is being read: the read's end lifts a later pause;
  * W10 whoever handed the task that was cut is not told it is unfinished, or why, or what waits; or is told so of an
  *    error that is the task's own, or of a later error;
- * W11 a check that throws stops the others.
+ * W11 a check that throws stops the others;
+ * W12 nothing says whether the model answers (no address Tars knows, a bridge on this computer, a server that refused)
+ *    and the queue waits for good; or it goes on before two minutes, or without doubling the wait after each task cut
+ *    again, or after more than an hour; or an answer does not bring the wait back to two minutes;
+ * W13 the address is read as still cut, and a task is spent on it because time went by;
+ * W14 only a person can end it (a key refused, a limit whose end nobody knows) and the pause does not say what to do,
+ *    or the queue is emptied into it one task at a time;
+ * W15 what the owner must do before the address may be read is not said, stays said once it is done, or is written over
+ *    a pause somebody set; or the queue does not go on by itself once it is done.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { AgentStatus } from '../../../electron/types';
@@ -27,6 +35,7 @@ import type { AgentStatus } from '../../../electron/types';
 const NETWORK = ['server_error', 'API Error: Unable to connect to API (ENOTFOUND)'] as const;
 const REFUSED = ['server_error', 'API Error: Repeated 529 Overloaded errors.'] as const;
 const LIMIT = ['rate_limit', "You've hit your session limit · resets 3:45pm"] as const;
+const ACCOUNT = ['authentication_failed', 'API Error: 401 invalid key'] as const;
 const OWN = ['invalid_request', 'API Error: 400 the request is not valid'] as const;
 
 // Fresh at each test: what waits is kept in the module.
@@ -207,6 +216,101 @@ describe('the queue goes on', () => {
     await checkModelWaits();
     expect(paused(first)).toBeDefined();
     expect(paused(second)).toBeUndefined();
+  });
+});
+
+describe('a pause Tars set always ends by itself, or says what to do', () => {
+  const MINUTE = 60_000;
+
+  it('W12: with nothing to read, the first task is tried after 2 minutes, then twice as long each time, an hour at most', async () => {
+    for (const [failure, read] of [[NETWORK, undefined], [REFUSED, false]] as const) {
+      reachable.mockResolvedValue(read);
+      const agent = agentOf({ provider: 'grok' });
+      for (let i = 1; i <= 9; i++) oneTaskQueue.enqueue(agent.id, { title: `task ${i}` });
+      let at = 0;
+      for (const minutes of [2, 4, 8, 16, 32, 60, 60]) {
+        fails(agent, failure, at);
+        const waiting = line(agent);
+        await checkModelWaits(at + minutes * MINUTE - 1);
+        expect(paused(agent), `${failure[1]}: before ${minutes} minutes`).toBeDefined();
+        at += minutes * MINUTE;
+        await checkModelWaits(at);
+        expect(paused(agent), `${failure[1]}: after ${minutes} minutes`).toBeUndefined();
+        expect(line(agent)).toEqual(waiting);
+        oneTaskQueue.cancel(oneTaskQueue.queued(agent.id)[0].ref);
+      }
+      modelAnswered(agent);
+      fails(agent, failure, at);
+      await checkModelWaits(at + 2 * MINUTE);
+      expect(paused(agent), 'an answer, then a new outage').toBeUndefined();
+    }
+  });
+
+  it('W12: an address that answers while the task was cut again is not enough, and the wait still ends', async () => {
+    const agent = withQueue();
+    reachable.mockResolvedValue(true);
+    fails(agent, NETWORK, 0);
+    await checkModelWaits(1);
+    expect(paused(agent)).toBeUndefined();
+    fails(agent, NETWORK, 0);
+    await checkModelWaits(4 * MINUTE - 1);
+    expect(paused(agent)).toBeDefined();
+    await checkModelWaits(4 * MINUTE);
+    expect(paused(agent)).toBeUndefined();
+  });
+
+  it('W13: no task is spent on an address read as still cut, however long', async () => {
+    const agent = withQueue();
+    fails(agent, NETWORK, 0);
+    await checkModelWaits(Number.MAX_SAFE_INTEGER);
+    expect(paused(agent)).toBeDefined();
+    expect(line(agent)).toEqual(['second', 'third']);
+  });
+
+  it('W14: a key refused, or a limit whose end nobody knows, says what to do and keeps the queue', async () => {
+    for (const [failure, todo] of [[ACCOUNT, /Settings.*resume its queue/], [LIMIT, /resume its queue.*limit/]] as const) {
+      const agent = withQueue();
+      fails(agent, failure, 0);
+      expect(paused(agent)?.why).toMatch(todo);
+      await checkModelWaits(Number.MAX_SAFE_INTEGER);
+      expect(line(agent)).toEqual(['second', 'third']);
+      expect(paused(agent)).toBeDefined();
+      modelAnswered(agentOf());
+      expect(paused(agent), 'its model answers another agent').toBeUndefined();
+    }
+  });
+
+  it('W14: a limit whose end Tars knows asks nothing of anybody', () => {
+    const agent = withQueue();
+    resetOf.mockReturnValue(1_000_000);
+    fails(agent, LIMIT, 0);
+    expect(paused(agent)?.why).not.toMatch(/resume/);
+  });
+
+  it('W15: what the owner must do is said while it is to do, and the queue goes on once it is done', async () => {
+    const agent = withQueue();
+    fails(agent, NETWORK, 5);
+    reachable.mockResolvedValue('approve its model server');
+    await checkModelWaits(Number.MAX_SAFE_INTEGER);
+    expect(paused(agent)).toEqual({ since: 5, why: 'approve its model server' });
+    reachable.mockResolvedValue(false);
+    await checkModelWaits(6);
+    expect(paused(agent)?.why).toMatch(/could not be reached/);
+    reachable.mockResolvedValue(true);
+    await checkModelWaits(7);
+    expect(paused(agent)).toBeUndefined();
+  });
+
+  it('W15: and never over a pause somebody set while the address was read', async () => {
+    const agent = withQueue();
+    let answer!: (todo: string) => void;
+    reachable.mockImplementationOnce(() => new Promise<string>((resolve) => { answer = resolve; }));
+    fails(agent, NETWORK);
+    const reading = checkModelWaits();
+    oneTaskQueue.pause(agent.id, 'paused by you', 5);
+    answer('approve its model server');
+    await reading;
+    expect(paused(agent)).toEqual({ since: 5, why: 'paused by you' });
   });
 });
 
