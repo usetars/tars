@@ -22,6 +22,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *    may write (the context's channel and thread, the body's channel_id, the Settings' channel).
  * 6. A caller with no agent behind it (the shared token) posts.
  * 7. The refusal is not a 403, or does not say to ask the orchestrator.
+ * 8. The refusal sends the agent to nobody: it says to ask the orchestrator in a project that has none (a chat's
+ *    runner left without one, or another project's orchestrator, is none), where only the user can make one; or it
+ *    says there is none where there is one; or it speaks of a project to a caller that is no agent.
  *
  * The real routes, the real rights, the real role rule. Mocked: the agent registry, the inbox (the messages Tars
  * kept), the Slack client and Discord's send. Nothing here reaches Slack or Discord.
@@ -159,6 +162,49 @@ describe('a worker of a project with an orchestrator', () => {
     // A person wrote on Discord: Slack stays closed to that worker.
     expect((await send('/api/slack/send', { message: 'x' }, { callerAgentId: 'worker' })).status).toBe(403);
     expect(mockPostMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('8. the refusal says whom to ask', () => {
+  const ASK = "ask the project's orchestrator";
+  const NONE = 'this project has no orchestrator: the user can make one in the Agents page of Tars';
+  const refusals = async (caller: Caller) => {
+    const said: string[] = [];
+    for (const route of ['/api/slack/send', '/api/discord/send'] as const) {
+      const { status, body } = await send(route, { message: 'hello' }, caller);
+      expect(status, route).toBe(403);
+      said.push(String(body.error));
+    }
+    return said;
+  };
+
+  it('the orchestrator, where the project has one', async () => {
+    agent('lead', { role: 'orchestrator' });
+    agent('worker');
+    for (const said of await refusals({ callerAgentId: 'worker' })) {
+      expect(said).toContain(ASK);
+      expect(said).not.toContain('has no orchestrator');
+    }
+  });
+
+  it('the user, where it has none: neither a chat\'s runner nor another project\'s orchestrator is one', async () => {
+    agent('worker');
+    agent('other', { projectPath: '/projects/beta', role: 'orchestrator' });
+    for (const beside of [{}, { kind: 'chat' as const, chatId: 'c-1' }]) {
+      agent('second', beside);
+      for (const said of await refusals({ callerAgentId: 'worker' })) {
+        expect(said, JSON.stringify(beside)).toContain(NONE);
+        expect(said, JSON.stringify(beside)).not.toContain(ASK);
+      }
+    }
+  });
+
+  it('nobody, to a caller that is no agent', async () => {
+    agent('lead', { role: 'orchestrator' });
+    for (const said of [...await refusals({}), ...await refusals({ callerAgentId: 'ghost' })]) {
+      expect(said).not.toContain(ASK);
+      expect(said).not.toContain('this project');
+    }
   });
 });
 
