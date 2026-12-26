@@ -28,6 +28,7 @@ export class DeepSeekProvider implements CLIProvider {
   readonly id = 'deepseek' as const;
   readonly displayName = 'DeepSeek';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   /** OpenRouter-style ids ('vendor/model') are only valid via OpenRouter.
@@ -41,6 +42,7 @@ export class DeepSeekProvider implements CLIProvider {
 
   getModels(): ProviderModel[] {
     return [
+      { id: 'deepseek/deepseek-v4-pro', name: 'DeepSeek V4 Pro', description: 'Flagship' },
       { id: 'deepseek/deepseek-r1', name: 'DeepSeek R1', description: 'Reasoning model' },
       { id: 'deepseek/deepseek-chat', name: 'DeepSeek V3', description: 'Flagship chat' },
       { id: 'deepseek/deepseek-r1-distill-llama-70b', name: 'R1 Distill 70B', description: 'Distilled Llama' },

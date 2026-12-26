@@ -538,6 +538,12 @@ export interface AppSettings {
    */
   lessonSummaryAt?: { weekday: number; hour: number };
   /**
+   * The folder where a CI of the user's own writes one JSON file per check that ended, in a folder named after the
+   * repository (`<this>/<repository>/<run>.json`), an absolute path: read by the CI watch beside GitHub's checks, for the
+   * repositories of the projects that are on (services/ci-watch-sources.ts readCiResults). Unset, nothing is read.
+   */
+  ciResultsFolder?: string;
+  /**
    * Set once, by the first launch of 2.0.5 that found Tars's own Telegram bot set up (services/telegram-retired.ts):
    * when, and whether it had a token, which the owner may then revoke with BotFather.
    */
@@ -640,6 +646,11 @@ export interface AppSettings {
   openRouterApiKey?: string;
   deepSeekEnabled?: boolean;
   deepSeekApiKey?: string;
+  /** The agents (id to service) that ran through OpenRouter before 2.1.3 read their service's own key, and go on there
+   *  until that key is pasted again (services/own-key-route.ts). Absent until 2.1.3's first start. */
+  keptOnOpenRouter?: Record<string, string>;
+  /** The keys pasted while that record could not be read: applied to it, and gone, once it is (own-key-route.ts). */
+  ownKeysPasted?: string[];
   mimoEnabled?: boolean;
   mimoApiKey?: string;
   moonshotEnabled?: boolean;
@@ -1118,8 +1129,14 @@ export interface TraceSettings {
   record: boolean;
   /** The projects an earlier 2.1.0 build traced: read by nothing since the two switches, kept on disk. */
   projects: string[];
+  /** Every recorded session is kept: Tars deletes none by its days (services/trace-limits.ts). */
+  keepAll: boolean;
+  /** The two limits: so high while `keepAll` that a Tars that knows nothing of it deletes nothing either. The days
+   *  delete; `capBytes` is an earlier Tars's size cap, which this one deletes nothing by. */
   capBytes: number;
   retentionDays: number;
+  /** While `keepAll`: the owner's two limits, which come back when it is turned off. */
+  limitsBefore?: { capBytes: number; retentionDays: number };
   /** The harness and model pairs that may be traced, in Advanced: empty (as it ships) lets every one through. */
   pairs: Array<{ harness: string; models: string; note?: string }>;
   /** Leave Claude, GPT, o-series, Gemini and Grok models out (on by default; their terms may forbid training on them). */

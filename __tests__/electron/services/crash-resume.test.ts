@@ -48,25 +48,25 @@ beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-crash-resum
 afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
 
 describe("the transcript's end", () => {
-  it('7. a tool call without its result is a cut tool, named', () => {
-    expect(turnCutOf(transcript('a', [userPrompt('build it'), toolUse('t1', 'Read'), toolResult('t1'), toolUse('t2', 'Bash')]))).toEqual({ kind: 'tool', tool: 'Bash' });
+  it('7. a tool call without its result is a cut tool, named', async () => {
+    expect(await turnCutOf(transcript('a', [userPrompt('build it'), toolUse('t1', 'Read'), toolResult('t1'), toolUse('t2', 'Bash')]))).toEqual({ kind: 'tool', tool: 'Bash' });
   });
 
-  it('7. a prompt, or a tool result, with nothing after it is a reply that never came', () => {
-    expect(turnCutOf(transcript('b', [reply('earlier'), userPrompt('build it')]))).toEqual({ kind: 'no-reply' });
-    expect(turnCutOf(transcript('c', [userPrompt('build it'), toolUse('t1', 'Bash'), toolResult('t1')]))).toEqual({ kind: 'no-reply' });
+  it('7. a prompt, or a tool result, with nothing after it is a reply that never came', async () => {
+    expect(await turnCutOf(transcript('b', [reply('earlier'), userPrompt('build it')]))).toEqual({ kind: 'no-reply' });
+    expect(await turnCutOf(transcript('c', [userPrompt('build it'), toolUse('t1', 'Bash'), toolResult('t1')]))).toEqual({ kind: 'no-reply' });
   });
 
-  it('7. a turn whose last reply was written is recorded, and a half-written last line is not a stop', () => {
-    expect(turnCutOf(transcript('d', [userPrompt('build it'), toolUse('t1', 'Bash'), toolResult('t1'), reply('done')]))).toEqual({ kind: 'recorded' });
+  it('7. a turn whose last reply was written is recorded, and a half-written last line is not a stop', async () => {
+    expect(await turnCutOf(transcript('d', [userPrompt('build it'), toolUse('t1', 'Bash'), toolResult('t1'), reply('done')]))).toEqual({ kind: 'recorded' });
     const file = transcript('e', [userPrompt('build it'), toolUse('t1', 'Edit')]);
     fs.appendFileSync(file, '{"type":"assistant","message":{"content":[{"type":"te');
-    expect(turnCutOf(file)).toEqual({ kind: 'tool', tool: 'Edit' });
+    expect(await turnCutOf(file)).toEqual({ kind: 'tool', tool: 'Edit' });
   });
 
-  it('7. no transcript is not known', () => {
-    expect(turnCutOf(path.join(dir, 'none.jsonl'))).toEqual({ kind: 'unknown' });
-    expect(turnCutOf(undefined)).toEqual({ kind: 'unknown' });
+  it('7. no transcript is not known', async () => {
+    expect(await turnCutOf(path.join(dir, 'none.jsonl'))).toEqual({ kind: 'unknown' });
+    expect(await turnCutOf(undefined)).toEqual({ kind: 'unknown' });
   });
 });
 

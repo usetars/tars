@@ -7,19 +7,16 @@ import Database from 'better-sqlite3';
 import { TraceStore, type TraceMeta, type WireRecord } from '../../electron/services/trace-store';
 
 /**
- * What the cap of the recorded sessions counts, and which session it takes first (BAC-1113): an update never makes a
- * session go sooner than it went before it, and what was never sent goes last.
+ * What the size of the recorded sessions counts, and that it deletes nothing: past the number of bytes in the settings,
+ * every session stays, sent or not, and the next ones are recorded whole. Only the days take one.
  *
  * How it fails, written before the code:
  *  1. The same work counts for more than it did in 2.1.1: the links from each request to its messages, resent whole on
- *     every request, reach the cap in days instead of weeks. Or their weight is no longer written, and nobody can say
- *     what the file really holds.
- *  2. A store over the cap by the count with the links, and under it by 2.1.1's, loses a session in the days after.
- *  3. A store none of which was ever sent loses one while 2.1.1's count is under the cap; or, once it is over, loses
- *     another than the oldest.
- *  4. At the cap, an older session never sent goes before one the back-office holds. One whose sending was only begun
- *     passes for sent; one sent, then grown, goes before one sent whole.
- *  5. The order puts an open session in it, because it was sent; or changes the days' rule, which takes no account of it.
+ *     every request, come into the size an earlier Tars, opened later, deletes by. Or their weight is no longer written,
+ *     and nobody can say what the file really holds.
+ *  2. A store past that number loses a session, never sent or held by the back-office, in one sweep or in the days after.
+ *  3. Past it, the requests of the next sessions lose their messages.
+ *  5. The days' rule changes: one past its days stays, or it takes account of what was sent.
  *  6. A store a trial build of 2.1.2 opened keeps that build's totals or its triggers: the links stay in the size, or
  *     come back with the next request. The same with a count of older rows that build had not finished.
  */
@@ -101,22 +98,14 @@ const CAP = 1024 * 1024;
 let past: unknown[];
 let day: number;
 /** A day of work, and the sweep at its end: a session whose ten requests each resend more than 170 messages. */
-function passDay(): { deleted: number; over211: boolean; overWithLinks: boolean } {
+function passDay(): { deleted: number; over: boolean } {
   day++;
   session(`day-${day}`, { history: past, requests: 10, bytes: 7000 });
   clock += DAY;
-  const size = as211();
-  const over = { over211: size > CAP, overWithLinks: size + links() > CAP };
-  return { ...over, deleted: store.sweep({ capBytes: CAP, retentionDays: 30, now: clock }).deleted };
+  const over = as211() > CAP;
+  return { over, deleted: store.sweep({ capBytes: CAP, retentionDays: 30, now: clock }).deleted };
 }
 const kept = () => store.list({ limit: 200 }).sessions.map(s => s.traceId);
-/** One session taken by the cap: the size one byte over it. */
-function capTakes(): string[] {
-  const before = kept();
-  store.sweep({ capBytes: store.bytes()! - 1, retentionDays: 30, now: clock });
-  const after = new Set(kept());
-  return before.filter(t => !after.has(t));
-}
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trace-cap-'));
@@ -131,7 +120,7 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-describe('what the cap of the recorded sessions counts', () => {
+describe('the size of the recorded sessions', () => {
   it('1: the same work counts for what it did in 2.1.1, and the weight of its links is still written', () => {
     session('t1', { history: past });
     session('t2', { history: past });
@@ -147,39 +136,24 @@ describe('what the cap of the recorded sessions counts', () => {
     expect(store.stats().bytes).toBe(as211());
   });
 
-  it('2: a store over the cap by the count with the links, and under it by the one of 2.1.1, loses nothing for days', () => {
-    for (let i = 0; i < 4; i++) passDay();
-    leftByTrial();
-    expect(one('SELECT SUM(bytes) AS n FROM store_totals'), 'the store is not over the cap with its links').toBeGreaterThan(CAP);
-    expect(as211()).toBeLessThan(CAP);
-    store = new TraceStore(file);
-    expect(store.sweep({ capBytes: CAP, retentionDays: 30, now: clock })).toEqual({ deleted: 0, bodiesDropped: false });
-    let held = 0;
-    for (;;) {
+  it('2, 3: past the number of the settings, no session goes for days, and the new ones keep their messages', () => {
+    let past211 = 0;
+    // Five days past it, and never a session's thirtieth.
+    while (past211 < 5) {
       const r = passDay();
-      expect(r.deleted > 0, `day ${day}: a session deleted, or none, against the count of 2.1.1`).toBe(r.over211);
-      if (r.over211) break;
-      held++;
-      expect(kept(), `day ${day}`).toHaveLength(day);
+      expect(day, 'the store never passes the number').toBeLessThan(29);
+      if (r.over) past211++;
+      if (day === 1) store.markUploaded('day-1', store.seqOf('day-1')!, clock);
+      expect(r.deleted, `day ${day}`).toBe(0);
     }
-    console.log(`a store already over the cap with its links: ${held} more days of work, no session deleted`);
-    expect(held, 'days of work with no session deleted').toBeGreaterThanOrEqual(5);
-  });
-
-  it('3: a store never sent loses nothing while the count of 2.1.1 is under the cap, then its oldest session first', () => {
-    let overWithLinks = 0;
-    let r: ReturnType<typeof passDay>;
-    do {
-      r = passDay();
-      if (!overWithLinks && r.overWithLinks) overWithLinks = day;
-      if (!r.over211) expect(r.deleted, `day ${day}: a session deleted under the cap`).toBe(0);
-    } while (!r.over211);
-    console.log(`the cap is reached on day ${day}; with the links counted it was on day ${overWithLinks}`);
-    expect(overWithLinks).toBeGreaterThan(0);
-    expect(day - overWithLinks, 'days the links would have taken away').toBeGreaterThanOrEqual(7);
-    expect(r.deleted).toBeGreaterThan(0);
-    expect(kept().sort()).toEqual(Array.from({ length: day - r.deleted }, (_, i) => `day-${i + 1 + r.deleted}`).sort());
-    expect(store.bytes()).toBeLessThanOrEqual(CAP);
+    expect(as211()).toBeGreaterThan(CAP);
+    expect(kept().sort()).toEqual(Array.from({ length: day }, (_, i) => `day-${i + 1}`).sort());
+    const last = store.session(`day-${day}`)!.turns.flatMap(t => t.requests);
+    expect(last).toHaveLength(10);
+    for (const r of last) {
+      expect(r.bodiesDropped).toBe(false);
+      expect(store.requestMessages(r.requestId)!.raw.input.length, 'its whole history').toBeGreaterThan(170);
+    }
   });
 
   it.each([['whole', false], ['cut by a quit', true]])('6: a store a trial build of 2.1.2 opened, its count %s, comes back to the count of 2.1.1', (_name, cut) => {
@@ -205,32 +179,13 @@ describe('what the cap of the recorded sessions counts', () => {
   });
 });
 
-describe('which session the cap takes first', () => {
-  const sent = (traceId: string, behind = 0) => store.markUploaded(traceId, store.seqOf(traceId)! - behind, clock);
-
-  it('4 and 5: the ones sent, the oldest first, then the ones never sent, the oldest first, and never an open one', () => {
-    session('open', { open: true });
-    for (const t of ['never-1', 'sent-2', 'never-3', 'sent-4']) session(t);
-    for (const t of ['open', 'sent-4', 'sent-2']) sent(t);
-    expect([capTakes(), capTakes(), capTakes(), capTakes()]).toEqual([['sent-2'], ['sent-4'], ['never-1'], ['never-3']]);
-    expect(capTakes()).toEqual([]);
-    expect(kept()).toEqual(['open']);
-  });
-
-  it('4: one whose sending was only begun was never sent, and one sent in part goes after those sent whole', () => {
-    for (const t of ['begun-1', 'part-2', 'never-3', 'whole-4']) session(t);
-    store.markSending('begun-1', clock);
-    sent('part-2', 1);
-    sent('whole-4');
-    expect([capTakes(), capTakes(), capTakes(), capTakes()]).toEqual([['whole-4'], ['part-2'], ['begun-1'], ['never-3']]);
-  });
-
-  it('5: past its days a session goes, sent or not, whatever the cap', () => {
+describe('the days', () => {
+  it('5: past its days a session goes, sent or not, whatever the size', () => {
     session('never-old');
     clock += 31 * DAY;
     session('sent-new');
-    sent('sent-new');
-    expect(store.sweep({ capBytes: 1024 ** 3, retentionDays: 30, now: clock })).toEqual({ deleted: 1, bodiesDropped: false });
+    store.markUploaded('sent-new', store.seqOf('sent-new')!, clock);
+    expect(store.sweep({ capBytes: 1, retentionDays: 30, now: clock }).deleted).toBe(1);
     expect(kept()).toEqual(['sent-new']);
   });
 });

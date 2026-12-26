@@ -28,6 +28,8 @@ import * as path from 'path';
 import { hasOrchestratorPowers } from '../core/agent-role';
 import { getProvider } from '../providers';
 import { encodeProjectDirName, transcriptPath, transcriptRoots } from '../utils/resume-session';
+import { fileLines } from '../utils/file-lines';
+import { inSlices } from '../core/breath';
 import type { OwnerWords } from './owner-words';
 
 /** How long after the last dialog key the transcript is read: the CLI writes the answer within milliseconds of Enter. */
@@ -114,9 +116,18 @@ function resultsIn(entries: Entry[], sessionId: string): Array<{ id: string; res
 const hasAnswers = (r?: AskResult) => !!r && !!r.answers && typeof r.answers === 'object';
 const questionTexts = (qs: Array<{ question?: unknown }> | undefined) => (Array.isArray(qs) ? qs.map(q => String(q?.question ?? '')) : []);
 
+/** The questions and the results a part of the transcript holds; a result is kept whole only when it carries answers. */
+type Held = { asks: ReturnType<typeof asksIn>; results: ReturnType<typeof resultsIn> };
+const nothingHeld = (): Held => ({ asks: [], results: [] });
+function hold(held: Held, text: string, sessionId: string): void {
+  const entries = entriesOf(text);
+  held.asks.push(...asksIn(entries, sessionId));
+  for (const r of resultsIn(entries, sessionId)) held.results.push(hasAnswers(r.result) ? r : { id: r.id });
+}
+
 /**
  * The answers the transcript holds between the key and the window's end, or why none: `before` is what the file held
- * when the first dialog key came, `after` what was written since. Pure; what the watch below decides on.
+ * when the first dialog key came, `after` what was written since. Pure.
  */
 export function answersInTranscript(before: string, after: string, sessionId: string):
   { ok: true; answers: AnsweredQuestion[] } | { ok: false; why: string } {
@@ -125,22 +136,28 @@ export function answersInTranscript(before: string, after: string, sessionId: st
   const cut = before.lastIndexOf('\n') + 1;
   const written = before.slice(cut) + after;
   const whole = written.slice(0, written.lastIndexOf('\n') + 1);
-  const earlier = entriesOf(before.slice(0, cut));
-  const later = entriesOf(whole);
+  const earlier = nothingHeld();
+  const later = nothingHeld();
+  hold(earlier, before.slice(0, cut), sessionId);
+  hold(later, whole, sessionId);
+  return answersHeld(earlier, later);
+}
 
-  const askedBefore = asksIn(earlier, sessionId);
-  const askedAfter = asksIn(later, sessionId);
+/** The same, from what the lines ended before the key hold and what those ended since do: what the watch decides on. */
+function answersHeld(earlier: Held, later: Held): ReturnType<typeof answersInTranscript> {
+  const askedBefore = earlier.asks;
+  const askedAfter = later.asks;
   const askIds = new Set([...askedBefore, ...askedAfter].map(a => a.id));
   // Every result that answers a question, or carries answers whatever it names: two of them is a forgery beside the
   // real one, and neither is taken.
-  const answers = resultsIn(later, sessionId).filter(r => askIds.has(r.id) || hasAnswers(r.result));
+  const answers = later.results.filter(r => askIds.has(r.id) || hasAnswers(r.result));
   if (answers.length === 0) return { ok: false, why: 'no answer' };
   if (answers.length > 1) return { ok: false, why: `${answers.length} answers written in one window` };
   const [only] = answers;
   const asked = askedBefore.filter(a => a.id === only.id);
   if (asked.length !== 1) return { ok: false, why: 'the question was not asked once before the key' };
   if (askedAfter.some(a => a.id === only.id)) return { ok: false, why: 'the question was asked again after the key' };
-  if (resultsIn(earlier, sessionId).some(r => r.id === only.id)) return { ok: false, why: 'the question was answered before the key' };
+  if (earlier.results.some(r => r.id === only.id)) return { ok: false, why: 'the question was answered before the key' };
   if (!hasAnswers(only.result)) return { ok: false, why: 'no answer (declined)' };
 
   const ask = asked[0];
@@ -297,7 +314,11 @@ export function createOwnerAnswers(deps: {
   /** What the window typed into each agent's AskUserQuestion dialog since its last window closed. */
   const typed = new Map<string, string>();
 
-  function close(agentId: string): void {
+  /**
+   * The end of a window: what the window typed, the screens and the agent are taken now, as is how far the transcript
+   * goes; the transcript is then read while the rest of Tars runs (core/breath.ts).
+   */
+  async function close(agentId: string): Promise<void> {
     const watch = open.get(agentId);
     open.delete(agentId);
     if (!watch) return;
@@ -308,28 +329,29 @@ export function createOwnerAnswers(deps: {
     const who = agent?.name || agentId;
     const refuse = (why: string) => log(`[owner-answers] ${who}'s answer not recorded: ${why}`);
     if (!watched(agent) || agent.currentSessionId !== watch.sessionId) return refuse('its session changed');
-    let data: Buffer;
+    const { projectPath, chatId } = agent;
+    const earlier = nothingHeld();
+    const later = nothingHeld();
     try {
       const fd = fs.openSync(watch.file, 'r');
       try {
         const st = fs.fstatSync(fd);
         if (st.ino !== watch.ino) return refuse('its transcript was replaced');
         if (st.size < watch.offset) return refuse('its transcript shrank');
-        data = Buffer.alloc(st.size);
-        let read = 0;
-        while (read < st.size) {
-          const n = fs.readSync(fd, data, read, st.size - read, read);
-          if (n <= 0) break;
-          read += n;
-        }
-        data = data.subarray(0, read);
+        // A line the key's offset cut was finished after the key: it is the window's. One not ended is nobody's yet.
+        await inSlices(fileLines(fd, st.size, (line, end, ended) => {
+          if (ended) hold(end <= watch.offset ? earlier : later, line.toString('utf-8'), watch.sessionId);
+        }));
+        const now = fs.statSync(watch.file);
+        if (now.ino !== watch.ino) return refuse('its transcript was replaced');
+        if (now.size < st.size) return refuse('its transcript shrank');
       } finally {
         fs.closeSync(fd);
       }
     } catch (err) {
       return refuse(`its transcript could not be read (${(err as Error).message})`);
     }
-    const found = answersInTranscript(data.subarray(0, watch.offset).toString('utf-8'), data.subarray(watch.offset).toString('utf-8'), watch.sessionId);
+    const found = answersHeld(earlier, later);
     if (!found.ok) {
       if (found.why !== 'no answer') refuse(found.why);
       return;
@@ -345,14 +367,19 @@ export function createOwnerAnswers(deps: {
       deps.record({
         text: a.notes ? `${a.answer}\nNotes: ${a.notes}` : a.answer,
         via: 'terminal',
-        projectPath: agent.projectPath,
-        ...(agent.chatId ? { chatId: agent.chatId } : {}),
+        projectPath,
+        ...(chatId ? { chatId } : {}),
         about: "an answer to a question asked in the agent's terminal",
         question: { text: questionText(a), by: who, at: a.askedAt },
       });
     }
     log(`[owner-answers] recorded ${found.answers.length} answer${found.answers.length === 1 ? '' : 's'} given in ${who}'s terminal`);
   }
+
+  /** At the end of a window, whatever happens. */
+  const closeSoon = (agentId: string) => unref(setTimeout(() => {
+    close(agentId).catch(err => log(`[owner-answers] an answer was not recorded: ${(err as Error).message}`));
+  }, windowMs));
 
   return {
     /**
@@ -382,7 +409,7 @@ export function createOwnerAnswers(deps: {
         clearTimeout(watch.timer);
         watch.gone = false;
         watch.screens.push(shown);
-        watch.timer = unref(setTimeout(() => close(agentId), windowMs));
+        watch.timer = closeSoon(agentId);
         return;
       }
       const agent = deps.agentOf(agentId);
@@ -397,7 +424,7 @@ export function createOwnerAnswers(deps: {
       }
       const opened: Watch = {
         file, ino: st.ino, offset: st.size, sessionId: agent.currentSessionId, gone: false, screens: [shown],
-        timer: unref(setTimeout(() => close(agentId), windowMs)),
+        timer: closeSoon(agentId),
         sampler: unref(setInterval(() => {
           let shows = true;
           try {

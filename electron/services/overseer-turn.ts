@@ -15,7 +15,7 @@ import {
   fetchHermesSessionMessages,
 } from './hermes-client';
 import { HermesConnection, resolveHermesBaseUrl } from '../types/hermes';
-import { keepHermesSession, keptHermesSession, loadState, rememberHermesSessions, saveState, type OverseerAttachment, type OverseerMessage, type OverseerState } from './overseer-store';
+import { conversationRefused as conversationUnread, keepHermesSession, keptHermesSession, loadState, rememberHermesSessions, saveState, type OverseerAttachment, type OverseerMessage, type OverseerState } from './overseer-store';
 import { buildFleetSnapshot } from './overseer-fleet';
 import { composeTurn } from './overseer-prompt';
 import { finishTurn } from './overseer-gate';
@@ -132,6 +132,9 @@ export async function askOverseer(
     }
 
     const state = loadState();
+    // Asked now, it would be answered with nothing of the conversation behind it, and neither could be kept.
+    const unread = conversationUnread(state);
+    if (unread) return { ok: false, reason: 'error', error: `${unread.message}. Your message was not sent.` };
 
     // Recorded before the round trip, not after it. It used to be pushed with
     // the reply, thirty seconds later, so anything that read the history in
@@ -356,20 +359,20 @@ async function askViaLiveSession(
  * The poll loop checks this on every pass, so the turn ends at the next poll
  * rather than at its timeout. The Hermes run itself is already triggered and
  * will finish on the gateway; what stops is Tars waiting for it and posting
- * the result.
+ * the result. Answers whether the pause was saved, as the resume does.
  */
-export function pauseOverseerWatch(): void {
+export function pauseOverseerWatch(): boolean {
   const state = loadState();
   state.paused = true;
-  saveState(state);
   abortTurn = true;
+  return saveState(state);
 }
 
-export function resumeOverseerWatch(): void {
+export function resumeOverseerWatch(): boolean {
   const state = loadState();
   state.paused = false;
-  saveState(state);
   abortTurn = false;
+  return saveState(state);
 }
 
 export function isOverseerWatchPaused(): boolean {

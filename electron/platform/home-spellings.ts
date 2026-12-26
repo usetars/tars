@@ -1,17 +1,16 @@
 /**
- * How a home folder is written where it has to be found again: an error
- * report takes it out of every path and message it carries (the scrub of
- * electron/services/error-reports/report.ts).
+ * How a home folder is written where it has to be found again, to take it out
+ * of a text. An error report did until 2.1.3, which sends no text at all
+ * (electron/services/error-reports/allowed.ts); utils/report-path.ts does.
  *
  * A macOS or Linux home has one spelling, `/Users/somebody`. A Windows home,
  * `C:\Users\somebody`, reaches an error in several: with forward slashes (a
  * file URL, an ES module's stack frame), with its backslashes doubled (a path
  * quoted in JSON), URL-encoded. And its user name is what follows its last
- * backslash, where the scrub took what follows the last `/`, which on Windows
- * was the whole path. Held by error-report-windows-home.test.ts.
+ * backslash.
  */
 
-/** The other spellings of a Windows home; none for a POSIX one, whose scrub stays as it was. */
+/** The other spellings of a Windows home; none for a POSIX one. */
 export function windowsHomeSpellings(home: string): string[] {
   if (!home.includes('\\')) return [];
   const forward = home.replace(/\\/g, '/');

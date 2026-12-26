@@ -26,6 +26,8 @@ const requests: Array<Record<string, unknown>> = [];
 
 /** A body per path for the 200 case, shaped like the gateway's own. */
 function okBody(url: string): unknown {
+  // A file read, in the form the gateway answers it (26/12): an answer without it is no longer taken for an empty file.
+  if (url.startsWith('/api/files/read')) return { data_url: 'data:text/markdown;base64,' };
   if (url.startsWith('/api/status')) return { version: '0.9.0', auth_required: false };
   if (url.includes('/kanban/board')) return { columns: [{ name: 'todo', tasks: [{ id: 't1', title: 'first' }] }] };
   if (url.includes('/kanban/tasks/') && url.endsWith('/comments')) return { ok: true };
@@ -137,8 +139,9 @@ describe('hermes-client, as recorded before the D2 refactor', () => {
         const at = requests.length;
         let result: unknown;
         try { result = await call(); } catch (err) { result = { threw: String(err) }; }
-        // The port is the recorder's, different on every run.
-        const text = JSON.stringify({ result, sent: requests.slice(at) }).split(String(port)).join('<port>');
+        // The port is the recorder's, different on every run, and so is the start of an uploaded file's name.
+        const text = JSON.stringify({ result, sent: requests.slice(at) })
+          .replace(/(\.hermes\/uploads\/)[0-9a-f]{8}-/g, '$1<own>-').split(String(port)).join('<port>');
         results[`${m} ${name}`] = JSON.parse(text);
       }
     }

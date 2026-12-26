@@ -86,20 +86,20 @@ describe('redactSecrets', () => {
   it('catches a bearer token and an api-key header from a verbose curl', () => {
     const curl = [
       `> Authorization: Bearer ${JWT}`,
-      '> x-api-key: 7bQ2xLmR9vTkA4pZ0nWy',
+      '> x-api-key: NotARealKey123456789',
     ].join('\n');
     const out = redactSecrets(curl);
     expect(out).not.toContain(JWT);
-    expect(out).not.toContain('7bQ2xLmR9vTkA4pZ0nWy');
+    expect(out).not.toContain('NotARealKey123456789');
     // The header names survive, so the trace still says what it was doing.
     expect(out).toContain('Authorization: Bearer');
     expect(out).toContain('x-api-key:');
   });
 
   it('catches a settings file printed into the terminal', () => {
-    const json = '{"deepSeekApiKey":"ds3Kq8ZmR2vX7bTnL4pWyE","defaultProjectPath":"/Users/you/proj"}';
+    const json = '{"deepSeekApiKey":"NotARealKey12345678901","defaultProjectPath":"/Users/you/proj"}';
     const out = redactSecrets(json);
-    expect(out).not.toContain('ds3Kq8ZmR2vX7bTnL4pWyE');
+    expect(out).not.toContain('NotARealKey12345678901');
     expect(out).toContain('/Users/you/proj');
   });
 

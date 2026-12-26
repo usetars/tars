@@ -2,6 +2,7 @@ import * as http from 'http';
 import * as https from 'https';
 import * as fs from 'fs';
 import * as path from 'path';
+import { randomUUID } from 'crypto';
 import { HermesConnection, resolveHermesBaseUrl, sessionToken } from '../types/hermes';
 import { DATA_DIR, privatePath } from '../constants';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
@@ -652,7 +653,8 @@ export function safeUploadName(name: string): string {
  * /api/chat/image-upload, which names the file itself and refuses anything
  * that is not an image ("Upload payload must be an image"), and everything
  * else goes through /api/files/upload, which takes the destination path and
- * insists it be absolute or `~`-rooted.
+ * insists it be absolute or `~`-rooted. It writes over what is there, so each
+ * file gets a start of its own: a conversation still names the one before it.
  *
  * Nothing is inlined into the message. The gateway's agent has file tools, so
  * a path is both smaller and more useful than a base64 blob: it can read the
@@ -681,7 +683,7 @@ export async function uploadHermesAttachment(
     : await gatewayCall(conn, '/api/files/upload', {
       method: 'POST',
       timeoutMs: 120_000,
-      body: { path: `~/.hermes/uploads/${name}`, data_url: dataUrl, overwrite: true },
+      body: { path: `~/.hermes/uploads/${randomUUID().slice(0, 8)}-${name}`, data_url: dataUrl, overwrite: true },
     });
 
   if (status >= 300) return refused(status, errorDetail(status, body).slice(0, 200));
@@ -862,9 +864,13 @@ export async function appendHermesMemory(
     return { success: false, error: `Could not read ${name}: HTTP ${read.status}` };
   }
 
-  const existing = read.status === 404
-    ? ''
-    : decodeDataUrl((read.body as Record<string, unknown> | null)?.data_url);
+  // An answer in another form is not an empty file: what is sent below replaces the whole memory.
+  const held = read.status === 404 ? 'data:;base64,' : (read.body as Record<string, unknown> | null)?.data_url;
+  if (typeof held !== 'string' || !/^data:[^,]*;base64,/.test(held)) {
+    return { success: false, error: `Hermes gave ${name} back in a form Tars does not know: nothing was written` };
+  }
+
+  const existing = decodeDataUrl(held);
   const separator = existing.trim() ? (existing.endsWith('\n') ? '\n' : '\n\n') : '';
   const next = `${existing}${separator}${trimmed}\n`;
 

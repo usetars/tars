@@ -1,7 +1,7 @@
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
-import { execCliSync, cliFailureText, CliNotRunnableError } from './cli-exec';
+import { execCli, cliFailureText, CliNotRunnableError, MCP_COMMAND } from './cli-exec';
 import type { AppSettings } from '../types';
 import { keyEnvFor } from '../services/cli-keys';
 import { DATA_DIR } from '../constants';
@@ -17,7 +17,8 @@ import type {
 } from './cli-provider';
 import { servedPathMatches, shellQuote } from './cli-provider';
 import { geminiRoleArgs } from '../services/mcp-roles';
-import { writeSharedJsonSync } from '../utils/shared-file';
+import { updateSharedJsonSync, writeSharedJsonSync } from '../utils/shared-file';
+import { addMcpServerToJson } from '../utils/mcp-json';
 
 export class GeminiProvider implements CLIProvider {
   readonly id = 'gemini' as const;
@@ -159,27 +160,6 @@ export class GeminiProvider implements CLIProvider {
 
     const settingsPath = path.join(this.configDir, 'settings.json');
 
-    if (!fs.existsSync(this.configDir)) {
-      fs.mkdirSync(this.configDir, { recursive: true });
-    }
-
-    let settings: {
-      hooks?: Record<string, Array<{ matcher?: string; hooks: Array<{ type: string; command: string; timeout?: number }> }>>;
-      [key: string]: unknown;
-    } = {};
-
-    if (fs.existsSync(settingsPath)) {
-      try {
-        settings = JSON.parse(fs.readFileSync(settingsPath, 'utf-8'));
-      } catch {
-        settings = {};
-      }
-    }
-
-    if (!settings.hooks) {
-      settings.hooks = {};
-    }
-
     const hookFiles = [
       { type: 'AfterTool', file: 'post-tool-use.sh', matcher: '*' },
       { type: 'AfterAgent', file: 'on-stop.sh', matcher: undefined },
@@ -200,33 +180,30 @@ export class GeminiProvider implements CLIProvider {
     const specs = hookFiles.map(({ type, file, matcher }) => ({
       type, rel: `gemini/${file}`, matcher, ...(type === 'BeforeAgent' ? { formerTypes: ['UserPromptSubmit'] } : {}),
     }));
-    let updated = mergeShHooks(settings.hooks as HookTable, specs, hooksDir, this.configDir, 10000);
-
-    // The agent token through Gemini's environment redaction, as on win32.
-    if (allowAgentToken(settings)) updated = true;
-
-    if (updated) {
-      writeSharedJsonSync(settingsPath, settings);
-      console.log('Gemini hooks configured/updated in', settingsPath);
-    } else {
-      console.log('Gemini hooks already configured');
-    }
+    // A file that is not JSON is the person's: left as it is, as on win32. It was replaced by the hooks alone, at each start.
+    type Settings = { hooks?: HookTable; security?: Record<string, unknown>; [key: string]: unknown };
+    const outcome = updateSharedJsonSync<Settings>(settingsPath, current => {
+      const settings: Settings = current ?? {};
+      const updated = mergeShHooks(settings.hooks ??= {}, specs, hooksDir, this.configDir, 10000);
+      // The agent token through Gemini's environment redaction, as on win32.
+      return allowAgentToken(settings) || updated ? settings : undefined;
+    });
+    if (outcome === 'written') console.log('Gemini hooks configured/updated in', settingsPath);
+    else if (outcome === 'unchanged') console.log('Gemini hooks already configured');
+    else console.warn(`Gemini hooks not configured: ${settingsPath} ${outcome === 'unreadable' ? 'is not valid JSON, left untouched' : 'kept changing'}`);
   }
 
   async registerMcpServer(name: string, command: string, args: string[]): Promise<void> {
     // Try gemini mcp add first (proper CLI registration)
     try {
-      // execFileSync passes argv as a structured array, so name/command/args are
+      // execCli passes argv as a structured array, so name/command/args are
       // never seen by a shell. The previous form wrapped each arg in double
       // quotes and handed the whole line to execSync (/bin/sh -c), where
       // $(...) and backticks inside an argument are still expanded - and one of
       // those args is `tasmaniaServerPath` straight out of app-settings.json.
-      // execCliSync resolves the name first: on Windows gemini is an npm
+      // execCli resolves the name first: on Windows gemini is an npm
       // gemini.cmd, which a bare name never finds.
-      execCliSync('gemini', ['mcp', 'add', '-s', 'user', name, command, ...args], {
-        encoding: 'utf-8',
-        stdio: 'pipe',
-      });
+      await execCli('gemini', ['mcp', 'add', '-s', 'user', name, command, ...args], MCP_COMMAND);
       console.log(`[gemini] Registered MCP server ${name} via gemini mcp add`);
       return;
     } catch (err) {
@@ -234,41 +211,18 @@ export class GeminiProvider implements CLIProvider {
       console.warn(`[gemini] gemini mcp add failed (${cliFailureText(err)}), writing settings.json instead`);
     }
 
-    const settingsPath = path.join(this.configDir, 'settings.json');
-
-    if (!fs.existsSync(this.configDir)) {
-      fs.mkdirSync(this.configDir, { recursive: true });
-    }
-
-    let settings: { mcpServers?: Record<string, unknown>; [key: string]: unknown } = {};
-    if (fs.existsSync(settingsPath)) {
-      try {
-        settings = JSON.parse(fs.readFileSync(settingsPath, 'utf-8'));
-      } catch {
-        settings = {};
-      }
-    }
-
-    if (!settings.mcpServers) {
-      settings.mcpServers = {};
-    }
-
-    (settings.mcpServers as Record<string, unknown>)[name] = { command, args };
-    writeSharedJsonSync(settingsPath, settings);
+    addMcpServerToJson(path.join(this.configDir, 'settings.json'), name, { command, args });
     console.log(`[gemini] Registered MCP server ${name} in settings.json (fallback)`);
   }
 
   async removeMcpServer(name: string): Promise<void> {
     // Try gemini mcp remove first
     try {
-      // execFileSync, for the same reason the add path above uses it: a shell
+      // execCli, for the same reason the add path above uses it: a shell
       // string here would expand $(...) and backticks inside the name. The add
       // path was fixed and its sibling a few lines below was not, which is the
       // whole shape of this bug class.
-      execCliSync('gemini', ['mcp', 'remove', '-s', 'user', name], {
-        encoding: 'utf-8',
-        stdio: 'pipe',
-      });
+      await execCli('gemini', ['mcp', 'remove', '-s', 'user', name], MCP_COMMAND);
     } catch (err) {
       // Not registered is fine; a gemini that cannot be started is said.
       if (err instanceof CliNotRunnableError) console.warn(`[gemini] gemini mcp remove not run: ${err.message}`);

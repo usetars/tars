@@ -34,7 +34,7 @@ const MASKED_KEY = /sk-ant-\.\.\.([^\s\x1b]{1,20})/g;
  */
 export function keysHandedToClaude(settings: Partial<AppSettings>, tarsToken?: string): string[] {
   const keys = [settings.deepSeekApiKey, settings.openRouterApiKey, settings.moonshotApiKey, settings.zhipuApiKey,
-    settings.minimaxApiKey, settings.ollamaCloudApiKey, tarsToken];
+    settings.minimaxApiKey, settings.ollamaCloudApiKey, settings.mimoApiKey, tarsToken];
   return [...new Set(keys.filter((k): k is string => typeof k === 'string' && k.trim().length > 0).map(k => k.trim()))];
 }
 
@@ -98,8 +98,8 @@ export function withoutRejectedTails<T>(config: T | undefined, keys: string[]): 
   return { ...config, customApiKeyResponses: { ...responses, rejected: kept } } as T;
 }
 
-/** Beside a .claude.json: the single backup Claude Code still restores from, and a write of its own it never finished. */
-const BESIDE = /^\.claude\.json\.(?:backup|tmp\.\d+\.[0-9a-f]+)$/;
+/** Beside a .claude.json: the single backup Claude Code still restores from, Tars's (utils/shared-file.ts), and a write Claude Code never finished. */
+const BESIDE = /^\.claude\.json\.(?:backup|tars-backup-\d{4}-\d\d-\d\d|tmp\.\d+\.[0-9a-f]+)$/;
 /** In the `backups/` folder of its config home: one backup a minute at most, the last five kept. */
 const BACKED_UP = /^\.claude\.json\.backup\.\d+$/;
 
@@ -174,7 +174,7 @@ export function dropRejectedTails(keys: string[], files: string[] = claudeConfig
       continue;
     }
     try {
-      const outcome = updateSharedJsonSync<Record<string, unknown>>(file, config => withoutRejectedTails(config, keys));
+      const outcome = updateSharedJsonSync<Record<string, unknown>>(file, config => withoutRejectedTails(config, keys), { copy: false });
       if (outcome === 'written') cleaned++;
       else if (outcome === 'busy' || outcome === 'unreadable') console.warn(`[key-fragments] ${file} left as it is: ${outcome}`);
     } catch (err) {

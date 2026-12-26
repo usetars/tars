@@ -22,6 +22,7 @@ export class ZhipuProvider implements CLIProvider {
   readonly id = 'zhipu' as const;
   readonly displayName = 'ZhipuAI (GLM)';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   /** OpenRouter-style ids ('vendor/model') are only valid via OpenRouter.
@@ -35,6 +36,7 @@ export class ZhipuProvider implements CLIProvider {
 
   getModels(): ProviderModel[] {
     return [
+      { id: 'z-ai/glm-4.6', name: 'GLM-4.6', description: 'Flagship • ZhipuAI' },
       { id: 'zhipuai/glm-4.6', name: 'GLM-4.6', description: 'Flagship • ZhipuAI' },
       { id: 'zhipuai/glm-4.5', name: 'GLM-4.5', description: 'General • ZhipuAI' },
       { id: 'zhipuai/glm-4-plus', name: 'GLM-4 Plus', description: 'Advanced • ZhipuAI' },

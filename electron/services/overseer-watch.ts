@@ -7,6 +7,7 @@ import {
   DEFAULT_WATCH_INTERVAL_MS,
   MIN_WATCH_INTERVAL_MS,
   MAX_WATCH_INTERVAL_MS,
+  conversationRefused,
   loadState,
   saveState,
   type OverseerMessage,
@@ -76,11 +77,12 @@ function detectFleetChange(prev: FleetSnapshot | null, next: FleetSnapshot, long
  * round trip when something actually changed. Returns the resulting briefing
  * message, or null when there was nothing to ask about (including: paused,
  * or a user turn is already in flight - the timer must never race a live
- * conversation for the one standing cron job).
+ * conversation for the one standing cron job). Nor when nobody can read the
+ * conversation now: whether the watch is paused is in it.
  */
 export async function watchTick(): Promise<OverseerMessage | null> {
   const state = loadState();
-  if (state.paused || isOverseerBusy()) return null;
+  if (conversationRefused(state) || state.paused || isOverseerBusy()) return null;
 
   const snapshot = await buildFleetSnapshot();
   const longRunningReported = new Set(state.longRunningReported);
@@ -199,8 +201,11 @@ export async function applyOverseerModel(
   return setHermesModel(conn, { provider, model });
 }
 
+/** Throws when nobody can read the settings now: nothing is changed then. */
 export function setOverseerSettings(patch: Partial<OverseerSettings>): OverseerSettings {
   const state = loadState();
+  const refused = conversationRefused(state);
+  if (refused) throw refused;
   const next: OverseerSettings = {
     watchIntervalMs: clampInterval(patch.watchIntervalMs ?? state.settings.watchIntervalMs),
     model: patch.model ?? state.settings.model,

@@ -80,24 +80,19 @@ export class ReportBudget {
 
   /** Whether a report of this error may leave now; counts it when it may. An agent tool error is held to its share too. */
   admit(fingerprint: string, kind?: string): boolean {
-    return this.admitAt(fingerprint, kind) !== null;
-  }
-
-  /** As admit(), with the moment it was counted at, which refund() takes; null when it may not leave. */
-  admitAt(fingerprint: string, kind?: string): number | null {
     const now = this.now();
     const since = now - DAY_MS;
     this.state.sent = this.state.sent.filter(t => t > since);
     this.state.toolSent = (this.state.toolSent ?? []).filter(t => t > since);
     for (const [fp, t] of Object.entries(this.state.seen)) if (t <= since) delete this.state.seen[fp];
-    if (this.state.sent.length >= REPORTS_PER_DAY || fingerprint in this.state.seen) return null;
+    if (this.state.sent.length >= REPORTS_PER_DAY || fingerprint in this.state.seen) return false;
     const tool = kind === 'agent-tool';
-    if (tool && this.state.toolSent.length >= AGENT_TOOL_PER_DAY) return null;
+    if (tool && this.state.toolSent.length >= AGENT_TOOL_PER_DAY) return false;
     this.state.sent.push(now);
     if (tool) this.state.toolSent.push(now);
     this.state.seen[fingerprint] = now;
     this.write();
-    return now;
+    return true;
   }
 
   /** Keeps a report's answer as the last one: its kind, and Sentry's HTTP status (0 when none came). */
@@ -105,18 +100,6 @@ export class ReportBudget {
     const last = lastOf({ at: this.now(), kind, status });
     if (!last) return;
     this.state.last = last;
-    this.write();
-  }
-
-  /**
-   * Gives back what admit() counted, for a report that did not leave after
-   * all (Sentry could not be reached): a diagnostic the user tries again
-   * after a failure must not read "already sent".
-   */
-  refund(fingerprint: string, at: number): void {
-    const index = this.state.sent.lastIndexOf(at);
-    if (index !== -1) this.state.sent.splice(index, 1);
-    if (this.state.seen[fingerprint] === at) delete this.state.seen[fingerprint];
     this.write();
   }
 

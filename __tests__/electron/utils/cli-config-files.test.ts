@@ -30,12 +30,17 @@ import { parse as parseToml } from 'smol-toml';
  *     `[mcp_servers."a=b"]`), a dotted key with spaces, an array of tables `[[profiles]]`, a header with a comment.
  *     And a line of a value (`  [1, 2],`, `["a", "b"]`, `]`) taken for a header ends the table too early.
  * F6. (L1) A file that does not parse once written is left so: the read after the rename is never acted on.
+ *
+ * The comments of the person (26/12), written before the fix:
+ * F7. The comments between the last key of the table taken out and the next header go with it, though they speak of
+ *     what follows; a comment at the file's end too. Over-correction: a comment among the table's own keys, or inside
+ *     one of its values, stays behind; or the blank lines after the table pile up, one more at each registration.
  */
 
-vi.mock('child_process', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('child_process')>()),
+vi.mock('../../../electron/core/held-exec', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../electron/core/held-exec')>()),
   // No CLI here: every provider takes its file fallback, as when `codex mcp remove` cannot run.
-  execFileSync: () => { throw Object.assign(new Error('spawn codex ENOENT'), { code: 'ENOENT' }); },
+  execFileHeldAsync: async () => { throw Object.assign(new Error('spawn codex ENOENT'), { code: 'ENOENT' }); },
 }));
 type Handler = (event: unknown, params: Record<string, unknown>) => Promise<{ success?: boolean; error?: string }>;
 const handlers = vi.hoisted(() => new Map<string, Handler>());
@@ -70,7 +75,7 @@ const read = (file: string) => fs.readFileSync(file, 'utf8');
 /** What a CLI does when it keeps a setting of its own: a table added at the file's end. */
 const cliAppends = (file: string) => fs.appendFileSync(file, '[notice]\nhide_full_access_warning = true\n');
 
-beforeAll(() => registerMcpConfigHandlers());
+beforeAll(() => registerMcpConfigHandlers(async () => null));
 beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -143,15 +148,41 @@ describe('F5. every header is one, whatever its key holds, and no value line is'
   });
 });
 
+describe('F7. the comments after a table taken out are kept', () => {
+  const VAULT = '[mcp_servers.claude-mgr-vault]\n# the vault\ncommand = "node"\nargs = [\n  # its bundle\n  "/v.js",\n]\n';
+  it.each([
+    ['before the next header', '\n# My own models.\n# Ask before changing.\n[tui]\nnotice = true\n', '# My own models.\n# Ask before changing.\n[tui]\nnotice = true\n'],
+    ['with a blank line after them', '# My own models.\n\n[tui]\nnotice = true\n', '# My own models.\n\n[tui]\nnotice = true\n'],
+    ['at the end of the file', '\n# The end.\n\n', '# The end.\n'],
+    ['none: no blank line stays behind', '\n\n[tui]\nnotice = true\n', '[tui]\nnotice = true\n'],
+  ])('%s', (_where, after, kept) => {
+    expect(removeTomlTable(`model = "x"\n\n${VAULT}${after}`, 'mcp_servers.claude-mgr-vault')).toBe(`model = "x"\n\n${kept}`);
+  });
+
+  it('codex, its server registered twice: each comment there once, in its place', async () => {
+    seed(codexFile(), BEFORE.replace('[tui]', '\n# My own screen.\n[tui]'));
+    const codex = new CodexProvider();
+    for (const program of ['/new/node', '/newer/node']) {
+      await codex.registerMcpServer('claude-mgr-vault', program, ['/v.js'], ['CLAUDE_AGENT_ID']);
+    }
+    const text = read(codexFile());
+    expect(text.match(/# My own screen\./g)).toHaveLength(1);
+    expect(text).toContain('# My own screen.\n[tui]\nnotice = true\n');
+    expect(text).toContain('/newer/node');
+    expect(() => parseToml(text)).not.toThrow();
+  });
+});
+
 describe('F6. a file that does not parse once written is put back', () => {
   it('as it was, when there was one; gone, when there was none', () => {
-    // A parse that passes the text before the rename and fails the file read after it: another writer, between.
-    const failsTheSecondTime = () => { let calls = 0; return () => { if (++calls > 1) throw new Error('not TOML'); }; };
+    // A parse that passes what is read before the rename (the file there was, the text) and fails the file read after it:
+    // another writer, between.
+    const failsAfter = (passes: number) => { let calls = 0; return () => { if (++calls > passes) throw new Error('not TOML'); }; };
     seed(codexFile(), 'model = "x"\n');
-    expect(updateSharedTextSync(codexFile(), () => 'model = "y"\n', { parse: failsTheSecondTime() })).toBe('refused');
+    expect(updateSharedTextSync(codexFile(), () => 'model = "y"\n', { parse: failsAfter(2) })).toBe('refused');
     expect(read(codexFile())).toBe('model = "x"\n');
     const fresh = path.join(os.homedir(), '.codex', 'fresh.toml');
-    expect(updateSharedTextSync(fresh, () => 'model = "y"\n', { parse: failsTheSecondTime() })).toBe('refused');
+    expect(updateSharedTextSync(fresh, () => 'model = "y"\n', { parse: failsAfter(1) })).toBe('refused');
     expect(fs.existsSync(fresh)).toBe(false);
   });
 });

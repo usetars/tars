@@ -179,7 +179,11 @@ export function registerOverseerHandlers(): void {
     if (isOverseerBusy()) {
       return { success: false, cleared: 0, error: 'The overseer is answering right now. Try again in a moment.' };
     }
-    return { success: true, ...clearOverseerHistory() };
+    try {
+      return { success: true, ...clearOverseerHistory() };
+    } catch (err) {
+      return { success: false, cleared: 0, error: err instanceof Error ? err.message : String(err) };
+    }
   });
 
   ipcMain.handle('overseer:fleet', async () => buildFleetSnapshot());
@@ -189,13 +193,11 @@ export function registerOverseerHandlers(): void {
   });
 
   ipcMain.handle('overseer:pause', async () => {
-    pauseOverseerWatch();
-    return { success: true, paused: true };
+    return { success: pauseOverseerWatch(), paused: isOverseerWatchPaused() };
   });
 
   ipcMain.handle('overseer:resume', async () => {
-    resumeOverseerWatch();
-    return { success: true, paused: false };
+    return { success: resumeOverseerWatch(), paused: isOverseerWatchPaused() };
   });
 
   ipcMain.handle('overseer:watchStatus', async () => ({
@@ -210,7 +212,12 @@ export function registerOverseerHandlers(): void {
     AUTO_ACTION_RULES.map(r => ({ id: r.id, label: r.label, description: r.description })));
 
   ipcMain.handle('overseer:setSettings', async (_event, patch: Partial<OverseerSettings>) => {
-    const settings = setOverseerSettings(patch ?? {});
+    let settings: OverseerSettings;
+    try {
+      settings = setOverseerSettings(patch ?? {});
+    } catch (err) {
+      return { success: false, settings: getOverseerSettings(), error: err instanceof Error ? err.message : String(err) };
+    }
     // Choosing a model has to reach the gateway, not just this file: the
     // overseer runs on whatever the gateway's main slot is set to.
     if ((patch?.provider || patch?.model) && settings.provider && settings.model) {

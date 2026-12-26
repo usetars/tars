@@ -3,6 +3,7 @@ import { hasClaudeHooks, resetHooksHeard, typedOnlyAtRest } from './end-of-turn'
 import { keyPrintOf } from '../services/cli-keys';
 import { readAppSettingsFromDisk } from '../providers/cli-provider';
 import { agentRecovered, reportEvent } from '../services/event-reports';
+import { withoutResumeNote } from '../services/crash-resume';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -39,14 +40,15 @@ import { scheduleTick } from '../utils/agents-tick';
 import { getTasmaniaStatus } from '../services/tasmania-client';
 import { trustAgainInAccount } from '../services/claude-accounts/launch';
 import { emitAgentStatus } from '../services/agent-events';
-import { waitForEndpointProxy } from '../services/traces-runtime';
+import { serviceRefusal, waitForEndpointProxy } from '../services/traces-runtime';
 import { agentStatusOnExit } from './quit-state';
 import { clearStop, watchEnds } from './agent-stop';
 import { wakeFromSleep } from './agent-asleep';
 import { clearNoTerminal, markNoTerminal } from './no-terminal';
 import { currentApiCall } from '../services/api-routes/call-context';
 import { isRest } from './waiting';
-import { reportAgentToolError, reportHandledError, taskNeverStarted } from '../services/error-reports/handled';
+import { reportAgentToolError, taskNeverStarted } from '../services/error-reports/handled';
+import { logLocally } from '../services/local-log';
 import { UNKNOWN_TOOL } from '../services/error-reports/report';
 import { trustSpellings, trustsTooMuch } from '../utils/trust-too-much';
 import { readProgramStatus, forgetProgramStatus } from '../services/program-status';
@@ -966,6 +968,16 @@ export function loadAgents() {
       // A permission question held for the window died with the CLI that asked.
       agent.permissionAsk = undefined;
       agent.restPending = undefined;
+      // Until 2.0.7 the note of a resume after an abrupt stop replaced its role, which every session start shows, a
+      // summary of the conversation included: it read of a new stop each time (BAC-1253). Off the file too. The note
+      // alone: what somebody wrote around it in the edit form is the agent's role.
+      if (typeof agent.savedPrompt === 'string') {
+        const role = withoutResumeNote(agent.savedPrompt);
+        if (role !== agent.savedPrompt) {
+          agent.savedPrompt = role.trim() ? role : undefined;
+          markAgentsDirty();
+        }
+      }
       // `output` is typed as required but is runtime state: nothing writes it
       // to agents.json, so every agent read back from disk arrives without it.
       // Consumers that trusted the type crashed - fleetSummary did
@@ -1231,12 +1243,13 @@ export function armTaskStartWatch(agent: AgentStatus, ptyId: string | undefined,
     // that dispatched it hang off.
     scheduleTick();
     emitAgentStatus(live.id);
-    // And in the reports, when they are on: never the agent's name or the task's words.
+    // And in the reports, when they are on and an agent's tool delivered it; else in the local log. Never the agent's
+    // name or the task's words.
     const cli = getProvider(live.provider).id;
     if (deliveredBy?.fromMcp && deliveredBy.agentId) {
       reportAgentToolError({ code: 'never-started', tool: deliveredBy.tool ?? UNKNOWN_TOOL, cli });
     } else {
-      reportHandledError(taskNeverStarted(cli, TASK_START_GRACE_MS));
+      logLocally(taskNeverStarted(cli, TASK_START_GRACE_MS));
     }
   }, TASK_START_GRACE_MS);
   // A pending check must never be the reason the app cannot quit.
@@ -1558,6 +1571,12 @@ export async function launchIntoTerminal(
   start: Launch,
   opts: AgentTerminals & { delayMs?: number; ready?: (ptyProcess: pty.IPty) => Promise<void> },
 ): Promise<pty.IPty> {
+  // Nor into a shell opened before: the line names a model for the service the agent runs on, which Tars may not know.
+  const unknown = serviceRefusal(agent.id);
+  if (unknown) {
+    markNoTerminal(agent, unknown, saveAgents);
+    throw unknown;
+  }
   // A CLI started here owes nothing of one started before it in this terminal:
   // a bot's relaunch carries the guide section in its command, and the next
   // message gave it again, with the memory as it was then (the Audit's L-B and

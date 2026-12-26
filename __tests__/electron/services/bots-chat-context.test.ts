@@ -60,8 +60,8 @@ describe('a chat named from Slack or Discord', () => {
     const saidDiscord: string[] = [];
     await sendToSuperAgentFromDiscord('D42', '#3 ship it', async (m: string) => { saidDiscord.push(m); }, {} as AppSettings);
     expect(toChat).toEqual([
-      { chatId: 'rel', text: '[FROM SLACK - Use send_slack MCP tool to respond!] ship it', opts: { sender: { kind: 'channel', channel: 'Slack' } } },
-      { chatId: 'rel', text: '[FROM DISCORD channel_id=D42 - Use send_discord MCP tool with channel_id="D42" to respond!] ship it', opts: { sender: { kind: 'channel', channel: 'Discord' } } },
+      { chatId: 'rel', text: '[FROM SLACK - Use send_slack MCP tool to respond!] ship it', opts: { sender: { kind: 'channel', channel: 'Slack', channelId: 'C1' } } },
+      { chatId: 'rel', text: '[FROM DISCORD channel_id=D42 - Use send_discord MCP tool with channel_id="D42" to respond!] ship it', opts: { sender: { kind: 'channel', channel: 'Discord', channelId: 'D42' } } },
     ]);
     expect(saidSlack.at(-1)).toMatch(/^:crown: \[tars #3 Release\] Passed to chat #3 "Release"\.$/);
     expect(saidDiscord.at(-1)).toMatch(/^👑 \[tars #3 Release\] Passed to chat #3 "Release"\.$/);

@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { safeGitSync } from '../utils/safe-git';
+import { safeGit, safeGitSync } from '../utils/safe-git';
 import { worktreeFolderOf } from '../utils/worktree-path';
 import { isUnder, samePath } from '../platform/path-compare';
 import { worktreeBeingRemoved } from './worktree-removing';
@@ -42,53 +42,64 @@ function realOf(p: string): string | undefined {
   }
 }
 
+/** What git says there, while the rest of Tars runs; undefined when it cannot say. */
+async function askGit(folder: string, args: string[]): Promise<string | undefined> {
+  try {
+    return (await safeGit(folder, args, C_LOCALE)).stdout.trim();
+  } catch {
+    return undefined;
+  }
+}
+
 /** Read-only: what the value names in the project, and what is there. */
-export function lookAtWorktree(projectPath: string, value: string): WorktreeLook | WorktreeRefusal {
-  if (typeof value !== 'string') return { code: 'worktree_invalid', error: 'An agent\'s worktree is named by a string: its folder\'s name under .worktrees, or its full path.' };
+export async function lookAtWorktree(projectPath: string, value: string): Promise<WorktreeLook | WorktreeRefusal> {
+  return (await lookWithBranch(projectPath, value)).look;
+}
+
+/** The same, and the branch a checkout there is on: none when detached or unread. */
+async function lookWithBranch(projectPath: string, value: string): Promise<{ look: WorktreeLook | WorktreeRefusal; branch?: string }> {
+  if (typeof value !== 'string') return { look: { code: 'worktree_invalid', error: 'An agent\'s worktree is named by a string: its folder\'s name under .worktrees, or its full path.' } };
   const named = worktreeFolderOf(projectPath, value);
-  if ('code' in named) return named;
+  if ('code' in named) return { look: named };
   const { folder, name } = named;
   // A folder git is deleting for an agent just removed would be taken below, and its files go with the removal (BAC-647).
-  if (worktreeBeingRemoved(folder)) return { code: 'worktree_busy', error: `The worktree at ${folder} is still being deleted: try again once it is gone.` };
+  const busy = (): { look: WorktreeRefusal } => ({ look: { code: 'worktree_busy', error: `The worktree at ${folder} is still being deleted: try again once it is gone.` } });
+  if (worktreeBeingRemoved(folder)) return busy();
   let stat: fs.Stats;
   try {
     stat = fs.lstatSync(folder);
   } catch {
-    return { outcome: 'missing', worktreePath: folder, branchName: name };
+    return { look: { outcome: 'missing', worktreePath: folder, branchName: name } };
   }
   // A link, or a folder under one, that leads out of the project's .worktrees: its target is where the agent would
   // write, and the name only says where the link is.
   const root = realOf(path.resolve(projectPath, '.worktrees'));
   const real = realOf(folder);
   if (stat.isSymbolicLink() || !root || !real || !isUnder(real, root)) {
-    return { code: 'worktree_outside', error: `${folder} leads outside ${path.join(projectPath, '.worktrees')}: an agent's worktree is a folder inside it.` };
+    return { look: { code: 'worktree_outside', error: `${folder} leads outside ${path.join(projectPath, '.worktrees')}: an agent's worktree is a folder inside it.` } };
   }
-  if (!stat.isDirectory()) return { code: 'worktree_not_checkout', error: `${folder} is a file, not a folder.` };
+  if (!stat.isDirectory()) return { look: { code: 'worktree_not_checkout', error: `${folder} is a file, not a folder.` } };
   // A git checkout's top: git names this very folder. An old folder holding others (`.worktrees/feat`) is inside the
   // project's own checkout, whose top is the project.
-  let top: string | undefined;
-  try {
-    top = realOf(safeGitSync(folder, ['rev-parse', '--show-toplevel'], C_LOCALE).trim());
-  } catch {
-    top = undefined;
-  }
+  const said = await askGit(folder, ['rev-parse', '--show-toplevel']);
+  const top = said ? realOf(said) : undefined;
   if (!top || !samePath(top, real)) {
     return {
-      code: 'worktree_not_checkout',
-      error: `${folder} is a folder, but not a git checkout of its own (a clone or a worktree): Tars does not hand an agent a folder like this one. Name the clone or the worktree itself.`,
+      look: {
+        code: 'worktree_not_checkout',
+        error: `${folder} is a folder, but not a git checkout of its own (a clone or a worktree): Tars does not hand an agent a folder like this one. Name the clone or the worktree itself.`,
+      },
     };
   }
-  let branch = '';
-  try {
-    branch = safeGitSync(folder, ['rev-parse', '--abbrev-ref', 'HEAD'], C_LOCALE).trim();
-  } catch {
-    branch = '';
-  }
+  const head = await askGit(folder, ['rev-parse', '--abbrev-ref', 'HEAD']);
+  const branch = head && head !== 'HEAD' ? head : undefined;
+  // Asked again: its removal may have begun while git answered.
+  if (worktreeBeingRemoved(folder)) return busy();
   // As the disk spells it: on a Mac's disk, which ignores case, a name typed in another case is the same folder, and
   // the record, which samePath compares by case there, must say it the one way (the Audit's Low 1 on #952).
   const spelled = path.join(path.resolve(projectPath, '.worktrees'), path.relative(root, real));
   // Detached, or a checkout with no commit yet: the folder's name stands for it, as the record's note.
-  return { outcome: 'existing', worktreePath: spelled, branchName: branch && branch !== 'HEAD' ? branch : name };
+  return { look: { outcome: 'existing', worktreePath: spelled, branchName: branch ?? name }, branch };
 }
 
 /**
@@ -96,7 +107,7 @@ export function lookAtWorktree(projectPath: string, value: string): WorktreeLook
  * Refused, nothing is written.
  */
 export async function settleWorktree(projectPath: string, value: string, opts: { create?: boolean } = {}): Promise<SettledWorktree | WorktreeRefusal> {
-  const look = lookAtWorktree(projectPath, value);
+  const look = await lookAtWorktree(projectPath, value);
   if ('code' in look) return look;
   if (look.outcome === 'existing') return look;
   const { worktreePath, branchName } = look;
@@ -159,27 +170,25 @@ const LIST_DEPTH = 3;
  * top (a worktree of the project's repository, or a clone) with its branch, each plain folder on the way to them, and
  * each link. Never inside a checkout; names starting with a dot (Tars's own lock and log) are left out. Read only.
  */
-export function listWorktreeFolders(projectPath: string, agentsInProject: Array<{ id: string; worktreePath?: string }> = []): WorktreeFolder[] {
+export async function listWorktreeFolders(projectPath: string, agentsInProject: Array<{ id: string; worktreePath?: string }> = []): Promise<WorktreeFolder[]> {
   const root = path.resolve(projectPath, '.worktrees');
   if (!fs.existsSync(root)) return [];
   // The project's own worktrees, with their branches, in one git call.
   const ofProject = new Map<string, string | undefined>();
-  try {
-    let at: string | undefined;
-    for (const line of safeGitSync(projectPath, ['worktree', 'list', '--porcelain'], C_LOCALE).split('\n')) {
-      if (line.startsWith('worktree ')) {
-        at = realOf(line.slice('worktree '.length).trim());
-        if (at) ofProject.set(at, undefined);
-      } else if (line.startsWith('branch ') && at) {
-        ofProject.set(at, line.slice('branch '.length).trim().replace(/^refs\/heads\//, ''));
-      }
+  // No repository there: every checkout is a clone or a folder.
+  const listed = await askGit(projectPath, ['worktree', 'list', '--porcelain']) ?? '';
+  let at: string | undefined;
+  for (const line of listed.split('\n')) {
+    if (line.startsWith('worktree ')) {
+      at = realOf(line.slice('worktree '.length).trim());
+      if (at) ofProject.set(at, undefined);
+    } else if (line.startsWith('branch ') && at) {
+      ofProject.set(at, line.slice('branch '.length).trim().replace(/^refs\/heads\//, ''));
     }
-  } catch {
-    // No repository there: every checkout is a clone or a folder.
   }
   const found: WorktreeFolder[] = [];
   const usedBy = (folder: string) => agentsInProject.filter(a => a.worktreePath && samePath(a.worktreePath, folder)).map(a => a.id);
-  const walk = (dir: string, depth: number) => {
+  const walk = async (dir: string, depth: number): Promise<void> => {
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -203,21 +212,19 @@ export function listWorktreeFolders(projectPath: string, agentsInProject: Array<
       }
       // A checkout's top that is not one of the project's worktrees: a clone (its own .git folder), or a worktree of
       // another repository (a .git file).
-      const look = lookAtWorktree(projectPath, folder);
+      const { look, branch } = await lookWithBranch(projectPath, folder);
       if ('outcome' in look && look.outcome === 'existing') {
-        let branch = '';
-        try { branch = safeGitSync(folder, ['rev-parse', '--abbrev-ref', 'HEAD'], C_LOCALE).trim(); } catch { branch = ''; }
         let ownGit = false;
         try { ownGit = fs.lstatSync(path.join(folder, '.git')).isDirectory(); } catch { ownGit = false; }
-        found.push({ name, worktreePath: folder, kind: ownGit ? 'clone' : 'worktree', ...(branch && branch !== 'HEAD' ? { branch } : {}), usedBy: usedBy(folder) });
+        found.push({ name, worktreePath: folder, kind: ownGit ? 'clone' : 'worktree', ...(branch ? { branch } : {}), usedBy: usedBy(folder) });
         continue;
       }
       found.push({ name, worktreePath: folder, kind: 'folder', usedBy: usedBy(folder) });
       // Down only through a folder that holds folders alone (feat/ holding feat/x): one with files of its own is an old
       // copy, whose every subfolder would be read and listed (the Audit's Low 3 on #952).
-      if (depth < LIST_DEPTH && holdsFoldersOnly(folder)) walk(folder, depth + 1);
+      if (depth < LIST_DEPTH && holdsFoldersOnly(folder)) await walk(folder, depth + 1);
     }
   };
-  walk(root, 1);
+  await walk(root, 1);
   return found;
 }

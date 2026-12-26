@@ -42,15 +42,19 @@ const KEEP_ALIVE_GRACE_MS = 55_000;
 export { emitAgentStatus } from './agent-events';
 import { agentStatusEmitter } from './agent-events';
 import { inApiCall } from './api-routes/call-context';
-import { apiAnswerReports, reportAgentToolError, reportHandledError } from './error-reports/handled';
+import { apiAnswerReports, reportAgentToolError } from './error-reports/handled';
+import { logLocally } from './local-log';
 import { TOOL_TOPIC } from './agent-guide';
 import { agents } from '../core/agent-manager';
+import { noteToolsCall } from '../core/tools-heard';
 import { getProvider } from '../providers';
 import { apiAnswerForError } from '../core/pty-pool';
 import { findPortHolder, holderWords, type PortHolder } from './port-holder';
 export { agentStatusEmitter };
 
 let apiServer: http.Server | null = null;
+/** Whether the local API listens now. */
+export const apiAnswers = (): boolean => apiServer?.listening === true;
 let apiToken: string | null = null;
 
 const RETRY_DELAYS_MS = retryDelaysMs();
@@ -471,6 +475,7 @@ export function startApiServer(
           hermesGateway: caller.ok ? caller.hermesGateway : undefined,
           traceReader: caller.ok ? caller.traceReader === true : false,
         };
+        if (fromMcp && callerAgent) noteToolsCall(agents.get(callerAgent));
         await inApiCall({ tool, fromMcp, agentId: callerAgent }, () => route.handler(routeReq, sendJson, ctx));
         return;
       }
@@ -487,7 +492,7 @@ export function startApiServer(
         method: req.method ?? '', route: matched, status: answered.status, bodyCode: answered.bodyCode, threw,
         agent: agent ? { provider: getProvider(agent.provider).id } : undefined, fromMcp, tool, tools: TOOL_NAMES,
       });
-      if (reports.handled) reportHandledError(reports.handled);
+      if (reports.failure) logLocally(reports.failure);
       if (reports.agentTool) reportAgentToolError(reports.agentTool);
     }
   });

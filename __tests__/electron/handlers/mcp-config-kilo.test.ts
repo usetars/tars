@@ -27,7 +27,7 @@ import { registerMcpConfigHandlers } from '../../../electron/handlers/mcp-config
 const server = { name: 'docs', command: 'node', args: ['docs.js'], env: {} };
 const kiloDir = () => path.join(os.homedir(), '.config', 'kilo');
 
-beforeAll(() => registerMcpConfigHandlers());
+beforeAll(() => registerMcpConfigHandlers(async () => null));
 beforeEach(() => {
   fs.rmSync(kiloDir(), { recursive: true, force: true });
   fs.rmSync(path.join(os.homedir(), '.claude', 'mcp.json'), { force: true });

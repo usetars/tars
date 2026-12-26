@@ -16,8 +16,9 @@ import { requestTiming, type RequestTiming } from './server-timing';
  *   per request: it never reaches a harness, an environment, a config file, a log or a record.
  * - When the endpoint asks for them (its "send session headers" option, off by default, since they name the agent and
  *   its session to the endpoint), it adds `X-Session-Id` (the trace id) and `X-Agent-Id`, overwriting any a harness
- *   sent; off, a harness's own go through as they are. With them, and only when the owner also turned on the
- *   endpoint's install header, `X-Install-Id`: the install's back-office id, while it is registered (never after a
+ *   sent; off, a harness's own go through as they are. Both are chosen as each try leaves, on its connection, never
+ *   when the request came: it may have been held for minutes, and what the owner turned off meanwhile holds. With
+ *   them, and only when the owner also turned on the endpoint's install header, `X-Install-Id`: the install's back-office id, while it is registered (never after a
  *   deletion), so that a deletion of the whole install can reach the endpoint's own copy. A harness's own X-Install-Id
  *   is always dropped. The endpoint's extra headers (a small fixed map the owner
  *   sets, never a credential: agents can read it) go with every request, over a harness's header of the same name;
@@ -25,13 +26,18 @@ import { requestTiming, type RequestTiming } from './server-timing';
  *   unknown params and response fields go through as they are, and a stream is relayed chunk by chunk as it comes. The
  *   one header it sets besides is `Accept-Encoding: identity`, so the copy it records is readable.
  * - **Pause, not fail**: before any byte of a response has reached the harness, a 503 (endpoint_busy) or a 429
- *   (rate_limited), which an endpoint answers before the request reaches its engine, or a connection that never
- *   reached the endpoint (refused, unreachable, a name not yet resolved), is held and tried again, for any method. A
- *   502 or a reset is tried again for a GET only: either can come once a POST reached the engine (a 502 after it
- *   timed out there), and sending it again would run and bill the generation twice (the owner's decision of 26/11).
- *   The wait is as `Retry-After` says (at most 60 s a wait), up to the endpoint's `holdMaxSeconds`. Past it, the last
- *   error passes as it came. The window is told while a request is held (onHold). Once a response has started,
- *   everything passes through unchanged.
+ *   (rate_limited), which an endpoint answers before the request reaches its engine, or a connection that failed
+ *   before one byte of the request left (refused, unreachable, timed out, cut in its TLS handshake, a name not
+ *   resolved), is held and tried again, for any method. A 502, or any failure once a byte has left, is tried again
+ *   for a GET only: either can come once a POST reached the engine (a 502 after it timed out there), and sending it
+ *   again would run and bill the generation twice (the owner's decision of 26/11). Whether a byte has left is read on
+ *   the connection (sendUpstream), never from the error's name. A connection has CONNECT_LIMIT_MS to be made.
+ *   Whether it may still go, and where, is read again at each try, as the try leaves (targetOf): an endpoint the owner
+ *   no longer approves gets nothing more, the harness is answered as if it had asked then, and nothing is recorded; one
+ *   approved meanwhile at another address, with other headers or another key, gets the request there.
+ *   The wait is as `Retry-After` says (at most 60 s a wait), up to the endpoint's `holdMaxSeconds`, where a last try
+ *   goes. Past it, or when `Retry-After` asks for more than is left, the last error passes as it came. The window is
+ *   told while a request is held (onHold). Once a response has started, everything passes through unchanged.
  * - Once a traced response has ended, a copy of both bodies goes to the recorder, off the response's path; a
  *   recorder that fails changes nothing for the harness. With it go the time of the first byte and the time of the
  *   first token: when the chunk holding the first stream event with text, reasoning or a tool call came (a chunk
@@ -84,6 +90,11 @@ export type HoldEvent =
 export interface ProxyDeps {
   sessionOf(token: string): ProxySession | undefined;
   targetOf(endpointId: string): ProxyTarget | { refused: { status: number; type: string; message: string } };
+  /**
+   * What the endpoint may be told of a session, when its target asks for it (all, by default): its number
+   * (X-Session-Id), and its agent with the install. Asked as each try leaves.
+   */
+  namesSession?(traceId: string): { session: boolean; agent: boolean };
   record?(rec: WireRecord): void;
   /** The traced sessions live on this computer now (traces-runtime.ts): counted when a request comes in. */
   liveSessions?(): number;
@@ -104,6 +115,8 @@ export interface ProxyDeps {
   sleep?(ms: number, signal: AbortSignal): Promise<void>;
   now?(): number;
   maxBodyBytes?: number;
+  /** How long a connection to an endpoint may take to be made (CONNECT_LIMIT_MS). */
+  connectLimitMs?: number;
 }
 
 /** The routes forwarded, by method. */
@@ -119,13 +132,26 @@ const ROUTES: Record<string, string> = {
 const PAUSE_STATUSES = new Set([429, 503]);
 /** A 502 can come once the request reached the engine: held for a GET only, like a reset. */
 const PAUSE_FOR_GET_STATUSES = new Set([502]);
-/** Failures where the request never reached the endpoint: held and tried again, whatever the method. */
-const NOT_SENT_ERRORS = new Set(['ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'EAI_AGAIN']);
 /**
- * Failures once the request may have reached it: tried again for a GET only. A POST could already be running, and
- * sending it again would run and bill a generation twice (the Audit's L4 on #596).
+ * Failures of the network, not of the endpoint's settings (a certificate refused is none): held and tried again,
+ * whatever the method, while no byte of the request has left. Once one has, for a GET only: a POST could already be
+ * running, and sending it again would run and bill a generation twice (the Audit's L4 on #596). ENOTFOUND is one of
+ * them: it is also what a look-up answers when the computer has no network.
  */
-const MAYBE_SENT_ERRORS = new Set(['ECONNRESET', 'EPIPE', 'ETIMEDOUT']);
+const NETWORK_ERRORS = new Set(['ECONNREFUSED', 'EHOSTUNREACH', 'EHOSTDOWN', 'ENETUNREACH', 'ENETDOWN', 'EADDRNOTAVAIL',
+  'EAI_AGAIN', 'ENOTFOUND', 'ECONNRESET', 'EPIPE', 'ETIMEDOUT']);
+/**
+ * How long a connection may take to be made, its name looked up and its TLS handshake done: an endpoint that is away
+ * gives its error at the hold's ceiling and this much more at most. Counted in ticks of the event loop's own timer, so
+ * that a time Tars was held counts for one tick: a connection made meanwhile is kept.
+ */
+const CONNECT_LIMIT_MS = 30_000;
+const CONNECT_TICKS = 30;
+/**
+ * How long a harness's idle kept-alive connection stays open past the `Keep-Alive: timeout=5` the proxy advertises,
+ * which is unchanged: a minute in all, as the local API's (KEEP_ALIVE_GRACE_MS in api-server.ts says why).
+ */
+const KEEP_ALIVE_GRACE_MS = 55_000;
 const MAX_WAIT_MS = 60_000;
 const BACKOFF_S = [2, 4, 8, 30];
 export const DEFAULT_MAX_BODY = 16 * 1024 * 1024;
@@ -138,9 +164,12 @@ export const DEFAULT_MAX_BODY = 16 * 1024 * 1024;
  * whatever the endpoint's switches: no harness names an install.
  */
 export const INSTALL_HEADER = 'X-Install-Id';
-/** Request headers never forwarded as the harness sent them: the hop's own, its credential, and an install id. */
+/**
+ * Request headers never forwarded as the harness sent them: the hop's own, its credential, and an install id. `Expect`
+ * is the hop's too: Tars has the whole body, and Node writes a request that has it before its last headers are chosen.
+ */
 const DROP_REQUEST = new Set(['host', 'connection', 'keep-alive', 'proxy-authorization', 'proxy-connection', 'te', 'trailer',
-  'transfer-encoding', 'upgrade', 'authorization', 'x-api-key', 'content-length', 'accept-encoding', INSTALL_HEADER.toLowerCase()]);
+  'transfer-encoding', 'upgrade', 'expect', 'authorization', 'x-api-key', 'content-length', 'accept-encoding', INSTALL_HEADER.toLowerCase()]);
 /** Set by Tars when the endpoint asks for them, never a harness's then. */
 const SESSION_HEADERS = new Set(['x-session-id', 'x-agent-id']);
 /**
@@ -157,8 +186,11 @@ export const isRefusedExtraHeader = (name: string): boolean => {
 };
 const DROP_RESPONSE = new Set(['connection', 'keep-alive', 'transfer-encoding', 'proxy-connection', 'upgrade']);
 
-/** How long to wait before the next try: Retry-After in seconds or as a date, else a backoff with jitter. */
-export function retryDelayMs(retryAfter: string | undefined, attempt: number, now: number): number {
+/**
+ * How long to wait before the next try: Retry-After in seconds or as a date, else a backoff with jitter, which never
+ * ends the hold early: one that would pass `giveUpAt` ends there, for a last try.
+ */
+export function retryDelayMs(retryAfter: string | undefined, attempt: number, now: number, giveUpAt = Infinity): number {
   if (retryAfter !== undefined && retryAfter.trim() !== '') {
     const raw = retryAfter.trim();
     if (/^\d+$/.test(raw)) return Math.min(MAX_WAIT_MS, Math.max(0, Number(raw) * 1000));
@@ -166,7 +198,8 @@ export function retryDelayMs(retryAfter: string | undefined, attempt: number, no
     if (!Number.isNaN(at)) return Math.min(MAX_WAIT_MS, Math.max(0, at - now));
   }
   const base = BACKOFF_S[Math.min(BACKOFF_S.length - 1, Math.max(0, attempt - 1))] * 1000;
-  return Math.round(base * (0.8 + Math.random() * 0.4));
+  const wait = Math.round(base * (0.8 + Math.random() * 0.4));
+  return giveUpAt > now ? Math.min(wait, giveUpAt - now) : wait;
 }
 
 const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> => new Promise(resolve => {
@@ -203,9 +236,16 @@ function sendError(res: http.ServerResponse, surface: Surface | null, status: nu
 /** The endpoint's answer, with when the request was written out whole (t1) and when the answer's headers came (t4). */
 interface UpstreamReply { res: http.IncomingMessage; sentAt: number; headersAt: number }
 
-function sendUpstream(url: URL, method: string, headers: http.OutgoingHttpHeaders, body: Buffer, signal: AbortSignal, now: () => number): Promise<UpstreamReply> {
+/**
+ * `onConnected` is called once the connection is up, its TLS handshake included, and before the first byte of the
+ * request leaves: until then Node keeps the request. A connection taken back from the pool is up from the start.
+ * `lastHeaders` is read at that same moment, and its headers go over those of the same name; null: nothing leaves, and
+ * the connection ends.
+ */
+function sendUpstream(url: URL, method: string, headers: http.OutgoingHttpHeaders, lastHeaders: () => Record<string, string> | null, body: Buffer, signal: AbortSignal, now: () => number, connectLimitMs: number, onConnected: () => void): Promise<UpstreamReply> {
   return new Promise((resolve, reject) => {
-    const lib = url.protocol === 'https:' ? https : http;
+    const secure = url.protocol === 'https:';
+    const lib = secure ? https : http;
     let sentAt: number | undefined;
     const req = lib.request(url, { method, headers, signal }, (res) => {
       const headersAt = now();
@@ -213,8 +253,30 @@ function sendUpstream(url: URL, method: string, headers: http.OutgoingHttpHeader
     });
     // Written out whole, past any connection set-up: the round trip then holds the network and nothing of ours.
     req.on('finish', () => { sentAt = now(); });
-    req.on('error', reject);
-    req.end(body.length ? body : undefined);
+    let ticks = 0;
+    const limit = setInterval(() => {
+      if (++ticks >= CONNECT_TICKS) req.destroy(Object.assign(new Error('The connection was not made in time'), { code: 'ETIMEDOUT' }));
+    }, connectLimitMs / CONNECT_TICKS);
+    const leave = () => {
+      try {
+        const last = lastHeaders();
+        if (!last) { req.destroy(new Error('The request may not leave')); return; }
+        for (const [name, value] of Object.entries(last)) req.setHeader(name, value);
+      } catch (err) {
+        // In a connection's event: thrown from here, it would end Tars.
+        req.destroy(err as Error);
+        return;
+      }
+      req.end(body.length ? body : undefined);
+    };
+    const connected = () => { clearInterval(limit); onConnected(); leave(); };
+    req.on('socket', (socket) => {
+      if (socket.connecting) socket.once(secure ? 'secureConnect' : 'connect', connected);
+      else if (!socket.destroyed) connected();
+      // One already destroyed failed before this request was written to it: written now, it says so.
+      else leave();
+    });
+    req.on('error', (err) => { clearInterval(limit); reject(err); });
   });
 }
 
@@ -232,6 +294,7 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? defaultSleep;
   const maxBody = deps.maxBodyBytes ?? DEFAULT_MAX_BODY;
+  const connectLimitMs = deps.connectLimitMs ?? CONNECT_LIMIT_MS;
 
   return http.createServer(async (req, res) => {
     const startedAt = now();
@@ -283,29 +346,41 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
       try { deps.onRequest?.({ traceId: session.traceId, agentId: session.agentId, surface, startedAt, body }); } catch { /* never the request's concern */ }
     }
 
-    const upstreamUrl = new URL(`${target.baseUrl.replace(/\/+$/, '')}${pathname.slice('/v1'.length)}${url.search}`);
-    const headers: http.OutgoingHttpHeaders = {};
-    for (const [name, value] of Object.entries(req.headers)) {
-      const lower = name.toLowerCase();
-      if (value !== undefined && !DROP_REQUEST.has(lower) && !(target.sendSessionHeaders && SESSION_HEADERS.has(lower))) headers[name] = value;
-    }
-    // The endpoint's own extra headers, over a harness's header of the same name.
-    for (const [name, value] of Object.entries(target.extraHeaders ?? {})) {
-      if (isRefusedExtraHeader(name) || typeof value !== 'string') continue;
-      for (const own of Object.keys(headers)) if (own.toLowerCase() === name.toLowerCase()) delete headers[own];
-      headers[name] = value;
-    }
-    if (target.key) {
-      if (presented.form === 'x-api-key') headers['x-api-key'] = target.key;
-      else headers.authorization = `Bearer ${target.key}`;
-    }
-    if (target.sendSessionHeaders) {
-      headers['x-session-id'] = session.traceId;
-      headers['x-agent-id'] = session.agentId;
-      if (target.installId) headers[INSTALL_HEADER] = target.installId;
-    }
-    headers['accept-encoding'] = 'identity';
-    if (req.method !== 'GET') headers['content-length'] = String(body.length);
+    // As the request goes on: one that left while its session was not recorded is not recorded once it is.
+    const recorded = session.traced;
+    // What a try says of the session, as the owner's switches stand when it leaves.
+    const sessionHeaders = (t: ProxyTarget): Record<string, string> => {
+      if (!t.sendSessionHeaders) return {};
+      const named = deps.namesSession?.(session.traceId) ?? { session: true, agent: true };
+      return {
+        ...(named.session ? { 'x-session-id': session.traceId } : {}),
+        ...(named.agent ? { 'x-agent-id': session.agentId, ...(t.installId ? { [INSTALL_HEADER]: t.installId } : {}) } : {}),
+      };
+    };
+
+    /** The request as it goes to the endpoint, at the address, with the key and the headers approved now. */
+    const requestTo = (t: ProxyTarget): { url: URL; headers: http.OutgoingHttpHeaders } => {
+      const headers: http.OutgoingHttpHeaders = {};
+      for (const [name, value] of Object.entries(req.headers)) {
+        const lower = name.toLowerCase();
+        if (value !== undefined && !DROP_REQUEST.has(lower)) headers[name] = value;
+      }
+      // The endpoint's own extra headers, over a harness's header of the same name.
+      for (const [name, value] of Object.entries(t.extraHeaders ?? {})) {
+        if (isRefusedExtraHeader(name) || typeof value !== 'string') continue;
+        for (const own of Object.keys(headers)) if (own.toLowerCase() === name.toLowerCase()) delete headers[own];
+        headers[name] = value;
+      }
+      if (t.key) {
+        if (presented.form === 'x-api-key') headers['x-api-key'] = t.key;
+        else headers.authorization = `Bearer ${t.key}`;
+      }
+      headers['accept-encoding'] = 'identity';
+      if (req.method !== 'GET') headers['content-length'] = String(body.length);
+      return { url: new URL(`${t.baseUrl.replace(/\/+$/, '')}${pathname.slice('/v1'.length)}${url.search}`), headers };
+    };
+    /** What the owner approves of a target: where a request goes, and with what. */
+    const approvalOf = (t: ProxyTarget): string => JSON.stringify([t.baseUrl, t.key, t.extraHeaders ?? {}]);
 
     const controller = new AbortController();
     // In flight from here to the response's end or the harness's hang-up, for the runtime to tell an Esc into an
@@ -336,8 +411,25 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
       attempts++;
       let reply: UpstreamReply | undefined;
       let failure: NodeJS.ErrnoException | undefined;
+      /** Whether a byte of the request may have left on this attempt. */
+      let mayHaveLeft = false;
+      /** Why this try did not leave: the endpoint is refused now, or it is approved otherwise than when the try began. */
+      const withheld: { why?: { status: number; type: string; message: string } | 'changed' } = {};
       try {
-        reply = await sendUpstream(upstreamUrl, req.method!, headers, body, controller.signal, now);
+        const to = deps.targetOf(session.endpointId);
+        if ('refused' in to) {
+          withheld.why = to.refused;
+          throw new Error('The endpoint is refused');
+        }
+        const { url: upstreamUrl, headers } = requestTo(to);
+        // Read again once the connection is up, which can take CONNECT_LIMIT_MS.
+        const asItLeaves = (): Record<string, string> | null => {
+          const t = deps.targetOf(session.endpointId);
+          if ('refused' in t) { withheld.why = t.refused; return null; }
+          if (approvalOf(t) !== approvalOf(to)) { withheld.why = 'changed'; return null; }
+          return sessionHeaders(t);
+        };
+        reply = await sendUpstream(upstreamUrl, req.method!, headers, asItLeaves, body, controller.signal, now, connectLimitMs, () => { mayHaveLeft = true; });
       } catch (err) {
         failure = err as NodeJS.ErrnoException;
       }
@@ -350,16 +442,25 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
         recordGivenUp(wasHeld);
         return;
       }
+      // Nothing of it left: it goes at once to what is approved now.
+      if (withheld.why === 'changed') { attempts--; continue; }
+      if (withheld.why) {
+        clearHold();
+        sendError(res, surface, withheld.why.status, withheld.why.type, withheld.why.message);
+        return;
+      }
 
       const code = failure?.code ?? '';
       const status = reply?.res.statusCode ?? 0;
       const pausing = reply
         ? PAUSE_STATUSES.has(status) || (req.method === 'GET' && PAUSE_FOR_GET_STATUSES.has(status))
-        : NOT_SENT_ERRORS.has(code) || (req.method === 'GET' && MAYBE_SENT_ERRORS.has(code));
+        : NETWORK_ERRORS.has(code) && (!mayHaveLeft || req.method === 'GET');
       if (pausing) {
         const retryAfter = reply?.res.headers['retry-after'];
-        const delay = retryDelayMs(Array.isArray(retryAfter) ? retryAfter[0] : retryAfter, attempts, now());
-        if (now() + delay <= giveUpAt) {
+        // Read once: a millisecond later, a wait that ends at the ceiling would pass it.
+        const failedAt = now();
+        const delay = retryDelayMs(Array.isArray(retryAfter) ? retryAfter[0] : retryAfter, attempts, failedAt, giveUpAt);
+        if (failedAt + delay <= giveUpAt) {
           const lastStatus = reply?.res.statusCode;
           if (reply) await readAll(reply.res);
           held = true;
@@ -451,7 +552,7 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
     }
 
     function record(upstream: http.IncomingMessage | null, responseBody: Buffer, firstByteAt: number | undefined, error?: string, upstreamRequestId?: string, marks: number[] = [], cancel?: WireRecord['cancel']): void {
-      if (!session!.traced || !surface || !deps.record) return;
+      if (!recorded || !session!.traced || !surface || !deps.record) return;
       const gaveUp = cancel?.by === 'harness' || cancel?.by === 'tars';
       const rec: WireRecord = {
         traceId: session!.traceId, agentId: session!.agentId, surface, startedAt, firstByteAt, endedAt: now(),
@@ -583,6 +684,8 @@ export function startEndpointProxy(port: number, deps: ProxyDeps): http.Server {
   // A request may last an hour (a remote host may allow that); Node's defaults would cut it at 5 minutes.
   server.requestTimeout = 0;
   server.headersTimeout = 60_000;
+  // In Node 22 and 24, not yet in the @types/node 20 this repo pins.
+  (server as http.Server & { keepAliveTimeoutBuffer: number }).keepAliveTimeoutBuffer = KEEP_ALIVE_GRACE_MS;
   proxyState = {
     phase: 'starting',
     port,

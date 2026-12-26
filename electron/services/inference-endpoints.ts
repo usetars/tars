@@ -392,7 +392,9 @@ export function validateEndpointChoice(
   const e = endpointsOf(settings).find(x => x.id === choice.endpointId);
   if (!e) return 'There is no such endpoint.';
   if (!e.approved || e.approvedBaseUrl !== e.baseUrl) return `The owner must approve the endpoint "${e.name}" in the window first.`;
-  if (!ENDPOINT_HARNESSES.includes(choice.provider as EndpointHarness)) return 'An endpoint runs claude, codex, pi, qwen-code, opencode or kilo.';
+  if (!ENDPOINT_HARNESSES.includes(choice.provider as EndpointHarness)) {
+    return 'An inference endpoint runs claude, codex, pi, qwen-code, opencode or kilo; use one of those programs for this server.';
+  }
   if (support[choice.provider!] === 'failed') return `${choice.provider} was measured failing tool calls on an endpoint, so it is not offered.`;
   if (!choice.model || !(e.models ?? []).includes(choice.model)) return modelsUnreadOf(e) ?? `The endpoint "${e.name}" does not list the model "${choice.model ?? ''}". Refresh its models first.`;
   return null;

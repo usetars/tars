@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { createHash } from 'crypto';
 import { safeGit } from '../utils/safe-git';
+import { breatheIfDue } from '../core/breath';
 
 /**
  * A snapshot of an agent's checkout at a traced turn's start or end (trace feature B1, turn-workspace.ts): its HEAD,
@@ -16,6 +17,9 @@ import { safeGit } from '../utils/safe-git';
  * Each call is bounded (timeoutMs). A call that fails or runs out of time gives null for the whole snapshot, never an
  * empty hash or a zero. The tree hash is the sha256 of `mode id path` per file, sorted by path: a content hash of the
  * working tree, not git's tree id (which would need objects written).
+ *
+ * The main process is handed back between two files (core/breath.ts): a checkout may hold tens of thousands git does
+ * not know, and every traced turn begins with one of these.
  * __tests__/electron/workspace-snapshot.test.ts says each way this goes wrong.
  */
 
@@ -137,12 +141,22 @@ export async function snapshotWorkspace(dir: string, opts: SnapshotOptions = {})
       kept += bytes.length;
     }
   };
-  for (const file of new Set([...dirty, ...index.conflicted])) readOne(file, index.entries.get(file)?.id);
-  for (const file of untracked) readOne(file);
+  for (const file of new Set([...dirty, ...index.conflicted])) {
+    readOne(file, index.entries.get(file)?.id);
+    await breatheIfDue();
+  }
+  for (const file of untracked) {
+    readOne(file);
+    await breatheIfDue();
+  }
 
-  const lines = [...files.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).map(f => `${modes.get(f) ?? '100644'} ${files.get(f)} ${f}\n`);
-  const tree = unreadable ? null : createHash('sha256').update(lines.join('')).digest('hex');
-  return { head, tree, files, contents, ms: Date.now() - started };
+  const paths = [...files.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const hash = createHash('sha256');
+  for (const f of paths) {
+    await breatheIfDue();
+    hash.update(`${modes.get(f) ?? '100644'} ${files.get(f)} ${f}\n`);
+  }
+  return { head, tree: unreadable ? null : hash.digest('hex'), files, contents, ms: Date.now() - started };
 }
 
 /** A blob's bytes from the checkout's object store, read-only (`cat-file blob`); null when it is not there. */

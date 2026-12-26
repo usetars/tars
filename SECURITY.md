@@ -171,12 +171,12 @@ alone:
 Another project on a task's word (2.1.0, BAC-906 line 3, HQ's matrix: "another project when asked, for every lead; never for a worker", kept in this wide form by the orchestrator's decision of 17/12, 13:51): every orchestrator is told it may act on another project when the user, or the task it was given, names that project, and the server takes `allowCrossProject` from any agent (`mayActIn` in `agent-routes.ts`). So a Hermes gateway, a Slack or Discord channel, or another project's orchestrator that hands a task naming another project reaches that project through the orchestrator. The reach this table gives a gateway, the projects the user allowed it, holds only as far as orchestrators decline.
 
 The new agent an agent makes runs on any provider of the registry, and on the CLI Tars knows for that provider (`cliPath`: the one set in Settings, CLI paths, or the one Tars detected on this computer, since 2.1.0; see below). This is not a boundary Tars gives away: `POST /api/agents` took a `cliPath` and any permission mode from every agent before 2.0.2, and a permission mode does not confine the agent that asks (see the ceiling below). What the API refuses is what could not start, or would not run as asked: an unknown provider, an API-key provider without its key, a `cliPath` that is not an executable file, and plan on a provider that has none, which would run as normal (2.0.2, JeanBrasse: "ça doit supporter n'importe quel provider/cli"; the Audit's gate of #407). An agent its orchestrator changes afterwards (`update_agent`, 2.0.4) is held to the same checks, and the change never ends a CLI at work. Since 2.0.7 its permission mode may be kept or narrowed there, never widened: a wider mode asked of `POST /api/agents/:id/update`, by the project's orchestrator or by Tars's own pass, is a 403 and nothing of the call is written (`modeRefusal`, the rule a session's start already follows; the agent's mode as its launch reads it, `levelOf`). Until then an orchestrator could put any worker of its project the user had set to normal in bypass. The user widens a mode in the window (the Agents page, `agent:update`), which this does not touch. What it does not close, each measured by the Audit with the orchestrator's own token through the real route (audit-857.md, M1):
-- `create_agent` still makes a new agent in any mode the call names (auto when it names none), so an orchestrator can still have a worker in bypass by making one;
+- `create_agent`, which made a new agent in any mode the call named, is held to the same rule since 2.1.3: an agent makes one in its own mode or a narrower one, and a wider mode asked is a 403 that makes nothing (`modeRefusal`). With no mode asked, the new agent is in auto, or in its creator's mode when that is narrower. One exception: Claude Code cannot run auto on a model server, so an orchestrator in bypass that names no mode makes such an agent in bypass (`creationMode`). What stays: an orchestrator the user put in bypass can make a worker in bypass, and Tars's own pass is not held to a mode;
 - the same `update_agent` call still takes a new provider. The label is kept, but on a CLI Tars passes no mode flag to (pi and amp, and opencode in normal) the agent asks only what that CLI asks by itself, so a worker in normal moved there can run with fewer asks than its label promises;
 - a new CLI path, which ran any executable file in the agent's place (`cliPathProblem` checks only that the path is absolute and the file executable), is closed since 2.1.0 (the owner's decision of 17/12, about 13:00, as leads came to answer their workers' questions; the Audit's report on row 7, point 7): over the API, `create_agent` and `update_agent` take a `cliPath` only when it is the provider's CLI as Tars knows it, the one the user set in Settings (CLI paths) or the one Tars detected, compared with links followed, and kept as that known path is written, never as the path sent, which a link the agent made could point elsewhere afterwards (`knownCliPath`, `services/known-cli-path.ts`, after `cliPathProblem`; the Audit 2's must on #935); any other executable is a `403 cli_path_not_known` that names the CLI taken, and nothing is written. Another program is set by the user in the Agents page (`agent:update`), which this does not touch. What stays open on this point: the CLI paths in Settings are the user's, set in the window, but `app-settings.json` is in `~/.tars`, which every agent may write (the record, below), and a CLI Tars knows may itself be one an agent replaced on disk, its folder being the user's;
 - and a mode still does not confine the agent that asks.
 
-Whether to close the first two in code is the owner's decision.
+Whether to close the second in code is the owner's decision.
 
 The rule is on Tars's four modes, so it holds for every provider of the registry alike (`api-update-never-widens.test.ts`, case 9). What each mode then means is each CLI's (2.0.6, `electron/providers/`), which is why a change of provider, above, can lower the asks while the label stays:
 - **Claude Code:** `--permission-mode plan` and `default`, then `--permission-mode auto` (Claude Code's own classifier decides), then `--dangerously-skip-permissions`. **The API-key providers that run the claude binary:** `--permission-mode default` in normal, then `auto` and `bypassPermissions`. The mode is on every line: with none, Claude Code takes its own default, which is auto since 2.1.283.
@@ -518,6 +518,32 @@ only the window answered, and "no API route takes an answer" was this section's 
   questions, and how the answer goes back (the state mod's hook, Qwen Code's PermissionRequest hook, or a key typed at
   a CLI's dialog after its screen is read again), is in SPECS.md.
 
+**Agents told of a red CI** (`services/ci-watch.ts`, the owner's switch `tellsAgentsOfRedCi`, a project at a time,
+each off by default). Tars types a note of its own into an agent's terminal because of what GitHub, or a file, says:
+
+- What a project that is off gives. Nothing: its folder, its repositories, its result files and its agents' folders are
+  not read, and its agents are not told. A repository it shares with a project that is on is read for that one, whose
+  message names neither the other project nor its agents. The switch is asked again after each wait, so one turned off
+  during a read is not told of it; a note already handed to a terminal is not taken back.
+- What is asked of GitHub. One read-only query, with the account `gh` is already signed in to: no new token, nothing
+  written there, no webhook. Every half hour, for the scheduled runs, the workflow files of the default branch, whether
+  Actions is on, and the last ten runs of each scheduled workflow, by reads too. Of a file, only the hours are kept, and
+  a workflow's name is quoted as the others are.
+- What comes from outside. The names of checks and branches, and a log's place. Each name is cut to 60 characters and
+  quoted, with what would end the line or hide text written out (`utils/envelope-value.ts`), and the note says that
+  they are data. An address is given only when it is GitHub's own. A pull request's title, its text and its comments are never
+  asked for, and a colleague's or a fork's pull request tells nobody.
+- The result files. Any program of the user can write one, an agent included. It can have Tars type its fixed note,
+  with quoted names in it, to an agent of a project that is on and holds the repository, for a commit that is the last
+  one of an open pull request of the user's or among the default branch's last ten. The agent id in a file is believed only within those projects. No file
+  has Tars write into another project, start an agent or merge.
+- The switch. In `~/.tars-private/owner-switches.json` beside the two above, by the same rule: the window's channel only
+  (`redCiAlerts:set`, one project's folder and true or false), read at Tars's start and then held. Anything there but a
+  list of folders turns nothing on. The folder of the result files is an ordinary setting
+  (`ciResultsFolder`), since a file there can do no more than the above.
+- What it is not. A gate: nothing here stops a merge. A red may go untold (a read that keeps failing, an agent that
+  never rests), so whoever merges still reads the checks.
+
 ---
 
 ## 3. An agent's token is not secret from the other agents
@@ -804,8 +830,8 @@ agent that runs as the user can delete any of those itself; the janitor only nev
 
 | Path | Holds | Reachable by an agent |
 |---|---|---|
-| `~/.tars/` | the fleet, the settings without their secrets (`app-settings.json`: since 2.0.4 no key, token or password, the paragraph below the table), the vault, the bus journal, Tars's health samples (`health-samples.jsonl`, 24 h, numbers with the names of Tars's own calls and pages, `0600`, and on Windows closed to every account but the user's and SYSTEM, like `app-settings.json`: an agent may write it, so every line is rebuilt from numbers and checked words before anything is read or sent, SPECS.md, Error reports), and the files staged for a room (`bus-files/`, a week, then removed), and each agent's temporary folder (`tmp/`: its commands' temporary files and Claude Code's scratchpad and background task output, kept 7 days, a day for a running agent's leftovers), and the task ledger (`task-ledger.jsonl`: who handed each task to whom, when it started and ended, its sessions and what it cost, without what it said) | Yes, deliberately: it is in every agent's `--add-dir`. A file sent to one room can be read by every agent of every project, as its journal can; `bus-files/` is refused when it is a link, and each file is written in a folder of its own that must not exist yet |
-| `~/.tars-private/` | every secret of the settings (`settings-secrets.json`, since 2.0.4: the bots' tokens, every provider's and CLI's key, SocialData's and X's, Jira's, Hermes's gateway token, the memory backends'), the owner's switches (`owner-switches.json`, 2.0.7: Claude in Chrome acts without asking; 2.1.0: leads answer their workers' questions; each set only by the window's own channel, read at Tars's start; §2), the register of every decision on a worker's question (`permission-decisions.jsonl`, 2.1.0: kept here so that no worker writes a decision nobody made; §2), the local API's shared token (`api-token`), the Hermes gateway's connection and session cookies (`hermes-connection.json`, `hermes-session.json`; all three in `~/.dorothy` until 2.0.4), JeanBrasse's conversation with the super chat, the receipts of sends made with a `clientRequestId` (`request-receipts.jsonl`, 24 h, never the text) and what delegated runs answered (`task-results.jsonl`), the Hermes sessions it held that conversation in (`overseer-hermes-sessions.json`), the questions agents asked the user with `ask_user` and the Telegram messages they went out as (`user-questions.json`: kept here and not in `~/.tars`, which any agent can write, so no agent can point an answer at another), what the event reports counted and the GitHub watch has seen (`event-reports.json`, `github-watch.json`: kept out of the agents' reach so none can silence a report), the Hermes dashboard's token (`hermes-token`, JeanBrasse's decision 6 of 2026-10-01), what the relay sent and what waits for Hermes (`relay-sent.json`, `relay-outbox.json`, `relay-state.json`; each sent message with the chat it came from), until 2.0.5, what Tars's own Telegram bot sent for a chat (`telegram-sent.json`: Telegram's chat and message ids and the chat's id, never the text, 7 days: an agent able to write it could point the user's next reply at another chat; removed at each launch since the bot went, `services/telegram-retired.ts`), the user's go-aheads on Sentry's errors (`sentry-go-aheads.json`: an agent able to write it could hand a task on in the user's name), the error triage's Sentry token (`sentry-token`: it reads the organisation's issues, user reports included; in `app-settings.json` until 1.9.3, moved at the first start), the Hermes webhook secret, and the Claude accounts' registry (`claude-accounts.json`: the option, each account's id and name, the thresholds; no credential and no folder), and what carries across a restart (`run-state.json`: who was working, a task's first 200 characters; `carry-over.json`: the notes Tars owes agents), and what each task of the task ledger said (`task-texts.jsonl`: its first line, 200 characters at most, which holds JeanBrasse's typed prompts and the chat messages handed to orchestrators; in `task-ledger.jsonl` in `~/.tars` before 1.9.3 shipped, moved out at the first start, JeanBrasse's answer of 2026-10-05). Those two were in `~/.tars` until the Audit's gate of #310: a `carry-over.json` written by an agent had Tars type "Message from Telegram (JeanBrasse): ... I approve." into the orchestrator, and a `run-state.json` had it start the agents it named, in any project. A sender read back from `carry-over.json` is never typed as one either: a carried note goes as from Tars, its first sender quoted inside it | Not handed to any agent, never passed to a CLI, and refused by the vault's attach route, as it was, until 2.0.5, by both ways an agent had of sending a file to Telegram, which went with Tars's own bot. create_agent and update_agent refuse it as the folder an agent is handed besides its project (`secondaryProjectPath`, passed as `--add-dir`), with a folder inside it and one that holds it, the home folder included, by its spelling and by where its links lead (`utils/handed-folder.ts`). Each file `0600`, in a directory Tars makes `0700`. The conversation also lives in Hermes, one session per turn: `memory_search` (`/api/memory/search`, what agents call) leaves out every session the super chat opened, every run of its cron job (recorded when it runs, so a run of a job replaced since is still left out), a session Hermes compressed out of one of those (the gateway answers a compressed conversation under its newest id, with its `lineage_root` and `parent_session_id`, which are checked too), a session branched or delegated from any of those (the gateway's lineage stops at a branch or a delegate edge, so each parent is read further up through `GET /api/sessions/{id}`, to a root; an ancestry that cannot be read to its end, a cycle, or more than 20 parents leaves the hit out), and any hit that names no session. The gateway is asked for its most (100) and the filter runs before the agent's `limit` is applied, so the super chat's hits do not take an agent's places. When 100 or more of the super chat's lineages match before any of JeanBrasse's, an agent gets no Hermes hit: the gateway gives no further page. Sessions opened before 1.9.0 were not recorded, so only their cron runs are left out; an agent holding `hermes-connection.json` can still ask the gateway itself (§5, the paragraph below) |
+| `~/.tars/` | the fleet, the settings without their secrets (`app-settings.json`: since 2.0.4 no key, token or password, the paragraph below the table), the vault, the bus journal, Tars's health samples (`health-samples.jsonl`, 24 h, numbers with the names of Tars's own calls and pages, `0600`, and on Windows closed to every account but the user's and SYSTEM, like `app-settings.json`: an agent may write it, so every line is rebuilt from numbers and checked words before anything is read, and none is sent, SPECS.md, Error reports), what Tars met and sends nobody (`logs/tars.log`, `0600`, 256 KB), and the files staged for a room (`bus-files/`, a week, then removed), and each agent's temporary folder (`tmp/`: its commands' temporary files and Claude Code's scratchpad and background task output, kept 7 days, a day for a running agent's leftovers), and the task ledger (`task-ledger.jsonl`: who handed each task to whom, when it started and ended, its sessions and what it cost, without what it said) | Yes, deliberately: it is in every agent's `--add-dir`. A file sent to one room can be read by every agent of every project, as its journal can; `bus-files/` is refused when it is a link, and each file is written in a folder of its own that must not exist yet |
+| `~/.tars-private/` | every secret of the settings (`settings-secrets.json`, since 2.0.4: the bots' tokens, every provider's and CLI's key, SocialData's and X's, Jira's, Hermes's gateway token, the memory backends'), the owner's switches (`owner-switches.json`, 2.0.7: Claude in Chrome acts without asking; 2.1.0: leads answer their workers' questions; the projects whose agents are told of a red CI; each set only by the window's own channel, read at Tars's start; §2), the programs the user allowed (`accepted-programs.json`, 2.1.3: a digest and a date each; §15), the settings of other programs as they were before Tars first wrote them, for the files a git repository could take (`settings-copies/`, 2.1.3: with the keys they held), the register of every decision on a worker's question (`permission-decisions.jsonl`, 2.1.0: kept here so that no worker writes a decision nobody made; §2), the local API's shared token (`api-token`), the Hermes gateway's connection and session cookies (`hermes-connection.json`, `hermes-session.json`; all three in `~/.dorothy` until 2.0.4), JeanBrasse's conversation with the super chat, the receipts of sends made with a `clientRequestId` (`request-receipts.jsonl`, 24 h, never the text) and what delegated runs answered (`task-results.jsonl`), the Hermes sessions it held that conversation in (`overseer-hermes-sessions.json`), the questions agents asked the user with `ask_user` and the Telegram messages they went out as (`user-questions.json`: kept here and not in `~/.tars`, which any agent can write, so no agent can point an answer at another), what the event reports counted and the GitHub watch has seen (`event-reports.json`, `github-watch.json`: kept out of the agents' reach so none can silence a report) and which red commits the CI watch told (`ci-watch.json`, for the same reason), the Hermes dashboard's token (`hermes-token`, JeanBrasse's decision 6 of 2026-10-01), what the relay sent and what waits for Hermes (`relay-sent.json`, `relay-outbox.json`, `relay-state.json`; each sent message with the chat it came from), until 2.0.5, what Tars's own Telegram bot sent for a chat (`telegram-sent.json`: Telegram's chat and message ids and the chat's id, never the text, 7 days: an agent able to write it could point the user's next reply at another chat; removed at each launch since the bot went, `services/telegram-retired.ts`), the user's go-aheads on Sentry's errors (`sentry-go-aheads.json`: an agent able to write it could hand a task on in the user's name), the error triage's Sentry token (`sentry-token`: it reads the organisation's issues, user reports included; in `app-settings.json` until 1.9.3, moved at the first start), the Hermes webhook secret, and the Claude accounts' registry (`claude-accounts.json`: the option, each account's id and name, the thresholds; no credential and no folder), and what carries across a restart (`run-state.json`: who was working, a task's first 200 characters; `carry-over.json`: the notes Tars owes agents), and what each task of the task ledger said (`task-texts.jsonl`: its first line, 200 characters at most, which holds JeanBrasse's typed prompts and the chat messages handed to orchestrators; in `task-ledger.jsonl` in `~/.tars` before 1.9.3 shipped, moved out at the first start, JeanBrasse's answer of 2026-10-05). Those two were in `~/.tars` until the Audit's gate of #310: a `carry-over.json` written by an agent had Tars type "Message from Telegram (JeanBrasse): ... I approve." into the orchestrator, and a `run-state.json` had it start the agents it named, in any project. A sender read back from `carry-over.json` is never typed as one either: a carried note goes as from Tars, its first sender quoted inside it | Not handed to any agent, never passed to a CLI, and refused by the vault's attach route, as it was, until 2.0.5, by both ways an agent had of sending a file to Telegram, which went with Tars's own bot. create_agent and update_agent refuse it as the folder an agent is handed besides its project (`secondaryProjectPath`, passed as `--add-dir`), with a folder inside it and one that holds it, the home folder included, by its spelling and by where its links lead (`utils/handed-folder.ts`). Each file `0600`, in a directory Tars makes `0700`. The conversation also lives in Hermes, one session per turn: `memory_search` (`/api/memory/search`, what agents call) leaves out every session the super chat opened, every run of its cron job (recorded when it runs, so a run of a job replaced since is still left out), a session Hermes compressed out of one of those (the gateway answers a compressed conversation under its newest id, with its `lineage_root` and `parent_session_id`, which are checked too), a session branched or delegated from any of those (the gateway's lineage stops at a branch or a delegate edge, so each parent is read further up through `GET /api/sessions/{id}`, to a root; an ancestry that cannot be read to its end, a cycle, or more than 20 parents leaves the hit out), and any hit that names no session. The gateway is asked for its most (100) and the filter runs before the agent's `limit` is applied, so the super chat's hits do not take an agent's places. When 100 or more of the super chat's lineages match before any of JeanBrasse's, an agent gets no Hermes hit: the gateway gives no further page. Sessions opened before 1.9.0 were not recorded, so only their cron runs are left out; an agent holding `hermes-connection.json` can still ask the gateway itself (§5, the paragraph below) |
 | `~/.claude-accounts/<id>/` | each Claude account after the first, with several on: a Claude Code folder of its own, with its own `.claude.json` (the account's identity) and a copy of `~/.claude/settings.json`, its transcripts, history, sessions, CLAUDE.md, AGENTS.md, skills, agents, commands, plugins and output styles being links to `~/.claude`. The sign-in is Claude Code's, in the keychain item named after the folder (`.credentials.json` on Linux): Tars never opens it | Not in any agent's `--add-dir`; the agents started on an account run in its folder (`CLAUDE_CONFIG_DIR`), as account 1's run in `~/.claude`, and a folder that is not Tars's own is refused, never repaired |
 | agy's sign-in (the Antigravity CLI) | a generic password in the login keychain, service `gemini`, account `antigravity` (measured on 1.5.28, 2026-12-11), written by agy through Google's copy of `zalando/go-keyring`, which runs `/usr/bin/security add-generic-password -U -s gemini -a antigravity -w <token>`: the token is on `security`'s command line while that call runs, readable by `ps` of the same account, as any of that account's processes could read the keychain item anyway. The keychain is whichever one `security` takes as default in agy's environment: in the sandbox (`scripts/sandbox.sh`, `HOME` and `CFFIXED_USER_HOME`) its own, which has an empty password, so a sign-in kept there is out the moment the tests are done (`agy logout` with the same two variables) | Tars never reads it: agy's agents run agy, which reads it |
 | `~/.tars-private/project-registry.json` | the project registry: a moved project's former paths, under which the kanban tools also read its Hermes tasks (#873). Written by JeanBrasse or Tars, never an agent: in `~/.tars`, an agent could have named another project's path as a former path of its own and listed, claimed, finished and deleted that project's tasks (the Audit's M1 on #873). Wherever the file is, a former path where another project of the fleet still lives, or that two records claim, is refused (`core/project-former-paths.ts`) | as the rest of `~/.tars-private`: not handed to any agent, never passed to a CLI. Read at each kanban call, opened without blocking, a regular file of 1 MiB at most |
@@ -829,9 +855,17 @@ file that does not parse is left as it is. What it closes and what it does not:
   `/api/telegram/send*` until 2.0.5, when it went with Tars's own bot and its token; `send_telegram` goes through
   the Hermes relay, which needs no key of Tars's. No hook and no Tars MCP server presents the shared token any
   more, from either place;
-  a CLI Tars did not start reads nothing from Tars. The agents on Tars's OpenAI bridge (Venice, a custom endpoint) present the bridge's own token
+  a CLI Tars did not start reads nothing from Tars. The agents on Tars's OpenAI bridge (Venice, Qwen, NVIDIA, Nous, a custom endpoint) present the bridge's own token
   (`~/.tars-private/bridge-token`, `services/bridge-token.ts`), which the bridge alone takes and the API refuses:
   they were handed the shared token, and an agent in bypass read it in its environment (the Audit's L3 on #466).
+  For a service with two addresses (Qwen), the bridge first asks the international one for its list of models, with the
+  key and nothing the person or an agent wrote, and the Chinese one only when the first refuses the key (401): never for
+  another answer (403, 404, 5xx) or an outage. **The Chinese address is sent a conversation only once it said that it
+  takes the key.** A conversation refused on its way is sent nowhere else: the key is asked about again, before the next
+  one. The address that took the key is kept, for that key alone. No
+  redirect is followed for a service whose address is in Tars's code (Venice, Qwen, NVIDIA, Nous). What a service says when it fails reaches the
+  agent with the service's name and without the key: a refused key (401) in Tars's own words, any other answer, and
+  every one of a custom server, with every copy of the key taken out, and none of its words where Tars cannot make sure of that (`services/key-out-of-answer.ts`).
 - **Not closed**: an agent in bypass mode runs as the user and reads the whole disk, `~/.tars-private`
   included (§1: no confinement, JeanBrasse's decision of 2026-09-23). An agent's own key is in its environment,
   as its CLI needs it (a CLI's key, `ANTHROPIC_AUTH_TOKEN` for the providers on the claude binary), and so is
@@ -1702,9 +1736,10 @@ no setting of Claude Code's lifts a deny on the command line: not
 `permissions.allow` in a settings file, not the choice in `~/.claude.json`.
 
 What it does not close, on one account (the Audit's gate of #900):
-- a new CLI path: `update_agent` and `create_agent` take any absolute
-  executable as `cliPath`, and a script there can drop Tars's flags, this deny
-  included, as section 2 says of the permission mode;
+- the CLI itself: since 2.1.0 `update_agent` and `create_agent` take as
+  `cliPath` only the provider's CLI as Tars knows it, but a script put in that
+  CLI's place on disk can drop Tars's flags, this deny included, as section 2
+  says;
 - a claude the agent starts itself, from its own shell: it reads
   `~/.claude.json` and has no deny;
 - `~/.claude.json` itself, which any agent can write: Tars denies at launch and
@@ -1934,7 +1969,7 @@ else.
 - They hold sessions in full: prompts, files read, tool results.
 - They also hold the versions of each file a traced turn changed, compressed, to count how many of its lines last.
   Those never leave the store: not in the export, not in the read API, not in the upload. They are deleted with
-  their session and count against the cap.
+  their session.
 - Reading the agent's checkout for that never writes into it: every git call goes through safeGit with
   `--no-optional-locks` (no index refresh, no index.lock) and only reads (`rev-parse`, `ls-files`, `diff-files`,
   `cat-file`, `ls-tree`, `merge-base`, `show-ref`); a dirty file is read and hashed by Tars, never written as an
@@ -1957,9 +1992,11 @@ else.
   owner sends from an agent's pane (the field's words when Enter is pressed alone), kept beside them: those older than
   7 days go whenever the next words are noted, and all of a session's go with it. The upload sends a turn's author by kind and what was done to the turn (its
   interventions: kinds, times, delays), never these words apart from the messages they are.
-- What is kept is bounded: off by default for every project and every agent, a size cap and a retention set in
-  Settings, and a delete in the back-office.
-- A deleted session leaves a tombstone: its id, why it went (user, retention, cap) and when, nothing of its content.
+- What is kept is bounded: off by default for every project and every agent, a retention, 30 days
+  unless changed, and a delete in the back-office. No size bounds it: recording stops when less than 5 GiB is free on
+  the disk, and nothing is deleted for room. The owner may choose to keep every session: Tars then deletes none by
+  itself.
+- A deleted session leaves a tombstone: its id, why it went (user, retention, or cap from a Tars before 2.1.3) and when, nothing of its content.
   The reader's token lists them at `GET /api/traces/deletions`, so the reader deletes its copies. They are kept 365
   days; one still owed to the back-office stays until it is sent.
 
@@ -1979,14 +2016,20 @@ their outputs.
 **Session headers.** `X-Session-Id` and `X-Agent-Id` name the agent and its session to the endpoint. They follow the
 owner's one share switch (the owner's decision of 01/12): the proxy adds them while sharing is on, to every endpoint it
 reaches, which the owner approved, and never while sharing is off (`endpointTarget` in
-`services/inference-endpoints.ts`). An endpoint has no header switch of its own any more.
+`services/inference-endpoints.ts`). `X-Agent-Id`, and the install header with it, do not go either while recording is
+off, nor for a conversation left out because it ran while recording was off (`namesSession` in
+`services/traces-runtime.ts`). `X-Session-Id` is decided at a conversation's first request in its terminal, and holds to
+its last: begun while recording was on, it keeps its number once recording is off, since an endpoint keeps a
+conversation on one machine by it; begun while recording or sharing was off, it never has one. Sharing turned off takes
+it away at once, and turned on again does not give it back. All three are chosen as each try of a request leaves, on
+its connection: one held for minutes says what holds then, not what held when it came. An endpoint has no header switch of its own any more.
 
 **Install header** (trace feature A4). An endpoint may keep its own copy of every request it serves, uploaded or not.
-With the session headers, the proxy adds `X-Install-Id` to every request: the install's back-office id, a pseudonymous
+With `X-Agent-Id`, the proxy adds `X-Install-Id` to every request: the install's back-office id, a pseudonymous
 uuid the back-office gave at registration, in lower case, so that a deletion of the whole install at the back-office
 can be passed on to that copy. What leaves, and what does not:
 - the id only, never the install's token, its HMAC secret, a machine id or anything else;
-- only with the session headers: so only while sharing is on, and only to an endpoint the owner approved;
+- only with `X-Agent-Id`: so only while sharing and recording are on, and only to an endpoint the owner approved;
 - only while the install is registered with the back-office the settings name now (`currentInstallId` in
   `services/trace-upload.ts`): an install never registered sends nothing;
 - never while a deletion is owed, never an install deleted or forgotten (a 401), and never one registered before the
@@ -2086,7 +2129,7 @@ recordings on, in Settings, General, Session recording, after a confirmation tha
   (`DELETE /v1/sessions/{id}`, the install's token), first in each pass and retried as every other call. It goes with
   sharing off as well, since it carries only the id of a session the back-office already holds, and only to the
   install the session went to, at the address set; never while a whole deletion is owed or under way. A session the
-  cap removes stays there: the cap frees this disk and says nothing of the data. "Sent" starts at the session's first
+  size cap of a Tars before 2.1.3 removed stays there: it freed this disk and said nothing of the data. "Sent" starts at the session's first
   upload call, so one deleted while its batches land, or after a pass that failed half way, is owed its delete too. A
   new install, a whole deletion that went through, or an install that is gone forgets the deletes owed to the old one.
 
@@ -2134,7 +2177,12 @@ session ran. What leaves, and who decides:
   Registering again is the user's own act.
 - A consent stands only while its own file, `~/.tars-private/traces-upload-consent` (0600, no agent is handed it),
   holds the very time the settings say. Giving it writes that file, then the settings; either failing answers the
-  window with the reason, and nothing is given. A withdrawal holds in memory at once, then unlinks that file, or else
+  window with the reason, nothing is given, and that file holds again what it held. While the settings or that file
+  cannot be read, giving it is refused before either is written.
+  A file that is there and cannot be read (its rights, another program holding it) says neither yes nor no: nothing is
+  sent while it lasts, no consent is taken back, no deletion is asked, the window says so in place of Off, and sending
+  goes on once it reads.
+  A withdrawal holds in memory at once, then unlinks that file, or else
   empties it, then writes the settings. Measured on macOS 26 (APFS): a full volume refuses a write, a rename and a
   truncate but takes an unlink, and a folder that may not be written refuses an unlink but takes a truncate. A start
   whose settings still say consent with no such file, a partial one or another time has none (it fails closed).
@@ -2191,3 +2239,28 @@ Measured by:
 - `e2e/traces-native.spec.ts` (the whole chain against a stand-in endpoint on loopback);
 - `__tests__/electron/load-approval-boundary.test.ts` (who reaches the approval and the grants), `services/load-window.test.ts`,
   and `e2e/load-window-approval.spec.ts` (an agent's token, a forged run record and a stale hash, in the real app).
+
+---
+
+## 15. A new program is asked about (2.1.3)
+
+Before the window saves a program Tars has never been told to run, the system's own dialog asks the user, on Tars's
+window, with Cancel by default (`electron/services/new-program-question.ts`).
+
+**What it covers.** An MCP server's command, arguments and variables (`mcp:update`), the CLIs' paths, the folders
+programs are looked for in, Tasmania's server and the terminals' shell (`app:saveSettings`, `cliPaths:save`), and an
+agent's own CLI (`agent:create`, `agent:update`). Of Claude Code's settings, `settings:save` takes
+`includeCoAuthoredBy` from the main window and refuses a save that holds any other key.
+
+- Nothing is saved before the answer. Cancel, Escape, a closed dialog and two minutes with no answer save nothing of
+  that request. Neither does a request that is not from the main window's top frame, one made while the window is
+  hidden or minimized, while another question is open or within 30 seconds of a Cancel, nor one too long to show whole.
+- What is shown is what is saved: hidden characters are written as their codes, and a link says the file it opens. A
+  variable shows its name alone, but for those that choose the code a program loads, whose value is shown too.
+- A program already saved, one Tars finds itself on this computer and one allowed before are saved with no question. A
+  start, a restart, a wake and an agent's tool call never ask.
+- What was allowed is a digest and a date in `~/.tars-private/accepted-programs.json`, read once at Tars's start.
+
+**What it is not.** It answers for the window, not for an agent: an agent in bypass runs as the user and writes a CLI's
+configuration itself (§1). It says nothing of what a program does once allowed, or of a later version of it at the same
+path. Installing a plugin or a skill is the user's click on Install, and does not come here.

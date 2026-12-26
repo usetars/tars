@@ -153,7 +153,7 @@ export function initSlackBot(
         mainWindow?.webContents.send('settings:updated', settingsForWindow(settings));
       }
 
-      await handleSlackCommand(text, event.channel, say, settings, mainWindow);
+      await handleSlackCommand(text, event.channel, say, settings, mainWindow, slackResponseThreadTs);
     });
 
     // Handle direct messages - use 'message' event with subtype filter
@@ -197,7 +197,7 @@ export function initSlackBot(
         mainWindow?.webContents.send('settings:updated', settingsForWindow(settings));
       }
 
-      await sendToSuperAgentFromSlack(channel, msg.text, say, settings, mainWindow);
+      await sendToSuperAgentFromSlack(channel, msg.text, say, settings, mainWindow, slackResponseThreadTs);
     });
 
     // Log all events for debugging
@@ -272,7 +272,7 @@ function usageReport(stats: ClaudeUsageStats): string {
 
 // ============== The commands ==============
 
-async function startCommand(text: string, say: Say, appSettings: AppSettings): Promise<void> {
+async function startCommand(text: string, say: Say, appSettings: AppSettings, channelId: string, threadTs?: string | null): Promise<void> {
   const parts = text.slice(5).trim().split(' ');
   const agentName = parts[0].toLowerCase();
   const task = parts.slice(1).join(' ');
@@ -292,7 +292,7 @@ async function startCommand(text: string, say: Say, appSettings: AppSettings): P
   try {
     // A new conversation each time: unlike Telegram, Slack never resumes one.
     await startWithTask(fleetFor(appSettings), agent, task, 'Slack', {
-      resume: false,
+      resume: false, channelId, ...(threadTs ? { threadTs } : {}),
       onDropped: info => say(dropNotice(agent.name || agent.id, info)).catch(err => console.error('[slack] could not say a message was not delivered:', err)),
       reply: outcome => {
         if (outcome === 'no-terminal') return say(':x: Failed to initialize agent terminal.');
@@ -325,7 +325,7 @@ async function stopCommand(text: string, say: Say, appSettings: AppSettings): Pr
 }
 
 /** The words Slack answers to, the first that matches; anything else goes to the orchestrator. */
-const COMMANDS: Array<[(lowerText: string) => boolean, (text: string, say: Say, appSettings: AppSettings) => Promise<unknown>]> = [
+const COMMANDS: Array<[(lowerText: string) => boolean, (text: string, say: Say, appSettings: AppSettings, channelId: string, threadTs?: string | null) => Promise<unknown>]> = [
   [lowerText => lowerText === 'help' || lowerText === '', (_text, say) => say(HELP)],
   [lowerText => lowerText === 'status', (_text, say) => {
     const list = listedAgents(agents.values());
@@ -363,17 +363,18 @@ export async function handleSlackCommand(
   channel: string,
   say: (msg: string) => Promise<unknown>,
   appSettings: AppSettings,
-  mainWindow?: Electron.BrowserWindow | null
+  mainWindow?: Electron.BrowserWindow | null,
+  threadTs?: string | null
 ): Promise<void> {
   const lowerText = text.toLowerCase().trim();
   const command = COMMANDS.find(([matches]) => matches(lowerText));
   if (command) {
-    await command[1](text, say, appSettings);
+    await command[1](text, say, appSettings, channel, threadTs);
     return;
   }
 
   // Default: forward to Super Agent
-  await sendToSuperAgentFromSlack(channel, text, say, appSettings, mainWindow);
+  await sendToSuperAgentFromSlack(channel, text, say, appSettings, mainWindow, threadTs);
 }
 
 // Send message to Super Agent from Slack
@@ -382,8 +383,10 @@ export async function sendToSuperAgentFromSlack(
   message: string,
   say: (msg: string) => Promise<unknown>,
   appSettings: AppSettings,
-  mainWindow?: Electron.BrowserWindow | null
+  mainWindow?: Electron.BrowserWindow | null,
+  threadTs?: string | null
 ): Promise<void> {
+  const sender = { kind: 'channel' as const, channel: 'Slack' as const, channelId: channel, ...(threadTs ? { threadTs } : {}) };
   // The orchestrator the message names with "@project", or the fleet's only
   // one: never the first found, which may be another project's (point E).
   const target = orchestratorForMessage(agents, message);
@@ -400,13 +403,14 @@ export async function sendToSuperAgentFromSlack(
     await deliverFromChannel({
       projectPath: target.projectPath, text: target.text,
       context: '[FROM SLACK - Use send_slack MCP tool to respond!]',
-      sender: { kind: 'channel', channel: 'Slack' },
+      sender,
       tell: (said, chat) => say(`:crown: ${chat ? `${chatTag(chat)} ` : ''}${said}`),
       toOrchestrator: async (said) => {
         await forwardToOrchestrator(fleetFor(appSettings), superAgent, 'Slack', {
           message: said.replace(/\r?\n/g, ' ').trim(),
           // Simple prompt with Slack context: the detail comes from the file.
           context: '[FROM SLACK - Use send_slack MCP tool to respond!]',
+          sender,
           permissionMode: superAgent.permissionMode ?? (superAgent.skipPermissions ? 'bypass' : 'normal'),
           resume: false,
           // The instructions travel as a FILE: inlined into a double-quoted shell

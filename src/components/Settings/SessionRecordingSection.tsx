@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, DialogShell } from '@/components/ui';
 import type { TraceSettingsView, UploadState } from '@/types/electron';
+import { oneReadAtATime } from '@/lib/one-read-at-a-time';
 import { reasonOf } from '@/lib/traces-format';
 import { shareOnLine } from '@/lib/share-traces-line';
 import { runningWord } from '@/lib/upload-words';
-import { tracesApi } from '@/components/Traces/hooks';
+import { tracesApi, useRecordingStopped } from '@/components/Traces/hooks';
 import { stateWord } from '@/components/Traces/UploadView';
 import { SettingsRow } from './SettingsRow';
 import { Toggle } from './Toggle';
@@ -25,13 +26,13 @@ function Value({ text, tone = 'idle', ...data }: { text: string; tone?: Tone } &
   return <span {...data} className={`font-mono text-[10.5px] ${INK[tone]}`}>{text}</span>;
 }
 
-/** The recording settings and the uploader's state, read again on every 'traces:changed', and the uploader's state
- *  every 10 s too. */
+/** The recording settings and the uploader's state, read again on every 'traces:changed' and every 10 s, one reading at
+ *  a time. */
 function useRecording() {
   const [settings, setSettings] = useState<TraceSettingsView | null>(null);
   const [upload, setUpload] = useState<UploadState | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const read = useCallback(async () => {
+  const [read] = useState(() => oneReadAtATime(async () => {
     const api = tracesApi();
     if (!api) { setError('this window cannot ask Tars for it'); return; }
     try {
@@ -39,12 +40,12 @@ function useRecording() {
       setUpload(await api.uploadState());
       setError(null);
     } catch (e) { setError(reasonOf(e)); }
-  }, []);
+  }));
   useEffect(() => {
     void read();
     const off = tracesApi()?.onChanged(() => { void read(); });
     // The uploader works on its own: its state is read again every 10 s while the page is open.
-    const tick = setInterval(() => { void tracesApi()?.uploadState().then(setUpload).catch(() => undefined); }, 10_000);
+    const tick = setInterval(() => { void read(); }, 10_000);
     return () => { off?.(); clearInterval(tick); };
   }, [read]);
   return { settings, setSettings, upload, setUpload, error, read };
@@ -60,6 +61,7 @@ function useRecording() {
  */
 export const SessionRecordingSection = () => {
   const { settings, setSettings, upload, setUpload, error, read } = useRecording();
+  const stopped = useRecordingStopped();
   const [recordError, setRecordError] = useState<string | null>(null);
   const [recordBusy, setRecordBusy] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
@@ -96,7 +98,8 @@ export const SessionRecordingSection = () => {
       const r = await api.setSettings({ record: !recording });
       if (r.ok) setSettings(r.settings); else setRecordError(r.error);
     } catch (e) { setRecordError(reasonOf(e)); }
-    finally { setRecordBusy(false); }
+    // Main says nothing of this change: a reading already out may still hold the switch as it was.
+    finally { setRecordBusy(false); void read(); }
   };
 
   const shared = !!upload?.consentAt;
@@ -124,8 +127,8 @@ export const SessionRecordingSection = () => {
     finally { setShareBusy(false); void read(); }
   };
 
-  // One label a row, and a line under it only when something is wrong: a change refused (the owner's rule, a label a
-  // row and nothing under it). The sessions themselves are counted on the Traces page.
+  // One label a row, and a line under it only when something is wrong: a change refused, or recording stopped for the
+  // disk (the owner's rule, a label a row and nothing under it). The sessions themselves are counted on the Traces page.
   const deleteAll = async () => {
     const api = tracesApi();
     if (!api) return;
@@ -178,7 +181,8 @@ export const SessionRecordingSection = () => {
   /** A deletion owed or still running at the back-office: the one state « Give up this deletion » shows in. */
   const deletionPending = owed || !!deleteValue?.running;
 
-  const recordValue: { text: string; tone: Tone } | null = recordError ? { text: `not changed · ${recordError}`, tone: 'error' } : null;
+  const recordValue: { text: string; tone: Tone } | null = recordError ? { text: `not changed · ${recordError}`, tone: 'error' }
+    : recording && stopped ? { text: stopped, tone: 'waiting' } : null;
 
   const status = upload && shared ? stateWord(upload, settings?.uploadDeletedAt) : null;
   // No address and nothing else to say: one label, and Not available in the control column (frame 5.19).
@@ -187,6 +191,8 @@ export const SessionRecordingSection = () => {
       : status ? { text: `on · ${status.word}`, tone: status.tone }
         : !address ? null
         : owed ? { text: SHARE_OWED, tone: 'waiting', sentence: true }
+        // Not turned off: main cannot read the consent or the settings, and says so in its own words.
+        : upload.unsavedKind === 'unread' && upload.unsaved ? { text: upload.unsaved, tone: 'waiting', sentence: true }
           : { text: SHARE_OFF, tone: 'idle', sentence: true };
   const shareToggle = (
     <span title={!shared ? whyNot : undefined} className="inline-flex">
@@ -202,6 +208,7 @@ export const SessionRecordingSection = () => {
   return (
     <>
       <SettingsRow
+        wrap={recording && !!stopped}
         label="Record sessions"
         description={recordValue ? <Value data-record-value="" text={recordValue.text} tone={recordValue.tone} /> : undefined}
         control={<Toggle label="Record sessions" enabled={recording} disabled={!settings || recordBusy} onChange={() => { void setRecord(); }} />}

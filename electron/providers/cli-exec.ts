@@ -1,6 +1,4 @@
-import {
-  execFileSync, type ExecFileOptionsWithStringEncoding, type ExecFileSyncOptionsWithStringEncoding,
-} from 'child_process';
+import type { ExecFileOptionsWithStringEncoding } from 'child_process';
 import { execFileHeldAsync } from '../core/held-exec';
 import {
   cliEnv, realFs, resolveCliBinary,
@@ -60,11 +58,11 @@ function prepare<O extends { env?: NodeJS.ProcessEnv }>(name: string, args: read
   return { ...invocation, options: env === options.env ? options : { ...options, env } };
 }
 
-/** execFileSync for a CLI named or configured by the user. Throws CliNotRunnableError before any spawn. */
-export function execCliSync(name: string, args: readonly string[], options: ExecFileSyncOptionsWithStringEncoding): string {
-  const run = prepare(name, args, options);
-  return execFileSync(run.file, run.args, run.options);
-}
+/**
+ * How a provider asks its CLI to add or remove an MCP server: waited for while the rest of Tars runs, each takes 0.3 to
+ * 2 s, and given up on past the timeout, the provider then writing the CLI's file itself (BAC-1241).
+ */
+export const MCP_COMMAND: ExecFileOptionsWithStringEncoding = { encoding: 'utf-8', timeout: 15_000 };
 
 /**
  * execFile (promisified) for a CLI, held for the quit (core/held-exec.ts): in a group of its own, ended whole at its

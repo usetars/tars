@@ -15,7 +15,7 @@ import type { TraceDb } from './trace-db';
  * - **Per turn:** the start and end HEAD and tree hash, the files changed, the lines added and removed (line-diff.ts),
  *   binary and oversized files counted as files and in no line, as git counts them.
  * - **Kept locally, never exported nor uploaded:** each version of each file a turn changed, compressed in the trace
- *   store, deleted with the session (its delete, retention, the cap) and counted against the cap.
+ *   store, deleted with the session (its delete, retention).
  * - **Survival.** At the session's end, each turn's added lines are followed through the later turns' diffs to the
  *   last version: survived / changed, `reverted` when it changed lines and none is left. When the session's branch is
  *   later merged into the default branch, or deleted, the default branch's version of each file is the final one,
@@ -141,6 +141,11 @@ export interface RecorderDeps {
   /** Tests: held before a boundary's counts, to show a slow one keeps its place. */
   delay?: (boundary: number) => Promise<void>;
   now?: () => number;
+  /**
+   * Whether this session may still be written, asked before each write: a snapshot taken takes time (always, by
+   * default). `ended`: for a check of its branch, long after it ended.
+   */
+  may?: (traceId: string, ended?: boolean) => boolean;
   /** finalize's git calls (safeGit), a seam for the tests: a runner that refuses what Windows would. */
   git?: (dir: string, args: string[], opts: { timeout: number }) => Promise<{ stdout: string }>;
 }
@@ -189,11 +194,13 @@ export class WorkspaceRecorder {
   private readonly blob: (dir: string, id: string) => Promise<Buffer | null>;
   private readonly now: () => number;
   private readonly git: NonNullable<RecorderDeps['git']>;
+  private readonly may: (traceId: string, ended?: boolean) => boolean;
 
   constructor(private readonly deps: RecorderDeps) {
     this.snap = deps.snapshot ?? ((dir) => snapshotWorkspace(dir));
     this.blob = deps.readBlob ?? ((dir, id) => readBlob(dir, id));
     this.now = deps.now ?? Date.now;
+    this.may = deps.may ?? (() => true);
     this.git = deps.git ?? ((dir, args, opts) => safeGit(dir, args, opts));
   }
 
@@ -216,6 +223,11 @@ export class WorkspaceRecorder {
   /** Every boundary of the session counted and written. */
   async idle(traceId: string): Promise<void> {
     await this.live.get(traceId)?.chain;
+  }
+
+  /** The sessions no longer recorded (every one, by default): what was read of their checkout is let go. */
+  forget(traceId?: string): void {
+    if (traceId === undefined) this.live.clear(); else this.live.delete(traceId);
   }
 
   private boundary(traceId: string, at: number, dir: string | undefined, kind: 'turn' | 'end'): Promise<void> {
@@ -249,6 +261,7 @@ export class WorkspaceRecorder {
   private async count(traceId: string, l: Live, index: number, at: number, snap: WorkspaceSnapshot, dir: string | undefined, kind: 'turn' | 'end'): Promise<void> {
     const store = this.deps.store;
     const failed = !snap.files;
+    if (!this.may(traceId)) return;
     await store.addWorkspacePoint(traceId, { index, at, kind, head: snap.head, tree: snap.tree, ms: snap.ms, failed });
     const prev = l.last;
     if (prev) {
@@ -263,7 +276,9 @@ export class WorkspaceRecorder {
         for (const p of changed) {
           const before = await this.version(prev.snap, prev.dir, prev.snap.files!.get(p));
           const after = await this.version(snap, dir, snap.files!.get(p));
+          if (!this.may(traceId)) return;
           if (!l.touched.has(p)) await store.addWorkspaceVersion(traceId, index - 1, p, before);
+          if (!this.may(traceId)) return;
           await store.addWorkspaceVersion(traceId, index, p, after);
           l.touched.add(p);
           histories.push({ path: p, versions: [versionOf(before), versionOf(after)] });
@@ -278,15 +293,18 @@ export class WorkspaceRecorder {
           const to = fresh.find(p => snap.files!.get(p) === id && !renames.some(r => r.to === p));
           if (!to) continue;
           renames.push({ index: 1, from, to });
+          if (!this.may(traceId)) return;
           await store.addWorkspaceRename(traceId, index, from, to);
         }
         stats = turnStats(histories, 0, renames);
       }
+      if (!this.may(traceId)) return;
       await store.setTurnWorkspace(traceId, prev.at, {
         startHead: prev.snap.head, startTree: prev.snap.tree, endHead: snap.head, endTree: snap.tree,
         files: stats.files, linesAdded: stats.added, linesRemoved: stats.removed,
       });
     }
+    if (!this.may(traceId)) return;
     if (kind === 'turn') {
       await store.setTurnWorkspace(traceId, at, { startHead: snap.head, startTree: snap.tree });
       l.last = { at, snap, dir: dir ?? '', failed };
@@ -313,7 +331,7 @@ export class WorkspaceRecorder {
       const s = blind ? { changed: null, survived: null, reverted: null } : results[k];
       return { startedAt: t.at, changedLines: s.changed, survivedLines: s.survived, reverted: s.reverted };
     });
-    return store.setSurvival(traceId, rows, basis, this.now());
+    return this.may(traceId, basis !== 'session_end') ? store.setSurvival(traceId, rows, basis, this.now()) : false;
   }
 
   /**
@@ -387,8 +405,10 @@ export class WorkspaceRecorder {
   async finalizeDue(dirOf: (s: { traceId: string; agentId: string; projectPath: string }) => string | undefined, limit = 10, now = this.now()): Promise<Array<{ traceId: string; result: FinalizeResult }>> {
     const out: Array<{ traceId: string; result: FinalizeResult }> = [];
     for (const s of await this.deps.store.workspaceToFinalize(limit, now)) {
+      if (!this.may(s.traceId, true)) break;
       if (!await this.deps.store.beginFinalCheck(s.traceId, now)) continue;
       const result = await this.finalize(s.traceId, dirOf(s) ?? s.projectPath);
+      if (!this.may(s.traceId, true)) break;
       await this.deps.store.noteFinalCheck(s.traceId, result, now);
       out.push({ traceId: s.traceId, result });
     }

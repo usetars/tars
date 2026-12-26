@@ -12,6 +12,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *     handed to the carry-over again once typed.
  * 21. (the Audit's gate of #310) A sender read back from disk is typed as the sender line: a file that says a note is
  *     from "Telegram (JeanBrasse)" has Tars type "Message from Telegram (JeanBrasse): ..." into the orchestrator.
+ * 22. (the Test Engineer's M2 on piece F of BAC-1135) Tars quits, the orchestrator's CLI says goodbye, and the note is
+ *     taken off for a session Tars no longer starts: it is lost instead of carried.
  */
 
 vi.mock('../../../../electron/core/agent-manager', () => ({ agents: new Map(), saveAgents: vi.fn() }));
@@ -99,6 +101,17 @@ describe('a kanban note held for a busy orchestrator', () => {
     rest('orch');
     await new Promise((r) => setTimeout(r, 10));
     expect(dispatched).toHaveLength(1);
+  });
+
+  it('22. is still owed after the goodbye of a CLI the quit ends', async () => {
+    put('orch', { role: 'orchestrator', status: 'running' });
+    put('worker', { role: 'worker' });
+    await handlers.get('/api/kanban/tasks')!({ callerAgentId: 'worker', body: { title: 'Fix the flaky spec' } }, () => undefined);
+    (await import('../../../../electron/core/quit-state')).beginQuit();
+    rest('orch');
+    await new Promise((r) => setTimeout(r, 10));
+    expect(dispatched).toEqual([]);
+    expect(routes.owedKanban()).toHaveLength(1);
   });
 });
 

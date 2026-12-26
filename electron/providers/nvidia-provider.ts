@@ -10,19 +10,26 @@ import type {
   HookConfig,
 } from './cli-provider';
 import { servedPathMatches, permissionModeFlag, roleToolFlags, promptOperand, effortFlag, resumeFlags, shellQuote, keyProviderEnv } from './cli-provider';
-import { DATA_DIR } from '../constants';
+import { DATA_DIR, OPENAI_BRIDGE_PORT } from '../constants';
 import { addMcpServerToJson, removeMcpServerFromJson } from '../utils/mcp-json';
+import { usesOwnKey } from '../services/own-key-route';
+import { getBridgeToken } from '../services/bridge-token';
 
 const OPENROUTER_BASE_URL = 'https://openrouter.ai/api'; // claude appends /v1/messages
+// NVIDIA speaks OpenAI's format only: with its own key, its models are reached through Tars's bridge
+// (services/openai-bridge.ts), which holds its address and puts the key on the outbound call.
+const NVIDIA_BRIDGE_BASE_URL = `http://127.0.0.1:${OPENAI_BRIDGE_PORT}/nvidia`;
 
 export class NvidiaProvider implements CLIProvider {
   readonly id = 'nvidia' as const;
   readonly displayName = 'NVIDIA NIM';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   getModels(): ProviderModel[] {
     return [
+      { id: 'nvidia/nemotron-3-ultra-550b-a55b', name: 'Nemotron 3 Ultra', description: 'Flagship' },
       { id: 'nvidia/llama-3.1-nemotron-ultra-253b-v1', name: 'Nemotron Ultra 253B', description: 'Flagship reasoning' },
       { id: 'nvidia/llama-3.1-nemotron-70b-instruct', name: 'Nemotron 70B', description: 'Balanced' },
       { id: 'nvidia/llama-3.1-nemotron-51b-instruct', name: 'Nemotron 51B', description: 'Fast' },
@@ -91,9 +98,10 @@ export class NvidiaProvider implements CLIProvider {
       CLAUDE_PROVIDER: this.id,
     };
 
-    // This vendor has no Anthropic-compatible endpoint; the claude binary
-    // can only reach its models through OpenRouter.
-    if (appSettings?.openRouterApiKey) {
+    // Its own key first, which stays in the bridge: the terminal gets the bridge's token. Without one, OpenRouter's.
+    if (appSettings?.nvidiaApiKey && usesOwnKey(this.id, agentId, appSettings)) {
+      Object.assign(vars, keyProviderEnv(NVIDIA_BRIDGE_BASE_URL, getBridgeToken()));
+    } else if (appSettings?.openRouterApiKey) {
       Object.assign(vars, keyProviderEnv(OPENROUTER_BASE_URL, appSettings.openRouterApiKey));
     }
 

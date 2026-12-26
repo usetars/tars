@@ -31,7 +31,8 @@ vi.mock('../../electron/constants', () => ({
 
 vi.stubGlobal('fetch', mockFetch);
 
-// The macOS and Linux feed, whatever runs the tests: Windows is update-checker-win32.test.ts.
+// The macOS feed, whatever runs the tests: Windows is update-checker-win32.test.ts, and a release with no file for
+// the system, on each of them, update-checker-no-file.test.ts.
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
 beforeAll(() => Object.defineProperty(process, 'platform', { ...platform, value: 'darwin' }));
 afterAll(() => Object.defineProperty(process, 'platform', platform));
@@ -88,7 +89,7 @@ describe('update-checker', () => {
       initAutoUpdater(() => win);
 
       const handler = getEventHandler('update-available');
-      await handler({ version: '2.0.0', releaseNotes: 'what releases.atom said' });
+      await handler({ version: '2.0.0', releaseNotes: 'what releases.atom said', files: [{ url: 'Tars-2.0.0-mac.zip' }] });
 
       expect(mockFetch.mock.calls[0][0]).toBe('https://api.github.com/repos/usetars/tars/releases/tags/v2.0.0');
       expect(win.webContents.send).toHaveBeenCalledWith('app:update-available', {
@@ -105,7 +106,7 @@ describe('update-checker', () => {
       initAutoUpdater(() => win);
 
       const handler = getEventHandler('update-available');
-      await handler({ version: '2.0.0', releaseNotes: [{ note: 'something' }] });
+      await handler({ version: '2.0.0', releaseNotes: [{ note: 'something' }], files: [{ url: 'Tars-2.0.0-mac.zip' }] });
 
       expect(win.webContents.send).toHaveBeenCalledWith('app:update-available', expect.objectContaining({
         releaseNotes: '',
@@ -155,7 +156,7 @@ describe('update-checker', () => {
 
       const handler = getEventHandler('update-available');
       // Should not throw, nor reject
-      await expect(handler({ version: '2.0.0', releaseNotes: '' })).resolves.toBeUndefined();
+      await expect(handler({ version: '2.0.0', releaseNotes: '', files: [{ url: 'Tars-2.0.0-mac.zip' }] })).resolves.toBeUndefined();
     });
   });
 
@@ -188,6 +189,7 @@ describe('update-checker', () => {
           body: 'Release notes here',
           assets: [
             { name: 'Tars-2.0.0.dmg', browser_download_url: 'https://github.com/.../Tars-2.0.0.dmg' },
+            { name: 'Tars-2.0.0-mac.zip', browser_download_url: 'https://github.com/.../Tars-2.0.0-mac.zip' },
           ],
         }),
       });
@@ -218,6 +220,7 @@ describe('update-checker', () => {
           body: 'Big update',
           assets: [
             { name: 'Tars-2.0.0.dmg', browser_download_url: 'https://example.com/Tars-2.0.0.dmg' },
+            { name: 'Tars-2.0.0-mac.zip', browser_download_url: 'https://example.com/Tars-2.0.0-mac.zip' },
           ],
         }),
       });
@@ -293,7 +296,7 @@ describe('update-checker', () => {
           tag_name: 'v1.2.2',
           html_url: 'https://github.com/test/releases/tag/v1.2.2',
           body: '',
-          assets: [],
+          assets: ['Tars.dmg', 'Tars-mac.zip'].map(name => ({ name, browser_download_url: `https://example.com/${name}` })),
         }),
       });
 
@@ -315,7 +318,7 @@ describe('update-checker', () => {
           tag_name: 'v1.3.0',
           html_url: '',
           body: '',
-          assets: [],
+          assets: ['Tars.dmg', 'Tars-mac.zip'].map(name => ({ name, browser_download_url: `https://example.com/${name}` })),
         }),
       });
 
@@ -358,7 +361,7 @@ describe('update-checker', () => {
           tag_name: 'v3.0.0',
           html_url: '',
           body: '',
-          assets: [],
+          assets: ['Tars.dmg', 'Tars-mac.zip'].map(name => ({ name, browser_download_url: `https://example.com/${name}` })),
         }),
       });
 
@@ -416,7 +419,7 @@ describe('update-checker', () => {
       }));
     });
 
-    it('falls back to html_url when no assets', async () => {
+    it('offers nothing when the release has no file at all, and says which version is out', async () => {
       const win = makeMockWindow();
       setMainWindowGetter(() => win);
 
@@ -432,8 +435,10 @@ describe('update-checker', () => {
 
       await checkForUpdates();
 
-      expect(win.webContents.send).toHaveBeenCalledWith('app:update-available', expect.objectContaining({
-        downloadUrl: 'https://github.com/releases/v2.0.0',
+      expect(win.webContents.send).toHaveBeenCalledWith('app:update-not-available', expect.objectContaining({
+        currentVersion: '1.2.1',
+        latestVersion: '2.0.0',
+        noFileFor: expect.stringMatching(/Mac$/),
       }));
     });
   });

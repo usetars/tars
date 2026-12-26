@@ -10,33 +10,28 @@ import { launchSandboxed, recordValues, removeHome } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
- * Tars's health, reported (2.0.3, the maintainer's go of 2026-10-15 on monitoring options 1 and 2), in the real app, against a
- * stand-in of Sentry that records every envelope.
+ * Tars's health, kept on this computer (2.0.3; since 2.1.3 none of it leaves: the privacy page announces no such report),
+ * in the real app, against a stand-in of Sentry that records every envelope.
  *
  * With "Send error reports" on: Tars samples its health (every second here, DOROTHY_HEALTH_EVERY_MS); it is killed
- * (SIGKILL, as a crash leaves it) while the Usage page is open; at the next launch exactly one report of the abrupt end
- * reaches Sentry, with its version, uptime and last sample (page /usage) and nothing of the machine. "Send a diagnostic"
- * (diagnostic:send): refused while Sentry answers 503, without spending the budget; then sent, its samples in it; then
- * refused for 24 hours. A clean quit, then a launch: no report. With the switch off: a kill and a launch send nothing,
- * and the diagnostic is refused with the reason. On Windows error reports are not offered: nothing is sent, and the
- * diagnostic says why.
+ * (SIGKILL, as a crash leaves it) while the Usage page is open; the next launch writes exactly one line of the abrupt end
+ * in ~/.tars/logs/tars.log, with its version, uptime and last sample (page /usage), and sends nothing. The window has no
+ * way to send a diagnostic. A clean quit, then a launch: no line. With the switch off: the same line, and nothing sent.
  * A second Tars on the same home while the first runs, on a profile of its own (one instance per profile holds on every
  * platform, #429, so two Tars share a home only with two profiles; the Audit's M1 on #418, its probe): no abrupt end is
- * reported, and the record stays the first's, so a kill of the first while the
- * second runs is reported once, at the next launch after both. And a crashed Tars whose pid another process of the user
- * took (the Audit's Low on that fix) is still reported, and the next run keeps its own record.
- * The artefact: values.json with every event the stand-in received and every answer.
+ * logged, and the record stays the first's, so a kill of the first while the
+ * second runs is logged once, at the next launch after both. And a crashed Tars whose pid another process of the user
+ * took (the Audit's Low on that fix) is still logged, and the next run keeps its own record.
+ * The artefact: values.json with every abrupt end logged and every event the stand-in received (none).
  */
 
-type Event = { tags?: { kind?: string }; contexts?: { tars?: Record<string, unknown> }; exception?: { values?: Array<{ type?: string }> } };
-type Answer = { sent: boolean; reason?: string; samples?: number };
+type Event = { tags?: { kind?: string }; exception?: { values?: Array<{ type?: string }> } };
 const onWindows = process.platform === 'win32';
 
-/** Sentry's ingest, as the SDK posts to it: envelopes, maybe gzipped; `status` is what it answers. */
+/** Sentry's ingest, as the SDK posts to it: envelopes, maybe gzipped. */
 async function startFakeSentry() {
   const events: Event[] = [];
   const raw: string[] = [];
-  const state = { status: 200 };
   const server = http.createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (c) => chunks.push(c));
@@ -44,16 +39,14 @@ async function startFakeSentry() {
       let body = Buffer.concat(chunks);
       if (req.headers['content-encoding'] === 'gzip') body = zlib.gunzipSync(body);
       const text = body.toString('utf8');
-      if (state.status === 200) {
-        raw.push(text);
-        const lines = text.split('\n').filter(Boolean);
-        for (let i = 1; i + 1 < lines.length; i += 2) {
-          try {
-            if (JSON.parse(lines[i]).type === 'event') events.push(JSON.parse(lines[i + 1]));
-          } catch { /* not an event item */ }
-        }
+      raw.push(text);
+      const lines = text.split('\n').filter(Boolean);
+      for (let i = 1; i + 1 < lines.length; i += 2) {
+        try {
+          if (JSON.parse(lines[i]).type === 'event') events.push(JSON.parse(lines[i + 1]));
+        } catch { /* not an event item */ }
       }
-      res.writeHead(state.status, { 'content-type': 'application/json' });
+      res.writeHead(200, { 'content-type': 'application/json' });
       res.end('{}');
     });
   });
@@ -61,8 +54,7 @@ async function startFakeSentry() {
   const port = (server.address() as AddressInfo).port;
   return {
     dsn: `http://e2epublickey@127.0.0.1:${port}/1`,
-    events, raw, state,
-    ofKind: (kind: string) => events.filter((e) => e.tags?.kind === kind),
+    events, raw,
     close: () => new Promise<void>((r) => server.close(() => r())),
   };
 }
@@ -83,6 +75,13 @@ function seed(home: string, reportsOn: boolean) {
 }
 
 type Sample = { at: number; page: string | null; slowest: Array<{ channel: string; ms: number }> } & Record<string, unknown>;
+/** The abrupt ends in the local log, as it wrote them. */
+function abruptEnds(home: string): Array<Record<string, unknown>> {
+  const file = path.join(home, '.tars', 'logs', 'tars.log');
+  const said = '[health] the last run ended without quitting: ';
+  if (!fs.existsSync(file)) return [];
+  return fs.readFileSync(file, 'utf8').split('\n').filter((l) => l.includes(said)).map((l) => JSON.parse(l.slice(l.indexOf(said) + said.length)));
+}
 const samplesIn = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l) as Sample) : []);
 
 async function boot(home: string, dsn: string, port: number, profile?: string): Promise<{ app: ElectronApplication; page: Page }> {
@@ -95,17 +94,16 @@ async function boot(home: string, dsn: string, port: number, profile?: string): 
   await page.waitForFunction(() => !!(window as unknown as { electronAPI?: unknown }).electronAPI);
   return { app, page };
 }
-const diagnostic = (page: Page) => page.evaluate(() => (window as unknown as { electronAPI: { diagnostic: { send(): Promise<Answer> } } }).electronAPI.diagnostic.send());
 const kill = async (app: ElectronApplication) => {
   process.kill(app.process().pid!, 'SIGKILL');
   await new Promise((r) => setTimeout(r, 2_000));
 };
 
-test('an abrupt end is reported once at the next launch, a diagnostic sends the last samples, and nothing leaves with the switch off', async () => {
+test('an abrupt end is logged once at the next launch, and nothing of Tars\'s health leaves, the switch on or off', async () => {
   test.setTimeout(300_000);
   const sentry = await startFakeSentry();
   const values: Record<string, unknown> = {};
-  const keep = () => { values.events = sentry.events; recordValues(values); };
+  const keep = () => { values.raw = sentry.raw; recordValues(values); };
   const port = Number(apiPort(31434));
 
   // ── With "Send error reports" on ──
@@ -120,69 +118,28 @@ test('an abrupt end is reported once at the next launch, a diagnostic sends the 
     const leftByThatRun = samplesIn(samplesFile);
 
     ({ app, page } = await boot(home, sentry.dsn, port));
-    if (onWindows) {
-      await page.waitForTimeout(5_000);
-      expect(sentry.events).toEqual([]);
-    } else {
-      await expect.poll(() => sentry.ofKind('abrupt-end').length, { timeout: 30_000, message: 'the abrupt end reported' }).toBe(1);
-      const report = sentry.ofKind('abrupt-end')[0];
-      values.abruptEnd = report;
-      const tars = report.contexts!.tars!;
-      const version = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')).version as string;
-      expect(report.exception!.values![0].type).toBe('TarsEndedAbruptly');
-      expect(tars.previousVersion).toBe(version);
-      expect(typeof tars.uptimeMinutes).toBe('number');
-      // The last sample of that run, whole, its slowest handlers included, as it is on disk: nothing lost on the wire.
-      expect(tars.lastSample).toEqual(leftByThatRun.at(-1));
-      expect(tars.lastSample).toMatchObject({ page: '/usage', agents: 2, running: 0 });
-      expect(Object.keys(tars).sort()).toEqual(['crashType', 'lastSample', 'previousVersion', 'uptimeMinutes']);
-      // Nothing of this machine in what left.
-      for (const text of sentry.raw) {
-        expect(text).not.toContain(home);
-        expect(text).not.toContain(os.hostname());
-        expect(text).not.toContain(os.userInfo().username);
-      }
-    }
-    keep();
-
-    // ── Send a diagnostic ──
-    await expect.poll(() => samplesIn(samplesFile).length, { timeout: 30_000 }).toBeGreaterThanOrEqual(3);
-    // A line as an agent could write it (~/.tars is theirs too): words in a channel's and a page's pattern.
-    const planted = { ...samplesIn(samplesFile).at(-1)!, at: Date.now() - 500, slowest: [{ channel: 'ship-it-tonight', ms: 5 }], page: '/acme-merger' };
-    fs.appendFileSync(samplesFile, `${JSON.stringify(planted)}\n`);
-    if (onWindows) {
-      values.diagnosticWindows = await diagnostic(page);
-      expect(values.diagnosticWindows).toEqual({ sent: false, reason: expect.stringContaining('Windows') });
-    } else {
-      sentry.state.status = 503;
-      values.diagnosticUnreachable = await diagnostic(page);
-      expect(values.diagnosticUnreachable).toEqual({ sent: false, reason: expect.stringContaining('could not be reached') });
-      sentry.state.status = 200;
-      values.diagnosticSent = await diagnostic(page);
-      expect(values.diagnosticSent).toMatchObject({ sent: true, samples: expect.any(Number) });
-      expect((values.diagnosticSent as Answer).samples).toBeGreaterThanOrEqual(3);
-      const sent = sentry.ofKind('diagnostic');
-      expect(sent.length).toBe(1);
-      // As many samples as the window was told, each whole, as it is on disk.
-      const received = sent[0].contexts!.tars!.samples as Sample[];
-      expect(received.length).toBe((values.diagnosticSent as Answer).samples);
-      const onDisk = new Map(samplesIn(samplesFile).map((s) => [s.at, s]));
-      for (const s of received.filter((r) => r.at !== planted.at)) expect(s, `the sample of ${new Date(s.at).toISOString()} as on disk`).toEqual(onDisk.get(s.at));
-      // The planted line leaves without its words: no channel this Tars registered, no page of the app.
-      expect(received.find((r) => r.at === planted.at)).toEqual({ ...planted, slowest: [], page: null });
-      expect(sentry.raw.join('\n')).not.toMatch(/ship-it-tonight|acme-merger/);
-      expect(received.some((s) => s.slowest.length > 0), 'a sample with its slowest handlers').toBe(true);
-      values.diagnosticAgain = await diagnostic(page);
-      expect(values.diagnosticAgain).toEqual({ sent: false, reason: expect.stringContaining('already sent') });
-      expect(sentry.ofKind('diagnostic').length).toBe(1);
-    }
+    await expect.poll(() => abruptEnds(home).length, { timeout: 30_000, message: 'the abrupt end, in the local log' }).toBe(1);
+    const [logged] = abruptEnds(home);
+    values.abruptEnd = logged;
+    const version = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')).version as string;
+    expect(logged.previousVersion).toBe(version);
+    expect(typeof logged.uptimeMinutes).toBe('number');
+    // The last sample of that run, whole, its slowest handlers included, as it is on disk.
+    expect(logged.lastSample).toEqual(leftByThatRun.at(-1));
+    expect(logged.lastSample).toMatchObject({ page: '/usage', agents: 2, running: 0 });
+    expect(Object.keys(logged).sort()).toEqual(['crashType', 'lastSample', 'previousVersion', 'uptimeMinutes']);
+    // Nothing of it leaves, and the window has no way to send any.
+    await page.waitForTimeout(5_000);
+    expect(sentry.raw).toEqual([]);
+    expect(await page.evaluate(() => 'diagnostic' in (window as unknown as { electronAPI: object }).electronAPI)).toBe(false);
     keep();
 
     // ── A clean quit, then a launch: nothing ──
     await app.close();
     ({ app, page } = await boot(home, sentry.dsn, port));
     await page.waitForTimeout(5_000);
-    expect(sentry.ofKind('abrupt-end').length).toBe(onWindows ? 0 : 1);
+    expect(abruptEnds(home).length).toBe(1);
+    expect(sentry.raw).toEqual([]);
     await app.close();
     expect(fs.statSync(samplesFile).size).toBeLessThanOrEqual(256 * 1024);
     keep();
@@ -190,8 +147,7 @@ test('an abrupt end is reported once at the next launch, a diagnostic sends the 
     await removeHome(home);
   }
 
-  // ── With the switch off: nothing leaves ──
-  const before = sentry.events.length;
+  // ── With the switch off: the same line, and nothing leaves ──
   const off = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-health-off-'));
   const offSeed = seed(off, false);
   try {
@@ -199,10 +155,9 @@ test('an abrupt end is reported once at the next launch, a diagnostic sends the 
     await expect.poll(() => samplesIn(offSeed.samplesFile).length, { timeout: 30_000, message: 'samples are kept with the switch off too' }).toBeGreaterThanOrEqual(1);
     await kill(app);
     ({ app, page } = await boot(off, sentry.dsn, port));
+    await expect.poll(() => abruptEnds(off).length, { timeout: 30_000, message: 'the abrupt end, logged with the switch off too' }).toBe(1);
     await page.waitForTimeout(5_000);
-    values.diagnosticOff = await diagnostic(page);
-    expect(values.diagnosticOff).toEqual({ sent: false, reason: expect.stringContaining(onWindows ? 'Windows' : 'Turn on Send error reports') });
-    expect(sentry.events.length).toBe(before);
+    expect(sentry.raw).toEqual([]);
     await app.close();
     keep();
   } finally {
@@ -211,7 +166,7 @@ test('an abrupt end is reported once at the next launch, a diagnostic sends the 
   }
 });
 
-test('a second Tars on the same home reports no abrupt end while the first runs, and the record stays the first\'s', async () => {
+test('a second Tars on the same home logs no abrupt end while the first runs, and the record stays the first\'s', async () => {
   test.setTimeout(240_000);
   const sentry = await startFakeSentry();
   const values: Record<string, unknown> = {};
@@ -229,25 +184,21 @@ test('a second Tars on the same home reports no abrupt end while the first runs,
     await new Promise((r) => setTimeout(r, 10_000));
     values.firstStillAlive = first.process().exitCode === null;
     values.secondAlive = second.process().exitCode === null;
-    values.abruptEndsWhileBothRun = sentry.ofKind('abrupt-end');
+    values.abruptEndsWhileBothRun = abruptEnds(home);
     recordValues(values);
     expect(values.firstStillAlive, 'the first Tars still runs').toBe(true);
-    expect(sentry.ofKind('abrupt-end'), 'no abrupt end reported while the first Tars runs').toEqual([]);
+    expect(abruptEnds(home), 'no abrupt end logged while the first Tars runs').toEqual([]);
 
-    // The first ends abruptly while the second runs; the second quits; the next launch reports the first's end, once.
+    // The first ends abruptly while the second runs; the second quits; the next launch logs the first's end, once.
     await kill(first);
     first = undefined;
     await second.close();
     second = undefined;
     ({ app: first } = await boot(home, sentry.dsn, port));
-    if (onWindows) {
-      await first.firstWindow().then((p) => p.waitForTimeout(5_000));
-      expect(sentry.events).toEqual([]);
-    } else {
-      await expect.poll(() => sentry.ofKind('abrupt-end').length, { timeout: 30_000, message: "the first's abrupt end, reported at the next launch" }).toBe(1);
-      values.abruptEndAfter = sentry.ofKind('abrupt-end')[0];
-    }
-    recordValues({ ...values, events: sentry.events });
+    await expect.poll(() => abruptEnds(home).length, { timeout: 30_000, message: "the first's abrupt end, logged at the next launch" }).toBe(1);
+    [values.abruptEndAfter] = abruptEnds(home);
+    expect(sentry.raw).toEqual([]);
+    recordValues(values);
   } finally {
     await second?.close().catch(() => {});
     await first?.close().catch(() => {});
@@ -256,7 +207,7 @@ test('a second Tars on the same home reports no abrupt end while the first runs,
   }
 });
 
-test('a crashed Tars whose pid another process took is reported, and the next run keeps its own record', async () => {
+test('a crashed Tars whose pid another process took is logged, and the next run keeps its own record', async () => {
   test.setTimeout(180_000);
   test.skip(onWindows, 'the single-instance lock: a live pid in the record is never another Tars there');
   const sentry = await startFakeSentry();
@@ -281,11 +232,11 @@ test('a crashed Tars whose pid another process took is reported, and the next ru
     values.taker = { pid: taker.pid };
 
     ({ app } = await boot(home, sentry.dsn, port));
-    await expect.poll(() => sentry.ofKind('abrupt-end').length, { timeout: 30_000, message: 'the crash reported, the live pid not taken for a Tars' }).toBe(1);
+    await expect.poll(() => abruptEnds(home).length, { timeout: 30_000, message: 'the crash logged, the live pid not taken for a Tars' }).toBe(1);
     const now = JSON.parse(fs.readFileSync(record, 'utf8')) as { pid: number };
     values.recordAfter = now;
     expect(now.pid, 'the record is this run\'s').toBe(app.process().pid);
-    recordValues({ ...values, events: sentry.events });
+    recordValues({ ...values, abruptEnds: abruptEnds(home), raw: sentry.raw });
   } finally {
     taker?.kill();
     await app?.close().catch(() => {});

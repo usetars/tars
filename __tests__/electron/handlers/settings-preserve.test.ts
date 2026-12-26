@@ -14,7 +14,8 @@ import * as path from 'path';
  * one. Measured at eight hook types before and none after, with `permissions`,
  * `enabledPlugins` and `includeCoAuthoredBy` going the same way. One file
  * serves the fourteen providers that run the claude binary, so every agent
- * lost its status reporting at once until Tars was next launched.
+ * lost its status reporting at once until Tars was next launched. Since 2.1.3 the handler takes includeCoAuthoredBy
+ * alone, the one key the page edits, and refuses a save that carries any other.
  *
  * Everything here runs against a temp HOME. The real file is read once, to
  * check the fixture below still has the shape of the thing being protected,
@@ -118,17 +119,21 @@ function onDisk(): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf-8'));
 }
 
+const mainFrame = {};
+const webContents = { mainFrame };
+const win = { isDestroyed: () => false, webContents };
+
 async function save(payload: Record<string, unknown>): Promise<unknown> {
   const handler = handlers.get('settings:save');
   if (!handler) throw new Error('settings:save was never registered');
-  return handler({}, payload);
+  return handler({ sender: webContents, senderFrame: mainFrame }, payload);
 }
 
 beforeEach(() => {
   handlers.clear();
   fs.mkdirSync(path.join(tmpHome, '.claude'), { recursive: true });
   fs.writeFileSync(SETTINGS_PATH, JSON.stringify(realShapedSettings(), null, 2));
-  registerIpcHandlers(deps());
+  registerIpcHandlers(Object.assign(deps(), { getMainWindow: () => win }) as never);
 });
 
 afterAll(() => {
@@ -136,97 +141,25 @@ afterAll(() => {
 });
 
 describe('a Settings page that opened before Tars had written the file', () => {
-  it('cannot delete the eight hook types with the snapshot it is holding', async () => {
-    await save(STALE_SNAPSHOT);
+  it('cannot write the snapshot it is holding: refused, the file as it was', async () => {
+    expect(await save(STALE_SNAPSHOT)).toMatchObject({ success: false });
 
-    const after = onDisk();
-    expect(Object.keys(after.hooks as object).sort()).toEqual([...HOOK_TYPES].sort());
-    // Not just the names: the commands are what the CLIs actually run, and an
-    // empty array per type would keep the key and lose the hook.
-    for (const type of HOOK_TYPES) {
-      expect(JSON.stringify(after.hooks)).toContain(`${type}.sh`);
-    }
+    expect(onDisk()).toEqual(realShapedSettings());
   });
 
-  it('cannot empty the plugins the CLI enabled, which that page cannot edit either', async () => {
-    await save(STALE_SNAPSHOT);
+  it.each(['hooks', 'enabledPlugins', 'permissions', 'env', 'model', 'statusLine'])('cannot write %s, alone or beside the switch', async (key) => {
+    await save({ [key]: {} });
+    await save({ [key]: { changed: true }, includeCoAuthoredBy: false });
 
-    expect(after('enabledPlugins')).toEqual(realShapedSettings().enabledPlugins);
+    expect(onDisk()).toEqual(realShapedSettings());
   });
-
-  it('cannot empty the permissions it is holding two empty lists for', async () => {
-    await save(STALE_SNAPSHOT);
-
-    // The empty form of `permissions` is not an empty object: it is
-    // `{allow: [], deny: []}`, which is what the page sends and what a guard
-    // written only against `{}` would have let through.
-    expect(after('permissions')).toEqual(realShapedSettings().permissions);
-  });
-
-  it('leaves the six keys it never mentions exactly as they were', async () => {
-    const before = realShapedSettings();
-
-    await save(STALE_SNAPSHOT);
-
-    for (const key of ['model', 'extraKnownMarketplaces', 'tui', 'skipDangerousModePermissionPrompt', 'theme', 'statusLine']) {
-      expect(after(key), key).toEqual(before[key]);
-    }
-  });
-
-  it('cannot empty an env block the file is holding', async () => {
-    // The real file has no `env`, so the fixture above has none either and
-    // this guard was never reached by any case here: removing it left the
-    // whole file green. Found by removing it, which is the only way that kind
-    // of hole shows. A machine that has set one is the case it protects.
-    const withEnv = { ...realShapedSettings(), env: { ANTHROPIC_MODEL: 'claude-opus-5', FOO: 'bar' } };
-    fs.writeFileSync(SETTINGS_PATH, JSON.stringify(withEnv, null, 2));
-
-    await save(STALE_SNAPSHOT);
-
-    expect(onDisk().env).toEqual(withEnv.env);
-  });
-
-  function after(key: string): unknown {
-    return onDisk()[key];
-  }
 });
 
 describe('a real edit still lands, which is the other half of this', () => {
-  it('writes a permissions list the page actually filled in', async () => {
-    const chosen = { allow: ['Bash(git status)', 'Read(**)'], deny: ['Bash(rm *)'] };
+  it('turns includeCoAuthoredBy off, and leaves every other key as it was', async () => {
+    expect(await save({ includeCoAuthoredBy: false })).toMatchObject({ success: true });
 
-    await save({ ...STALE_SNAPSHOT, permissions: chosen });
-
-    expect(onDisk().permissions).toEqual(chosen);
-    // And the keys the payload carried nothing for are still not lost.
-    expect(Object.keys(onDisk().hooks as object)).toHaveLength(8);
-  });
-
-  it('writes an env block the page actually filled in', async () => {
-    const chosen = { ANTHROPIC_MODEL: 'claude-opus-5' };
-
-    await save({ ...STALE_SNAPSHOT, env: chosen });
-
-    expect(onDisk().env).toEqual(chosen);
-  });
-
-  it('empties env on purpose when the file had nothing there either', async () => {
-    // The guard only holds when the file has something to protect. With no env
-    // in the file, an empty env in the payload is written as sent: preserving
-    // here would mean an empty value could never be saved at all.
-    await save(STALE_SNAPSHOT);
-
-    expect(onDisk().env).toEqual({});
-  });
-
-  it('turns includeCoAuthoredBy off, which is left unprotected on purpose', async () => {
-    // Deliberate, and documented in the handler: it is a boolean the page does
-    // edit, and a stale `false` cannot be told from a chosen one. The page
-    // sending a delta instead of a snapshot is what closes it, and that is the
-    // Settings page's half. Pinned so nobody reads the gap as an oversight.
-    await save(STALE_SNAPSHOT);
-
-    expect(onDisk().includeCoAuthoredBy).toBe(false);
+    expect(onDisk()).toEqual({ ...realShapedSettings(), includeCoAuthoredBy: false });
   });
 });
 

@@ -1,7 +1,7 @@
-import * as fs from 'fs';
 import * as crypto from 'crypto';
 import { safeStorage } from 'electron';
 import { privatePath } from '../constants';
+import { FileNotReadError, readKeptFile } from '../utils/kept-file';
 import { writeSecretFileSync } from '../utils/secret-file';
 
 /**
@@ -18,15 +18,20 @@ import { writeSecretFileSync } from '../utils/secret-file';
  *
  * Fails closed: no encryption available, no key; a sealed key that does not unseal is left as it is (the refusal may
  * pass, and a new key would leave every lesson unverifiable for good), and no lesson is given or recorded this run.
+ * So is a file that could not be read, or holds nothing: only an install with no such file gets a key made. It throws
+ * a FileNotReadError then, for the caller to ask again later.
  */
 export const LESSONS_KEY_FILE = () => privatePath('lessons-key.sealed');
 
 export async function loadLessonsKey(file = LESSONS_KEY_FILE()): Promise<Buffer | undefined> {
-  let sealed: string | undefined;
-  try { sealed = fs.readFileSync(file, 'utf8').trim(); } catch { sealed = undefined; }
-  if (sealed) {
+  const found = readKeptFile(file, (text) => {
+    if (!text.trim()) throw new SyntaxError('empty');
+    return text.trim();
+  });
+  if (found.is === 'unreadable') throw new FileNotReadError(file, found.bytes ? 'it is empty' : found.why);
+  if (found.is === 'read') {
     try {
-      const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(Buffer.from(sealed, 'base64'));
+      const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(Buffer.from(found.value, 'base64'));
       const key = Buffer.from(result, 'hex');
       if (key.length !== 32) throw new Error(`the unsealed key is ${key.length} bytes, not 32`);
       if (shouldReEncrypt) await seal(file, key);

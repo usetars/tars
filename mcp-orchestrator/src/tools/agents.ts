@@ -176,6 +176,8 @@ type TaskView = {
   how?: "typed" | "started"; deliveredAt?: string;
   /** Running: the line the agent last wrote about itself during this task (checkpoint). */
   checkpoint?: { line: string; at: string };
+  /** Running: its model cannot be reached, and it goes on by itself. */
+  modelWait?: string;
   /** What its CLI reported for the task, when it ended. */
   usage?: { totalTokens?: number; inputTokens?: number; outputTokens?: number; cachedReadTokens?: number; cachedWriteTokens?: number; costUSD?: number | null };
 };
@@ -248,6 +250,7 @@ function taskText(task: TaskView): string {
   const withUsage = task.outcome === "running" ? head : `${head} ${usageText(task)}`;
   if (task.outcome === "running") {
     const said = task.checkpoint ? ` Its last checkpoint, at ${task.checkpoint.at}: ${task.checkpoint.line}` : "";
+    if (task.modelWait) return `${withUsage} ${task.modelWait}. The task stays its own: do not hand it again, ask task_status again later.${said}`;
     return `${withUsage} It is still working: ask task_status again later.${said}`;
   }
   if (task.outcome === "delivered") return `Task ${task.id} on agent ${task.agentId}: delivered. ${task.error ?? ""}`.trim();
@@ -704,7 +707,7 @@ const AGENT_TOOLS: Tool[] = [
 
   tool({
     name: "create_agent",
-    description: "Create a new agent, on any provider Tars runs or on a CLI binary of your choosing. Defaults to YOUR project when projectPath is omitted; another project is refused unless allowCrossProject is true. The agent will be in 'idle' state until started. By default, agents run with --dangerously-skip-permissions for autonomous operation.",
+    description: "Create a new agent, on any provider Tars runs, on a CLI binary of your choosing, or on any model configured in Tars: an inference endpoint listed by endpoint_list (give its endpointId and one of the endpoint's models in model; never ask the user for a server address or an API key). Defaults to YOUR project when projectPath is omitted; another project is refused unless allowCrossProject is true. The agent will be in 'idle' state until started. By default, agents run with --dangerously-skip-permissions for autonomous operation.",
     schema: {
       projectPath: z.string().optional().describe("Absolute path to the project directory (defaults to your own project)"),
       name: z.string().optional().describe("Name for the agent (e.g., 'Backend Worker', 'Test Runner')"),
@@ -719,15 +722,16 @@ const AGENT_TOOLS: Tool[] = [
       allowCrossProject: z.boolean().optional().describe(CROSS_PROJECT),
       provider: z.string().optional().describe(`${PROVIDERS} Default claude.`),
       model: z.string().optional().describe("The model, as the provider names it (e.g. 'opus' for claude, 'gpt-6-luna' for codex). Omit for the provider's default."),
+      endpointId: z.string().regex(/^ep-[0-9a-f]{6}$/).nullable().optional().describe("The inference endpoint ID of a model server already configured in Tars, or null for the CLI's own account; take the id from endpoint_list and give one of its models in model. Never ask the user for an address or a key: endpoint_list shows the servers and models Tars already has."),
       effort: z.enum(["low", "medium", "high", "xhigh", "max"]).optional().describe("Reasoning effort. Omit for the CLI's own."),
       permissionMode: z
         .enum(["plan", "normal", "auto", "bypass"])
         .optional()
-        .describe("plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto."),
+        .describe("plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto, never wider than the caller's own mode."),
       cliPath: z.string().optional().describe("Absolute path of the provider's CLI, as Tars knows it: the one set in Tars's Settings (CLI paths) or the one Tars found on this computer. Any other program is refused (cli_path_not_known): the user sets it in the Agents page of Tars."),
     },
     failure: "creating agent",
-    async run({ projectPath, name, skills, character, skipPermissions = true, secondaryProjectPath, allowCrossProject, provider, model, effort, permissionMode, cliPath }) {
+    async run({ projectPath, name, skills, character, skipPermissions = true, secondaryProjectPath, allowCrossProject, provider, model, endpointId, effort, permissionMode, cliPath }) {
       const resolvedProjectPath = projectPath || getCallerIdentity().projectPath;
       if (!resolvedProjectPath) {
         return problem("Error: projectPath is required (no caller project identity available).");
@@ -742,6 +746,7 @@ const AGENT_TOOLS: Tool[] = [
         allowCrossProject,
         provider,
         model,
+        ...(endpointId ? { endpointId } : {}),
         effort,
         permissionMode,
         cliPath,
@@ -908,11 +913,12 @@ const AGENT_TOOLS: Tool[] = [
       const view = (action && action !== "list"
         ? await apiRequest(`/api/agents/${encodeURIComponent(id)}/queue/${action}`, "POST", reason ? { reason } : {})
         : await apiRequest(`/api/agents/${encodeURIComponent(id)}/queue`)) as
-        { paused?: { since: string; why: string }; items?: Array<{ ref: string; position: number; from?: string; how?: string; title: string; queuedAt: string }> };
+        { paused?: { since: string; why: string }; modelWait?: string; items?: Array<{ ref: string; position: number; from?: string; how?: string; title: string; queuedAt: string }> };
       const items = view.items ?? [];
       const head = action === "pause" ? `Paused ${id}'s queue.` : action === "resume" ? `Resumed ${id}'s queue.` : action === "drop" ? `Dropped what waited in ${id}'s queue.` : `${id}'s queue${view.paused ? `, paused since ${view.paused.since} (${view.paused.why})` : ""}:`;
-      if (!items.length) return text(`${head} Nothing waits in it.`);
-      return text([head, ...items.map((i) => `${i.position}. ${i.ref}, ${i.how ?? "task"} from ${i.from ?? "Tars"}, since ${i.queuedAt}: ${JSON.stringify(i.title)}`)].join("\n"));
+      const wait = view.modelWait ? [`${view.modelWait}.`] : [];
+      if (!items.length) return text([`${head} Nothing waits in it.`, ...wait].join("\n"));
+      return text([head, ...wait, ...items.map((i) => `${i.position}. ${i.ref}, ${i.how ?? "task"} from ${i.from ?? "Tars"}, since ${i.queuedAt}: ${JSON.stringify(i.title)}`)].join("\n"));
     },
   }),
 

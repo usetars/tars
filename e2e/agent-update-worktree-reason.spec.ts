@@ -133,7 +133,8 @@ test('a worktree git cannot make is not saved, and the answer is git\'s own reas
     projectPath, skills: [], createdAt: '2026-10-13T08:00:00.000Z', lastActivity: '2026-10-13T08:00:00.000Z',
   });
   fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([
-    agent('p1', plain), agent('r1', repo), agent('r2', repo), agent('r3', repo), { ...agent('r4', repo), cliPath: cli }, agent('r5', repo),
+    // p1 is on the other CLI already, so naming it for r4 is no new program, and Tars asks nothing (2.1.3).
+    { ...agent('p1', plain), cliPath: otherCli }, agent('r1', repo), agent('r2', repo), agent('r3', repo), { ...agent('r4', repo), cliPath: cli }, agent('r5', repo),
   ], null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([plain, repo]));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));

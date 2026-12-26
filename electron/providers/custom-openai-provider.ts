@@ -35,6 +35,7 @@ export class CustomOpenAIProvider implements CLIProvider {
   readonly id = 'custom-openai' as const;
   readonly displayName = 'Custom (OpenAI-compatible)';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   getModels(): ProviderModel[] {

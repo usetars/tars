@@ -19,11 +19,13 @@ export class OpenRouterProvider implements CLIProvider {
   readonly id = 'openrouter' as const;
   readonly displayName = 'OpenRouter';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   getModels(): ProviderModel[] {
     return [
       // DeepSeek
+      { id: 'deepseek/deepseek-v4-pro', name: 'DeepSeek V4 Pro', description: 'Reasoning • DeepSeek' },
       { id: 'deepseek/deepseek-r1', name: 'DeepSeek R1', description: 'Reasoning • DeepSeek' },
       { id: 'deepseek/deepseek-chat', name: 'DeepSeek V3', description: 'Chat • DeepSeek' },
       // Moonshot / Kimi

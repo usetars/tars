@@ -1,6 +1,6 @@
 {
   "name": "tars",
-  "version": "2.1.2",
+  "version": "2.1.3",
   "private": true,
   "main": "electron/dist/main.js",
   "scripts": {
@@ -22,8 +22,11 @@
     "e2e:update": "playwright test --update-snapshots",
     "e2e:guard": "node e2e/check-coverage.mjs",
     "e2e:matrix": "node e2e/matrix.mjs",
+    "e2e:matrix:real": "node e2e/matrix-real.mjs",
     "check:dashes": "node scripts/check-dashes.mjs",
+    "check:freshness": "node scripts/release-freshness.mjs",
     "check:names": "node scripts/check-private-names.mjs",
+    "check:expected-ci": "node scripts/check-expected-ci.mjs",
     "sandbox": "bash scripts/sandbox.sh",
     "build:renderer": "node scripts/build-renderer.mjs",
     "lint:design": "node scripts/design-lint.mjs"
@@ -229,7 +232,7 @@
     "@types/react-dom": "^19",
     "@types/uuid": "^9.0.8",
     "concurrently": "^9.1.0",
-    "electron": "^44.10.0",
+    "electron": "44.13.3",
     "electron-builder": "^26.15.3",
     "eslint": "^9",
     "eslint-import-resolver-typescript": "^3.10.1",

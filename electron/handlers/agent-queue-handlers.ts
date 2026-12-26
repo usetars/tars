@@ -3,6 +3,7 @@ import { agents, saveAgents } from '../core/agent-manager';
 import { oneTaskQueue, TAKEN_BACK_IN_THE_WINDOW, type QueueDropReason } from '../core/one-task';
 import { requestDropped } from '../core/task-requests';
 import { queueView, type QueueView } from '../services/agent-queues';
+import { modelOutages } from '../services/model-wait';
 import { announceTask } from '../services/task-banner';
 import { tellTakenBack } from '../services/agent-watch';
 import { broadcastToAllWindows } from '../utils/broadcast';
@@ -58,6 +59,9 @@ function tellChanges(): void {
 
 export function registerAgentQueueHandlers(): void {
   oneTaskQueue.onChange(() => { telling ??= setTimeout(tellChanges, 0); });
+
+  // Each address that does not answer and who waits on it: told as 'models:outagesChanged' (main.ts).
+  ipcMain.handle('models:outages', () => modelOutages());
 
   ipcMain.handle('agentQueue:get', (_e, agentId: unknown) => {
     if (typeof agentId !== 'string' || !agents.has(agentId)) return { error: 'not_found' };

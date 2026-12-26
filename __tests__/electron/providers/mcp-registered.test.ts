@@ -30,9 +30,9 @@ vi.mock('os', async (importOriginal) => {
 });
 
 // No CLI ever runs: every provider writes its own config file (the fallback).
-vi.mock('child_process', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('child_process')>()),
-  execFileSync: () => { throw Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }); },
+vi.mock('../../../electron/core/held-exec', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../electron/core/held-exec')>()),
+  execFileHeldAsync: async () => { throw Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }); },
 }));
 
 beforeEach(() => {

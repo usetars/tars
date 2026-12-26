@@ -32,6 +32,8 @@ import * as path from 'path';
  * 10. (L2) A `.claude.json.tmp.<pid>.<hex>` cut short, which does not parse, is left with the tail in it even when
  *    the Claude Code that was writing it is gone and will never finish it; or one a running Claude Code still writes
  *    is touched.
+ * Added before its code on 2026-12-26, with the dated copy Tars makes before its first write in another program's file:
+ * 11. The tail kept in that copy, `.claude.json.tars-backup-<date>`: one made by this very cleaning, or one made before.
  */
 
 vi.mock('electron', () => ({
@@ -83,7 +85,7 @@ let logged: string[];
 
 beforeEach(async () => {
   for (const p of [DATA, path.join(HOME, '.tars-private'), path.join(HOME, '.claude-accounts'), path.join(HOME, '.claude'), CLAUDE_JSON]) fs.rmSync(p, { recursive: true, force: true });
-  for (const name of fs.readdirSync(HOME)) if (name.startsWith('.claude.json.tmp.')) fs.rmSync(path.join(HOME, name));
+  for (const name of fs.readdirSync(HOME)) if (name.startsWith('.claude.json.')) fs.rmSync(path.join(HOME, name));
   fs.mkdirSync(DATA, { recursive: true });
   fs.writeFileSync(path.join(DATA, 'app-settings.json'), JSON.stringify({ deepSeekApiKey: DEEPSEEK, openRouterApiKey: OPENROUTER }));
   logged = [];
@@ -197,6 +199,23 @@ describe('the rejected keys Claude Code kept, at the same load', () => {
     }
     expect(fs.readFileSync(empty, 'utf8')).toBe('');
     expect(fs.readFileSync(cutShort, 'utf8')).toBe(cut);
+  });
+
+  it('11. the file is cleaned with no copy of it made', () => {
+    writeAgents(AGENTS, 3, [agent('a1', [])]);
+    fs.writeFileSync(CLAUDE_JSON, JSON.stringify(config([tail(DEEPSEEK)]), null, 2), { mode: 0o600 });
+    manager.loadAgents();
+    expect(fs.readFileSync(CLAUDE_JSON, 'utf8')).not.toContain(tail(DEEPSEEK));
+    expect(fs.readdirSync(HOME).filter((name) => name.startsWith('.claude.json'))).toEqual(['.claude.json']);
+  });
+
+  it('11. a copy Tars had made is cleaned like the file, and is not copied in turn', () => {
+    writeAgents(AGENTS, 3, [agent('a1', [])]);
+    const copy = `${CLAUDE_JSON}.tars-backup-2026-12-26`;
+    for (const file of [CLAUDE_JSON, copy]) fs.writeFileSync(file, JSON.stringify(config([tail(DEEPSEEK)]), null, 2), { mode: 0o600 });
+    manager.loadAgents();
+    expect(fs.readdirSync(HOME).filter((name) => name.startsWith('.claude.json')).sort()).toEqual(['.claude.json', path.basename(copy)]);
+    for (const file of [CLAUDE_JSON, copy]) expect(fs.readFileSync(file, 'utf8'), file).not.toContain(tail(DEEPSEEK));
   });
 
   it('5. a file with nothing to remove is not written', () => {

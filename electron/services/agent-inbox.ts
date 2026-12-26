@@ -98,7 +98,16 @@ export function createAgentInbox(deps: InboxDeps) {
   const journalMax = deps.journalMaxBytes ?? INBOX_JOURNAL_MAX;
   const journal = inboxJournalOf(deps.file);
   const iso = () => new Date(now()).toISOString();
-  let entries: InboxEntry[] = load(deps.file);
+  /** There at the start and not read: this run never writes over that file, nor erases that journal, which the next start replays. */
+  let fileUnread = false;
+  let journalUnread = false;
+  /** Whether it was there, for an error that kept it from being read. */
+  const notRead = (err: unknown): boolean => {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    console.warn(`[agent-inbox] the messages kept could not be read (${(err as Error).message}): left as they are until the next start`);
+    return true;
+  };
+  let entries: InboxEntry[] = load(deps.file, (err) => { fileUnread = notRead(err); });
   let seq = 0;
   let journalBytes = 0;
 
@@ -107,7 +116,7 @@ export function createAgentInbox(deps: InboxDeps) {
   /** Replays the journal a crash or a quit left, then folds it in: the file holds everything, the journal nothing. */
   function replay(): void {
     let text: string;
-    try { text = fs.readFileSync(journal, 'utf8'); } catch { return; }
+    try { text = fs.readFileSync(journal, 'utf8'); } catch (err) { journalUnread = notRead(err); return; }
     for (const raw of text.split('\n')) {
       if (!raw.trim()) continue;
       let line: JournalLine;
@@ -163,9 +172,11 @@ export function createAgentInbox(deps: InboxDeps) {
 
   /** Folds the journal in: the whole file, written atomically, then the journal emptied. A crash between the two replays it again, which changes nothing. */
   function flush(): void {
+    if (fileUnread) return;
     writeSecretFileSync(deps.file, `${JSON.stringify({ version: 1, entries })}\n`);
-    try { fs.rmSync(journal, { force: true }); } catch { /* replayed at the next load, to the same result */ }
     journalBytes = 0;
+    if (journalUnread) return;
+    try { fs.rmSync(journal, { force: true }); } catch { /* replayed at the next load, to the same result */ }
   }
 
   /** Moves an entry forward; nothing moves one that has ended, but neverSent, a typed one. */
@@ -258,9 +269,9 @@ export function createAgentInbox(deps: InboxDeps) {
 }
 
 /** What the file holds, or nothing: a file that does not parse is set aside beside it, never written over unread. */
-function load(file: string): InboxEntry[] {
+function load(file: string, notRead: (err: unknown) => void): InboxEntry[] {
   let text: string;
-  try { text = fs.readFileSync(file, 'utf8'); } catch { return []; }
+  try { text = fs.readFileSync(file, 'utf8'); } catch (err) { notRead(err); return []; }
   try {
     const parsed = JSON.parse(text) as { entries?: unknown };
     return Array.isArray(parsed.entries) ? (parsed.entries as InboxEntry[]).filter(e => e && typeof e.id === 'string' && typeof e.to === 'string') : [];

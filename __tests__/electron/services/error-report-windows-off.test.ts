@@ -32,7 +32,7 @@ vi.mock('@sentry/electron/main', () => {
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events');
   // ipcMain: the start guards the SDK's renderer channels (since 1.9.2).
-  return { app: { getVersion: () => '1.9.1', isReady: () => false, getPath: () => '/tmp' }, ipcMain: new EventEmitter() };
+  return { app: { getVersion: () => '1.9.1', isReady: () => false, getPath: () => '/tmp', getAppPath: () => '/tmp/tars' }, ipcMain: new EventEmitter() };
 });
 
 import { errorReportsAvailable } from '../../../electron/platform';

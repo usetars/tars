@@ -69,7 +69,8 @@ test('the real codex starts in a new folder, answers, and messages a claude agen
     id, name, character: 'robot', provider: 'claude', status: 'idle', role, permissionMode: 'normal', projectPath: project, skills: [],
     createdAt: '2026-10-18T08:00:00.000Z', lastActivity: '2026-10-18T08:00:00.000Z', ...extra,
   });
-  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([agent(LEAD, 'Lead', 'orchestrator'), agent(CLAIRE, 'Claire', 'worker', { cliPath: claude })], null, 2));
+  // Lead in auto, the widest mode it asks for an agent it creates: never wider than its own (2.1.3).
+  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([agent(LEAD, 'Lead', 'orchestrator', { permissionMode: 'auto' }), agent(CLAIRE, 'Claire', 'worker', { cliPath: claude })], null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { codex: CODEX } }, null, 2));

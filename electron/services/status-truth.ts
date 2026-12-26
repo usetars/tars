@@ -9,6 +9,7 @@ import { getProvider } from '../providers';
 import { spellingsOf, transcriptPath } from '../utils/resume-session';
 import type { HookPost } from './codex-sessions';
 import { tellNotTaken } from './agent-watch';
+import { outageLine } from './model-wait';
 
 /**
  * An agent's status put right from its CLI's own record when an event never
@@ -157,8 +158,8 @@ const time = (iso: string | undefined) => {
  * - `running` while the record says the last turn ended: `idle`, `not-taken`
  *   when a message was handed after the last turn began (the CLI never took
  *   it), `turn-ended` otherwise (a Stop that never reached Tars);
- * - at rest while the record shows a turn written lately, after the rest
- *   began: `running` (a start that never reached Tars).
+ * - at rest, or in error, while the record shows a turn written lately, after
+ *   the rest or the error began: `running` (a start that never reached Tars).
  */
 export function statusFix(f: StatusFacts, every: number = STATUS_EVERY_MS): StatusFix | null {
   const grace = 4 * every;
@@ -174,7 +175,7 @@ export function statusFix(f: StatusFacts, every: number = STATUS_EVERY_MS): Stat
     if (notTaken && f.now - handed < 5 * grace) return null;
     return { status: 'idle', why: notTaken ? 'not-taken' : 'turn-ended' };
   }
-  const resting = f.status === 'idle' || (f.status === 'waiting' && f.waitingReason === 'idle');
+  const resting = f.status === 'idle' || f.status === 'error' || (f.status === 'waiting' && f.waitingReason === 'idle');
   if (!resting || !f.record.inTurn || f.record.lastAt === undefined) return null;
   const since = time(f.statusSince);
   if (since === undefined || f.now - f.record.lastAt >= grace || f.record.lastAt <= since + every / 6) return null;
@@ -261,9 +262,10 @@ export type PostAsTerminal = (agentId: string, p: HookPost) => Promise<boolean>;
 export async function checkStatuses(post: PostAsTerminal, now: number = Date.now(), every: number = STATUS_EVERY_MS): Promise<Array<{ agentId: string } & StatusFix>> {
   const fixed: Array<{ agentId: string } & StatusFix> = [];
   for (const agent of agents.values()) {
-    if (agent.status !== 'running' && agent.status !== 'waiting' && agent.status !== 'idle') continue;
+    if (agent.status !== 'running' && agent.status !== 'waiting' && agent.status !== 'idle' && agent.status !== 'error') continue;
     const fix = statusFix(statusFactsOf(agent, now), every);
-    if (!fix) continue;
+    // One an outage cut has no turn on record and goes on by itself.
+    if (!fix || (fix.status === 'idle' && outageLine(agent))) continue;
     console.log(`[status] ${agent.name || agent.id}: ${agent.status} -> ${fix.status} (${fix.why})`);
     const from = agent.status;
     agent.statusReconciled = { from, to: fix.status, why: fix.why, at: new Date(now).toISOString() };
@@ -274,6 +276,7 @@ export async function checkStatuses(post: PostAsTerminal, now: number = Date.now
     if (!posted && agents.get(agent.id) === agent && agent.status === from) {
       agent.status = fix.status;
       agent.waitingReason = undefined;
+      if (from === 'error') agent.error = undefined;
       announceFix(agent);
     }
     // No turn began on what it was handed: no end of turn will tell its sender.

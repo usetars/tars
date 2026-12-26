@@ -12,8 +12,7 @@ import * as path from 'node:path';
  * 2. (F4) The SDK is started without the onFatalError main hands it, and shows Electron's box after its flush.
  * 3. (F1) What main logs at error level is not reported once the reports are on; or it is while they are off, or
  *    before the SDK has started (a hook on console.error in the process of a user who never asked for reports).
- * 4. (F1) A handled error met at a site Tars captures (an API route's 500, a CLI that exited at its launch) does not
- *    reach the SDK, or reaches it as unhandled, or reaches it while the reports are off.
+ * 4. (F1) An error main logs while the reports are off again reaches the SDK.
  * 5. (F3) An agent tool error does not reach the SDK as its own kind, or does while the reports are off; or the facts
  *    the reports are rebuilt with carry no vocabulary, and every agent tool error is dropped.
  * 6. (F2) A report's answer is not logged with Sentry's status, or not kept; the window cannot read the last one, or
@@ -45,7 +44,7 @@ vi.mock('@sentry/electron/main', () => {
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events');
   return {
-    app: { getVersion: () => '1.9.1', isReady: () => false, getPath: () => '/tmp', isPackaged: false },
+    app: { getVersion: () => '1.9.1', isReady: () => false, getPath: () => '/tmp', getAppPath: () => '/tmp/tars', isPackaged: false },
     ipcMain: new EventEmitter(),
   };
 });
@@ -114,7 +113,7 @@ describe('what main logs, and what Tars captures (F1)', () => {
     expect((sent as Error).stack).toContain(error.stack!.split('\n')[1]);
   });
 
-  it("3. an IPC handler's fault is reported under its channel's name", async () => {
+  it("3. an IPC handler's fault is reported as itself, its channel kept on this computer", async () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     await start(() => true);
     const spy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
@@ -122,12 +121,12 @@ describe('what main logs, and what Tars captures (F1)', () => {
     console.error("Error occurred in handler for 'agent:start':", fault);
     spy.mockRestore();
     const [only] = captured.exceptions;
-    expect((only.error as Error).name).toBe('IpcHandlerError');
-    expect((only.error as Error).message).toBe('agent:start');
-    // 7. Its cause is copied too: the fault's type and frames, not its words.
-    expect(((only.error as Error).cause as Error).name).toBe('TypeError');
-    expect(((only.error as Error).cause as Error).message).toBe('(message not sent)');
-    expect((only.error as Error).cause).not.toBe(fault);
+    // 7. A copy: the fault's type and frames, not its words, and no channel.
+    expect(only.error).not.toBe(fault);
+    expect((only.error as Error).name).toBe('TypeError');
+    expect((only.error as Error).message).toBe('(message not sent)');
+    expect((only.error as Error).stack).not.toContain('agent:start');
+    expect(fs.readFileSync(path.join(dataDir.path, 'logs', 'tars.log'), 'utf8')).toContain('[ipc] agent:start failed: TypeError');
   });
 
   it('3. nothing is hooked while the reports are off', async () => {
@@ -137,21 +136,15 @@ describe('what main logs, and what Tars captures (F1)', () => {
     expect(loaded.count).toBe(0);
   });
 
-  it('4. a site Tars captures reaches the SDK as handled; nothing while the reports are off', async () => {
+  it('4. nothing reaches the SDK once the reports are turned off', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     let on = true;
     await start(() => on);
-    const { reportHandledError } = await handled();
-    const error = Object.assign(new Error('codex exited with code 2, 0.4 s after its launch'), { name: 'CliExitedAtLaunch' });
-    reportHandledError(error);
-    expect(captured.exceptions).toHaveLength(1);
-    expect(captured.exceptions[0].hint).toEqual({ data: { mechanism: { type: 'tars.handled', handled: true } } });
-    // Tars's own fixed sentence, built from closed facts, is kept.
-    expect((captured.exceptions[0].error as Error).name).toBe('CliExitedAtLaunch');
-    expect((captured.exceptions[0].error as Error).message).toBe('codex exited with code 2, 0.4 s after its launch');
     on = false;
-    reportHandledError(new Error('while off'));
-    expect(captured.exceptions).toHaveLength(1);
+    const spy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    console.error('[agents] save failed:', new Error('while off'));
+    spy.mockRestore();
+    expect(captured.exceptions).toEqual([]);
   });
 });
 

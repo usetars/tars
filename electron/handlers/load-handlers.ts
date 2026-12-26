@@ -4,6 +4,7 @@ import * as path from 'path';
 import { DATA_DIR, privatePath } from '../constants';
 import type { AgentStatus, AppSettings } from '../types';
 import { safeGit } from '../utils/safe-git';
+import { fromMainWindow } from '../utils/from-window';
 import { buildFullPath } from '../utils/path-builder';
 import { traceSettingsOf } from '../services/traces-runtime';
 import { createLoadWindow, type LoadWindow, type LoadWindowDeps } from '../services/load-window';
@@ -92,11 +93,7 @@ export function registerLoadHandlers(deps: LoadHandlerDeps): { window: LoadWindo
   const window = createLoadWindow(windowDeps);
 
   /** The owner's click: the main window's own frame, nothing else. */
-  const fromWindow = (e: IpcMainInvokeEvent): boolean => {
-    const win = deps.getMainWindow();
-    // Its top frame too: a subframe shares the window's web contents (the Audit's I-1 at fdd82ca3d).
-    return !!win && !win.isDestroyed() && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame;
-  };
+  const fromWindow = (e: IpcMainInvokeEvent): boolean => fromMainWindow(e, deps.getMainWindow());
   const refused = { ok: false as const, error: 'only your click in Tars\'s window does this' };
 
   ipcMain.handle('load:state', () => window.refresh());

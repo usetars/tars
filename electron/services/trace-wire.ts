@@ -386,6 +386,22 @@ export function opensTurn(surface: Surface, input: unknown[]): boolean {
   return lastInstruction(surface, input) !== null;
 }
 
+/** What a harness's chat is opened with before any word of the user's: the context it gives, and this for an answer. */
+const OPENING_ANSWER = 'Got it. Thanks for the context!';
+
+/**
+ * Whether a request's history holds more than its own new words: an answer or a tool of the model's, or what is left
+ * of a conversation its harness compacted (codex's compaction items).
+ */
+export function carriesHistory(surface: Surface, input: unknown[]): boolean {
+  return input.some((item) => {
+    const m = asObj(item);
+    if (surface === 'openai_responses' && m.type && m.type !== 'message') return true;
+    if (m.role === 'assistant' || m.role === 'model') return textOfContent(m.content).trim() !== OPENING_ANSWER;
+    return m.role === 'tool';
+  });
+}
+
 /**
  * The ids of the tool calls whose results a request newly carries (trace feature C1): those after the model's last
  * entry in its history (its calls, its answer), read back from the end. A user message among them (words typed while

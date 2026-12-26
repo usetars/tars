@@ -9,7 +9,8 @@ import { updateSharedJsonSync } from '../utils/shared-file';
 import { addMcpServerToJson, removeMcpServerFromJson } from '../utils/mcp-json';
 import { mcpNodeCommand, userMcpNodeCommand, isTransientAppPath } from '../utils/mcp-node';
 import { writeAtomicSync } from '../utils/secret-file';
-import { bundledMcpServers, retireTelegramMcp } from './hermes-relay-switch';
+import { bundledMcpServers } from './hermes-relay-switch';
+import { retireDeadMcpServers } from './dead-mcp-servers';
 import { API_PORT, DATA_DIR } from '../constants';
 import { TARS_MCP_ENV } from './mcp-orchestrator-env';
 import { dropSharedMcpEntries, ensureSharedMcp, SHARED_MCP_SERVERS, writeClaudeCopy, writeSharedMcpEntries } from './mcp-shared';
@@ -31,17 +32,6 @@ import { tarsInstanceId } from '../core/agent-tokens';
 export function getMcpOrchestratorPath(): string {
   // Always use the packaged app path - works for all users
   return path.join(process.resourcesPath, 'mcp-orchestrator', 'dist', 'bundle.js');
-}
-
-/**
- * Where a 2.0.4 ran the bundled MCP telegram server from: what a registration
- * of it names, for its removal (hermes-relay-switch.ts retireTelegramMcp). Tars
- * no longer ships it (2.0.5).
- * Always uses the packaged app path - MCP servers are bundled in extraResources
- */
-export function getMcpTelegramPath(): string {
-  // Always use the packaged app path - works for all users
-  return path.join(process.resourcesPath, 'mcp-telegram', 'dist', 'bundle.js');
 }
 
 /**
@@ -102,8 +92,10 @@ export async function setupMcpOrchestrator(appSettings?: AppSettings): Promise<v
       await installBundledSkills();
       return;
     }
+    // First, and with no CLI to run: an agent started meanwhile no longer opens the servers that do not exist any more.
+    retireDeadMcpServers(appSettings);
     // Build the list of MCP servers to register: never mcp-telegram since
-    // 2.0.5 (hermes-relay-switch.ts), which is taken out below.
+    // 2.0.5 (hermes-relay-switch.ts), which was taken out above.
     const bundled: Record<string, () => string> = {
       'claude-mgr-orchestrator': getMcpOrchestratorPath,
       'tars-memory': getMcpMemoryPath,
@@ -134,17 +126,26 @@ export async function setupMcpOrchestrator(appSettings?: AppSettings): Promise<v
     const listed = new Set(mcpServers.map(s => s.name));
     const sharedHere = SHARED_MCP_SERVERS.filter(n => listed.has(n));
     // A shared server that gives up after its start: its entries go, and claude gets its per-agent copy back where
-    // they were, in the role files, never in ~/.claude.json (the Audit's L1 and L2 on #541). Agents already running
-    // keep failing on it until their restart.
+    // they were, in the role files, never in ~/.claude.json (the Audit's L1 and L2 on #541). Agents already open keep
+    // the HTTP entry they loaded: they get 503 while it is down, and work again as soon as it answers. Agents started
+    // during the wait use the per-agent copy. Once it has stayed healthy long enough, comeBack puts the shared entry
+    // back, replacing the copy for the next agents started.
     const giveUp = (name: string) => {
       dropSharedMcpEntries([name]);
       const served = mcpServers.find(s => s.name === name);
       if (served) writeClaudeCopy(name, mcpNodeCommand(), [served.serverPath]);
     };
+    const comeBack = (name: string) => {
+      const outcome = writeSharedMcpEntries(apiUrl, undefined, [name]);
+      if (outcome === 'unreadable' || outcome === 'busy' || outcome === 'refused') {
+        console.warn(`[mcp] ${name} is healthy again, but its shared entry was not written (${outcome}): claude keeps its per-agent copy`);
+      }
+    };
     const shared = new Set(await ensureSharedMcp(
       Object.fromEntries(mcpServers.filter(s => sharedHere.includes(s.name)).map(s => [s.name, s.serverPath])),
       { apiUrl, instanceId: tarsInstanceId() },
       giveUp,
+      comeBack,
     ));
     const notShared = sharedHere.filter(n => !shared.has(n));
     if (notShared.length) dropSharedMcpEntries(notShared);
@@ -220,7 +221,6 @@ export async function setupMcpOrchestrator(appSettings?: AppSettings): Promise<v
         }
       }
     }
-    await retireTelegramMcp(providers);
 
     const moved = providers.map(p => p.id).filter(id => !failed.has(id));
     const unchanged = sameProgram
@@ -253,15 +253,19 @@ async function installBundledSkills(): Promise<void> {
 
   // Older Tars versions copied world-builder into every provider's skill
   // dir; agents still list it although its MCP tools are gone. Remove those
-  // copies, but only when the content is recognizably ours.
+  // copies, but only when the content is recognizably ours, and only the file
+  // Tars wrote: what a person put beside it stays, and so does a folder that
+  // is a link, which Tars never made.
   for (const provider of providers) {
     for (const dir of provider.getSkillDirectories()) {
-      const staleFile = path.join(dir, 'world-builder', 'SKILL.md');
+      const folder = path.join(dir, 'world-builder');
+      const staleFile = path.join(folder, 'SKILL.md');
       try {
-        if (fs.existsSync(staleFile)) {
+        if (fs.existsSync(staleFile) && !fs.lstatSync(folder).isSymbolicLink()) {
           const content = fs.readFileSync(staleFile, 'utf-8');
           if (/dorothy-world|create_zone|PokAImon/i.test(content)) {
-            fs.rmSync(path.join(dir, 'world-builder'), { recursive: true, force: true });
+            fs.rmSync(staleFile);
+            if (fs.readdirSync(folder).length === 0) fs.rmdirSync(folder);
             console.log(`[${provider.id}] removed stale world-builder skill from ${dir}`);
           }
         }

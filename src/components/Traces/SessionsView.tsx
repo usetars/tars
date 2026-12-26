@@ -12,7 +12,7 @@ import { BACK_OFFICE_COPY_MANY, BACK_OFFICE_COPY_ONE, dayClockOf, marksOf, outco
 import { useEndpoints } from '@/hooks/useEndpoints';
 import { useElectronAgents } from '@/hooks/useElectron';
 import { StateLine } from './bits';
-import { tracesApi, useTraceSessions, useTraceStats } from './hooks';
+import { tracesApi, useRecordingStopped, useTraceSessions, useTraceStats } from './hooks';
 import { ExportDialog } from './ExportDialog';
 
 type Range = '24h' | '7d' | '30d' | 'all';
@@ -35,7 +35,8 @@ const rangeWords: Record<Range, string> = { '24h': 'the last 24 hours', '7d': 't
 /**
  * Traces · sessions (frames c3 3.11 and 3.12): whether recording is on and shared, the filters, and the sessions newest
  * first, 50 at a time. Empty, it says why in one line and leads to Settings, General, where its switches are; at the cap, it says new
- * requests keep their timings but not their messages.
+ * requests keep their timings but not their messages. Stopped for the disk's free space, it says so in place of
+ * « recording on ».
  */
 export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string) => void; onRecording: () => void }) {
   const [project, setProject] = useState(ALL);
@@ -72,6 +73,8 @@ export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string
     read();
     return tracesApi()?.onChanged(read);
   }, []);
+  const stopSentence = useRecordingStopped();
+  const stopped = recording?.record === true ? stopSentence : null;
   const { agents } = useElectronAgents();
   const [selected, setSelected] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<{ traceIds?: string[]; label: string; body: string } | null>(null);
@@ -118,7 +121,9 @@ export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string
     return (
       <section data-traces-empty className="border border-border bg-card px-[18px] py-[22px] space-y-1.5">
         <h2 className="font-serif text-lg leading-tight text-foreground">No sessions yet</h2>
-        <p data-traces-empty-line className="font-mono text-[11px] text-muted-foreground">{line}</p>
+        <p data-traces-empty-line className="font-mono text-[11px] text-muted-foreground">
+          {stopped ? <StateLine wrap word={stopped} tone="waiting" /> : line}
+        </p>
         <div className="pt-2">
           <Button variant="primary" onClick={onRecording}><Settings className="w-3.5 h-3.5" />General</Button>
         </div>
@@ -137,7 +142,8 @@ export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string
     <div className="flex flex-col gap-2.5 flex-1 min-h-0">
       {recording && (
         <div data-traces-recording className="flex items-center gap-2 shrink-0">
-          <StateLine word={`recording ${recording.record ? 'on' : 'off'} · ${shared ? `shared with ${shared}` : 'not shared'}`} tone={recording.record ? 'running' : 'idle'} />
+          {stopped ? <StateLine wrap word={stopped} tone="waiting" />
+            : <StateLine word={`recording ${recording.record ? 'on' : 'off'} · ${shared ? `shared with ${shared}` : 'not shared'}`} tone={recording.record ? 'running' : 'idle'} />}
         </div>
       )}
 

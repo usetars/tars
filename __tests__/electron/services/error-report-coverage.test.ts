@@ -29,16 +29,16 @@ import {
  * 8. A handled error (handled: true, from Tars's own capture) does not leave, leaves with what the SDK added around
  *    it, is counted as unhandled, or is not held to the budget.
  * 9. The window is told a report's answer without its kind, or the kind is wrong (an unhandled error, a handled one,
- *    an agent tool error, a health report).
- * 10. Over-correction: an ordinary error, or a health report, no longer leaves as it did.
+ *    an agent tool error).
+ * 10. Over-correction: an ordinary error no longer leaves.
  * And from the Audit's gate of #474 (M1, written red on 106e1f41, 2026-10-19):
  * 11. A handled error's message leaves, or a cause's: what Tars logs is the world's words (a git command line with a
  *     client's folder and branch, a file's path in a client's project, the start of a file a parse choked on, the
  *     user's Jira site, a prompt). The Audit's probe PA, its five messages, under both handled mechanisms.
  * 12. Under-correction of 11: what a handled error may say is lost, its closed facts (an errno code, a syscall, an
- *     exit status, a signal, one of Tars's own codes) or Tars's own fixed sentences (the channel of an IPC fault, the
- *     route of a 500, a CLI's launch exit, a task never started); or a value that only looks like one of them leaves.
- * 13. Over-correction of 11: an error nobody caught loses its message, as it never did.
+ *     exit status, a signal); or a value that only looks like one of them leaves. Since 2.1.3, Tars's sentences about
+ *     a route, a channel, a launch or a task are of that sort: the privacy page does not announce them.
+ * 13. (2.1.3) An error nobody caught leaves with its message: it is the world's too.
  */
 
 const HOME = os.homedir();
@@ -51,8 +51,7 @@ const CLIS = new Set(['claude', 'codex', 'gemini']);
 const facts: ReportFacts = {
   installId: '3b1f6c2e-5d7a-4e8b-9c0d-1a2b3c4d5e6f',
   release: 'tars@2.0.4',
-  home: HOME,
-  host: 'MacBook-Pro-de-Somebody.local',
+  app: `${HOME}/Applications/Tars.app/Contents/Resources/app.asar`,
   os: { name: 'macOS', version: '26.0' },
   electron: '44.4.4',
   agentTools: { tools: TOOLS, clis: CLIS },
@@ -65,14 +64,16 @@ beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-report-cove
 describe('an agent tool error (F3)', () => {
   it('1. leaves as its code, its tool and its CLI, and nothing else', () => {
     const report = toReport(agentToolEvent({ code: '409', tool: 'delegate_task', cli: 'claude' }), facts)!;
-    expect(report.tags).toEqual({ process: 'main', kind: 'agent-tool' });
-    expect(report.contexts.tars).toEqual({ code: '409', tool: 'delegate_task', cli: 'claude' });
+    // Its shorter report (the privacy page): no process, system, Electron, time or level.
+    expect(report.tags).toEqual({ kind: 'agent-tool' });
+    expect(report.contexts).toEqual({ tars: { code: '409', tool: 'delegate_task', cli: 'claude' } });
     expect(report.exception.values).toEqual([{
       type: 'TarsAgentToolError',
       value: 'delegate_task answered 409 (claude)',
       mechanism: { type: 'tars-agent-tool', handled: true },
     }]);
-    expect(report.level).toBe('warning');
+    expect(report.level).toBeUndefined();
+    expect(report.timestamp).toBeUndefined();
     expect(reportKind(report)).toBe('agent-tool');
   });
 
@@ -111,7 +112,7 @@ describe('an agent tool error (F3)', () => {
 
   it('3. a tag alone does not make one: an ordinary error tagged so leaves as an ordinary error', () => {
     const report = toReport({
-      exception: { values: [{ type: 'TypeError', value: 'x is undefined' }] },
+      exception: { values: [{ type: 'TypeError', value: 'x is undefined', mechanism: { type: 'generic', handled: false } }] },
       tags: { kind: 'agent-tool' },
       contexts: { tars: { code: '409', tool: 'delegate_task', cli: 'claude', message: PROMPT } },
     }, facts)!;
@@ -147,10 +148,9 @@ describe("the budget's share and the last answer (F2, F3)", () => {
     expect(budget.admit('tool-next-day', 'agent-tool')).toBe(true);
   });
 
-  it('5. errors and health reports are not held to the share', () => {
+  it('5. errors, caught or not, are not held to the share', () => {
     const budget = new ReportBudget(file());
     for (let i = 0; i < 15; i++) expect(budget.admit(`error-${i}`), `error ${i}`).toBe(true);
-    expect(budget.admit('abrupt', 'abrupt-end')).toBe(true);
     expect(budget.admit('handled', 'handled')).toBe(true);
   });
 
@@ -270,7 +270,7 @@ describe('through the real client (F1, F2, F3)', () => {
 });
 
 describe("a handled error's words never leave (11 to 13, the Audit's M1 on #474)", () => {
-  const jdoe: ReportFacts = { ...facts, home: '/Users/jdoe', host: 'MacBook-Pro-de-jdoe.local' };
+  const jdoe: ReportFacts = { ...facts, app: '/Applications/Tars.app/Contents/Resources/app.asar' };
   /** The Audit's probe PA: five errors Tars logs, as their messages read. */
   const PA = [
     "Command failed: git --no-optional-locks -C /Users/jdoe/clients/acme-merger worktree add -b feat/acme-buyout-terms /Users/jdoe/clients/acme-merger/.worktrees/lawyer HEAD\nfatal: a branch named 'feat/acme-buyout-terms' already exists",
@@ -282,38 +282,38 @@ describe("a handled error's words never leave (11 to 13, the Audit's M1 on #474)
   const WORDS = /acme|buyout|lawyer|termsheet|patient|diagnosis|48213|atlassian|summarise|minutes|CFO|clients|worktree|branch|fatal|myself|unexpected/i;
   const frame = { filename: '/Applications/Tars.app/Contents/Resources/app.asar/electron/dist/core/agent-manager.js', function: 'saveAgents', lineno: 42, colno: 7, in_app: true };
 
-  for (const mechanism of ['tars.logged', 'tars.handled']) {
-    it(`11. probe PA under ${mechanism}: no word of the message leaves, nor of its cause's`, () => {
+  for (const mechanism of [{ type: 'tars.logged', handled: true }, { type: 'generic', handled: false }]) {
+    it(`11, 13. probe PA under ${mechanism.type}: no word of the message leaves, nor of its cause's`, () => {
       for (const message of PA) {
         const report = toReport({ exception: { values: [
           { type: 'Error', value: message, mechanism: { type: 'chained', handled: true } },
-          { type: 'Error', value: message, mechanism: { type: mechanism, handled: true }, stacktrace: { frames: [frame] } },
+          { type: 'Error', value: message, mechanism, stacktrace: { frames: [frame] } },
         ] } }, jdoe)!;
         expect(JSON.stringify(report), message).not.toMatch(WORDS);
         expect(report.exception.values.map(v => v.value), message).toEqual(['(message not sent)', '(message not sent)']);
         // Where it happened still leaves: Tars's own frames.
-        expect(report.exception.values[1].stacktrace?.frames).toEqual([{ ...frame, filename: frame.filename }]);
+        expect(report.exception.values[1].stacktrace?.frames).toEqual([{ ...frame, filename: 'electron/dist/core/agent-manager.js' }]);
       }
     });
   }
 
-  it("12. what a handled error may say: its closed facts, and Tars's own fixed sentences", () => {
+  it('12. what a handled error may say: its closed facts, and nothing else', () => {
     const said = (type: string, value: string) =>
-      toReport({ exception: { values: [{ type, value, mechanism: { type: 'tars.handled', handled: true } }] } }, facts)!.exception.values[0].value;
+      toReport({ exception: { values: [{ type, value, mechanism: { type: 'tars.logged', handled: true } }] } }, facts)!.exception.values[0].value;
     for (const [type, value] of [
       ['Error', 'code ENOENT, syscall open'],
       ['Error', 'code ERR_INVALID_ARG_TYPE'],
       ['Error', 'exit 128'],
       ['Error', 'signal SIGTERM'],
+    ]) expect(said(type, value), `${type}: ${value}`).toBe(value);
+    // What only looks like one of them, and Tars's sentences the page does not announce: withheld.
+    for (const [type, value] of [
       ['Error', 'code worker_may_not_order'],
       ['CliExitedAtLaunch', 'codex exited with code 2, 0.4 s after its launch'],
       ['TaskNeverStarted', 'claude: the task never started, 600 s after it was sent'],
       ['IpcHandlerError', 'project:search-files'],
       ['ApiRouteError', 'POST /api/vault/documents answered 500'],
       ['ApiRouteError', 'POST /api/agents/:id/run-task answered 503 agent_busy'],
-    ]) expect(said(type, value), `${type}: ${value}`).toBe(value);
-    // What only looks like one of them: withheld.
-    for (const [type, value] of [
       ['Error', 'code ENOENT, open /Users/x/acme.md'],
       ['Error', 'code CFO'],
       ['Error', 'exit 128 because the board said so'],
@@ -323,10 +323,5 @@ describe("a handled error's words never leave (11 to 13, the Audit's M1 on #474)
       ['TaskNeverStarted', 'Acme: the task never started'],
       ['Error', 'IpcHandlerError'],
     ]) expect(said(type, value), `${type}: ${value}`).toBe('(message not sent)');
-  });
-
-  it('13. an error nobody caught keeps its message, as before', () => {
-    const report = toReport({ exception: { values: [{ type: 'Error', value: `could not read ${HOME}/clients/acme/notes.md`, mechanism: { type: 'generic', handled: false } }] } }, facts)!;
-    expect(report.exception.values[0].value).toBe('could not read ~/clients/acme/notes.md');
   });
 });

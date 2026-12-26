@@ -42,18 +42,22 @@ vi.mock('https', () => {
   };
   return { default: { request }, request };
 });
+// The X route is an orchestrator's (2.1.3, x-route-role.test.ts): every call here is one's.
+vi.mock('../../../electron/core/agent-manager', () => ({
+  agents: new Map([['lead', { id: 'lead', name: 'Lead', projectPath: '/projects/alpha', role: 'orchestrator', status: 'idle', skills: [], output: [] }]]),
+}));
 
 import { registerIntegrationRoutes } from '../../../electron/services/api-routes/integration-routes';
 import type { AppSettings } from '../../../electron/types';
 
-type Handler = (req: { body: Record<string, unknown> }, sendJson: (data: unknown, status?: number) => void) => Promise<void> | void;
+type Handler = (req: { body: Record<string, unknown>; callerAgentId?: string }, sendJson: (data: unknown, status?: number) => void) => Promise<void> | void;
 const handlers = new Map<string, Handler>();
 const CREDS = { xApiKey: 'ck', xApiSecret: 'cs', xAccessToken: 'at', xAccessTokenSecret: 'ats' };
 let live: Partial<AppSettings>;
 
 async function post(route: string, body: Record<string, unknown>) {
   let answer: { data: Record<string, unknown>; status: number } = { data: {}, status: 0 };
-  await handlers.get(route)!({ body }, (data, status = 200) => { answer = { data: data as Record<string, unknown>, status }; });
+  await handlers.get(route)!({ body, callerAgentId: 'lead' }, (data, status = 200) => { answer = { data: data as Record<string, unknown>, status }; });
   return answer;
 }
 

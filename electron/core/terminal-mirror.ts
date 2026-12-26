@@ -402,6 +402,28 @@ function fieldUnderRule(mirror: Mirror): boolean {
   });
 }
 
+/**
+ * Whether the screen of `pty` shows Claude Code's own field with nothing in it, whatever Tars saw typed. Its last mark is
+ * between two rules, on the field's only row, its caret right after: drawn in reverse video, as every recording has it,
+ * or the terminal's own. Then every cell is blank, or it is the hint Claude draws in an empty field: its first letter
+ * under that caret, every other one dim. A text is not dim, and one still dictated has its caret behind it. All else is
+ * a doubt, and false: another grey, a field on two rows, a menu, another view, a screen being drawn again.
+ */
+export function claudeFieldEmpty(pty: IPty | undefined): boolean {
+  const mirror = pty && mirrors.get(pty);
+  if (!mirror || !runs(pty, 'claude') || redrawing(mirror)) return false;
+  const buffer = mirror.term.buffer.active;
+  const row = (y: number) => buffer.getLine(y)?.translateToString(true) ?? '';
+  let at = buffer.viewportY + mirror.term.rows - 1;
+  while (at > buffer.viewportY && !/^[❯>](?:\s|$)/.test(row(at))) at--;
+  if (at === buffer.viewportY || !/─{4,}/.test(row(at - 1)) || !/─{4,}/.test(row(at + 1))) return false;
+  const cells = Array.from({ length: mirror.term.cols - 2 }, (_, x) => buffer.getLine(at)?.getCell(x + 2));
+  const caret = cells.findIndex(cell => cell?.isInverse());
+  if (caret > 0 || (caret < 0 && (buffer.baseY + buffer.cursorY !== at || buffer.cursorX !== 2))) return false;
+  const drawn = cells.filter(cell => cell?.getChars().trim());
+  return !drawn.length || (caret === 0 && drawn.length > 1 && drawn[0] === cells[0] && drawn.slice(1).every(cell => cell?.isDim()));
+}
+
 /** By what each CLI's screen proves that its question is over: it takes text again. */
 const FIELD_BACK: Record<Question['cli'], (mirror: Mirror) => boolean> = {
   claude: fieldUnderRule,

@@ -1,5 +1,5 @@
 import { validateEndpointChoice } from '../services/inference-endpoints';
-import { clearPreRegistered, ensureEndpointProxy, preRegisterAgent, waitForEndpointProxy } from '../services/traces-runtime';
+import { clearPreRegistered, ensureEndpointProxy, preRegisterAgent, serviceRefusal, waitForEndpointProxy } from '../services/traces-runtime';
 import { registerTracesHandlers } from './traces-handlers';
 import { apiListening, notListening } from '../core/api-listening';
 import { measureFleetDisk, readFleetResources } from '../services/fleet-resources-runtime';
@@ -16,13 +16,16 @@ import { settleWorktree, lookAtWorktree, listWorktreeFolders } from '../core/age
 import { decidePermission, keepPermission, permissionQuestionOf, type PermissionDecision } from '../services/permission-asks';
 import { decisionsOf, registerLeadsSwitchHandlers } from '../services/lead-answers';
 import { noteWaker, publishedWaking, screenWhileAsleep, wakeAgent, wakesOnKey } from '../core/agent-asleep';
-import { clearSessionStart, noteSessionStart } from '../core/session-start';
+import { clearSessionStart, noteSessionStart, terminalResumes } from '../core/session-start';
 import { publishedWaitingOn } from '../utils/waiting-on';
 import { defaultShell } from '../utils/default-shell';
-import { maskEnv, unmaskEnv } from '../utils/masked-env';
+import { maskEnv } from '../utils/masked-env';
+import { fromMainWindow } from '../utils/from-window';
+import { agentProgram, newPaths, newProgramQuestion, programsKnown, type AllowNewPrograms } from '../services/new-program-question';
+import { detectedPrograms } from './cli-paths-handlers';
 import { openTerminal } from '../utils/open-terminal';
 import { openExternalUrl, OPENS_HTTPS } from '../utils/external-url';
-import { checkForUpdates, downloadUpdate, quitAndInstall } from '../services/update-checker';
+import { checkForUpdates, downloadUpdate, lastCheckFailed, quitAndInstall } from '../services/update-checker';
 import { registerMemoryHandlers } from './memory-handlers';
 import { registerObsidianHandlers } from './obsidian-handlers';
 import { registerGwsHandlers } from './gws-handlers';
@@ -53,6 +56,8 @@ import { notOfferedRefusal } from '../providers/not-offered';
 import { planModeRefusal } from '../providers/plan-mode';
 import { endpointAutoRefusal } from '../providers/endpoint-auto';
 import { withoutRetiredSettings } from '../services/telegram-retired';
+import { restartLosesNothing, retryTools, toolsStates } from '../services/tools-come-back';
+import { keyStateOf } from '../services/openai-bridge';
 import { messagesWaiting, oweToFirstMessage, writeHumanInput, writeWindowLine, writeWindowRaw } from '../core/pty-manager';
 import { killPty } from '../core/pty-kill';
 import { agentStatusOnExit, refuseWhileQuitting } from '../core/quit-state';
@@ -76,7 +81,7 @@ import { oneReadingAtATime } from '../core/one-reading-at-a-time';
 import { consumeResumeSessionId, launchResumes, resolveResumeSessionId, resumeAsksAccount, spendResume } from '../utils/resume-session';
 import { NEW_CONVERSATION_LINE, NEW_CONVERSATION_NOTE } from '../utils/claude-session-owner';
 import { registerAgentLauncher, launchAgent, launchBegins, launchAbandoned, sessionStarted, sessionStarting, SENDER_WAIT_MS, type AgentLauncher } from '../core/agent-launch';
-import { noTerminalAnswer } from '../core/no-terminal';
+import { markNoTerminal, noTerminalAnswer } from '../core/no-terminal';
 import { orchestratorMoved } from '../core/chat-identity';
 import { launchSettings, restartForSettings, noteLaunch, restartAgent, pendingRestarts } from '../core/agent-restart';
 import { assignRole, hasOrchestratorPowers, requestedRole } from '../core/agent-role';
@@ -96,6 +101,7 @@ import { probeVersion } from '../core/version-probe';
 import { readCodexModels } from '../providers/codex-cli';
 import { agyAccountModels } from '../providers/agy-models';
 import { cliKeyStates, withCliKey } from '../services/cli-keys';
+import { outageLine } from '../services/model-wait';
 import { keepSecrets, secretStates, setSecret, settingsForWindow, type SecretField } from '../services/settings-secrets';
 import { editedFile, isSecretFile, localFileServes, mayBeProject, windowMayRead, windowMayWrite } from '../utils/window-file-access';
 import { fileHead } from '../utils/picture-file';
@@ -106,6 +112,7 @@ import { bindOnWindowName } from '../services/default-correctors';
 import { setFirstTask, spendFirstTask, withFirstTask } from '../core/first-task';
 import { agentInbox } from '../services/agent-inbox';
 import { registerChromeSwitchHandlers } from '../services/chrome-without-asking';
+import { registerCiSwitchHandlers } from '../services/ci-watch';
 
 /**
  * Normalize a JIRA domain value to a full hostname.
@@ -134,8 +141,12 @@ export interface IpcHandlerDependencies {
   getMainWindow: () => Electron.BrowserWindow | null;
   getAppSettings: () => AppSettings;
   setAppSettings: (settings: AppSettings) => void;
-  saveAppSettings: (settings: AppSettings) => void;
-  /** The settings written, or a throw saying why (main.ts writeAppSettingsFile). */
+  /**
+   * The settings written; else why they were not, for the window to say. After setAppSettings, which may add to them
+   * (main.ts, keepRouteOnceWritten), it is given what Tars holds: getAppSettings().
+   */
+  saveAppSettings: (settings: AppSettings) => string | void;
+  /** The settings written, or a throw saying why (settings-on-disk.ts write). */
   writeAppSettings: (settings: AppSettings) => void;
   saveAgents: () => void;
   initAgentPty: (agent: AgentStatus) => Promise<string>;
@@ -185,13 +196,15 @@ function writeCustomProjects(list: string[]): void {
 }
 
 export function registerIpcHandlers(deps: IpcHandlerDependencies): void {
+  // The channels that save a program ask the user first when it is new (services/new-program-question.ts).
+  const allowNewPrograms = newProgramQuestion(deps.getMainWindow, () => detectedPrograms(deps.getAppSettings().cliPaths));
   registerPtyHandlers(deps);
-  registerAgentHandlers(deps);
+  registerAgentHandlers(deps, allowNewPrograms);
   registerSkillHandlers(deps);
   registerPluginHandlers(deps);
   registerClaudeDataHandlers(deps);
   registerSettingsHandlers(deps);
-  registerAppSettingsHandlers(deps);
+  registerAppSettingsHandlers(deps, allowNewPrograms);
   registerUpdateHandlers();
   // Orchestrator handlers are registered separately in services/mcp-orchestrator.ts
   registerTasmaniaHandlers(deps);
@@ -201,11 +214,13 @@ export function registerIpcHandlers(deps: IpcHandlerDependencies): void {
   registerMemoryHandlers();
   registerObsidianHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, saveAppSettings: deps.saveAppSettings });
   registerGwsHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, saveAppSettings: deps.saveAppSettings });
-  registerMcpConfigHandlers();
+  registerMcpConfigHandlers(allowNewPrograms);
   // The owner's switch, Claude in Chrome acts without asking (2.0.7): the window's own channel, kept in ~/.tars-private.
   registerChromeSwitchHandlers(ipcMain);
   // The owner's switch, leads answer their workers' questions (BAC-906): its own channel, kept in ~/.tars-private.
   registerLeadsSwitchHandlers(ipcMain);
+  // The owner's switch, agents are told of a red CI, a project at a time: its own channel, kept in ~/.tars-private.
+  registerCiSwitchHandlers(ipcMain);
   registerTrayHandlers(deps);
   registerTracesHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, writeAppSettings: deps.writeAppSettings, bindEndpointProxy: ensureEndpointProxy });
   // The load window (trace feature C3): its approval and the owner's grants, reached from the window alone.
@@ -302,7 +317,7 @@ function registerPtyHandlers(deps: IpcHandlerDependencies): void {
 
 // ============== Agent Management IPC Handlers ==============
 
-function registerAgentHandlers(deps: IpcHandlerDependencies): void {
+function registerAgentHandlers(deps: IpcHandlerDependencies, allowNewPrograms: AllowNewPrograms): void {
   const {
     agents,
     ptyProcesses,
@@ -557,7 +572,12 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
 
     return { ...status, ptyId };
   };
-  ipcMain.handle('agent:create', async (_event, config: AgentCreateConfig) => createAgentFromConfig(config));
+  ipcMain.handle('agent:create', async (event, config: AgentCreateConfig) => {
+    const found = agentProgram(config.cliPath, getProvider(config.provider).displayName, programsKnown(getAppSettings(), agents.values()));
+    const refused = found.length > 0 ? await allowNewPrograms(event, found) : null;
+    if (refused) throw new Error(refused);
+    return createAgentFromConfig(config);
+  });
   // The first run's channels (2.0.7): a project's git, what it lacks for PR delivery, a team deployed whole or not at all.
   registerFirstRunHandlers({ createAgent: createAgentFromConfig, projectPaths: () => [...readCustomProjects(), ...[...agents.values()].map(a => a.projectPath)], getAppSettings });
 
@@ -604,6 +624,14 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     const permissionMode = options?.permissionMode ?? agent.permissionMode ?? (agent.skipPermissions ? 'auto' : 'normal');
     const noAuto = endpointAutoRefusal(provider, permissionMode, agent.endpointId);
     if (noAuto) return { success: false, error: noAuto };
+
+    // Tars cannot tell which service the agent runs on, its settings unread: refused with the terminal it has left
+    // alone. A CLI already up there is told as running, below.
+    const unknown = cliRunningIn(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined) ? null : serviceRefusal(id);
+    if (unknown) {
+      markNoTerminal(agent, unknown, saveAgents);
+      throw unknown;
+    }
 
     // win32: a CLI typed by hand into the agent's shell, whose session
     // registered from it, is refused here, before anything below kills that
@@ -867,6 +895,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // A fork writes no transcript before its first turn: until it does, the
     // conversation to resume is still this one. See forkedFromSessionId.
     agent.forkedFromSessionId = forkSession ? resumeSessionId ?? undefined : undefined;
+    if (resumeSessionId) terminalResumes(agent.id);
 
     // What this launch passes, read with the command it builds: the shell wait
     // below leaves half a second for a change to land that the command does
@@ -1079,7 +1108,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       // terminal and its mirror are gone, the screen is kept (core/agent-asleep.ts).
       const kept = screenWhileAsleep(agent);
       const launching = sessionStarting(agent);
-      return { ...agent, ptyId: undefined, output: kept ? [kept] : [], cliRunning: false, leftFullscreen: false, launching, waking: publishedWaking(agent, launching), waitingOn: publishedWaitingOn(agent), taskBanner: taskBannerOf(agent.id) };
+      return { ...agent, currentTask: outageLine(agent) ?? agent.currentTask, ptyId: undefined, output: kept ? [kept] : [], cliRunning: false, leftFullscreen: false, launching, waking: publishedWaking(agent, launching), waitingOn: publishedWaitingOn(agent), taskBanner: taskBannerOf(agent.id) };
     }
     // What a panel writes to show this agent: its terminal's screen as one
     // chunk, rather than the kept tail of the stream, which after a long turn
@@ -1090,6 +1119,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     const launching = sessionStarting(agent);
     return {
       ...agent,
+      currentTask: outageLine(agent) ?? agent.currentTask,
       output: screen === undefined ? agent.output : [screen],
       // The size that screen is drawn at, for a window that shows it as it is.
       cols: ptyProcess.cols, rows: ptyProcess.rows,
@@ -1111,6 +1141,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // record is a note Tars made earlier. See services/agent-truth.ts.
     return Array.from(agents.values()).map(agent => withSessionTruth({
       ...agent,
+      currentTask: outageLine(agent) ?? agent.currentTask,
       output: [],
       cliRunning: cliRunningIn(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined),
       leftFullscreen: leftFullscreenIn(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined),
@@ -1129,7 +1160,11 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   // Update an agent (supports all editable fields), through core/agent-update.ts, which update_agent's route
   // shares. The window ends the terminal a new provider, CLI path, project or worktree needs, whatever runs in
   // it: the user who saves sees what that cuts.
-  ipcMain.handle('agent:update', async (_event, params: AgentUpdate) => {
+  ipcMain.handle('agent:update', async (event, params: AgentUpdate) => {
+    const agent = agents.get(params?.id);
+    const found = agent ? agentProgram(params.cliPath, getProvider(params.provider ?? agent.provider).displayName, programsKnown(deps.getAppSettings(), agents.values())) : [];
+    const refused = found.length > 0 ? await allowNewPrograms(event, found) : null;
+    if (refused) return { success: false, error: refused };
     const before = agents.get(params?.id)?.name;
     const result = await updateAgent(params, { settings: deps.getAppSettings() });
     if (!result.success) return { success: false, error: result.error, ...(result.code ? { code: result.code } : {}) };
@@ -1369,6 +1404,12 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
    * An agent absent from the list is holding nothing.
    */
   ipcMain.handle('agent:messagesWaiting', async () => ({ success: true, waiting: messagesWaiting() }));
+
+  /** The agents whose tools are not known to work after an absence of Tars, and the window's button (services/tools-come-back.ts). */
+  ipcMain.handle('agent:toolsStates', async () => ({ success: true, agents: toolsStates() }));
+  ipcMain.handle('agent:toolsRetry', async (_event, id: string) => retryTools(id));
+  /** agent:restart, only while it loses nothing: refused with no error, the window reads the states again. */
+  ipcMain.handle('agent:toolsRestart', async (_event, id: string) => (restartLosesNothing(id) ? restartAgent(id) : { success: false }));
 
   /**
    * The restarts waiting to apply a changed model, effort or other launch
@@ -1805,22 +1846,6 @@ function registerClaudeDataHandlers(deps: IpcHandlerDependencies): void {
 
 // ============== Settings IPC Handlers ==============
 
-/** A value that carries nothing: absent, or an empty object or list. */
-function carriesNothing(value: unknown): boolean {
-  if (value === undefined || value === null) return true;
-  if (Array.isArray(value)) return value.length === 0;
-  if (typeof value === 'object') return Object.keys(value as object).length === 0;
-  return false;
-}
-
-/** The same question for `permissions`, whose empty form is not an empty
- *  object but two empty lists. */
-function permissionsCarryNothing(value: unknown): boolean {
-  if (carriesNothing(value)) return true;
-  const p = value as { allow?: unknown[]; deny?: unknown[] };
-  return (p.allow?.length ?? 0) === 0 && (p.deny?.length ?? 0) === 0;
-}
-
 function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
   const SETTINGS_PATH = path.join(os.homedir(), '.claude', 'settings.json');
 
@@ -1837,7 +1862,7 @@ function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
         };
       }
       // Its env masked (utils/masked-env.ts): Claude Code's env is where a user puts an API key or a token, and no secret
-      // comes back to the window in clear (the Audit's P1 on #962). settings:save takes the masks back.
+      // comes back to the window in clear (the Audit's P1 on #962).
       const settings = JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf-8')) as Record<string, unknown>;
       return settings && typeof settings === 'object' && 'env' in settings ? { ...settings, env: maskEnv(settings.env) } : settings;
     } catch (err) {
@@ -1846,83 +1871,19 @@ function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
     }
   });
 
-  // Save Claude settings
-  ipcMain.handle('settings:save', async (_event, settings: {
-    enabledPlugins?: Record<string, boolean>;
-    env?: Record<string, string>;
-    hooks?: Record<string, unknown>;
-    includeCoAuthoredBy?: boolean;
-    permissions?: { allow: string[]; deny: string[] };
-  }) => {
+  // Save Claude settings: includeCoAuthoredBy, the one key the window edits. Any other is refused, whatever a page sends.
+  ipcMain.handle('settings:save', async (event, settings: { includeCoAuthoredBy: boolean }) => {
     try {
-      // The env came masked (settings:get): each mask is the value saved under its key. An edited mask, or one for a key
-      // with nothing saved, refuses the save before anything is written, and again inside the write, should the file
-      // have changed in between.
-      let refused: string | undefined;
-      if (settings?.env && typeof settings.env === 'object') {
-        let onDiskNow: Record<string, unknown> = {};
-        try { onDiskNow = fs.existsSync(SETTINGS_PATH) ? JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf-8')) : {}; } catch { onDiskNow = {}; }
-        const first = unmaskEnv(settings.env, onDiskNow?.env);
-        if ('error' in first) return { success: false, error: first.error };
+      if (!fromMainWindow(event, deps.getMainWindow())) return { success: false, error: 'Not saved. Only Tars\'s window changes Claude Code\'s settings.' };
+      const { includeCoAuthoredBy, ...others } = settings ?? {};
+      if (typeof includeCoAuthoredBy !== 'boolean' || Object.keys(others).length > 0) {
+        return { success: false, error: 'Not saved. Of Claude Code\'s settings, Tars changes only includeCoAuthoredBy.' };
       }
       // Every claude binary reads this file, and Claude Code writes it too, so
       // it is changed through updateSharedJsonSync: never in place, with its
       // mode kept, and not written at all when the save changes nothing.
-      const outcome = updateSharedJsonSync<Record<string, unknown>>(SETTINGS_PATH, existingSettings => {
-        // The renderer sends its entire snapshot of this file, taken once when
-        // the Settings page mounted and never refreshed (useSettings.ts fetches
-        // on mount only). The window is created early in startup and Tars writes
-        // the CLI hooks later in it, so a Settings page opened in between holds
-        // `hooks: {}` and goes on holding it. A save made minutes later wrote
-        // that empty block over the real one: measured at eight hooks before and
-        // none after, taking `permissions`, `enabledPlugins` and
-        // `includeCoAuthoredBy` with it. It is one file for all fourteen
-        // providers that run the claude binary, and nothing would have restored
-        // a status hook until the next launch of Tars.
-        //
-        // The guard belongs here rather than in the page because it has to hold
-        // for whatever a renderer sends. The other half, sending only the delta,
-        // is the page's, and it already does exactly that for the app's own
-        // settings, with a comment in handleSaveAppSettings explaining why.
-        const existing = existingSettings ?? {};
-        const newSettings: Record<string, unknown> = { ...existing, ...settings };
-        if (settings.env && typeof settings.env === 'object') {
-          const env = unmaskEnv(settings.env, existing.env);
-          if ('error' in env) {
-            refused = env.error;
-            return existing;
-          }
-          newSettings.env = env.env;
-        }
+      const outcome = updateSharedJsonSync<Record<string, unknown>>(SETTINGS_PATH, existing => ({ ...existing, includeCoAuthoredBy }), { createMode: 0o644 });
 
-        // Nothing that reaches this handler edits these two. The Settings page
-        // has no control for either: hooks are Tars's own and plugins are the
-        // CLI's, and both simply ride along in the snapshot. They can be lost
-        // here, never meant, so the file keeps what it has.
-        for (const key of ['hooks', 'enabledPlugins'] as const) {
-          if (key in existing) newSettings[key] = existing[key];
-        }
-
-        // These two the page does edit, so an incoming value is taken as meant.
-        // Unless it carries nothing at all while the file holds something, which
-        // is the shape of a stale snapshot rather than of someone clearing a
-        // field by hand.
-        if (carriesNothing(settings.env) && !carriesNothing(existing.env)) {
-          newSettings.env = existing.env;
-        }
-        if (permissionsCarryNothing(settings.permissions) && !permissionsCarryNothing(existing.permissions)) {
-          newSettings.permissions = existing.permissions;
-        }
-
-        // `includeCoAuthoredBy` is left as sent, deliberately. It is a boolean
-        // the page does edit, and a stale `false` is indistinguishable from a
-        // deliberate one: there is no empty value to recognise. That one closes
-        // when the page sends a delta instead of a snapshot, which is the half
-        // that belongs to the Settings page.
-        return newSettings;
-      }, { createMode: 0o644 });
-
-      if (refused) return { success: false, error: refused };
       if (outcome === 'unreadable') return { success: false, error: `${SETTINGS_PATH} is not valid JSON: left untouched` };
       if (outcome === 'busy') return { success: false, error: `${SETTINGS_PATH} kept changing while saving: nothing written` };
       return { success: true };
@@ -1971,7 +1932,7 @@ function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
 
 // ============== App Settings IPC Handlers (Notifications) ==============
 
-function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
+function registerAppSettingsHandlers(deps: IpcHandlerDependencies, allowNewPrograms: AllowNewPrograms): void {
   const {
     getAppSettings,
     setAppSettings,
@@ -2005,7 +1966,8 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
     const r = withCliKey(getAppSettings(), String(id) as CliKeyId, { key: field(p.key), envVar: field(p.envVar) });
     if (!r.ok) return { success: false, error: r.error };
     setAppSettings(r.settings);
-    saveAppSettings(r.settings);
+    const unsaved = saveAppSettings(getAppSettings());
+    if (unsaved) return { success: false, error: unsaved };
     return { success: true, state: cliKeyStates(r.settings).find((c) => c.id === id) };
   });
 
@@ -2092,8 +2054,9 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
   // claude:getData. `daily` and `oldest` cover the whole file whatever
   // sinceDays says, so the page can cut the same window from them as from the
   // transcripts' days. A row's costKnown says whether its cost is all known.
-  ipcMain.handle('usage:by-provider', async (_event, { sinceDays }: { sinceDays?: number } = {}) =>
-    usageWithTerminalTasks(sinceDays));
+  // One reading at a time, one per period, as usage:tasks below.
+  const readByProvider = oneReadingAtATime((sinceDays: number | undefined) => usageWithTerminalTasks(sinceDays), (sinceDays) => String(sinceDays));
+  ipcMain.handle('usage:by-provider', async (_event, { sinceDays }: { sinceDays?: number } = {}) => readByProvider(sinceDays));
 
   // What each task cost, with who handed it over and the tasks handed on from
   // it, priced from the transcripts when asked (services/task-watch.ts).
@@ -2162,8 +2125,12 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
   // Save app settings. The window holds no secret (app:getSettings), so its
   // save never writes or erases one: a key typed in a page is set, an empty
   // field keeps the key (services/settings-secrets.ts, keepSecrets).
-  ipcMain.handle('app:saveSettings', async (_event, newSettings: Partial<AppSettings>) =>
-    applySettings(newSettings ?? {}, (current) => keepSecrets(current, newSettings ?? {})));
+  ipcMain.handle('app:saveSettings', async (event, newSettings: Partial<AppSettings>) => {
+    const found = newPaths(newSettings ?? {}, getAppSettings(), programsKnown(getAppSettings(), deps.agents.values()));
+    const refused = found.length > 0 ? await allowNewPrograms(event, found) : null;
+    if (refused) return { success: false, error: refused };
+    return applySettings(newSettings ?? {}, (current) => keepSecrets(current, newSettings ?? {}));
+  });
 
   // One secret set or cleared from the window (2.0.4): the only way a page
   // clears one. Answers whether it is set, never the value.
@@ -2174,6 +2141,8 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
     const saved = await applySettings({ [name]: r.settings[name] } as Partial<AppSettings>, () => r.settings);
     return saved.success ? { success: true, set: secretStates(getAppSettings())[name] } : saved;
   });
+
+  ipcMain.handle('secrets:check', async (_event, field: unknown) => ({ state: await keyStateOf(String(field), getAppSettings()) }));
 
   async function applySettings(newSettings: Partial<AppSettings>, merge: (current: AppSettings) => AppSettings): Promise<{ success: boolean; error?: string }> {
     try {
@@ -2190,7 +2159,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
       // Settings nothing reads any more (Tars's own Telegram bot's, defaultProvider) are dropped (telegram-retired.ts).
       const updatedSettings = withoutRetiredSettings(merge(currentSettings));
       setAppSettings(updatedSettings);
-      saveAppSettings(updatedSettings);
+      const unsaved = saveAppSettings(getAppSettings());
 
       // Reinitialize Slack bot if settings changed
       if (slackChanged) {
@@ -2205,7 +2174,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
       const memoryBackendsChanged = Object.keys(newSettings).some(k => k.startsWith('memoryGbrain') || k.startsWith('memoryHoncho'));
       if (memoryBackendsChanged) {
         const { setupMemoryBackends } = await import('../services/mcp-orchestrator');
-        setupMemoryBackends(updatedSettings);
+        setupMemoryBackends(getAppSettings());
       }
 
       // Toggle Claude Code statusline
@@ -2218,7 +2187,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
         }
       }
 
-      return { success: true };
+      return unsaved ? { success: false, error: unsaved } : { success: true };
     } catch (err) {
       console.error('Failed to save app settings:', err);
       return { success: false, error: String(err) };
@@ -2429,6 +2398,8 @@ function registerUpdateHandlers(): void {
   ipcMain.handle('app:checkForUpdates', async () => {
     return checkForUpdates();
   });
+
+  ipcMain.handle('app:lastUpdateCheckFailed', async () => lastCheckFailed());
 
   ipcMain.handle('app:downloadUpdate', async () => {
     return downloadUpdate();

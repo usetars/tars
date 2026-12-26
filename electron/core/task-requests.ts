@@ -265,12 +265,17 @@ export function cutWorkOf(worker: RequestWorker, callerId: string | undefined, m
  * or whose launch failed) is ended and told; a worker launched again, or whose
  * running session took the note, keeps it (the Audit's Low on #351: the set
  * was the workers that had been working, whatever became of their resume).
+ * `waiting`: what waits in an agent's queue, which goes in later and is not ended.
  */
-export function endUnresumed(workers: Iterable<RequestWorker>, outcomes: ReadonlyArray<{ agentId: string; how: string }>): void {
+export function endUnresumed(
+  workers: Iterable<RequestWorker>,
+  outcomes: ReadonlyArray<{ agentId: string; how: string }>,
+  waiting: (workerId: string) => Iterable<string> = () => [],
+): void {
   const resumed = new Set(outcomes.filter((o) => o.how === 'launched' || o.how === 'typed').map((o) => o.agentId));
   const tried = new Set(outcomes.map((o) => o.agentId));
   for (const worker of workers) {
-    if (tried.has(worker.id) && !resumed.has(worker.id)) endWorkerRequests(worker, 'restart', { withLinked: true });
+    if (tried.has(worker.id) && !resumed.has(worker.id)) endWorkerRequests(worker, 'restart', { withLinked: true, keep: new Set(waiting(worker.id)) });
   }
 }
 

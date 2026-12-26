@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { registerSlackRoutes } from '../../../../electron/services/api-routes/slack-routes';
 import { RouteApp, RouteContext, RouteRequest } from '../../../../electron/services/api-routes/types';
+import { agents } from '../../../../electron/core/agent-manager';
 import { AppSettings } from '../../../../electron/types';
 
 function makeRouteApp(): RouteApp {
@@ -20,6 +21,8 @@ let ctx: RouteContext;
 
 beforeEach(() => {
   mockPostMessage.mockReset();
+  agents.clear();
+  agents.set('lead', { id: 'lead', name: 'Lead', role: 'orchestrator', status: 'idle', projectPath: '/p', skills: [], output: [], lastActivity: '' } as never);
   ctx = {
     mainWindow: null,
     appSettings: { slackChannelId: 'C123' } as unknown as AppSettings,
@@ -45,7 +48,7 @@ describe('slack-routes', () => {
     registerSlackRoutes(app, ctx);
 
     const sendJson = vi.fn();
-    await app.routes[0].handler({ body: { message: 'Hello' }, params: {} } as RouteRequest, sendJson, ctx);
+    await app.routes[0].handler({ body: { message: 'Hello' }, params: {}, callerAgentId: 'lead' } as RouteRequest, sendJson, ctx);
 
     expect(mockPostMessage).toHaveBeenCalledWith(expect.objectContaining({
       channel: 'C123',
@@ -61,7 +64,7 @@ describe('slack-routes', () => {
     registerSlackRoutes(app, ctx);
 
     const sendJson = vi.fn();
-    await app.routes[0].handler({ body: { message: 'Reply' }, params: {} } as RouteRequest, sendJson, ctx);
+    await app.routes[0].handler({ body: { message: 'Reply' }, params: {}, callerAgentId: 'lead' } as RouteRequest, sendJson, ctx);
 
     expect(mockPostMessage).toHaveBeenCalledWith(expect.objectContaining({
       thread_ts: 'ts-123',
@@ -73,7 +76,7 @@ describe('slack-routes', () => {
     registerSlackRoutes(app, ctx);
 
     const sendJson = vi.fn();
-    await app.routes[0].handler({ body: {}, params: {} } as RouteRequest, sendJson, ctx);
+    await app.routes[0].handler({ body: {}, params: {}, callerAgentId: 'lead' } as RouteRequest, sendJson, ctx);
     expect(sendJson).toHaveBeenCalledWith({ error: 'message is required' }, 400);
   });
 
@@ -83,7 +86,7 @@ describe('slack-routes', () => {
     registerSlackRoutes(app, ctx);
 
     const sendJson = vi.fn();
-    await app.routes[0].handler({ body: { message: 'hi' }, params: {} } as RouteRequest, sendJson, ctx);
+    await app.routes[0].handler({ body: { message: 'hi' }, params: {}, callerAgentId: 'lead' } as RouteRequest, sendJson, ctx);
     expect(sendJson).toHaveBeenCalledWith({ error: 'Slack not configured or no channel ID' }, 400);
   });
 });

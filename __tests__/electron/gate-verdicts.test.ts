@@ -117,6 +117,9 @@ import { windowsHomeSpellings } from '../../electron/platform/home-spellings';
  * on a check that is not known.
  * 34. An ancestor check on the pull request's branch that is not known (past its time, or exit 128: a head the folder
  *     lacks) is counted as asked: the answer leaves its turns out without saying `incomplete`, as if git had said no.
+ * Added before its code (25/12):
+ * 35. Recording turned off while git or gh is still answering: the verdict, CI's, or a session's links are written
+ *     once the answer comes.
  */
 
 let home: string;
@@ -385,6 +388,29 @@ describe('gate verdicts', () => {
     expect(gatesOf('run2').find(g => g.pr === 22)?.turns, 'the ancestor on its branch').toEqual([[0, 1]]);
     expect(store.seqOf('run2')!).toBeGreaterThan(seq);
     expect(await relinkSession(deps(), 'run2', repo), 'again: nothing moves').toBe(false);
+  });
+
+  it('35: recording turned off while git or gh answers: no verdict, no CI verdict and no link is written', async () => {
+    let on = true;
+    const off: Partial<VerdictDeps> = { may: () => on };
+    const verdicts = () => store.projectVerdicts(repo).length;
+    // gh gives the pull request's branch, and recording goes off while it does.
+    const gh: VerdictDeps['gh'] = async (args) => {
+      on = false;
+      return args.includes('checks') ? JSON.stringify([{ name: 't', bucket: 'pass' }]) : JSON.stringify({ headRefName: 'feat/x', headRefOid: c2 });
+    };
+    expect(await recordVerdict(deps({ ...off, gh }), caller(), v({ pr: 91, branch: undefined }))).toEqual({ recorded: false, refused: 'recording-off', changed: false, linked: [] });
+    on = true;
+    expect(await ciVerdicts(deps({ ...off, gh }), caller(), 92), 'CI').toBeNull();
+    expect(verdicts()).toBe(0);
+    on = true;
+    expect((await recordVerdict(deps(off), caller(), v({ pr: 93 }))).recorded, 'the control: recorded while on').toBe(true);
+    session('late', repo, 'feat/x', [c1, c2], T + 600_000);
+    on = false;
+    expect(await relinkSession(deps(off), 'late', repo), 'the links').toBe(false);
+    expect(store.verdictLinksOf('late')).toEqual([]);
+    on = true;
+    expect(await relinkSession(deps(off), 'late', repo), 'the control: linked while on').toBe(true);
   });
 
   it('14: only Tars records CI: an agent\'s ci is refused at the route, and Tars\'s record stays', async () => {

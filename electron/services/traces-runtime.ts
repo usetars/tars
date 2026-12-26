@@ -2,14 +2,17 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { randomBytes, timingSafeEqual } from 'crypto';
-import { API_TOKEN_FILE, BRIDGE_TOKEN_FILE, DATA_DIR, ENDPOINT_PROXY_PORT, TRACES_UPLOAD_URL, privatePath } from '../constants';
+import { API_TOKEN_FILE, APP_SETTINGS_FILE, BRIDGE_TOKEN_FILE, DATA_DIR, ENDPOINT_PROXY_PORT, TRACES_UPLOAD_URL, privatePath } from '../constants';
 import type { AgentStatus, AppSettings, InferenceEndpoint, TraceSettings } from '../types';
+import { jsonObject, readKeptFile } from '../utils/kept-file';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
 import { hasOrchestratorPowers } from '../core/agent-role';
-import { ModelServersNotReady, notApprovedWords, notReadyWords } from '../core/model-servers';
+import { ModelServersNotReady, notApprovedWords, notReadyWords, settingsUnreadWords } from '../core/model-servers';
 import { isQuitting } from '../core/quit-state';
+import { enableTestFreeSpace, freeSpace } from '../core/disk-space';
 import { safeGit } from '../utils/safe-git';
 import { updateSharedJsonSync } from '../utils/shared-file';
+import { readRegularText } from '../utils/regular-file';
 import { endpointProxySettled, isEndpointProxyListening, startEndpointProxy, stopEndpointProxy, type HoldEvent, type ProxySession } from './endpoint-proxy';
 import { endpointLaunchFor, piModelsWithEndpoint, type EndpointLaunch } from './endpoint-harness';
 import { ENDPOINT_HARNESSES, endpointTarget, ensureDropFolder, transportOf } from './inference-endpoints';
@@ -17,15 +20,19 @@ import {
   CORRECTION_WINDOW_MS, boundOutcomeTasks, type InterventionDuring, type InterventionEvent, type RequestCancel, type TraceEvent,
   type TraceStart, type TraceTask, type TurnAuthor, type WireRecord,
 } from './trace-store';
-import { openTraceDb, whenAnswered, type TraceDb } from './trace-db';
+import { openTraceDb, removeLeftOut as removeLeftOutOf, whenAnswered, type LeftOutRemoval, type TraceDb } from './trace-db';
+import type { LeftOutKept, WouldDelete } from './trace-db-local';
+import { keepingAll, limitsOf, ownLimits, savedLimits, widest, type OwnLimits, type TraceLimits } from './trace-limits';
+import { RecordingPause, TRACES_MIN_FREE_BYTES, TRACES_RESUME_FREE_BYTES, recordingNotice, type RecordingMoment, type RecordingState } from './recording-pause';
 import { InterruptKeys, interruptKeyOf, type InterruptKey } from '../core/interrupt-keys';
-import { takeSessionStart } from '../core/session-start';
+import { setTerminalResumesSink, takeSessionStart, takeTerminalResumes } from '../core/session-start';
 import { hashedFiles, injectedEntry, instructionFilesOf, setOpenSessionSink, startContextOf, takePromptInjections, withInjected, type Injected, type StartContextFile, type StartPlaces } from './start-context';
 import type { OneTaskQueue, QueueEvent } from '../core/one-task';
 import { liveTaskLedger } from './task-ledger';
 import { chooseGh, prStatesOfProjects, type PrState } from './github-watch';
-import { closedModel, requestDecision, sessionRequestsTraced, traceDecision, type TraceGateInput } from './trace-gate';
-import { parseRequest, parseResponse } from './trace-wire';
+import { closedModel, requestDecision, sessionRequestsTraced, traceDecision, type ListRules, type TraceCode, type TraceGateInput } from './trace-gate';
+import { carriesHistory, parseRequest, parseResponse, type Surface } from './trace-wire';
+import { RecordingSwitch } from './recording-switch';
 import { clearRequestInFlight, noteRequestInFlight, requestInFlightCount } from './endpoint-activity';
 import { machineFacts, nodeEnvironmentIo, sessionEnvironment, type MachineFacts } from './session-environment';
 import { harnessVersions } from './harness-version';
@@ -42,7 +49,8 @@ import { ENDED_GRACE_MS, HarnessToolLogs, type FollowedSession } from './harness
 import { WorkspaceRecorder } from './turn-workspace';
 import { retentionLog } from './agent-tmp';
 import { ciVerdicts, recordVerdict, relinkSession, type VerdictCaller, type VerdictInput } from './gate-verdicts';
-import { SECRET_FIELDS, keysKeptAfter, withKeptKeys } from './settings-secrets';
+import { SECRET_FIELDS, keysKeptAfter, loadSettingsWithSecrets, withKeptKeys } from './settings-secrets';
+import { routeUnknown } from './own-key-route';
 import { approvalsNotHeldAtBoot } from './endpoint-approvals';
 
 /**
@@ -52,7 +60,9 @@ import { approvalsNotHeldAtBoot } from './endpoint-approvals';
  * - **A session per terminal.** When an agent on an endpoint gets a terminal (core/agent-pty.ts), a token and a
  *   trace id are minted for it, in memory only, and the token goes into the variables its harness reads it from
  *   (endpoint-harness.ts). The token dies with the terminal. Whether the session is traced is decided then
- *   (trace-gate.ts), from the settings as they are at that spawn.
+ *   (trace-gate.ts), from the settings as they are at that spawn, and read again at each write: recording turned off
+ *   holds at once, for a session already open too (recordingSettingsChanged). A conversation that lived meanwhile is
+ *   not recorded, until a new one begins (recording-switch.ts).
  * - **Authorship.** What Tars types into an agent's terminal (core/pty-manager.ts writeProgrammaticInput), and from
  *   whom, is noted in the store for a traced agent: an agent's words, a channel's, the user's, Tars's own. An agent
  *   that is not an open harness on an endpoint is a closed model: its words make the session `mixed`.
@@ -69,17 +79,20 @@ import { approvalsNotHeldAtBoot } from './endpoint-approvals';
 export const TRACES_DB_FILE = path.join(DATA_DIR, 'traces', 'traces.db');
 export const TRACES_READER_TOKEN_FILE = privatePath('traces-reader-token');
 export const PROXY_BASE = `http://127.0.0.1:${ENDPOINT_PROXY_PORT}/v1`;
-const GIB = 1024 ** 3;
 
 export interface TracesDeps {
   getSettings(): AppSettings;
   /** Holds the settings in memory, where the uploader, the proxy and the window read them. */
   setSettings(settings: AppSettings): void;
-  /** Writes the settings to disk, or throws saying why (main.ts writeAppSettingsFile). */
+  /** Writes the settings to disk, or throws saying why (settings-on-disk.ts write). */
   writeSettings(settings: AppSettings): void;
+  /** Why the settings held are not the file's (settings-on-disk.ts): nobody may read it now, or it holds no settings. */
+  unreadSettings?(): 'refused' | 'damaged' | undefined;
   getAgent(id: string): AgentStatus | undefined;
   /** Tells the window: 'traces:changed', 'endpoints:waiting', 'endpoints:changed'. */
   emit(channel: string, payload?: unknown): void;
+  /** Recording stopped for the disk's free space, or is back: told by recording-pause.ts tellRecording. */
+  onRecording?(state: RecordingState, moment?: RecordingMoment): void;
   /** Tars's version, sent when the install registers with a back-office, and kept with each traced session. */
   clientVersion?: string;
   /**
@@ -126,6 +139,36 @@ let uploadTimer: NodeJS.Timeout | null = null;
 let uploadSoon: NodeJS.Timeout | null = null;
 export const TRACES_INSTALL_FILE = privatePath('traces-install.json');
 
+/** When recording stopped for the disk's free space, while it is stopped (recording-pause.ts). */
+export const RECORDING_STOPPED_FILE = path.join(DATA_DIR, 'traces', 'recording-stopped.json');
+let pause: RecordingPause | null = null;
+let pauseTimer: NodeJS.Timeout | null = null;
+
+/** Whether a session may be written now, as the disk is: read at each write, and every 30 seconds with none. */
+export function traceRecordingAllowed(): boolean {
+  return pause?.allowed() ?? true;
+}
+
+export function traceRecordingState(): RecordingState {
+  traceRecordingAllowed();
+  return pause?.state() ?? { paused: false, freeBytes: null, floorBytes: TRACES_MIN_FREE_BYTES, resumeBytes: TRACES_RESUME_FREE_BYTES };
+}
+
+/** The gap, marked in each session open at its start and at its end, then told. */
+function recordingChanged(state: RecordingState, moment?: RecordingMoment): void {
+  if (moment) {
+    const { title, body } = recordingNotice(state, moment);
+    console.warn(`[traces] ${title}: ${body}`);
+    for (const s of sessions.values()) if (recorded(s)) markGap(s.traceId, moment.kind === 'paused' ? 'recording-stopped' : 'recording-resumed', moment.at);
+  }
+  deps?.onRecording?.(state, moment);
+}
+
+/** A few bytes, written under the floor too. */
+function markGap(traceId: string, kind: 'recording-stopped' | 'recording-resumed', at: number): void {
+  ask(`the gap in ${traceId} was not marked`, () => traceStore().addEvent(traceId, { at, kind }), () => changed());
+}
+
 /**
  * The consent to upload, in a file of its own beside the install, in the private folder no agent is handed: it holds
  * the time the consent was given, and the consent stands only while this file and the settings say the same time.
@@ -133,6 +176,9 @@ export const TRACES_INSTALL_FILE = privatePath('traces-install.json');
  * rename and even a truncate (ENOSPC) but takes an unlink, while a folder that may not be written refuses an unlink
  * and a rename (EACCES) but takes a truncate. So a withdrawal unlinks this file, or else truncates it, and a start
  * whose settings still say consent with no such file, a partial one or another time has none: it fails closed.
+ *
+ * A file that is there and that nobody can read now says neither yes nor no (utils/kept-file.ts): nothing is sent
+ * while it lasts, and nothing is taken back, written or deleted. It is read again, and sending goes on once it reads.
  */
 export const TRACES_CONSENT_FILE = privatePath('traces-upload-consent');
 
@@ -152,6 +198,39 @@ export function settingsNotWritten(err: unknown, then?: string): string {
 export function recordConsent(at: string): void {
   fs.mkdirSync(path.dirname(TRACES_CONSENT_FILE), { recursive: true, mode: 0o700 });
   fs.writeFileSync(TRACES_CONSENT_FILE, at, { mode: 0o600 });
+}
+
+/** Said in place of the share line, and to whoever turns sharing on meanwhile. */
+const SETTINGS_NOT_READ = 'Tars cannot read your settings: nothing is shared for now.';
+
+/**
+ * The consent given at `at`: its own file first, then the settings (`save`, which says why it could not write them).
+ * Refused before either is written while the settings or the consent cannot be read: the settings may name the time the
+ * file holds, and a file with another time is taken for a deletion once they are back (reconcileConsent). When the
+ * settings cannot be written, the file holds again what it held. One that stands is given already.
+ */
+export function giveConsent(at: string, save: () => string | null): { ok: true; at: string } | { ok: false; error: string } {
+  if (deps?.unreadSettings?.()) return { ok: false, error: SETTINGS_NOT_READ };
+  const stands = uploadConsentAt();
+  if (stands) return { ok: true, at: stands };
+  const held = readKeptFile(TRACES_CONSENT_FILE, (text) => text);
+  if (held.is === 'unreadable') return { ok: false, error: `Tars cannot read your consent to share (${held.why}): nothing was changed.` };
+  let error: string | null;
+  try {
+    recordConsent(at);
+    error = save();
+  } catch (err) {
+    console.error('[traces] consent not written:', err);
+    error = settingsNotWritten(err);
+  }
+  if (error === null) return { ok: true, at };
+  try {
+    if (held.is === 'read') recordConsent(held.value);
+    else dropConsentFile();
+  } catch (err) {
+    console.error(`[traces] the consent's file could not be put back as it was: ${describeSecretFileError(err)}`);
+  }
+  return { ok: false, error };
 }
 
 /**
@@ -180,21 +259,29 @@ export function dropConsentFile(): boolean {
   return dropPrivateFile(TRACES_CONSENT_FILE, "the consent's file") === null;
 }
 
+/** What the consent's file says of the settings' consent: it holds the very same time, it does not, or it cannot be read. */
+function consentOf(settings: AppSettings | undefined): { is: 'stands' | 'none' } | { is: 'unread'; why: string } {
+  const at = traceSettingsOf(settings).uploadConsentAt;
+  if (!at) return { is: 'none' };
+  const found = readKeptFile(TRACES_CONSENT_FILE, (text) => text);
+  if (found.is === 'unreadable') return { is: 'unread', why: found.why };
+  return { is: found.is === 'read' && found.value === at ? 'stands' : 'none' };
+}
+
 /** Whether the settings' consent stands: its file holds the very same time. */
 export function consentStands(settings: AppSettings | undefined): boolean {
-  const at = traceSettingsOf(settings).uploadConsentAt;
-  if (!at) return false;
-  try {
-    return fs.readFileSync(TRACES_CONSENT_FILE, 'utf8') === at;
-  } catch {
-    return false;
-  }
+  return consentOf(settings).is === 'stands';
 }
+
+/** The start could not read the consent: what it settles first (settleTraceSettings) is still to do, and nothing goes. */
+let unsettled = false;
+let settleAgain: NodeJS.Timeout | null = null;
+const SETTLE_AGAIN_MS = 5_000;
 
 /** The consent the uploader acts on: the settings' in memory, and only while it stands. */
 export function uploadConsentAt(): string | undefined {
   const settings = deps?.getSettings();
-  return consentStands(settings) ? traceSettingsOf(settings).uploadConsentAt : undefined;
+  return !unsettled && consentStands(settings) ? traceSettingsOf(settings).uploadConsentAt : undefined;
 }
 
 /**
@@ -471,12 +558,20 @@ let persistRetry: NodeJS.Timeout | null = null;
 const PERSIST_RETRY_MS = 60_000;
 
 /** Which note `unsaved` carries, for the window to key on rather than on the words (src/types/electron.d.ts). */
-export type UnsavedKind = 'consent-held' | 'revoke-comes-back' | 'owed';
+export type UnsavedKind = 'consent-held' | 'revoke-comes-back' | 'owed' | 'unread';
 let unsavedKind: UnsavedKind | undefined;
 
-/** What the settings' last write said when it failed, for the window, and which note it is; nothing once one held. */
+/**
+ * What the settings' last write said when it failed, for the window, and which note it is; nothing once one held. Or,
+ * in the same place, that the settings or the consent cannot be read ('unread'), which the window says for Off.
+ */
 export function uploadPersistence(): { unsaved?: string; unsavedKind?: UnsavedKind } {
-  return unsaved ? { unsaved, unsavedKind } : {};
+  if (unsaved) return { unsaved, unsavedKind };
+  if (deps?.unreadSettings?.()) return { unsaved: SETTINGS_NOT_READ, unsavedKind: 'unread' };
+  const consent = consentOf(deps?.getSettings());
+  return consent.is === 'unread'
+    ? { unsaved: `Tars cannot read your consent to share (${consent.why}): nothing is sent for now. Sharing goes on by itself once Tars can read it, and nothing you sent is deleted.`, unsavedKind: 'unread' }
+    : {};
 }
 
 /**
@@ -548,8 +643,10 @@ export function holdRevoke(settings: AppSettings): string | undefined {
   deps.setSettings(settings);
   if (persistSettings()) return undefined;
   const at = traceSettingsOf(settings).uploadConsentAt;
-  if (at && !consentHeldForRevoke && consentStands(settings)) {
-    if (dropConsentFile()) consentHeldForRevoke = at;
+  const consent = consentOf(settings).is;
+  if (at && !consentHeldForRevoke && consent !== 'none') {
+    // One nobody can read is left there: whether it still says yes is not known, so it could not be put back.
+    if (consent === 'stands' && dropConsentFile()) consentHeldForRevoke = at;
     else revokeComesBack = true;
     // Once more, so the note says what a restart would do.
     persistSettings();
@@ -581,6 +678,8 @@ export function withdrawUploadConsent(deletion?: { owed: boolean; since?: number
   // Training follows the switch: off with it, at once, for the sessions running and, through the install's value
   // owed to the back-office, for the sessions already sent (the owner's decision of 01/12).
   if (t.uploadConsentAt) setTraining(false);
+  // Sharing turned on again gives its number back to no conversation already begun.
+  for (const live of sessions.values()) if (live.numbered) live.numbered = false;
   const dropped = dropConsentFile();
   // A file that stays gives the consent back to a restart before the settings hold, and the note that stays says so
   // (persistSettings clears it once a write holds).
@@ -608,12 +707,13 @@ function installHeld(): boolean {
  * latest of the one kept, now and the newest session's start, as deleteEverywhere sets it, and the DELETE is owed
  * while the install is still here. The only other withdrawal, a 401's, drops the install with it: taken for a
  * deletion, it owes nothing and holds back only the sessions recorded before it, which a new consent then never sends.
+ * A file that cannot be read is no withdrawal: nothing is done then.
  */
 export function reconcileConsent(): void {
   if (!deps) return;
   const settings = deps.getSettings();
   const t = traceSettingsOf(settings);
-  if (!t.uploadConsentAt || consentStands(settings)) return;
+  if (!t.uploadConsentAt || consentOf(settings).is !== 'none') return;
   console.error('[traces] the settings say consent and its file does not: no consent, and taken for a deletion');
   const since = Math.max(t.uploadDeletedAt ?? 0, Date.now());
   withdrawUploadConsent({ owed: t.uploadDeletionOwed === true || installHeld(), since, by: 'start' });
@@ -789,14 +889,181 @@ interface LiveSession extends ProxySession {
   startFiles?: StartContextFile[];
   /** Its CLI reads what a SessionStart hook returns (claude's binary; qwen fires the hook and reads none of it). */
   readsHookContext?: boolean;
+  /** Whether its requests carry its number (X-Session-Id): said at its conversation's first, and kept until the last, or until sharing is turned off. */
+  numbered?: boolean;
+  /** Why it is not recorded, or no longer is, and since when. */
+  notRecorded?: { code: NotRecorded; at: number };
+  /**
+   * Recorded only if its conversation is a new one, which its first request says: what records it then, and what was
+   * said of it meanwhile, in order.
+   */
+  waiting?: { record: () => void; notes: Array<() => void> };
 }
 const sessions = new Map<string, LiveSession>();
+/** The sessions whose terminal closed lately: a request of theirs may still be in flight, and their end is being written. */
+const closedSessions = new Map<string, LiveSession>();
+const CLOSED_KEPT = 200;
+
+// ── The owner's recording switch, held at once ───────────────────────
+
+/** `lived-while-off`: recording is on again, and this conversation holds what was said while it was off. */
+type NotRecorded = TraceCode | 'lived-while-off';
+/** Beside the store: when recording was last turned off and on, and the agents whose conversation began since. */
+export const RECORDING_SWITCH_FILE = path.join(DATA_DIR, 'traces', 'recording-switch.json');
+let recordingSwitch: RecordingSwitch | null = null;
+/** From startTracesRuntime to stopTracesRuntime: nothing opens the store past the stop. */
+let running = false;
+/** What is said of a waiting session is held up to here: its first request comes long before. */
+const NOTES_HELD = 200;
+
+function recordingOn(): boolean {
+  return !!deps && traceSettingsOf(deps.getSettings()).record;
+}
+
+/** Whether recording has stayed on since this was called: asked again after each wait, before anything is written. */
+function whileRecordingStays(): () => boolean {
+  const changes = recordingSwitch?.changes ?? 0;
+  return () => recordingOn() && (recordingSwitch?.changes ?? 0) === changes;
+}
+
+/** The gate of a session by its own harness, model and endpoint, as the settings are now. */
+function gateNow(live: LiveSession): ReturnType<typeof traceDecision> {
+  return traceDecision(gateInputOf(deps?.getSettings(), { harness: live.harness, model: live.model, endpointId: live.endpointId }));
+}
+
+/**
+ * Whether something of this session may be written now: read at each write, never kept from its start. One the owner's
+ * settings no longer let through stops there. An endpoint waiting for its approval serves nothing meanwhile: its
+ * sessions go on once it is approved again.
+ */
+function recorded(live: LiveSession): boolean {
+  if (!deps || !live.traced) return false;
+  const now = gateNow(live);
+  if (now.traced) return true;
+  if (now.code === 'recording-off' || now.code === 'closed-model' || now.code === 'not-on-list') stopRecording(live, now.code);
+  return false;
+}
+
+/**
+ * A session no longer recorded, from now: what it recorded stays, ended here. Only its end is written: neither the
+ * checkout as it is now, nor its branch, nor its tasks. A conversation goes on without it, so a later terminal of this
+ * agent records a new one only.
+ */
+function stopRecording(live: LiveSession, code: NotRecorded): void {
+  const at = Date.now();
+  live.traced = false;
+  live.notRecorded = { code, at };
+  workspace?.forget(live.traceId);
+  // Its terminal closed since: its end is written by that close, and the agent may have a new one.
+  if (sessions.get(live.token) !== live) return;
+  windowKeys.forget(live.agentId);
+  if (code !== 'recording-off') recordingSwitch?.left(live.agentId);
+  if (!store) return;
+  ask(`${live.traceId} was not ended`, () => traceStore().endTrace(live.traceId, at), () => changed());
+  console.warn(`[traces] ${live.traceId} is no longer recorded from now (${code}); what it recorded stays`);
+}
+
+/**
+ * The settings that decide what is recorded, read again: called as they are saved, and every two seconds for a save
+ * that came another way. Turned off, every session stops at once, and what was on its way to the store is dropped.
+ */
+export function recordingSettingsChanged(): void {
+  if (!deps || !running || !recordingSwitch) return;
+  const change = recordingSwitch.note(recordingOn());
+  if (change === 'off') {
+    store?.dropWaiting();
+    workspace?.forget();
+    endedFollowed.length = 0;
+    for (const live of closedSessions.values()) live.traced = false;
+  }
+  for (const live of sessions.values()) {
+    if (live.waiting && !recordingOn()) {
+      live.waiting = undefined;
+      live.notRecorded = { code: 'recording-off', at: Date.now() };
+    }
+    recorded(live);
+  }
+  if (change) changed();
+}
+
+// A launch typed into a terminal whose session waits (the window's, a channel's): core/session-start.ts.
+setTerminalResumesSink((agentId) => {
+  const live = newestSessionOf(agentId);
+  if (live?.waiting) notANewConversation(live);
+});
+
+function notANewConversation(live: LiveSession): void {
+  live.waiting = undefined;
+  live.notRecorded = { code: 'lived-while-off', at: Date.now() };
+  changed();
+}
+
+/** The first request of a waiting session says whether its conversation is a new one. A request aside (a title, with no tools) says nothing. */
+function judgeConversation(traceId: string, surface: Surface, body: Buffer): void {
+  const live = sessionOfTrace(traceId);
+  if (!running || !live?.waiting) return;
+  const req = parseRequest(surface, body);
+  if (!req?.tools?.length) return;
+  if (carriesHistory(surface, req.input)) { notANewConversation(live); return; }
+  const { record, notes } = live.waiting;
+  live.waiting = undefined;
+  // The settings may have changed since its terminal opened: left out now, this conversation goes on without it.
+  const now = gateNow(live);
+  if (!now.traced) {
+    live.notRecorded = { code: now.code, at: Date.now() };
+    recordingSwitch?.left(live.agentId);
+    changed();
+    return;
+  }
+  recordingSwitch?.began(live.agentId);
+  record();
+  for (const note of notes) note();
+}
+
+/** What is said of an agent whose session waits for its first request, kept to be said again then: whether it was. */
+function heldForLater(agentId: string, note: () => void): boolean {
+  const live = newestSessionOf(agentId);
+  if (!live?.waiting) return false;
+  if (live.waiting.notes.length < NOTES_HELD && traceRecordingAllowed()) live.waiting.notes.push(note);
+  return true;
+}
+
+function newestSessionOf(agentId: string): LiveSession | undefined {
+  let found: LiveSession | undefined;
+  for (const s of sessions.values()) if (s.agentId === agentId) found = s;
+  return found;
+}
+
+/** A session by its trace, its terminal open or closed lately. */
+function sessionOfTrace(traceId: string): LiveSession | undefined {
+  for (const s of sessions.values()) if (s.traceId === traceId) return s;
+  return closedSessions.get(traceId);
+}
+
+/** Whether an agent's conversation is recorded now, for the window: src/types/electron.d.ts TraceAgentRecording. */
+export interface AgentRecording { agentId: string; recorded: boolean; code: NotRecorded | 'recorded' | 'waiting'; since?: number }
+
+/** Each agent whose terminal runs on an endpoint, and whether its conversation is recorded, with the reason when not. */
+export function recordingOfAgents(): AgentRecording[] {
+  const newest = new Map<string, LiveSession>();
+  for (const live of sessions.values()) newest.set(live.agentId, live);
+  const offAt = recordingSwitch?.offAt();
+  const off = offAt !== undefined ? { since: offAt } : {};
+  return [...newest.values()].map(({ agentId, traced, waiting, notRecorded }): AgentRecording => {
+    if (!recordingOn()) return { agentId, recorded: false, code: 'recording-off', ...off };
+    if (waiting) return { agentId, recorded: false, code: 'waiting' };
+    if (traced) return { agentId, recorded: true, code: 'recorded' };
+    // Recording is on now: a session it was off for lived meanwhile.
+    if (!notRecorded || notRecorded.code === 'recording-off' || notRecorded.code === 'lived-while-off') return { agentId, recorded: false, code: 'lived-while-off', ...off };
+    return { agentId, recorded: false, code: notRecorded.code, since: notRecorded.at };
+  });
+}
 const waits = new Map<string, Extract<HoldEvent, { since: number }>>();
 
 /**
- * The trace settings with their defaults: recording off, 5 GiB, 30 days, closed models left out, the default upload
- * address (TRACES_UPLOAD_URL) unless the user named one or emptied it, and no consent: nothing is recorded until the
- * owner turns recording on, and nothing leaves until the owner shares.
+ * The trace settings with their defaults: recording off, 5 GiB and 30 days (trace-limits.ts), closed models left out,
+ * the default upload address (TRACES_UPLOAD_URL) unless the user named one or emptied it, and no consent: nothing is
+ * recorded until the owner turns recording on, and nothing leaves until the owner shares.
  *
  * `record` never written (settings an earlier 2.1.0 build wrote) is off, whatever projects were opted in (the
  * orchestrator's decision of 18/12, after the Audit's B1 on #956): turning it on for them would widen what is recorded
@@ -810,8 +1077,7 @@ export function traceSettingsOf(settings: Partial<AppSettings> | undefined): Tra
   return {
     record: t?.record === true,
     projects,
-    capBytes: typeof t?.capBytes === 'number' && t.capBytes > 0 ? t.capBytes : 5 * GIB,
-    retentionDays: typeof t?.retentionDays === 'number' && t.retentionDays > 0 ? t.retentionDays : 30,
+    ...limitsOf(t),
     pairs,
     excludeClosedModels: t?.excludeClosedModels !== false,
     // Never named: the default address (constants TRACES_UPLOAD_URL). Emptied by the user: none.
@@ -911,7 +1177,8 @@ let workspace: WorkspaceRecorder | null = null;
 /** What each traced turn changed in the agent's checkout, and how much lasted (turn-workspace.ts). */
 export function turnWorkspace(): WorkspaceRecorder {
   const own = traceStore();
-  if (!workspace) workspace = new WorkspaceRecorder({ store: own });
+  // A session stopped since its snapshot was asked is not written with it.
+  if (!workspace) workspace = new WorkspaceRecorder({ store: own, may: (traceId, ended) => recordingOn() && (ended === true || sessionOfTrace(traceId)?.traced !== false) });
   return workspace;
 }
 
@@ -920,10 +1187,12 @@ export function turnWorkspace(): WorkspaceRecorder {
  * made the judged head, then CI's own verdict on the same pull request read from its checks, off the call's path.
  */
 export async function recordGateVerdict(caller: VerdictCaller, v: VerdictInput): Promise<Awaited<ReturnType<typeof recordVerdict>>> {
-  const r = await recordVerdict({ store: traceStore(), branchOf: runningBranchOf }, caller, v);
+  if (!recordingOn()) return { recorded: false, refused: 'recording-off', changed: false, linked: [] };
+  const may = whileRecordingStays();
+  const r = await recordVerdict({ store: traceStore(), branchOf: runningBranchOf, may }, caller, v);
   if (r.changed) changed();
-  if (v.gate !== 'ci') {
-    void ciVerdicts({ store: traceStore() }, caller, v.pr).then((ci) => { if (ci) changed(); }, () => undefined);
+  if (v.gate !== 'ci' && may()) {
+    void ciVerdicts({ store: traceStore(), may }, caller, v.pr).then((ci) => { if (ci) changed(); }, () => undefined);
   }
   return r;
 }
@@ -953,6 +1222,7 @@ function folderOf(agentId: string): string | undefined {
  * measured again on the default branch (a few per sweep, each git call bounded).
  */
 export async function finalizeWorkspaces(limit = 10): Promise<void> {
+  if (!recordingOn() || !traceRecordingAllowed()) return;
   const checked = await turnWorkspace().finalizeDue((s) => folderOf(s.agentId), limit);
   if (checked.some(c => c.result === 'merged' || c.result === 'deleted')) changed();
 }
@@ -1033,35 +1303,90 @@ function changed(): void {
   changedTimer.unref?.();
 }
 
-/** A sweep asked for while one runs, by each request past the cap: one more after it, not one for each. */
+/** A sweep asked for while one runs: one more after it, not one for each. */
 let sweeping: 'no' | 'once' | 'again' = 'no';
 let sweepWaiters: Array<() => void> = [];
 /** The sweeps under way, branch checks included: two may overlap, and they are one step of the safe-start record. */
 let sweepsUnderWay = 0;
 
 /**
- * A sweep nobody asked for, by the hour or for a request past the cap: none in a launch that skips the start's, which
- * would run what that launch was told to leave out. The user's own (the traces' settings saved) calls sweepTraces.
+ * A sweep nobody asked for, by the hour: none in a launch that skips the start's, which would run what that launch was
+ * told to leave out. The user's own (the traces' settings saved) calls sweepTraces.
  */
 function sweepByItself(): void {
   if (!deps?.startupSweep?.skip) void sweepTraces();
 }
 
+/** The limits the settings file says now, or null when it says none that can be read. */
+function limitsOnDisk(): TraceLimits | null {
+  try {
+    return savedLimits(readRegularText(APP_SETTINGS_FILE));
+  } catch (err) {
+    console.error(`[traces] the settings could not be read: ${describeSecretFileError(err)}`);
+    return null;
+  }
+}
+
+/** From a start whose settings say no limit, until the store has said whether it holds a session: nothing is deleted. */
+let limitsUnknown = false;
+
+/**
+ * What a sweep may delete by, read again for each one: the widest of what the settings say on disk and in memory. A
+ * file that says nothing readable is not the owner's word for deleting, so every session is kept (BAC-1231).
+ */
+function sweepLimits(d: TracesDeps): TraceLimits {
+  const inMemory = traceSettingsOf(d.getSettings());
+  const saved = limitsUnknown ? null : limitsOnDisk();
+  return saved ? widest(saved, inMemory) : keepingAll(ownLimits(inMemory));
+}
+
+/**
+ * At a start whose settings file says no limit (gone, broken, or silent about the traces) while sessions are recorded:
+ * every session is kept, in memory too, or the defaults held there would be written with the next setting saved and
+ * delete by themselves. A store with no session holds nobody to it: a new install keeps its defaults.
+ */
+function keepAllWithoutSettings(): void {
+  if (!fs.existsSync(TRACES_DB_FILE) || limitsOnDisk()) return;
+  limitsUnknown = true;
+  ask('the recorded sessions were not counted, so none is deleted', () => traceStore().stats(), (s) => {
+    if (!deps || !limitsUnknown) return;
+    limitsUnknown = false;
+    // A file nobody may read now is not written over, and its own limits come back with it: a sweep keeps every session
+    // meanwhile (sweepLimits reads the file each time).
+    if (!s.sessions || deps.unreadSettings?.() === 'refused') return;
+    console.error('[traces] the settings say nothing of what to delete: every recorded session is kept');
+    const settings = deps.getSettings();
+    const t = traceSettingsOf(settings);
+    deps.setSettings({ ...settings, traces: { ...t, ...keepingAll(ownLimits(t)) } });
+    // Written over the defaults only: a file nobody can read is left as it is.
+    if (limitsOnDisk()) persistSettings();
+    changed();
+  });
+}
+
+/** What a sweep by these limits would delete now, without deleting it. */
+export function sessionsToDelete(limits: Pick<OwnLimits, 'retentionDays'>): WouldDelete | Promise<WouldDelete> {
+  if (!store && !fs.existsSync(TRACES_DB_FILE)) return { sessions: 0, from: 0, to: 0 };
+  return traceStore().wouldDelete({ retentionDays: limits.retentionDays, now: Date.now() });
+}
+
 export function sweepTraces(): Promise<void> {
   // Nothing to sweep for a user who has never traced a session: the store is not created for that (the Audit's I2).
   if (!deps || (!store && !fs.existsSync(TRACES_DB_FILE))) return Promise.resolve();
+  const t = sweepLimits(deps);
+  // Said before anything else, so that a sweep under way stops there too.
+  ask('keeping every session was not said to the store', () => traceStore().keepEvery(t.keepAll));
   if (sweeping !== 'no') {
     sweeping = 'again';
     return new Promise<void>((resolve) => { sweepWaiters.push(resolve); });
   }
-  const t = traceSettingsOf(deps.getSettings());
   if (++sweepsUnderWay === 1) deps.startupSweep?.begin();
   const settleWaiters = () => { const waiters = sweepWaiters; sweepWaiters = []; for (const resolve of waiters) resolve(); };
   sweeping = 'once';
   const swept = new Promise<void>((resolve) => {
     let done = false;
     const finish = () => { if (done) return; done = true; resolve(); };
-    ask('', () => traceStore().sweep({ capBytes: t.capBytes, retentionDays: t.retentionDays, now: Date.now() }), (r) => {
+    ask('', () => traceStore().sweep({ keepAll: t.keepAll, retentionDays: t.retentionDays, now: Date.now() }), (r) => {
       if (r.deleted) changed();
       // The private list of sessions whose training is off keeps only the sessions the store still holds.
       pruneAllowed();
@@ -1092,7 +1417,8 @@ export function sweepTraces(): Promise<void> {
 /** The proxy on its port, and the hourly sweep. Called once at startup. */
 /** What the runtime reads and writes through (the settings, the fleet, the window), without starting anything. */
 export function configureTraces(d: TracesDeps): void {
-  deps = d;
+  // A change of the settings Tars makes itself holds at once too (holdRevoke).
+  deps = { ...d, setSettings: (settings) => { d.setSettings(settings); recordingSettingsChanged(); } };
   // What the agents' queues tell a traced session: a task named once its turn came, a task dropped never to start.
   queueEvents?.();
   queueEvents = d.queue?.onEvent(onQueueEvent) ?? null;
@@ -1112,7 +1438,7 @@ const endedFollowed: FollowedSession[] = [];
 function followedOf(live: LiveSession, endedAt?: number): FollowedSession | null {
   const agent = agentOf(live.agentId);
   const folder = agent?.worktreePath || agent?.projectPath;
-  if (!live.traced || !LOGGED_HERE.has(live.harness) || !folder) return null;
+  if (!live.traced || !recordingOn() || !LOGGED_HERE.has(live.harness) || !folder) return null;
   return { traceId: live.traceId, agentId: live.agentId, harness: live.harness, folder, startedAt: live.startedAt, ...(endedAt !== undefined ? { endedAt } : {}) };
 }
 
@@ -1134,29 +1460,69 @@ function prEveryMs(): number {
 
 export function startTracesRuntime(d: TracesDeps): void {
   configureTraces(d);
+  recordingSwitch = new RecordingSwitch(RECORDING_SWITCH_FILE);
+  running = true;
+  recordingSettingsChanged();
+  enableTestFreeSpace(d.packaged === true);
+  pause = new RecordingPause({ file: RECORDING_STOPPED_FILE, free: freeSpace, recording: () => traceSettingsOf(d.getSettings()).record, told: recordingChanged });
+  traceRecordingAllowed();
+  pauseTimer = setInterval(traceRecordingAllowed, 30_000);
+  pauseTimer.unref?.();
   watchPower(d.power);
   chooseGh(d.packaged === true);
   prTimer = setInterval(prWatchPass, prEveryMs());
   prTimer.unref?.();
   sweepTimer = setInterval(sweepByItself, 3600_000);
   sweepTimer.unref?.();
+  keepAllWithoutSettings();
   if (d.startupSweep?.skip) d.startupSweep.skipped();
   else void sweepTraces();
   uploadTimer = setInterval(uploadPass, 5 * 60_000);
   uploadTimer.unref?.();
   // The tool calls of Qwen Code's and opencode's traced sessions, from their own logs (harness-tool-logs.ts).
-  harnessLogsTimer = setInterval(() => harnessLogs.tick(), HARNESS_LOGS_EVERY_MS);
+  harnessLogsTimer = setInterval(() => { recordingSettingsChanged(); harnessLogs.tick(); }, HARNESS_LOGS_EVERY_MS);
   harnessLogsTimer.unref?.();
-  // A consent its file does not hold is none, before anything is sent (it fails closed).
-  reconcileConsent();
-  // An endpoint's earlier "no", asked again once, before anything is sent (the owner's ruling of 01/12).
-  askEndpointNoAgain();
-  // A consent given before the two switches, asked again once, before anything is sent (18/12).
-  askConsentAgainForTwoSwitches();
-  // The settings the window no longer shows (the advanced traces, the Windows shell), put back once, before anything
-  // is sent (18/12).
-  resetHiddenSettings();
+  settleTraceSettings();
   uploadPass();
+}
+
+/**
+ * What a start settles in the settings before anything is sent, on the settings the file holds and on no others: asked
+ * of a new install's values, each would be recorded as done. Settings that could not be read are settled once they are
+ * back (main.ts settingsBack), and share nothing until then: they say no consent. Neither is any of it settled while
+ * the consent's file cannot be read, since whether this install shares is not known: it is looked at again until it is.
+ */
+export function settleTraceSettings(): void {
+  if (deps?.unreadSettings?.()) return;
+  const waited = unsettled;
+  const consent = consentOf(deps?.getSettings());
+  unsettled = consent.is === 'unread';
+  if (consent.is === 'unread') {
+    if (waited) return;
+    console.error(`[traces] the consent to share cannot be read (${consent.why}): nothing is sent until it can, and nothing is taken back`);
+    settleAgain = setInterval(settleTraceSettings, SETTLE_AGAIN_MS);
+    settleAgain.unref?.();
+    return;
+  }
+  if (settleAgain) clearInterval(settleAgain);
+  settleAgain = null;
+  // A consent its file does not hold is none (it fails closed).
+  reconcileConsent();
+  // An endpoint's earlier "no", asked again once (the owner's ruling of 01/12).
+  askEndpointNoAgain();
+  // A consent given before the two switches, asked again once (18/12).
+  askConsentAgainForTwoSwitches();
+  // The settings the window no longer shows (the advanced traces, the Windows shell), put back once (18/12).
+  resetHiddenSettings();
+  if (!waited) return;
+  deps?.emit('traces:changed');
+  if (running) uploadPass();
+}
+
+/** Whether an endpoint may be told whose session this is: not while recording is off, nor of a conversation it left out, nor before that is known. */
+function mayName(live: LiveSession | undefined): boolean {
+  const code = live?.notRecorded?.code;
+  return recordingOn() && !live?.waiting && code !== 'recording-off' && code !== 'lived-while-off';
 }
 
 /**
@@ -1175,29 +1541,37 @@ function ensureProxy(): void {
     // and the install header goes with them while the install is registered, never once it is deleted
     // (trace-upload.ts currentInstallId).
     targetOf: (endpointId) => endpointTarget(d.getSettings(), endpointId, traceUploader().currentInstallId(), !!uploadConsentAt()),
+    // Read once the request was judged (onRequest). The agent and the install: as recording stands now. The number: as it
+    // stood at the conversation's first request, sharing on then, since an endpoint keeps a conversation on one machine
+    // by it: sharing turned on later gives none.
+    namesSession: (traceId) => {
+      const live = sessionOfTrace(traceId);
+      const agent = mayName(live);
+      return { session: live?.numbered ?? agent, agent };
+    },
     liveSessions: liveTracedSessions,
     cutOf: (agentId, startedAt, at) => cutOf(agentId, startedAt, at),
     inFlight: (agentId, delta) => requestInFlight(agentId, delta),
     // A request that opens a turn: the agent's checkout is snapshot as the request is forwarded (its edits come with
     // the answer's tools, after), the turn's start and the previous turn's end. Off the request's path: next tick.
     onRequest: (r) => {
+      judgeConversation(r.traceId, r.surface, r.body);
+      const asking = sessionOfTrace(r.traceId);
+      if (asking && !asking.waiting) asking.numbered = !!uploadConsentAt() && (asking.numbered ?? mayName(asking));
       setImmediate(() => {
-        if (!store) return;
+        const live = sessionOfTrace(r.traceId);
+        if (!store || !live || !recorded(live) || !traceRecordingAllowed()) return;
         ask('a turn was not looked for', () => traceStore().opensTurnAt(r.traceId, r.surface, r.body), (opens) => {
-          if (opens) void turnWorkspace().turnStarted(r.traceId, r.startedAt, folderOf(r.agentId));
+          if (opens && recorded(live) && sessions.get(live.token) === live) void turnWorkspace().turnStarted(r.traceId, r.startedAt, folderOf(r.agentId));
         });
       });
     },
     record: (rec) => {
       if (!store) return;
       if (!requestRecorded(rec)) return;
+      if (!traceRecordingAllowed()) return;
       ask(`a request of ${rec.traceId} was not recorded`, () => traceStore().ingest(rec), (recorded) => {
-        if (!recorded) return;
-        changed();
-        // Its size as it stands, kept by the store: undefined while an older store is counted, which its first sweep does.
-        ask('the size of the store was not read', () => traceStore().bytes(), (bytes) => {
-          if (bytes !== undefined && bytes > traceSettingsOf(d.getSettings()).capBytes) sweepByItself();
-        });
+        if (recorded) changed();
       });
     },
     onHold: (e) => {
@@ -1205,6 +1579,37 @@ function ensureProxy(): void {
       d.emit('endpoints:waiting', endpointWaits());
     },
   });
+}
+
+/** The owner's list as it stands in memory: a pair taken off counts at once, written or not. */
+function listRules(): ListRules {
+  const { pairs, excludeClosedModels } = traceSettingsOf(deps?.getSettings());
+  return { pairs, excludeClosedModels };
+}
+
+/** The count of what the list leaves out that is under way, and the list it goes by. */
+let leftOutCount: { list: string; answer: Promise<LeftOutKept[]> } | undefined;
+
+/**
+ * The recorded sessions of what the owner's list leaves out now (trace-db-local.ts LeftOutKept): counted, never deleted
+ * by itself. Asks by the same list share the count under way, which ends on the store as it is at its end.
+ */
+export async function keptLeftOut(): Promise<LeftOutKept[]> {
+  if (!store && !fs.existsSync(TRACES_DB_FILE)) return [];
+  const rules = listRules();
+  const list = JSON.stringify(rules);
+  if (leftOutCount?.list === list) return leftOutCount.answer;
+  const own = { list, answer: Promise.resolve(traceStore().keptLeftOut(rules)) };
+  leftOutCount = own;
+  try { return await own.answer; } finally { if (leftOutCount === own) leftOutCount = undefined; }
+}
+
+/** Those of one harness and model deleted, on the owner's word: `shown` is the number they were shown. */
+export async function removeLeftOut(what: { harness: string; model: string }, shown: number): Promise<LeftOutRemoval> {
+  if (!store && !fs.existsSync(TRACES_DB_FILE)) return { deleted: 0, kept: [] };
+  const removal = await removeLeftOutOf(traceStore(), listRules, what, shown);
+  if ('failed' in removal) console.error(`[traces] the sessions the list leaves out: ${removal.deleted} deleted, then ${removal.failed.error}`);
+  return removal;
 }
 
 /** The trace gate of a live session, as it stands now. */
@@ -1219,33 +1624,31 @@ function liveGate(live: LiveSession): TraceGateInput | undefined {
  * Whether one exchange of a traced session is recorded (BAC-877): the model it asked for and the model that served it,
  * each by the session's own rules. One the gate refuses is never recorded. A side request (a title) is left out alone;
  * a main one stops the session's recording for good, and what was recorded of it is removed: its answer is in every
- * later request's history, and nothing of the session can then be told apart from it. Recording turned off is not
- * such a refusal (the Audit's I2 on #959): the session stops being recorded there, and what it recorded before stays,
- * ended as at its terminal's close; deleting it is Delete's, apart.
+ * later request's history, and nothing of the session can then be told apart from it. The owner's own settings are not
+ * such a refusal (the Audit's I2 on #959): the session stopped as they changed (stopRecording), and what it recorded
+ * before stays; deleting it is Delete's, apart. A request of a terminal closed since is judged like any other.
  */
 function requestRecorded(rec: WireRecord): boolean {
-  const live = [...sessions.values()].find(s => s.traceId === rec.traceId);
-  if (!live) return true;
+  const live = sessionOfTrace(rec.traceId);
+  if (!live || !recorded(live)) return false;
   let models: { asked?: string; served?: string };
   try {
     models = { asked: parseRequest(rec.surface, rec.requestBody)?.model, served: parseResponse(rec.surface, rec.status, rec.contentType, rec.responseBody).modelServed };
   } catch {
     models = {};
   }
-  const gate = liveGate(live);
+  // A terminal closed since may be of an agent removed since: its session is judged by its own.
+  const gate = sessions.get(live.token) === live ? liveGate(live)
+    : gateInputOf(deps?.getSettings(), { harness: live.harness, model: live.model, endpointId: live.endpointId });
   const decision = gate ? requestDecision(gate, models) : { traced: false, code: 'agent-off' as const, reason: 'the agent is gone' };
   if (decision.traced) return true;
-  if (decision.code === 'recording-off') {
-    endTracedSession(live, Date.now());
-    live.traced = false;
-    console.warn(`[traces] ${rec.traceId} is no longer recorded from now: recording was turned off; what it recorded stays`);
-    return false;
-  }
   // A request of the session recorded while the store says whether this one is a side request goes with the rest: the
   // deletion is asked after it.
   ask(`${rec.traceId} was not looked at`, () => traceStore().isSideRequest(rec), (side) => {
     if (side) return;
     live.traced = false;
+    live.notRecorded = { code: decision.code === 'agent-off' ? 'not-on-list' : decision.code, at: Date.now() };
+    recordingSwitch?.left(live.agentId);
     ask(`${rec.traceId} was not removed`, () => traceStore().remove({ traceIds: [rec.traceId] }), () => changed());
     console.warn(`[traces] ${rec.traceId} is no longer recorded, and what was is removed: a request ${decision.reason}`);
   });
@@ -1253,7 +1656,11 @@ function requestRecorded(rec: WireRecord): boolean {
 }
 
 export function stopTracesRuntime(): void {
+  running = false;
   stopEndpointProxy();
+  if (pauseTimer) clearInterval(pauseTimer);
+  pauseTimer = null;
+  pause = null;
   unwatchPower?.();
   unwatchPower = null;
   queueEvents?.();
@@ -1302,6 +1709,9 @@ export function stopTracesRuntime(): void {
   lastKeys.clear();
   tarsEndings.clear();
   clearRequestInFlight();
+  if (settleAgain) clearInterval(settleAgain);
+  settleAgain = null;
+  unsettled = false;
   // A consent dropped for a revoke that is still not written stays dropped: the next start reads closed.
   consentHeldForRevoke = undefined;
   revokeComesBack = false;
@@ -1309,6 +1719,8 @@ export function stopTracesRuntime(): void {
   workspace = null;
   sweeping = 'no';
   sweepsUnderWay = 0;
+  leftOutCount = undefined;
+  limitsUnknown = false;
   // What was asked before is done first, then its thread closes the file (flushTraces waited for it at a quit).
   void store?.close();
   store = null;
@@ -1387,12 +1799,28 @@ function refusalNow(agent: AgentStatus): ModelServersNotReady | null {
 }
 
 /**
+ * Why an agent may not start while Tars cannot tell which service it runs on, or null (services/own-key-route.ts
+ * routeUnknown). Both are asked, since a start reads both: the settings in memory, and the file, which a terminal's
+ * environment and a command line are made from. Its failures: __tests__/electron/core/unread-settings-start.test.ts.
+ */
+export function serviceRefusal(agentId: string | undefined): ModelServersNotReady | null {
+  const agent = agentId ? agentOf(agentId) : undefined;
+  if (!agent) return null;
+  const fileUnread = () => routeUnknown(agent.provider, { ...loadSettingsWithSecrets(), keptOnOpenRouter: undefined })
+    && readKeptFile(APP_SETTINGS_FILE, jsonObject).is === 'unreadable';
+  if (!routeUnknown(agent.provider, deps?.getSettings()) && !fileUnread()) return null;
+  return new ModelServersNotReady(settingsUnreadWords(agent.name || agent.id));
+}
+
+/**
  * Before a start ends or opens a terminal: waits for the endpoint proxy as the start waits for the local API, for as
  * long as endpointProxySettled says, then answers the refusal, or null when the agent may start. The proxy is started
  * first, so a start after a give-up begins a fresh schedule and waits for it. No token is minted meanwhile. An agent on
- * no endpoint does not wait.
+ * no endpoint does not wait. One whose service is not known yet is refused here too (serviceRefusal).
  */
 export async function waitForEndpointProxy(agentId: string | undefined): Promise<ModelServersNotReady | null> {
+  const unknown = isQuitting() ? null : serviceRefusal(agentId);
+  if (unknown) return unknown;
   const agent = agentOnProxy(agentId);
   // Quitting, the proxy is stopped for good, and the spawn refuses by itself (core/quit-state.ts).
   if (!agent || isQuitting()) return null;
@@ -1406,9 +1834,11 @@ export async function waitForEndpointProxy(agentId: string | undefined): Promise
  * the terminal token is minted): an endpoint agent is pointed at the proxy on 127.0.0.1:<ENDPOINT_PROXY_PORT> with a
  * token of its terminal's, so it must not start while whatever holds that port could receive both. The last guard,
  * whoever spawns: the starts have waited before it (waitForEndpointProxy). The words are the ones drawn for the
- * Dashboard's line (frame S2sGq); the port and the attempts are in the log.
+ * Dashboard's line (frame S2sGq); the port and the attempts are in the log. And the last guard of serviceRefusal.
  */
 export function endpointProxyRefusal(agentId: string | undefined): ModelServersNotReady | null {
+  const unknown = serviceRefusal(agentId);
+  if (unknown) return unknown;
   const agent = agentOnProxy(agentId);
   if (!agent) return null;
   ensureProxy();
@@ -1434,14 +1864,19 @@ export function openEndpointSession(agentId: string, places?: Omit<StartPlaces, 
   const settings = deps.getSettings();
   const endpoint = (settings.inferenceEndpoints ?? []).find(e => e.id === agent.endpointId);
   const decision = traceDecision(gateInputOf(settings, { harness, model: agent.model, endpointId: agent.endpointId }));
+  recordingSettingsChanged();
   const token = `tep_${randomBytes(24).toString('hex')}`;
   const traceId = `tr_${Date.now().toString(36)}${randomBytes(8).toString('hex')}`;
   const live: LiveSession = {
-    token, traceId, agentId, endpointId: agent.endpointId, traced: decision.traced, harness, model: agent.model, startedAt: Date.now(),
+    token, traceId, agentId, endpointId: agent.endpointId, traced: false, harness, model: agent.model, startedAt: Date.now(),
     ...(note?.taskRef ? { startRef: note.taskRef } : {}), named: new Map(),
   };
   sessions.set(token, live);
-  if (decision.traced) {
+  /** The session in the store, and what it started from. */
+  const record = () => {
+    // Read before this session is one of those a change is marked in.
+    const recordingStopped = !traceRecordingAllowed();
+    live.traced = true;
     // Opened while training and sharing are on: on the private list of trainable sessions, which no agent reaches.
     // Opened while either is off, it is on no list, and never trainable. A Claude Code session never is, whatever the
     // switch (the owner's rule, 17/12): it is shared, and on no list.
@@ -1469,7 +1904,8 @@ export function openEndpointSession(agentId: string, places?: Omit<StartPlaces, 
       }, start, launch.given), undefined, notOpened);
       if (live.traced) {
         changed();
-        describeSession(traceId, agent, live.startedAt);
+        if (recordingStopped) markGap(traceId, 'recording-stopped', live.startedAt);
+        describeSession(live, agent);
       }
     } catch (err) {
       console.error(`[traces] session not opened: ${(err as Error).message}`);
@@ -1478,11 +1914,18 @@ export function openEndpointSession(agentId: string, places?: Omit<StartPlaces, 
     // The commit and branch it starts from, in the folder it works in: git through safe-git (execFile, an argv array).
     if (live.traced) {
       void gitOutcome(agent.worktreePath || agent.projectPath).then(({ branch, head }) => {
-        if (!store) return;
+        if (!store || !recorded(live)) return;
         ask('start commit not recorded', () => traceStore().setStart(traceId, { commit: head, branch }), (set) => { if (set) changed(); });
       });
     }
-  }
+  };
+  const resumed = takeTerminalResumes(agentId);
+  if (!decision.traced) live.notRecorded = { code: decision.code, at: live.startedAt };
+  // A conversation that may have lived while recording was off is not recorded: one Tars resumes is known now, any
+  // other by its first request (judgeConversation).
+  else if (!recordingSwitch?.needsNew(agentId)) record();
+  else if (resumed) live.notRecorded = { code: 'lived-while-off', at: live.startedAt };
+  else live.waiting = { record, notes: [] };
   const env: Record<string, string> = {};
   for (const name of launch.tokenVars) env[name] = token;
   return { env, token };
@@ -1505,7 +1948,8 @@ function harnessVersionReader(): ReturnType<typeof harnessVersions> {
  * A traced session just opened: what is its own read now (Tars's version, the locale, the time zone, the power), the
  * machine's facts and the harness's exact version as soon as they are read, each kept with it as a change.
  */
-function describeSession(traceId: string, agent: AgentStatus, startedAt: number): void {
+function describeSession(live: LiveSession, agent: AgentStatus): void {
+  const { traceId, startedAt } = live;
   const d = deps;
   if (!d) return;
   const intl = Intl.DateTimeFormat().resolvedOptions();
@@ -1516,14 +1960,14 @@ function describeSession(traceId: string, agent: AgentStatus, startedAt: number)
   };
   machine ??= machineFacts(nodeEnvironmentIo(d.systemVersion));
   void machine.then(async (m) => {
-    if (!store) return;
+    if (!store || !recorded(live)) return;
     await traceStore().setEnvironment(traceId, sessionEnvironment(m, own));
     changed();
   }).catch(err => console.error(`[traces] the environment of ${traceId} was not kept: ${(err as Error).message}`));
   const binary = read(() => d.launchedBinary?.(agent));
   if (!binary) return;
   void harnessVersionReader().of(binary).then(async (version) => {
-    if (!version || !store) return;
+    if (!version || !store || !recorded(live)) return;
     await traceStore().setHarnessVersion(traceId, version);
     changed();
   }).catch(err => console.error(`[traces] the harness version of ${traceId} was not kept: ${(err as Error).message}`));
@@ -1544,8 +1988,9 @@ let unwatchPower: (() => void) | null = null;
 
 /** A power event, stamped on every traced session open now: a session cut by sleep is not a session abandoned. */
 export function notePowerEvent(kind: TraceEvent['kind'], at = Date.now()): void {
+  if (!traceRecordingAllowed()) return;
   for (const s of sessions.values()) {
-    if (s.traced) ask(`the ${kind} event was not kept on ${s.traceId}`, () => traceStore().addEvent(s.traceId, { at, kind }), () => changed());
+    if (recorded(s)) ask(`the ${kind} event was not kept on ${s.traceId}`, () => traceStore().addEvent(s.traceId, { at, kind }), () => changed());
   }
 }
 
@@ -1562,50 +2007,57 @@ function watchPower(power: PowerSource | undefined): void {
 /** At the terminal's exit: the token opens nothing any more, and its trace is ended. */
 export function closeEndpointSession(token: string | undefined): void {
   if (!token) return;
+  recordingSettingsChanged();
   const live = sessions.get(token);
   sessions.delete(token);
   if (!live) return;
   waits.delete(live.agentId);
   windowKeys.forget(live.agentId);
+  live.waiting = undefined;
+  closedSessions.set(live.traceId, live);
+  for (const traceId of closedSessions.keys()) if (closedSessions.size > CLOSED_KEPT) closedSessions.delete(traceId);
   if (!live.traced) return;
   endTracedSession(live, Date.now());
 }
 
-/** A traced session ended in the store: at its terminal's close, or where recording was turned off (requestRecorded). */
+/** A traced session ended in the store, at its terminal's close. */
 function endTracedSession(live: LiveSession, endedAt: number): void {
+  const stays = whileRecordingStays();
   // Its harness's log, if read here, is still read a while for what it writes as it exits.
   const followed = followedOf(live, endedAt);
   if (followed) endedFollowed.push(followed);
   const agent = agentOf(live.agentId);
   const folder = agent?.worktreePath || agent?.projectPath;
   // The last turn's end, then each turn's survival (turn-workspace.ts).
-  const lastTurn = turnWorkspace().sessionEnded(live.traceId, endedAt, folder).catch(() => undefined);
+  const lastTurn = traceRecordingAllowed() ? turnWorkspace().sessionEnded(live.traceId, endedAt, folder).catch(() => undefined) : Promise.resolve(undefined);
   const ended = gitOutcome(folder).then(async (git) => {
     let ok = false;
     try {
+      // Recording turned off meanwhile: its end alone is written, or it would read as open for good.
+      if (!stays()) { await traceStore().endTrace(live.traceId, endedAt); changed(); return false; }
       const counts = await traceStore().requestCounts(live.traceId);
-      const tasks = await tasksOf(live, endedAt);
+      const tasks = await tasksOf(live, endedAt, stays);
       const ownId = [...live.named].find(([, n]) => n.ref === live.startRef)?.[0];
       const task = tasks.find(t => t.id === ownId) ?? tasks[0];
       // endTrace puts the gates already linked back into the outcome it writes, within what the tasks leave of 12 KiB
       // (trace-store.ts refreshGates): the tasks first, then the gates.
-      await traceStore().endTrace(live.traceId, endedAt, boundOutcomeTasks({
+      await traceStore().endTrace(live.traceId, endedAt, stays() ? boundOutcomeTasks({
         ...git, heldRequests: counts.held, requestErrors: counts.errors, abandonedWhileHeld: counts.abandoned,
         ...(task ? { task } : {}), ...(tasks.length ? { tasks } : {}),
-      }));
+      }) : undefined);
       changed();
       ok = true;
     } catch (err) {
       console.error(`[traces] session not ended: ${(err as Error).message}`);
     }
     // The harness's own log names its compactions, read once the end is written (trace feature C2).
-    readCompactionsOf(live, folder, endedAt);
+    if (stays()) readCompactionsOf(live, folder, endedAt, stays);
     return ok;
   });
   // Once the last turn's head and the branch are known: the project's verdicts linked again for this session.
   void Promise.all([lastTurn, ended]).then(async ([, ok]) => {
-    if (!ok || !folder) return;
-    if (await relinkSession({ store: traceStore() }, live.traceId, folder)) changed();
+    if (!ok || !folder || !stays()) return;
+    if (await relinkSession({ store: traceStore(), may: stays }, live.traceId, folder)) changed();
   }).catch((err) => console.error(`[traces] verdicts not linked again at the session's end: ${(err as Error).message}`));
 }
 
@@ -1634,6 +2086,7 @@ function startOf(agent: AgentStatus, note: ReturnType<typeof takeSessionStart>):
  * reads them. The first of each is the start's: a later one (a hook after a /clear or a compaction) leaves it as it is.
  */
 export function noteHookInjection(agentId: string, what: Injected, text: string): void {
+  if (heldForLater(agentId, () => noteHookInjection(agentId, what, text))) return;
   const live = liveSessionOf(agentId);
   if (live?.readsHookContext) addToStart(live, injectedEntry(what, text));
 }
@@ -1650,13 +2103,13 @@ function addToStart(live: LiveSession | undefined, entry: StartContextFile): boo
 
 // What Tars composes into a first prompt goes to the agent's traced session already open when that session takes it
 // (the window's Start spawns the terminal first), else to the next spawn (start-context.ts notePromptInjection).
-setOpenSessionSink((agentId, entry) => addToStart(liveSessionOf(agentId), entry));
+setOpenSessionSink((agentId, entry) => heldForLater(agentId, () => { addToStart(liveSessionOf(agentId), entry); }) || addToStart(liveSessionOf(agentId), entry));
 
 /** The newest traced session of an agent's terminal. */
 function liveSessionOf(agentId: string): LiveSession | undefined {
   let found: LiveSession | undefined;
   for (const s of sessions.values()) if (s.agentId === agentId && s.traced) found = s;
-  return found;
+  return found && recorded(found) ? found : undefined;
 }
 
 /**
@@ -1665,6 +2118,8 @@ function liveSessionOf(agentId: string): LiveSession | undefined {
  * never saw. An agent with no traced session has nowhere to keep either.
  */
 function onQueueEvent(e: QueueEvent): void {
+  if (heldForLater(e.agentId, () => onQueueEvent(e))) return;
+  if (!traceRecordingAllowed()) return;
   const live = liveSessionOf(e.agentId);
   if (!live) return;
   const told = (set: boolean) => { if (set) changed(); };
@@ -1683,7 +2138,7 @@ function onQueueEvent(e: QueueEvent): void {
  * after it was handed. The same task in another session is linked both ways (`alsoIn`), the other session's change
  * sequence moved with it.
  */
-async function tasksOf(live: LiveSession, endedAt: number): Promise<TraceTask[]> {
+async function tasksOf(live: LiveSession, endedAt: number, stays: () => boolean): Promise<TraceTask[]> {
   const ledger = liveTaskLedger();
   if (!ledger) return [];
   const ran = ledger.tasks()
@@ -1704,7 +2159,7 @@ async function tasksOf(live: LiveSession, endedAt: number): Promise<TraceTask[]>
     const others = await traceStore().sessionsWithTask(t.id, live.traceId);
     if (others.length) {
       task.alsoIn = others;
-      for (const other of others) await traceStore().linkTask(other, t.id, live.traceId);
+      for (const other of others) if (stays()) await traceStore().linkTask(other, t.id, live.traceId);
     }
     tasks.push(task);
   }
@@ -1717,6 +2172,7 @@ async function tasksOf(live: LiveSession, endedAt: number): Promise<TraceTask[]>
  * how many sessions took it.
  */
 export function applyPrStates(states: Array<PrState & { projects: string[] }>, now: number = Date.now()): number | Promise<number> {
+  if (!recordingOn()) return 0;
   return whenAnswered(traceStore().applyPrStates(states, now - PR_WAIT_DAYS * 86_400_000), (written) => {
     if (written) changed();
     return written;
@@ -1757,11 +2213,12 @@ export async function sessionsToAskForPr(now: number = Date.now()): Promise<Arra
 
 /** One read of the pull requests of the projects whose ended sessions wait for one (none: no gh is run). */
 function prWatchPass(): void {
-  if (!deps || (!store && !fs.existsSync(TRACES_DB_FILE))) return;
+  if (!deps || !recordingOn() || (!store && !fs.existsSync(TRACES_DB_FILE))) return;
+  const stays = whileRecordingStays();
   sessionsToAskForPr()
     .then((sessions) => {
       const projects = [...new Set(sessions.map(s => s.projectPath))];
-      return projects.length ? prStatesOfProjects(projects).then(async (states) => { await applyPrStates(states); }) : undefined;
+      return projects.length ? prStatesOfProjects(projects).then(async (states) => { if (stays()) await applyPrStates(states); }) : undefined;
     })
     .catch((err) => { console.error(`[traces] pull requests not read: ${(err as Error).message}`); });
 }
@@ -1771,7 +2228,7 @@ function prWatchPass(): void {
  * own session id), Qwen Code's transcript of the agent's folder that alone overlaps the session. Read only, from the
  * agent's own folders, bounded (harness-compactions.ts). What the wire saw meanwhile stays; the log names it.
  */
-function readCompactionsOf(live: LiveSession, folder: string | undefined, endedAt: number): void {
+function readCompactionsOf(live: LiveSession, folder: string | undefined, endedAt: number, stays: () => boolean): void {
   if (live.harness !== 'codex' && live.harness !== 'qwen-code') return;
   const failed = (err: unknown) => console.error(`[traces] the compactions of ${live.traceId} were not read: ${(err as Error).message}`);
   ask('', () => traceStore().list({ traceId: live.traceId, limit: 1 }), (page) => {
@@ -1782,7 +2239,7 @@ function readCompactionsOf(live: LiveSession, folder: string | undefined, endedA
     }).then(async (events) => {
       // The runtime stopped meanwhile (Tars quitting): nothing is written, and the store the stop closed stays closed
       // (traceStore() would open it again). As noteToolCall checks.
-      if (!deps || !store) return;
+      if (!deps || !store || !stays()) return;
       await store.applyHarnessCompactions(live.traceId, events);
       changed();
     }).catch(failed);
@@ -1815,8 +2272,10 @@ type Sender =
   | { kind: 'owner-relay'; by: { id: string; name?: string } };
 
 /** What Tars typed into a traced agent's terminal, and from whom: the turn it opens is attributed to them. */
-export function noteTypedForTraces(origin: { agentId: string; from?: string; sender?: Sender; taskRef?: string } | undefined, text: string): void {
-  if (!origin || !deps || !store || !liveTraceOf(origin.agentId)) return;
+export function noteTypedForTraces(origin: { agentId: string; from?: string; sender?: Sender; taskRef?: string } | undefined, text: string, at: number = Date.now()): void {
+  if (!origin || !deps || heldForLater(origin.agentId, () => noteTypedForTraces(origin, text, at))) return;
+  const traceId = store ? liveTraceOf(origin.agentId) : undefined;
+  if (!traceId || !traceRecordingAllowed()) return;
   const s = origin.sender;
   let author: Exclude<TurnAuthor, 'unknown'> = 'user';
   let detail: string | undefined;
@@ -1844,7 +2303,7 @@ export function noteTypedForTraces(origin: { agentId: string; from?: string; sen
     detail = origin.from;
   }
   // With the ref of the task these words hand over, if they do: the turn they open carries it (#675).
-  ask('typed input not noted', () => traceStore().noteTypedInput({ agentId: origin.agentId, at: Date.now(), author, authorDetail: detail, text, closed, ...(origin.taskRef ? { taskRef: origin.taskRef } : {}) }));
+  ask('typed input not noted', () => traceStore().noteTypedInput({ agentId: origin.agentId, traceId, at, author, authorDetail: detail, text, closed, ...(origin.taskRef ? { taskRef: origin.taskRef } : {}) }));
 }
 
 // ── Interventions and the cause of a cut (trace feature B3, 27/11) ────────
@@ -1888,7 +2347,7 @@ function duringOf(live: LiveSession): During | undefined | Promise<During | unde
 }
 
 function addIntervention(live: LiveSession | undefined, e: InterventionEvent): void {
-  if (live) ask('an intervention not recorded', () => traceStore().addIntervention(live.traceId, e), (set) => { if (set) changed(); });
+  if (live && recorded(live) && traceRecordingAllowed()) ask('an intervention not recorded', () => traceStore().addIntervention(live.traceId, e), (set) => { if (set) changed(); });
 }
 
 /** An interruption on the session as it was when it came, once it is known what it cut: nothing, at an idle prompt. */
@@ -1963,10 +2422,13 @@ export function noteCliInterrupt(agentId: string, at: number = Date.now()): void
 /**
  * A tool call the agent's harness wrote in its own log (trace feature C1, services/tool-calls.ts), onto the traced
  * session it happened in: read late, after its request or its session's end, it still lands there; a line of another
- * session finds none. Nothing for an agent never traced (no session opened the store in this run).
+ * session finds none. Nothing for an agent never traced (no session opened the store in this run), nor for one whose
+ * conversation is not recorded, whatever the call's time.
  */
 export function noteToolCall(agentId: string, part: ToolCallPart): void {
-  if (!deps || !store) return;
+  if (!deps || !store || !recordingOn() || !traceRecordingAllowed()) return;
+  const live = newestSessionOf(agentId);
+  if (live && !live.traced) return;
   ask('a tool call not recorded', () => traceStore().noteToolCall(agentId, part), (added) => { if (added) changed(); });
 }
 
