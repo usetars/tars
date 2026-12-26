@@ -11,10 +11,12 @@
  *    same model received is not taken as the end of the outage;
  * A4 it goes on in a loop: cut again while its model's address answers, it is sent on again and again, or waits for
  *    good. It reads in error then. A second outage, seen by an address that stopped answering, is a new one: it goes on;
- * A5 it is sent on although somebody wrote to it since, stopped it, or restarted it;
+ * A5 it is sent on although somebody wrote to it since, stopped it or only its task (an Esc at a prompt with no turn
+ *    leaves no trace), or restarted it;
  * A6 its terminal cannot take the line now (a draft, a menu): the line is lost, or counted as the one try;
  * A7 the line does not say what happened, from when to when;
- * A8 the queue goes on although the turn before it did not;
+ * A8 the queue goes on although the turn before it did not; or what was handed during the outage is not held once
+ *    the agent is in error, and fails one task after the other;
  * A9 the return is announced once per agent, or never;
  * A10 the agent is said to wait once it no longer does;
  * A12 the owner and the agents cannot tell which address does not answer, since when and who waits: agents on one address
@@ -166,6 +168,22 @@ describe('when it goes on', () => {
     expect(agent.status).toBe(status);
   });
 
+  it('A5: nor once somebody stopped its turn: in error then, its queue still held until the model answers', async () => {
+    const agent = agentOf();
+    cut(agent);
+    oneTaskQueue.enqueue(agent.id, { title: 'next' });
+    expect(wait.stopWaiting(agent)).toBe(true);
+    expect(agent.status).toBe('error');
+    expect(agent.error).toBe(CUT[1]);
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(changed).toHaveBeenLastCalledWith([]);
+    expect(oneTaskQueue.pausedOf(agent.id)).toBeDefined();
+    await wait.checkModelWaits(BACK);
+    expect(goOn).not.toHaveBeenCalled();
+    expect(oneTaskQueue.pausedOf(agent.id)).toBeUndefined();
+    expect(wait.stopWaiting(agent)).toBe(false);
+  });
+
   it('A6: a terminal that cannot take the line now is asked again, and it stays the one try', async () => {
     const agent = agentOf();
     cut(agent);
@@ -198,6 +216,19 @@ describe('when it goes on', () => {
     await wait.checkModelWaits(BACK + 30_000);
     expect(oneTaskQueue.pausedOf(agent.id)).toBeUndefined();
     expect(oneTaskQueue.queued(agent.id)).toHaveLength(1);
+  });
+
+  it('A8: what was handed during the outage is held too when the agent ends in error', async () => {
+    const agent = agentOf();
+    cut(agent);
+    await wait.checkModelWaits(BACK);
+    cut(agent);
+    oneTaskQueue.enqueue(agent.id, { title: 'next' });
+    let held: unknown;
+    failed.mockImplementation(() => { held = oneTaskQueue.pausedOf(agent.id); });
+    await wait.checkModelWaits(BACK + 60_000);
+    expect(agent.status).toBe('error');
+    expect(held).toBeDefined();
   });
 
   it('A11: not on a read that ends after somebody wrote to it', async () => {

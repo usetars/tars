@@ -8,6 +8,7 @@
  * H3 Claude Code's idle prompt, a minute after the failure, ends the wait as a rest, and the task with it; so does the
  *    pass that reads a status from the CLI's own record, or the one that looks for frozen agents;
  * H4 a refusal, or the task's own error, no longer ends the turn in error;
+ * H7 a stop of its turn from the window sends an Esc to a prompt with no turn, and the agent goes on all the same;
  * H6 its queue, as agents and the window read it, does not say it waits for the network, or still does after;
  * H5 the window shows the task as if it ran, or the wait once the turn went on.
  */
@@ -32,6 +33,7 @@ import { checkStatuses } from '../../../../electron/services/status-truth';
 import { startTaskWatch, stopTaskWatch } from '../../../../electron/services/task-watch';
 import { liveTaskLedger } from '../../../../electron/services/task-ledger';
 import { buildTickPayload } from '../../../../electron/utils/agents-tick';
+import { interruptTurn } from '../../../../electron/services/bus-delivery';
 import { oneTaskQueue } from '../../../../electron/core/one-task';
 import { queueView } from '../../../../electron/services/agent-queues';
 import type { RouteApp, RouteContext, RouteRequest } from '../../../../electron/services/api-routes/types';
@@ -137,6 +139,15 @@ describe('a turn the network cut', () => {
     up = true;
     await checkModelWaits();
     expect(card().currentTask).toBe('do the work');
+  });
+
+  it('H7: its turn stopped from the window ends the wait, its task with it, and no key is sent', async () => {
+    await post(DOWN);
+    const pty = { write: vi.fn() };
+    expect(await interruptTurn(agent, pty)).toBe(true);
+    expect(pty.write).not.toHaveBeenCalled();
+    expect(agent.status).toBe('error');
+    expect(card().currentTask).not.toMatch(/network/i);
   });
 
   it('H6: its queue says so, with nothing in it too, until the turn goes on', async () => {
