@@ -6,7 +6,8 @@ import * as path from 'node:path';
 /**
  * Three tool servers that no longer exist leave the settings of every CLI at Tars's start (2.1.3): each agent tried to
  * open them when it started, and failed.
- * - `claude-mgr-telegram` (Tars's own until 2.0.5) and `dorothy-world` (Dorothy's): wherever they run a Tars bundle;
+ * - `claude-mgr-telegram` (Tars's own until 2.0.5): wherever it runs a Tars bundle, there or not;
+ * - `dorothy-world` (Dorothy's, which still registers it where it is installed): only with its program gone;
  * - `tasmania`, a server of the user's that Tars registers for them: only with its option off AND its program gone.
  *
  * How it can fail, written before the code (2026-12-26):
@@ -23,6 +24,8 @@ import * as path from 'node:path';
  * 7. A path written with the other system's separators is not recognised: the same rule on macOS, Windows and Linux.
  * 8. A text that only looks like an entry (inside a multi-line string, twice the same key) is cut.
  * 9. The start of Tars does not do it, or writes one of the three again.
+ * 10. dorothy-world goes while its program is there: a Dorothy installed beside Tars loses a server that works, at each
+ *    start of Tars. Or it stays once that program is gone; or one Tars cannot say is gone (a relative path) goes.
  *
  * Real files in the throwaway home of the suite; no CLI is on the PATH and none is needed.
  */
@@ -35,7 +38,8 @@ vi.mock('electron', () => ({
 (process as { resourcesPath?: string }).resourcesPath = path.join(os.homedir(), 'Tars.app', 'Contents', 'Resources');
 
 const at = (...parts: string[]) => path.join(os.homedir(), ...parts);
-const DOROTHY = '/Applications/Dorothy.app/Contents/Resources';
+/** A Dorothy no longer there, in the throwaway home: a real one may be installed on the machine that runs this. */
+const DOROTHY = at('Dorothy.app', 'Contents', 'Resources').split(path.sep).join('/');
 const TELEGRAM = `${DOROTHY}/mcp-telegram/dist/bundle.js`;
 const WORLD = `${DOROTHY}/mcp-world/dist/bundle.js`;
 const GONE = '/Users/someone/tasmania/dist/index.js';
@@ -152,6 +156,41 @@ describe('what is the person\'s stays', () => {
     write(at('.claude.json'), text);
     retire(OFF);
     expect(read(at('.claude.json'))).toBe(text);
+  });
+
+  it('10. dorothy-world while its program is there, in every CLI, and claude-mgr-telegram goes all the same', async () => {
+    const here = at('Dorothy-here', 'Resources').split(path.sep).join('/');
+    const world = `${here}/mcp-world/dist/bundle.js`;
+    const telegram = `${here}/mcp-telegram/dist/bundle.js`;
+    write(world, '');
+    write(telegram, '');
+    const { getAllProviders } = await import('../../../electron/providers');
+    const providers = getAllProviders();
+    for (const provider of providers) {
+      await provider.registerMcpServer('dorothy-world', 'node', [world]);
+      await provider.registerMcpServer('claude-mgr-telegram', 'node', [telegram]);
+    }
+    retire(OFF);
+    for (const provider of providers) {
+      expect(provider.isMcpServerRegistered('dorothy-world', world), `${provider.id} dorothy-world`).toBe(true);
+      expect(provider.isMcpServerRegistered('claude-mgr-telegram', telegram), `${provider.id} claude-mgr-telegram`).toBe(false);
+    }
+  }, 120_000);
+
+  it('10. dorothy-world goes at the first start after its program did, and not when Tars cannot say it did', () => {
+    const world = at('Dorothy-removed', 'mcp-world', 'dist', 'bundle.js');
+    const entry = (script: string) => JSON.stringify({ mcpServers: { 'dorothy-world': { command: 'node', args: [script] } } });
+    write(world, '');
+    write(at('.claude.json'), entry(world));
+    retire(OFF);
+    expect(read(at('.claude.json'))).toBe(entry(world));
+    fs.rmSync(world);
+    retire(OFF);
+    expect(read(at('.claude.json'))).toBe('{"mcpServers":{}}');
+    // Relative: where it is depends on the folder the CLI is started in.
+    write(at('.claude.json'), entry('mcp-world/dist/bundle.js'));
+    retire(OFF);
+    expect(read(at('.claude.json'))).toBe(entry('mcp-world/dist/bundle.js'));
   });
 
   it('3. tasmania with its option on, its program there, or the settings not known', () => {
