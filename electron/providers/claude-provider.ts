@@ -23,6 +23,7 @@ export class ClaudeProvider implements CLIProvider {
   readonly id = 'claude' as const;
   readonly displayName = 'Claude Code';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   getModels(): ProviderModel[] {

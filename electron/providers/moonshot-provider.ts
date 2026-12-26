@@ -25,6 +25,7 @@ export class MoonshotProvider implements CLIProvider {
   readonly id = 'moonshot' as const;
   readonly displayName = 'MoonshotAI (Kimi)';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   /** OpenRouter-style ids ('vendor/model') are only valid via OpenRouter.

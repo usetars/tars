@@ -19,6 +19,7 @@ export class OpenRouterProvider implements CLIProvider {
   readonly id = 'openrouter' as const;
   readonly displayName = 'OpenRouter';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   getModels(): ProviderModel[] {

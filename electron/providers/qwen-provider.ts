@@ -19,6 +19,7 @@ export class QwenProvider implements CLIProvider {
   readonly id = 'qwen' as const;
   readonly displayName = 'Qwen (Alibaba)';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   getModels(): ProviderModel[] {

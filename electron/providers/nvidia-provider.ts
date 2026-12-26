@@ -19,6 +19,7 @@ export class NvidiaProvider implements CLIProvider {
   readonly id = 'nvidia' as const;
   readonly displayName = 'NVIDIA NIM';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   getModels(): ProviderModel[] {

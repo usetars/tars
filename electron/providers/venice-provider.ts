@@ -33,6 +33,7 @@ export class VeniceProvider implements CLIProvider {
   readonly id = 'venice' as const;
   readonly displayName = 'Venice AI';
   readonly binaryName = 'claude';
+  readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
   getModels(): ProviderModel[] {

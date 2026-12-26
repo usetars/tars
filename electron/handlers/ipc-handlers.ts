@@ -56,7 +56,7 @@ import { notOfferedRefusal } from '../providers/not-offered';
 import { planModeRefusal } from '../providers/plan-mode';
 import { endpointAutoRefusal } from '../providers/endpoint-auto';
 import { withoutRetiredSettings } from '../services/telegram-retired';
-import { retryTools, toolsStates } from '../services/tools-come-back';
+import { restartLosesNothing, retryTools, toolsStates } from '../services/tools-come-back';
 import { messagesWaiting, oweToFirstMessage, writeHumanInput, writeWindowLine, writeWindowRaw } from '../core/pty-manager';
 import { killPty } from '../core/pty-kill';
 import { agentStatusOnExit, refuseWhileQuitting } from '../core/quit-state';
@@ -1395,6 +1395,8 @@ function registerAgentHandlers(deps: IpcHandlerDependencies, allowNewPrograms: A
   /** The agents whose tools are not known to work after an absence of Tars, and the window's button (services/tools-come-back.ts). */
   ipcMain.handle('agent:toolsStates', async () => ({ success: true, agents: toolsStates() }));
   ipcMain.handle('agent:toolsRetry', async (_event, id: string) => retryTools(id));
+  /** agent:restart, only while it loses nothing: refused with no error, the window reads the states again. */
+  ipcMain.handle('agent:toolsRestart', async (_event, id: string) => (restartLosesNothing(id) ? restartAgent(id) : { success: false }));
 
   /**
    * The restarts waiting to apply a changed model, effort or other launch

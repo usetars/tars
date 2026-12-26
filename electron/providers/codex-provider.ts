@@ -63,6 +63,7 @@ export class CodexProvider implements CLIProvider {
   readonly id = 'codex' as const;
   readonly displayName = 'Codex CLI';
   readonly binaryName = 'codex';
+  readonly restartKeepsConversation = true;
   readonly configDir = codexHome();
 
   /** The account's models from codex's own list, else the floor above. */
