@@ -611,7 +611,9 @@ export function recordSeededApprovals(sandboxHome) {
   const record = path.join(sandboxHome, '.tars-private', 'endpoint-approvals.json');
   const settingsFile = path.join(sandboxHome, '.tars', 'app-settings.json');
   if (fs.existsSync(record) || !fs.existsSync(settingsFile)) return;
-  const seeded = JSON.parse(fs.readFileSync(settingsFile, 'utf8')).inferenceEndpoints ?? [];
+  let seeded;
+  // A spec may launch on settings damaged on purpose: they approve no endpoint.
+  try { seeded = JSON.parse(fs.readFileSync(settingsFile, 'utf8')).inferenceEndpoints ?? []; } catch { return; }
   const held = Object.fromEntries(seeded
     .filter(e => e && e.approved === true && e.approvedBaseUrl && e.approvedBaseUrl === e.baseUrl)
     .map(e => [e.id, { baseUrl: e.baseUrl, extraHeaders: e.approvedExtraHeaders ?? e.extraHeaders ?? {}, at: new Date().toISOString() }]));
