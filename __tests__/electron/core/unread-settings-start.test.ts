@@ -27,6 +27,12 @@ import { EventEmitter } from 'node:events';
  *     settings are back. A task handed to an agent with nothing waiting is held in silence instead of refused.
  * U8. The settings back, an agent refused meanwhile still reads as failed, so the window's own start passes it by; or an
  *     agent that failed for another reason is put at rest with it.
+ * Added before their code, from the second reader (2026-12-26). The person decides by pasting the service's own key:
+ * U9. That key is pasted while the record cannot be read, and the decision is lost once it is back, or made again (a
+ *     damaged file): the agents go on OpenRouter all the same. Or Tars quits before, and it is lost for the next start.
+ *     Or another service's agents leave OpenRouter with it. Or the agents are at rest before the record is written.
+ * U10. A setting saved over a damaged file leaves no record until the next start, so the agents stay refused; or it is
+ *     made before the agents are read, naming nobody for good; or over a file that is only refused.
  */
 
 const { tmpHome, minted } = vi.hoisted(() => {
@@ -85,11 +91,12 @@ import { resetLaunches } from '../../../electron/core/agent-launch';
 import { restartAgent } from '../../../electron/core/agent-restart';
 import { registerAgentRoutes, replayQueuedItem } from '../../../electron/services/api-routes/agent-routes';
 import { routeUnknown } from '../../../electron/services/own-key-route';
-import { SettingsOnDisk } from '../../../electron/services/settings-on-disk';
+import { keepAgentsRoute, keepRouteOnceWritten, type RouteRecordDeps } from '../../../electron/services/route-record';
+import { SettingsOnDisk, notSaved } from '../../../electron/services/settings-on-disk';
 import { saveSettingsSplit } from '../../../electron/services/settings-secrets';
 import { configureTraces } from '../../../electron/services/traces-runtime';
 import { broadcastToAllWindows } from '../../../electron/utils/broadcast';
-import { cutInTheMiddle, refuseToRead } from '../../setup/unread-files';
+import { cutInTheMiddle, empty, refuseToRead } from '../../setup/unread-files';
 import type { RouteApp, RouteContext, RouteRequest } from '../../../electron/services/api-routes/types';
 import type { AgentProvider, AgentStatus, AppSettings } from '../../../electron/types';
 
@@ -113,6 +120,18 @@ const FOUR = [
 let memory: AppSettings;
 let disk: SettingsOnDisk;
 let giveBack: (() => void) | undefined;
+let agentsKnown = true;
+/** The file as it was each time the agents were saved, which is what puts them at rest. */
+const whenAtRest: unknown[] = [];
+const onDisk = () => JSON.parse(fs.readFileSync(APP_SETTINGS_FILE, 'utf8')) as Record<string, unknown>;
+const record: RouteRecordDeps = {
+  disk: { unreadSettings: () => disk.unreadSettings(), keysRead: () => disk.keysRead() },
+  get: () => memory,
+  set: (settings) => { memory = settings; },
+  agents: () => agents.values(),
+  agentsKnown: () => agentsKnown,
+  saveAgents: () => { whenAtRest.push(onDisk().keptOnOpenRouter); },
+};
 
 /** The files as 2.1.3 leaves them: the keys apart, the record in app-settings.json, `agent-a` on OpenRouter. */
 function files(provider: AgentProvider = 'mimo', keys: object = { openRouterApiKey: 'k-router', mimoApiKey: 'k-mimo', qwenApiKey: 'k-qwen', nvidiaApiKey: 'k-nvidia', nousPortalApiKey: 'k-nous' }): void {
@@ -151,6 +170,17 @@ function deps(): IpcHandlerDependencies {
   const fixed: Record<string, unknown> = {
     agents, ptyProcesses, saveAgents: vi.fn(), getAppSettings: () => memory,
     initAgentPty: (agent: AgentStatus) => initAgentPty(agent, null, vi.fn(), vi.fn()),
+    // As main.ts holds and saves them.
+    setAppSettings: (settings: AppSettings) => { disk.hold(settings); keepRouteOnceWritten(record); },
+    saveAppSettings: (settings: AppSettings) => {
+      try {
+        disk.write(settings);
+        keepRouteOnceWritten(record);
+        return undefined;
+      } catch (err) {
+        return notSaved(err);
+      }
+    },
   };
   return new Proxy(fixed, {
     get(target, key: string) {
@@ -216,6 +246,8 @@ beforeEach(() => {
   ptyProcesses.clear();
   resetLaunches();
   minted.length = 0;
+  whenAtRest.length = 0;
+  agentsKnown = true;
   vi.mocked(spawn).mockClear();
   vi.mocked(broadcastToAllWindows).mockClear();
   memory = {} as AppSettings;
@@ -385,5 +417,114 @@ describe('the refused agent', () => {
     expect(agent.error).toBeUndefined();
     expect(failed).toMatchObject({ status: 'error', error: 'The folder is gone' });
     expect(save).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the service\'s own key pasted while the record cannot be read', () => {
+  const MIMO = 'https://api.xiaomimimo.com/anthropic';
+  const BOTH = { 'agent-a': 'mimo', 'agent-n': 'nvidia' };
+  let ours: AgentStatus;
+  let other: AgentStatus;
+
+  /** Two agents on OpenRouter, each with its own service's key stored; then the file is made unreadable, and Tars starts. */
+  const start = (unread: () => void) => {
+    saveSettingsSplit({ notifyOnStop: true, keptOnOpenRouter: BOTH, openRouterApiKey: 'k-router', mimoApiKey: 'k-mimo', nvidiaApiKey: 'k-nvidia' } as unknown as AppSettings);
+    unread();
+    disk = new SettingsOnDisk({ newInstall: () => ({}) as AppSettings, get: () => memory, set: (s) => { memory = s; }, back: () => keepAgentsRoute(record) });
+    memory = disk.load();
+    ours = agentOn();
+    other = { ...ours, id: 'agent-n', name: 'Quay Worker', provider: 'nvidia', model: 'nvidia/llama-3.1-nemotron-70b-instruct' };
+    agents.set(other.id, other);
+    keepAgentsRoute(record);
+    disk.watch(3_600_000);
+  };
+  const paste = (field: string, key: string) => handlers.get('secrets:set')!({}, field, key) as Promise<{ success: boolean; error?: string }>;
+  const bothRefused = async () => {
+    for (const agent of [ours, other]) {
+      await expect(byTheFile(agent)).rejects.toThrow('cannot read its settings yet');
+      expect(agent.status).toBe('error');
+    }
+    expect(whenAtRest).toEqual([]);
+  };
+  /** By the file (a terminal's command line) and by memory (the API): MiMo's own address and new key, NVIDIA's unmoved. */
+  const eachWhereItWasDecided = async () => {
+    expect(memory.keptOnOpenRouter).toEqual({ 'agent-n': 'nvidia' });
+    expect(whenAtRest).toEqual([{ 'agent-n': 'nvidia' }]);
+    expect(onDisk()).not.toHaveProperty('ownKeysPasted');
+    expect([ours.status, other.status]).toEqual(['idle', 'idle']);
+    for (const start of [byTheFile, byTheApi]) {
+      ptyProcesses.clear();
+      resetLaunches();
+      for (const agent of [ours, other]) Object.assign(agent, { status: 'idle', ptyId: undefined });
+      await start(ours);
+      expect(opened().address).toBe(MIMO);
+      expect((vi.mocked(spawn).mock.calls.at(-1)![2].env as Record<string, string>).ANTHROPIC_AUTH_TOKEN).toBe('k-mimo-new');
+      await start(other);
+      expect(opened().address).toBe(OPENROUTER);
+    }
+  };
+
+  afterEach(() => { disk.lastLook(); });
+
+  it('U9. a file refused, then given back: its agents use that key, and another service\'s stay on OpenRouter', async () => {
+    start(refuse);
+    await bothRefused();
+    expect(await paste('mimoApiKey', 'k-mimo-new')).toMatchObject({ success: false, error: expect.stringContaining('cannot read app-settings.json') });
+    await bothRefused();
+    readable();
+    disk.readAgain();
+    await eachWhereItWasDecided();
+  });
+
+  it('U9. the same key pasted again is the same decision', async () => {
+    start(refuse);
+    await paste('mimoApiKey', 'k-mimo');
+    readable();
+    disk.readAgain();
+    expect(memory.keptOnOpenRouter).toEqual({ 'agent-n': 'nvidia' });
+    expect(onDisk().keptOnOpenRouter).toEqual({ 'agent-n': 'nvidia' });
+  });
+
+  it('U9. given back as Tars quits, the decision is written for the next start', async () => {
+    start(refuse);
+    await paste('mimoApiKey', 'k-mimo-new');
+    readable();
+    disk.lastLook();
+    expect(onDisk().keptOnOpenRouter).toEqual({ 'agent-n': 'nvidia' });
+    expect(onDisk()).not.toHaveProperty('ownKeysPasted');
+  });
+
+  it.each([['cut in the middle', cutInTheMiddle], ['emptied', empty]] as const)('U9. a file %s: the paste writes it anew, and counts', async (_how, damage) => {
+    start(() => { damage(APP_SETTINGS_FILE); });
+    await bothRefused();
+    expect(await paste('mimoApiKey', 'k-mimo-new')).toMatchObject({ success: true });
+    await eachWhereItWasDecided();
+  });
+
+  it('U10. another setting saved over a damaged file makes the record at once, with every agent that has both keys', async () => {
+    start(() => { cutInTheMiddle(APP_SETTINGS_FILE); });
+    await bothRefused();
+    const save = (settings: Partial<AppSettings>) => handlers.get('app:saveSettings')!({}, settings);
+    agentsKnown = false;
+    expect(await save({ notifyOnStop: false } as Partial<AppSettings>)).toMatchObject({ success: true });
+    expect(onDisk()).not.toHaveProperty('keptOnOpenRouter');
+    expect([ours.status, other.status]).toEqual(['error', 'error']);
+
+    agentsKnown = true;
+    expect(await save({ notifyOnStop: true } as Partial<AppSettings>)).toMatchObject({ success: true });
+    expect(whenAtRest).toEqual([BOTH]);
+    expect(onDisk()).toMatchObject({ notifyOnStop: true, keptOnOpenRouter: BOTH });
+    expect([ours.status, other.status]).toEqual(['idle', 'idle']);
+    await byTheFile(ours);
+    expect(opened().address).toBe(OPENROUTER);
+  });
+
+  it('U10. a setting changed while the file is only refused makes no record, and writes nothing', async () => {
+    start(refuse);
+    expect(await handlers.get('app:saveSettings')!({}, { notifyOnStop: false })).toMatchObject({ success: false });
+    expect(memory.keptOnOpenRouter).toBeUndefined();
+    await bothRefused();
+    readable();
+    expect(onDisk()).toMatchObject({ notifyOnStop: true, keptOnOpenRouter: BOTH });
   });
 });

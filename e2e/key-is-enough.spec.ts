@@ -22,6 +22,8 @@ import { openSettingsBlock } from './settings-pages.mjs';
  * 7. a settings file Tars cannot read is written over at the start.
  * 8. a start that cannot read the keys writes over them, or makes the record without them; or a start that can writes
  *    the keys' file.
+ * 9. MiMo's key pasted over a damaged settings file is saved, and MiMo's agent is named on OpenRouter all the same; or
+ *    nobody is named until the next start, or NVIDIA's agent, whose key was not pasted, is not.
  * The artefact: values.json, the screenshots, and with E2E_TRACE=on the app's trace.
  * Run it: npx tsc -p electron/tsconfig.json, then npx playwright test e2e/key-is-enough.spec.ts
  */
@@ -165,14 +167,14 @@ test('the agents that ran through OpenRouter are named once, and a damaged setti
   });
   const seed = (...agents: object[]) => fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify(agents));
   const kept = () => (JSON.parse(fs.readFileSync(file, 'utf8')) as { keptOnOpenRouter?: unknown }).keptOnOpenRouter;
-  const once = async (check: () => Promise<void>) => {
+  const once = async (check: (page: Page) => Promise<void>) => {
     const app = await launchSandboxed(electron, home, {
       env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(PORT), DOROTHY_E2E: '1' },
     });
     try {
       const page = await app.firstWindow();
       await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 60_000 });
-      await check();
+      await check(page);
     } finally {
       await app.close().catch(() => { /* gone */ });
     }
@@ -197,7 +199,16 @@ test('the agents that ran through OpenRouter are named once, and a damaged setti
 
     const damaged = '{"autoStartAgentsOnLaunch": false, "ollamaBaseUrl": ';
     fs.writeFileSync(file, damaged);
-    await once(async () => { expect(fs.readFileSync(file, 'utf8')).toBe(damaged); });
+    // 9. MiMo's key pasted over it is the person's decision: MiMo's agent is not named, NVIDIA's is, in the same run.
+    fs.writeFileSync(keysFile, JSON.stringify({ ...JSON.parse(keysBefore), nvidiaApiKey: 'sk-e2e-invented-nvidia-key' }), { mode: 0o600 });
+    seed(agent('before', 'mimo'), agent('third', 'nvidia'));
+    await once(async (page) => {
+      expect(fs.readFileSync(file, 'utf8')).toBe(damaged);
+      const pasted = await page.evaluate((key) => window.electronAPI!.secrets!.set('mimoApiKey', key), KEY);
+      expect(pasted).toMatchObject({ success: true });
+      await expect.poll(kept, { timeout: 15_000 }).toEqual({ third: 'nvidia' });
+    });
+    recordValues({ keptOnceMimoKeyPasted: kept() });
   } finally {
     await removeHome(home);
   }
