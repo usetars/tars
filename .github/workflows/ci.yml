@@ -1,26 +1,85 @@
 name: CI - Tests
+# In the list of runs: a run asked for one system must not pass for a run of both.
+run-name: CI - Tests (${{ inputs.system }})
 
+# Started when asked, never by a push or a pull request: once, on a pull
+# request's final head (OPERATIONS.md, CI, says who and when). The app's own
+# tests are ci-windows.yml's, started apart.
+#
+#   gh workflow run ci.yml --ref <branch> -f system=both
+#
+# __tests__/scripts/workflows.test.ts holds the start, the rights and the pins.
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+  workflow_dispatch:
+    inputs:
+      system:
+        description: 'Where to run the type checks and the unit tests'
+        type: choice
+        options: [both, linux, windows]
+        default: both
 
+permissions:
+  contents: read
+
+# The unit tests run in parts, one machine each: vitest splits the test files by
+# itself (--shard), and nothing else changes from `npm test` on one machine. Each
+# system then has one last job, under the name its single job had, which reads
+# what every part played and refuses a file of the repository that is missing or
+# was played twice, and a part that is missing, cut, empty or red
+# (scripts/check-test-parts.mjs). To change the number of parts, change the
+# matrix and the number given to the check: they refuse to disagree.
+#
+# The jobs of a system nobody asked for are skipped, its last one too: it would
+# be red for reports nobody made. __tests__/scripts/ci-test-parts.test.ts holds it.
 jobs:
-  test:
-    name: Run Tests
-    runs-on: ubuntu-latest
+  types:
+    name: Types (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
 
     strategy:
+      fail-fast: false
       matrix:
-        node-version: [22]
+        os: ${{ fromJSON(inputs.system == 'linux' && '["ubuntu-latest"]' || inputs.system == 'windows' && '["windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check (renderer)
+        run: npx tsc --noEmit
+
+      - name: Type check (main process)
+        if: ${{ !cancelled() }}
+        run: npx tsc -p electron/tsconfig.json
+
+  test-parts:
+    name: Unit tests (Linux, part ${{ matrix.part }} of ${{ strategy.job-total }})
+    if: ${{ inputs.system != 'windows' }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      # A red part never stops the others: one run says everything that fails.
+      fail-fast: false
+      matrix:
+        node-version: [22]
+        part: [1, 2, 3, 4]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ matrix.node-version }}
           cache: 'npm'
@@ -38,7 +97,7 @@ jobs:
         run: echo "version=$(node -p "require('./node_modules/electron/package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Cache Electron's download
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/electron-download
           key: electron-${{ runner.os }}-${{ steps.electron.outputs.version }}
@@ -53,21 +112,67 @@ jobs:
           done
           exit 1
 
+      # vitest adds the github-actions reporter by itself, but only while no
+      # reporter is named: it is named here to keep its annotations.
       - name: Run tests
-        run: npm test
+        id: tests
+        run: >-
+          npm test -- --shard=${{ matrix.part }}/${{ strategy.job-total }}
+          --reporter=default --reporter=github-actions
+          --reporter=json --outputFile=vitest-linux-${{ matrix.part }}.json
+
+      - name: Note how the tests ended
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: echo "${{ steps.tests.outcome }}" > vitest-linux-${{ matrix.part }}.outcome
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vitest-linux-${{ matrix.part }}
+          path: vitest-linux-${{ matrix.part }}.*
+          if-no-files-found: error
+          overwrite: true
+
+  # `always()`: a job skipped because a part failed would show as passed.
+  test:
+    name: Run Tests (22)
+    needs: test-parts
+    if: ${{ always() && inputs.system != 'windows' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Download the reports
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: vitest-linux-*
+          path: reports
+          merge-multiple: true
+
+      - name: Every test file played once, every part green
+        run: node scripts/check-test-parts.mjs reports linux 4
 
   # Tars ships for macOS only, and the code stays portable: this keeps work done
-  # on Windows from breaking there unseen. Not blocking yet: its first runs list
-  # what fails on Windows, so that each failure is sorted (a test POSIX by
-  # nature skips there, with its reason; a real defect goes to the Backend).
-  # It becomes blocking once every remaining failure is understood.
-  test-windows:
-    name: Run Tests (Windows, measuring)
+  # on Windows from breaking there unseen. A failure here is red, like any other:
+  # it is read by its name and sorted (a test POSIX by nature skips there, with
+  # its reason; a real defect goes to the Backend), and OPERATIONS.md, CI, says
+  # what a red Windows job means for a merge.
+  test-windows-parts:
+    name: Unit tests (Windows, measuring, part ${{ matrix.part }} of ${{ strategy.job-total }})
+    if: ${{ inputs.system != 'linux' }}
     runs-on: windows-latest
-    continue-on-error: true
     # A test that hangs on Windows (run 2 sat silent for eight minutes) ends
     # the job instead of holding a runner for the six-hour default.
     timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
 
     steps:
       # Git for Windows checks text out with CRLF line endings; the tests read
@@ -76,10 +181,10 @@ jobs:
         run: git config --global core.autocrlf false
 
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: 'npm'
@@ -87,7 +192,7 @@ jobs:
       # npm test runs the tars-relay plugin's own tests through Python 3.9 or
       # later; on Windows the runner's Python answers to python and py -3.
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.11'
 
@@ -95,12 +200,40 @@ jobs:
         run: npm ci
 
       - name: Run tests
-        run: npm test -- --reporter=default --reporter=json --outputFile=vitest-windows.json
+        id: tests
+        run: npm test -- --shard=${{ matrix.part }}/${{ strategy.job-total }} --reporter=default --reporter=json --outputFile=vitest-windows-${{ matrix.part }}.json
+
+      - name: Note how the tests ended
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: echo "${{ steps.tests.outcome }}" > vitest-windows-${{ matrix.part }}.outcome
 
       - name: Keep the report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: vitest-windows
-          path: vitest-windows.json
-          if-no-files-found: warn
+          name: vitest-windows-${{ matrix.part }}
+          path: vitest-windows-${{ matrix.part }}.*
+          if-no-files-found: error
+          overwrite: true
+
+  # Reads the Windows reports, on Linux.
+  test-windows:
+    name: Run Tests (Windows, measuring)
+    needs: test-windows-parts
+    if: ${{ always() && inputs.system != 'linux' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Download the reports
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: vitest-windows-*
+          path: reports
+          merge-multiple: true
+
+      - name: Every test file played once, every part green
+        run: node scripts/check-test-parts.mjs reports windows 8
