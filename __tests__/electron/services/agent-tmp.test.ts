@@ -52,6 +52,12 @@ import { cannotSymlink } from '../../setup/symlink-privilege';
  *     reused only while it says the unit is young.
  * 16. (L3) A unit written between its measure and its deletion (a pass can take 100 s) goes anyway: its top's date is
  *     read again just before it is deleted.
+ * A codex agent's `codex/` (its thread list, goals, queue, memories), written before the code (2026-12-26):
+ * 17. It goes though its agent is in the fleet, stopped, asleep or waking up: after 7 days untouched, or as the oldest
+ *     past the cap.
+ * 18. Kept, it counts in the cap: every scratch file of every agent goes in its place.
+ * 19. Nothing says how much it takes; or a link planted in its place is followed to weigh it.
+ * 20. The other way round: a deleted agent's stays for ever.
  */
 
 const DAY = 86_400_000;
@@ -282,6 +288,68 @@ describe('the retention', () => {
     } finally {
       if (fs.existsSync(path.join(root, W(), 't', 'locked'))) fs.chmodSync(path.join(root, W(), 't', 'locked'), 0o700);
     }
+  });
+});
+
+describe("a codex agent's databases", () => {
+  const W = () => shortIdOf('worker');
+  const L = () => shortIdOf('lead');
+  const DB = 'codex/state_5.sqlite';
+
+  it('17. stay as long as their agent is in the fleet, running or not, whatever their age and the cap', async () => {
+    put(`${W()}/${DB}`, 4000, 60);
+    put(`${L()}/${DB}`, 4000, 30);
+    put(`${W()}/t/old.log`, 10, 9);
+
+    // The worker's CLI does not run: stopped, asleep and waking up all read so.
+    await enforceTmpRetention(deps({ capBytes: 1, liveAgentIds: () => ['lead'] }));
+
+    expect(exists(`${W()}/${DB}`)).toBe(true);
+    expect(exists(`${L()}/${DB}`)).toBe(true);
+    expect(exists(`${W()}/t/old.log`), 'the rest goes as before').toBe(false);
+  });
+
+  it('18. take nobody else\'s room: out of the cap and of the total', async () => {
+    put(`${W()}/${DB}`, 400_000, 3);
+    put(`${L()}/t/scratch.bin`, 4000, 2);
+
+    const result = await enforceTmpRetention(deps({ capBytes: 100_000 }));
+
+    expect(exists(`${L()}/t/scratch.bin`)).toBe(true);
+    expect(result.removed).toEqual([]);
+    expect(result.totalBytes).toBeLessThan(100_000);
+  });
+
+  it('19. have their size in the log', async () => {
+    put(`${W()}/${DB}`, 400_000, 3);
+
+    await enforceTmpRetention(deps());
+
+    const said = logs.filter((l) => l.includes(`${W()} `));
+    expect(said).toHaveLength(1);
+    expect(Number(/ (\d+) bytes/.exec(said[0])?.[1])).toBeGreaterThanOrEqual(400_000);
+    expect(said[0], 'an agent without them is not named').not.toContain(L());
+  });
+
+  it.skipIf(cannotSymlink())('19. a link in their place weighs as the link it is', async () => {
+    fs.writeFileSync(path.join(outside, 'large.bin'), Buffer.alloc(400_000));
+    fs.mkdirSync(path.join(root, W()));
+    fs.symlinkSync(outside, path.join(root, W(), 'codex'));
+
+    await enforceTmpRetention(deps());
+
+    expect(Number(/ (\d+) bytes/.exec(logs.find((l) => l.includes(`${W()} `)) ?? '')?.[1])).toBeLessThan(100_000);
+    expect(fs.existsSync(path.join(outside, 'large.bin'))).toBe(true);
+  });
+
+  it('20. go with the folder of a deleted agent, after 7 days untouched', async () => {
+    put(`${shortIdOf('gone')}/${DB}`, 10, 8);
+    put(`${shortIdOf('gone-recently')}/${DB}`, 10, 2);
+
+    await enforceTmpRetention(deps());
+
+    expect(exists(shortIdOf('gone'))).toBe(false);
+    expect(exists(`${shortIdOf('gone-recently')}/${DB}`)).toBe(true);
   });
 });
 
