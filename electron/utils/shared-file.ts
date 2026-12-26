@@ -1,6 +1,7 @@
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
-import { DATA_DIR } from '../constants';
+import { DATA_DIR, privatePath } from '../constants';
 import { renameReplacingSync } from '../platform/rename-replacing';
 
 /** What updateSharedJsonSync did. */
@@ -51,8 +52,8 @@ const ATTEMPTS = 3;
  * files are read all the time; it is retried for about a second
  * (platform/rename-replacing.ts).
  *
- * Before the first write the file is copied beside itself (copyOnce, below). `copy: false`: for a change that takes
- * something out which no copy may keep (core/key-fragments.ts).
+ * Before the first write the file is copied (copyOnce, below). `copy: false`: for a change that takes something out
+ * which no copy may keep (core/key-fragments.ts).
  *
  * Every file written here ends with a newline, and is parsed again once
  * written: one that does not parse is replaced by what it held before (28/10:
@@ -143,15 +144,34 @@ function replaceShared(...args: Parameters<typeof replaceOrLeave>): SharedJsonOu
 }
 
 /**
- * Another program's file, copied beside itself before Tars first writes it: `<name>.tars-backup-<date>`, with the
+ * Where a file's copy goes: beside it in a CLI's own folder, in the home. Anywhere else, or where a repository could
+ * take it (a project, dotfiles, a home under git), an agent's `git add -A` would publish it, keys and all: then under
+ * the file's own path in ~/.tars-private, which no agent is handed, and which git leaves alone if the home is its own.
+ */
+function copyFolder(target: string): string {
+  const dir = path.dirname(target);
+  const inHome = path.relative(fs.realpathSync(os.homedir()), dir);
+  const above = [dir];
+  while (path.dirname(above[0]) !== above[0]) above.unshift(path.dirname(above[0]));
+  if (!above.some(at => fs.existsSync(path.join(at, '.git'))) && (inHome === '' || /^\.[^.]/.test(inHome))) return dir;
+  const root = privatePath('settings-copies');
+  const own = path.join(root, dir.replace(/^([A-Za-z]):/, '$1'));
+  fs.mkdirSync(own, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(root, '.gitignore'), '*\n');
+  return own;
+}
+
+/**
+ * Another program's file, copied (copyFolder) before Tars first writes it: `<name>.tars-backup-<date>`, with the
  * file's mode, since it may hold a key. Once: a copy of that name there, whatever its date, is what says it was made.
  * Made under another name and read again before it gets its own, so that a copy cut short is never taken for one.
  * False when the file changed meanwhile; throws when it cannot be made, and the file is then not written.
  */
 function copyOnce(target: string, before: string, mode: number): boolean {
-  const name = `${target}.tars-backup-`;
-  if (fs.readdirSync(path.dirname(target)).some(entry => entry.startsWith(path.basename(name)))) return true;
-  const tmp = `${target}.tars-${process.pid}.copy.tmp`;
+  const place = path.join(copyFolder(target), path.basename(target));
+  const name = `${place}.tars-backup-`;
+  if (fs.readdirSync(path.dirname(place)).some(entry => entry.startsWith(path.basename(name)))) return true;
+  const tmp = `${place}.tars-${process.pid}.copy.tmp`;
   try {
     fs.copyFileSync(target, tmp, fs.constants.COPYFILE_EXCL);
     fs.chmodSync(tmp, mode);
