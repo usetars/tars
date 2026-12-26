@@ -32,6 +32,8 @@ import { createRequire, syncBuiltinESMExports } from 'node:module';
  *     project, or a CLI's file kept in the person's dotfiles, by a link or because the home is itself a repository. It
  *     goes in Tars's private folder, under the file's own path; and it is made there once, with the file's mode, too.
  *     (Pieces of keys Tars takes out of ~/.claude.json, which a copy would keep: core/key-fragments-on-load.test.ts.)
+ * C9. On Windows an antivirus holds the new copy for a moment, its rename is refused (EPERM) and not tried again: the
+ *     file is not written, where 2.1.2 wrote it.
  *
  * The file is left, and the agent's terminal says so as it starts (the start itself: cli-updates-off.test.ts, 15):
  * N1. Nothing says that the agent has none of Tars's tools, nor why.
@@ -65,6 +67,7 @@ import { updateSharedJsonSync } from '../../../electron/utils/shared-file';
 import { DATA_DIR, privatePath } from '../../../electron/constants';
 import { hasPosixModes } from '../../setup/platform-limits';
 import { cannotSymlink } from '../../setup/symlink-privilege';
+import { pinPlatform } from './win-fake-disk';
 
 const inHome = (...parts: string[]) => path.join(os.homedir(), ...parts);
 const geminiFile = () => inHome('.gemini', 'settings.json');
@@ -256,6 +259,33 @@ describe("the copy Tars makes before its first write in another program's file",
     seed(own, '{"a":0}');
     expect(add('a', own)).toBe('written');
     expect(beside(own)).toEqual([]);
+  });
+});
+
+describe('C9. the copy held by an antivirus on Windows', () => {
+  it('is renamed at the next try, and the file is written', () => {
+    seed(geminiFile(), '{ "theme": "Dracula" }');
+    const real = nodeFs.renameSync;
+    let refused = 0;
+    nodeFs.renameSync = ((from: string, to: string) => {
+      if (String(to).includes('.tars-backup-') && refused++ === 0) throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+      return real(from, to);
+    }) as typeof fs.renameSync;
+    syncBuiltinESMExports();
+    const unpin = pinPlatform('win32');
+    try {
+      expect(updateSharedJsonSync<Record<string, unknown>>(geminiFile(), (now) => ({ ...now, a: 1 }))).toBe('written');
+    } finally {
+      unpin();
+      nodeFs.renameSync = real;
+      syncBuiltinESMExports();
+    }
+    expect(refused, 'refused once, then renamed').toBe(2);
+    expect(JSON.parse(read(geminiFile()))).toEqual({ theme: 'Dracula', a: 1 });
+    const copies = beside(geminiFile());
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).toMatch(/^settings\.json\.tars-backup-\d{4}-\d\d-\d\d$/);
+    expect(read(path.join(path.dirname(geminiFile()), copies[0]))).toBe('{ "theme": "Dracula" }');
   });
 });
 
