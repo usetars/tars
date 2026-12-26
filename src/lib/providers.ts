@@ -57,8 +57,6 @@ export interface ProviderDef {
    */
   retired?: true;
   models: ProviderModel[];
-  /** What a new agent starts on: a model its service serves, and OpenRouter too when the provider falls back to it
-   *  (__tests__/lib/default-models.test.ts, against the public lists). An agent that has a model keeps it. */
   defaultModel: string;
 }
 
@@ -156,11 +154,10 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     accent: 'foreground',
     requiresCli: true,
     models: [
-      { id: 'grok-4.7', name: 'Grok 4.7', description: 'Recommended (default)' },
-      { id: 'grok-composer-2.5-fast', name: 'Grok Composer 2.5 Fast', description: 'Coding model' },
+      { id: 'grok-composer-2.5-fast', name: 'Grok Composer 2.5 Fast', description: 'Recommended (default)' },
       { id: 'grok-build', name: 'Grok Build', description: 'Agentic coding' },
     ],
-    defaultModel: 'grok-4.7',
+    defaultModel: 'grok-composer-2.5-fast',
   },
   {
     id: 'opencode',
@@ -221,7 +218,6 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-openrouter' },
     accent: 'amber-500',
     models: [
-      { id: 'deepseek/deepseek-v4-pro', name: 'DeepSeek V4 Pro', description: 'Reasoning' },
       { id: 'deepseek/deepseek-r1', name: 'DeepSeek R1', description: 'Reasoning' },
       { id: 'moonshotai/kimi-k2', name: 'Kimi K2', description: 'Agentic' },
       { id: 'xiaomi/mimo-v2-pro', name: 'MiMo V2 Pro', description: 'Code' },
@@ -229,7 +225,7 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
       { id: 'openai/gpt-4.1', name: 'GPT-4.1', description: 'OpenAI' },
       { id: 'google/gemini-2.5-pro', name: 'Gemini 2.5 Pro', description: 'Google' },
     ],
-    defaultModel: 'deepseek/deepseek-v4-pro',
+    defaultModel: 'deepseek/deepseek-r1',
   },
   {
     id: 'deepseek',
@@ -237,12 +233,11 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-deepseek' },
     accent: 'sky-500',
     models: [
-      { id: 'deepseek/deepseek-v4-pro', name: 'DeepSeek V4 Pro', description: 'Flagship' },
       { id: 'deepseek/deepseek-r1', name: 'DeepSeek R1', description: 'Reasoning' },
       { id: 'deepseek/deepseek-chat', name: 'DeepSeek V3', description: 'Flagship chat' },
       { id: 'deepseek/deepseek-r1-distill-llama-70b', name: 'R1 Distill 70B', description: 'Fast' },
     ],
-    defaultModel: 'deepseek/deepseek-v4-pro',
+    defaultModel: 'deepseek/deepseek-r1',
   },
   {
     id: 'moonshot',
@@ -250,12 +245,11 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-moonshot' },
     accent: 'violet-500',
     models: [
-      { id: 'moonshotai/kimi-k3.1-pro', name: 'Kimi K3.1 Pro', description: 'Flagship' },
       { id: 'moonshotai/kimi-k2', name: 'Kimi K2', description: 'Agentic flagship' },
       { id: 'moonshotai/moonlight-16k', name: 'Moonlight 16K', description: 'Fast' },
       { id: 'moonshotai/kimi-vl-a3b-thinking', name: 'Kimi VL', description: 'Vision' },
     ],
-    defaultModel: 'moonshotai/kimi-k3.1-pro',
+    defaultModel: 'moonshotai/kimi-k2',
   },
   {
     id: 'mimo',
@@ -263,12 +257,11 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-mimo' },
     accent: 'orange-500',
     models: [
-      { id: 'xiaomi/mimo-v2.6-pro', name: 'MiMo V2.6 Pro', description: 'Flagship' },
       { id: 'xiaomi/mimo-v2-pro', name: 'MiMo V2 Pro', description: 'Flagship' },
       { id: 'xiaomi/mimo-v2-flash', name: 'MiMo V2 Flash', description: 'Fast' },
       { id: 'xiaomi/mimo-v2-omni', name: 'MiMo V2 Omni', description: 'Multimodal' },
     ],
-    defaultModel: 'xiaomi/mimo-v2.6-pro',
+    defaultModel: 'xiaomi/mimo-v2-pro',
   },
   {
     id: 'qwen',
@@ -277,13 +270,12 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-qwen' },
     accent: 'blue-500',
     models: [
-      { id: 'qwen/qwen4-max', name: 'Qwen4 Max', description: 'Flagship' },
       { id: 'qwen/qwq-32b', name: 'QwQ 32B', description: 'Reasoning' },
       { id: 'qwen/qwen3-235b-a22b', name: 'Qwen3 235B', description: 'Flagship' },
       { id: 'qwen/qwen-2.5-72b-instruct', name: 'Qwen 2.5 72B', description: 'Balanced' },
       { id: 'qwen/qwen-2.5-coder-32b-instruct', name: 'Qwen Coder', description: 'Code' },
     ],
-    defaultModel: 'qwen/qwen4-max',
+    defaultModel: 'qwen/qwq-32b',
   },
   {
     id: 'zhipu',
@@ -291,14 +283,13 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-zai' },
     accent: 'indigo-500',
     models: [
-      { id: 'z-ai/glm-4.6', name: 'GLM-4.6', description: 'Flagship' },
       { id: 'zhipuai/glm-4.6', name: 'GLM-4.6', description: 'Flagship' },
       { id: 'zhipuai/glm-4.5', name: 'GLM-4.5', description: 'Stable' },
       { id: 'zhipuai/glm-4-plus', name: 'GLM-4 Plus', description: 'Balanced' },
       { id: 'zhipuai/glm-4-air', name: 'GLM-4 Air', description: 'Fast' },
       { id: 'zhipuai/glm-4-flash', name: 'GLM-4 Flash', description: 'Economy' },
     ],
-    defaultModel: 'z-ai/glm-4.6',
+    defaultModel: 'zhipuai/glm-4.6',
   },
   {
     id: 'minimax',
@@ -306,12 +297,11 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-minimax' },
     accent: 'rose-500',
     models: [
-      { id: 'minimax/minimax-m4', name: 'MiniMax M4', description: 'Flagship' },
       { id: 'minimax/minimax-m2', name: 'MiniMax M2', description: 'Agentic flagship' },
       { id: 'minimax/minimax-m1', name: 'MiniMax M1', description: 'Long-context reasoning' },
       { id: 'minimax/minimax-01', name: 'MiniMax Text-01', description: 'Fast' },
     ],
-    defaultModel: 'minimax/minimax-m4',
+    defaultModel: 'minimax/minimax-m2',
   },
   {
     id: 'nvidia',
@@ -319,13 +309,12 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-nvidia' },
     accent: 'green-500',
     models: [
-      { id: 'nvidia/nemotron-3-ultra-550b-a55b', name: 'Nemotron 3 Ultra', description: 'Flagship' },
       { id: 'nvidia/llama-3.1-nemotron-ultra-253b-v1', name: 'Nemotron Ultra 253B', description: 'Flagship reasoning' },
       { id: 'nvidia/llama-3.1-nemotron-70b-instruct', name: 'Nemotron 70B', description: 'Balanced' },
       { id: 'nvidia/llama-3.1-nemotron-51b-instruct', name: 'Nemotron 51B', description: 'Fast' },
       { id: 'meta/llama-3.3-70b-instruct', name: 'Llama 3.3 70B', description: 'Meta via NIM' },
     ],
-    defaultModel: 'nvidia/nemotron-3-ultra-550b-a55b',
+    defaultModel: 'nvidia/llama-3.1-nemotron-ultra-253b-v1',
   },
   {
     id: 'nous-portal',
@@ -333,12 +322,11 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-nous' },
     accent: 'teal-500',
     models: [
-      { id: 'deepseek/deepseek-v4-pro', name: 'DeepSeek V4 Pro', description: 'Through Nous' },
       { id: 'nous/hermes-3-llama-3.1-405b', name: 'Hermes 3 405B', description: 'Flagship agentic' },
       { id: 'nous/hermes-3-llama-3.1-70b', name: 'Hermes 3 70B', description: 'Balanced' },
       { id: 'nous/hermes-2-pro-llama-3-8b', name: 'Hermes 2 Pro 8B', description: 'Fast & efficient' },
     ],
-    defaultModel: 'deepseek/deepseek-v4-pro',
+    defaultModel: 'nous/hermes-3-llama-3.1-405b',
   },
   {
     id: 'ollama',
@@ -416,10 +404,6 @@ interface ProviderAvailabilitySettings {
   openRouterEnabled?: boolean;
   deepSeekEnabled?: boolean;
   moonshotEnabled?: boolean;
-  mimoEnabled?: boolean;
-  qwenEnabled?: boolean;
-  nvidiaEnabled?: boolean;
-  nousPortalEnabled?: boolean;
   zhipuEnabled?: boolean;
   minimaxEnabled?: boolean;
   veniceEnabled?: boolean;
@@ -434,10 +418,10 @@ interface ProviderAvailabilitySettings {
  * Single source of truth for "can this provider be selected?": used by
  * NewChatModal and Settings so the two can't diverge again.
  *
- * Semantics mirror the electron providers: deepseek/moonshot/zhipu/minimax/mimo
- * have documented Anthropic-compatible direct endpoints, and qwen/nvidia/
- * nous-portal go through Tars's own translation bridge: own key, or OpenRouter's
- * as the fallback. Venice has no Anthropic-compatible endpoint AND is not
+ * Semantics mirror the electron providers: deepseek/moonshot/zhipu/minimax
+ * have documented Anthropic-compatible direct endpoints (own key or OpenRouter
+ * fallback); qwen/mimo/nvidia/nous-portal have none and are reachable ONLY
+ * through OpenRouter. Venice has no Anthropic-compatible endpoint AND is not
  * on OpenRouter, so it needs its own key with no fallback (it goes through
  * Tars's own translation bridge, see electron/services/openai-bridge.ts). Ollama
  * is a local server: availability is "did the last reachability check
@@ -473,10 +457,10 @@ export function computeProviderAvailability(
     moonshot: keyed(settings?.moonshotEnabled, 'moonshotApiKey') || viaOpenRouter,
     zhipu: keyed(settings?.zhipuEnabled, 'zhipuApiKey') || viaOpenRouter,
     minimax: keyed(settings?.minimaxEnabled, 'minimaxApiKey') || viaOpenRouter,
-    qwen: keyed(settings?.qwenEnabled, 'qwenApiKey') || viaOpenRouter,
-    mimo: keyed(settings?.mimoEnabled, 'mimoApiKey') || viaOpenRouter,
-    nvidia: keyed(settings?.nvidiaEnabled, 'nvidiaApiKey') || viaOpenRouter,
-    'nous-portal': keyed(settings?.nousPortalEnabled, 'nousPortalApiKey') || viaOpenRouter,
+    qwen: viaOpenRouter,
+    mimo: viaOpenRouter,
+    nvidia: viaOpenRouter,
+    'nous-portal': viaOpenRouter,
     venice: keyed(settings?.veniceEnabled, 'veniceApiKey'),
     ollama: ollamaReachable ?? false,
     'ollama-cloud': keyed(settings?.ollamaCloudEnabled, 'ollamaCloudApiKey'),

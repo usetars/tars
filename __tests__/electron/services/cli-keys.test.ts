@@ -41,13 +41,6 @@ import * as path from 'node:path';
  *      one set since.
  *  K10. (the Audit's L3 on #459) A variable chosen for a CLI whose variable is
  *      its own (codex, amp) is stored, or changes where its key goes.
- *
- * Written before the code of 2.1.3 (2026-12-26), each CLI's names from its own documentation:
- *  K11. OpenCode, Kilo or Pi does not offer the variable of a service it reads (Moonshot, Zhipu, MiniMax, Venice,
- *      NVIDIA, Qwen, MiMo), so its key has to be named by hand.
- *  K12. A CLI offers a name it does not read: Pi knows no Venice, and reads Zhipu's key under Z.ai's names, not
- *      ZHIPU_API_KEY; none of the three documents Nous; and the CLIs whose documentation was not read get nothing new.
- *  K13. A name offered is refused when it is chosen, or the key goes under another one.
  */
 
 import { CLI_KEYS, keyEnvFor, keyVariableOf, cliKeyStates, withCliKey, withoutCliKeys, keepCliKeys, codexKeyConfig, qwenEnvKey } from '../../../electron/services/cli-keys';
@@ -144,30 +137,6 @@ describe('a key per CLI, in its agents\' environment', () => {
     const pi = withCliKey(settings(), 'pi', { key: KEY, envVar: 'ANTHROPIC_API_KEY' });
     if (!pi.ok) throw new Error(pi.error);
     expect(getProvider('pi').getPtyEnvVars('a', '/p', [], pi.settings)).toMatchObject({ ANTHROPIC_API_KEY: KEY });
-  });
-
-  const BEFORE = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'OPENROUTER_API_KEY', 'GEMINI_API_KEY', 'DEEPSEEK_API_KEY', 'GROQ_API_KEY', 'MISTRAL_API_KEY', 'XAI_API_KEY'];
-  // opencode.ai/docs/providers and kilo.ai/docs: both read models.dev's catalogue, whose `env` names the variable.
-  const MODELS_DEV = ['MOONSHOT_API_KEY', 'ZHIPU_API_KEY', 'MINIMAX_API_KEY', 'VENICE_API_KEY', 'NVIDIA_API_KEY', 'DASHSCOPE_API_KEY', 'XIAOMI_API_KEY'];
-  // pi-mono, packages/coding-agent/docs/providers.md.
-  const PI = ['MOONSHOT_API_KEY', 'ZAI_API_KEY', 'ZAI_CODING_CN_API_KEY', 'MINIMAX_API_KEY', 'NVIDIA_API_KEY', 'XIAOMI_API_KEY'];
-
-  it.each([
-    ['opencode', [...BEFORE, ...MODELS_DEV]], ['kilo', ['KILO_API_KEY', ...BEFORE, ...MODELS_DEV]], ['pi', [...BEFORE, ...PI]],
-    ['qwen-code', BEFORE], ['omp', BEFORE], ['cline', BEFORE],
-  ] as const)('K11, K12. %s offers the names its own documentation gives, and no other', (cli, names) => {
-    expect(cliKeyStates(settings(), { homeDir: home }).find((c) => c.id === cli)?.envVarChoices).toEqual(names);
-  });
-
-  it('K13. each name offered is taken, and the key goes under it alone', () => {
-    for (const cli of ['opencode', 'kilo', 'pi'] as const) {
-      for (const envVar of CLI_KEYS.find((c) => c.id === cli)!.choices) {
-        const r = withCliKey(settings(), cli, { key: KEY, envVar });
-        if (!r.ok) throw new Error(`${cli} ${envVar}: ${r.error}`);
-        const env = getProvider(cli).getPtyEnvVars('a', '/p', [], r.settings);
-        expect(Object.keys(env).filter((k) => env[k] === KEY), `${cli} ${envVar}`).toEqual([envVar]);
-      }
-    }
   });
 
   it('K7. what is no key, no variable name, or no CLI of Tars\'s is refused, and nothing is stored', () => {

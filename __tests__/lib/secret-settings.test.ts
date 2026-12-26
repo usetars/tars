@@ -24,8 +24,6 @@ import { computeProviderAvailability } from '../../src/lib/providers';
  *    said of the other secrets.
  * 9. A provider reads as usable from its key's value: the mask for a key main no longer holds makes New agent offer a
  *    provider that cannot start, and a key set with no value in the window hides one that can.
- * 11. (2.1.3) MiMo, Qwen, NVIDIA and Nous read as usable through OpenRouter alone: their own key, pasted and switched
- *     on, leaves New agent saying there is no key.
  * 10. The mask the window sends for "the token Tars keeps" (Discord's invite link) is not the one main hands it and
  *     takes back, so main makes the link from the mask itself.
  */
@@ -111,19 +109,6 @@ describe('a provider is usable from secretsSet, never from a value (9)', () => {
     expect([on.openrouter, on.qwen, on.moonshot]).toEqual([true, true, true]);
     const off = computeProviderAvailability({}, { openRouterEnabled: true, openRouterApiKey: SECRET_MASK, secretsSet: { openRouterApiKey: false } });
     expect([off.openrouter, off.qwen]).toEqual([false, false]);
-  });
-});
-
-describe('a provider is usable on its own key alone (11)', () => {
-  it.each([
-    ['mimo', 'mimoEnabled', 'mimoApiKey'], ['qwen', 'qwenEnabled', 'qwenApiKey'],
-    ['nvidia', 'nvidiaEnabled', 'nvidiaApiKey'], ['nous-portal', 'nousPortalEnabled', 'nousPortalApiKey'],
-  ])('%s: its key set and switched on, with no OpenRouter key', (id, enabled, key) => {
-    const usable = (settings: object) => computeProviderAvailability({}, settings)[id];
-    expect(usable({ [enabled]: true, secretsSet: { [key]: true } })).toBe(true);
-    expect(usable({ [enabled]: false, secretsSet: { [key]: true } })).toBe(false);
-    expect(usable({ [enabled]: true, secretsSet: { [key]: false } })).toBe(false);
-    expect(usable({ openRouterEnabled: true, secretsSet: { openRouterApiKey: true } })).toBe(true);
   });
 });
 

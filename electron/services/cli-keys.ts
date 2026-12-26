@@ -31,11 +31,6 @@ interface CliKeySpec {
 }
 
 const PROVIDER_VARS = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'OPENROUTER_API_KEY', 'GEMINI_API_KEY', 'DEEPSEEK_API_KEY', 'GROQ_API_KEY', 'MISTRAL_API_KEY', 'XAI_API_KEY'];
-// What each CLI's own documentation adds, read on 2026-12-26. None of the three documents one for Nous.
-/** OpenCode and Kilo, for the providers of models.dev they both carry, under its `env`: opencode.ai/docs/providers, kilo.ai/docs. */
-const MODELS_DEV_VARS = [...PROVIDER_VARS, 'MOONSHOT_API_KEY', 'ZHIPU_API_KEY', 'MINIMAX_API_KEY', 'VENICE_API_KEY', 'NVIDIA_API_KEY', 'DASHSCOPE_API_KEY', 'XIAOMI_API_KEY'];
-/** Pi (pi-mono, packages/coding-agent/docs/providers.md): Zhipu under Z.ai's two names, no Venice, no ordinary Qwen key. */
-const PI_VARS = [...PROVIDER_VARS, 'MOONSHOT_API_KEY', 'ZAI_API_KEY', 'ZAI_CODING_CN_API_KEY', 'MINIMAX_API_KEY', 'NVIDIA_API_KEY', 'XIAOMI_API_KEY'];
 
 export const CLI_KEYS: readonly CliKeySpec[] = [
   {
@@ -54,12 +49,12 @@ export const CLI_KEYS: readonly CliKeySpec[] = [
     withoutKey: 'Its own sign-in, a Google account kept in ~/.gemini. With none, its sign-in prompt in the agent\'s terminal.',
   },
   {
-    id: 'opencode', label: 'OpenCode', provider: 'opencode', envVar: null, choices: MODELS_DEV_VARS,
+    id: 'opencode', label: 'OpenCode', provider: 'opencode', envVar: null, choices: PROVIDER_VARS,
     measured: 'Not installed here: opencode reads each model provider\'s own variable (its documentation), so the key goes under the one of the provider its model uses, which you name. Unmeasured.',
     withoutKey: 'The keys `opencode auth login` stored, or the shell\'s.',
   },
   {
-    id: 'pi', label: 'Pi', provider: 'pi', envVar: null, choices: PI_VARS,
+    id: 'pi', label: 'Pi', provider: 'pi', envVar: null, choices: PROVIDER_VARS,
     measured: 'Not installed here: Pi reads each model provider\'s own variable (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY...), which you name. Unmeasured.',
     withoutKey: 'The keys its own settings or the shell hold; with none, its requests are refused.',
   },
@@ -84,7 +79,7 @@ export const CLI_KEYS: readonly CliKeySpec[] = [
     withoutKey: 'Its own login, `cline auth`, kept in the system keychain. Unmeasured.',
   },
   {
-    id: 'kilo', label: 'Kilo CLI', provider: 'kilo', envVar: 'KILO_API_KEY', choices: ['KILO_API_KEY', ...MODELS_DEV_VARS],
+    id: 'kilo', label: 'Kilo CLI', provider: 'kilo', envVar: 'KILO_API_KEY', choices: ['KILO_API_KEY', ...PROVIDER_VARS],
     measured: 'Kilo 7.9.0 (a fork of OpenCode): KILO_API_KEY is the variable its own provider reads; for a provider of the user\'s naming one, the key goes under that provider\'s own variable, which you name. Measured on 17/12 without a model.',
     withoutKey: 'The keys `kilo auth login` stored, or the shell\'s.',
   },

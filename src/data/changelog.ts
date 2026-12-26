@@ -19,8 +19,6 @@ export const CHANGELOG: Release[] = [
       'An agent that failed and works again no longer keeps showing its error.',
       'An agent that was resumed after Tars stopped abruptly is told so once. Agents resumed by an older version were told again each time their conversation was summarized, as if Tars had just stopped. Those agents have no role left: write it again in their edit form.',
       'When an agent\'s tools stay cut after Tars was away, its card, its panel and its chat now say so, with a button that brings them back.',
-      'Paste a service\'s key in Settings and your agents can use it right away, with nothing else to switch on.',
-      'A new agent no longer starts on a model its service has withdrawn.',
       'Electron is updated to 44.13.3.',
     ],
   },

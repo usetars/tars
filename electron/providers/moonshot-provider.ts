@@ -38,7 +38,6 @@ export class MoonshotProvider implements CLIProvider {
 
   getModels(): ProviderModel[] {
     return [
-      { id: 'moonshotai/kimi-k3.1-pro', name: 'Kimi K3.1 Pro', description: 'Flagship' },
       { id: 'moonshotai/kimi-k2', name: 'Kimi K2', description: 'Flagship agentic' },
       { id: 'moonshotai/moonlight-16k', name: 'Moonlight 16K', description: 'Efficient chat' },
       { id: 'moonshotai/kimi-vl-a3b-thinking', name: 'Kimi VL Thinking', description: 'Vision + reasoning' },

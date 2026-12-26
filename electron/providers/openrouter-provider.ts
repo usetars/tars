@@ -24,7 +24,6 @@ export class OpenRouterProvider implements CLIProvider {
   getModels(): ProviderModel[] {
     return [
       // DeepSeek
-      { id: 'deepseek/deepseek-v4-pro', name: 'DeepSeek V4 Pro', description: 'Reasoning • DeepSeek' },
       { id: 'deepseek/deepseek-r1', name: 'DeepSeek R1', description: 'Reasoning • DeepSeek' },
       { id: 'deepseek/deepseek-chat', name: 'DeepSeek V3', description: 'Chat • DeepSeek' },
       // Moonshot / Kimi

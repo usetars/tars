@@ -23,16 +23,11 @@ import * as path from 'node:path';
  *    characters there, and in every backup it makes of the file. ANTHROPIC_AUTH_TOKEN is never asked about and
  *    leaves nothing on disk (measured: no file of the HOME holds the key, or its end).
  * 5. A provider that goes through Tars's bridge (Venice, a custom OpenAI endpoint) on the old variable, or its
- *    Bearer refused by the bridge (openai-bridge.test.ts). The last case reads every provider's source.
- * 6. (2.1.3) A key pasted in Settings that no provider reads: MiMo's, Qwen's, NVIDIA's and Nous's were kept and never
- *    used, and their agents went through OpenRouter or did not start at all. Or OpenRouter's key, set too, wins over it.
- * 7. (2.1.3) A key goes to another service than its own: MiMo's to another address than Xiaomi's, or Qwen's, NVIDIA's
- *    and Nous's, which speak no Anthropic, put in the terminal instead of staying in the bridge.
+ *    Bearer refused by the bridge (openai-bridge.test.ts). Their getPtyEnvVars load the API server lazily, which
+ *    vitest cannot load, so the last case reads their source.
  */
 
 import { getAllProviders } from '../../../electron/providers';
-import { getBridgeToken } from '../../../electron/services/bridge-token';
-import { OPENAI_BRIDGE_PORT } from '../../../electron/constants';
 import type { AppSettings } from '../../../electron/types';
 
 const KEYS = {
@@ -42,10 +37,6 @@ const KEYS = {
   minimaxApiKey: 'eyJminimax.00000000000000000000004',
   ollamaCloudApiKey: 'ollama-cloud-0000000000000000005',
   openRouterApiKey: 'sk-or-v1-000000000000000000000006',
-  mimoApiKey: 'sk-mimo-0000000000000000000000007',
-  qwenApiKey: 'sk-qwen-0000000000000000000000008',
-  nvidiaApiKey: 'nvapi-0000000000000000000000000009',
-  nousPortalApiKey: 'sk-nous-000000000000000000000010',
 };
 const SHELL_KEY = 'sk-ant-api03-from-the-users-shell-0000';
 
@@ -57,20 +48,17 @@ const OWN_KEY: Record<string, string> = {
   minimax: KEYS.minimaxApiKey,
   'ollama-cloud': KEYS.ollamaCloudApiKey,
   openrouter: KEYS.openRouterApiKey,
-  mimo: KEYS.mimoApiKey,
+  mimo: KEYS.openRouterApiKey,
+  qwen: KEYS.openRouterApiKey,
+  nvidia: KEYS.openRouterApiKey,
+  'nous-portal': KEYS.openRouterApiKey,
   // A local server that wants the header and reads nothing in it (docs.ollama.com, Claude Code).
   ollama: 'ollama-local',
 };
-/** Through Tars's bridge: the bridge's own token, whatever the vendor's key. */
-const BRIDGED = ['venice', 'custom-openai', 'qwen', 'nvidia', 'nous-portal'];
-/** Those of the bridge that have a key of their own and the OpenRouter fallback: its field, and its path on the bridge. */
-const BRIDGED_KEYS: Record<string, { field: keyof typeof KEYS; path: string }> = {
-  qwen: { field: 'qwenApiKey', path: 'qwen' },
-  nvidia: { field: 'nvidiaApiKey', path: 'nvidia' },
-  'nous-portal': { field: 'nousPortalApiKey', path: 'nous' },
-};
+/** Through Tars's bridge: Tars's own token, read from the API server (the source guard below). */
+const BRIDGED = ['venice', 'custom-openai'];
 /** Providers with a key of their own and the OpenRouter fallback. */
-const FALLS_BACK = ['deepseek', 'moonshot', 'zhipu', 'minimax', 'mimo', ...Object.keys(BRIDGED_KEYS)];
+const FALLS_BACK = ['deepseek', 'moonshot', 'zhipu', 'minimax'];
 
 /** Every provider that runs the claude binary against another vendor: what the registry holds today, and tomorrow. */
 const keyProviders = () => getAllProviders().filter(p => p.binaryName === 'claude' && p.id !== 'claude');
@@ -98,41 +86,6 @@ describe('a key provider hands its key to Claude Code', () => {
       expect(env.ANTHROPIC_BASE_URL, id).toContain('openrouter.ai');
       expect(env.ANTHROPIC_AUTH_TOKEN, id).toBe(KEYS.openRouterApiKey);
       expect(env.ANTHROPIC_API_KEY, id).toBe('');
-    }
-  });
-
-  it("MiMo's own key goes to Xiaomi's own address, with its models named, OpenRouter's key set or not", () => {
-    const mimo = keyProviders().find(p => p.id === 'mimo')!;
-    for (const settings of [KEYS, { mimoApiKey: KEYS.mimoApiKey }]) {
-      const env = mimo.getPtyEnvVars('a1', '/tmp/project', [], { ...settings } as AppSettings);
-      expect(env.ANTHROPIC_BASE_URL).toBe('https://api.xiaomimimo.com/anthropic');
-      expect(env.ANTHROPIC_AUTH_TOKEN).toBe(KEYS.mimoApiKey);
-      // Its page for Claude Code sets the four: left out, Claude Code's own side calls name a Claude model there.
-      for (const name of ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL']) {
-        expect(env[name], name).toBe('mimo-v2.6-pro');
-      }
-      expect(JSON.stringify(env)).not.toContain(KEYS.openRouterApiKey);
-    }
-  });
-
-  it("Qwen's, NVIDIA's and Nous's own keys stay in the bridge: the terminal gets the bridge's token and address", () => {
-    for (const [id, { field, path: segment }] of Object.entries(BRIDGED_KEYS)) {
-      const provider = keyProviders().find(p => p.id === id)!;
-      for (const settings of [KEYS, { [field]: KEYS[field] }]) {
-        const env = launchEnv(provider.getPtyEnvVars('a1', '/tmp/project', [], { ...settings } as AppSettings));
-        expect(env.ANTHROPIC_BASE_URL, id).toBe(`http://127.0.0.1:${OPENAI_BRIDGE_PORT}/${segment}`);
-        expect(env.ANTHROPIC_AUTH_TOKEN, id).toBe(getBridgeToken());
-        expect(env.ANTHROPIC_API_KEY, id).toBe('');
-        for (const key of Object.values(KEYS)) expect(JSON.stringify(env), `${id} hands a vendor's key to its terminal`).not.toContain(key);
-      }
-    }
-  });
-
-  it('nowhere when no key is set', () => {
-    for (const id of FALLS_BACK) {
-      const env = keyProviders().find(p => p.id === id)!.getPtyEnvVars('a1', '/tmp/project', [], {} as AppSettings);
-      expect(env.ANTHROPIC_BASE_URL, id).toBeUndefined();
-      expect(env.ANTHROPIC_AUTH_TOKEN, id).toBeUndefined();
     }
   });
 

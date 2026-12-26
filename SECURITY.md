@@ -855,7 +855,7 @@ file that does not parse is left as it is. What it closes and what it does not:
   `/api/telegram/send*` until 2.0.5, when it went with Tars's own bot and its token; `send_telegram` goes through
   the Hermes relay, which needs no key of Tars's. No hook and no Tars MCP server presents the shared token any
   more, from either place;
-  a CLI Tars did not start reads nothing from Tars. The agents on Tars's OpenAI bridge (Venice, Qwen, NVIDIA, Nous, a custom endpoint) present the bridge's own token
+  a CLI Tars did not start reads nothing from Tars. The agents on Tars's OpenAI bridge (Venice, a custom endpoint) present the bridge's own token
   (`~/.tars-private/bridge-token`, `services/bridge-token.ts`), which the bridge alone takes and the API refuses:
   they were handed the shared token, and an agent in bypass read it in its environment (the Audit's L3 on #466).
 - **Not closed**: an agent in bypass mode runs as the user and reads the whole disk, `~/.tars-private`
