@@ -3,20 +3,31 @@ import { getProvider } from '../providers';
 import { readAppSettingsFromDisk } from '../providers/cli-provider';
 import { readAccountUsage } from './claude-accounts/counters';
 import { usageLimitFrom } from './claude-accounts/switching';
-import { checkHealth } from './inference-endpoints';
+import { envelopeValue } from '../utils/envelope-value';
+import { checkHealth, endpointTarget } from './inference-endpoints';
 
 const ADDRESS: Record<string, string> = { claude: 'https://api.anthropic.com', codex: 'https://chatgpt.com' };
 
 /**
  * Whether the model may answer again, read for free: its list of models for one of the owner's model servers, else any
- * answer of its vendor to a bare HEAD, with no key. False where Tars knows no address: the CLI's own, or a bridge's.
+ * answer of its vendor to a bare HEAD, with no key. Undefined where nothing says so: no address Tars knows (the CLI's
+ * own, or a bridge's), or a model server that answers with an error. Words, what the owner must do first, for a model
+ * server the proxy would not send to: it is not called.
  */
-export async function modelReachable(agent: AgentStatus): Promise<boolean> {
+export async function modelReachable(agent: AgentStatus): Promise<boolean | string | undefined> {
   const settings = readAppSettingsFromDisk() as AppSettings;
-  if (agent.endpointId) return (await checkHealth(settings, agent.endpointId)).health.ok;
+  if (agent.endpointId) {
+    if ('refused' in endpointTarget(settings, agent.endpointId)) {
+      const name = settings.inferenceEndpoints?.find((e) => e.id === agent.endpointId)?.name;
+      return name === undefined ? 'choose another model for it: its model server, no longer in Tars, could not be reached'
+        : `approve its model server ${envelopeValue(name)} in Settings, AI providers: it could not be reached`;
+    }
+    const { ok, status } = (await checkHealth(settings, agent.endpointId)).health;
+    return ok || (status === undefined ? false : undefined);
+  }
   const provider = agent.provider ?? 'claude';
   const address = ADDRESS[provider] ?? getProvider(provider).getPtyEnvVars(agent.id, agent.projectPath, [], settings).ANTHROPIC_BASE_URL;
-  if (!address?.startsWith('https:')) return false;
+  if (!address?.startsWith('https:')) return undefined;
   return fetch(new URL(address).origin, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(10_000) }).then(() => true, () => false);
 }
 
