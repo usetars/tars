@@ -114,9 +114,15 @@ function onStarted(name: string, host: Host): void {
     host.giveUpLevel = 0;
     if (host.givenUp || host.needsReturn) {
       host.givenUp = false;
-      host.needsReturn = false;
       console.warn(`[mcp-shared] ${name} is healthy again: its shared entries come back`);
-      host.onReturn?.(name);
+      try {
+        host.onReturn?.(name);
+        host.needsReturn = false;
+      } catch (err) {
+        console.warn(`[mcp-shared] ${name}: its shared entries could not be written, tried again in ${delayText(timings.healthyMs)}:`, err);
+        host.needsReturn = true;
+        onStarted(name, host);
+      }
     }
   }, timings.healthyMs);
   host.healthyTimer.unref?.();
@@ -124,7 +130,8 @@ function onStarted(name: string, host: Host): void {
 
 /**
  * A server ended on its own (or did not start): restart it at once, or, once it has failed five times without staying
- * healthy, give up for now and retry with a growing, bounded delay until a healthy stretch resets it.
+ * healthy, give up for now and retry with a growing, bounded delay until a healthy stretch resets it. The retry is
+ * scheduled before anybody is told: a write of claude's files that fails (a full disk) must not leave the server down.
  */
 function scheduleRestart(name: string, host: Host, env: { apiUrl: string; instanceId: string }, code: number | null): void {
   if (host.healthyTimer) { clearTimeout(host.healthyTimer); host.healthyTimer = undefined; }
@@ -138,13 +145,6 @@ function scheduleRestart(name: string, host: Host, env: { apiUrl: string; instan
     void startOne(name, host, env);
     return;
   }
-  if (!host.givenUp) {
-    host.givenUp = true;
-    host.needsReturn = true;
-    console.warn(`[mcp-shared] ${name} ended ${RESTARTS_PER_MINUTE} times without staying healthy (last ${code}): given up for now, retried later`);
-    // Its entries go, and claude gets its per-agent copy back (the Audit's L1 on #541).
-    host.onGiveUp?.(name);
-  }
   const delay = timings.backoffMs[Math.min(host.giveUpLevel, timings.backoffMs.length - 1)];
   host.giveUpLevel += 1;
   if (host.retryTimer) clearTimeout(host.retryTimer);
@@ -155,6 +155,18 @@ function scheduleRestart(name: string, host: Host, env: { apiUrl: string; instan
     void startOne(name, host, env);
   }, delay);
   host.retryTimer.unref?.();
+  if (host.givenUp) return;
+  host.givenUp = true;
+  host.needsReturn = true;
+  console.warn(`[mcp-shared] ${name} ended ${RESTARTS_PER_MINUTE} times without staying healthy (last ${code}): given up for now, retried in ${delayText(delay)}`);
+  try {
+    // Its entries go, and claude gets its per-agent copy back (the Audit's L1 on #541).
+    host.onGiveUp?.(name);
+  } catch (err) {
+    // Asked for again if the retry fails too.
+    host.givenUp = false;
+    console.warn(`[mcp-shared] ${name}: claude's per-agent copy could not be written:`, err);
+  }
 }
 
 function startOne(name: string, host: Host, env: { apiUrl: string; instanceId: string }): Promise<boolean> {
@@ -165,11 +177,21 @@ function startOne(name: string, host: Host, env: { apiUrl: string; instanceId: s
     NODE_ENV: process.env.NODE_ENV, PATH: process.env.PATH ?? '', HOME: os.homedir(), ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
     ELECTRON_RUN_AS_NODE: '1', TARS_MCP_SHARED: '1', CLAUDE_MGR_API_URL: env.apiUrl, TARS_INSTANCE_ID: env.instanceId,
   };
-  const child: ChildProcess = spawn(process.execPath, [host.bundle], {
-    env: childEnv,
-    stdio: ['pipe', 'pipe', 'pipe'],
-    windowsHide: true,
-  });
+  let child: ChildProcess;
+  try {
+    child = spawn(process.execPath, [host.bundle], {
+      env: childEnv,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+  } catch (err) {
+    // Node throws some refusals of the system instead of emitting them: a death like any other.
+    console.warn(`[mcp-shared] ${name} did not start:`, err);
+    host.child = undefined;
+    host.target = undefined;
+    if (!host.stopping) scheduleRestart(name, host, env, null);
+    return Promise.resolve(false);
+  }
   host.child = child;
   host.target = undefined;
   if (host.healthyTimer) { clearTimeout(host.healthyTimer); host.healthyTimer = undefined; }
