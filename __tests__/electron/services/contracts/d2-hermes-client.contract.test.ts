@@ -26,6 +26,8 @@ const requests: Array<Record<string, unknown>> = [];
 
 /** A body per path for the 200 case, shaped like the gateway's own. */
 function okBody(url: string): unknown {
+  // A file read, in the form the gateway answers it (26/12): an answer without it is no longer taken for an empty file.
+  if (url.startsWith('/api/files/read')) return { data_url: 'data:text/markdown;base64,' };
   if (url.startsWith('/api/status')) return { version: '0.9.0', auth_required: false };
   if (url.includes('/kanban/board')) return { columns: [{ name: 'todo', tasks: [{ id: 't1', title: 'first' }] }] };
   if (url.includes('/kanban/tasks/') && url.endsWith('/comments')) return { ok: true };
