@@ -7,7 +7,7 @@ import { oneReadAtATime } from '@/lib/one-read-at-a-time';
 import { reasonOf } from '@/lib/traces-format';
 import { shareOnLine } from '@/lib/share-traces-line';
 import { runningWord } from '@/lib/upload-words';
-import { RECORDING_STOPPED, tracesApi, useRecordingStopped } from '@/components/Traces/hooks';
+import { tracesApi, useRecordingStopped } from '@/components/Traces/hooks';
 import { stateWord } from '@/components/Traces/UploadView';
 import { SettingsRow } from './SettingsRow';
 import { Toggle } from './Toggle';
@@ -182,7 +182,7 @@ export const SessionRecordingSection = () => {
   const deletionPending = owed || !!deleteValue?.running;
 
   const recordValue: { text: string; tone: Tone } | null = recordError ? { text: `not changed · ${recordError}`, tone: 'error' }
-    : recording && stopped ? { text: RECORDING_STOPPED, tone: 'waiting' } : null;
+    : recording && stopped ? { text: stopped, tone: 'waiting' } : null;
 
   const status = upload && shared ? stateWord(upload, settings?.uploadDeletedAt) : null;
   // No address and nothing else to say: one label, and Not available in the control column (frame 5.19).
@@ -208,7 +208,7 @@ export const SessionRecordingSection = () => {
   return (
     <>
       <SettingsRow
-        wrap={recording && stopped}
+        wrap={recording && !!stopped}
         label="Record sessions"
         description={recordValue ? <Value data-record-value="" text={recordValue.text} tone={recordValue.tone} /> : undefined}
         control={<Toggle label="Record sessions" enabled={recording} disabled={!settings || recordBusy} onChange={() => { void setRecord(); }} />}

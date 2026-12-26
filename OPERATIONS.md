@@ -1854,7 +1854,8 @@ the agents rather than raising the ceiling.
 - The free-space floor (BAC-1118, `services/recording-pause.ts`): recording stops when the disk the home is on has less
   than 5 GiB free, and is back by itself at 6 GiB. The space is read at each write and every 30 seconds. Agents get
   their answers all the same: a request is answered and not recorded. Every window hears each change
-  (`traces:recording`): the Traces page and Settings, General say « Recording stopped » until it is back. The system
+  (`traces:recording`): the Traces page and Settings, General say « Recording stopped » until it is back, with the
+  space free then, read again every 5 seconds. The system
   shows one notification for the stop and one for the return, and the user's phone hears the stop alone, once, through
   their Hermes when it is connected. `~/.tars/traces/recording-stopped.json`
   holds the time of the stop while it lasts: a restart between 5 and 6 GiB stays stopped. A session open then says so in its events (`recording-stopped`,

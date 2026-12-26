@@ -27,6 +27,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    twice, or hears the return too.
  * 7. The Traces page, open at the stop, goes on saying « recording on », or Settings says nothing under « Record
  *    sessions »; opened during the stop, after the restart, one of them does not say it; or it stays once recording is back.
+ *    Or the space it says is free is not the disk's: 4 GB, then 5.5 GB while it is still stopped.
  * The artefact: values.json (what the window heard, the notifications, the counts, what the phone got), the lines on the pages), screenshots, the logs.
  * To run it again: npx playwright test e2e/traces-recording-stops.spec.ts
  */
@@ -34,7 +35,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 const A = 'eeee5555-0000-4000-8000-000000001118';
 const EP = 'ep-0e1118';
 const GIB = 1024 ** 3;
-const STOPPED = 'Recording stopped: less than 5 GB is free on this disk. It is back by itself at 6 GB.';
+const stoppedAt = (free: string) => `Recording stopped: ${free} is free on this disk. It is back by itself at 6 GB.`;
 type State = { paused: boolean; since?: number; freeBytes: number | null; floorBytes: number; resumeBytes: number };
 type Entry = Record<string, unknown>;
 type Traces = Record<string, (...a: unknown[]) => Promise<unknown>>;
@@ -161,9 +162,9 @@ test('recording stops under 5 GiB, says it once, holds over a restart, and is ba
     expect(stopped.shown, 'one notification').toEqual([['Session recording stopped', 'Only 4.0 GB is free on this disk. Your agents keep working, but their sessions are not recorded until 6.0 GB is free.']]);
     expect(stopped.phone[0]).toContain('Session recording stopped. Only 4.0 GB is free on this disk.');
     expect(stopped.requests, 'nothing recorded while stopped').toBe(recorded);
-    await expect(line(), 'the page, open since before the stop').toHaveText(STOPPED, { timeout: 15_000 });
+    await expect(line(), 'the page, open since before the stop').toHaveText(stoppedAt('4.0 GB'), { timeout: 15_000 });
     await stepShot(page!, '01-stopped');
-    await expect(await inSettings(), 'Settings').toHaveText(STOPPED, { timeout: 15_000 });
+    await expect(await inSettings(), 'Settings').toHaveText(stoppedAt('4.0 GB'), { timeout: 15_000 });
     await stepShot(page!, '01-stopped-settings');
     await app!.close();
 
@@ -173,7 +174,7 @@ test('recording stops under 5 GiB, says it once, holds over a restart, and is ba
     const settingsFile = path.join(dir, 'app-settings.json');
     fs.writeFileSync(settingsFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(settingsFile, 'utf8')), newInterface: true }, null, 2));
     await start(2);
-    await expect(line(), 'the page opened during the stop').toHaveText(STOPPED, { timeout: 30_000 });
+    await expect(line(), 'the page opened during the stop').toHaveText(stoppedAt('5.5 GB'), { timeout: 30_000 });
     await stepShot(page!, '02-restarted-new-interface');
     await open();
     await task('Run the probe a third time.');

@@ -12,7 +12,7 @@ import { BACK_OFFICE_COPY_MANY, BACK_OFFICE_COPY_ONE, dayClockOf, marksOf, outco
 import { useEndpoints } from '@/hooks/useEndpoints';
 import { useElectronAgents } from '@/hooks/useElectron';
 import { StateLine } from './bits';
-import { RECORDING_STOPPED, tracesApi, useRecordingStopped, useTraceSessions, useTraceStats } from './hooks';
+import { tracesApi, useRecordingStopped, useTraceSessions, useTraceStats } from './hooks';
 import { ExportDialog } from './ExportDialog';
 
 type Range = '24h' | '7d' | '30d' | 'all';
@@ -73,7 +73,8 @@ export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string
     read();
     return tracesApi()?.onChanged(read);
   }, []);
-  const stopped = useRecordingStopped() && recording?.record === true;
+  const stopSentence = useRecordingStopped();
+  const stopped = recording?.record === true ? stopSentence : null;
   const { agents } = useElectronAgents();
   const [selected, setSelected] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<{ traceIds?: string[]; label: string; body: string } | null>(null);
@@ -121,7 +122,7 @@ export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string
       <section data-traces-empty className="border border-border bg-card px-[18px] py-[22px] space-y-1.5">
         <h2 className="font-serif text-lg leading-tight text-foreground">No sessions yet</h2>
         <p data-traces-empty-line className="font-mono text-[11px] text-muted-foreground">
-          {stopped ? <StateLine wrap word={RECORDING_STOPPED} tone="waiting" /> : line}
+          {stopped ? <StateLine wrap word={stopped} tone="waiting" /> : line}
         </p>
         <div className="pt-2">
           <Button variant="primary" onClick={onRecording}><Settings className="w-3.5 h-3.5" />General</Button>
@@ -141,7 +142,7 @@ export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string
     <div className="flex flex-col gap-2.5 flex-1 min-h-0">
       {recording && (
         <div data-traces-recording className="flex items-center gap-2 shrink-0">
-          {stopped ? <StateLine wrap word={RECORDING_STOPPED} tone="waiting" />
+          {stopped ? <StateLine wrap word={stopped} tone="waiting" />
             : <StateLine word={`recording ${recording.record ? 'on' : 'off'} · ${shared ? `shared with ${shared}` : 'not shared'}`} tone={recording.record ? 'running' : 'idle'} />}
         </div>
       )}
