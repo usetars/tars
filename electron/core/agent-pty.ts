@@ -5,6 +5,7 @@ import * as pty from 'node-pty';
 import { spawnPty } from './pty-spawn';
 import { managedCliEnv, readAppSettingsFromDisk } from '../providers/cli-provider';
 import { GROK_FOREIGN_SIGN_IN } from '../providers/grok-home';
+import { withoutToolsNote } from '../providers/cli-tools-note';
 import { chromeLaunchEnv } from '../services/chrome-without-asking';
 import { mintAgentToken, revokeTerminalToken, tarsInstanceId } from './agent-tokens';
 import { API_PORT } from '../constants';
@@ -185,6 +186,8 @@ export function spawnAgentPty(opts: {
 
   // What Tars could not set for this CLI, said in its terminal once it is up (below).
   const notes: string[] = [];
+  const toolsNote = agentId ? withoutToolsNote(opts.binaryName) : undefined;
+  if (toolsNote) notes.push(toolsNote);
   const spawnedAt = Date.now();
   const spawned = spawnPty(opts.shell, opts.args, {
     name: TERMINAL_NAME,

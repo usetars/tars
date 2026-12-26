@@ -1611,7 +1611,13 @@ mv ~/.tars ~/.tars.bak-$(date +%F)
 
 This drops agents, settings, the API token, the vault and the usage ledger. It does **not**
 undo what Tars wrote into `~/.claude/settings.json`, `~/.claude.json`, `~/.codex/config.toml`,
-`~/.gemini/settings.json` or `~/.grok/config.toml`: see the two sections below for those.
+`~/.gemini/settings.json` or `~/.grok/config.toml`: see the two sections below for those. Since
+2.1.3 Tars copies such a file beside itself before it first writes it, as
+`<name>.tars-backup-<date>`, with the file's own mode (`copyOnce`, `electron/utils/shared-file.ts`).
+It holds what the file held that day, Tars's older lines included, and its keys if it had any. One
+copy is ever made: while it is there no other is, and once you delete it the next write makes a new
+one. When it cannot be made, the file is not written. A file the CLI itself writes for Tars
+(`codex mcp add`, `gemini mcp add`) is not copied first.
 
 ---
 
@@ -2475,8 +2481,10 @@ Separate scripts from `hooks/gemini/`: `session-start.sh`, `user-prompt-submit.s
 `post-tool-use.sh`, `on-stop.sh`, `session-end.sh`, `notification.sh`.
 
 A file that is not strict JSON (a comment, a comma too many) is left as it is, and the log says
-`Gemini hooks not configured`: Tars then hears nothing of that agent's turns until the file is
-mended and Tars started again. Until 2.1.3 it was replaced by Tars's hooks alone on macOS and Linux.
+`Gemini hooks not configured`. If Tars's lines are not in it yet, the agent runs without Tars's
+tools and Tars hears nothing of its turns until the file is mended and Tars started again: its
+terminal says so as it starts, and why (`electron/providers/cli-tools-note.ts`, for Codex and Grok
+too). Until 2.1.3 the file was replaced by Tars's hooks alone on macOS and Linux.
 
 ### What the hooks do
 

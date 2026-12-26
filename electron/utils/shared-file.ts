@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { DATA_DIR } from '../constants';
 import { renameReplacingSync } from '../platform/rename-replacing';
 
 /** What updateSharedJsonSync did. */
@@ -50,6 +51,9 @@ const ATTEMPTS = 3;
  * files are read all the time; it is retried for about a second
  * (platform/rename-replacing.ts).
  *
+ * Before the first write the file is copied beside itself (copyOnce, below). `copy: false`: for a change that takes
+ * something out which no copy may keep (core/key-fragments.ts).
+ *
  * Every file written here ends with a newline, and is parsed again once
  * written: one that does not parse is replaced by what it held before (28/10:
  * ~/.codex/config.toml was left without its final newline, codex added its own
@@ -58,7 +62,7 @@ const ATTEMPTS = 3;
 export function updateSharedJsonSync<T>(
   filePath: string,
   update: (current: T | undefined) => T | undefined,
-  { createMode = 0o600 }: { createMode?: number } = {},
+  { createMode = 0o600, copy = true }: { createMode?: number; copy?: boolean } = {},
 ): SharedJsonOutcome {
   return replaceShared(filePath, before => {
     let current: T | undefined;
@@ -79,7 +83,7 @@ export function updateSharedJsonSync<T>(
     if (next === undefined) return 'unchanged';
     const contents = JSON.stringify(next, null, 2);
     return contents === unchanged ? 'unchanged' : { write: `${contents}\n` };
-  }, createMode, parsesAsJson);
+  }, createMode, parsesAsJson, copy);
 }
 
 const parsesAsJson = (text: string) => { JSON.parse(text); };
@@ -121,16 +125,57 @@ export function writeSharedJsonSync(filePath: string, value: unknown, { createMo
   return replaceShared(filePath, before => (before === text ? 'unchanged' : { write: text }), createMode, parsesAsJson);
 }
 
+/** The files the last write left as they were, and why: an outcome, or an error's code. Forgotten once written. */
+const left = new Map<string, string>();
+/** Why Tars left this file as it was, when it did (providers/cli-tools-note.ts says it to the agent's user). */
+export const sharedFileLeft = (filePath: string): string | undefined => left.get(filePath);
+
+function replaceShared(...args: Parameters<typeof replaceOrLeave>): SharedJsonOutcome {
+  try {
+    const outcome = replaceOrLeave(...args);
+    if (outcome === 'written') left.delete(args[0]);
+    else if (outcome !== 'unchanged') left.set(args[0], outcome);
+    return outcome;
+  } catch (err) {
+    left.set(args[0], (err as NodeJS.ErrnoException).code ?? 'an error');
+    throw err;
+  }
+}
+
+/**
+ * Another program's file, copied beside itself before Tars first writes it: `<name>.tars-backup-<date>`, with the
+ * file's mode, since it may hold a key. Once: a copy of that name there, whatever its date, is what says it was made.
+ * Made under another name and read again before it gets its own, so that a copy cut short is never taken for one.
+ * False when the file changed meanwhile; throws when it cannot be made, and the file is then not written.
+ */
+function copyOnce(target: string, before: string, mode: number): boolean {
+  const name = `${target}.tars-backup-`;
+  if (fs.readdirSync(path.dirname(target)).some(entry => entry.startsWith(path.basename(name)))) return true;
+  const tmp = `${target}.tars-${process.pid}.copy.tmp`;
+  try {
+    fs.copyFileSync(target, tmp, fs.constants.COPYFILE_EXCL);
+    fs.chmodSync(tmp, mode);
+    if (fs.readFileSync(tmp, 'utf-8') !== before) return false;
+    fs.renameSync(tmp, name + new Date().toISOString().slice(0, 10));
+    return true;
+  } finally {
+    removeTemp(tmp);
+  }
+}
+
 /**
  * The loop both share. `next` reads the file's text (undefined: there is none) and says what to write, or that
  * nothing is to be; it runs again from the file as it is now if the file changed while the new one was written.
  */
-function replaceShared(
+function replaceOrLeave(
   filePath: string,
   next: (before: string | undefined) => { write: string } | 'unchanged' | 'unreadable' | 'refused',
   createMode: number,
   parse?: (text: string) => unknown,
+  copy = true,
 ): SharedJsonOutcome {
+  // Nothing to copy of a file of Tars's own, in its data folder.
+  const copied = copy && !filePath.startsWith(DATA_DIR + path.sep);
   // The file a link points at, so the rename replaces it and not the link.
   const target = fs.existsSync(filePath) ? fs.realpathSync(filePath) : filePath;
 
@@ -146,7 +191,8 @@ function replaceShared(
       if (!fs.existsSync(path.dirname(target))) fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(tmp, outcome.write, { mode });
 
-      if (readIfPresent(target) !== before) {
+      const kept = !copied || !before?.trim() || copyOnce(target, before, mode);
+      if (!kept || readIfPresent(target) !== before) {
         // Written to while this was being prepared: start again from that.
         removeTemp(tmp);
         continue;
