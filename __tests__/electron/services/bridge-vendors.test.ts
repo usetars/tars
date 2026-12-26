@@ -479,6 +479,21 @@ describe('what an agent is told when a service gives no answer', () => {
     }
   });
 
+  it('W13. such an error after some words does not pass for the end of the answer', async () => {
+    const at = chat(ONE_ADDRESS[0][2]);
+    const words = 'data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n';
+    for (const error of [`{"code":"Throttled","message":"slow down, ${KEYS.nvidiaApiKey}"}`, '{"choices":[],"message":"slow down"}']) {
+      says = { [at]: { body: `${words}data: ${error}\n\ndata: [DONE]\n\n`, type: 'text/event-stream' } };
+      const text = (await streamed('nvidia')).text;
+      expect(events(text).at(-1), error).toMatchObject({ event: 'error', data: { error: { message: expect.stringContaining('slow down') } } });
+      expect(text).not.toContain('event: message_stop');
+      expect(text).not.toContain('key-of-');
+    }
+    // The count of tokens that ends a stream has no choice either, and is no error.
+    says = { [at]: { body: `${words}data: {"choices":[],"usage":{"completion_tokens":3}}\n\ndata: [DONE]\n\n`, type: 'text/event-stream' } };
+    expect(events((await streamed('nvidia')).text).at(-1)).toMatchObject({ event: 'message_stop' });
+  });
+
   it('W18. a connection cut in the middle of an answer is told, streamed or not', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const at = chat(ONE_ADDRESS[0][2]);
