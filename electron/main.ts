@@ -1361,7 +1361,8 @@ app.whenReady().then(async () => {
 
   // Registration only has to finish before an agent starts, not before the
   // window paints. It used to hold the main thread through the first render.
-  void setupMcpOrchestrator(appSettings).catch(err =>
+  // Settings that could not be read say nothing of the user's own server: its entry is left (dead-mcp-servers.ts).
+  void setupMcpOrchestrator(settingsOnDisk.unreadSettings() ? undefined : appSettings).catch(err =>
     console.error('MCP registration failed:', err));
   setupMemoryBackends(appSettings);
   await configureStatusHooks();
