@@ -2169,10 +2169,11 @@ session ran. What leaves, and who decides:
   Registering again is the user's own act.
 - A consent stands only while its own file, `~/.tars-private/traces-upload-consent` (0600, no agent is handed it),
   holds the very time the settings say. Giving it writes that file, then the settings; either failing answers the
-  window with the reason, and nothing is given.
+  window with the reason, nothing is given, and that file holds again what it held. While the settings or that file
+  cannot be read, giving it is refused before either is written.
   A file that is there and cannot be read (its rights, another program holding it) says neither yes nor no: nothing is
-  sent while it lasts, no consent is taken back, no deletion is asked, the window says so, and sending goes on once it
-  reads.
+  sent while it lasts, no consent is taken back, no deletion is asked, the window says so in place of Off, and sending
+  goes on once it reads.
   A withdrawal holds in memory at once, then unlinks that file, or else
   empties it, then writes the settings. Measured on macOS 26 (APFS): a full volume refuses a write, a rename and a
   truncate but takes an unlink, and a folder that may not be written refuses an unlink but takes a truncate. A start

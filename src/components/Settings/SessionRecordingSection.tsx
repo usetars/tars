@@ -187,6 +187,8 @@ export const SessionRecordingSection = () => {
       : status ? { text: `on · ${status.word}`, tone: status.tone }
         : !address ? null
         : owed ? { text: SHARE_OWED, tone: 'waiting', sentence: true }
+        // Not turned off: main cannot read the consent or the settings, and says so in its own words.
+        : upload.unsavedKind === 'unread' && upload.unsaved ? { text: upload.unsaved, tone: 'waiting', sentence: true }
           : { text: SHARE_OFF, tone: 'idle', sentence: true };
   const shareToggle = (
     <span title={!shared ? whyNot : undefined} className="inline-flex">
