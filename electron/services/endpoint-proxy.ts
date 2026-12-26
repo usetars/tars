@@ -16,8 +16,9 @@ import { requestTiming, type RequestTiming } from './server-timing';
  *   per request: it never reaches a harness, an environment, a config file, a log or a record.
  * - When the endpoint asks for them (its "send session headers" option, off by default, since they name the agent and
  *   its session to the endpoint), it adds `X-Session-Id` (the trace id) and `X-Agent-Id`, overwriting any a harness
- *   sent; off, a harness's own go through as they are. With them, and only when the owner also turned on the
- *   endpoint's install header, `X-Install-Id`: the install's back-office id, while it is registered (never after a
+ *   sent; off, a harness's own go through as they are. Both are chosen as each try leaves, on its connection, never
+ *   when the request came: it may have been held for minutes, and what the owner turned off meanwhile holds. With
+ *   them, and only when the owner also turned on the endpoint's install header, `X-Install-Id`: the install's back-office id, while it is registered (never after a
  *   deletion), so that a deletion of the whole install can reach the endpoint's own copy. A harness's own X-Install-Id
  *   is always dropped. The endpoint's extra headers (a small fixed map the owner
  *   sets, never a credential: agents can read it) go with every request, over a harness's header of the same name;
@@ -88,7 +89,7 @@ export interface ProxyDeps {
   targetOf(endpointId: string): ProxyTarget | { refused: { status: number; type: string; message: string } };
   /**
    * What the endpoint may be told of a session, when its target asks for it (all, by default): its number
-   * (X-Session-Id), and its agent with the install.
+   * (X-Session-Id), and its agent with the install. Asked as each try leaves.
    */
   namesSession?(traceId: string): { session: boolean; agent: boolean };
   record?(rec: WireRecord): void;
@@ -160,9 +161,12 @@ export const DEFAULT_MAX_BODY = 16 * 1024 * 1024;
  * whatever the endpoint's switches: no harness names an install.
  */
 export const INSTALL_HEADER = 'X-Install-Id';
-/** Request headers never forwarded as the harness sent them: the hop's own, its credential, and an install id. */
+/**
+ * Request headers never forwarded as the harness sent them: the hop's own, its credential, and an install id. `Expect`
+ * is the hop's too: Tars has the whole body, and Node writes a request that has it before its last headers are chosen.
+ */
 const DROP_REQUEST = new Set(['host', 'connection', 'keep-alive', 'proxy-authorization', 'proxy-connection', 'te', 'trailer',
-  'transfer-encoding', 'upgrade', 'authorization', 'x-api-key', 'content-length', 'accept-encoding', INSTALL_HEADER.toLowerCase()]);
+  'transfer-encoding', 'upgrade', 'expect', 'authorization', 'x-api-key', 'content-length', 'accept-encoding', INSTALL_HEADER.toLowerCase()]);
 /** Set by Tars when the endpoint asks for them, never a harness's then. */
 const SESSION_HEADERS = new Set(['x-session-id', 'x-agent-id']);
 /**
@@ -228,8 +232,9 @@ interface UpstreamReply { res: http.IncomingMessage; sentAt: number; headersAt: 
 /**
  * `onConnected` is called once the connection is up, its TLS handshake included, and before the first byte of the
  * request leaves: until then Node keeps the request. A connection taken back from the pool is up from the start.
+ * `lastHeaders` is read at that same moment, and its headers go over those of the same name.
  */
-function sendUpstream(url: URL, method: string, headers: http.OutgoingHttpHeaders, body: Buffer, signal: AbortSignal, now: () => number, connectLimitMs: number, onConnected: () => void): Promise<UpstreamReply> {
+function sendUpstream(url: URL, method: string, headers: http.OutgoingHttpHeaders, lastHeaders: () => Record<string, string>, body: Buffer, signal: AbortSignal, now: () => number, connectLimitMs: number, onConnected: () => void): Promise<UpstreamReply> {
   return new Promise((resolve, reject) => {
     const secure = url.protocol === 'https:';
     const lib = secure ? https : http;
@@ -244,14 +249,24 @@ function sendUpstream(url: URL, method: string, headers: http.OutgoingHttpHeader
     const limit = setInterval(() => {
       if (++ticks >= CONNECT_TICKS) req.destroy(Object.assign(new Error('The connection was not made in time'), { code: 'ETIMEDOUT' }));
     }, connectLimitMs / CONNECT_TICKS);
-    const connected = () => { clearInterval(limit); onConnected(); };
+    const leave = () => {
+      try {
+        for (const [name, value] of Object.entries(lastHeaders())) req.setHeader(name, value);
+      } catch (err) {
+        // In a connection's event: thrown from here, it would end Tars.
+        req.destroy(err as Error);
+        return;
+      }
+      req.end(body.length ? body : undefined);
+    };
+    const connected = () => { clearInterval(limit); onConnected(); leave(); };
     req.on('socket', (socket) => {
       if (socket.connecting) socket.once(secure ? 'secureConnect' : 'connect', connected);
-      // One already destroyed failed before this request was written to it.
       else if (!socket.destroyed) connected();
+      // One already destroyed failed before this request was written to it: written now, it says so.
+      else leave();
     });
     req.on('error', (err) => { clearInterval(limit); reject(err); });
-    req.end(body.length ? body : undefined);
   });
 }
 
@@ -323,15 +338,22 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
 
     // As the request goes on: one that left while its session was not recorded is not recorded once it is.
     const recorded = session.traced;
-    const asked = !!target.sendSessionHeaders;
-    const named = (asked && deps.namesSession?.(session.traceId)) || { session: asked, agent: asked };
-    const ours = new Set([...(named.session ? ['x-session-id'] : []), ...(named.agent ? ['x-agent-id'] : [])]);
+    // What this try says of the session, as the owner's switches stand when it leaves.
+    const sessionHeaders = (): Record<string, string> => {
+      const t = deps.targetOf(session.endpointId);
+      if ('refused' in t || !t.sendSessionHeaders) return {};
+      const named = deps.namesSession?.(session.traceId) ?? { session: true, agent: true };
+      return {
+        ...(named.session ? { 'x-session-id': session.traceId } : {}),
+        ...(named.agent ? { 'x-agent-id': session.agentId, ...(t.installId ? { [INSTALL_HEADER]: t.installId } : {}) } : {}),
+      };
+    };
 
     const upstreamUrl = new URL(`${target.baseUrl.replace(/\/+$/, '')}${pathname.slice('/v1'.length)}${url.search}`);
     const headers: http.OutgoingHttpHeaders = {};
     for (const [name, value] of Object.entries(req.headers)) {
       const lower = name.toLowerCase();
-      if (value !== undefined && !DROP_REQUEST.has(lower) && !ours.has(lower)) headers[name] = value;
+      if (value !== undefined && !DROP_REQUEST.has(lower)) headers[name] = value;
     }
     // The endpoint's own extra headers, over a harness's header of the same name.
     for (const [name, value] of Object.entries(target.extraHeaders ?? {})) {
@@ -342,11 +364,6 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
     if (target.key) {
       if (presented.form === 'x-api-key') headers['x-api-key'] = target.key;
       else headers.authorization = `Bearer ${target.key}`;
-    }
-    if (named.session) headers['x-session-id'] = session.traceId;
-    if (named.agent) {
-      headers['x-agent-id'] = session.agentId;
-      if (target.installId) headers[INSTALL_HEADER] = target.installId;
     }
     headers['accept-encoding'] = 'identity';
     if (req.method !== 'GET') headers['content-length'] = String(body.length);
@@ -383,7 +400,7 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
       /** Whether a byte of the request may have left on this attempt. */
       let mayHaveLeft = false;
       try {
-        reply = await sendUpstream(upstreamUrl, req.method!, headers, body, controller.signal, now, connectLimitMs, () => { mayHaveLeft = true; });
+        reply = await sendUpstream(upstreamUrl, req.method!, headers, sessionHeaders, body, controller.signal, now, connectLimitMs, () => { mayHaveLeft = true; });
       } catch (err) {
         failure = err as NodeJS.ErrnoException;
       }

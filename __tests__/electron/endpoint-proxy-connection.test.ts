@@ -53,6 +53,8 @@ import { heldPort } from '../setup/held-port';
  * 18. Sharing turned off, or the install deleted, or the endpoint refused meanwhile: the ids still go; or the harness's
  *     own X-Session-Id, which Tars's had replaced, does not come back.
  * 19. What tells the ids fails at that moment: the error is thrown out of a connection's event, and ends Tars.
+ * 20. A harness sends `Expect: 100-continue`: Node writes the headers before the connection, the ids cannot be added
+ *     any more, and the request fails.
  */
 
 const SESSION: ProxySession = { token: 'tok-agent-1', traceId: 'trace-01', agentId: 'agent-1', endpointId: 'ep-000001', traced: true };
@@ -396,6 +398,18 @@ describe('what a request says of its session', () => {
     expect(await own()).toBe(502);
     expect(ids).toEqual([]);
     expect(sleeps).toEqual([]);
+  });
+
+  it('20: a harness that waits for a 100 before its body gets its answer, and the ids go', async () => {
+    await startProxy({}, naming);
+    const status = await new Promise((resolve, reject) => {
+      const req = http.request(`${base}/v1/responses`, { method: 'POST', headers: { Expect: '100-continue', 'Content-Length': 2, Authorization: `Bearer ${SESSION.token}` } }, res => { res.resume(); resolve(res.statusCode); });
+      req.on('continue', () => req.end('{}'));
+      req.on('error', reject);
+    });
+    expect(status).toBe(200);
+    expect(ids).toEqual([all]);
+    expect(up.bodies).toEqual(['{}']);
   });
 });
 
