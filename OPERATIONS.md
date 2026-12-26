@@ -1482,6 +1482,15 @@ backup's agents back: to start with none, quit Tars and delete `agents.backup.js
 back on a damaged file does not have this guard: with no backup it writes an empty list over it, so copy
 `agents.json` elsewhere before going back.
 
+The same rule holds for the settings (`~/.tars/app-settings.json`), the keys (`settings-secrets.json` and
+`sentry-token` in `~/.tars-private`), the waiting tasks (`agent-queues.json`), the key of the lessons
+(`lessons-key.sealed`), the super chat (`overseer.json`) and the consent to share (`traces-upload-consent`):
+only a file that is not there starts afresh (`electron/utils/kept-file.ts`). One that cannot be read (its rights,
+another program holding it) is never written over; Tars reads it again by itself, and what it holds comes back
+without a restart. A setting or a key changed meanwhile is refused with the reason, and joins the rest then. A damaged
+one is copied to `<file>.unreadable-<time>` in `~/.tars-private` before it is written again. Two exceptions, on
+purpose: a damaged key of the lessons is left as it is, and an emptied consent means no.
+
 If the fleet comes back empty:
 
 ```bash
