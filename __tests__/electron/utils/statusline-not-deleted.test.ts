@@ -14,6 +14,13 @@ import * as path from 'path';
  * the app started, nine after, and no save involved.
  *
  * The file is written here in a temp HOME. The live one is never opened.
+ *
+ * At a start (26/12), the ways it can fail, written before the code:
+ * S1. With Tars's status line on, the one a person set since is replaced at the next start of Tars, nothing said. The
+ *     start is there to refresh Tars's own, not to choose again.
+ * S2. Over-correction: Tars's own is no longer refreshed: the form of an older version, the one that names the data
+ *     folder of before 2.0.4, or none at all.
+ * S3. The start does not say that it is one, and S1 stays.
  */
 
 const { tmpHome, tmpData } = vi.hoisted(() => {
@@ -153,6 +160,33 @@ describe('turning it on', () => {
   });
 });
 
+describe('at a start, with Tars\'s status line on', () => {
+  const start = async () => (await load()).enableStatusLine({ atStart: true });
+
+  it.each([
+    ['a script', { type: 'command', command: '/Users/you/bin/my-own-statusline.sh', padding: 0 }],
+    ['a script of the same name elsewhere', { type: 'command', command: '/Users/you/.claude/statusline.sh' }],
+    ['a line of shell', { type: 'command', command: `${OUR_SCRIPT} | tr a-z A-Z` }],
+  ])('S1. leaves the person\'s own: %s', async (_what, theirs) => {
+    write(settingsWith(theirs));
+    const before = fs.readFileSync(SETTINGS, 'utf-8');
+    await start();
+    expect(fs.readFileSync(SETTINGS, 'utf-8')).toBe(before);
+  });
+
+  it.each<[string, unknown]>([
+    ['none', undefined],
+    ['its own as it is', { type: 'command', command: OUR_COMMAND, padding: 1 }],
+    ['the one of the folder of before 2.0.4', { type: 'command', command: path.join(tmpHome, '.dorothy', 'statusline.sh'), padding: 1 }],
+    ['its own, unquoted, as before 2.1.0', { type: 'command', command: OUR_SCRIPT, padding: 1 }],
+  ])('S2. sets Tars\'s over %s', async (_what, before) => {
+    write(settingsWith(before));
+    await start();
+    expect(onDisk().statusLine).toEqual({ type: 'command', command: OUR_COMMAND, padding: 1 });
+    expect(onDisk().model).toBe('opus');
+  });
+});
+
 /**
  * The other half of the fix, which is a default that has to stay absent.
  *
@@ -166,6 +200,11 @@ describe('the startup sync', () => {
 
   it('does not default statusLineEnabled, so absent stays unchosen', () => {
     expect(mainSource()).not.toMatch(/statusLineEnabled:\s*(true|false)/);
+  });
+
+  it('S3. says that it is a start', () => {
+    expect(mainSource()).toContain('enableStatusLine({ atStart: true })');
+    expect(mainSource()).not.toContain('enableStatusLine()');
   });
 
   it('acts only on an explicit choice, never on an absent one', () => {
