@@ -67,44 +67,15 @@ export class LocalTraceDb extends TraceStore {
 
   *sweeping(o: Parameters<TraceStore['sweep']>[0]): Pieces<ReturnType<TraceStore['sweep']>> {
     yield* this.counted();
-    let deleted = 0;
-    for (;;) {
-      const step = yield* this.unlocked(() => this.sweepStep(o));
-      deleted += step.deleted;
-      if (!step.more) return { deleted, bodiesDropped: step.bodiesDropped };
+    for (let deleted = 0; ; deleted++) {
+      if (!(yield* this.unlocked(() => this.sweepStep(o))).deleted) return { deleted };
       yield;
     }
   }
 
-  /**
-   * The sessions a sweep by these limits would delete now, and when the first and the last of them started: nothing is
-   * deleted, or written (BAC-1231). A blob several sessions hold is freed by the last of them to go, so the sessions are
-   * read from the last to the first; that is asked of a store over its cap only.
-   */
+  /** The sessions a sweep by these limits would delete now: nothing is deleted, or written (BAC-1231). */
   wouldDelete(o: SweepLimits): WouldDelete {
-    return whole(this.foreseeing(o));
-  }
-
-  *foreseeing(o: SweepLimits): Pieces<WouldDelete> {
-    yield* this.counted();
-    const { ended, open } = yield* this.unlocked(() => this.sweepOrder(o));
-    let going = ended.filter(s => s.expired).length;
-    let left = this.bytes() ?? 0;
-    if (left > o.capBytes) {
-      const others = new Set<string>();
-      const freed = new Map<string, number>();
-      for (const traceId of [...open, ...ended.map(s => s.traceId).reverse()]) {
-        freed.set(traceId, yield* this.unlocked(() => this.freedBy(traceId, others)));
-        yield;
-      }
-      ended.forEach((s, i) => {
-        if (i > going || (i === going && left <= o.capBytes)) return;
-        left -= freed.get(s.traceId) ?? 0;
-        if (i === going) going++;
-      });
-    }
-    const starts = ended.slice(0, going).map(s => s.startedAt);
-    return { sessions: going, from: going ? starts.reduce((a, b) => Math.min(a, b)) : 0, to: going ? starts.reduce((a, b) => Math.max(a, b)) : 0 };
+    return this.expiredBy(o);
   }
 
   *removing(sel: Parameters<TraceStore['remove']>[0]): Pieces<ReturnType<TraceStore['remove']>> {
@@ -179,4 +150,4 @@ function whole<T>(pieces: Pieces<T>): T {
 }
 
 /** The calls cut in pieces, by name, and the generator that does each. */
-export const LONG = { stats: 'counting', sweep: 'sweeping', wouldDelete: 'foreseeing', remove: 'removing', keptLeftOut: 'countingLeftOut', leftOutOf: 'findingLeftOut', exportTo: 'exporting', readQueued: 'readingQueued' } as const;
+export const LONG = { stats: 'counting', sweep: 'sweeping', remove: 'removing', keptLeftOut: 'countingLeftOut', leftOutOf: 'findingLeftOut', exportTo: 'exporting', readQueued: 'readingQueued' } as const;

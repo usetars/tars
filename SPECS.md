@@ -419,12 +419,11 @@ the owner leaves out stops its running sessions the same way.
 The trace store lives on a thread of its own (`trace-db.ts`, `trace-db-worker.ts`), which alone opens
 `~/.tars/traces/traces.db`: the main thread sends it one message per call and never waits for it, so the window answers
 while agents work, whatever the store's size. Its size is kept as it is written, by the store's own triggers, never
-summed; a store an earlier Tars wrote is counted once, a piece at a time, on that thread. The cap is held
-on what 2.1.1 counted: the contents, 512 bytes per request, the tool calls and the file versions kept. The links from
-each request to its messages are left out, though they are most of the file, so an update never makes a session go
-sooner; each request keeps their weight (`link_bytes`). At the cap, the ended sessions go in three groups, the oldest
-first in each: those the back-office holds in full, then those it holds in part, then those never sent. A send only
-begun counts as never sent.
+summed; a store an earlier Tars wrote is counted once, a piece at a time, on that thread. That size is
+what 2.1.1 counted: the contents, 512 bytes per request, the tool calls and the file versions kept. The links from
+each request to its messages are left out, though they are most of the file; each request keeps their weight
+(`link_bytes`). It deletes nothing and stops nothing: a session goes by its days, or by the user's delete. An earlier
+Tars opened later goes by the same count and by its own size cap.
 
 `~/.tars/traces/traces.db` holds one row per terminal session:
 - turns open on a user instruction, never on a tool result or a harness's reminder, and side calls (a title, a memory
@@ -540,7 +539,7 @@ begun counts as never sent.
   `CommandExecution` items and output lines (measured), pi 1.3.0's and 1.5.2's `toolResult` lines (read in their
   code). A line read late, after its request or the session's end, still lands on the session it happened in, and
   moves its change sequence; one outside every session of the agent is dropped. Each call's row weighs in the store's
-  size and its session's bytes, by its id and its facts, so the cap counts it. Qwen Code's and opencode's (measured:
+  size and its session's bytes, by its id and its facts. Qwen Code's and opencode's (measured:
   0.25.2, 1.19.6) are read by a follower of their own (`services/harness-tool-logs.ts`), every 2 s while a traced
   session of theirs runs and 30 s after its end: Qwen Code's chat file of the agent's session (its `qwen-code.tool_call`
   telemetry and `tool_result` lines; its session id, posted by the agent's hooks, a plain id before it joins the path),
@@ -566,7 +565,7 @@ begun counts as never sent.
   the default branch, keeps its lines. A file the snapshot cannot read is there and unknown, never deleted. Only
   reads touch the checkout (safeGit, `--no-optional-locks`: no index refresh, no lock, no object written), each
   bounded; what failed or timed out is null, never 0. The file versions kept to count survival stay in the store,
-  local, counted against the cap and deleted with the session;
+  local, and deleted with the session;
 - the gates' verdicts (`gate-verdicts.ts`): QA's, the Audit's or CI's merge or no_merge on a pull request's head.
   - **Who records:** `qa` and `audit` by the agent that gates, through the MCP tool `record_verdict`
     (`POST /api/verdicts`), with its own token, in its own name, for its own project, with its name and role from the
@@ -624,13 +623,14 @@ begun counts as never sent.
   transcript line (among its 64 newest); one no log names stays, from the wire. A session keeps its newest 200
   compactions and counts the rest (`compactionsOmitted`).
 
-Retention and a size cap come from Settings, or the owner keeps every session and Tars deletes none by itself. What
-may delete recorded sessions (a limit lowered, that choice taken back) is counted first and waits for a confirmation
+A retention of 30 days comes with the settings, or the owner keeps every session and Tars deletes none by itself. No
+size does: recording stops under 5 GiB free (`services/recording-pause.ts`), and nothing is deleted for room. What
+may delete recorded sessions (the days lowered, that choice taken back) is counted first and waits for a confirmation
 of the count (`services/trace-limits.ts`, `services/trace-db-local.ts` `wouldDelete`). The back-office reads it through `window.electronAPI.traces`. An external
 reader reads it through `GET /api/traces/*`, with its own token, as the reader's trace format tables.
 
 A deleted session leaves a tombstone, written in the same transaction as the delete: its id, why it went (`user`,
-`retention` or `cap`) and when, nothing of its content. The reader lists them from a cursor at
+`retention`, or `cap` from a Tars before 2.1.3) and when, nothing of its content. The reader lists them from a cursor at
 `GET /api/traces/deletions` (`{ deletions: [{ sessionId, reason, at }], nextCursor, more }`, the back-office's deletions
 feed's shape, one install), so it deletes its own copies. A tombstone is kept 365 days, then pruned by the hourly
 sweep, but one whose per-session delete is still owed to the back-office (below) stays until it is sent.
@@ -717,8 +717,8 @@ upload state says so (`deletion`: `running` and `nextTryAt`). Any other answer i
 asked again by itself. A session sent and then deleted here, by the user or by retention, is owed a `DELETE
 /v1/sessions/{sessionId}`: sent first in each pass, retried as every other call, with the install's token to the
 install it went to, at the address set. It goes with sharing off too, since it carries only the id of a session the
-back-office already holds, and never while a whole deletion is owed or under way. A session the cap removes is not
-deleted there: the cap is this disk's room, not a decision about the data. A session counts as sent from its first
+back-office already holds, and never while a whole deletion is owed or under way. A session the size
+cap of a Tars before 2.1.3 removed is not deleted there: it was this disk's room, not a decision about the data. A session counts as sent from its first
 upload call (an upload mark at sequence 0, written before it, which the sent count leaves out), so one deleted while
 its batches land, or after a pass that failed half way, is owed its delete too; no mark is written for a session that
 is gone. A new install, a whole deletion that went through, or an install that is gone (forgotten by the back-office,
@@ -1679,7 +1679,7 @@ Consumed surfaces: `/api/memory` (files, state, session search, source `hermes` 
 | `/review` | Review | What the agents actually changed. Since 2.0.4 the left column lists every repository of every project as main's scan finds them (`src/components/Review/`): a project that is one repository shows its working trees with their agents, a folder of repositories each with its branch and what changed, a folder with no git explained when picked, a folder gone said once (the removal of a project added by hand whose folder is gone, drawn, waits for 2.0.5: `fs:list-projects` leaves such a project out), and a search over every repository and changed file opens a repository or a file. Before, a per-worktree column, with the projects added in Tars that no agent works in. Then the changed-file list with add/delete counts read without the patches (`review:diff` with `listOnly`), a file's own patch once it is picked (`review:file`), cut at 4000 lines with a note, a file's read error said; with no file picked the panel asks for one. Refresh rereads the list. Replaced a 20-line `git diff --stat`. Since 2.0.4 every repository of every project: `review:repositories(projectPath)` answers a project's last scan at once and, with `refresh` or never scanned, a scan whose `review:repositories:event`s say each repository as it is found (`found`), each one's branch, changed files with their lines, base and commits ahead, and the agents working there (`repository`), the folders read (`progress`), and the project's state with the folders it skipped and why (`done`: `repository`, `repositories`, `no-git`, `gone`, or `unreachable` for a drive that is not there). The scan reads the whole folder with no depth or count limit, past `node_modules`, `.git`, `.worktrees`, `.claude/worktrees` and hidden folders, follows no link, does not look inside a repository, and reads four repositories at a time through safe-git (`services/review-repositories.ts`). `review:search(query)` matches every repository's name and path in its project and every changed file's path, case aside, in every project Tars knows, with no limit, in `review:search:event` batches of about 200, grouped by repository; `review:cancel(id)` stops a scan or a search | `Review · dark`, `Review · light`, `Review · states` |
 | `/logs` | Logs | One search box for the whole fleet, over each agent's output as its terminal shows it (the live mirror, else its kept output replayed headless), a Claude agent's transcript first, since a full-screen session keeps no history. Plain substring, or `/regex/` when delimited | `Logs · dark` |
 | `/usage` | Usage | Cost and tokens over one timeframe chosen in the header (24 hours, 14 days, 12 weeks, 12 months): four tiles, the provider rows, and cost, token and message charts on the same bars, then each task's own and total cost, or by agent each agent's, with the averages per agent and per model. Budget rows stay month to date and rate windows live. See §6, On the page | `Usage · dark` (14 days) / `· light` (12 months) / `· daily messages` / `· last 24 hours` / `· cost per task` / `· cost per agent` |
-| `/traces` | Traces | The sessions Tars recorded for agents on an inference endpoint that allows it (`src/components/Traces/`), over IPC only (`window.electronAPI.traces`): the figures (sessions, requests, storage against the cap, days kept), the sessions newest first, 50 at a time, filtered by project, harness, model, endpoint and date, with their totals; a session's turns by author, a turn's requests (TTFT, total, status, finish, tokens, the upstream id, a request held while its endpoint paused) and what one request sent and produced, part by part; Export, through main's save dialog, and a General button to Settings, General, Session recording. Empty, it says which switches are on | `Traces · sessions`, `· a session's turns`, their states |
+| `/traces` | Traces | The sessions Tars recorded for agents on an inference endpoint that allows it (`src/components/Traces/`), over IPC only (`window.electronAPI.traces`): the figures (sessions, requests, storage, days kept), the sessions newest first, 50 at a time, filtered by project, harness, model, endpoint and date, with their totals; a session's turns by author, a turn's requests (TTFT, total, status, finish, tokens, the upstream id, a request held while its endpoint paused) and what one request sent and produced, part by part; Export, through main's save dialog, and a General button to Settings, General, Session recording. Empty, it says which switches are on | `Traces · sessions`, `· a session's turns`, their states |
 | `/memory` | Brain | The six sources of §5, in three tabs: Projects (native `~/.claude/projects/*/memory/` files, editable), Agents (every project, one box holding its memory files, which lists them when clicked and opens each, its agents, the AGENTS.md and CLAUDE.md files, each named in its project, and the tools they share, as boxes in rings, each ring a band of boxes laid like bricks so the drawing grows with the square root of its boxes, `src/lib/graph-layout.ts`; fitted to the canvas, never past 100 %, 24px beside it and, above and below, clear of the zoom controls and the legend (52px and 56px across the whole width), when it opens, when the canvas is resized, when the graph is rebuilt and from fit, the canvas scrolling only when the graph is larger than it; zoom from that fit, or 25 %, to 200 %; a drag off the boxes pans it), Backends (probed status) | `Brain · Projects` / `· Agents` / `· Agents · fifty agents, fitted` / `· Agents · a project's memory files` / `· Backends` |
 | `/vault` | Vault | What agents produce: each project's reports and tools (2.0.4), and the documents made here, in SQLite. Their memory lives in Brain, not here | `Vault · dark`, `Vault · project folders · a report` and its states |
 | `/skills` | Extensions | Two tabs: Skills and Plugins, with marketplace fetch and an install terminal | `Extensions · Skills` / `· Plugins` |

@@ -1,7 +1,9 @@
 /**
- * What may delete a recorded session without its owner asking for it (BAC-1231): a number of days, a cap, or nothing at
- * all, when the owner keeps every session (`keepAll`).
+ * What may delete a recorded session without its owner asking for it (BAC-1231): a number of days, or nothing at all,
+ * when the owner keeps every session (`keepAll`).
  *
+ * - **The size deletes nothing.** `capBytes`, the size cap of a Tars before 2.1.3, is kept in the settings as it is
+ *   found, for such a Tars opened later, which still deletes by it. Nothing here goes by it.
  * - **An answer that cannot be read keeps everything.** A choice that is neither on nor off, a number that is none, a
  *   settings file that is gone, broken or silent about the traces: none of them is the owner's word for deleting.
  * - **The previous Tars reads the two numbers alone.** While every session is kept they are written so high that it
@@ -85,5 +87,5 @@ export function changedLimits(now: TraceLimits, patch: { keepAll?: unknown; capB
 
 /** Whether a sweep by `next` may delete a session that one by `now` keeps. */
 export function deletesMore(now: TraceLimits, next: TraceLimits): boolean {
-  return !next.keepAll && (now.keepAll || next.capBytes < now.capBytes || next.retentionDays < now.retentionDays);
+  return !next.keepAll && (now.keepAll || next.retentionDays < now.retentionDays);
 }

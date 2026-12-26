@@ -15,7 +15,7 @@ import type { TraceDb } from './trace-db';
  * - **Per turn:** the start and end HEAD and tree hash, the files changed, the lines added and removed (line-diff.ts),
  *   binary and oversized files counted as files and in no line, as git counts them.
  * - **Kept locally, never exported nor uploaded:** each version of each file a turn changed, compressed in the trace
- *   store, deleted with the session (its delete, retention, the cap) and counted against the cap.
+ *   store, deleted with the session (its delete, retention).
  * - **Survival.** At the session's end, each turn's added lines are followed through the later turns' diffs to the
  *   last version: survived / changed, `reverted` when it changed lines and none is left. When the session's branch is
  *   later merged into the default branch, or deleted, the default branch's version of each file is the final one,

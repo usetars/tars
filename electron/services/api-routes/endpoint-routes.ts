@@ -146,7 +146,7 @@ export function registerEndpointRoutes(app: RouteApp, ctx: RouteContext): void {
     send(await traceStore().changes(filterOf(req.url)));
   });
 
-  // The sessions deleted here (by the user, retention or the cap), so a reader deletes its own copies: the
+  // The sessions deleted here (by the user or retention), so a reader deletes its own copies: the
   // back-office's deletions feed's shape (the upload API v1), one install.
   app.get('/api/traces/deletions', async (req, send) => {
     if (!req.traceReader) { send({ error: 'Unauthorized' }, 401); return; }

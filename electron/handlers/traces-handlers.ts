@@ -186,7 +186,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
       if (!Array.isArray(p.projects) || !p.projects.every(x => typeof x === 'string')) return { ok: false, error: 'Projects are named by their paths.' };
       next.projects = [...new Set(p.projects)];
     }
-    // Every session kept, or the cap and the days (trace-limits.ts).
+    // Every session kept, or the days (trace-limits.ts). The cap is written for an earlier Tars alone.
     const changed = changedLimits(current, p);
     if ('error' in changed) return { ok: false, error: changed.error };
     if (p.keepAll !== undefined || p.capBytes !== undefined || p.retentionDays !== undefined) {
@@ -391,7 +391,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
 
   ipcMain.handle('traces:stats', () => {
     const t = traceSettingsOf(deps.getAppSettings());
-    return whenAnswered(traceStore().stats(), s => ({ bytes: s.bytes, keepAll: t.keepAll, capBytes: t.capBytes, retentionDays: t.retentionDays, sessions: s.sessions, requests: s.requests, oldest: s.oldest, bodiesDropped: s.bodiesDropped, byProject: s.byProject }));
+    return whenAnswered(traceStore().stats(), s => ({ bytes: s.bytes, keepAll: t.keepAll, capBytes: t.capBytes, retentionDays: t.retentionDays, sessions: s.sessions, requests: s.requests, oldest: s.oldest, byProject: s.byProject }));
   });
 
   // Whether each agent's conversation is recorded, and why not: 'traces:changed' says when to read it again.

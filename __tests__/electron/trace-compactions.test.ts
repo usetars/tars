@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import Database from 'better-sqlite3';
 import { TraceStore, type TraceMeta, type WireRecord } from '../../electron/services/trace-store';
 import { sessionDocument, traceExportLines } from '../../electron/services/trace-export';
 import { TraceUploader } from '../../electron/services/trace-upload';
@@ -85,6 +86,13 @@ function rec(at: number, history: unknown[], promptTokens: number, more: { tools
 }
 
 const requestsOf = (s: TraceStore) => s.session('t1')!.turns.flatMap(t => t.requests).sort((a, b) => a.startedAt - b.startedAt);
+
+/** The requests recorded so far as an earlier Tars left those past its size cap: without their messages. */
+function withoutBodies(): void {
+  const db = new Database(path.join(dir, 'traces.db'));
+  db.exec('UPDATE requests SET bodies_dropped = 1; DELETE FROM request_messages;');
+  db.close();
+}
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trace-compactions-'));
@@ -172,10 +180,10 @@ describe('a rewritten history on the wire', () => {
     expect(s.session.compactions ?? []).toEqual([]);
   });
 
-  it('C6: a history kept server-side, or bodies dropped, is never called rewritten', () => {
+  it('C6: a history kept server-side, or requests recorded without their messages, is never called rewritten', () => {
     store.ingest(rec(T0, [user('Fix the parser.')], 4000, { params: { previous_response_id: 'resp_1' } }));
     store.ingest(rec(T0 + 1000, [result('c1')], 4100, { params: { previous_response_id: 'resp_2' } }));
-    store.setBodiesDropped(true);
+    withoutBodies();
     store.ingest(rec(T0 + 2000, [user('anything')], 300));
     expect(requestsOf(store).map(r => r.contextReset ?? null)).toEqual([null, null, null]);
   });

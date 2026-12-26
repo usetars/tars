@@ -120,7 +120,7 @@ async function main() {
   }]));
   let settings = {
     inferenceEndpoints: [{ id: 'ep-aaaaaa', name: 'Bench', baseUrl: base, approved: true, approvedBaseUrl: base, models: ['open-model-1'], holdMaxSeconds: 5 }],
-    // Room for the first requests, then past the cap: what the owner's store meets at 5 GB.
+    // Room for the first requests, then past that number: what a store meets at 5 GB.
     traces: { record: true, projects: [], capBytes: storeBytes + 4 * 1024 ** 2, retentionDays: 30, pairs: [], excludeClosedModels: true, uploadUrl: `http://127.0.0.1:${ports.backOffice}`, uploadDeletedAt: Number(process.env.BENCH_SHARE_SINCE) },
   };
   const deps = {
@@ -187,20 +187,14 @@ async function main() {
     facts.shareAfter = await invoke('traces:uploadState');
   });
   await during('a session deleted', async () => { facts.removed = await invoke('traces:remove', { traceIds: [old.traceId] }); });
-  await during('requests recorded past the cap', async () => { await requests(12, 150, 400_000); await wait(1500); });
+  await during('requests recorded past the number of the settings', async () => { await requests(12, 150, 400_000); await wait(1500); });
   facts.sent += 12;
-  await during('the cap lowered', async () => {
-    facts.atCap = await invoke('traces:stats');
-    const capBytes = Math.max(64 * 1024 ** 2, facts.atCap.bytes - 24 * 1024 ** 2);
-    facts.capSet = capBytes;
-    facts.set = await invoke('traces:setSettings', { capBytes });
-    // A cap that deletes is asked twice: with the count it gave (BAC-1231).
-    if (facts.set.wouldDelete) facts.set = await invoke('traces:setSettings', { capBytes, confirmDeletes: facts.set.wouldDelete.sessions });
-    for (let i = 0; i < 1200; i++) {
-      facts.last = await invoke('traces:stats');
-      if (facts.last.bytes <= capBytes) break;
-      await wait(100);
-    }
+  // No number of bytes deletes a session: neither the one passed above, nor a lower one.
+  await during('the number of bytes lowered', async () => {
+    facts.pastCap = await invoke('traces:stats');
+    facts.set = await invoke('traces:setSettings', { capBytes: 64 * 1024 ** 2 });
+    await wait(1500);
+    facts.last = await invoke('traces:stats');
   });
   await during('the session ends', async () => {
     runtime.closeEndpointSession(token);

@@ -354,7 +354,7 @@ suites); a stderr block is not a failure, read the final summary line.
 
 **The trace store and the main thread.** `__tests__/electron/traces-main-thread.test.ts` compiles the main process and
 runs its traces runtime, in a process of its own, on a store seeded as 2.1.0 leaves one: it fails when the main thread
-is held more than 100 ms, or runs any statement of its own on the store. 64 MiB in `npm test`; at a gate, the cap's
+is held more than 100 ms, or runs any statement of its own on the store. 64 MiB in `npm test`; at a gate,
 5 GiB (about 2 minutes, 8 GB of disk), and the real app at the owner's size:
 
 ```bash
@@ -1837,25 +1837,26 @@ the agents rather than raising the ceiling.
   copy. To check what an endpoint is told: the share switch, and the upload state, which says whether the install is
   registered and its id sent. After a deletion nothing is
   sent until sharing is turned on again and a pass registers a new install, whose new id then goes.
-- The cap and the retention are swept every hour and after any write that crosses the cap. At the cap the ended
-  sessions go in three groups, the oldest first in each: those sent to the back-office in full, then those sent in part,
-  then those never sent; a send only begun counts as never sent. Neither the cap nor the retention deletes an open
-  session. Past the cap with only open sessions left, request metadata is still written and bodies are not
-  (`bodiesDropped`). With every session kept (`keepAll`, BAC-1231), neither deletes one and bodies are always written.
-  The cap counts the contents, 512 bytes per request, the tool calls and the file versions kept, not
-  the links from each request to its messages, so `traces.db` is larger than the size it is held to; each request keeps
+- The retention is swept every hour: the ended sessions past their days go, never an open one. The size deletes nothing
+  and stops nothing: `traces.db` grows with what is recorded, until the free-space floor below. `capBytes`, in
+  `app-settings.json`, is the size cap of a Tars before 2.1.3: it is kept as it is found, an edited one too, and this
+  Tars does not go by it. An earlier Tars opened later does: past that number (5 GiB unless edited), it deletes ended
+  sessions at its start. With every session kept (`keepAll`, BAC-1231), the days delete none either.
+  The size shown counts the contents, 512 bytes per request, the tool calls and the file versions kept, not
+  the links from each request to its messages, so `traces.db` is larger than it; each request keeps
   the weight of its links in `requests.link_bytes`.
 - Every session kept (`services/trace-limits.ts`): `app-settings.json` then holds `keepAll`, two limits no store meets,
   which an earlier Tars reads and deletes nothing by, and the owner's own two in `limitsBefore`, which come back when
-  the choice is taken back. Taking it back, or lowering a limit, first answers how many sessions would go, and deletes
+  the choice is taken back. Taking it back, or lowering the days, first answers how many sessions would go, and deletes
   only once that count is confirmed. Each sweep reads the limits from the file again and goes by the widest of the file
-  and the memory; a file that is gone, broken, or silent about the traces deletes nothing. A limit edited in the file
-  by hand holds from the next start.
+  and the memory; a file that is gone, broken, or silent about the traces deletes nothing. Days edited in the file
+  by hand hold from the next start.
 - The free-space floor (BAC-1118, `services/recording-pause.ts`): recording stops when the disk the home is on has less
   than 5 GiB free, and is back by itself at 6 GiB. The space is read at each write and every 30 seconds. Agents get
   their answers all the same: a request is answered and not recorded. Every window hears each change
-  (`traces:recording`), the system shows one notification for the stop and one for the return, and the user's phone
-  hears the stop alone, once, through their Hermes when it is connected. `~/.tars/traces/recording-stopped.json`
+  (`traces:recording`): the Traces page and Settings, General say « Recording stopped » until it is back. The system
+  shows one notification for the stop and one for the return, and the user's phone hears the stop alone, once, through
+  their Hermes when it is connected. `~/.tars/traces/recording-stopped.json`
   holds the time of the stop while it lasts: a restart between 5 and 6 GiB stays stopped. A session open then says so in its events (`recording-stopped`,
   `recording-resumed`), which stay on this computer. What stays written under the floor is small: a session's opening
   and its end. A free space that cannot be read changes nothing.
@@ -1880,7 +1881,7 @@ the agents rather than raising the ceiling.
 - A session the back-office refuses (`422`) is named nowhere in the window; the others go. It is asked
   again once it changes, or once Tars is updated.
 - A session sent and then deleted here, by you or by retention, is deleted there too at the next pass
-  (`DELETE /v1/sessions/<id>`), with sharing off as well; one the size cap removes stays there. A refused delete waits
+  (`DELETE /v1/sessions/<id>`), with sharing off as well; one the size cap of a Tars before 2.1.3 removed stays there. A refused delete waits
   as the uploads do and is tried again, a restart included.
 - "May be used to train models" follows the share switch: on with it, off with it, and nothing else sets it. It is
   kept in `~/.tars-private/traces-training.json` (`training`, and `owed` while the back-office has not taken a
@@ -1903,7 +1904,7 @@ curl -s -H "Authorization: Bearer $(cat ~/.tars-private/traces-reader-token)" \
 ```
 
 - `/api/traces/deletions` returns the sessions deleted since the cursor, oldest first: `sessionId`, `reason` (`user`,
-  `retention` or `cap`) and `at`, with `nextCursor` (kept even on an empty page) and `more`. A reader that keeps
+  `retention`, or `cap` for one a Tars before 2.1.3 deleted for its size cap) and `at`, with `nextCursor` (kept even on an empty page) and `more`. A reader that keeps
   copies reads it and deletes them. Tombstones are kept 365 days.
 
 - `/api/traces/sessions` returns the sessions new or grown since the cursor, in the order they changed. Its filters

@@ -15,7 +15,7 @@ import { TraceStore, type TraceMeta } from '../../electron/services/trace-store'
  * 1. A session the user deletes (by its id, or every session a filter selects) leaves no tombstone: a reader of the
  *    loopback API never learns it is gone.
  * 2. The retention sweep deletes and leaves none.
- * 3. The cap's sweep leaves none, or files it under retention.
+ * 3. The sweep deletes for the size of the store, under any reason: only the days take a session.
  * 4. A tombstone carries more than the id, the reason and the time: the project path, the agent, the model, the
  *    endpoint, any of the session's content.
  * 5. A delete that removed nothing (an id the store never held, one already deleted) adds a tombstone: a reader is
@@ -26,8 +26,8 @@ import { TraceStore, type TraceMeta } from '../../electron/services/trace-store'
  *    never read.
  * 8. A tombstone is kept past 365 days, or one younger goes; or one whose delete is still owed to the back-office goes
  *    at 365 days before it was sent.
- * 9. A per-session delete is owed to the back-office for a session never uploaded, or one the cap deleted (the cap
- *    frees this disk; it says nothing about the data); or it is not owed for one uploaded and then deleted by the
+ * 9. A per-session delete is owed to the back-office for a session never uploaded, or for one still recorded here
+ *    because the store is large; or it is not owed for one uploaded and then deleted by the
  *    user or by retention.
  * 10. A new install, or a whole deletion that went through (both forget what was sent), leaves deletes owed to an
  *     install that no longer exists.
@@ -107,19 +107,14 @@ describe('tombstones in the trace store', () => {
     ]);
   });
 
-  it('2 and 3: the sweep files what retention deleted under retention, and what the cap deleted under cap', () => {
+  it('2 and 3: the sweep files what retention deleted under retention, and takes nothing for the size', () => {
     session('s-new', NOW - DAY, { startedAt: NOW - 2 * DAY });
-    // Room for that one session and a little: retention takes the expired one, then the cap the oldest left.
-    const cap = store.stats().bytes + 500;
     session('s-expired', NOW - 31 * DAY);
     session('s-old', NOW - 3 * DAY, { startedAt: NOW - 20 * DAY });
-    const r = store.sweep({ capBytes: cap, retentionDays: 30, now: NOW });
-    expect(r.deleted).toBe(2);
-    expect(byId(all())).toEqual([
-      { sessionId: 's-expired', reason: 'retention', at: NOW },
-      { sessionId: 's-old', reason: 'cap', at: NOW },
-    ]);
-    expect(store.hasTrace('s-new')).toBe(true);
+    const r = store.sweep({ capBytes: 1, retentionDays: 30, now: NOW });
+    expect(r.deleted).toBe(1);
+    expect(byId(all())).toEqual([{ sessionId: 's-expired', reason: 'retention', at: NOW }]);
+    expect([store.hasTrace('s-new'), store.hasTrace('s-old')]).toEqual([true, true]);
   });
 
   it('4: a tombstone holds the id, the reason and the time, and nothing of the session', () => {
@@ -209,18 +204,17 @@ describe('tombstones in the trace store', () => {
     expect(all().map(d => d.sessionId)).toEqual(['s-364']);
   });
 
-  it('9: a delete is owed for a session uploaded and then deleted by the user or by retention, never one not uploaded or taken by the cap', () => {
+  it('9: a delete is owed for a session uploaded and then deleted by the user or by retention, never one not uploaded, and the size owes none', () => {
     session('kept', NOW - DAY, { startedAt: NOW - 2 * DAY });
-    const cap = store.stats().bytes + 500;
     session('up-user', NOW - DAY);
     session('up-expired', NOW - 31 * DAY);
-    session('up-cap', NOW - 3 * DAY, { startedAt: NOW - 20 * DAY });
+    session('up-old', NOW - 3 * DAY, { startedAt: NOW - 20 * DAY });
     session('local-user', NOW - DAY);
-    for (const id of ['up-user', 'up-expired', 'up-cap', 'kept']) store.markUploaded(id, store.seqOf(id)!, NOW - DAY);
+    for (const id of ['up-user', 'up-expired', 'up-old', 'kept']) store.markUploaded(id, store.seqOf(id)!, NOW - DAY);
     store.remove({ traceIds: ['up-user', 'local-user'] }, NOW);
-    store.sweep({ capBytes: cap, retentionDays: 30, now: NOW });
-    expect(store.hasTrace('kept')).toBe(true);
-    expect(byId(all()).map(d => `${d.sessionId}:${d.reason}`)).toEqual(['local-user:user', 'up-cap:cap', 'up-expired:retention', 'up-user:user']);
+    store.sweep({ capBytes: 1, retentionDays: 30, now: NOW });
+    expect([store.hasTrace('kept'), store.hasTrace('up-old')]).toEqual([true, true]);
+    expect(byId(all()).map(d => `${d.sessionId}:${d.reason}`)).toEqual(['local-user:user', 'up-expired:retention', 'up-user:user']);
     expect(owedIds()).toEqual(['up-expired', 'up-user']);
   });
 
