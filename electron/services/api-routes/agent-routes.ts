@@ -209,6 +209,23 @@ export function modeRefusal(
   };
 }
 
+/**
+ * The mode a new agent is born in (POST /api/agents). No mode asked: auto, never wider than the creator's own mode.
+ * One exception, on a model server: Claude Code cannot run auto there (endpointAutoRefusal), so an orchestrator in
+ * bypass creates its executors in bypass, and an agent created by someone narrower takes its creator's mode. An asked
+ * mode is checked by modeRefusal before this, and returned as asked.
+ */
+export function creationMode(
+  asked: AgentPermissionMode | undefined,
+  creator: { mode: PermissionLevel; orchestrator: boolean } | undefined,
+  claudeOnEndpoint: boolean,
+): AgentPermissionMode {
+  if (asked) return asked;
+  if (claudeOnEndpoint && creator?.orchestrator && creator.mode === 'bypass') return 'bypass';
+  if (creator && raises('auto', creator.mode)) return creator.mode;
+  return 'auto';
+}
+
 async function spawnAgentSession(
   agent: AgentStatus,
   prompt: string,
@@ -2129,6 +2146,12 @@ const CHARACTERS: readonly AgentCharacter[] = ['robot', 'ninja', 'wizard', 'astr
 const EFFORTS: readonly AgentEffort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 const PERMISSION_MODES: readonly AgentPermissionMode[] = ['plan', 'normal', 'auto', 'bypass'];
 
+/** What an inference endpoint's id is (ep- and six lowercase hex), or why it is not one; null names the CLI's own account. */
+function endpointIdProblem(endpointId: unknown): string | null {
+  if (endpointId === null || (typeof endpointId === 'string' && /^ep-[0-9a-f]{6}$/.test(endpointId))) return null;
+  return 'endpointId is an inference endpoint\'s id (ep- and 6 hex), or null for the CLI\'s own account.';
+}
+
 /**
  * Who changes an agent's settings over the API (update_agent): Tars's own
  * pass, and an agent with the orchestrator's powers in the agent's project
@@ -2256,10 +2279,9 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
     update.secondaryProjectPath = secondaryProjectPath;
   }
   if (endpointId !== undefined) {
-    if (endpointId !== null && (typeof endpointId !== 'string' || !/^ep-[0-9a-f]{6}$/.test(endpointId))) {
-      return { status: 400, error: 'endpointId is an inference endpoint\'s id (ep- and 6 hex), or null for the CLI\'s own account.' };
-    }
-    update.endpointId = endpointId;
+    const wrong = endpointIdProblem(endpointId);
+    if (wrong) return { status: 400, error: wrong };
+    update.endpointId = endpointId as string | null;
   }
   if (traces !== undefined) {
     if (typeof traces !== 'boolean') return { status: 400, error: 'traces is true or false.' };
@@ -2688,7 +2710,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       return;
     }
 
-    const { projectPath, name, skills = [], character, permissionMode, secondaryProjectPath, provider, model, effort, cliPath } = req.body as {
+    const { projectPath, name, skills = [], character, permissionMode, secondaryProjectPath, provider, model, endpointId, effort, cliPath } = req.body as {
       projectPath: string;
       name?: string;
       skills?: string[];
@@ -2700,6 +2722,8 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       orchestratorMode?: boolean;
       provider?: string;
       model?: string;
+      /** An inference endpoint's id, or null for the CLI's own account (BAC-1252). */
+      endpointId?: string | null;
       effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
       cliPath?: string;
     };
@@ -2748,10 +2772,13 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         return;
       }
     }
-    const creatorMode = driver.kind === 'agent' ? levelOf(driver.agent) : undefined;
-    const mode = permissionMode || (creatorMode && raises('auto', creatorMode) ? creatorMode : 'auto');
+    const chosenProvider = provider ?? 'claude';
+    const creator = driver.kind === 'agent'
+      ? { mode: levelOf(driver.agent), orchestrator: hasOrchestratorPowers(driver.agent) }
+      : undefined;
+    const mode = creationMode(permissionMode, creator, !!endpointId && chosenProvider === 'claude');
     // Plan on a provider that has none would run as normal (the Audit's Low 2 on #407).
-    const noPlan = planModeRefusal(provider, mode);
+    const noPlan = planModeRefusal(chosenProvider, mode);
     if (noPlan) {
       sendJson({ error: noPlan }, 400);
       return;
@@ -2789,6 +2816,13 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       sendJson({ error: 'Invalid effort level' }, 400);
       return;
     }
+    if (endpointId !== undefined) {
+      const wrong = endpointIdProblem(endpointId);
+      if (wrong) {
+        sendJson({ error: wrong }, 400);
+        return;
+      }
+    }
     let role: AgentRole;
     try {
       role = requestedRole(req.body as { role?: unknown; orchestratorMode?: unknown }) ?? 'worker';
@@ -2820,8 +2854,23 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
     }
 
     const id = uuidv4();
+    // An inference endpoint, its harness and its model together, refused as update_agent refuses them (BAC-1252).
+    const chosenEndpoint = endpointId ?? undefined;
+    if (chosenEndpoint) {
+      const wrong = validateEndpointChoice(ctx.getAppSettings(), { endpointId: chosenEndpoint, provider: chosenProvider, model });
+      if (wrong) {
+        sendJson({ error: `Not created: ${wrong}` }, 400);
+        return;
+      }
+    }
+    // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964).
+    const noAuto = endpointAutoRefusal(chosenProvider, mode, chosenEndpoint);
+    if (noAuto) {
+      sendJson({ error: `Not created: ${noAuto}` }, 400);
+      return;
+    }
     // Refused as its first launch would be: an API-key provider without its key.
-    const keyRefusal = missingKeyRefusal(provider as AgentStatus['provider'], getProvider(provider as AgentStatus['provider']).getPtyEnvVars(id, projectPath, skills, ctx.getAppSettings(), { orchestratorMode: false }));
+    const keyRefusal = missingKeyRefusal(chosenProvider as AgentStatus['provider'], getProvider(chosenProvider as AgentStatus['provider']).getPtyEnvVars(id, projectPath, skills, ctx.getAppSettings(), { orchestratorMode: false }));
     if (keyRefusal) {
       sendJson({ error: keyRefusal }, 400);
       return;
@@ -2838,8 +2887,9 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       character,
       name: resolvedName,
       permissionMode: mode,
-      provider: provider as AgentStatus['provider'],
+      provider: chosenProvider as AgentStatus['provider'],
       model,
+      ...(chosenEndpoint ? { endpointId: chosenEndpoint } : {}),
       effort,
       cliPath: knownPath,
     };

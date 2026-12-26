@@ -767,7 +767,7 @@ const AGENT_TOOLS: Tool[] = [
 
   tool({
     name: "create_agent",
-    description: "Create a new agent, on any provider Tars runs or on a CLI binary of your choosing. Defaults to YOUR project when projectPath is omitted; another project is refused unless allowCrossProject is true. The agent will be in 'idle' state until started. By default, agents run with --dangerously-skip-permissions for autonomous operation.",
+    description: "Create a new agent, on any provider Tars runs, on a CLI binary of your choosing, or on any model configured in Tars: an inference endpoint listed by endpoint_list (give its endpointId and one of the endpoint's models in model; never ask the user for a server address or an API key). Defaults to YOUR project when projectPath is omitted; another project is refused unless allowCrossProject is true. The agent will be in 'idle' state until started. By default, agents run with --dangerously-skip-permissions for autonomous operation.",
     schema: {
       projectPath: z.string().optional().describe("Absolute path to the project directory (defaults to your own project)"),
       name: z.string().optional().describe("Name for the agent (e.g., 'Backend Worker', 'Test Runner')"),
@@ -782,6 +782,7 @@ const AGENT_TOOLS: Tool[] = [
       allowCrossProject: z.boolean().optional().describe(CROSS_PROJECT),
       provider: z.string().optional().describe(`${PROVIDERS} Default claude.`),
       model: z.string().optional().describe("The model, as the provider names it (e.g. 'opus' for claude, 'gpt-6-luna' for codex). Omit for the provider's default."),
+      endpointId: z.string().regex(/^ep-[0-9a-f]{6}$/).nullable().optional().describe("The inference endpoint ID of a model server already configured in Tars, or null for the CLI's own account; take the id from endpoint_list and give one of its models in model. Never ask the user for an address or a key: endpoint_list shows the servers and models Tars already has."),
       effort: z.enum(["low", "medium", "high", "xhigh", "max"]).optional().describe("Reasoning effort. Omit for the CLI's own."),
       permissionMode: z
         .enum(["plan", "normal", "auto", "bypass"])
@@ -790,7 +791,7 @@ const AGENT_TOOLS: Tool[] = [
       cliPath: z.string().optional().describe("Absolute path of the provider's CLI, as Tars knows it: the one set in Tars's Settings (CLI paths) or the one Tars found on this computer. Any other program is refused (cli_path_not_known): the user sets it in the Agents page of Tars."),
     },
     failure: "creating agent",
-    async run({ projectPath, name, skills, character, skipPermissions = true, secondaryProjectPath, allowCrossProject, provider, model, effort, permissionMode, cliPath }) {
+    async run({ projectPath, name, skills, character, skipPermissions = true, secondaryProjectPath, allowCrossProject, provider, model, endpointId, effort, permissionMode, cliPath }) {
       const resolvedProjectPath = projectPath || getCallerIdentity().projectPath;
       if (!resolvedProjectPath) {
         return problem("Error: projectPath is required (no caller project identity available).");
@@ -805,6 +806,7 @@ const AGENT_TOOLS: Tool[] = [
         allowCrossProject,
         provider,
         model,
+        ...(endpointId ? { endpointId } : {}),
         effort,
         permissionMode,
         cliPath,
