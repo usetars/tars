@@ -925,6 +925,25 @@ describe('a message its worker\'s CLI never took (PR #524, the Audit\'s M1)', ()
   });
 });
 
+describe('while Tars quits', () => {
+  // How this fails, written before its fix (the Test Engineer's M2 on piece F of BAC-1135):
+  // 1. The CLI says goodbye as its terminal ends (session-end.sh posts `completed`), and the work the quit cut is told as
+  //    finished at the next launch, where it goes on.
+  // 2. That spends the link to whoever handed it over: its real end is told to nobody.
+  it('an agent cut in its turn has not finished: nothing is owed for it, and whoever asked stays linked', async () => {
+    attachTerminal('pty-orch');
+    putAgent({ id: 'orch', name: 'Orchestrator', status: 'running', ptyId: 'pty-orch' });
+    putAgent({ id: 'qa', name: 'QA-Tars', status: 'running', requestedBy: { agentId: 'orch', ptyId: '' } });
+    move('qa', 'running');
+
+    (await import('../../../electron/core/quit-state')).beginQuit();
+    ptyManager.ptyProcesses.clear();
+    move('qa', 'completed');
+    expect(watch.owedNews()).toEqual([]);
+    expect(agentManager.agents.get('qa')!.requestedBy?.agentId).toBe('orch');
+  });
+});
+
 describe('what a restart of Tars kept in a queue (2.0.5, lot 2)', () => {
   // How this fails, written before its fix (seen in e2e/agent-queue.spec.ts, F7):
   // 1. The note that an agent's queue was kept, paused, reads as news overtaken by later work (it carries no

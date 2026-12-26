@@ -1189,9 +1189,13 @@ function startRefused(agent: AgentStatus): ReturnType<typeof serviceRefusal> {
  * (oneTaskQueue.takeTurn). False when it was cancelled, or its agent deleted.
  * While the agent may not start (startRefused), the task keeps its place: the
  * agent says why, once, and the task goes in when it may.
+ *
+ * Tars quitting, nobody's turn comes: its terminals are gone, so an agent cut in its work reads as free, and the task
+ * taken off the queue then was refused its session and lost. It keeps its place, for the next launch.
  */
 async function waitTurn(agent: AgentStatus, ref: string): Promise<boolean> {
   for (;;) {
+    if (isQuitting()) { await new Promise((r) => setTimeout(r, TASK_WAIT_STEP_MS)); continue; }
     if (!agents.has(agent.id)) { oneTaskQueue.cancel(ref, 'its agent was removed', 'agent_removed'); return false; }
     if (!oneTaskQueue.find(ref)) return false;
     const turn = terminalTurn(agent);

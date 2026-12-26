@@ -6,6 +6,7 @@ import { agents, saveAgents } from '../core/agent-manager';
 import { ptyProcesses, writeProgrammaticInput, PROGRAMMATIC_SUBMIT_DELAY_MS, type WriteOrigin } from '../core/pty-manager';
 import { agentStatusEmitter, emitAgentStatus } from './agent-events';
 import { sessionStarting, cliLaunchedAt } from '../core/agent-launch';
+import { isQuitting } from '../core/quit-state';
 import { envelopeValue } from '../utils/envelope-value';
 import { hasOrchestratorPowers } from '../core/agent-role';
 import { levelOf } from '../core/permission-ceiling';
@@ -539,6 +540,8 @@ function endInterruptedTurns(): void {
 }
 
 function onFleetChange(agentId: string): void {
+  // A CLI the quit ends says goodbye, and its work is not finished: the next launch goes on with it (BAC-1135).
+  if (isQuitting()) return;
   const agent = agents.get(agentId);
   if (!agent) {
     lastSeen.delete(agentId);
