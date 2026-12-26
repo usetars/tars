@@ -90,8 +90,9 @@ import type { AppSettings } from '../types';
  *  which is what a vendor whose key is gone resolves to. */
 interface BridgeUpstream {
   resolveBaseUrl(settings: Partial<AppSettings>): string | null;
-  /** The same vendor's other address, asked when the first refuses the key (401) and at no other time. */
-  otherBaseUrl?: string;
+  /** A vendor with two addresses, a key working at one only: the other one, the vendor's name, and its key's setting.
+   *  A conversation goes to the one that has taken the key, and to no other (addressFor). */
+  second?: { baseUrl: string; name: string; keyField: keyof AppSettings };
   resolveApiKey(settings: Partial<AppSettings>): string | null;
 }
 
@@ -110,10 +111,10 @@ const UPSTREAMS: Record<string, BridgeUpstream> = {
     resolveApiKey: (s) => s.nousPortalApiKey || null,
   },
   // Alibaba Cloud Model Studio. A key works in the region it was made in and is refused elsewhere (401), and does not
-  // say which: the international address, then the Chinese one.
+  // say which: the international address is asked, then the Chinese one.
   qwen: {
     resolveBaseUrl: (s) => (s.qwenApiKey ? 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1' : null),
-    otherBaseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    second: { baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', name: 'Qwen', keyField: 'qwenApiKey' },
     resolveApiKey: (s) => s.qwenApiKey || null,
   },
   custom: {
@@ -135,8 +136,67 @@ const UPSTREAMS: Record<string, BridgeUpstream> = {
   },
 };
 
-/** The upstreams whose key their other address took last: it is asked first from then on. Holds no key. */
-const otherFirst = new Set<string>();
+/** The address that took each vendor's key, for that key alone: a print of it is kept, never the key. */
+const taken = new Map<string, { print: string; baseUrl: string }>();
+
+const printOf = (key: string) => crypto.createHash('sha256').update(key).digest('hex');
+
+/** How long an address has to say whether it takes a key. */
+const KEY_QUESTION_MS = 15_000;
+
+type Address = { baseUrl: string } | { refused: true } | { unsaid: number };
+
+/**
+ * The address of a two-address vendor that takes this key: the one kept, or the first to answer its list of models,
+ * a request that carries the key and no conversation. The second is asked only when the first refuses the key (401).
+ * An address that answers anything else has not said, and nothing more is sent.
+ */
+async function addressFor(upstreamId: string, baseUrls: string[], apiKey: string, signal?: AbortSignal): Promise<Address> {
+  const print = printOf(apiKey);
+  const kept = taken.get(upstreamId);
+  if (kept?.print === print) return { baseUrl: kept.baseUrl };
+  taken.delete(upstreamId);
+  const limit = AbortSignal.timeout(KEY_QUESTION_MS);
+  for (const baseUrl of baseUrls) {
+    const res = await fetch(`${baseUrl}/models`, {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      redirect: 'manual',
+      signal: signal ? AbortSignal.any([signal, limit]) : limit,
+    });
+    await res.body?.cancel();
+    if (res.ok) {
+      taken.set(upstreamId, { print, baseUrl });
+      return { baseUrl };
+    }
+    if (res.status !== 401) return { unsaid: res.status };
+  }
+  return { refused: true };
+}
+
+/** A key a request's header takes. One that does not fit never reaches fetch, whose error quotes it. */
+const fitsHeader = (key: string) => /^[\x20-\x7e]+$/.test(key);
+
+const keyRefused = (name: string) => `Key refused: ${name} does not take the key set in Tars. Paste another in Settings, AI providers, ${name}.`;
+
+/**
+ * Whether a vendor takes the key Settings holds under `field`, for Settings to say. Asked without a conversation, and
+ * only of a vendor with two addresses; 'unknown' for any other field, with no key, or when nobody answered.
+ */
+export async function keyStateOf(field: string, settings: Partial<AppSettings>): Promise<'accepted' | 'refused' | 'unknown'> {
+  const found = Object.entries(UPSTREAMS).find(([, u]) => u.second?.keyField === field);
+  if (!found) return 'unknown';
+  const [id, upstream] = found;
+  const baseUrl = upstream.resolveBaseUrl(settings);
+  const apiKey = upstream.resolveApiKey(settings);
+  if (!upstream.second || !baseUrl || !apiKey) return 'unknown';
+  if (!fitsHeader(apiKey)) return 'refused';
+  try {
+    const address = await addressFor(id, [baseUrl, upstream.second.baseUrl], apiKey);
+    return 'baseUrl' in address ? 'accepted' : 'refused' in address ? 'refused' : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
 
 let bridgeServer: http.Server | null = null;
 
@@ -495,28 +555,47 @@ async function handleMessages(
     return;
   }
 
+  if (apiKey && !fitsHeader(apiKey)) {
+    sendError(res, 401, 'authentication_error', 'Key refused: the key set in Tars holds a line break or a character no key has. Paste it again in Settings, AI providers.');
+    return;
+  }
+
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   // Omitted, not sent empty: some self-hosted OpenAI-compatible servers
   // (vLLM, llama.cpp, LM Studio with auth off) reject an Authorization header
   // that carries nothing rather than treating it as absent.
   if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
 
-  const ask = (base: string) => fetch(`${base}/chat/completions`, {
+  const second = UPSTREAMS[upstreamId].second;
+  let base = baseUrl;
+  if (second && apiKey) {
+    const address = await addressFor(upstreamId, [baseUrl, second.baseUrl], apiKey, signal);
+    if ('refused' in address) {
+      sendError(res, 401, 'authentication_error', keyRefused(second.name));
+      return;
+    }
+    if ('unsaid' in address) {
+      sendError(res, 502, 'api_error', `${second.name} did not say whether it takes the key (HTTP ${address.unsaid}), so nothing was sent to it. Try again.`);
+      return;
+    }
+    base = address.baseUrl;
+  }
+
+  const upstream = await fetch(`${base}/chat/completions`, {
     method: 'POST',
     headers,
     body: JSON.stringify(openAIBody),
     signal,
+    // The conversation follows no redirect away from the address that took the key.
+    ...(second ? { redirect: 'manual' as const } : {}),
   });
-  const other = UPSTREAMS[upstreamId].otherBaseUrl;
-  const swapped = !!other && otherFirst.has(upstreamId);
-  let upstream = await ask(swapped ? other : baseUrl);
-  if (other && upstream.status === 401) {
+
+  // The key stopped working where it was taken: said, and the next request asks again which address takes it.
+  if (second && upstream.status === 401) {
     await upstream.body?.cancel();
-    upstream = await ask(swapped ? baseUrl : other);
-    if (upstream.status !== 401) {
-      if (swapped) otherFirst.delete(upstreamId);
-      else otherFirst.add(upstreamId);
-    }
+    taken.delete(upstreamId);
+    sendError(res, 401, 'authentication_error', keyRefused(second.name));
+    return;
   }
 
   if (!upstream.ok) {

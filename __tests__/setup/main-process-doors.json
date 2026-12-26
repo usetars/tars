@@ -250,6 +250,7 @@
   "review:repo": "read 25/12",
   "review:repositories": "long: untracked files counted",
   "review:search": "long: untracked files counted",
+  "secrets:check": "short: settings in memory, then at most two awaited requests, 15 s in all",
   "secrets:set": "read 25/12",
   "settings:get": "read 25/12",
   "settings:getInfo": "read 25/12",
@@ -449,6 +450,7 @@
   "handlers/claude-accounts-handlers.ts x1": "read 25/12",
   "handlers/load-handlers.ts x1": "read 25/12",
   "main.ts x2": "read 25/12",
+  "services/agent-queues.ts x1": "short: the queues' small file every 5 s, only while it cannot be read, then put back once",
   "services/agent-sleep.ts x1": "sliced: core/breath.ts",
   "services/agent-tmp.ts x1": "read 25/12",
   "services/agent-watch.ts x1": "read 25/12",
@@ -474,10 +476,11 @@
   "services/pi-sessions.ts x1": "read 25/12",
   "services/restart-recovery.ts x1": "read 25/12",
   "services/screen-questions.ts x1": "read 25/12",
+  "services/settings-on-disk.ts x1": "short: three small files every 5 s, only while one cannot be read or a save is owed",
   "services/stall-watch.ts x1": "read 25/12",
   "services/status-truth.ts x1": "read 25/12",
   "services/tools-come-back.ts x1": "sliced: agents in memory, 256 KB at most of a transcript that changed; for a CLI only a restart helps, its transcript read in slices first (readBackgroundAhead), then what came since",
-  "services/traces-runtime.ts x5": "short: the disk's free space every 30 seconds, the recording switch in memory, and the rest as read on 25/12",
+  "services/traces-runtime.ts x6": "short: the consent's small file every 5 s, only while it cannot be read, the disk's free space every 30 seconds, the recording switch in memory, and the rest as read on 25/12",
   "services/user-questions.ts x1": "read 25/12",
   "utils/agents-tick.ts x1": "read 25/12"
  }

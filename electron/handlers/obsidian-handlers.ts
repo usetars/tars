@@ -7,7 +7,8 @@ import type { AppSettings } from '../types';
 interface ObsidianHandlerDeps {
   getAppSettings: () => AppSettings;
   setAppSettings: (settings: AppSettings) => void;
-  saveAppSettings: (settings: AppSettings) => void;
+  /** The settings written; else why they were not, for the window to say. */
+  saveAppSettings: (settings: AppSettings) => string | void;
 }
 
 /**
@@ -89,8 +90,8 @@ export function registerObsidianHandlers(deps: ObsidianHandlerDeps): void {
 
       const updated = { ...settings, obsidianVaultPaths: [...vaultPaths, vaultPath] };
       setAppSettings(updated);
-      saveAppSettings(updated);
-      return { success: true };
+      const unsaved = saveAppSettings(updated);
+      return unsaved ? { success: false, error: unsaved } : { success: true };
     } catch (err) {
       return { success: false, error: String(err) };
     }
@@ -133,8 +134,8 @@ export function registerObsidianHandlers(deps: ObsidianHandlerDeps): void {
 
       const updated = { ...settings, obsidianVaultPaths: vaultPaths.filter(p => p !== vaultPath) };
       setAppSettings(updated);
-      saveAppSettings(updated);
-      return { success: true };
+      const unsaved = saveAppSettings(updated);
+      return unsaved ? { success: false, error: unsaved } : { success: true };
     } catch (err) {
       return { success: false, error: String(err) };
     }

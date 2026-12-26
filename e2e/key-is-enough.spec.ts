@@ -20,6 +20,8 @@ import { openSettingsBlock } from './settings-pages.mjs';
  * 6. an agent that ran through OpenRouter before 2.1.3 is not named at the first start, so it changes service by itself;
  *    or the record is made again at the next one, and holds back an agent created since;
  * 7. a settings file Tars cannot read is written over at the start.
+ * 8. a start that cannot read the keys writes over them, or makes the record without them; or a start that can writes
+ *    the keys' file.
  * The artefact: values.json, the screenshots, and with E2E_TRACE=on the app's trace.
  * Run it: npx tsc -p electron/tsconfig.json, then npx playwright test e2e/key-is-enough.spec.ts
  */
@@ -178,9 +180,19 @@ test('the agents that ran through OpenRouter are named once, and a damaged setti
   try {
     fs.writeFileSync(file, JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
     seed(agent('before', 'mimo'), agent('other', 'claude'));
+    // 8. The keys cannot be read at this start: a folder stands where their file was, put back once Tars is closed.
+    const keysFile = path.join(home, '.tars-private', 'settings-secrets.json');
+    const keysBefore = fs.readFileSync(keysFile, 'utf8');
+    fs.renameSync(keysFile, `${keysFile}.held`);
+    fs.mkdirSync(keysFile);
+    await once(async () => { expect(kept()).toBeUndefined(); });
+    expect(fs.statSync(keysFile).isDirectory()).toBe(true);
+    fs.rmdirSync(keysFile);
+    fs.renameSync(`${keysFile}.held`, keysFile);
     await once(async () => { await expect.poll(kept, { timeout: 15_000 }).toEqual({ before: 'mimo' }); });
     seed(agent('before', 'mimo'), agent('since', 'mimo'));
     await once(async () => { expect(kept()).toEqual({ before: 'mimo' }); });
+    expect(fs.readFileSync(keysFile, 'utf8')).toBe(keysBefore);
     recordValues({ kept: kept() });
 
     const damaged = '{"autoStartAgentsOnLaunch": false, "ollamaBaseUrl": ';

@@ -16,7 +16,8 @@ const execFileAsync = execFileHeldAsync;
 export interface CLIPathsHandlerDependencies {
   getAppSettings: () => AppSettings;
   setAppSettings: (settings: AppSettings) => void;
-  saveAppSettings: (settings: AppSettings) => void;
+  /** The settings written; else why they were not, for the window to say. */
+  saveAppSettings: (settings: AppSettings) => string | void;
   /** Asks the user before a new program is saved. */
   allowNewPrograms: AllowNewPrograms;
 }
@@ -544,9 +545,9 @@ export function registerCLIPathsHandlers(deps: CLIPathsHandlerDependencies): voi
       const settings = getAppSettings();
       const updatedSettings = { ...settings, cliPaths: paths };
       setAppSettings(updatedSettings);
-      saveAppSettings(updatedSettings);
+      const unsaved = saveAppSettings(updatedSettings);
 
-      return { success: true };
+      return unsaved ? { success: false, error: unsaved } : { success: true };
     } catch (error) {
       return { success: false, error: String(error) };
     }

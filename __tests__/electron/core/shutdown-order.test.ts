@@ -95,6 +95,15 @@ describe("the app's own before-quit handler", () => {
     expect(steps).not.toContain('<not a literal>');
   });
 
+  it('has a last look at settings that could not be read, right after the two that write', () => {
+    // A change refused by a file nobody could read is held in memory: with Tars gone, nothing else writes it.
+    expect(shutdownStepNames()[WRITERS.length]).toBe('settingsLastLook');
+  });
+
+  it('has a last look at the waiting tasks too, when their file could not be read', () => {
+    expect(shutdownStepNames()).toContain('queuesLastLook');
+  });
+
   it('stops the stall watch in its first pass, before the terminals it reads are ended (#283)', () => {
     // Its check reads each agent's process tree and posts to an orchestrator:
     // run against a fleet whose trees are being ended, every agent reads

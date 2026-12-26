@@ -858,6 +858,8 @@ file that does not parse is left as it is. What it closes and what it does not:
   a CLI Tars did not start reads nothing from Tars. The agents on Tars's OpenAI bridge (Venice, Qwen, NVIDIA, Nous, a custom endpoint) present the bridge's own token
   (`~/.tars-private/bridge-token`, `services/bridge-token.ts`), which the bridge alone takes and the API refuses:
   they were handed the shared token, and an agent in bypass read it in its environment (the Audit's L3 on #466).
+  For a service with two addresses (Qwen), a conversation goes only to an address that has already taken the key: the
+  bridge asks each for its list of models, with the key and no conversation, and keeps the answer for that key alone.
 - **Not closed**: an agent in bypass mode runs as the user and reads the whole disk, `~/.tars-private`
   included (§1: no confinement, JeanBrasse's decision of 2026-09-23). An agent's own key is in its environment,
   as its CLI needs it (a CLI's key, `ANTHROPIC_AUTH_TOKEN` for the providers on the claude binary), and so is
@@ -2167,7 +2169,12 @@ session ran. What leaves, and who decides:
   Registering again is the user's own act.
 - A consent stands only while its own file, `~/.tars-private/traces-upload-consent` (0600, no agent is handed it),
   holds the very time the settings say. Giving it writes that file, then the settings; either failing answers the
-  window with the reason, and nothing is given. A withdrawal holds in memory at once, then unlinks that file, or else
+  window with the reason, nothing is given, and that file holds again what it held. While the settings or that file
+  cannot be read, giving it is refused before either is written.
+  A file that is there and cannot be read (its rights, another program holding it) says neither yes nor no: nothing is
+  sent while it lasts, no consent is taken back, no deletion is asked, the window says so in place of Off, and sending
+  goes on once it reads.
+  A withdrawal holds in memory at once, then unlinks that file, or else
   empties it, then writes the settings. Measured on macOS 26 (APFS): a full volume refuses a write, a rename and a
   truncate but takes an unlink, and a folder that may not be written refuses an unlink but takes a truncate. A start
   whose settings still say consent with no such file, a partial one or another time has none (it fails closed).

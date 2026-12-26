@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 /**
  * An agent that ran on MiMo, Qwen, NVIDIA or Nous before 2.1.3 went through OpenRouter, its own service's key stored
@@ -15,12 +16,19 @@ import * as fs from 'node:fs';
  * R6. The record is made again at a later start, and holds back agents created since.
  * R7. An agent given another service keeps the mark of the one it had.
  * R8. The record does not outlive a restart, or it breaks the settings: what 2.1.2 reads must stay as it was.
+ * Added before their code, from the second reader's M1 (2026-12-26). A start never writes a private file:
+ * R9. THE KEYS COULD NOT BE READ AT THE LOAD (held by another program) and the record is made without them: the keys
+ *     file is written over with none, the Sentry token's is removed, or every agent of before is left out for good.
+ * R10. With the keys read, making the record writes a private file all the same.
+ * R11. app-settings.json gains anything but the record: a default, a switch turned on at the load, a key.
+ * R12. No private file at all is taken for one that cannot be read; or an install with no settings file is given one.
  */
 
 import { APP_SETTINGS_FILE, DATA_DIR, PRIVATE_DIR } from '../../../electron/constants';
 import { getProvider } from '../../../electron/providers';
 import { keepOnOpenRouter } from '../../../electron/services/own-key-route';
-import { loadSettingsWithSecrets, saveSettingsSplit, setSecret } from '../../../electron/services/settings-secrets';
+import { SENTRY_TOKEN_FILE } from '../../../electron/services/sentry-token';
+import { SECRETS_FILE, keepRouteAtStart, loadSettingsWithSecrets, readSecretsFile, saveSettingsSplit, setSecret, switchOnUntouched } from '../../../electron/services/settings-secrets';
 import type { AgentProvider, AppSettings } from '../../../electron/types';
 
 const KEYS = { openRouterApiKey: 'k-router', mimoApiKey: 'k-mimo', qwenApiKey: 'k-qwen', nvidiaApiKey: 'k-nvidia', nousPortalApiKey: 'k-nous', deepSeekApiKey: 'k-deepseek' };
@@ -101,5 +109,65 @@ describe('the record', () => {
     const plain = JSON.parse(fs.readFileSync(APP_SETTINGS_FILE, 'utf8')) as object;
     expect(plain).toEqual({ mimoEnabled: true, slackEnabled: false, keptOnOpenRouter: Object.fromEntries(FOUR.map(([id]) => [`old-${id}`, id])) });
     expect(loadSettingsWithSecrets()).toMatchObject({ ...KEYS, ...plain });
+  });
+});
+
+describe('a start never writes a private file', () => {
+  const named = Object.fromEntries(FOUR.map(([id]) => [`old-${id}`, id]));
+  const plain = () => JSON.parse(fs.readFileSync(APP_SETTINGS_FILE, 'utf8')) as Record<string, unknown>;
+  /** The files as 2.1.2 left them, and their bytes. */
+  const before = () => {
+    saveSettingsSplit(settings({ slackEnabled: false }));
+    fs.writeFileSync(SENTRY_TOKEN_FILE, 'invented-sentry-token');
+    return bytes();
+  };
+  const bytes = () => [SECRETS_FILE, SENTRY_TOKEN_FILE].map(f => fs.readFileSync(f, 'utf8'));
+  /** A start, as main.ts makes it: the load, then what happens before the agents are looked at, then the record. */
+  const start = (between: () => void = () => {}) => {
+    const held = readSecretsFile();
+    const loaded = switchOnUntouched({ notifyOnStop: true, ...plain(), sentryAuthToken: '', ...held } as unknown as AppSettings);
+    between();
+    return keepRouteAtStart(loaded, agents, held !== null);
+  };
+
+  it('R9. the keys unread at the load, readable a moment later: nothing is written, and the next start makes the record', () => {
+    const files = before();
+    const settingsFile = fs.readFileSync(APP_SETTINGS_FILE, 'utf8');
+    const aside = path.join(PRIVATE_DIR, 'held-by-another-program');
+    fs.renameSync(SECRETS_FILE, aside);
+    fs.mkdirSync(SECRETS_FILE);
+    const first = start(() => { fs.rmdirSync(SECRETS_FILE); fs.renameSync(aside, SECRETS_FILE); });
+    expect(first).toBeNull();
+    expect(bytes()).toEqual(files);
+    expect(fs.readFileSync(APP_SETTINGS_FILE, 'utf8')).toBe(settingsFile);
+
+    expect(start()?.keptOnOpenRouter).toEqual(named);
+    expect(bytes()).toEqual(files);
+  });
+
+  it('R9. the keys still unread when the record would be made: the file is neither replaced nor set aside', () => {
+    before();
+    fs.writeFileSync(SECRETS_FILE, '{"mimoApiKey": ');
+    expect(start()).toBeNull();
+    expect(fs.readFileSync(SECRETS_FILE, 'utf8')).toBe('{"mimoApiKey": ');
+    expect(fs.readdirSync(PRIVATE_DIR).filter(n => n.includes('unreadable'))).toEqual([]);
+    expect(plain()).toEqual({ slackEnabled: false });
+  });
+
+  it('R10, R11. the record is all that is written, and it is held with the rest', () => {
+    const files = before();
+    const next = start();
+    expect(bytes()).toEqual(files);
+    expect(plain()).toEqual({ slackEnabled: false, keptOnOpenRouter: named });
+    expect(next).toMatchObject({ ...KEYS, mimoEnabled: true, notifyOnStop: true, keptOnOpenRouter: named });
+    // Made once.
+    expect(start()).toBeNull();
+  });
+
+  it('R12. no private file is no key, and an install with no settings file is given none', () => {
+    expect(readSecretsFile()).toEqual({});
+    expect(keepRouteAtStart(settings(), agents, true)?.keptOnOpenRouter).toEqual(named);
+    expect(fs.existsSync(APP_SETTINGS_FILE)).toBe(false);
+    expect(fs.existsSync(SECRETS_FILE)).toBe(false);
   });
 });

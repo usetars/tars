@@ -4,6 +4,7 @@ import * as path from 'path';
 import { randomBytes, timingSafeEqual } from 'crypto';
 import { API_TOKEN_FILE, APP_SETTINGS_FILE, BRIDGE_TOKEN_FILE, DATA_DIR, ENDPOINT_PROXY_PORT, TRACES_UPLOAD_URL, privatePath } from '../constants';
 import type { AgentStatus, AppSettings, InferenceEndpoint, TraceSettings } from '../types';
+import { readKeptFile } from '../utils/kept-file';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
 import { hasOrchestratorPowers } from '../core/agent-role';
 import { ModelServersNotReady, notApprovedWords, notReadyWords } from '../core/model-servers';
@@ -82,8 +83,10 @@ export interface TracesDeps {
   getSettings(): AppSettings;
   /** Holds the settings in memory, where the uploader, the proxy and the window read them. */
   setSettings(settings: AppSettings): void;
-  /** Writes the settings to disk, or throws saying why (main.ts writeAppSettingsFile). */
+  /** Writes the settings to disk, or throws saying why (settings-on-disk.ts write). */
   writeSettings(settings: AppSettings): void;
+  /** Why the settings held are not the file's (settings-on-disk.ts): nobody may read it now, or it holds no settings. */
+  unreadSettings?(): 'refused' | 'damaged' | undefined;
   getAgent(id: string): AgentStatus | undefined;
   /** Tells the window: 'traces:changed', 'endpoints:waiting', 'endpoints:changed'. */
   emit(channel: string, payload?: unknown): void;
@@ -172,6 +175,9 @@ function markGap(traceId: string, kind: 'recording-stopped' | 'recording-resumed
  * rename and even a truncate (ENOSPC) but takes an unlink, while a folder that may not be written refuses an unlink
  * and a rename (EACCES) but takes a truncate. So a withdrawal unlinks this file, or else truncates it, and a start
  * whose settings still say consent with no such file, a partial one or another time has none: it fails closed.
+ *
+ * A file that is there and that nobody can read now says neither yes nor no (utils/kept-file.ts): nothing is sent
+ * while it lasts, and nothing is taken back, written or deleted. It is read again, and sending goes on once it reads.
  */
 export const TRACES_CONSENT_FILE = privatePath('traces-upload-consent');
 
@@ -191,6 +197,39 @@ export function settingsNotWritten(err: unknown, then?: string): string {
 export function recordConsent(at: string): void {
   fs.mkdirSync(path.dirname(TRACES_CONSENT_FILE), { recursive: true, mode: 0o700 });
   fs.writeFileSync(TRACES_CONSENT_FILE, at, { mode: 0o600 });
+}
+
+/** Said in place of the share line, and to whoever turns sharing on meanwhile. */
+const SETTINGS_NOT_READ = 'Tars cannot read your settings: nothing is shared for now.';
+
+/**
+ * The consent given at `at`: its own file first, then the settings (`save`, which says why it could not write them).
+ * Refused before either is written while the settings or the consent cannot be read: the settings may name the time the
+ * file holds, and a file with another time is taken for a deletion once they are back (reconcileConsent). When the
+ * settings cannot be written, the file holds again what it held. One that stands is given already.
+ */
+export function giveConsent(at: string, save: () => string | null): { ok: true; at: string } | { ok: false; error: string } {
+  if (deps?.unreadSettings?.()) return { ok: false, error: SETTINGS_NOT_READ };
+  const stands = uploadConsentAt();
+  if (stands) return { ok: true, at: stands };
+  const held = readKeptFile(TRACES_CONSENT_FILE, (text) => text);
+  if (held.is === 'unreadable') return { ok: false, error: `Tars cannot read your consent to share (${held.why}): nothing was changed.` };
+  let error: string | null;
+  try {
+    recordConsent(at);
+    error = save();
+  } catch (err) {
+    console.error('[traces] consent not written:', err);
+    error = settingsNotWritten(err);
+  }
+  if (error === null) return { ok: true, at };
+  try {
+    if (held.is === 'read') recordConsent(held.value);
+    else dropConsentFile();
+  } catch (err) {
+    console.error(`[traces] the consent's file could not be put back as it was: ${describeSecretFileError(err)}`);
+  }
+  return { ok: false, error };
 }
 
 /**
@@ -219,21 +258,29 @@ export function dropConsentFile(): boolean {
   return dropPrivateFile(TRACES_CONSENT_FILE, "the consent's file") === null;
 }
 
+/** What the consent's file says of the settings' consent: it holds the very same time, it does not, or it cannot be read. */
+function consentOf(settings: AppSettings | undefined): { is: 'stands' | 'none' } | { is: 'unread'; why: string } {
+  const at = traceSettingsOf(settings).uploadConsentAt;
+  if (!at) return { is: 'none' };
+  const found = readKeptFile(TRACES_CONSENT_FILE, (text) => text);
+  if (found.is === 'unreadable') return { is: 'unread', why: found.why };
+  return { is: found.is === 'read' && found.value === at ? 'stands' : 'none' };
+}
+
 /** Whether the settings' consent stands: its file holds the very same time. */
 export function consentStands(settings: AppSettings | undefined): boolean {
-  const at = traceSettingsOf(settings).uploadConsentAt;
-  if (!at) return false;
-  try {
-    return fs.readFileSync(TRACES_CONSENT_FILE, 'utf8') === at;
-  } catch {
-    return false;
-  }
+  return consentOf(settings).is === 'stands';
 }
+
+/** The start could not read the consent: what it settles first (settleTraceSettings) is still to do, and nothing goes. */
+let unsettled = false;
+let settleAgain: NodeJS.Timeout | null = null;
+const SETTLE_AGAIN_MS = 5_000;
 
 /** The consent the uploader acts on: the settings' in memory, and only while it stands. */
 export function uploadConsentAt(): string | undefined {
   const settings = deps?.getSettings();
-  return consentStands(settings) ? traceSettingsOf(settings).uploadConsentAt : undefined;
+  return !unsettled && consentStands(settings) ? traceSettingsOf(settings).uploadConsentAt : undefined;
 }
 
 /**
@@ -510,12 +557,20 @@ let persistRetry: NodeJS.Timeout | null = null;
 const PERSIST_RETRY_MS = 60_000;
 
 /** Which note `unsaved` carries, for the window to key on rather than on the words (src/types/electron.d.ts). */
-export type UnsavedKind = 'consent-held' | 'revoke-comes-back' | 'owed';
+export type UnsavedKind = 'consent-held' | 'revoke-comes-back' | 'owed' | 'unread';
 let unsavedKind: UnsavedKind | undefined;
 
-/** What the settings' last write said when it failed, for the window, and which note it is; nothing once one held. */
+/**
+ * What the settings' last write said when it failed, for the window, and which note it is; nothing once one held. Or,
+ * in the same place, that the settings or the consent cannot be read ('unread'), which the window says for Off.
+ */
 export function uploadPersistence(): { unsaved?: string; unsavedKind?: UnsavedKind } {
-  return unsaved ? { unsaved, unsavedKind } : {};
+  if (unsaved) return { unsaved, unsavedKind };
+  if (deps?.unreadSettings?.()) return { unsaved: SETTINGS_NOT_READ, unsavedKind: 'unread' };
+  const consent = consentOf(deps?.getSettings());
+  return consent.is === 'unread'
+    ? { unsaved: `Tars cannot read your consent to share (${consent.why}): nothing is sent for now. Sharing goes on by itself once Tars can read it, and nothing you sent is deleted.`, unsavedKind: 'unread' }
+    : {};
 }
 
 /**
@@ -587,8 +642,10 @@ export function holdRevoke(settings: AppSettings): string | undefined {
   deps.setSettings(settings);
   if (persistSettings()) return undefined;
   const at = traceSettingsOf(settings).uploadConsentAt;
-  if (at && !consentHeldForRevoke && consentStands(settings)) {
-    if (dropConsentFile()) consentHeldForRevoke = at;
+  const consent = consentOf(settings).is;
+  if (at && !consentHeldForRevoke && consent !== 'none') {
+    // One nobody can read is left there: whether it still says yes is not known, so it could not be put back.
+    if (consent === 'stands' && dropConsentFile()) consentHeldForRevoke = at;
     else revokeComesBack = true;
     // Once more, so the note says what a restart would do.
     persistSettings();
@@ -649,12 +706,13 @@ function installHeld(): boolean {
  * latest of the one kept, now and the newest session's start, as deleteEverywhere sets it, and the DELETE is owed
  * while the install is still here. The only other withdrawal, a 401's, drops the install with it: taken for a
  * deletion, it owes nothing and holds back only the sessions recorded before it, which a new consent then never sends.
+ * A file that cannot be read is no withdrawal: nothing is done then.
  */
 export function reconcileConsent(): void {
   if (!deps) return;
   const settings = deps.getSettings();
   const t = traceSettingsOf(settings);
-  if (!t.uploadConsentAt || consentStands(settings)) return;
+  if (!t.uploadConsentAt || consentOf(settings).is !== 'none') return;
   console.error('[traces] the settings say consent and its file does not: no consent, and taken for a deletion');
   const since = Math.max(t.uploadDeletedAt ?? 0, Date.now());
   withdrawUploadConsent({ owed: t.uploadDeletionOwed === true || installHeld(), since, by: 'start' });
@@ -1292,7 +1350,9 @@ function keepAllWithoutSettings(): void {
   ask('the recorded sessions were not counted, so none is deleted', () => traceStore().stats(), (s) => {
     if (!deps || !limitsUnknown) return;
     limitsUnknown = false;
-    if (!s.sessions) return;
+    // A file nobody may read now is not written over, and its own limits come back with it: a sweep keeps every session
+    // meanwhile (sweepLimits reads the file each time).
+    if (!s.sessions || deps.unreadSettings?.() === 'refused') return;
     console.error('[traces] the settings say nothing of what to delete: every recorded session is kept');
     const settings = deps.getSettings();
     const t = traceSettingsOf(settings);
@@ -1421,16 +1481,41 @@ export function startTracesRuntime(d: TracesDeps): void {
   // The tool calls of Qwen Code's and opencode's traced sessions, from their own logs (harness-tool-logs.ts).
   harnessLogsTimer = setInterval(() => { recordingSettingsChanged(); harnessLogs.tick(); }, HARNESS_LOGS_EVERY_MS);
   harnessLogsTimer.unref?.();
-  // A consent its file does not hold is none, before anything is sent (it fails closed).
-  reconcileConsent();
-  // An endpoint's earlier "no", asked again once, before anything is sent (the owner's ruling of 01/12).
-  askEndpointNoAgain();
-  // A consent given before the two switches, asked again once, before anything is sent (18/12).
-  askConsentAgainForTwoSwitches();
-  // The settings the window no longer shows (the advanced traces, the Windows shell), put back once, before anything
-  // is sent (18/12).
-  resetHiddenSettings();
+  settleTraceSettings();
   uploadPass();
+}
+
+/**
+ * What a start settles in the settings before anything is sent, on the settings the file holds and on no others: asked
+ * of a new install's values, each would be recorded as done. Settings that could not be read are settled once they are
+ * back (main.ts settingsBack), and share nothing until then: they say no consent. Neither is any of it settled while
+ * the consent's file cannot be read, since whether this install shares is not known: it is looked at again until it is.
+ */
+export function settleTraceSettings(): void {
+  if (deps?.unreadSettings?.()) return;
+  const waited = unsettled;
+  const consent = consentOf(deps?.getSettings());
+  unsettled = consent.is === 'unread';
+  if (consent.is === 'unread') {
+    if (waited) return;
+    console.error(`[traces] the consent to share cannot be read (${consent.why}): nothing is sent until it can, and nothing is taken back`);
+    settleAgain = setInterval(settleTraceSettings, SETTLE_AGAIN_MS);
+    settleAgain.unref?.();
+    return;
+  }
+  if (settleAgain) clearInterval(settleAgain);
+  settleAgain = null;
+  // A consent its file does not hold is none (it fails closed).
+  reconcileConsent();
+  // An endpoint's earlier "no", asked again once (the owner's ruling of 01/12).
+  askEndpointNoAgain();
+  // A consent given before the two switches, asked again once (18/12).
+  askConsentAgainForTwoSwitches();
+  // The settings the window no longer shows (the advanced traces, the Windows shell), put back once (18/12).
+  resetHiddenSettings();
+  if (!waited) return;
+  deps?.emit('traces:changed');
+  if (running) uploadPass();
 }
 
 /** Whether an endpoint may be told whose session this is: not while recording is off, nor of a conversation it left out, nor before that is known. */
@@ -1628,6 +1713,9 @@ export function stopTracesRuntime(): void {
   lastKeys.clear();
   tarsEndings.clear();
   clearRequestInFlight();
+  if (settleAgain) clearInterval(settleAgain);
+  settleAgain = null;
+  unsettled = false;
   // A consent dropped for a revoke that is still not written stays dropped: the next start reads closed.
   consentHeldForRevoke = undefined;
   revokeComesBack = false;
