@@ -100,6 +100,10 @@ describe("the app's own before-quit handler", () => {
     expect(shutdownStepNames()[WRITERS.length]).toBe('settingsLastLook');
   });
 
+  it('has a last look at the waiting tasks too, when their file could not be read', () => {
+    expect(shutdownStepNames()).toContain('queuesLastLook');
+  });
+
   it('stops the stall watch in its first pass, before the terminals it reads are ended (#283)', () => {
     // Its check reads each agent's process tree and posts to an orchestrator:
     // run against a fleet whose trees are being ended, every agent reads
