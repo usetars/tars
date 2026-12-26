@@ -182,6 +182,10 @@ describe('a kept sender is one Tars writes (the re-check of #536 at 8dab4d39)', 
     expect(keptSender({ kind: 'agent', id: 'lead' })).toEqual({ kind: 'agent', id: 'lead' });
     expect(keptSender({ kind: 'tars' })).toEqual({ kind: 'tars' });
     for (const channel of ['Telegram', 'Slack', 'Discord', 'Hermes']) expect(keptSender({ kind: 'channel', channel })).toEqual({ kind: 'channel', channel });
+    // Where a person wrote from travels with the sender, and nothing else does.
+    expect(keptSender({ kind: 'channel', channel: 'Slack', channelId: 'C1', threadTs: 'T1' })).toEqual({ kind: 'channel', channel: 'Slack', channelId: 'C1', threadTs: 'T1' });
+    expect(keptSender({ kind: 'channel', channel: 'Discord', channelId: 'D1' })).toEqual({ kind: 'channel', channel: 'Discord', channelId: 'D1' });
+    expect(keptSender({ kind: 'channel', channel: 'Slack', channelId: '', threadTs: 7 })).toEqual({ kind: 'channel', channel: 'Slack' });
     for (const odd of [
       { kind: 'user', via: 'Telegram' }, { kind: 'channel', channel: 'the user' }, { kind: 'agent' }, { kind: 'agent', id: 5 },
       { kind: 'agent', id: 'lead', name: 7 }, { kind: 'owner' }, 'tars', null, undefined, [],

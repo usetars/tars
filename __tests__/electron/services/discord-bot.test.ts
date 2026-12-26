@@ -414,9 +414,9 @@ describe('what Tars posts to Discord on its own (send_discord)', () => {
     settings.discordChannelId = 'C-TEAM';
     const answers: Array<[unknown, number | undefined]> = [];
     const sendJson = (body: unknown, status?: number) => { answers.push([body, status]); };
-    await routes.get('/api/discord/send')!({ body: { message: 'Done.' } }, sendJson);
-    await routes.get('/api/discord/send')!({ body: {} }, sendJson);
-    await routes.get('/api/discord/send')!({ body: { message: 'Done.', channel_id: 'C-OTHER' } }, sendJson);
+    await routes.get('/api/discord/send')!({ body: { message: 'Done.' }, callerAgentId: 'agent-orch' }, sendJson);
+    await routes.get('/api/discord/send')!({ body: {}, callerAgentId: 'agent-orch' }, sendJson);
+    await routes.get('/api/discord/send')!({ body: { message: 'Done.', channel_id: 'C-OTHER' }, callerAgentId: 'agent-orch' }, sendJson);
     expect(said('C-TEAM')).toEqual(['👑 Done.']);
     expect(answers.map(([, status]) => status)).toEqual([undefined, 400, 403]);
   });
@@ -576,7 +576,7 @@ describe('QA, gate of #193: the guards the tests above did not hold', () => {
     registerDiscordRoutes({ post: (p: string, h: Handler) => routes.set(p, h) } as never, { getAppSettings: () => settings } as never);
     settings.discordChannelId = 'C-TEAM';
     const text = `@everyone @here <@${OWNER_ID}> <@&222222222222222222> the build is green`;
-    await routes.get('/api/discord/send')!({ body: { message: text } }, () => {});
+    await routes.get('/api/discord/send')!({ body: { message: text }, callerAgentId: 'agent-orch' }, () => {});
     const posted = dc.sent.filter(s => s.channel === 'C-TEAM');
     expect(posted).toHaveLength(1);
     expect(posted[0].content).toContain(text);
