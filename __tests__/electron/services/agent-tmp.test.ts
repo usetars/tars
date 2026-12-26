@@ -58,6 +58,7 @@ import { cannotSymlink } from '../../setup/symlink-privilege';
  * 18. Kept, it counts in the cap: every scratch file of every agent goes in its place.
  * 19. Nothing says how much it takes; or a link planted in its place is followed to weigh it.
  * 20. The other way round: a deleted agent's stays for ever.
+ * 21. The fleet's file cannot be read: no agent is known, so every agent's whole folder passes for a deleted agent's.
  */
 
 const DAY = 86_400_000;
@@ -350,6 +351,24 @@ describe("a codex agent's databases", () => {
 
     expect(exists(shortIdOf('gone'))).toBe(false);
     expect(exists(`${shortIdOf('gone-recently')}/${DB}`)).toBe(true);
+  });
+});
+
+describe('21. a fleet that could not be read', () => {
+  it('deletes nothing and says so; read again, the next pass goes on', async () => {
+    const W = shortIdOf('worker');
+    put(`${W}/codex/state_5.sqlite`, 10, 30);
+    put(`${W}/t/old.log`, 10, 30);
+
+    const result = await enforceTmpRetention(deps({ capBytes: 1, knownAgentIds: () => null }));
+
+    expect(result.removed).toEqual([]);
+    expect(exists(`${W}/codex/state_5.sqlite`)).toBe(true);
+    expect(exists(`${W}/t/old.log`)).toBe(true);
+    expect(logs.join('\n')).toMatch(/agents could not be read/);
+
+    await enforceTmpRetention(deps());
+    expect(exists(`${W}/t/old.log`)).toBe(false);
   });
 });
 
