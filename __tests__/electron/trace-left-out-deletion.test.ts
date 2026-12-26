@@ -158,6 +158,11 @@ describe('on the store\'s own thread', () => {
   const WORK = path.join(ROOT, 'node_modules', '.cache', `trace-left-out-${process.pid}`);
   const DIST = path.join(WORK, 'dist');
   const DB = path.join(WORK, 'traces.db');
+  /**
+   * While this file is there, no count comes to its end: each piece reads as it always does, then says there is more to
+   * read. How fast a machine counts then decides nothing: a fast one had counted all of it before the quit was asked.
+   */
+  const HOLD = path.join(WORK, 'hold-the-counts');
   /** One session in ten was served by a closed model, at its last request. */
   const LEFT_OUT = Math.ceil(SESSIONS / 10);
   const LIST: ListRules = { excludeClosedModels: true, pairs: [] };
@@ -194,6 +199,10 @@ describe('on the store\'s own thread', () => {
     fs.mkdirSync(WORK, { recursive: true });
     // Inside node_modules: the compiled files find better-sqlite3 there, and the thread's file is beside trace-db.js.
     execFileSync(process.execPath, [path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', path.join(ROOT, 'electron', 'tsconfig.json'), '--outDir', DIST, '--sourceMap', 'false'], { cwd: ROOT, stdio: 'pipe' });
+    fs.appendFileSync(path.join(DIST, 'services', 'trace-db-local.js'), `
+{ const real = LocalTraceDb.prototype.leftOut;
+  LocalTraceDb.prototype.leftOut = function (...args) { const left = real.apply(this, args); return require('fs').existsSync(${JSON.stringify(HOLD)}) ? undefined : left; }; }
+`);
     compiled = createRequire(import.meta.url)(path.join(DIST, 'services', 'trace-db.js')) as typeof compiled;
     new TraceStore(DB).close();
     const file = new Database(DB);
@@ -215,12 +224,14 @@ describe('on the store\'s own thread', () => {
     file.close();
   }, 30 * 60_000);
 
-  afterEach(async () => { await db?.close(); db = undefined; });
+  afterEach(async () => { await db?.close(); db = undefined; fs.rmSync(HOLD, { force: true }); });
   afterAll(() => { fs.rmSync(WORK, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
 
   it('4 and 8: a quit while the sessions are found waits for neither, deletes none, and writes what was recorded', async () => {
     db = await openDb();
     const before = rows('SELECT COUNT(*) AS n FROM traces');
+    // Held until the store is closed: the quit comes while both are under way, whatever the machine.
+    fs.writeFileSync(HOLD, '');
     const removal = compiled.removeLeftOut(db, () => LIST, CLOSED, LEFT_OUT);
     const count = Promise.resolve(db.keptLeftOut(LIST)).then(() => 'counted', () => 'cut');
     const written = db.openTrace(session('tr_quit', 'model-a'));
