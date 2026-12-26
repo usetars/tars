@@ -44,6 +44,8 @@ import type { AddressInfo } from 'net';
  * W23. The first refused the key and the second said neither yes nor no: it is sent the conversation all the same; or the
  *     agent does not read that the first refused the key; or it stays refused once the second says yes.
  * W24. The second address is asked about the key for something else than a 401 of the first: 403, 404, 5xx, an outage.
+ * W25. A service whose address is in Tars's code answers with a redirect, and the conversation follows it; or the person's
+ *     own server no longer may send a request elsewhere.
  */
 
 const TOKEN = 'b'.repeat(64);
@@ -103,7 +105,8 @@ beforeAll(async () => {
     const chunks: Buffer[] = [];
     req.on('data', c => chunks.push(c as Buffer));
     req.on('end', () => {
-      const url = String(req.headers['x-meant-for']);
+      // Where a redirect leads, when the bridge follows it.
+      const url = req.url === '/elsewhere' ? 'elsewhere' : String(req.headers['x-meant-for']);
       const body = Buffer.concat(chunks).toString();
       asked.push({ url, auth: req.headers.authorization, model: body ? JSON.parse(body).model : undefined });
       if (body.includes(SAID)) told.push(url);
@@ -199,6 +202,21 @@ describe('each vendor at its own address, with its own key', () => {
     expect(asked).toEqual([]);
     expect(r.text + JSON.stringify(log.mock.calls)).not.toMatch(/key-of-|somebody/);
     log.mockRestore();
+  });
+
+  it.each(ONE_ADDRESS)('W25. %s: a redirect is not followed, and is told with the service\'s name', async (vendor, name, base) => {
+    refuses = { [chat(base)]: 307 };
+    const r = await ask(vendor);
+    expect(told).toEqual([chat(base)]);
+    expect(r.status).toBe(307);
+    expect(messageOf(r.text)).toContain(`${name} answered HTTP 307`);
+  });
+
+  it('W25. the person\'s own server may send the request elsewhere', async () => {
+    box.settings = { ...KEYS, customOpenAIBaseUrl: 'https://custom.invalid/v1' };
+    refuses = { [chat('https://custom.invalid/v1')]: 307 };
+    expect((await ask('custom')).status).toBe(200);
+    expect(told).toEqual([chat('https://custom.invalid/v1'), 'elsewhere']);
   });
 
   it('W7. a block it cannot translate names no service', async () => {
