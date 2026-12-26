@@ -48,9 +48,10 @@ beforeEach(() => {
 
 describe('a key set or cleared moves its own switch', () => {
   it.each(Object.entries(SERVICES))('N1, N2. %s: on when set, off when cleared, and no other switch', (key, enabled) => {
-    const on = set(settings(), key, 'k-invented');
-    expect(on).toEqual({ slackEnabled: false, [key]: 'k-invented', [enabled]: true });
-    for (const cleared of [null, '']) expect(set(on as unknown as AppSettings, key, cleared)).toEqual({ slackEnabled: false, [key]: '', [enabled]: false });
+    // The record every start of Tars makes: without it, a key of the four services read since 2.1.3 is noted until it is there.
+    const on = set(settings({ keptOnOpenRouter: {} }), key, 'k-invented');
+    expect(on).toEqual({ slackEnabled: false, keptOnOpenRouter: {}, [key]: 'k-invented', [enabled]: true });
+    for (const cleared of [null, '']) expect(set(on as unknown as AppSettings, key, cleared)).toEqual({ slackEnabled: false, keptOnOpenRouter: {}, [key]: '', [enabled]: false });
   });
 
   it('N1. a new key pasted over an old one turns on a switch that was off', () => {
