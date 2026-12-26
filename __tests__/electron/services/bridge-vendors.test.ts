@@ -17,8 +17,8 @@ import type { AddressInfo } from 'net';
  * W5. The answer Tars hands back, or its log, holds the key.
  * W6. A key taken away between two requests: the vendor is still asked, with no key or with the old one.
  * W7. An error on a block Tars cannot translate names Venice to a person who uses another service.
- * W8. A conversation reaches an address that refused the key, or the second address while the first has not refused it;
- *     or it is kept from both because the question about the key was not answered as expected.
+ * W8. A conversation reaches an address that refused the key; or it is kept from the first because the question about the
+ *     key was not answered as expected.
  * W9. The address found outlives its key: another key is sent to it with a conversation, unasked.
  * W10. A key no address takes is not said to be refused, to the agent or to Settings; or one no address answered for is.
  * W11. Settings' question sends a conversation, or is asked of a service that has one address.
@@ -31,11 +31,19 @@ import type { AddressInfo } from 'net';
  *     message, streamed or not.
  * W14. A refusal, an error, or a service that cannot be reached is told with no name, no status or no reason.
  * W15. What is told holds the key: whole, in another form, or because the answer is too long to be read whole.
- * W16. Of two addresses that both refuse, the one that said why is not the one told.
+ * W16. The first address refuses a request, and what the agent is told is not what that address said.
  * W18. A connection cut in the middle of an answer leaves the agent with no word of it.
  * W17. A stream whose lines end in CRLF, which the format allows, is read as nothing.
  * W21. A whole answer is told as an error: its last piece holds an empty message, or some word after the end it announced.
  *      Or an empty message, with no word of an answer, leaves the agent silent.
+ *
+ * The Chinese address gets a conversation only once it said that it takes the key (HQ's rule of 26/12). How that fails,
+ * written before the code (2026-12-26):
+ * W22. A 401 IN THE MIDDLE OF A CONVERSATION SENDS IT TO THE OTHER ADDRESS, in the same request or in the next one, before
+ *     that address said that it takes the key; or a 403 does.
+ * W23. The first refused the key and the second said neither yes nor no: it is sent the conversation all the same; or the
+ *     agent does not read that the first refused the key; or it stays refused once the second says yes.
+ * W24. The second address is asked about the key for something else than a 401 of the first: 403, 404, 5xx, an outage.
  */
 
 const TOKEN = 'b'.repeat(64);
@@ -275,7 +283,7 @@ describe("Qwen's two addresses", () => {
     ['no answer in time', () => { hangs = [models(WORLD)]; }],
   ];
 
-  it.each(UNEXPECTED)('W8, W10. the question answered by %s: the agent works all the same, at the first address, which is kept', async (_what, set) => {
+  it.each(UNEXPECTED)('W8, W10, W24. the question answered by %s: the agent works all the same, at the first address, which is kept', async (_what, set) => {
     const after = AbortSignal.timeout.bind(AbortSignal);
     const soon = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => after(100));
     set();
@@ -295,39 +303,58 @@ describe("Qwen's two addresses", () => {
     expect(told).toEqual([chat(WORLD)]);
   });
 
-  it.each([401, 403])('W3, W8. the first address refuses the key only once it is talked to (%s): the second is tried, and kept', async (status) => {
+  it.each([401, 403])('W22. the first address refuses only once it is talked to (%s): the second is asked nothing and sent nothing', async (status) => {
     refuses = { [models(WORLD)]: 500, [chat(WORLD)]: status };
-    expect((await ask('qwen')).status).toBe(200);
-    expect(urls()).toEqual([models(WORLD), chat(WORLD), chat(CHINA)]);
-    asked = [];
-    expect((await ask('qwen')).status).toBe(200);
-    expect(urls()).toEqual([chat(CHINA)]);
+    for (let i = 0; i < 2; i++) {
+      asked = [];
+      expect((await ask('qwen')).status).toBe(status);
+      expect(urls()).toEqual([models(WORLD), chat(WORLD)]);
+    }
+    expect(told).toEqual([chat(WORLD), chat(WORLD)]);
   });
 
-  it('W8. the first refuses the key at the question, the second does not say: the second alone is talked to', async () => {
-    refuses = { [models(WORLD)]: 401, [models(CHINA)]: 404 };
+  it('W3, W22. refused in the middle of a conversation: the next request asks about the key first, and goes to the second once it said yes', async () => {
+    expect((await ask('qwen')).status).toBe(200);
+    asked = [];
+    told = [];
+    refuses = { [models(WORLD)]: 401, [chat(WORLD)]: 401 };
+    expect((await ask('qwen')).status).toBe(401);
+    expect(urls()).toEqual([chat(WORLD)]);
+    asked = [];
+    expect((await ask('qwen')).status).toBe(200);
+    expect(urls()).toEqual([models(WORLD), models(CHINA), chat(CHINA)]);
+    expect(told).toEqual([chat(WORLD), chat(CHINA)]);
+  });
+
+  it.each([307, 403, 404, 429, 500, 0])('W23. the first refuses the key at the question, the second answers HTTP %s (0: nothing): nothing is sent, and the agent reads the first\'s refusal', async (status) => {
+    refuses = { [models(WORLD)]: 401, [models(CHINA)]: status };
+    if (!status) silent = [models(CHINA)];
+    const r = await ask('qwen');
+    expect(r.status).toBe(503);
+    expect(messageOf(r.text)).toMatch(/^Qwen's international address refused the key.*China has not said that it takes it/);
+    expect(messageOf(r.text)).toContain('Settings, AI providers');
+    expect(told).toEqual([]);
+    // It says yes: the next request goes.
+    silent = [];
+    refuses = { [models(WORLD)]: 401 };
     expect((await ask('qwen')).status).toBe(200);
     expect(told).toEqual([chat(CHINA)]);
   });
 
-  it('W14, W15, W16. both refuse once talked to: the one that said why is told, without the key', async () => {
-    const why = () => JSON.stringify({ code: 'AccessDenied', message: `This account has no access to the model (${qwenKey})` });
-    for (const [said, silentOne] of [[WORLD, CHINA], [CHINA, WORLD]]) {
-      asked = [];
-      refuses = { [models(WORLD)]: 500, [chat(said)]: 403, [chat(silentOne)]: 401 };
-      says = { [chat(said)]: { body: why() } };
-      const r = await ask('qwen');
-      expect(r.status).toBe(403);
-      expect(messageOf(r.text)).toMatch(/^Qwen refused the request \(HTTP 403\).*no access to the model/);
-      expect(messageOf(r.text)).toContain('Settings, AI providers');
-      expect(r.text).not.toContain('key-of-');
-      expect(urls()).toEqual([models(WORLD), chat(WORLD), chat(CHINA)]);
-    }
-    refuses = { [models(WORLD)]: 500, [chat(WORLD)]: 401, [chat(CHINA)]: 401 };
-    says = {};
+  it('W14, W15, W16. the first refuses once talked to: the agent reads what it said, without the key', async () => {
+    refuses = { [models(WORLD)]: 500, [chat(WORLD)]: 403 };
+    says = { [chat(WORLD)]: { body: JSON.stringify({ code: 'AccessDenied', message: `This account has no access to the model (${qwenKey})` }) } };
     const r = await ask('qwen');
-    expect(r.status).toBe(401);
-    expect(messageOf(r.text)).toMatch(/^Key refused: Qwen/);
+    expect(r.status).toBe(403);
+    expect(messageOf(r.text)).toMatch(/^Qwen refused the request \(HTTP 403\).*no access to the model/);
+    expect(messageOf(r.text)).toContain('Settings, AI providers');
+    expect(r.text).not.toContain('key-of-');
+    refuses = { [models(WORLD)]: 500, [chat(WORLD)]: 401 };
+    says = {};
+    const refused = await ask('qwen');
+    expect(refused.status).toBe(401);
+    expect(messageOf(refused.text)).toMatch(/^Key refused: Qwen/);
+    expect(told).toEqual([chat(WORLD), chat(WORLD)]);
   });
 
   it('W13. an answer that is no model\'s keeps no address: the key is asked about again', async () => {
@@ -366,6 +393,9 @@ describe('what Settings is told of a key', () => {
     refuses = { [models(WORLD)]: 500 };
     expect(await state('qwenApiKey')).toBe('unknown');
     silent = [models(WORLD)];
+    expect(await state('qwenApiKey')).toBe('unknown');
+    silent = [];
+    refuses = { [models(WORLD)]: 401, [models(CHINA)]: 403 };
     expect(await state('qwenApiKey')).toBe('unknown');
     box.settings = { ...KEYS, qwenApiKey: 'key-of-\nsomebody' };
     expect(await state('qwenApiKey')).toBe('refused');
