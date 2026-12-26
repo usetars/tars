@@ -34,6 +34,8 @@ const OWN = process.platform === 'win32' ? 'Tars-Setup-99.0.0.exe'
     : `Tars-99.0.0${process.arch === 'arm64' ? '-arm64' : ''}-mac.zip`;
 /** A release's files this system cannot update from: the other systems', and on a Mac its own .dmg without the .zip. */
 const OTHERS = process.platform === 'darwin' ? ['Tars-Setup-99.0.0.exe', 'latest.yml', OWN.replace('-mac.zip', '.dmg')] : ['Tars-99.0.0-arm64.dmg', 'Tars-99.0.0-arm64-mac.zip', 'latest-mac.yml'];
+/** The app's own copy, by its path: from Playwright's evaluate, a package's name is found nowhere. */
+const UPDATER = path.resolve('node_modules', 'electron-updater');
 
 test('the update row says "Up to date" only when it is', async () => {
   test.setTimeout(240_000);
@@ -45,8 +47,8 @@ test('the update row says "Up to date" only when it is', async () => {
   const errors: string[] = [];
   try {
     await waitForIpcHandler(app, 'app:checkForUpdates');
-    const version = await app.evaluate(({ app: tars }) => {
-      const { autoUpdater } = process.mainModule!.require('electron-updater');
+    const version = await app.evaluate(({ app: tars }, updater) => {
+      const { autoUpdater } = process.mainModule!.require(updater);
       autoUpdater.checkForUpdates = async () => { throw new Error('Cannot find the feed file in the latest release artifacts'); };
       const g = globalThis as unknown as { fetch: typeof fetch; release: unknown };
       const real = g.fetch;
@@ -56,7 +58,7 @@ test('the update row says "Up to date" only when it is', async () => {
         return new Response(JSON.stringify(g.release), { status: 200 });
       }) as typeof fetch;
       return tars.getVersion();
-    });
+    }, UPDATER);
     const release = (tag: string) => app.evaluate((_electron, value) => {
       (globalThis as unknown as { release: unknown }).release = value;
     }, { tag_name: tag, html_url: 'https://example.com/', body: '', assets: OTHERS.map(name => ({ name, state: 'uploaded', browser_download_url: `https://example.com/${name}` })) });
@@ -125,9 +127,9 @@ test('the update row says "Up to date" only when it is', async () => {
     await stepShot(page, 'automatic-check-failed');
 
     // 6. electron-updater finds an update, and nothing in it is for this system.
-    const found = (...names: string[]) => app.evaluate((_electron, files) => {
-      process.mainModule!.require('electron-updater').autoUpdater.emit('update-available', { version: '99.0.0', files });
-    }, names.map(url => ({ url })));
+    const found = (...names: string[]) => app.evaluate((_electron, { updater, files }) => {
+      process.mainModule!.require(updater).autoUpdater.emit('update-available', { version: '99.0.0', files });
+    }, { updater: UPDATER, files: names.map(url => ({ url })) });
     const offer = updates.getByRole('button', { name: 'Update to 99.0.0', exact: true });
     for (const names of [OTHERS, []]) {
       await release(`v${version}`);
@@ -139,12 +141,12 @@ test('the update row says "Up to date" only when it is', async () => {
     }
 
     // 5. electron-updater finds an update this system can install, and its download fails, twice.
-    await app.evaluate(() => {
-      const { autoUpdater } = process.mainModule!.require('electron-updater');
+    await app.evaluate((_electron, updater) => {
+      const { autoUpdater } = process.mainModule!.require(updater);
       const g = globalThis as unknown as { downloads: number };
       g.downloads = 0;
       autoUpdater.downloadUpdate = async () => { g.downloads += 1; throw new Error('net::ERR_CONNECTION_RESET'); };
-    });
+    }, UPDATER);
     await found(OWN);
     const downloads = () => app.evaluate(() => (globalThis as unknown as { downloads: number }).downloads);
     await offer.click();
