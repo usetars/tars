@@ -8,10 +8,12 @@ import type { ModelAddress } from './model-check';
 /**
  * An agent's queue waits while its model does not answer (BAC-1245), paused as by hand, which the window shows. It goes
  * on with nothing paid for: its address answers (network), its account's reset is a minute past (limit), or an agent on
- * the same model and account has an answer (no reset known). By itself once: when the next task is cut too, only this agent's own answer,
- * or a person, lets it go on. An empty queue is not paused: what is sent next would wait where nothing shows it.
+ * the same model and account has an answer (no reset known). Where nothing says so, or when the next task is cut too, it
+ * goes on after a while, and its first task is the trial: 2 minutes, twice as long after each one cut, an hour at most.
+ * What only a person ends (a key refused, a limit whose end is not known) is never tried: the pause says what to do.
+ * An empty queue is not paused: what is sent next would wait where nothing shows it.
  */
-interface Wait { agent: AgentStatus; pause?: QueuePause; failure: ModelFailure; resetAt?: number; tried: boolean; turn?: CutTurn }
+interface Wait { agent: AgentStatus; since: number; pause?: QueuePause; failure: ModelFailure; resetAt?: number; tries: number; turn?: CutTurn }
 
 /**
  * The turn an outage cut (BAC-1254): the agent stays at work, its task open under its id, and goes on by itself, once
@@ -33,11 +35,17 @@ interface Turns {
 export interface ModelOutage { address: string; endpointId?: string; since: string; agents: Array<{ id: string; name: string }>; words: string }
 
 const WHY: Record<ModelFailure, string> = {
-  network: 'its model could not be reached', refused: "its model's server refused to answer", limit: 'its account reached its limit',
+  network: 'its model could not be reached', refused: "its model's server refused to answer",
+  account: "its model's server refused its account or its key", limit: 'its account reached its limit',
+};
+/** What the pause says when only a person ends it. The window adds the time it began. */
+const TO_DO: Partial<Record<ModelFailure, string>> = {
+  account: "check its account or its key in Settings, then resume its queue: its model's server refused them",
+  limit: 'resume its queue once its account has room again: it reached its limit',
 };
 const waits = new Map<string, Wait>();
-/** Agents whose queue Tars let go on by itself, with no answer since. */
-const tried = new Set<string>();
+/** How many times Tars let an agent go on by itself, with no answer since. */
+const tries = new Map<string, number>();
 /** The last turn of each agent that its model cut, with the error it left. */
 const cuts = new Map<string, { why: string; error?: string }>();
 /** What Tars reads for free (services/model-check.ts), handed over at startup. */
@@ -59,12 +67,12 @@ export function modelFailed(agent: AgentStatus, kind: string | undefined, messag
   const address = failure === 'network' && turns ? checks?.modelAddressOf?.(agent) : undefined;
   const before = oneTaskQueue.pausedOf(agent.id);
   if (!address && (before || !oneTaskQueue.queued(agent.id).length)) return false;
-  if (!before && oneTaskQueue.queued(agent.id).length) oneTaskQueue.pause(agent.id, WHY[failure], now);
+  const resetAt = failure === 'limit' ? checks?.limitResetOf(agent, message, now) : undefined;
+  if (!before && oneTaskQueue.queued(agent.id).length) oneTaskQueue.pause(agent.id, resetAt === undefined ? TO_DO[failure] ?? WHY[failure] : WHY[failure], now);
   // A pause of an earlier wait goes on under this one; anybody else's is left alone.
   const pause = before && waits.get(agent.id)?.pause !== before ? undefined : oneTaskQueue.pausedOf(agent.id);
   waits.set(agent.id, {
-    agent, pause, failure, tried: tried.has(agent.id),
-    resetAt: failure === 'limit' ? checks?.limitResetOf(agent, message, now) : undefined,
+    agent, since: now, pause, failure, resetAt, tries: tries.get(agent.id) ?? 0,
     ...(address ? { turn: { since: now, ptyId: agent.ptyId, startedAt: agent.lastTurnStartedAt, error: agent.error, address, down: false } } : {}),
   });
   if (!address) return false;
@@ -116,7 +124,7 @@ export function stopWaiting(agent: AgentStatus, now: number = Date.now()): boole
 function goOn(wait: Wait, now: number): void {
   const { agent, turn } = wait;
   if (turn && turns) {
-    if (wait.tried && !turn.down) {
+    if (wait.tries && !turn.down) {
       // Cut again while its address answered: no outage, and sent on again it would be cut for good.
       giveUp(wait, turn, now);
       return;
@@ -129,18 +137,18 @@ function goOn(wait: Wait, now: number): void {
     if (went === 'typed') resumed.push({ name: agent.name || agent.id, since: turn.since });
   }
   release(wait);
-  tried.add(agent.id);
+  tries.set(agent.id, wait.tries + 1);
 }
 
 const modelOf = (a: AgentStatus) => JSON.stringify([a.provider ?? 'claude', a.model, a.claudeAccountId, a.endpointId]);
 
 /** The agent received an answer of its model. */
 export function modelAnswered(agent: AgentStatus, now: number = Date.now()): void {
-  tried.delete(agent.id);
+  tries.delete(agent.id);
   for (const wait of [...waits.values()]) {
     wait.turn = cutTurn(wait);
     if (wait.agent.id === agent.id) release(wait);
-    else if (!wait.tried && wait.resetAt === undefined && modelOf(wait.agent) === modelOf(agent)) goOn(wait, now);
+    else if (!wait.tries && wait.resetAt === undefined && modelOf(wait.agent) === modelOf(agent)) goOn(wait, now);
   }
   tell();
 }
@@ -154,18 +162,29 @@ export async function checkModelWaits(now: number = Date.now()): Promise<void> {
     if (wait.pause && (oneTaskQueue.pausedOf(id) !== wait.pause || !oneTaskQueue.queued(id).length)) {
       if (oneTaskQueue.pausedOf(id) === wait.pause) oneTaskQueue.resume(id);
       wait.pause = undefined;
-      if (!wait.turn) tried.delete(id);
+      if (!wait.turn) tries.delete(id);
     }
     if (!wait.pause && !wait.turn) { release(wait); return; }
-    if (wait.tried && !wait.turn) return;
-    const back = wait.failure === 'network' ? await checks?.modelReachable(wait.agent).catch(() => false)
-      : wait.resetAt !== undefined && now >= wait.resetAt + 60_000;
+    // True: the model may answer. False: it does not. Undefined: nothing says so. Words: what the owner must do first.
+    const up = wait.failure === 'network' ? await checks?.modelReachable(wait.agent).catch(() => false)
+      : wait.resetAt !== undefined ? now >= wait.resetAt + 60_000
+        : wait.failure === 'refused' ? undefined : false;
     if (waits.get(id) !== wait) return;
-    const had = !!wait.turn;
     wait.turn = cutTurn(wait);
-    if (back) {
-      if (!had || wait.turn || !wait.tried) goOn(wait, now);
-    } else if (wait.turn) Object.assign(wait.turn, { down: true, upAt: undefined });
+    if (wait.pause && oneTaskQueue.pausedOf(id) !== wait.pause) wait.pause = undefined;
+    if (!wait.pause && !wait.turn) return;
+    if (up === false || typeof up === 'string') {
+      if (up && wait.turn) {
+        cuts.set(id, { why: WHY.network, error: up });
+        giveUp(wait, { ...wait.turn, error: up }, now);
+      } else if (wait.turn) Object.assign(wait.turn, { down: true, upAt: undefined });
+      const why = up || (wait.failure === 'network' ? WHY.network : wait.pause?.why);
+      if (!wait.pause || !why || why === wait.pause.why) return;
+      oneTaskQueue.pause(id, why, wait.pause.since);
+      wait.pause = oneTaskQueue.pausedOf(id);
+      return;
+    }
+    if ((up && (wait.turn || !wait.tries)) || now >= wait.since + Math.min(2 * 2 ** wait.tries, 60) * 60_000) goOn(wait, now);
   }));
   tell();
   if (before && resumed.length === before) {
