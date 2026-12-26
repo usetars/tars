@@ -50,11 +50,20 @@ import { heldPort } from '../setup/held-port';
  * 16. Recording turned off while the request is held, for the network or for a pause of the endpoint: the next try still
  *     names the agent and the install (X-Agent-Id, X-Install-Id).
  * 17. The same, turned off while the connection is being made, which can take 30 s: chosen before it, they still go.
- * 18. Sharing turned off, or the install deleted, or the endpoint refused meanwhile: the ids still go; or the harness's
- *     own X-Session-Id, which Tars's had replaced, does not come back.
+ * 18. Sharing turned off, or the install deleted, meanwhile: the ids still go; or the harness's own X-Session-Id, which
+ *     Tars's had replaced, does not come back.
  * 19. What tells the ids fails at that moment: the error is thrown out of a connection's event, and ends Tars.
  * 20. A harness sends `Expect: 100-continue`: Node writes the headers before the connection, the ids cannot be added
  *     any more, and the request fails.
+ *
+ * Where a request may go, read as it leaves and never as it came (26/12)
+ * 21. The owner takes back his approval of the endpoint, or removes it, while the request is held: it still goes there
+ *     at the next try, with the key; or it is held on until the ceiling; or the harness is not told why; or the window
+ *     still says that the agent waits.
+ * 22. The same while the connection is being made: the approval was read before it, and the request still goes.
+ * 23. The endpoint is approved at another address, or with other headers or another key, meanwhile: the request still
+ *     goes to the old address, or with the old headers or key; or it is lost, where the new ones are approved.
+ * 24. A request that did not leave because the approval was gone is recorded as one the endpoint failed.
  */
 
 const SESSION: ProxySession = { token: 'tok-agent-1', traceId: 'trace-01', agentId: 'agent-1', endpointId: 'ep-000001', traced: true };
@@ -376,21 +385,11 @@ describe('what a request says of its session', () => {
     expect(ids).toEqual([all, { session: 'harness-own', agent: undefined, install: undefined }]);
   });
 
-  it('18: the install deleted, or the endpoint refused, while the request is held', async () => {
+  it('18: the install deleted while the request is held', async () => {
     answers = [503];
     await startProxy({}, { ...naming, sleep: async () => { installId = undefined; } });
     await own();
     expect(ids).toEqual([all, { ...all, install: undefined }]);
-    await new Promise(r => proxy!.close(() => r(undefined)));
-    ids = []; answers = [503]; installId = INSTALL;
-    let refused = false;
-    await startProxy({}, {
-      ...naming,
-      targetOf: (id) => (refused ? { refused: { status: 403, type: 'endpoint_not_approved', message: 'no' } } : naming.targetOf!(id)),
-      sleep: async () => { refused = true; },
-    });
-    await own();
-    expect(ids).toEqual([all, { session: 'harness-own', agent: undefined, install: undefined }]);
   });
 
   it('19: what tells the ids fails as the request leaves: it does not go, and the harness reads why', async () => {
@@ -410,6 +409,88 @@ describe('what a request says of its session', () => {
     expect(status).toBe(200);
     expect(ids).toEqual([all]);
     expect(up.bodies).toEqual(['{}']);
+  });
+});
+
+describe('where a request may go, once it was held', () => {
+  const REFUSED = { refused: { status: 403, type: 'endpoint_not_approved', message: 'Up waits for your approval.' } };
+  let target: ReturnType<ProxyDeps['targetOf']>;
+  let answers: number[];
+  /** What each request the endpoint got carried: the key, and the owner's extra header. */
+  let carried: Array<{ key: unknown; extra: unknown }>;
+  const approvedAt = (port: number, over: { key?: string; extraHeaders?: Record<string, string> } = {}) =>
+    ({ baseUrl: `http://${NAME}:${port}/v1`, key: KEY, holdMaxSeconds: 120, ...over });
+
+  beforeEach(() => {
+    target = approvedAt(up.port); answers = []; carried = [];
+    up.handler = (req, res) => {
+      carried.push({ key: req.headers.authorization, extra: req.headers['x-team'] });
+      res.writeHead(answers.shift() ?? 200, { 'Content-Type': 'application/json' });
+      res.end('{"ok":true}');
+    };
+  });
+
+  it.each([
+    ['no longer approved', REFUSED],
+    ['removed', { refused: { status: 404, type: 'endpoint_not_found', message: 'This endpoint is no longer in Tars.' } }],
+  ])('21 and 24: %s while the endpoint pauses: it does not go again, and the harness reads why at once', async (_why, gone) => {
+    answers = [503];
+    await startProxy({}, { targetOf: () => target, sleep: async (ms) => { sleeps.push(ms); clock += ms; target = gone; } });
+    const res = await post();
+    expect(res.status).toBe(gone.refused.status);
+    expect(JSON.parse(res.text)).toEqual({ error: { type: gone.refused.type, message: gone.refused.message } });
+    expect(up.bodies).toHaveLength(1);
+    expect(sleeps).toHaveLength(1);
+    expect(holds.at(-1)).toMatchObject({ cleared: true });
+    await wait(20);
+    expect(records).toEqual([]);
+  });
+
+  it('21: no longer approved while there is no network: nothing ever reaches the endpoint', async () => {
+    resolveWith(n => (n === 1 ? { error: 'ENOTFOUND' } : {}));
+    await startProxy({}, { targetOf: () => target, sleep: async (ms) => { sleeps.push(ms); target = REFUSED; } });
+    expect((await post()).status).toBe(403);
+    expect(up.bodies).toEqual([]);
+    expect(sleeps).toHaveLength(1);
+  });
+
+  it('22 and 24: no longer approved while the connection is being made', async () => {
+    resolveWith(() => { target = REFUSED; return {}; });
+    await startProxy({}, { targetOf: () => target });
+    const res = await post();
+    expect(res.status).toBe(403);
+    expect(res.text).toContain('endpoint_not_approved');
+    expect(up.bodies).toEqual([]);
+    expect(sleeps).toEqual([]);
+    await wait(20);
+    expect(records).toEqual([]);
+  });
+
+  it('23: approved at another address while it is held, or while the connection is being made: it goes there alone', async () => {
+    const other = await endpoint();
+    try {
+      answers = [503];
+      await startProxy({}, { targetOf: () => target, sleep: async () => { target = approvedAt(other.port); } });
+      expect((await post()).status).toBe(200);
+      expect([up.bodies.length, other.bodies.length]).toEqual([1, 1]);
+      target = approvedAt(up.port);
+      http.globalAgent.destroy();
+      let moved = false;
+      resolveWith(() => { if (!moved) { moved = true; target = approvedAt(other.port); } return {}; });
+      expect((await post()).status).toBe(200);
+      expect([up.bodies.length, other.bodies.length]).toEqual([1, 2]);
+      expect(sleeps).toEqual([]);
+    } finally {
+      await new Promise(r => { other.server.close(() => r(undefined)); other.server.closeAllConnections(); });
+    }
+  });
+
+  it('23: another key and other headers while it is held: the next try carries the new ones, and not the old', async () => {
+    answers = [503];
+    target = approvedAt(up.port, { extraHeaders: { 'X-Team': 'old' } });
+    await startProxy({}, { targetOf: () => target, sleep: async () => { target = approvedAt(up.port, { key: 'another-key' }); } });
+    expect((await post()).status).toBe(200);
+    expect(carried).toEqual([{ key: `Bearer ${KEY}`, extra: 'old' }, { key: 'Bearer another-key', extra: undefined }]);
   });
 });
 

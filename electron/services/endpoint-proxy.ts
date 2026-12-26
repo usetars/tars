@@ -32,6 +32,9 @@ import { requestTiming, type RequestTiming } from './server-timing';
  *   for a GET only: either can come once a POST reached the engine (a 502 after it timed out there), and sending it
  *   again would run and bill the generation twice (the owner's decision of 26/11). Whether a byte has left is read on
  *   the connection (sendUpstream), never from the error's name. A connection has CONNECT_LIMIT_MS to be made.
+ *   Whether it may still go, and where, is read again at each try, as the try leaves (targetOf): an endpoint the owner
+ *   no longer approves gets nothing more, the harness is answered as if it had asked then, and nothing is recorded; one
+ *   approved meanwhile at another address, with other headers or another key, gets the request there.
  *   The wait is as `Retry-After` says (at most 60 s a wait), up to the endpoint's `holdMaxSeconds`. Past it, the last
  *   error passes as it came. The window is told while a request is held (onHold). Once a response has started,
  *   everything passes through unchanged.
@@ -232,9 +235,10 @@ interface UpstreamReply { res: http.IncomingMessage; sentAt: number; headersAt: 
 /**
  * `onConnected` is called once the connection is up, its TLS handshake included, and before the first byte of the
  * request leaves: until then Node keeps the request. A connection taken back from the pool is up from the start.
- * `lastHeaders` is read at that same moment, and its headers go over those of the same name.
+ * `lastHeaders` is read at that same moment, and its headers go over those of the same name; null: nothing leaves, and
+ * the connection ends.
  */
-function sendUpstream(url: URL, method: string, headers: http.OutgoingHttpHeaders, lastHeaders: () => Record<string, string>, body: Buffer, signal: AbortSignal, now: () => number, connectLimitMs: number, onConnected: () => void): Promise<UpstreamReply> {
+function sendUpstream(url: URL, method: string, headers: http.OutgoingHttpHeaders, lastHeaders: () => Record<string, string> | null, body: Buffer, signal: AbortSignal, now: () => number, connectLimitMs: number, onConnected: () => void): Promise<UpstreamReply> {
   return new Promise((resolve, reject) => {
     const secure = url.protocol === 'https:';
     const lib = secure ? https : http;
@@ -251,7 +255,9 @@ function sendUpstream(url: URL, method: string, headers: http.OutgoingHttpHeader
     }, connectLimitMs / CONNECT_TICKS);
     const leave = () => {
       try {
-        for (const [name, value] of Object.entries(lastHeaders())) req.setHeader(name, value);
+        const last = lastHeaders();
+        if (!last) { req.destroy(new Error('The request may not leave')); return; }
+        for (const [name, value] of Object.entries(last)) req.setHeader(name, value);
       } catch (err) {
         // In a connection's event: thrown from here, it would end Tars.
         req.destroy(err as Error);
@@ -338,10 +344,9 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
 
     // As the request goes on: one that left while its session was not recorded is not recorded once it is.
     const recorded = session.traced;
-    // What this try says of the session, as the owner's switches stand when it leaves.
-    const sessionHeaders = (): Record<string, string> => {
-      const t = deps.targetOf(session.endpointId);
-      if ('refused' in t || !t.sendSessionHeaders) return {};
+    // What a try says of the session, as the owner's switches stand when it leaves.
+    const sessionHeaders = (t: ProxyTarget): Record<string, string> => {
+      if (!t.sendSessionHeaders) return {};
       const named = deps.namesSession?.(session.traceId) ?? { session: true, agent: true };
       return {
         ...(named.session ? { 'x-session-id': session.traceId } : {}),
@@ -349,24 +354,29 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
       };
     };
 
-    const upstreamUrl = new URL(`${target.baseUrl.replace(/\/+$/, '')}${pathname.slice('/v1'.length)}${url.search}`);
-    const headers: http.OutgoingHttpHeaders = {};
-    for (const [name, value] of Object.entries(req.headers)) {
-      const lower = name.toLowerCase();
-      if (value !== undefined && !DROP_REQUEST.has(lower)) headers[name] = value;
-    }
-    // The endpoint's own extra headers, over a harness's header of the same name.
-    for (const [name, value] of Object.entries(target.extraHeaders ?? {})) {
-      if (isRefusedExtraHeader(name) || typeof value !== 'string') continue;
-      for (const own of Object.keys(headers)) if (own.toLowerCase() === name.toLowerCase()) delete headers[own];
-      headers[name] = value;
-    }
-    if (target.key) {
-      if (presented.form === 'x-api-key') headers['x-api-key'] = target.key;
-      else headers.authorization = `Bearer ${target.key}`;
-    }
-    headers['accept-encoding'] = 'identity';
-    if (req.method !== 'GET') headers['content-length'] = String(body.length);
+    /** The request as it goes to the endpoint, at the address, with the key and the headers approved now. */
+    const requestTo = (t: ProxyTarget): { url: URL; headers: http.OutgoingHttpHeaders } => {
+      const headers: http.OutgoingHttpHeaders = {};
+      for (const [name, value] of Object.entries(req.headers)) {
+        const lower = name.toLowerCase();
+        if (value !== undefined && !DROP_REQUEST.has(lower)) headers[name] = value;
+      }
+      // The endpoint's own extra headers, over a harness's header of the same name.
+      for (const [name, value] of Object.entries(t.extraHeaders ?? {})) {
+        if (isRefusedExtraHeader(name) || typeof value !== 'string') continue;
+        for (const own of Object.keys(headers)) if (own.toLowerCase() === name.toLowerCase()) delete headers[own];
+        headers[name] = value;
+      }
+      if (t.key) {
+        if (presented.form === 'x-api-key') headers['x-api-key'] = t.key;
+        else headers.authorization = `Bearer ${t.key}`;
+      }
+      headers['accept-encoding'] = 'identity';
+      if (req.method !== 'GET') headers['content-length'] = String(body.length);
+      return { url: new URL(`${t.baseUrl.replace(/\/+$/, '')}${pathname.slice('/v1'.length)}${url.search}`), headers };
+    };
+    /** What the owner approves of a target: where a request goes, and with what. */
+    const approvalOf = (t: ProxyTarget): string => JSON.stringify([t.baseUrl, t.key, t.extraHeaders ?? {}]);
 
     const controller = new AbortController();
     // In flight from here to the response's end or the harness's hang-up, for the runtime to tell an Esc into an
@@ -399,8 +409,23 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
       let failure: NodeJS.ErrnoException | undefined;
       /** Whether a byte of the request may have left on this attempt. */
       let mayHaveLeft = false;
+      /** Why this try did not leave: the endpoint is refused now, or it is approved otherwise than when the try began. */
+      const withheld: { why?: { status: number; type: string; message: string } | 'changed' } = {};
       try {
-        reply = await sendUpstream(upstreamUrl, req.method!, headers, sessionHeaders, body, controller.signal, now, connectLimitMs, () => { mayHaveLeft = true; });
+        const to = deps.targetOf(session.endpointId);
+        if ('refused' in to) {
+          withheld.why = to.refused;
+          throw new Error('The endpoint is refused');
+        }
+        const { url: upstreamUrl, headers } = requestTo(to);
+        // Read again once the connection is up, which can take CONNECT_LIMIT_MS.
+        const asItLeaves = (): Record<string, string> | null => {
+          const t = deps.targetOf(session.endpointId);
+          if ('refused' in t) { withheld.why = t.refused; return null; }
+          if (approvalOf(t) !== approvalOf(to)) { withheld.why = 'changed'; return null; }
+          return sessionHeaders(t);
+        };
+        reply = await sendUpstream(upstreamUrl, req.method!, headers, asItLeaves, body, controller.signal, now, connectLimitMs, () => { mayHaveLeft = true; });
       } catch (err) {
         failure = err as NodeJS.ErrnoException;
       }
@@ -411,6 +436,13 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
         const wasHeld = held;
         clearHold();
         recordGivenUp(wasHeld);
+        return;
+      }
+      // Nothing of it left: it goes at once to what is approved now.
+      if (withheld.why === 'changed') { attempts--; continue; }
+      if (withheld.why) {
+        clearHold();
+        sendError(res, surface, withheld.why.status, withheld.why.type, withheld.why.message);
         return;
       }
 
