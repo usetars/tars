@@ -230,7 +230,8 @@ export function setSecret(current: AppSettings, field: string, value: string | n
  * every key where the next load finds it. A private file nobody can read now is
  * neither written over nor moved: the save is refused (FileNotReadError), unless
  * it changes no key, told against `last`, the keys the app held when it last
- * read or wrote that file; the rest is saved then, and that file left alone. So
+ * read or wrote that file; the rest is saved then, that file left alone, and a
+ * key app-settings.json still holds stays there, its only place on the disk. So
  * is one that reads now and did not when the app loaded (`last.unread`): its keys
  * are not in these settings. One that is damaged is copied beside itself before it is written, and a copy that
  * cannot be made refuses the save. True when the keys were written. A save that
@@ -244,7 +245,7 @@ export function saveSettingsSplit(settings: AppSettings, last?: { held: Secrets;
   const found = readKeys();
   const readTooLate = found.is === 'read' && last?.unread === true;
   if ((readTooLate || (found.is === 'unreadable' && !found.bytes)) && last && isDeepStrictEqual(next, last.held)) {
-    writeSecretFileSync(APP_SETTINGS_FILE, JSON.stringify(withoutSecrets(settings), null, 2));
+    writeSecretFileSync(APP_SETTINGS_FILE, JSON.stringify({ ...withoutSecrets(settings), ...secretsOf(readJson(APP_SETTINGS_FILE) ?? {}) }, null, 2));
     return false;
   }
   if (readTooLate) throw new FileNotReadError(SECRETS_FILE, 'EAGAIN');

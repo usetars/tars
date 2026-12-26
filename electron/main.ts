@@ -460,7 +460,7 @@ function settingsBack(): void {
 function keepAgentsRoute(): void {
   if (settingsOnDisk.unreadSettings()) return;
   try {
-    appSettings = keepRouteAtStart(appSettings, agents.values(), settingsOnDisk.allRead()) ?? appSettings;
+    appSettings = keepRouteAtStart(appSettings, agents.values(), settingsOnDisk.keysRead()) ?? appSettings;
   } catch (err) {
     console.error(`Failed to save which agents stay on OpenRouter: ${describeSecretFileError(err)}`);
   }

@@ -17,8 +17,9 @@ import { traceSettingsOf } from './traces-runtime';
  * install's values for what it held, and remembers them. The file is read again before each save, and every few seconds:
  * once it reads, what it holds comes back, and what was changed meanwhile is put on it, setting by setting (mergeAsked).
  *
- * Until then a save is refused, and says why. While the keys alone are unread, one that changes no key is made, and
- * their file is not touched (saveSettingsSplit). A file that reads and holds nothing usable is copied into the private
+ * Until then a save is refused, and says why; what it asked, held in memory, is written once the file reads. So is a
+ * save refused by a file that was read at the start and cannot be now. While the keys alone are unread, one that changes
+ * no key is made, and their file is not touched (saveSettingsSplit). A file that reads and holds nothing usable is copied into the private
  * folder, then written: for app-settings.json not in ~/.tars, where every copy of that file is erased at a start, since
  * it may hold a key (settings-secrets.ts, moveKeys).
  */
@@ -123,9 +124,12 @@ export class SettingsOnDisk {
   private asRead!: AppSettings;
   private unread = new Set<SettingsFile>();
   private watching = false;
+  private everyMs = READ_AGAIN_MS;
   private timer: NodeJS.Timeout | null = null;
-  /** The settings a caller wrote, and what they became with the real ones that came back in that very write. */
-  private readonly became = new WeakMap<AppSettings, AppSettings>();
+  /** A save was refused by a file that could not be read: what is held is still to be written. */
+  private owed = false;
+  /** The settings a caller wrote while the real ones came back: what is held since is theirs and more. */
+  private readonly joined = new WeakSet<AppSettings>();
 
   constructor(private readonly deps: SettingsOnDiskDeps) {}
 
@@ -148,19 +152,19 @@ export class SettingsOnDisk {
     return found.is === 'unreadable' && found.bytes ? 'damaged' : 'refused';
   }
 
-  /** Whether everything the settings are made of was read. */
-  allRead(): boolean {
-    return this.unread.size === 0;
+  /** Whether the keys were read. The Sentry token, in a file of its own, is no part of it. */
+  keysRead(): boolean {
+    return !this.unread.has('keys');
   }
 
-  /** Held in memory. Settings written a moment ago, which came back with the real ones, are held as they were written. */
+  /** Held in memory, unless they were written as the real ones came back: `write` held both together already. */
   hold(settings: AppSettings): void {
-    this.deps.set(this.became.get(settings) ?? settings);
+    if (!this.joined.has(settings)) this.deps.set(settings);
   }
 
   /** The files read again if one that could not be now can, and `asked` put on them; `asked` itself otherwise. */
   private withWhatCameBack(asked: AppSettings): AppSettings {
-    if (this.allRead() || !this.readsNow()) return asked;
+    if (!this.readsNow()) return asked;
     const before = this.asRead;
     this.take(readFiles(this.deps.newInstall()));
     console.log('[settings] a file that could not be read is read again: its settings are back');
@@ -182,17 +186,17 @@ export class SettingsOnDisk {
     const next = this.withWhatCameBack(settings);
     const cameBack = next !== settings;
     if (cameBack) {
-      this.became.set(settings, next);
+      this.joined.add(settings);
       this.deps.set(next);
     }
     try {
       this.save(next);
     } catch (err) {
       // The caller's change was not written: what came back stays, with what was already held.
-      if (cameBack) {
-        const kept = settingsWithAsked(before, held, this.asRead);
-        this.became.set(settings, kept);
-        this.deps.set(kept);
+      if (cameBack) this.deps.set(settingsWithAsked(before, held, this.asRead));
+      if (err instanceof FileNotReadError) {
+        this.owed = true;
+        this.lookAgain();
       }
       throw err;
     } finally {
@@ -201,13 +205,11 @@ export class SettingsOnDisk {
   }
 
   private save(settings: AppSettings): void {
-    if (this.unread.has('settings')) {
-      const found = readKeptFile(APP_SETTINGS_FILE, jsonObject);
-      // It reads since a moment ago only, and what it holds is not in these settings: the next save, or the next look,
-      // puts them together.
-      if (found.is === 'read') throw new FileNotReadError(APP_SETTINGS_FILE, 'EAGAIN');
-      clearToWrite(APP_SETTINGS_FILE, found, privatePath('app-settings.json'));
-    }
+    const found = readKeptFile(APP_SETTINGS_FILE, jsonObject);
+    // It reads since a moment ago only, and what it holds is not in these settings: the next save, or the next look,
+    // puts them together.
+    if (found.is === 'read' && this.unread.has('settings')) throw new FileNotReadError(APP_SETTINGS_FILE, 'EAGAIN');
+    clearToWrite(APP_SETTINGS_FILE, found, privatePath('app-settings.json'));
     // 0600 and atomic. The secrets go to ~/.tars-private (settings-secrets.json, and the Sentry token's own file), the
     // rest to app-settings.json.
     const keysWritten = saveSettingsSplit(withoutRetiredSettings(settingsToSave(settings)) as AppSettings, { held: keysOf(this.asRead), unread: this.unread.has('keys') });
@@ -215,34 +217,53 @@ export class SettingsOnDisk {
     if (keysWritten) this.unread.delete('keys');
     if (!sentryTokenUnread()) this.unread.delete('token');
     this.asRead = settings;
+    this.owed = false;
   }
 
-  /** The file read again, on its own: the real settings back in memory, and what was asked meanwhile written. */
+  /**
+   * The files read again, on their own: the real settings back in memory, and what was asked meanwhile written. A write
+   * that fails is owed, and tried again at the next look.
+   */
   readAgain(): void {
     const held = this.deps.get();
     const next = this.withWhatCameBack(held);
-    if (next === held) return;
-    this.deps.set(next);
-    if (!isDeepStrictEqual(next, this.asRead)) {
+    const cameBack = next !== held;
+    if (cameBack) this.deps.set(next);
+    if (cameBack || this.owed) {
+      const wasOwed = this.owed;
+      this.owed = !isDeepStrictEqual(next, this.asRead);
       try {
-        this.save(next);
+        if (this.owed) this.save(next);
       } catch (err) {
-        console.error(`Failed to save app settings: ${describeSecretFileError(err)}`);
+        // Said once, not at every look.
+        if (cameBack || !wasOwed) console.error(`Failed to save app settings, tried again until it holds: ${describeSecretFileError(err)}`);
       }
     }
-    this.tellBack();
+    if (cameBack) this.tellBack();
   }
 
-  /** Once Tars has started: a file that could not be read is read again until it can be, and `back` is told. */
+  /**
+   * Once Tars has started: a file that could not be read is read again until it can be, `back` is told, and a save it
+   * refused is made.
+   */
   watch(everyMs: number = READ_AGAIN_MS): void {
     this.watching = true;
-    if (this.allRead() || this.timer) return;
+    this.everyMs = everyMs;
+    this.lookAgain();
+  }
+
+  private settled(): boolean {
+    return this.unread.size === 0 && !this.owed;
+  }
+
+  private lookAgain(): void {
+    if (!this.watching || this.timer || this.settled()) return;
     this.timer = setInterval(() => {
       this.readAgain();
-      if (!this.allRead() || !this.timer) return;
+      if (!this.settled() || !this.timer) return;
       clearInterval(this.timer);
       this.timer = null;
-    }, everyMs);
+    }, this.everyMs);
     this.timer.unref?.();
   }
 
