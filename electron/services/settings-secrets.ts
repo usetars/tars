@@ -169,12 +169,39 @@ export function keepSecrets(current: AppSettings, incoming: Partial<AppSettings>
   return merged;
 }
 
-/** One secret set (a string) or cleared (null or ''), for secrets:set. Refused for a field that is not one the window sets. */
+/**
+ * The switch each service's key moves (2.1.3): a key is enough. Set, the service is on; cleared, it is off; in between
+ * the person turns it as they like. Custom's is not here: it needs an address and a model besides its key.
+ */
+export const KEY_SWITCHES = {
+  openRouterApiKey: 'openRouterEnabled', deepSeekApiKey: 'deepSeekEnabled', mimoApiKey: 'mimoEnabled',
+  moonshotApiKey: 'moonshotEnabled', qwenApiKey: 'qwenEnabled', zhipuApiKey: 'zhipuEnabled', minimaxApiKey: 'minimaxEnabled',
+  nvidiaApiKey: 'nvidiaEnabled', nousPortalApiKey: 'nousPortalEnabled', veniceApiKey: 'veniceEnabled',
+  ollamaCloudApiKey: 'ollamaCloudEnabled',
+} as const satisfies Partial<Record<SecretField, keyof AppSettings>>;
+
+/**
+ * The settings at a start, with the switch on for a key pasted before 2.1.3 and never switched on: nothing is stored
+ * for a switch nobody touched. One turned off is stored false, and stays off.
+ */
+export function switchOnUntouched(settings: AppSettings): AppSettings {
+  const next = { ...settings };
+  for (const [key, enabled] of Object.entries(KEY_SWITCHES) as [keyof typeof KEY_SWITCHES, typeof KEY_SWITCHES[keyof typeof KEY_SWITCHES]][]) {
+    if (holds(next[key]) && next[enabled] === undefined) next[enabled] = true;
+  }
+  return next;
+}
+
+/**
+ * One secret set (a string) or cleared (null or ''), for secrets:set, and its service's switch with it (KEY_SWITCHES).
+ * Refused for a field that is not one the window sets.
+ */
 export function setSecret(current: AppSettings, field: string, value: string | null): { ok: true; settings: AppSettings } | { ok: false; error: string } {
   if (!(WINDOW_SET_FIELDS as readonly string[]).includes(field)) return { ok: false, error: `${field} is not a secret Settings sets` };
   if (value !== null && typeof value !== 'string') return { ok: false, error: 'a secret is a string, or null to clear it' };
   const next = { ...current } as unknown as Record<string, unknown>;
   next[field] = value === null ? '' : value.trim();
+  if (Object.hasOwn(KEY_SWITCHES, field)) next[KEY_SWITCHES[field as keyof typeof KEY_SWITCHES]] = next[field] !== '';
   return { ok: true, settings: next as unknown as AppSettings };
 }
 
