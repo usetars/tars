@@ -266,6 +266,37 @@ once, whatever its port. Before its first spec a run looks at what the specs ask
 (`e2e/preflight.mjs`) and refuses, naming it, a port already taken or an MCP server's bundle that
 is not built. No suite takes the ports of the installed Tars (31415 to 31417): `apiPort` refuses them.
 
+**The suite in parts** (`e2e/parts.mjs`), each played at the same time as the others, by a machine or a
+worktree of its own:
+
+```bash
+npm run e2e:part -- 3/8             # the third of eight parts; what follows is handed to Playwright
+npm run e2e:part -- 3/8 --files     # its files, nothing played
+npm run e2e:part -- --check 8       # the test names of the whole suite against the eight parts', nothing played
+npm run e2e:part -- --final 8 reports   # the eight reports, gathered in a folder, against the whole suite
+```
+
+Every spec file is in one part and one only, balanced by the seconds in `e2e/durations.json`. A file that is
+not in it counts as an average one and is named, so a new spec needs no entry. `surfaces` and `chat-rooms` stay
+in the same part: `known-errors.spec.ts`, which runs behind every part, judges only a run in which both recorded, and says
+"not judged" in the others. Part n takes `E2E_PORT_OFFSET` (n - 1) x -1000 and a run directory named after it,
+unless the caller set them. The offset is negative because Linux lends the ports from 32768 up to any
+connection: the suites' ports go down, and `next dev`'s goes from 3099 to 3080, one port for each thousand, so
+twenty parts never reach them. Below 0 an offset is a whole number of thousands. On a machine
+of its own a part can keep the usual ports, with `E2E_PORT_OFFSET=0`.
+
+**A part is green only for what it played.** It reads the report of its own run,
+`test-results/parts/part-3-of-8.json`, and refuses it if it is missing or unreadable, if a test Playwright lists for
+the part is not there or one too many is, if a test failed or never started, or if no test was played. A skipped test
+is allowed, and named with its reason. The parts together are the suite only when `--final` is green: it takes every
+report, asks Playwright for the whole list, and wants each test once, no failure, played and skipped to make exactly
+the whole, and `known-errors.spec.ts` judged behind one part at least. Run it on the system the parts ran on.
+
+Parts played together on one machine each need a checkout, an account and, on Linux, a display of their own
+(`DISPLAY`: the command opens none). The specs that read the whole machine's processes, memory or load, and those
+that time an answer, still see the other parts: a red that shows only then is a separation to complete or a part
+too many, never a threshold to raise.
+
 Stand-ins a spec may point the app at, read only under `DOROTHY_E2E=1`: `TARS_CHAT_RAM_GB` (the RAM the
 chats' limit is computed from), `DOROTHY_HEALTH_EVERY_MS` (how often the health samples are taken,
 200 ms at least; `e2e/health-reports.spec.ts` takes one a second), `DOROTHY_DIALOG_HOLD_ALERT_MS` (how long a message
@@ -412,7 +443,7 @@ input through `e2e/win32-desktop.ps1`, which needs the window wholly on the scre
 **Refreshing the Windows references.** They are recorded on Windows, never on a Mac. A design
 change that moves a surface turns its Windows picture red in the `e2e` job of `ci-windows.yml`
 as it turns the macOS one red locally. Either take the new pictures from that run: download
-its `e2e-runs-windows` artifact, look at each `<name>-diff.png`, and copy `<name>-actual.png`
+the `e2e-runs-windows-<part>` artifact of the part that holds `surfaces`, look at each `<name>-diff.png`, and copy `<name>-actual.png`
 over `e2e/__screenshots__/win32/<name>.png` for the surfaces the change was meant to move. Or,
 on a Windows machine, run `npm run e2e:update` (with `npx tsc -p electron/tsconfig.json` first)
 and review `git diff --stat e2e/__screenshots__/win32/` as below.
@@ -584,29 +615,54 @@ anything Tars says to an agent, a model or the window.
 
 ### CI
 
-`.github/workflows/ci.yml` runs on PRs to `main` and pushes to `main`: `ubuntu-latest`,
-Node 22, `npm ci`, Electron's binary (`npx install-electron`, from a cache keyed on its version,
+**GitHub Actions is off, and nobody turns it back on for a run** (AGENTS.md, Project Context). While it is off, QA's
+full local run is the gate, as today, and no pull request waits for a run on GitHub. All that follows holds only once
+the owner has turned Actions back on.
+
+There are two workflows. Both start only when asked, never on a push or a pull request, only read the
+repository, and pin every action by its full hash with its version beside it: `__tests__/scripts/workflows.test.ts`
+refuses anything else. It also refuses what would make a run green with nothing played. Each job carries the one
+condition its system calls for, or none: it stands aside when the other system alone is asked for, and a last job, which
+reads what others left, has `always()` too, because GitHub shows a skipped job as passed. A system asked for whose tests
+no job plays is refused, and so are a list of machines cut or turned round, and a whole job kept in another file.
+
+**Once Actions is on: one run, on the final head.** When QA and the Audit have both signed MERGE on the same head, the project's
+orchestrator starts the run on that pull request's branch, and HQ reads it before it merges:
+
+```bash
+gh run list --workflow ci.yml --commit <head>         # one is listed: do not start another
+gh workflow run ci.yml --ref <branch> -f system=both  # or linux, or windows
+gh run list --workflow ci.yml --commit <head>         # the run, on that very head
+```
+
+Once Actions is on, no finished run on the exact head, no merge: that is what catches a run nobody started, and a branch that moved
+after the signatures. A new commit is a new head, signed again and run again. `--ref` takes a branch of this
+repository, so a pull request from a fork is never started this way: nobody pushes its code to a branch here to
+get a run before having read it whole, `.github/` and `package.json` first.
+
+`.github/workflows/ci.yml` runs both type checks and the unit tests on the system asked for. The unit tests' Linux
+job is `ubuntu-latest`, Node 22, `npm ci`, Electron's binary (`npx install-electron`, from a cache keyed on its version,
 three tries when it has to download: GitHub answered that download 500 or 503 twice on 2026-10-01),
-`npm test`. **That is all the ubuntu job does**: no lint, no design lint, no E2E, no
-build. The macOS E2E suite needs a display and a Mac; run it locally before you merge anything
-visual.
+`npm test`. There is no lint, no design lint, no E2E and no build in it. The macOS E2E suite needs a display and a Mac;
+run it locally before you merge anything visual.
 
-**Windows is measured, not gated**, the way the `test-windows` job of `ci.yml` runs `npm test`
-on `windows-latest` without blocking, until every Windows failure is understood.
-`.github/workflows/ci-windows.yml` adds two jobs on the same events, both `continue-on-error`,
-each run whatever the other did: `checks` (both `tsc`, `npm run lint`, `npm run lint:design`,
-`npm run check:dashes`, `npm run e2e:guard`, each run even when one before it failed) and `e2e`
-(`npx playwright test` against `e2e/__screenshots__/win32/`, on a display set to 1920x1080
-first by `.github/scripts/display-resolution.ps1`, with `E2E_TRACE=on`). `npm test` runs once on
-Windows, in `test-windows`. A red Windows job shows in the run and fails nothing; read it as a
-finding, as the Linux job is read. When the E2E job fails, the Playwright report and the run
-directories are uploaded with the run (`playwright-report-windows`, `e2e-runs-windows`).
+**Windows is measured, not gated**, until every Windows failure is understood. That is a rule for whoever reads the
+run, never a colour: a failure on Windows is red, in its job and in the run, and nothing hides it
+(`workflows.test.ts` refuses `continue-on-error`). A red Windows job is read by its name, as a finding, and does not
+block a merge by itself. A red Linux job does.
 
-**It runs, and it is the only check made on Linux.** Measured on 2026-09-17, it had never run:
-Actions stay off on a fork until somebody enables them. They are on now, and
-`gh api repos/usetars/tars/actions/runs` answered `total_count: 87` on 2026-09-24. Its result is
-part of every gate, because the code stays Linux compatible (JeanBrasse, 2026-09-24): a test that
-passes on your Mac and fails there is a finding, not noise.
+The `test-windows` job of `ci.yml` runs `npm test` on `windows-latest`.
+`.github/workflows/ci-windows.yml`, started apart when a change needs the app driven on Windows,
+has three jobs, each run whatever the others did: `checks` (both `tsc`, `npm run lint`, `npm run lint:design`,
+`npm run check:dashes`, `npm run e2e:guard`, each run even when one before it failed), `e2e`
+(the suite in twelve parts, `npm run e2e:part`, against `e2e/__screenshots__/win32/`, on a display set to 1920x1080
+first by `.github/scripts/display-resolution.ps1`, with `E2E_TRACE=on`) and
+`e2e-whole` (`--final` over the twelve reports: red unless they make the whole suite with no failure). `npm test` runs
+once on Windows, in `test-windows`. When a part of the E2E fails, its Playwright report and its run
+directory are uploaded with the run (`playwright-report-windows-<part>`, `e2e-runs-windows-<part>`).
+
+**A red Linux job is a finding, not noise**, even for a test that passes on your Mac: the code stays Linux
+compatible (JeanBrasse, 2026-09-24).
 
 ---
 

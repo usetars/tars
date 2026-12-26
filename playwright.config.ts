@@ -1,6 +1,11 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, type ReporterDescription } from '@playwright/test';
 import * as path from 'node:path';
 import { DEV_PORT } from './e2e/ports.mjs';
+
+// What a part of the suite played, for e2e/parts.mjs, which reads it when the
+// run ends and names the file. A `--reporter` on the command line takes this
+// one away, and the part is then red: nothing says what it played.
+const partReport: ReporterDescription[] = process.env.E2E_PART_REPORT ? [['json', { outputFile: process.env.E2E_PART_REPORT }]] : [];
 
 // One directory per run, named once here in the runner and handed to the
 // workers through the environment, which they inherit: each process loads this
@@ -17,7 +22,7 @@ export default defineConfig({
   timeout: 60_000,
   outputDir: process.env.E2E_RUN_DIR,
   retries: 0,
-  reporter: [['list'], ['html', { open: 'never', outputFolder: 'e2e/report' }]],
+  reporter: [['list'], ['html', { open: 'never', outputFolder: 'e2e/report' }], ...partReport],
   // The references beside it are macOS's, read where they have always been, on
   // macOS and Linux alike. Windows draws its own fonts and title bar, so it
   // compares against, and records into, a folder of its own: __screenshots__/win32/.
