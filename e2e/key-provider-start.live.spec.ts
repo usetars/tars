@@ -92,8 +92,9 @@ for (const newInterface of [false, true]) {
     fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({
       theme: 'dark', skipDangerousModePermissionPrompt: true, env: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${STUB}` },
     }, null, 2));
+    // In bypass, as Deep it creates: an agent's mode is never wider than its creator's (2.1.3).
     fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([{
-      id: LEAD, name: 'Lead', character: 'robot', provider: 'claude', status: 'idle', role: 'orchestrator', permissionMode: 'normal',
+      id: LEAD, name: 'Lead', character: 'robot', provider: 'claude', status: 'idle', role: 'orchestrator', permissionMode: 'bypass',
       projectPath: project, skills: [], createdAt: '2026-10-18T08:00:00.000Z', lastActivity: '2026-10-18T08:00:00.000Z',
     }], null, 2));
     fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));

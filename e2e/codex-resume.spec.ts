@@ -55,7 +55,8 @@ for (const newInterface of [false, true]) {
       return found.filter(n => n.endsWith('.jsonl'));
     };
 
-    const lead = { id: LEAD, name: 'Lead', character: 'robot', provider: 'claude', status: 'idle', role: 'orchestrator', permissionMode: 'normal', projectPath: project, skills: [], createdAt: '2026-10-18T08:00:00.000Z', lastActivity: '2026-10-18T08:00:00.000Z' };
+    // In auto, as Cody it creates: an agent's mode is never wider than its creator's (2.1.3).
+    const lead = { id: LEAD, name: 'Lead', character: 'robot', provider: 'claude', status: 'idle', role: 'orchestrator', permissionMode: 'auto', projectPath: project, skills: [], createdAt: '2026-10-18T08:00:00.000Z', lastActivity: '2026-10-18T08:00:00.000Z' };
     fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([lead], null, 2));
     fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
     fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
