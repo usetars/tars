@@ -23,7 +23,7 @@ vi.mock('../../../electron/services/task-ledger', async (original) => ({ ...(awa
 
 import { typeAgain } from '../../../electron/services/turn-again';
 import { agents } from '../../../electron/core/agent-manager';
-import { PROGRAMMATIC_SUBMIT_DELAY_MS, TYPING_PAUSE_MS, ptyProcesses, resetTerminalInput, setTurnProbe, writeHumanInput, writeProgrammaticInput } from '../../../electron/core/pty-manager';
+import { PROGRAMMATIC_SUBMIT_DELAY_MS, TYPING_PAUSE_MS, ptyProcesses, resetTerminalInput, setTurnInProgressProbe, setTurnProbe, writeHumanInput, writeProgrammaticInput } from '../../../electron/core/pty-manager';
 
 const LINE = 'Your model could not be reached.';
 let written: string[];
@@ -39,11 +39,14 @@ beforeEach(() => {
   agent = { id: 'worker', status: 'running', provider: 'codex', ptyId: 'pty-1', projectPath: '/p', skills: [], output: [], lastActivity: '' } as unknown as AgentStatus;
   agents.set(agent.id, agent);
   ptyProcesses.set('pty-1', terminal);
+  // Both, as the app does (wireDialogProbe, core/agent-manager.ts): the agent an outage cut is still at work.
   setTurnProbe(() => true);
+  setTurnInProgressProbe((id) => agents.get(id)?.status === 'running');
 });
 afterEach(() => {
   resetTerminalInput(terminal);
   setTurnProbe(null);
+  setTurnInProgressProbe(null);
   agents.clear();
   ptyProcesses.clear();
   vi.useRealTimers();
