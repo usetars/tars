@@ -49,7 +49,7 @@ Four roles work this tree. They map to the long-lived branches `feat/frontend`, 
 - **Owns**: `__tests__/`, `e2e/`, `vitest.config.mts`, `playwright.config.ts`
 - **Read-only** everywhere else: report defects, do not patch them
 - **Done when**: both `tsc` passes are clean, `npm test` is green, `npm run lint`, `npm run lint:design` and `npm run check:names` are clean, `npm run e2e:auto` shows no new visual diff and no page error, and a feature's own E2E spec passes and leaves its artefact (Workflow Rule 3)
-- **Refused at the gate**: a unit test written after the code it tests, a test that restates a constant, a test that only checks a mock was called, and a spec nobody has seen turn red on the old build or a mutant
+- **Refused at the gate**: a unit test written after the code it tests, a test that restates a constant, a test that only checks a mock was called, and a spec nobody has seen turn red on the old build
 - `npm run e2e:auto` decides from the diff whether the surfaces can have moved, and runs the full suite whenever they can. It skips only when every changed file is outside the running app (`__tests__/`, `mcp-*/`, `hooks/`, `scripts/`, root markdown), and says so at length when it does. Anything it cannot classify runs. `electron/` always runs: the suite boots the real app against a seeded home, so a main process change can and does move a screenshot. It also runs the CLI matrix, a Playwright project of its own (`npm run e2e:matrix`, OPERATIONS.md), for any change but those that cannot reach a delegation between two CLIs (the renderer, the documents, the unit tests, the other specs, the tooling): the whole main process, the MCP servers, the hooks and the state mod run it; every release gate runs the matrix
 - Reach for `npm run e2e` directly to force the full suite, and `npm run e2e:guard` when a surface was added
 - A visual diff is a finding, not a licence to re-record. `npm run e2e:update` is only run when the design was deliberately changed and the Pencil frame already reflects it
@@ -57,7 +57,7 @@ Four roles work this tree. They map to the long-lived branches `feat/frontend`, 
 ### Orchestrator
 - **Writes no product code.** Splits work by domain, dispatches, reports. It never merges (Workflow Rule 2)
 - Delegates through the project's own agents rather than doing the work inline; only trivial one-line fixes and pure report work are done directly
-- Runs QA after every implementation step and before every merge
+- Runs QA and the Audit once per change, at the same time, before the merge
 - Owns the branch and PR lifecycle described below
 
 ---
@@ -127,7 +127,7 @@ Pencil traps that will cost you an afternoon:
 - Work on a feature branch. Never commit to `main` directly
 - Deliver as a **PR into `usetars/tars` `main`**
 - **HQ (the owner's own orchestrator, above the projects) merges** into the train and into `main` once QA and the Audit are green on the exact head; no agent of the team merges, the orchestrator included; a publication waits for the owner's go. QA's full local run stands for CI while GitHub Actions is off: into `main` it is complete (Workflow Rule 3) on the exact head, each red named and compared with the published version; into the train, the checks for what changes plus types, lint and unit tests, the full run played once on the final train
-- **The gates**: refusals are counted, the third means stop and change approach, never merge anyway, and the count resets when the scope changes; following reviews cover the change, its direct callers and what it removes; a defect in what the PR promises or on a security boundary always blocks; risky code gets a full read by a fresh agent before the merge; QA lists each weakened, skipped or slowed test with its reason; each report ends with Blocked, Changed, Found, Not verified, the commit, and the command with its output
+- **The gates**: QA and the Audit each read the change once, at the same time, covering the change, its direct callers and what it removes; refusals are counted, the third means stop and change approach, never merge anyway, and the count resets when the scope changes; a defect in what the PR promises or on a security boundary always blocks; QA lists each weakened, skipped or slowed test with its reason; each report ends with Blocked, Changed, Found, Not verified, the commit, and the command with its output
 - **Never push to `Charlie85270/Dorothy`.** Its push URL is deliberately set to `DISABLED-no-push`. If a command would push there, stop. You have the wrong remote
 - Commit subjects say what changed for the user, in lowercase, prefixed `feat:` / `fix:` / `chore:` / `perf:` / `security:` / `test:` / `design:`
 - `.worktrees/` and `.claude/worktrees/` are embedded checkouts of other branches. They are gitignored and eslint-ignored. Never edit a file inside them and never commit one
@@ -144,11 +144,11 @@ Pencil traps that will cost you an afternoon:
 2. **Every E2E run leaves an artefact** another agent can re-run and compare: the app's own trace (`E2E_TRACE=on`), the screenshots and a JSON of the values asserted, in one run directory, with the one command that reproduces it. OPERATIONS.md, "Tests and guardrails", says how
 3. **A unit tested in isolation is written failures first.** A parser, `electron/core/input-draft.ts`, `src/lib/usage-window.ts`, the worktree path guard: the PR first writes down every way the unit can fail, in the test file's header, then the tests, then the code. No unit test is written after the code it tests
 4. **The vitest suite stays the regression net.** Nobody deletes tests to comply. A test that only restates a constant or asserts a mock call may go during the cleanup, with QA's agreement, in the same PR as the code it covered
-5. **A test is shown to bite**, E2E specs included: the old build or a mutant turns it red (negative witness, mutation bench)
+5. **A test is shown to bite**, E2E specs included: the old build turns it red. No mutation bench when a cheap real try already gives the answer
 
 Two E2E runs share the machine when each takes its own `E2E_PORT_OFFSET` (`e2e/ports.mjs`): it moves `next dev` (3100) and every suite's API port together. Unset, nothing moves. Each also needs a worktree of its own: Next locks the folder, and a second `next dev` in the same one stops at once, whatever its port.
 
-Nothing is complete until all of these pass. Run them from the repo root on Node 22:
+Nothing is complete until the checks that cover what changed pass. Run them from the repo root on Node 22:
 
 ```bash
 nvm use                                  # 22, per .nvmrc
@@ -160,7 +160,7 @@ npm run lint:design                      # radius / shadows / gradients / raw pa
 npm run check:names                      # no private name, from the list outside the repo; without it, it fails (--no-list where none can be)
 npm run check:expected-ci                # the last commit is no witness (`Expected-CI: red`); in a tree with no .git, -- --message <file> (OPERATIONS.md)
 npm run e2e:guard                        # every inventory page is covered by the manifest
-npm run e2e                              # Playwright drives the real Electron app, 43 surfaces
+npm run e2e:auto                         # the checks the diff calls for; the full suite when surfaces can have moved
 ```
 
 `npm run e2e` boots Electron in a sandbox through `launchSandboxed` (`e2e/fixture.mjs`). `HOME` pointed at a temp dir moves `~/.tars` and `~/.claude` and nothing else: Electron finds its profile through macOS, so until 2026-09-16 every run opened `~/Library/Application Support/tars`, the installed Tars's own profile. `--user-data-dir` and `CFFIXED_USER_HOME` move it now, and the launch fails if the app reports any of its folders outside the sandbox. It asserts zero uncaught page errors per surface as well as the screenshot. Re-run `tsc -p electron/tsconfig.json` before it or you test a stale main process. `npm test` runs in a throwaway `HOME` too (`__tests__/setup/home-isolation.ts`), and fails a file that writes into the real one.

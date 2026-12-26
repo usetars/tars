@@ -5,6 +5,17 @@ Read this before any architecture or prioritization decision.
 
 ---
 
+## How we work
+
+1. Build fast, try it for real, read what breaks, fix it, try again. A failed try is progress.
+2. One read by QA and one by the Audit per change, at the same time. What is not serious goes into the next change. No re-read of a re-read.
+3. No clock times and no slots: ready means go.
+4. No study, bench or rehearsal when a cheap real try gives the answer.
+5. Boil the lake: when the complete version costs minutes more, do it. Flag oceans.
+6. Be careful only where it cannot be undone: a lost conversation, file or key; a security hole; money; a publication without the owner's go; a machine nobody can bring back from afar.
+
+---
+
 ## 1. Boil the Lake
 
 AI-assisted coding makes the marginal cost of completeness near-zero. When the
