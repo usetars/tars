@@ -188,6 +188,7 @@
   "memory:search": "read 25/12",
   "memory:sources": "read 25/12",
   "memory:write-file": "read 25/12",
+  "models:outages": "short: the agents that wait for their model, in memory",
   "models:catalog-status": "read 25/12",
   "models:cli": "read 25/12",
   "models:list": "read 25/12",
