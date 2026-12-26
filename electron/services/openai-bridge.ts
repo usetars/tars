@@ -536,7 +536,8 @@ async function streamOpenAIAsAnthropic(upstream: Response, res: http.ServerRespo
       let parsed: Json;
       try { parsed = JSON.parse(data); } catch { keepStray(data); continue; }
 
-      if (parsed.error) {
+      // Some services write it with no `error`: a message, and no choice.
+      if (parsed.error || (typeof parsed.message === 'string' && !asArr(parsed.choices).length)) {
         stray = data;
         failed = true;
         break reading;

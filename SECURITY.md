@@ -862,8 +862,8 @@ file that does not parse is left as it is. What it closes and what it does not:
   conversation, and a conversation goes to the one that takes the key, never to one that refused it. Where that question
   is not answered as expected, the conversation goes to the first address, and to the second only when the first refuses
   the key (401, 403). The address that answered is kept, for that key alone. What a service says when it fails reaches the
-  agent with the service's name and without the key: a refused key (401) in Tars's own words, any other answer with every
-  copy of the key taken out, and none of its words where Tars cannot make sure of that (`services/key-out-of-answer.ts`).
+  agent with the service's name and without the key: a refused key (401) in Tars's own words, any other answer, and
+  every one of a custom server, with every copy of the key taken out, and none of its words where Tars cannot make sure of that (`services/key-out-of-answer.ts`).
 - **Not closed**: an agent in bypass mode runs as the user and reads the whole disk, `~/.tars-private`
   included (§1: no confinement, JeanBrasse's decision of 2026-09-23). An agent's own key is in its environment,
   as its CLI needs it (a CLI's key, `ANTHROPIC_AUTH_TOKEN` for the providers on the claude binary), and so is
