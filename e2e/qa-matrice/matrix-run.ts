@@ -9,7 +9,7 @@ import * as path from 'path';
 import { launchSandboxed, recordValues, removeHome } from '../fixture.mjs';
 import { DEV_URL, apiPort } from '../ports.mjs';
 import {
-  apprendreSecrets, buildReport, claudeSurEndpoint, comptePrete, copierSessions, ecrireTotal, masquer, plain, planCli, portDuBanc, redactSecrets, renderMarkdown, renderSummary, rendreComptes, seedSandbox,
+  apprendreSecrets, buildReport, claudeSurEndpoint, comptePrete, copierSessions, demarrables, ecrireTotal, masquer, plain, planCli, portDuBanc, redactSecrets, renderMarkdown, renderSummary, rendreComptes, seedSandbox,
   type AgentSpec, type CliEntry, type CliPlan, type CliReport, type CoupleState, type Matrice, type Seeded, type Update,
 } from './matrix-live';
 import { erreurMasquee, noterBac, porteUnJeton, programmeDe, surveiller } from './rien-de-garde.mjs';
@@ -293,8 +293,8 @@ export async function runCli(
   electron: Electron, entry: CliEntry, matrice: Matrice, env: MatrixEnv, testInfo: TestInfo,
   lignes: number[] = lignesOutillees(),
 ): Promise<CliReport> {
-  // La ligne 1 fait jouer toutes les CLI : aucune sans qu'on sache ou est sa connexion.
-  for (const c of matrice.clis) programmeDe(c.cli);
+  // La ligne 1 fait jouer toutes les CLI que Tars demarre : aucune sans qu'on sache ou est sa connexion.
+  for (const c of demarrables(matrice)) programmeDe(c.cli);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-matrix-live-'));
   noterBac(home);
   const modules = lignes.map((n) => ligneDe(n)).filter((m): m is ModuleLigne => !!m);

@@ -334,7 +334,7 @@ function exceptions(list, now) {
     // Written back and compared: 2027-02-31 would otherwise read as a day of March.
     const day = Number.isNaN(until) ? undefined : new Date(until).toISOString().slice(0, 10);
     if (!['package', 'reason', 'signedBy', 'review'].every(field => text(entry?.[field])) || !isAbsolute(entry.review)
-      || !/^\d+\.\d+\.\d+(-[\w.-]+)?$/.test(entry.version) || !Array.isArray(entry.ids) || !entry.ids.length || !entry.ids.every(text) || day !== entry.until) {
+      || !/^\d+\.\d+\.\d+(-[\w.-]+)?$/.test(entry.version) || !Array.isArray(entry.ids) || !entry.ids.length || !entry.ids.every(text) || day === undefined || day !== entry.until) {
       throw new Refusal(`entry ${i + 1} of ${list} needs a package, its exact version, its ids, a reason, a day (until, as 2027-01-15), who of the Audit signed it (signedBy) and the whole path of what they wrote (review)`);
     }
     const most = entry.package === 'electron' ? ACCEPTED_ELECTRON_DAYS : ACCEPTED_DAYS;

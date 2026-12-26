@@ -203,7 +203,7 @@ const lireClaude = (l: Lecture, j: Json): void => {
   }
 };
 
-const OUTIL_DE_TARS = /\b(delegate_task|task_status|send_message)\b/;
+const OUTIL_DE_TARS = /(?:delegate_task|task_status|send_message)\b/;
 
 /** Un script de pi : ses appels a Tars prennent sa place. Sinon il reste un outil comme un autre, illisible s'il cite Tars. */
 const appelPi = (l: Lecture, id: string, nom: string, arguments_: unknown): void => {
@@ -217,7 +217,9 @@ const appelPi = (l: Lecture, id: string, nom: string, arguments_: unknown): void
   l.appel(id, nom, arguments_);
   const a = l.appels[l.appels.length - 1];
   // Un script qui n'appelle rien cherche seulement un outil.
-  if (a.serveur !== SERVEUR_TARS && lus?.length !== 0 && OUTIL_DE_TARS.test(a.brut)) l.anomalies.push(`outil de Tars cite dans un appel de ${a.nom} (${a.id})`);
+  if (a.serveur === SERVEUR_TARS || lus?.length === 0 || !OUTIL_DE_TARS.test(a.brut)) return;
+  const ligne = (code || a.brut).split('\n').find((x) => OUTIL_DE_TARS.test(x)) ?? '';
+  l.anomalies.push(`outil de Tars cite dans un appel de ${a.nom} (${a.id}), a lire a la main : ${ligne.trim().slice(0, 200)}`);
 };
 
 const resultatPi = (l: Lecture, id: string, contenu: unknown, echec: boolean): void => {

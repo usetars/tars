@@ -13,7 +13,12 @@ const A_L_ECRAN = ['list', 'line', 'dot', 'null'];
 
 export default function ouvrir(config: FullConfig): () => void {
   const gardes = config.reporter.map(([nom]) => nom).filter((nom) => !A_L_ECRAN.includes(nom));
-  if (gardes.length) throw new Error(`un essai reel ne garde aucun rapport : ${gardes.join(', ')} (permis : ${A_L_ECRAN.join(', ')}). Rien n'est joue. Lance-le avec --reporter=list, sans outil qui ajoute un rapport.`);
+  if (gardes.length) {
+    const refus = `un essai reel ne garde aucun rapport : ${gardes.join(', ')} (permis : ${A_L_ECRAN.join(', ')}). Rien n'est joue. Lance-le avec --reporter=list, sans outil qui ajoute un rapport.`;
+    // Dit ici aussi : junit, seul a l'ecran, n'y ecrit que son XML, et l'erreur du lanceur n'y est pas.
+    process.stderr.write(`${refus}\n`);
+    throw new Error(refus);
+  }
   const dossiers = [...new Set(config.projects.map((p) => p.outputDir))];
   const lacher = tenirOuverts(dossiers);
   for (const d of dossiers) ouvrirEssai(d);

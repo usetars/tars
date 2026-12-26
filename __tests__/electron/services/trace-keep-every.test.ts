@@ -86,7 +86,8 @@ function session(store: Store, traceId: string, daysAgo: number, o: { history?: 
 function request(store: Store, traceId: string, at: number, messages: unknown[]): void {
   store.ingest({
     traceId, agentId: 'a1', surface: 'openai_chat', startedAt: at, firstByteAt: at + 5, endedAt: at + 10, status: 200, contentType: 'application/json',
-    requestBody: Buffer.from(JSON.stringify({ model: 'm', messages: [{ role: 'system', content: 'You are an agent.' }, ...messages] })),
+    // Without tools it is a side request, which opens no turn.
+    requestBody: Buffer.from(JSON.stringify({ model: 'm', tools: [{ type: 'function', function: { name: 'sh', parameters: {} } }], messages: [{ role: 'system', content: 'You are an agent.' }, ...messages] })),
     responseBody: Buffer.from(JSON.stringify({ choices: [{ message: { role: 'assistant', content: `done ${traceId} ${at}` }, finish_reason: 'stop' }], usage: { prompt_tokens: 3, completion_tokens: 1 } })),
     attempts: 1, heldMs: 0,
   });

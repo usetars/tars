@@ -329,7 +329,8 @@ describe('the packages', () => {
     expect(passed.warned[0]).toMatch(/vite 8\.3\.5 .*build and tests.*critical.*GHSA-aaaa-bbbb-cccc/);
     const said = await refusal(() => check({ npm: { vite, ws: [advisory('GHSA-dddd-eeee-ffff', 'high')] } }));
     expect(said).toMatch(/ws 8\.21\.3 \(the app\)/);
-    expect(said).not.toContain('vite');
+    // With its version: the refusal also names the list, in a folder of vitest's.
+    expect(said).not.toContain('vite 8.3.5');
   });
 
   it('P6. what the app\'s own code imports ships, with what it depends on, whatever the lock marks', async () => {

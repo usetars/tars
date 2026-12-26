@@ -407,9 +407,9 @@ describe('recording turned off', () => {
   });
 });
 
-describe('recording turned on again', () => {
-  const offThenOn = () => { record(false); record(true); };
+const offThenOn = () => { record(false); record(true); };
 
+describe('recording turned on again', () => {
   it('4, 7. the conversation that ran meanwhile is not recorded, and says so with its reason', async () => {
     const token = open();
     await exchange(token, 'before');

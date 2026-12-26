@@ -149,6 +149,8 @@ describe('a shared MCP server that is given up comes back', { timeout: 30_000 },
     setSharedMcpTimingsForTest({ startWaitMs: 200, healthyMs: HEALTHY, backoffMs: BACKOFF });
     const gaveUp: string[] = [];
     const pending = ensureSharedMcp({ [NAME]: script }, ENV, name => gaveUp.push(name));
+    // The wait is on a clock the test moves: moved at once, the process is killed before it has written its run.
+    await until(() => runs() === 1);
     await vi.advanceTimersByTimeAsync(200);
     const running = await pending;
     expect(running).toEqual([]);

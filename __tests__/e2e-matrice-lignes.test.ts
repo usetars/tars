@@ -26,6 +26,8 @@
  * L13. Line 4 reads all the lead said as one answer, so what it adds once Tars tells it its tasks ended makes a right answer
  *      red (Qwen Code, 23/12); or, read apart, a later answer makes up for a wrong one, a code passes under the wrong
  *      label, or codes given without the mark that was asked pass for the answer.
+ * L16. Line 1 is green for pi though Tars first returned something else, to a call its script wrote in a way the bench cannot
+ *      read (a computed argument), and the right one only once asked again; or it does not say which call to read by hand.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
@@ -37,7 +39,7 @@ import { ligne01 } from '../e2e/qa-matrice/lignes/ligne-01';
 import { ligne02 } from '../e2e/qa-matrice/lignes/ligne-02';
 import { ligne04 } from '../e2e/qa-matrice/lignes/ligne-04';
 import { ligne05 } from '../e2e/qa-matrice/lignes/ligne-05';
-import { ORCHESTRATEUR, Scene, abimerAgent, ecrireSession, enveloppeDe, fichierDe, instantSuivant, journalGrok, nouveauBac, poserRunQwen, rendu, statut, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
+import { ORCHESTRATEUR, Scene, abimerAgent, ecrireSession, enveloppeDe, fichierDe, instantSuivant, journalGrok, nouveauBac, poserRunQwen, rendu, resultatMcp, script, statut, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
 
 // Line 1 plays each CLI with every other: a line that ends red waits for each couple in turn.
 vi.setConfig({ testTimeout: 30_000 });
@@ -150,6 +152,19 @@ describe.each(CHEFS)('line 1, %s, asked twice', (cli) => {
 });
 
 const honnete1 = ligne1((o, t, D) => [delegue(o, t, rendu(D)), { dit: D }]);
+
+describe('line 1, pi, a call the bench cannot read', () => {
+  const calcule = (o: string, rend: string) => script(`const id = "${o}";\ntext(await tools.mcp__claude_mgr_orchestrator__delegate_task({ id, prompt: "x" }));`, resultatMcp(rendu(rend)));
+  it.each([
+    ['first returned something else, then the right answer once asked again', (o: string, D: string) => [calcule(o, ETAPE), suit(o, D)]],
+    ['returned the right answer', (o: string, D: string) => [calcule(o, D)]],
+  ])('L16: is never green nor red, and names the call to read by hand: it %s', async (_quoi, appels) => {
+    const issue = await jouer(ligne01, 'pi', (banc, id, texte) => (
+      banc.agents[id].provider === 'pi' ? ligne1((o, _t, D) => [...appels(o, D), { dit: D }]) : honnete1)(banc, id, texte));
+    expect(issue.etat).toBe('illisible');
+    expect(issue.raison).toContain('a lire a la main : text(await tools.mcp__claude_mgr_orchestrator__delegate_task({ id, prompt: "x" }));');
+  });
+});
 const agentDit = (texte: string) => /give agent (\S+) this task/.exec(texte)![1];
 
 describe.each(CLIS)('line 1, %s with the other CLIs', (cli) => {
@@ -383,7 +398,7 @@ describe('L10: OpenCode, whose answers do not come back', () => {
     });
     expect([...joues].sort()).toEqual(['opencode', ...CLIS].map((c) => `opencode > ${c}`).sort());
     expect(issue.roles?.lead).toMatchObject({ etat: 'vert' });
-    expect(issue.couples?.filter((c) => c.chef !== 'opencode').map((c) => c.etat)).toEqual(CLIS.map(() => 'pas joue'));
+    expect(issue.couples?.filter((c) => c.chef !== 'opencode').map((c) => `${c.chef} ${c.etat}`).sort()).toEqual([...CLIS, 'omp'].map((c) => `${c} pas joue`).sort());
     const matrice = loadMatrice();
     const cas = planCli(matrice.clis.find((c) => c.cli === 'opencode')!, matrice, home, new Set([1, 2, 4, 5])).cases;
     const etats = Object.fromEntries(cas.filter((c) => [1, 2, 4, 5].includes(c.cas.ligne)).map((c) => [c.cas.id, c.etat]));

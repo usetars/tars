@@ -270,6 +270,8 @@ function winBuild(releaseDir: string, version: string, broken: Breakage = {}) {
     '',
   ].join('\n'));
   const app = path.join(releaseDir, 'win-unpacked');
+  // As electron-builder does: nothing of an earlier build is left in it.
+  fs.rmSync(app, { recursive: true, force: true });
   const res = path.join(app, 'resources');
   const unpacked = path.join(res, 'app.asar.unpacked');
   fs.mkdirSync(res, { recursive: true });
