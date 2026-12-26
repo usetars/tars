@@ -254,8 +254,10 @@ describe('checkStatuses: the route\'s word is final (the Audit\'s Info 1 on #524
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, `${id}.jsonl`), tail(said(new Date().toISOString())));
     ptyProcesses.set('p-error', { pid: 1 } as never);
-    const agent = { ...running(), id: 'failed', status: 'error', error: 'API Error', projectPath: '/p-error', ptyId: 'p-error', currentSessionId: id, statusSince: new Date(Date.now() - 60_000).toISOString() } as AgentStatus;
+    const agent = { ...running(), id: 'failed', status: 'error', error: 'API Error', projectPath: '/p-error', ptyId: 'p-error', currentSessionId: id } as AgentStatus;
     agents.set(agent.id, agent);
+    // After the fleet took it: an agent put there has its status begin at once (watchStatus, core/agent-manager.ts).
+    agent.statusSince = new Date(Date.now() - 60_000).toISOString();
     try {
       await checkStatuses(async () => false);
       expect(agent.status).toBe('running');
