@@ -9,20 +9,8 @@ import { flat } from '@/lib/stop-line';
  * failures are listed, and pinned, in __tests__/lib/task-costs.test.ts.
  */
 
-const DAY = 86_400_000;
-
 /** Tasks shown at first, and added by each "show more". */
 export const TASKS_PAGE = 20;
-
-/**
- * usage.tasks counts back in 24-hour periods from main's clock; the page reads
- * its own window, 14 days from local midnight 13 days back or 24 hours from the
- * hour 23 hours back. Asked a minute early, so main's clock, a moment later,
- * still reaches the window's first task; inWindow then cuts at its start.
- */
-export function sinceDaysFor(start: Date, now: number): number {
-  return Math.max(now - start.getTime() + 60_000, 60_000) / DAY;
-}
 
 export function inWindow(tasks: TaskEntry[], start: Date): TaskEntry[] {
   const from = start.getTime();

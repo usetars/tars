@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, DialogShell } from '@/components/ui';
 import type { TraceSettingsView, UploadState } from '@/types/electron';
+import { oneReadAtATime } from '@/lib/one-read-at-a-time';
 import { reasonOf } from '@/lib/traces-format';
 import { shareOnLine } from '@/lib/share-traces-line';
 import { runningWord } from '@/lib/upload-words';
@@ -25,13 +26,13 @@ function Value({ text, tone = 'idle', ...data }: { text: string; tone?: Tone } &
   return <span {...data} className={`font-mono text-[10.5px] ${INK[tone]}`}>{text}</span>;
 }
 
-/** The recording settings and the uploader's state, read again on every 'traces:changed', and the uploader's state
- *  every 10 s too. */
+/** The recording settings and the uploader's state, read again on every 'traces:changed' and every 10 s, one reading at
+ *  a time. */
 function useRecording() {
   const [settings, setSettings] = useState<TraceSettingsView | null>(null);
   const [upload, setUpload] = useState<UploadState | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const read = useCallback(async () => {
+  const [read] = useState(() => oneReadAtATime(async () => {
     const api = tracesApi();
     if (!api) { setError('this window cannot ask Tars for it'); return; }
     try {
@@ -39,12 +40,12 @@ function useRecording() {
       setUpload(await api.uploadState());
       setError(null);
     } catch (e) { setError(reasonOf(e)); }
-  }, []);
+  }));
   useEffect(() => {
     void read();
     const off = tracesApi()?.onChanged(() => { void read(); });
     // The uploader works on its own: its state is read again every 10 s while the page is open.
-    const tick = setInterval(() => { void tracesApi()?.uploadState().then(setUpload).catch(() => undefined); }, 10_000);
+    const tick = setInterval(() => { void read(); }, 10_000);
     return () => { off?.(); clearInterval(tick); };
   }, [read]);
   return { settings, setSettings, upload, setUpload, error, read };
@@ -96,7 +97,8 @@ export const SessionRecordingSection = () => {
       const r = await api.setSettings({ record: !recording });
       if (r.ok) setSettings(r.settings); else setRecordError(r.error);
     } catch (e) { setRecordError(reasonOf(e)); }
-    finally { setRecordBusy(false); }
+    // Main says nothing of this change: a reading already out may still hold the switch as it was.
+    finally { setRecordBusy(false); void read(); }
   };
 
   const shared = !!upload?.consentAt;

@@ -18,7 +18,6 @@ import {
   priceUnknownKeys,
   projectOptions,
   providerText,
-  sinceDaysFor,
   sourceText,
   startLabel,
   taskText,
@@ -32,10 +31,8 @@ import type { TaskEntry } from '../../src/types/electron';
  * What the Usage page says of each task (#305's usage.tasks), and the
  * averages it draws from them. Frame: `Usage · cost per task`, and its light
  * copy. Written before the code. How it can fail:
- * 1. the window: usage.tasks counts back in whole 24-hour periods, the page in
- *    its own window (14 days from local midnight 13 days back, 24 hours from
- *    the hour 23 hours back); a task started before the window is listed, or
- *    one inside it is dropped;
+ * 1. the window: a task started before its first moment is listed, or one
+ *    inside it is dropped (what main is asked for: task-costs-window.test.tsx);
  * 2. a task not counted (a CLI that writes no transcript) reads $0.00, as if
  *    free, or weighs as 0 in a mean;
  * 3. the total: one that leaves out a task not counted is not said to be
@@ -82,7 +79,6 @@ import type { TaskEntry } from '../../src/types/electron';
  *     with a model of the same name.
  */
 
-const DAY = 86_400_000;
 const NOW = new Date(2026, 9, 5, 14, 45, 0);
 
 function task(over: Partial<TaskEntry> = {}): TaskEntry {
@@ -103,14 +99,6 @@ function task(over: Partial<TaskEntry> = {}): TaskEntry {
 
 describe('the window (1)', () => {
   const fourteenDays = new Date(2026, 8, 22);
-  const lastDayHour = new Date(2026, 9, 4, 15, 0);
-
-  it.each([['14 days', fourteenDays], ['24 hours', lastDayHour]])('reaches back to the start of %s, and a minute before it at most', (_, start) => {
-    const since = sinceDaysFor(start, NOW.getTime());
-    const from = NOW.getTime() - since * DAY;
-    expect(from).toBeLessThanOrEqual(start.getTime());
-    expect(start.getTime() - from).toBeLessThanOrEqual(60_000);
-  });
 
   it('keeps the tasks started in the window, from its first moment, and none before', () => {
     const at = (ms: number, id: string) => task({ id, startedAt: ms });
