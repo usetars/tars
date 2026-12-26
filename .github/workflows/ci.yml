@@ -1,14 +1,58 @@
 name: CI - Tests
 
+# Started when asked, never by a push or a pull request: once, on a pull
+# request's final head (OPERATIONS.md, CI, says who and when). The app's own
+# tests are ci-windows.yml's, started apart.
+#
+#   gh workflow run ci.yml --ref <branch> -f system=both
+#
+# __tests__/scripts/workflows.test.ts holds the start, the rights and the pins.
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+  workflow_dispatch:
+    inputs:
+      system:
+        description: 'Where to run the type checks and the unit tests'
+        type: choice
+        options: [both, linux, windows]
+        default: both
+
+permissions:
+  contents: read
 
 jobs:
+  types:
+    name: Types (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.system == 'linux' && '["ubuntu-latest"]' || inputs.system == 'windows' && '["windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check (renderer)
+        run: npx tsc --noEmit
+
+      - name: Type check (main process)
+        if: ${{ !cancelled() }}
+        run: npx tsc -p electron/tsconfig.json
+
   test:
     name: Run Tests
+    if: ${{ inputs.system != 'windows' }}
     runs-on: ubuntu-latest
 
     strategy:
@@ -17,10 +61,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ matrix.node-version }}
           cache: 'npm'
@@ -38,7 +82,7 @@ jobs:
         run: echo "version=$(node -p "require('./node_modules/electron/package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Cache Electron's download
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/electron-download
           key: electron-${{ runner.os }}-${{ steps.electron.outputs.version }}
@@ -57,14 +101,14 @@ jobs:
         run: npm test
 
   # Tars ships for macOS only, and the code stays portable: this keeps work done
-  # on Windows from breaking there unseen. Not blocking yet: its first runs list
-  # what fails on Windows, so that each failure is sorted (a test POSIX by
-  # nature skips there, with its reason; a real defect goes to the Backend).
-  # It becomes blocking once every remaining failure is understood.
+  # on Windows from breaking there unseen. A failure here is red, like any other:
+  # it is read by its name and sorted (a test POSIX by nature skips there, with
+  # its reason; a real defect goes to the Backend), and OPERATIONS.md, CI, says
+  # what a red Windows job means for a merge.
   test-windows:
     name: Run Tests (Windows, measuring)
+    if: ${{ inputs.system != 'linux' }}
     runs-on: windows-latest
-    continue-on-error: true
     # A test that hangs on Windows (run 2 sat silent for eight minutes) ends
     # the job instead of holding a runner for the six-hour default.
     timeout-minutes: 30
@@ -76,10 +120,10 @@ jobs:
         run: git config --global core.autocrlf false
 
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: 'npm'
@@ -87,7 +131,7 @@ jobs:
       # npm test runs the tars-relay plugin's own tests through Python 3.9 or
       # later; on Windows the runner's Python answers to python and py -3.
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.11'
 
@@ -99,7 +143,7 @@ jobs:
 
       - name: Keep the report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: vitest-windows
           path: vitest-windows.json
