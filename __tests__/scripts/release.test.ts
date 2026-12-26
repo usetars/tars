@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -99,6 +99,11 @@ import { skipOnWindows } from '../setup/platform-limits';
  * K2. A folder of copies, or of what GitHub served, is still there after a release that stopped.
  * K3. A link in place of a file built is followed: what is sent is wherever it leads.
  * K4. What gh or git prints holds a token, and the release prints it again.
+ * How an option is lost on its way, written before the code (26/12). Without the two dashes, npm takes the option for
+ * its own, says so in npm_config_<option> alone, and the script gets no argument:
+ * L1. `npm run release --build-only`, or --dry-run, or --publish-built, is the whole release: it builds and publishes.
+ * L2. It is refused without the command to type, or once something was built or GitHub asked.
+ * L3. An option that did arrive is refused because npm kept one of the same name too.
  */
 
 const VERSION = '2.0.1';
@@ -188,6 +193,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   removePlutil();
   gh.uninstall();
 });
@@ -1205,6 +1211,37 @@ describe('npm run release in two steps: one build, tried, then published as it i
     expect(code).toBe(1);
     expect(builtAgain(dir)).toBe(false);
     expect(gh.calls(), 'GitHub was asked').toEqual([]);
+  });
+
+  it.each([
+    ['--build-only', 'true', [], 'npm run release -- --build-only'],
+    ['--dry-run', 'true', [], 'npm run release -- --dry-run'],
+    ['--publish-built', 'a'.repeat(64), [], 'npm run release -- --publish-built <fingerprint>'],
+    ['--publish-built', 'true', ['a'.repeat(64)], 'npm run release -- --publish-built <fingerprint>'],
+    ['--build-only', 'true', ['--dry-run'], 'npm run release -- --build-only'],
+  ])('L1, L2. %s kept by npm (%s), %j received: refused with the command to type, nothing built nor asked', async (option, value, argv, command) => {
+    const { dir } = checkout();
+    buildable(dir);
+    gh.allowPublishing();
+    vi.stubEnv(`npm_config_${option.slice(2).replace('-', '_')}`, value);
+
+    const { code, out } = await release(dir, ...argv);
+
+    expect(builtAgain(dir), 'it built').toBe(false);
+    expect(gh.calls(), 'GitHub was asked').toEqual([]);
+    expect(out).toContain(`npm kept ${option} for itself`);
+    expect(out).toContain(`\n  ${command}\n`);
+    expect(code).toBe(1);
+  });
+
+  it('L3. an option received is followed, though npm kept one of the same name too', async () => {
+    const { dir } = checkout();
+    vi.stubEnv('npm_config_dry_run', 'true');
+
+    const { code, out } = await release(dir, '--dry-run');
+
+    expect(out).toContain('1. checks passed');
+    expect(code).toBe(0);
   });
 
   it.skipIf(noPlutil())('B10. without an option, the release is whole as before, and the record of the build it wrote over is gone', async () => {

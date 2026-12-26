@@ -76,6 +76,11 @@ import { Refusal } from '../../scripts/release.mjs';
  *  W6. gh loses the answer to an upload that went through, and the release stops for it;
  *  W7. a file that is gone or is a link is not said to take another build; a folder of copies is left behind; a token
  *      in what gh prints is printed again.
+ * And, written before the code (26/12), an option lost on its way: without the two dashes, npm takes it for its own, says
+ * so in npm_config_<option> alone, and the script gets no argument:
+ *  L1. `npm run release:win --build-only`, or --dry-run, or --publish-built, is the whole release: it builds and sends;
+ *  L2. it is refused without the command to type, or once something was built or GitHub asked;
+ *  L3. an option that did arrive is refused because npm kept one of the same name too.
  * No test runs electron-builder or reaches GitHub: the build is a function that
  * lays files out, and gh is the fake.
  */
@@ -698,6 +703,38 @@ describe('npm run release:win', { timeout: 60_000 }, () => {
       'release upload', asked[1], 'release view', asked[2],
       'release upload', asked[1], 'release view', 'release download', asked[2],
     ]);
+  });
+
+  it.each([
+    ['--build-only', 'true', [], 'npm run release:win -- --build-only'],
+    ['--dry-run', 'true', [], 'npm run release:win -- --dry-run'],
+    ['--publish-built', 'received', [], 'npm run release:win -- --publish-built <folder> <fingerprint>'],
+    ['--publish-built', 'true', ['received', 'a'.repeat(64)], 'npm run release:win -- --publish-built <folder> <fingerprint>'],
+    ['--build-only', 'true', ['--dry-run'], 'npm run release:win -- --build-only'],
+  ])('L1, L2. %s kept by npm (%s), %j received: refused with the command to type, nothing built nor asked', async (option, value, argv, command) => {
+    const { dir, head } = co();
+    gh.setState(releasedOnMac(head));
+    gh.allowPublishing();
+    vi.stubEnv(`npm_config_${option.slice(2).replace('-', '_')}`, value);
+
+    const { code, out } = await releaseWin(dir, ...argv);
+
+    expect(built, 'it built').toEqual([]);
+    expect(gh.calls(), 'GitHub was asked').toEqual([]);
+    expect(out).toContain(`npm kept ${option} for itself`);
+    expect(out).toContain(`\n  ${command}\n`);
+    expect(code).toBe(1);
+  });
+
+  it('L3. an option received is followed, though npm kept one of the same name too', async () => {
+    const { dir, head } = co();
+    gh.setState(releasedOnMac(head));
+    vi.stubEnv('npm_config_dry_run', 'true');
+
+    const { code, out } = await releaseWin(dir, '--dry-run');
+
+    expect(out).toMatch(/would build for Windows/);
+    expect(code).toBe(0);
   });
 
   // ── Built on one machine, sent from another ──────────────────────────────
