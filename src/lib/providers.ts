@@ -404,6 +404,10 @@ interface ProviderAvailabilitySettings {
   openRouterEnabled?: boolean;
   deepSeekEnabled?: boolean;
   moonshotEnabled?: boolean;
+  mimoEnabled?: boolean;
+  qwenEnabled?: boolean;
+  nvidiaEnabled?: boolean;
+  nousPortalEnabled?: boolean;
   zhipuEnabled?: boolean;
   minimaxEnabled?: boolean;
   veniceEnabled?: boolean;
@@ -418,10 +422,10 @@ interface ProviderAvailabilitySettings {
  * Single source of truth for "can this provider be selected?": used by
  * NewChatModal and Settings so the two can't diverge again.
  *
- * Semantics mirror the electron providers: deepseek/moonshot/zhipu/minimax
- * have documented Anthropic-compatible direct endpoints (own key or OpenRouter
- * fallback); qwen/mimo/nvidia/nous-portal have none and are reachable ONLY
- * through OpenRouter. Venice has no Anthropic-compatible endpoint AND is not
+ * Semantics mirror the electron providers: deepseek/moonshot/zhipu/minimax/mimo
+ * have documented Anthropic-compatible direct endpoints, and qwen/nvidia/
+ * nous-portal go through Tars's own translation bridge: own key, or OpenRouter's
+ * as the fallback. Venice has no Anthropic-compatible endpoint AND is not
  * on OpenRouter, so it needs its own key with no fallback (it goes through
  * Tars's own translation bridge, see electron/services/openai-bridge.ts). Ollama
  * is a local server: availability is "did the last reachability check
@@ -457,10 +461,10 @@ export function computeProviderAvailability(
     moonshot: keyed(settings?.moonshotEnabled, 'moonshotApiKey') || viaOpenRouter,
     zhipu: keyed(settings?.zhipuEnabled, 'zhipuApiKey') || viaOpenRouter,
     minimax: keyed(settings?.minimaxEnabled, 'minimaxApiKey') || viaOpenRouter,
-    qwen: viaOpenRouter,
-    mimo: viaOpenRouter,
-    nvidia: viaOpenRouter,
-    'nous-portal': viaOpenRouter,
+    qwen: keyed(settings?.qwenEnabled, 'qwenApiKey') || viaOpenRouter,
+    mimo: keyed(settings?.mimoEnabled, 'mimoApiKey') || viaOpenRouter,
+    nvidia: keyed(settings?.nvidiaEnabled, 'nvidiaApiKey') || viaOpenRouter,
+    'nous-portal': keyed(settings?.nousPortalEnabled, 'nousPortalApiKey') || viaOpenRouter,
     venice: keyed(settings?.veniceEnabled, 'veniceApiKey'),
     ollama: ollamaReachable ?? false,
     'ollama-cloud': keyed(settings?.ollamaCloudEnabled, 'ollamaCloudApiKey'),
