@@ -723,7 +723,7 @@ const AGENT_TOOLS: Tool[] = [
       permissionMode: z
         .enum(["plan", "normal", "auto", "bypass"])
         .optional()
-        .describe("plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto."),
+        .describe("plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto, never wider than the caller's own mode."),
       cliPath: z.string().optional().describe("Absolute path of the provider's CLI, as Tars knows it: the one set in Tars's Settings (CLI paths) or the one Tars found on this computer. Any other program is refused (cli_path_not_known): the user sets it in the Agents page of Tars."),
     },
     failure: "creating agent",

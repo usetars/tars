@@ -188,7 +188,7 @@
                     "auto",
                     "bypass"
                   ],
-                  "description": "plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto."
+                  "description": "plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto, never wider than the caller's own mode."
                 },
                 "cliPath": {
                   "type": "string",
@@ -6617,7 +6617,7 @@
                     "auto",
                     "bypass"
                   ],
-                  "description": "plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto."
+                  "description": "plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto, never wider than the caller's own mode."
                 },
                 "cliPath": {
                   "type": "string",
@@ -8146,7 +8146,7 @@
                     "auto",
                     "bypass"
                   ],
-                  "description": "plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto."
+                  "description": "plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto, never wider than the caller's own mode."
                 },
                 "cliPath": {
                   "type": "string",
@@ -9603,7 +9603,7 @@
                     "auto",
                     "bypass"
                   ],
-                  "description": "plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto."
+                  "description": "plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto, never wider than the caller's own mode."
                 },
                 "cliPath": {
                   "type": "string",
