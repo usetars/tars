@@ -34,6 +34,8 @@ import * as path from 'path';
  * 14. its Restart is offered though it begins a new conversation: the CLI goes on with none, Tars finds no record of
  *     this one, or would go on with another than the one on the screen; or it is not offered where nothing is lost;
  * 15. it is offered, or done once pressed, while the agent works, its background work included, or over a text begun;
+ *     or where Tars does not know that nothing was left at work: another CLI's own count is not read, or it gave none
+ *     (the audit's M1, 26/12: only Claude Code's transcripts were read, which say nothing of the others);
  * 16. the window is not told as the offer comes and goes, or shows it a look too long after a press that was refused.
  */
 
@@ -41,7 +43,7 @@ const { tmpHome, record, log, told } = vi.hoisted(() => ({
   log: [] as string[],
   told: [] as Array<{ agentId: string; state: string | null; button?: boolean }>,
   tmpHome: process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:os').tmpdir(), `tars-tools-back-${process.pid}-${Date.now()}`),
-  record: { at: undefined as number | undefined, background: [] as string[] },
+  record: { at: undefined as number | undefined },
 }));
 
 vi.mock('os', async (importOriginal) => {
@@ -66,7 +68,6 @@ vi.mock('../../../electron/services/agent-truth', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../electron/services/agent-truth')>(),
   lastLocalCommandAt: () => record.at,
   readBackgroundAhead: async () => undefined,
-  pendingBackgroundWork: () => record.background,
 }));
 
 import { EventEmitter } from 'events';
@@ -77,10 +78,11 @@ import {
   oweToFirstMessage, ptyProcesses, rememberTerminalOwner, resetTerminalInput, setCliProbe, setDialogProbe, setFieldProbe,
   writeHumanInput, writeProgrammaticInput,
 } from '../../../electron/core/pty-manager';
+import { restPendingOf } from '../../../electron/core/agent-asleep';
 import { noteToolsCall, noteToolsRequest } from '../../../electron/core/tools-heard';
 import { SHARED_MCP_SERVERS, setSharedMcpTarget } from '../../../electron/services/mcp-shared';
 import { restartLosesNothing, retryTools, startToolsComeBack, toolsStates } from '../../../electron/services/tools-come-back';
-import { transcriptPath } from '../../../electron/utils/resume-session';
+import { resolveResumeSessionId, transcriptPath } from '../../../electron/utils/resume-session';
 import type { AgentStatus } from '../../../electron/types';
 
 const COMMAND = '\x1b[200~/mcp reconnect all\x1b[201~';
@@ -136,6 +138,16 @@ const entered = async (t: Terminal) => { for (let i = 0; i < 600 && !t.written.i
 const session = (id: string, current: string, resumable = current) => Object.assign(agents.get(id)!, { currentSessionId: current, resumableSessionId: resumable });
 const KILO_SESSION = `ses_${'a1'.repeat(13)}`;
 const UUID = '4ab31f00-ce51-4676-ab80-4023cf6e3f4e';
+/** What its last Stop hook counted at work inside its CLI, as the route keeps it. */
+const left = (id: string, background: number) => { agents.get(id)!.restPending = restPendingOf({ crons: 0, background }); };
+/** An agent on grok at rest, its conversation where grok keeps it. */
+const grok = (id: string, background: number) => {
+  const t = open(id, { provider: 'grok', cli: 'grok' });
+  session(id, UUID);
+  left(id, background);
+  fs.mkdirSync(path.join(tmpHome, '.grok', 'agent-host', 'sessions', UUID), { recursive: true });
+  return t;
+};
 const buttonOf = (id: string) => toolsStates().find(s => s.agentId === id)?.button;
 const stateOf = (id: string) => toolsStates().find(s => s.agentId === id)?.state;
 
@@ -146,7 +158,8 @@ beforeEach(async () => {
   log.length = 0;
   told.length = 0;
   record.at = undefined;
-  record.background = [];
+  vi.stubEnv('GROK_HOME', '');
+  vi.stubEnv('CODEX_HOME', '');
   power = new EventEmitter();
   agents.clear();
   ptyProcesses.clear();
@@ -170,6 +183,7 @@ afterEach(() => {
   resetLaunches();
   agents.clear();
   ptyProcesses.clear();
+  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
@@ -689,8 +703,7 @@ describe('the other CLIs, and the window', () => {
   });
 
   it('9. for a CLI with no such command, the window is told that only a restart does it', async () => {
-    const t = open('a', { provider: 'kilo', cli: 'kilo' });
-    session('a', KILO_SESSION);
+    const t = grok('a', 0);
     held(60_000);
     await pass(60_000);
     expect(buttonOf('a')).toBe(true);
@@ -706,6 +719,7 @@ describe('the other CLIs, and the window', () => {
     '14. %s, which a restart starts on a new conversation, keeps its line and is offered none', async (provider, cli) => {
       open('a', { provider, cli });
       session('a', UUID);
+      left('a', 0);
       held(60_000);
       await pass(60_000);
       expect(toolsStates()).toEqual([{ agentId: 'a', state: 'unknown', button: false }]);
@@ -725,6 +739,14 @@ describe('the other CLIs, and the window', () => {
     fs.writeFileSync(file, '');
     await pass(10_000);
     expect(buttonOf('a')).toBe(true);
+    // 15. Its hook counted nothing: what it left at work is in that record.
+    const line = (entry: object) => fs.appendFileSync(file, `${JSON.stringify({ type: 'user', timestamp: new Date().toISOString(), ...entry })}\n`);
+    line({ toolUseResult: { backgroundTaskId: 'b1' }, message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: 'running' }] } });
+    await pass(10_000);
+    expect(buttonOf('a')).toBe(false);
+    line({ message: { content: '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>' } });
+    await pass(10_000);
+    expect(buttonOf('a')).toBe(true);
     // A text on the screen Tars never saw typed.
     terminals[0].show(field('❯\u00a0dictated' + CARET));
     await pass(10_000);
@@ -735,6 +757,7 @@ describe('the other CLIs, and the window', () => {
     '14. not offered when %s', async (_what, current, resumable) => {
       open('a', { provider: 'kilo', cli: 'kilo' });
       if (current) session('a', current, resumable);
+      left('a', 0);
       held(60_000);
       await pass(60_000);
       expect([stateOf('a'), buttonOf('a')]).toEqual(['unknown', false]);
@@ -742,8 +765,7 @@ describe('the other CLIs, and the window', () => {
     });
 
   it('15, 16. gone while the agent works or a text is begun, back after, and the window told each time', async () => {
-    const t = open('a', { provider: 'kilo', cli: 'kilo' });
-    session('a', KILO_SESSION);
+    const t = grok('a', 0);
     held(60_000);
     await pass(60_000);
     const agent = agents.get('a')!;
@@ -759,9 +781,9 @@ describe('the other CLIs, and the window', () => {
     await offered(false);
     agent.status = 'idle';
     await offered(true);
-    record.background = ['b1'];
+    left('a', 1);
     await offered(false);
-    record.background = [];
+    left('a', 0);
     await offered(true);
     writeHumanInput(t as never, 'hel');
     await offered(false);
@@ -773,9 +795,33 @@ describe('the other CLIs, and the window', () => {
     expect(told.length).toBe(before);
   });
 
+  it('15. a Grok that ended its turn with a task still at work is offered none, and is once nothing is left', async () => {
+    grok('a', 1);
+    held(60_000);
+    await pass(60_000);
+    expect([stateOf('a'), buttonOf('a')]).toEqual(['unknown', false]);
+    expect(restartLosesNothing('a')).toBe(false);
+    left('a', 0);
+    await pass(10_000);
+    expect(buttonOf('a')).toBe(true);
+  });
+
+  it('15. a Codex, which counts nothing, is offered none: Tars does not know that it is at rest', async () => {
+    open('a', { provider: 'codex', cli: 'codex' });
+    session('a', UUID);
+    const day = path.join(tmpHome, '.codex', 'sessions', '2026', '12', '26');
+    fs.mkdirSync(day, { recursive: true });
+    fs.writeFileSync(path.join(day, `rollout-2026-12-26T05-00-00-${UUID}.jsonl`), '');
+    expect(resolveResumeSessionId(agents.get('a')!)).toBe(UUID);
+    held(60_000);
+    await pass(60_000);
+    expect([stateOf('a'), buttonOf('a')]).toEqual(['unknown', false]);
+    expect(retryTools('a')).toEqual({ success: false });
+    expect(restartLosesNothing('a')).toBe(false);
+  });
+
   it('15, 16. pressed as the agent has just begun to work: refused, and the window reads that it is not offered', async () => {
-    open('a', { provider: 'kilo', cli: 'kilo' });
-    session('a', KILO_SESSION);
+    grok('a', 0);
     held(60_000);
     await pass(60_000);
     expect(buttonOf('a')).toBe(true);
