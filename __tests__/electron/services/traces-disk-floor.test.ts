@@ -33,6 +33,8 @@ import type { WireRecord } from '../../../electron/services/trace-store';
  * 11. Telling it fails (no window, no notification), and the request or the check fails with it.
  * 12. The user's phone hears more than the stop, once: the return too, or a change with no moment; or a phone that
  *     cannot be reached keeps the window or the system from being told.
+ * 13. Turned off during a stop and on again just under 6 GiB, recording is told stopped with « Only 6.0 GB is free », the
+ *     very number it waits for (2026-12-26).
  */
 
 const proxy = vi.hoisted(() => ({ deps: undefined as ProxyDeps | undefined }));
@@ -371,6 +373,22 @@ describe('the stop itself', () => {
     heard.length = 0;
     try { tellRecording({ ...base, paused: true, since: 1000 }, stop, to(() => { throw new Error('no phone'); })); } catch { /* the caller logs it (11) */ }
     expect(heard).toEqual(['windows true', 'system Session recording stopped']);
+  });
+
+  it('13. turned on again just under 6 GiB, the stop never says that 6.0 GB is free', () => {
+    let on = true;
+    const words: string[] = [];
+    const p = new RecordingPause({ file, free: () => free, recording: () => on, told: (s, m) => { if (m) words.push(recordingNotice(s, m).body); } });
+    free = 4 * GIB;
+    p.allowed();
+    on = false;
+    p.allowed();
+    free = 5.97 * GIB;
+    on = true;
+    p.allowed();
+    free = 6 * GIB;
+    p.allowed();
+    expect(words).toEqual([expect.stringMatching(/^Only 4\.0 GB is free/), expect.stringMatching(/^Only 5\.9 GB is free .* until 6\.0 GB is free\.$/), expect.stringMatching(/^6\.0 GB is free/)]);
   });
 
   it('2, 3. the words say how much is free, when it resumes, and how long it was stopped', () => {
