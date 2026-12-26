@@ -2800,7 +2800,9 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
     // Plan on a provider that has none would run as normal (the Audit's Low 2 on #407).
     const noPlan = planModeRefusal(chosenProvider, mode);
     if (noPlan) {
-      sendJson({ error: noPlan }, 400);
+      // A creator in plan may give none of those modes: what works is said (HQ, 26/12).
+      const out = creator?.mode === 'plan' ? ' You run in plan mode, so you may give it none of those: create it with provider claude, which has plan mode, or ask the user to change your mode in Tars.' : '';
+      sendJson({ error: `${noPlan}${out}` }, 400);
       return;
     }
     if (cliPath !== undefined) {
