@@ -32,6 +32,7 @@ import type { AddressInfo } from 'net';
  * W14. A refusal, an error, or a service that cannot be reached is told with no name, no status or no reason.
  * W15. What is told holds the key: whole, in another form, or because the answer is too long to be read whole.
  * W16. Of two addresses that both refuse, the one that said why is not the one told.
+ * W18. A connection cut in the middle of an answer leaves the agent with no word of it.
  * W17. A stream whose lines end in CRLF, which the format allows, is read as nothing.
  */
 
@@ -72,7 +73,7 @@ let silent: string[] = [];
 /** The addresses that take the request and never answer. */
 let hangs: string[] = [];
 /** The words an address answers with, in place of the usual ones. */
-let says: Record<string, { body: string; type?: string }> = {};
+let says: Record<string, { body: string; type?: string; cut?: boolean }> = {};
 /** Qwen's key of the test: a new one each time, as the bridge keeps the address of the last. */
 let qwenKey = '';
 let keys = 0;
@@ -100,7 +101,8 @@ beforeAll(async () => {
       const status = refuses[url] ?? 200;
       if (says[url]) {
         res.writeHead(status, { 'Content-Type': says[url].type ?? 'application/json' });
-        res.end(says[url].body);
+        if (says[url].cut) res.write(says[url].body, () => setTimeout(() => res.destroy(), 20));
+        else res.end(says[url].body);
         return;
       }
       res.writeHead(status, { 'Content-Type': 'application/json', ...(status === 307 ? { Location: '/elsewhere' } : {}) });
@@ -464,6 +466,29 @@ describe('what an agent is told when a service gives no answer', () => {
       expect(text).not.toContain('event: message_stop');
       expect(text).not.toContain('key-of-');
     }
+  });
+
+  it('W13. an error in a stream in another shape than OpenAI\'s, or that is not JSON, is told with its words', async () => {
+    const at = chat(ONE_ADDRESS[0][2]);
+    for (const [body, reason] of [
+      ['id:1\nevent:error\n:HTTP_STATUS/400\ndata:{"code":"InvalidParameter","message":"no such model"}\n\n', 'no such model'],
+      ['data: upstream timed out\n\n', 'upstream timed out'],
+    ]) {
+      says = { [at]: { body, type: 'text/event-stream' } };
+      expect(events((await streamed('nvidia')).text).at(-1)).toMatchObject({ event: 'error', data: { error: { message: expect.stringContaining(reason) } } });
+    }
+  });
+
+  it('W18. a connection cut in the middle of an answer is told, streamed or not', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const at = chat(ONE_ADDRESS[0][2]);
+    says = { [at]: { body: 'data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n', type: 'text/event-stream', cut: true } };
+    expect(events((await streamed('nvidia')).text).at(-1)).toMatchObject({ event: 'error', data: { error: { message: expect.stringMatching(/^NVIDIA NIM stopped in the middle/) } } });
+    says = { [at]: { body: '{"choices":[', cut: true } };
+    const r = await ask('nvidia');
+    expect(r.status).toBe(502);
+    expect(messageOf(r.text)).toMatch(/^NVIDIA NIM stopped in the middle/);
+    log.mockRestore();
   });
 
   it('W17. a stream with CRLF line ends is read, wherever the network cuts it', async () => {
