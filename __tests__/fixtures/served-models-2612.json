@@ -1,0 +1,25 @@
+{
+  "read": "2026-12-26",
+  "about": "Models each service serves under its own name, and OpenRouter under its own, as their public lists gave them on that day: the ones a default may name, not the whole lists. A default changed for a model that is not here needs its line, read from the list named.",
+  "openrouter": {
+    "list": "https://openrouter.ai/api/v1/models",
+    "models": [
+      "deepseek/deepseek-v4-pro", "deepseek/deepseek-v4-flash", "moonshotai/kimi-k3", "moonshotai/kimi-k3.1-pro",
+      "xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash", "qwen/qwen4-max", "qwen/qwen4-35b-a3b",
+      "z-ai/glm-4.6", "z-ai/glm-5.3", "z-ai/glm-5.4", "minimax/minimax-m3", "minimax/minimax-m4",
+      "nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3-super-120b-a12b"
+    ]
+  },
+  "services": {
+    "deepseek": { "list": "https://api-docs.deepseek.com/quick_start/pricing", "models": ["deepseek-v4-pro", "deepseek-flash"] },
+    "moonshot": { "list": "https://platform.kimi.ai/docs/models.md", "models": ["kimi-k3.1-pro", "kimi-k3", "kimi-k2.7-code"] },
+    "mimo": { "list": "https://mimo.mi.com/docs/en-US/updates/deprecate.md", "models": ["mimo-v2.6-pro", "mimo-v2.6-flash"] },
+    "qwen": { "list": "https://www.alibabacloud.com/help/en/model-studio/models", "models": ["qwen4-max", "qwen3.7-plus", "qwen3.8-flash"] },
+    "zhipu": { "list": "https://docs.z.ai/guides/overview/pricing.md", "models": ["glm-4.6", "glm-4.7", "glm-5.3", "glm-5.4"] },
+    "minimax": { "list": "https://platform.minimax.io/docs/api-reference/text-anthropic-api.md", "models": ["MiniMax-M4", "MiniMax-M3", "MiniMax-M3.1-Flash"] },
+    "nvidia": { "list": "https://integrate.api.nvidia.com/v1/models", "models": ["nvidia/nemotron-3-ultra-550b-a55b", "qwen/qwen4-35b-a3b", "z-ai/glm-5.3-flash"] },
+    "nous-portal": { "list": "https://inference-api.nousresearch.com/v1/models", "models": ["deepseek/deepseek-v4-pro", "moonshotai/kimi-k3.1-pro", "qwen/qwen4-max"] },
+    "venice": { "list": "https://api.venice.ai/api/v1/models", "models": ["llama-3.3-70b", "deepseek-v4-pro", "kimi-k3-1-pro"] },
+    "ollama-cloud": { "list": "https://ollama.com/v1/models", "models": ["gpt-oss:120b", "gpt-oss:20b", "glm-5.4"] }
+  }
+}
