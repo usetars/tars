@@ -57,7 +57,7 @@ Four roles work this tree. They map to the long-lived branches `feat/frontend`, 
 ### Orchestrator
 - **Writes no product code.** Splits work by domain, dispatches, reports. It never merges (Workflow Rule 2)
 - Delegates through the project's own agents rather than doing the work inline; only trivial one-line fixes and pure report work are done directly
-- Runs QA after every implementation step and before every merge
+- Runs QA and the Audit once per change, at the same time, before the merge
 - Owns the branch and PR lifecycle described below
 
 ---
@@ -127,7 +127,7 @@ Pencil traps that will cost you an afternoon:
 - Work on a feature branch. Never commit to `main` directly
 - Deliver as a **PR into `usetars/tars` `main`**
 - **HQ (the owner's own orchestrator, above the projects) merges** into the train and into `main` once QA and the Audit are green on the exact head; no agent of the team merges, the orchestrator included; a publication waits for the owner's go. QA's full local run stands for CI while GitHub Actions is off: into `main` it is complete (Workflow Rule 3) on the exact head, each red named and compared with the published version; into the train, the checks for what changes plus types, lint and unit tests, the full run played once on the final train
-- **The gates**: refusals are counted, the third means stop and change approach, never merge anyway, and the count resets when the scope changes; following reviews cover the change, its direct callers and what it removes; a defect in what the PR promises or on a security boundary always blocks; risky code gets a full read by a fresh agent before the merge; QA lists each weakened, skipped or slowed test with its reason; each report ends with Blocked, Changed, Found, Not verified, the commit, and the command with its output
+- **The gates**: QA and the Audit each read the change once, at the same time, covering the change, its direct callers and what it removes; refusals are counted, the third means stop and change approach, never merge anyway, and the count resets when the scope changes; a defect in what the PR promises or on a security boundary always blocks; the Audit reads risky code in full; QA lists each weakened, skipped or slowed test with its reason; each report ends with Blocked, Changed, Found, Not verified, the commit, and the command with its output
 - **Never push to `Charlie85270/Dorothy`.** Its push URL is deliberately set to `DISABLED-no-push`. If a command would push there, stop. You have the wrong remote
 - Commit subjects say what changed for the user, in lowercase, prefixed `feat:` / `fix:` / `chore:` / `perf:` / `security:` / `test:` / `design:`
 - `.worktrees/` and `.claude/worktrees/` are embedded checkouts of other branches. They are gitignored and eslint-ignored. Never edit a file inside them and never commit one
