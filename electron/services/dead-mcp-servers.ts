@@ -18,9 +18,11 @@ import { agyMcpConfigPath } from './antigravity';
  * Three tool servers that no longer exist, taken out of the settings of every CLI at each start of Tars (2.1.3): each
  * agent tried to open them when it started, and failed.
  *
- * Tars takes out only what it wrote:
- * - `claude-mgr-telegram` (its own until 2.0.5) and `dorothy-world` (Dorothy's, before Tars): an entry that runs their
- *   bundle, wherever the install that wrote it was (Tars moved, Dorothy, a development build), either separator;
+ * What is dead goes, never what works:
+ * - `claude-mgr-telegram` (Tars's own until 2.0.5): an entry that runs its bundle, there or not, wherever the install
+ *   that wrote it was (Tars moved, Dorothy, a development build), either separator: it sends past the Hermes relay;
+ * - `dorothy-world` (Dorothy's, which registers it at each of its starts where it is installed): an entry that runs its
+ *   bundle, only with that program gone;
  * - `tasmania`, a server of the user's that Tars registers for them: written as Tars writes it, only with its option
  *   off and the program it names gone.
  * Any other entry of the same name is the person's, and stays.
@@ -30,7 +32,7 @@ import { agyMcpConfigPath } from './antigravity';
  * for that file). Every other byte of the file stays (utils/cut-entry.ts); a file that does not parse is not touched.
  */
 
-/** The bundle each of Tars's own ran (`<resources>/<folder>/dist/bundle.js`). */
+/** The bundle each of the first two runs (`<resources>/<folder>/dist/bundle.js`). */
 const BUNDLES: Readonly<Record<string, string>> = { 'claude-mgr-telegram': 'mcp-telegram', 'dorothy-world': 'mcp-world' };
 const NAMES = [...Object.keys(BUNDLES), 'tasmania'];
 
@@ -82,6 +84,9 @@ function isGone(file: string): boolean {
   }
 }
 
+/** A program named by a whole path, as either system writes it (`/…`, `C:\…`), and gone. */
+const isGoneProgram = (program: string): boolean => path.win32.isAbsolute(program) && isGone(program);
+
 /** Whether this is `tasmania` as Tars writes it, `node <program>` or `npx tsx <program>`, its program gone. */
 function isDeadTasmania(entry: Table): boolean {
   const variables = entry.env ?? entry.environment;
@@ -90,14 +95,15 @@ function isDeadTasmania(entry: Table): boolean {
   const program = args.at(-1);
   if (!program || !RUNNERS.has(runner.split(/[\\/]/).at(-1) as string)) return false;
   if (args.length > 1 && args.at(-2) !== 'tsx') return false;
-  // Absolute as either system writes it: `/…` and `C:\…`.
-  return path.win32.isAbsolute(program) && isGone(program);
+  return isGoneProgram(program);
 }
 
 function isDead(name: string, entry: unknown, tasmaniaOff: boolean): boolean {
   if (!isTable(entry)) return false;
   if (name === 'tasmania') return tasmaniaOff && isDeadTasmania(entry);
-  return wordsOf(entry).some(word => word.split(/[\\/]/).slice(-3).join('/') === `${BUNDLES[name]}/dist/bundle.js`);
+  const bundle = wordsOf(entry).find(word => word.split(/[\\/]/).slice(-3).join('/') === `${BUNDLES[name]}/dist/bundle.js`);
+  if (bundle === undefined) return false;
+  return name === 'claude-mgr-telegram' || isGoneProgram(bundle);
 }
 
 /** The file's text without its dead servers, and their names; nothing when there is none, or when it is not sure. */
