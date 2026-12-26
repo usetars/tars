@@ -1487,7 +1487,8 @@ The same rule holds for the settings (`~/.tars/app-settings.json`), the keys (`s
 (`lessons-key.sealed`), the super chat (`overseer.json`) and the consent to share (`traces-upload-consent`):
 only a file that is not there starts afresh (`electron/utils/kept-file.ts`). One that cannot be read (its rights,
 another program holding it) is never written over; Tars reads it again by itself, and what it holds comes back
-without a restart. A setting or a key changed meanwhile is refused with the reason, and joins the rest then. A damaged
+without a restart. A setting or a key changed meanwhile is refused with the reason, and joins the rest then, as long as
+Tars stays open: it looks a last time as it quits. A damaged
 one is copied to `<file>.unreadable-<time>` in `~/.tars-private` before it is written again. Two exceptions, on
 purpose: a damaged key of the lessons is left as it is, and an emptied consent means no.
 

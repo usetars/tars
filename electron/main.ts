@@ -205,8 +205,7 @@ import { chatNameOf, inboxAgentOf } from './core/chat-inbox';
 import { installSlotShims } from './services/heavy-slot-cli';
 import { startErrorTriage, stopErrorTriage } from './services/error-triage';
 import { SECRETS_FILE, keepRouteAtStart } from './services/settings-secrets';
-import { SettingsOnDisk } from './services/settings-on-disk';
-import { FileNotReadError } from './utils/kept-file';
+import { SettingsOnDisk, notSaved } from './services/settings-on-disk';
 import { loadChromeSwitch } from './services/chrome-without-asking';
 import { loadAcceptedPrograms, newProgramQuestion } from './services/new-program-question';
 import { loadLeadsSwitch, onDecision } from './services/lead-answers';
@@ -473,9 +472,7 @@ function saveAppSettingsToFile(settings: AppSettings): string | undefined {
     return undefined;
   } catch (err) {
     console.error('Failed to save app settings:', err);
-    return err instanceof FileNotReadError
-      ? `${err.message}. Your change is on for now, and is saved as soon as that file can be read.`
-      : `Tars could not save the settings (${describeSecretFileError(err)}). Your change is on until Tars quits.`;
+    return notSaved(err);
   }
 }
 
@@ -1491,6 +1488,8 @@ app.on('before-quit', (event) => {
       ['flushBus', flushBus],
       // Whatever the autosave had not written yet, the agents' output with it (BAC-929).
       ['saveAgents', flushAgents],
+      // Settings or keys that could not be read, and a change they refused: read once more, and written if they read.
+      ['settingsLastLook', () => settingsOnDisk.lastLook()],
       // Before the app exits, which neither the stop's timer nor a run left
       // reparented to launchd would wait for: at most a second, then SIGKILL.
       ['endAcpRunsOnQuit', endAcpRunsOnQuit],

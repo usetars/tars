@@ -18,10 +18,12 @@ import { traceSettingsOf } from './traces-runtime';
  * once it reads, what it holds comes back, and what was changed meanwhile is put on it, setting by setting (mergeAsked).
  *
  * Until then a save is refused, and says why; what it asked, held in memory, is written once the file reads. So is a
- * save refused by a file that was read at the start and cannot be now. While the keys alone are unread, one that changes
- * no key is made, and their file is not touched (saveSettingsSplit). A file that reads and holds nothing usable is copied into the private
- * folder, then written: for app-settings.json not in ~/.tars, where every copy of that file is erased at a start, since
- * it may hold a key (settings-secrets.ts, moveKeys).
+ * save refused by a file that was read at the start and cannot be now. Tars looks a last time as it quits (lastLook);
+ * past that, a change refused is lost, and the window says to keep Tars open (notSaved). While the keys alone are
+ * unread, one that changes no key is made, and their file is not touched (saveSettingsSplit).
+ *
+ * A file that reads and holds nothing usable is copied into the private folder, then written: for app-settings.json not
+ * in ~/.tars, where every copy of that file is erased at a start, since it may hold a key (settings-secrets.ts, moveKeys).
  */
 
 /** How often a file that could not be read is read again. */
@@ -105,8 +107,16 @@ function readFiles(newInstall: AppSettings): Loaded {
   // So is the owner's approval of each endpoint (endpoint-approvals.ts): the file alone approves none.
   // A service whose key was pasted and whose switch was never touched is on (switchOnUntouched): in memory, at each
   // start, never written by one.
-  const settings = { ...newInstall, ...plain, ...keys, newInterface: saved.newInterface === true, chatsReadEachOther: saved.chatsReadEachOther === true } as unknown as AppSettings;
+  // A key still in app-settings.json (it could not move) wins over the private file's, as the move has it win.
+  const settings = { ...newInstall, ...plain, ...keys, ...keysOf(saved as unknown as AppSettings), newInterface: saved.newInterface === true, chatsReadEachOther: saved.chatsReadEachOther === true } as unknown as AppSettings;
   return { settings: approvalsAsHeld(switchOnUntouched(settings), { atBoot: true }), unread };
+}
+
+/** Why the settings were not saved, for the window: the change is on meanwhile, and what saves it. */
+export function notSaved(err: unknown): string {
+  return err instanceof FileNotReadError
+    ? `${err.message}. Your change is on for now, and is saved once that file can be read: keep Tars open until then.`
+    : `Tars could not save the settings (${describeSecretFileError(err)}). Your change is on until Tars quits.`;
 }
 
 export interface SettingsOnDiskDeps {
@@ -250,6 +260,17 @@ export class SettingsOnDisk {
     this.watching = true;
     this.everyMs = everyMs;
     this.lookAgain();
+  }
+
+  /**
+   * As Tars quits: a last look, with no other after it. What came back is written with what was asked, and `back` is not
+   * told: what hangs on the settings is stopping.
+   */
+  lastLook(): void {
+    this.watching = false;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    this.readAgain();
   }
 
   private settled(): boolean {
