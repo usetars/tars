@@ -27,6 +27,7 @@ export class NousPortalProvider implements CLIProvider {
 
   getModels(): ProviderModel[] {
     return [
+      { id: 'deepseek/deepseek-v4-pro', name: 'DeepSeek V4 Pro', description: 'Through Nous' },
       { id: 'nous/hermes-3-llama-3.1-405b', name: 'Hermes 3 405B', description: 'Flagship agentic' },
       { id: 'nous/hermes-3-llama-3.1-70b', name: 'Hermes 3 70B', description: 'Balanced' },
       { id: 'nous/hermes-2-pro-llama-3-8b', name: 'Hermes 2 Pro 8B', description: 'Fast & efficient' },

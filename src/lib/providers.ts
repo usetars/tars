@@ -57,6 +57,8 @@ export interface ProviderDef {
    */
   retired?: true;
   models: ProviderModel[];
+  /** What a new agent starts on: a model its service serves, and OpenRouter too when the provider falls back to it
+   *  (__tests__/lib/default-models.test.ts, against the public lists). An agent that has a model keeps it. */
   defaultModel: string;
 }
 
@@ -154,10 +156,11 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     accent: 'foreground',
     requiresCli: true,
     models: [
-      { id: 'grok-composer-2.5-fast', name: 'Grok Composer 2.5 Fast', description: 'Recommended (default)' },
+      { id: 'grok-4.7', name: 'Grok 4.7', description: 'Recommended (default)' },
+      { id: 'grok-composer-2.5-fast', name: 'Grok Composer 2.5 Fast', description: 'Coding model' },
       { id: 'grok-build', name: 'Grok Build', description: 'Agentic coding' },
     ],
-    defaultModel: 'grok-composer-2.5-fast',
+    defaultModel: 'grok-4.7',
   },
   {
     id: 'opencode',
@@ -218,6 +221,7 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-openrouter' },
     accent: 'amber-500',
     models: [
+      { id: 'deepseek/deepseek-v4-pro', name: 'DeepSeek V4 Pro', description: 'Reasoning' },
       { id: 'deepseek/deepseek-r1', name: 'DeepSeek R1', description: 'Reasoning' },
       { id: 'moonshotai/kimi-k2', name: 'Kimi K2', description: 'Agentic' },
       { id: 'xiaomi/mimo-v2-pro', name: 'MiMo V2 Pro', description: 'Code' },
@@ -225,7 +229,7 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
       { id: 'openai/gpt-4.1', name: 'GPT-4.1', description: 'OpenAI' },
       { id: 'google/gemini-2.5-pro', name: 'Gemini 2.5 Pro', description: 'Google' },
     ],
-    defaultModel: 'deepseek/deepseek-r1',
+    defaultModel: 'deepseek/deepseek-v4-pro',
   },
   {
     id: 'deepseek',
@@ -233,11 +237,12 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-deepseek' },
     accent: 'sky-500',
     models: [
+      { id: 'deepseek/deepseek-v4-pro', name: 'DeepSeek V4 Pro', description: 'Flagship' },
       { id: 'deepseek/deepseek-r1', name: 'DeepSeek R1', description: 'Reasoning' },
       { id: 'deepseek/deepseek-chat', name: 'DeepSeek V3', description: 'Flagship chat' },
       { id: 'deepseek/deepseek-r1-distill-llama-70b', name: 'R1 Distill 70B', description: 'Fast' },
     ],
-    defaultModel: 'deepseek/deepseek-r1',
+    defaultModel: 'deepseek/deepseek-v4-pro',
   },
   {
     id: 'moonshot',
@@ -245,11 +250,12 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-moonshot' },
     accent: 'violet-500',
     models: [
+      { id: 'moonshotai/kimi-k3.1-pro', name: 'Kimi K3.1 Pro', description: 'Flagship' },
       { id: 'moonshotai/kimi-k2', name: 'Kimi K2', description: 'Agentic flagship' },
       { id: 'moonshotai/moonlight-16k', name: 'Moonlight 16K', description: 'Fast' },
       { id: 'moonshotai/kimi-vl-a3b-thinking', name: 'Kimi VL', description: 'Vision' },
     ],
-    defaultModel: 'moonshotai/kimi-k2',
+    defaultModel: 'moonshotai/kimi-k3.1-pro',
   },
   {
     id: 'mimo',
@@ -257,11 +263,12 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-mimo' },
     accent: 'orange-500',
     models: [
+      { id: 'xiaomi/mimo-v2.6-pro', name: 'MiMo V2.6 Pro', description: 'Flagship' },
       { id: 'xiaomi/mimo-v2-pro', name: 'MiMo V2 Pro', description: 'Flagship' },
       { id: 'xiaomi/mimo-v2-flash', name: 'MiMo V2 Flash', description: 'Fast' },
       { id: 'xiaomi/mimo-v2-omni', name: 'MiMo V2 Omni', description: 'Multimodal' },
     ],
-    defaultModel: 'xiaomi/mimo-v2-pro',
+    defaultModel: 'xiaomi/mimo-v2.6-pro',
   },
   {
     id: 'qwen',
@@ -270,12 +277,13 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-qwen' },
     accent: 'blue-500',
     models: [
+      { id: 'qwen/qwen4-max', name: 'Qwen4 Max', description: 'Flagship' },
       { id: 'qwen/qwq-32b', name: 'QwQ 32B', description: 'Reasoning' },
       { id: 'qwen/qwen3-235b-a22b', name: 'Qwen3 235B', description: 'Flagship' },
       { id: 'qwen/qwen-2.5-72b-instruct', name: 'Qwen 2.5 72B', description: 'Balanced' },
       { id: 'qwen/qwen-2.5-coder-32b-instruct', name: 'Qwen Coder', description: 'Code' },
     ],
-    defaultModel: 'qwen/qwq-32b',
+    defaultModel: 'qwen/qwen4-max',
   },
   {
     id: 'zhipu',
@@ -283,13 +291,14 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-zai' },
     accent: 'indigo-500',
     models: [
+      { id: 'z-ai/glm-4.6', name: 'GLM-4.6', description: 'Flagship' },
       { id: 'zhipuai/glm-4.6', name: 'GLM-4.6', description: 'Flagship' },
       { id: 'zhipuai/glm-4.5', name: 'GLM-4.5', description: 'Stable' },
       { id: 'zhipuai/glm-4-plus', name: 'GLM-4 Plus', description: 'Balanced' },
       { id: 'zhipuai/glm-4-air', name: 'GLM-4 Air', description: 'Fast' },
       { id: 'zhipuai/glm-4-flash', name: 'GLM-4 Flash', description: 'Economy' },
     ],
-    defaultModel: 'zhipuai/glm-4.6',
+    defaultModel: 'z-ai/glm-4.6',
   },
   {
     id: 'minimax',
@@ -297,11 +306,12 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-minimax' },
     accent: 'rose-500',
     models: [
+      { id: 'minimax/minimax-m4', name: 'MiniMax M4', description: 'Flagship' },
       { id: 'minimax/minimax-m2', name: 'MiniMax M2', description: 'Agentic flagship' },
       { id: 'minimax/minimax-m1', name: 'MiniMax M1', description: 'Long-context reasoning' },
       { id: 'minimax/minimax-01', name: 'MiniMax Text-01', description: 'Fast' },
     ],
-    defaultModel: 'minimax/minimax-m2',
+    defaultModel: 'minimax/minimax-m4',
   },
   {
     id: 'nvidia',
@@ -309,12 +319,13 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-nvidia' },
     accent: 'green-500',
     models: [
+      { id: 'nvidia/nemotron-3-ultra-550b-a55b', name: 'Nemotron 3 Ultra', description: 'Flagship' },
       { id: 'nvidia/llama-3.1-nemotron-ultra-253b-v1', name: 'Nemotron Ultra 253B', description: 'Flagship reasoning' },
       { id: 'nvidia/llama-3.1-nemotron-70b-instruct', name: 'Nemotron 70B', description: 'Balanced' },
       { id: 'nvidia/llama-3.1-nemotron-51b-instruct', name: 'Nemotron 51B', description: 'Fast' },
       { id: 'meta/llama-3.3-70b-instruct', name: 'Llama 3.3 70B', description: 'Meta via NIM' },
     ],
-    defaultModel: 'nvidia/llama-3.1-nemotron-ultra-253b-v1',
+    defaultModel: 'nvidia/nemotron-3-ultra-550b-a55b',
   },
   {
     id: 'nous-portal',
@@ -322,11 +333,12 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-nous' },
     accent: 'teal-500',
     models: [
+      { id: 'deepseek/deepseek-v4-pro', name: 'DeepSeek V4 Pro', description: 'Through Nous' },
       { id: 'nous/hermes-3-llama-3.1-405b', name: 'Hermes 3 405B', description: 'Flagship agentic' },
       { id: 'nous/hermes-3-llama-3.1-70b', name: 'Hermes 3 70B', description: 'Balanced' },
       { id: 'nous/hermes-2-pro-llama-3-8b', name: 'Hermes 2 Pro 8B', description: 'Fast & efficient' },
     ],
-    defaultModel: 'nous/hermes-3-llama-3.1-405b',
+    defaultModel: 'deepseek/deepseek-v4-pro',
   },
   {
     id: 'ollama',

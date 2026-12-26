@@ -31,6 +31,7 @@ export class QwenProvider implements CLIProvider {
 
   getModels(): ProviderModel[] {
     return [
+      { id: 'qwen/qwen4-max', name: 'Qwen4 Max', description: 'Flagship' },
       { id: 'qwen/qwq-32b', name: 'QwQ 32B', description: 'Extended reasoning' },
       { id: 'qwen/qwen-2.5-72b-instruct', name: 'Qwen 2.5 72B', description: 'Flagship instruct' },
       { id: 'qwen/qwen-2.5-coder-32b-instruct', name: 'Qwen 2.5 Coder 32B', description: 'Code specialist' },

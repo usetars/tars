@@ -41,6 +41,7 @@ export class MiMoProvider implements CLIProvider {
 
   getModels(): ProviderModel[] {
     return [
+      { id: 'xiaomi/mimo-v2.6-pro', name: 'MiMo V2.6 Pro', description: 'Flagship' },
       { id: 'xiaomi/mimo-v2-pro', name: 'MiMo V2 Pro', description: 'Flagship agentic' },
       { id: 'xiaomi/mimo-v2-flash', name: 'MiMo V2 Flash', description: 'Fast & efficient' },
       { id: 'xiaomi/mimo-v2-omni', name: 'MiMo V2 Omni', description: 'Multimodal' },
