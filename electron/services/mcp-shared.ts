@@ -178,11 +178,10 @@ function startOne(name: string, host: Host, env: { apiUrl: string; instanceId: s
   return new Promise<boolean>(resolve => {
     let said = '';
     let settled = false;
-    let timer: NodeJS.Timeout | undefined;
     const finish = (ok: boolean) => {
       if (settled) return;
       settled = true;
-      if (timer) clearTimeout(timer);
+      clearTimeout(timer);
       resolve(ok);
     };
     const failed = (code: number | null) => {
@@ -193,7 +192,7 @@ function startOne(name: string, host: Host, env: { apiUrl: string; instanceId: s
       if (host.stopping) return;
       scheduleRestart(name, host, env, code);
     };
-    timer = setTimeout(() => {
+    const timer = setTimeout(() => {
       if (host.child !== child) return;
       console.warn(`[mcp-shared] ${name} did not say its port in ${delayText(timings.startWaitMs)}: killed, started again later`);
       child.kill();

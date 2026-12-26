@@ -1,4 +1,5 @@
 import { safeGit } from '../utils/safe-git';
+import { atOnce, inSlices } from '../core/breath';
 import { execFileHeld } from '../core/held-exec';
 import * as fs from 'fs';
 import * as os from 'os';

@@ -25,7 +25,7 @@ import { privatePath } from '../../../electron/constants';
  * 11. Anything but reads; or a name from the repository ends Tars's line.
  * 12. An account that may not ask whether Actions is on is told of nights that did not come, or of no red either.
  * 13. A repository with no workflow folder is read as an error, and what was told before stays.
- * 14. A day field with a step, such as */2, is read as unrestricted and changes the longest gap.
+ * 14. A day field with a step (every second day) is read as unrestricted and changes the longest gap.
  */
 
 const REPO = 'acme/harbor';

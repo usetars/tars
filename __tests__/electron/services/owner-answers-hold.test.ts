@@ -46,21 +46,28 @@ let log: string[];
 let dialog: boolean;
 /** Happens once the window has ended and the transcript has begun to be read. */
 let meanwhile: (() => void) | undefined;
-let record: (words: { text: string; projectPath?: string }) => void;
+let record: ((words: { text: string; projectPath?: string }) => void) | undefined;
+/** How many times an agent was asked for: once as its window opens, once as it ends. */
+let asked: number;
 
-const make = () => createOwnerAnswers({
-  agentOf: () => {
-    if (meanwhile) { setImmediate(meanwhile); meanwhile = undefined; }
-    return agent;
-  },
-  transcriptOf: () => file,
-  record: (w) => { record(w); return w as never; },
-  dialogShows: () => dialog,
-  askDialogShows: () => true,
-  screenText: () => `${QUESTION}\n1. Yes, after the gate\n2. No, wait for Monday\nEnter to select`,
-  log: line => log.push(line),
-  windowMs: WINDOW_MS,
-});
+/** What a watch records and says is kept for the test that made it, whenever its last window ends. */
+const make = () => {
+  const [kept, lines, keep, transcript] = [recorded, log, record, file];
+  return createOwnerAnswers({
+    agentOf: () => {
+      asked++;
+      if (meanwhile) { setImmediate(meanwhile); meanwhile = undefined; }
+      return agent;
+    },
+    transcriptOf: () => transcript,
+    record: (w) => { if (keep) keep(w); else kept.push(w); return w as never; },
+    dialogShows: () => dialog,
+    askDialogShows: () => true,
+    screenText: () => `${QUESTION}\n1. Yes, after the gate\n2. No, wait for Monday\nEnter to select`,
+    log: line => lines.push(line),
+    windowMs: WINDOW_MS,
+  });
+};
 /** The window's end, and what follows it: until something is recorded or said, or five seconds pass. */
 const ended = async () => {
   const until = Date.now() + 5_000;
@@ -78,7 +85,8 @@ beforeEach(() => {
   log = [];
   dialog = true;
   meanwhile = undefined;
-  record = w => { recorded.push(w); };
+  record = undefined;
+  asked = 0;
   disk.slow = true;
 });
 afterEach(() => {
@@ -115,6 +123,8 @@ describe("the owner's answer, read while the rest of Tars runs", () => {
     await ended();
     expect(recorded).toEqual([]);
     expect(log.join('\n')).toMatch(/typed/);
+    // The second window ends in this test, not in the next one, whose agent it would ask for.
+    await vi.waitFor(() => expect(asked).toBe(4), { timeout: 5_000 });
   }, 30_000);
 
   it('4. a transcript replaced or shortened meanwhile records nothing', async () => {

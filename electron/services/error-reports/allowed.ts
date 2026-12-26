@@ -220,7 +220,7 @@ export function saidBy(kind: ReportKindName, value: unknown): string {
 /** A file of Tars or of a library it ships, from the folder Tars is in: `electron/dist/main.js`. */
 const CODE_FILE = /^(?:electron\/dist|node_modules|_next\/static)(?:\/@?[\w~-][\w.~-]*)+\.[cm]?js$/;
 /** An address in the window: the packaged app's, or the dev server's. */
-const WINDOW_URL = /^(?:app:\/\/-|https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?)(\/[^?#]*)?(?:[?#].*)?$/s;
+const WINDOW_URL = /^(?:app:\/\/-|https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?)(\/[^?#]*)?(?:[?#][\s\S]*)?$/;
 
 /**
  * The files codePlace named in this run. A report is built twice (beforeSend, then the transport), so the second time a

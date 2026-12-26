@@ -113,7 +113,7 @@ function codeOf(original: unknown, message: string): string {
     for (let i = 0; i < errors.length && i < MAX_ERRORS_READ; i++) {
       const error = errors[i];
       if (!(error instanceof Error)) continue;
-      if (error.message === message) return codeFacts(error, message).join(', ');
+      if (error.message === message) return codeFacts(error as NodeJS.ErrnoException, message).join(', ');
       const { cause, errors: held } = error as { cause?: unknown; errors?: unknown };
       errors.push(cause, ...(Array.isArray(held) ? held.slice(0, MAX_ERRORS_READ) : []));
     }
