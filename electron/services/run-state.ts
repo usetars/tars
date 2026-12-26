@@ -92,6 +92,8 @@ interface RunRecord {
   steps: string[];
   /** The heavy startup steps skipped by this launch. */
   skippedSteps: string[];
+  /** Why Tars was quit, when an update quit it: for the version it installs, this one reads it nowhere. */
+  endedFor?: 'update';
 }
 
 interface Options {
@@ -115,6 +117,8 @@ const RESUME_LOOP_MS = 120_000;
 const SHORT_CRASH_MS = 120_000;
 /** This many short crashes in a row put the next launch in safe mode. */
 const SAFE_MODE_AFTER = 3;
+/** An update that has not quit Tars this long after it began to did not go through: a later quit is the person's own. */
+const UPDATE_QUIT_MS = 60_000;
 const STEP_MAX = 64;
 const STEPS_MAX = 20;
 const TASK_MAX = 200;
@@ -126,6 +130,10 @@ export function isWorking(agent: { status: string; waitingReason?: string }): bo
 }
 
 let current: RunRecord | null = null;
+/** When an update began to quit Tars, epoch ms. */
+let updateQuitAt: number | null = null;
+/** The quit has begun: who was at work is settled. */
+let frozen = false;
 
 function write(opts: Options): void {
   if (!current) return;
@@ -233,7 +241,7 @@ export function recordRun(
   agents: Iterable<{ id: string; status: string; waitingReason?: string; currentSessionId?: string; currentTask?: string; lastTurnStartedAt?: string }>,
   opts: Options = {},
 ): void {
-  if (!current) return;
+  if (!current || frozen) return;
   current.working = [...agents].filter(isWorking).map((a) => ({
     agentId: a.id,
     status: a.status as 'running' | 'waiting',
@@ -243,6 +251,19 @@ export function recordRun(
     ...(a.lastTurnStartedAt ? { turnStartedAt: a.lastTurnStartedAt } : {}),
   }));
   write(opts);
+}
+
+/** An update begins to quit Tars. */
+export function noteQuitForUpdate(opts: Options = {}): void {
+  updateQuitAt = (opts.now ?? Date.now)();
+}
+
+/** The quit begins: who is at work is written before any terminal ends, with why Tars quits when an update quits it. */
+export function freezeRun(agents: Parameters<typeof recordRun>[0], opts: Options = {}): void {
+  if (!current || frozen) return;
+  if (updateQuitAt !== null && (opts.now ?? Date.now)() - updateQuitAt < UPDATE_QUIT_MS) current.endedFor = 'update';
+  recordRun(agents, opts);
+  frozen = true;
 }
 
 /** The agents this run resumed after a crash. */

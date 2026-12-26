@@ -27,7 +27,7 @@ import { ciAuthors, ciRepos, readCiResults } from './services/ci-watch-sources';
 import { onRelayReply, onRelayStatus, relayEnabled, relaySend, relayWasSent, startHermesRelay, tellUser } from './services/hermes-relay';
 import { startRelayRouting } from './services/hermes-relay-routing';
 import { reportsOn } from './services/event-reports';
-import { app, dialog, ipcMain, Notification, powerMonitor, powerSaveBlocker } from 'electron';
+import { app, autoUpdater, dialog, ipcMain, Notification, powerMonitor, powerSaveBlocker } from 'electron';
 import { applyAppMenu } from './core/devtools-policy';
 import { stopSharedMcp } from './services/mcp-shared';
 import * as fs from 'fs';
@@ -174,8 +174,8 @@ import * as modelCheck from './services/model-check';
 import { typeAgain } from './services/turn-again';
 import { twoZones } from './utils/two-zones';
 import { cliRunningIn, terminalIsTheCli } from './core/agent-pty';
-import { beginRun, endStep, noteSkipped, noteStep, recordHeld, startNotice, type PreviousRun } from './services/run-state';
-import { endRestartRecovery, startRestartRecovery } from './services/restart-recovery';
+import { beginRun, endStep, noteQuitForUpdate, noteSkipped, noteStep, recordHeld, startNotice, type PreviousRun } from './services/run-state';
+import { endRestartRecovery, holdRunForQuit, startRestartRecovery } from './services/restart-recovery';
 import { startStallWatch, stopStallWatch, readProcesses, cliProcess, processTreeOf } from './services/stall-watch';
 import { filesOpenBy, openFilesReadable } from './platform/open-files';
 import { codexSessionWatch, startCodexSessionWatch, type HookPost } from './services/codex-sessions';
@@ -783,6 +783,9 @@ app.whenReady().then(async () => {
   // before this run's record replaces it (services/run-state.ts).
   previousRun = beginRun({ appVersion: app.getVersion() });
   startupSafeMode = previousRun?.safeMode === true;
+  // An update that goes through sends this as it quits Tars, on every system: written in the run's record, it tells the
+  // version it installs whose agents to resume (BAC-1135). This one only writes it.
+  autoUpdater.on('before-quit-for-update', () => noteQuitForUpdate());
   const holdAsked = Number(process.env.DOROTHY_E2E_START_HOLD_MS);
   const holdMs = process.env.DOROTHY_E2E === '1' && !app.isPackaged && Number.isFinite(holdAsked) && holdAsked >= 200 ? holdAsked : 120_000;
   setTimeout(() => recordHeld(), holdMs).unref?.();
@@ -1473,6 +1476,8 @@ app.on('before-quit', (event) => {
     if (endingTerminals) return;
     endingTerminals = true;
     console.log('App quitting, saving agents and ending every terminal...');
+    // Who is at work, before any terminal ends and reads as at rest.
+    holdRunForQuit();
     // First, before anything waits: the quit begins (nothing new is spawned
     // from here on, no exit is its agent's news), and every terminal has its
     // tree read and its hangup sent before endAllTerminals first yields. The
