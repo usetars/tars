@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vite
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
 
 /**
  * A CLI's settings file that Tars cannot read is the person's: left byte for byte, and said.
@@ -18,6 +19,23 @@ import * as path from 'node:path';
  * K6. Another CLI's file has the same fate: codex, grok, opencode, pi, antigravity, amp. A codex or grok config that does
  *     not parse is rewritten all the same when taking the server out makes it parse: what ran into that server's table
  *     (codex's own [tui], on its last line) goes with it.
+ *
+ * Before its first write in another program's file, Tars copies it beside itself, dated, once:
+ * C1. No copy: a change that goes wrong costs the person their file.
+ * C2. A copy at each write, or at each start: they pile up, or Tars's own version takes the place of the person's.
+ * C3. The copy is open to more accounts than the file, which may hold a key.
+ * C4. The copy cannot be made, and the file is written all the same.
+ * C5. A copy cut short (Tars stopped, a full disk) bears the copy's name: it is taken for one, and none is ever made.
+ * C6. The other program writes the file while it is copied: the copy holds neither what was there nor what is.
+ * C7. The care goes too far: a copy of nothing (no file, an empty one), or of a file of Tars's own, in its data folder.
+ *     (Pieces of keys Tars takes out of ~/.claude.json, which a copy would keep: core/key-fragments-on-load.test.ts.)
+ *
+ * The file is left, and the agent's terminal says so as it starts (the start itself: cli-updates-off.test.ts, 15):
+ * N1. Nothing says that the agent has none of Tars's tools, nor why.
+ * N2. It is said of an agent that has them: the file Tars cannot read already holds Tars's lines.
+ * N3. It is said when nothing was left, or of another CLI's agent.
+ * N4. It is said for gemini alone: codex and grok, refused the same way, say nothing.
+ * N5. The reason is wrong: a copy that could not be made reads as a file that is not JSON.
  */
 
 vi.mock('../../../electron/core/held-exec', async (importOriginal) => ({
@@ -39,6 +57,10 @@ import { PiProvider, mcpConfigFile as piFile } from '../../../electron/providers
 import type { CLIProvider } from '../../../electron/providers/cli-provider';
 import { agyMcpConfigPath } from '../../../electron/services/antigravity';
 import { registerMcpConfigHandlers } from '../../../electron/handlers/mcp-config-handlers';
+import { withoutToolsNote } from '../../../electron/providers/cli-tools-note';
+import { updateSharedJsonSync } from '../../../electron/utils/shared-file';
+import { DATA_DIR } from '../../../electron/constants';
+import { hasPosixModes } from '../../setup/platform-limits';
 
 const inHome = (...parts: string[]) => path.join(os.homedir(), ...parts);
 const geminiFile = () => inHome('.gemini', 'settings.json');
@@ -139,5 +161,155 @@ describe('K6. the other CLIs, a server registered then removed over a file Tars 
     await provider().registerMcpServer('docs', 'node', ['/docs.js'], []).catch(() => undefined);
     await provider().removeMcpServer('mine').catch(() => undefined);
     expect(read(file())).toBe(text);
+  });
+});
+
+/** copyFileSync replaced while `during` runs, by `by`, which is handed the real one. */
+const nodeFs = createRequire(import.meta.url)('node:fs') as typeof fs;
+async function whileCopying<T>(by: (real: typeof fs.copyFileSync, from: string, to: string) => void, during: () => T | Promise<T>): Promise<T> {
+  const real = nodeFs.copyFileSync;
+  nodeFs.copyFileSync = ((from: string, to: string) => by(real, from, to)) as typeof fs.copyFileSync;
+  syncBuiltinESMExports();
+  try { return await during(); } finally { nodeFs.copyFileSync = real; syncBuiltinESMExports(); }
+}
+const noCopy = () => { throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }); };
+const beside = (file: string) => fs.readdirSync(path.dirname(file)).filter((name) => name !== path.basename(file)).sort();
+
+describe("the copy Tars makes before its first write in another program's file", () => {
+  const MINE = '{ "theme": "Dracula",\n  "mcpServers": {} }';
+  const add = (key: string, file = geminiFile()) => updateSharedJsonSync<Record<string, unknown>>(file, (now) => ({ ...now, [key]: 1 }));
+
+  it('C1, C2. the file as it was, byte for byte, dated, and one only, whatever Tars writes after', async () => {
+    seed(geminiFile(), MINE);
+    await new GeminiProvider().configureHooks(hooksDir, 'linux');
+    await new GeminiProvider().registerMcpServer('docs', 'node', ['/docs.js']);
+    expect(add('later')).toBe('written');
+    const copies = beside(geminiFile());
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).toMatch(/^settings\.json\.tars-backup-\d{4}-\d\d-\d\d$/);
+    expect(read(path.join(path.dirname(geminiFile()), copies[0]))).toBe(MINE);
+  });
+
+  it('C1. codex\'s config too, which is not JSON', async () => {
+    const file = inHome('.codex', 'config.toml');
+    seed(file, 'model = "x"\n');
+    await new CodexProvider().registerMcpServer('docs', 'node', ['/docs.js'], ['CLAUDE_AGENT_ID']);
+    expect(beside(file).map((name) => read(path.join(path.dirname(file), name)))).toEqual(['model = "x"\n']);
+  });
+
+  it('C2. nothing to write, no copy', () => {
+    seed(geminiFile(), MINE);
+    expect(updateSharedJsonSync(geminiFile(), () => undefined)).toBe('unchanged');
+    expect(beside(geminiFile())).toEqual([]);
+  });
+
+  it.skipIf(!hasPosixModes())('C3. open to nobody the file is not open to', () => {
+    for (const mode of [0o600, 0o640]) {
+      fs.rmSync(inHome('.gemini'), { recursive: true, force: true });
+      seed(geminiFile(), MINE);
+      fs.chmodSync(geminiFile(), mode);
+      add('a');
+      expect(fs.statSync(path.join(path.dirname(geminiFile()), beside(geminiFile())[0])).mode & 0o777).toBe(mode);
+    }
+  });
+
+  it('C4. it cannot be made: the write fails, and the file is as it was', async () => {
+    seed(geminiFile(), MINE);
+    await whileCopying(noCopy, () => expect(() => add('a')).toThrow('EACCES'));
+    expect(read(geminiFile())).toBe(MINE);
+    expect(beside(geminiFile())).toEqual([]);
+  });
+
+  it('C5. cut short, it is not kept, and the next write makes a whole one', async () => {
+    seed(geminiFile(), MINE);
+    await whileCopying((_real, _from, to) => { fs.writeFileSync(to, MINE.slice(0, 9)); throw new Error('ENOSPC'); }, () => expect(() => add('a')).toThrow('ENOSPC'));
+    expect(beside(geminiFile())).toEqual([]);
+    // One that ends with no error and lacks its end is not taken either: the file is left.
+    await whileCopying((_real, _from, to) => fs.writeFileSync(to, MINE.slice(0, 9)), () => expect(add('a')).toBe('busy'));
+    expect(read(geminiFile())).toBe(MINE);
+    expect(add('a')).toBe('written');
+    expect(beside(geminiFile()).map((name) => read(path.join(path.dirname(geminiFile()), name)))).toEqual([MINE]);
+  });
+
+  it('C6. the other program writes the file while it is copied: the copy is what it wrote, and so is what Tars adds to', async () => {
+    seed(geminiFile(), MINE);
+    let wrote = false;
+    await whileCopying((real, from, to) => {
+      if (!wrote) { wrote = true; fs.writeFileSync(geminiFile(), '{"theme":"Light"}'); }
+      real(from, to);
+    }, () => expect(add('a')).toBe('written'));
+    expect(JSON.parse(read(geminiFile()))).toEqual({ theme: 'Light', a: 1 });
+    expect(beside(geminiFile()).map((name) => read(path.join(path.dirname(geminiFile()), name)))).toEqual(['{"theme":"Light"}']);
+  });
+
+  it("C7. none of a file that is not there, of an empty one, nor of one of Tars's own", () => {
+    add('a');
+    expect(beside(geminiFile())).toEqual([]);
+    fs.writeFileSync(geminiFile(), ' \n');
+    add('a');
+    expect(beside(geminiFile())).toEqual([]);
+    const own = path.join(DATA_DIR, 'copy-of-none', 'record.json');
+    seed(own, '{"a":0}');
+    expect(add('a', own)).toBe('written');
+    expect(beside(own)).toEqual([]);
+  });
+});
+
+describe("what an agent's terminal says when Tars left its CLI's file", () => {
+  /** What Tars does at each start: the hooks, then its first server. */
+  const tarsStarts = async (cli: CLIProvider) => {
+    await cli.configureHooks(hooksDir, 'linux').catch(() => undefined);
+    await cli.registerMcpServer('claude-mgr-orchestrator', 'node', ['/o.js'], []).catch(() => undefined);
+  };
+  /** A file left by an earlier test is forgotten once Tars has written it. */
+  const writtenSince = async () => { seed(geminiFile(), '{}'); await tarsStarts(new GeminiProvider()); };
+
+  it.each(UNREADABLE)('N1. gemini, %s: no tools, and why', async (_what, text) => {
+    seed(geminiFile(), text);
+    await tarsStarts(new GeminiProvider());
+    const said = withoutToolsNote('gemini')!;
+    expect(said).toContain("[Tars] This Gemini agent starts without Tars's tools");
+    expect(said).toContain('cannot see when it works');
+    expect(said).toContain(`Tars could not read ${geminiFile()} as strict JSON`);
+    expect(said).not.toMatch(/[\u2013\u2014]/);
+  });
+
+  it("N2. a commented file that holds Tars's lines already: nothing is missing, nothing is said", async () => {
+    await writtenSince();
+    seed(geminiFile(), read(geminiFile()).replace('{', '{ // kept by hand'));
+    await tarsStarts(new GeminiProvider());
+    expect(withoutToolsNote('gemini')).toBeUndefined();
+  });
+
+  it("N2. one that holds Tars's tools and not its hooks: only that is said", async () => {
+    seed(geminiFile(), '{ // kept by hand\n "mcpServers": { "claude-mgr-orchestrator": { "command": "node" } } }');
+    await tarsStarts(new GeminiProvider());
+    expect(withoutToolsNote('gemini')).toMatch(/^\[Tars\] Tars cannot see when this Gemini agent works: /);
+  });
+
+  it('N3. nothing was left, or it was written since: nothing is said, nor of another CLI', async () => {
+    seed(geminiFile(), UNREADABLE[0][1]);
+    await tarsStarts(new GeminiProvider());
+    for (const other of ['claude', 'codex', 'grok', 'qwen', 'pi']) expect(withoutToolsNote(other), other).toBeUndefined();
+    await writtenSince();
+    expect(withoutToolsNote('gemini')).toBeUndefined();
+  });
+
+  it('N5. a copy that could not be made: that is the reason given', async () => {
+    seed(geminiFile(), '{ "theme": "Dracula" }');
+    await whileCopying(noCopy, () => tarsStarts(new GeminiProvider()));
+    expect(withoutToolsNote('gemini')).toContain(`Tars could not copy or write ${geminiFile()} (EACCES)`);
+    await writtenSince();
+  });
+
+  it.each<[string, string, () => CLIProvider, () => string]>([
+    ['codex', 'Codex', () => new CodexProvider(), () => inHome('.codex', 'config.toml')],
+    ['grok', 'Grok', () => new GrokProvider(), () => inHome('.grok', 'config.toml')],
+  ])('N4. %s, a config that does not parse: no tools, and why', async (binary, name, provider, file) => {
+    seed(file(), 'model = "x"\nargs = ["w"][tui]\n');
+    await provider().registerMcpServer('claude-mgr-orchestrator', 'node', ['/o.js'], []).catch(() => undefined);
+    const said = withoutToolsNote(binary)!;
+    expect(said).toContain(`[Tars] This ${name} agent starts without Tars's tools: Tars could not read ${file()} as TOML`);
+    expect(said).not.toContain('cannot see');
   });
 });
