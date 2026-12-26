@@ -7,6 +7,8 @@ import { AgentMark, Button, MetaChip, StatusSquare } from '@/components/ui';
 import type { RoomAgent } from '@/hooks/useRoomAgents';
 import type { AgentStatus } from '@/types/electron';
 import { sameProps } from '@/lib/same-props';
+import { AgentToolsButton, toolsInk, useAgentTools } from '@/components/AgentToolsButton';
+import { toolsButton, toolsLine } from '@/lib/agent-tools';
 import { AnchoredMenu } from './AnchoredMenu';
 import {
   agentDetail,
@@ -277,6 +279,11 @@ export const TeamRow = memo(function TeamRow({
   // Refused, then waiting on a person, then waiting for a turn: the frame's order.
   const chip = notSent > 0 ? `${notSent} not sent` : held > 0 ? `${held} held` : queued > 0 ? `${queued} queued` : null;
   const act = (id: RowActionId) => { setMenuOpen(false); onAction(id, agent); };
+  const tools = useAgentTools(agent.id);
+  const line = tools && toolsLine(tools);
+  const detail = agentDetail(agent, lastSpokeAt, held, joinedAt, line);
+  // The line is shown: its button takes the second action's place, the row having room for two.
+  const cut = tools && detail === line ? tools : undefined;
 
   return (
     // 56 folded and 96 open: pb 7, the bottom border taking the last pixel.
@@ -297,7 +304,7 @@ export const TeamRow = memo(function TeamRow({
           {duration && <span data-volatile className="font-mono text-[11px] leading-4 text-text-muted shrink-0">{duration}</span>}
         </span>
         <span className="w-full h-5 flex items-center justify-between gap-2 pl-6 min-w-0">
-          <span className="text-[12px] leading-4 text-text-muted truncate">{agentDetail(agent, lastSpokeAt, held, joinedAt)}</span>
+          <span className={`text-[12px] leading-4 truncate ${cut ? toolsInk(cut) : 'text-text-muted'}`} title={cut && line}>{detail}</span>
           {/* Whole, whatever the detail beside it: the detail is what gives way. */}
           {chip && <MetaChip raised={open} className="shrink-0 whitespace-nowrap">{chip}</MetaChip>}
         </span>
@@ -305,7 +312,9 @@ export const TeamRow = memo(function TeamRow({
       {open && (
         <div className="flex items-center gap-2 pt-2 pb-0.5 pl-6">
           <Button size="sm" onClick={() => act(actions.primary)}>{actions.primary}</Button>
-          {actions.secondary && (
+          {cut && toolsButton(cut) ? (
+            <AgentToolsButton agentId={agent.id} tools={cut} />
+          ) : actions.secondary && (
             <Button size="sm" variant="ghost" onClick={() => act(actions.secondary!)}>{actions.secondary}</Button>
           )}
           <IconButton label={`More for ${name}`} open={menuOpen} buttonRef={more} onClick={() => setMenuOpen(o => !o)}>
