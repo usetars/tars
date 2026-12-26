@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { launchSandboxed, recordValues, removeHome, stepShot } from './fixture.mjs';
+import { connexionInventee } from './qa-matrice/rien-de-garde.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
@@ -116,7 +117,7 @@ for (const newInterface of [false, true]) {
     // The user's rc files send CODEX_HOME where their login is; Tars's home (~/.codex) has none.
     const elsewhere = path.join(home, 'elsewhere');
     fs.mkdirSync(elsewhere);
-    fs.writeFileSync(path.join(elsewhere, 'auth.json'), '{"auth_mode":"chatgpt"}', { mode: 0o600 });
+    fs.writeFileSync(path.join(elsewhere, 'auth.json'), connexionInventee({ auth_mode: 'chatgpt', tokens: { refresh_token: 'made-up' } }), { mode: 0o600 });
     for (const rc of ['.zshrc', '.zprofile', '.bashrc', '.bash_profile', '.profile']) fs.writeFileSync(path.join(home, rc), 'export CODEX_HOME="$HOME/elsewhere"\n');
     const values: Record<string, unknown> = { newInterface };
     const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };

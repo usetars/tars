@@ -36,10 +36,11 @@ import { buildFullPath } from '../utils/path-builder';
 import { cliPathDirs } from '../utils/cli-path-dirs';
 import { projectEnvValues, type ScrubContext } from './trace-scrub';
 import { cachedPersonNames, preparePersonNames } from './trace-person-names';
-import { TraceUploader, type UploadPayload } from './trace-upload';
+import { ShareStateLog, TraceUploader, type UploadPayload } from './trace-upload';
 import type { ToolCallPart } from './tool-calls';
 import { ENDED_GRACE_MS, HarnessToolLogs, type FollowedSession } from './harness-tool-logs';
 import { WorkspaceRecorder } from './turn-workspace';
+import { retentionLog } from './agent-tmp';
 import { ciVerdicts, recordVerdict, relinkSession, type VerdictCaller, type VerdictInput } from './gate-verdicts';
 import { SECRET_FIELDS, keysKeptAfter, withKeptKeys } from './settings-secrets';
 import { approvalsNotHeldAtBoot } from './endpoint-approvals';
@@ -119,6 +120,8 @@ let sweepTimer: NodeJS.Timeout | null = null;
 let changedTimer: NodeJS.Timeout | null = null;
 let readerLastUsedAt: string | undefined;
 let uploader: TraceUploader | null = null;
+/** Why Settings had no share state, in ~/.tars/logs/traces.log (moved to .1 past 256 KB). What a quit cuts is no failure. */
+const shareLog = new ShareStateLog((line) => { if (!isQuitting()) retentionLog(line, path.join(DATA_DIR, 'logs', 'traces.log')); });
 let uploadTimer: NodeJS.Timeout | null = null;
 let uploadSoon: NodeJS.Timeout | null = null;
 export const TRACES_INSTALL_FILE = privatePath('traces-install.json');
@@ -984,6 +987,7 @@ export function traceUploader(): TraceUploader {
       withdrawConsent: (deletion) => { withdrawUploadConsent(deletion); },
       training: readTraining,
       trainingSent,
+      shareLog,
     });
   }
   return uploader;

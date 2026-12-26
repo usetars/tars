@@ -46,7 +46,8 @@ import { wakeFromSleep } from './agent-asleep';
 import { clearNoTerminal, markNoTerminal } from './no-terminal';
 import { currentApiCall } from '../services/api-routes/call-context';
 import { isRest } from './waiting';
-import { reportAgentToolError, reportHandledError, taskNeverStarted } from '../services/error-reports/handled';
+import { reportAgentToolError, taskNeverStarted } from '../services/error-reports/handled';
+import { logLocally } from '../services/local-log';
 import { UNKNOWN_TOOL } from '../services/error-reports/report';
 import { trustSpellings, trustsTooMuch } from '../utils/trust-too-much';
 import { readProgramStatus, forgetProgramStatus } from '../services/program-status';
@@ -1231,12 +1232,13 @@ export function armTaskStartWatch(agent: AgentStatus, ptyId: string | undefined,
     // that dispatched it hang off.
     scheduleTick();
     emitAgentStatus(live.id);
-    // And in the reports, when they are on: never the agent's name or the task's words.
+    // And in the reports, when they are on and an agent's tool delivered it; else in the local log. Never the agent's
+    // name or the task's words.
     const cli = getProvider(live.provider).id;
     if (deliveredBy?.fromMcp && deliveredBy.agentId) {
       reportAgentToolError({ code: 'never-started', tool: deliveredBy.tool ?? UNKNOWN_TOOL, cli });
     } else {
-      reportHandledError(taskNeverStarted(cli, TASK_START_GRACE_MS));
+      logLocally(taskNeverStarted(cli, TASK_START_GRACE_MS));
     }
   }, TASK_START_GRACE_MS);
   // A pending check must never be the reason the app cannot quit.

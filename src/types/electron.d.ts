@@ -148,19 +148,14 @@ export interface LessonSummary {
   phone?: LessonPhone;
 }
 
-/** What "Send a diagnostic" answers: how many samples left and their first and last time (ISO), or why nothing did. */
 /** The last error report's answer (errorReports:last). */
 export interface ErrorReportsLast {
   /** When Sentry answered, ISO. */
   at: string;
-  kind: 'error' | 'handled' | 'agent-tool' | 'abrupt-end' | 'diagnostic';
+  kind: 'error' | 'handled' | 'agent-tool';
   /** Sentry's HTTP status; 0 when none came. */
   status: number;
 }
-
-export type DiagnosticAnswer =
-  | { sent: true; samples: number; from: string; to: string }
-  | { sent: false; reason: string };
 
 /** What gh says of github.com (electron/services/project-git.ts GhState): installed, signed in, and as whom. */
 export interface GhStatus { installed: boolean; signedIn: boolean | null; account: string | null; error: string | null }
@@ -396,6 +391,13 @@ export interface AgentMessageWaiting {
   /** Who they are from, each named once, oldest first. */
   from: string[];
 }
+
+/**
+ * An agent's tools after Tars was away more than 45 s (electron/services/tools-come-back.ts). `waiting`: Tars is
+ * bringing them back, at the agent's next rest; `cut`: it could not; `unknown`: its CLI says nothing of them until one
+ * is used.
+ */
+export interface AgentTools { agentId: string; state: 'waiting' | 'cut' | 'unknown' }
 
 /**
  * What a restart that applies a changed launch setting waits on
@@ -2013,6 +2015,12 @@ export interface ElectronAPI {
      *  put back as it was. Pushed on every change, `waiting: 0` when it is
      *  over. Mirror of `agent:message-waiting` in electron/preload.ts. */
     onMessageWaiting?: (callback: (waiting: AgentMessageWaiting) => void) => () => void;
+    /** The agents whose tools are not known to work after Tars was away; one absent from the list has them. */
+    toolsStates?: () => Promise<{ success: boolean; agents: AgentTools[] }>;
+    /** Try again to bring an agent's tools back, at rest. `restart`: its CLI has no command for it, only `restart` does. */
+    toolsRetry?: (id: string) => Promise<{ success: boolean; restart?: true }>;
+    /** Pushed on every change, `state: null` once the tools are back. */
+    onTools?: (callback: (tools: { agentId: string; state: AgentTools['state'] | null }) => void) => () => void;
     /** Restart the agent's CLI now, continuing its conversation under a new
      *  session id, whatever it is doing. A stop then a start begins a new
      *  conversation instead. Mirror of `agent:restart`. */
@@ -2398,6 +2406,18 @@ export interface ElectronAPI {
   leadsAnswerWorkers?: {
     get: () => Promise<{ on: boolean }>;
     set: (on: boolean) => Promise<{ success: boolean; on: boolean; error?: string }>;
+  };
+
+  /**
+   * The owner's switch "tell agents of a red CI", a project at a time, each off by default: every two minutes Tars reads
+   * the checks of the GitHub repositories of the projects that are on, with `gh`, and tells a new red once to the agent
+   * that can repair it (electron/services/ci-watch.ts). Nothing is read for a project that is off. Kept in
+   * ~/.tars-private, set only here. `set` takes the project's folder, then true or false only; `projects` are the
+   * folders of the projects that are on, after the call.
+   */
+  redCiAlerts?: {
+    get: () => Promise<{ projects: string[] }>;
+    set: (projectPath: string, on: boolean) => Promise<{ success: boolean; projects: string[]; error?: string }>;
   };
 
   appSettings?: {
@@ -3291,6 +3311,8 @@ export interface ElectronAPI {
   // Updates
   updates?: {
     check: () => Promise<{ devMode?: boolean; error?: boolean; fallback?: boolean; currentVersion?: string } | null>;
+    /** Whether the last check failed, for a page opened after it: `onUpdateCheckFailed` says the ones that fail from then on. */
+    lastCheckFailed: () => Promise<boolean>;
     download: () => Promise<unknown>;
     quitAndInstall: () => Promise<{ started: boolean; error?: string }>;
     openExternal: (url: string) => Promise<{ success: boolean }>;
@@ -3302,10 +3324,14 @@ export interface ElectronAPI {
       downloadUrl?: string;
       releaseUrl?: string;
     }) => void) => () => void;
+    /** `noFileFor`: `latestVersion` is newer and has no file for this system, named here. Without it, nothing newer. */
     onUpdateNotAvailable: (callback: (info: {
       currentVersion: string;
       latestVersion: string;
+      noFileFor?: string;
     }) => void) => () => void;
+    /** A check that failed, asked for or automatic: whether Tars is up to date is not known. */
+    onUpdateCheckFailed: (callback: () => void) => () => void;
     onDownloadProgress: (callback: (progress: {
       percent: number;
       bytesPerSecond: number;
@@ -3419,12 +3445,6 @@ export interface ElectronAPI {
     setTitleBarOverlay: (colours: { color: string; symbolColor: string }) => Promise<{ success: boolean; error?: string }>;
   };
 
-  // "Send a diagnostic" (electron/handlers/diagnostic-handlers.ts).
-  diagnostic: {
-    /** Sends the last 24 hours of health samples (numbers, with the names of Tars's own calls and pages) once; refused with the reason, a sentence shown as is. */
-    send: () => Promise<DiagnosticAnswer>;
-  };
-
   keepAwake: {
     /**
      * The setting keepAwake as Tars reads it, whether it keeps the computer awake now, and since when (2.0.5);
@@ -3437,7 +3457,7 @@ export interface ElectronAPI {
   errorReports: {
     /**
      * The last error report sent and Sentry's answer (2.0.4), kept across restarts, or null when none was. `kind` is
-     * error, handled, agent-tool, abrupt-end or diagnostic; `status` is Sentry's HTTP status, 0 when none came.
+     * error, handled or agent-tool; `status` is Sentry's HTTP status, 0 when none came.
      */
     last: () => Promise<ErrorReportsLast | null>;
   };
@@ -3837,8 +3857,8 @@ export interface UploadState {
   /** The sessions an upload pass would send now: a change not sent, the trace gate as it is now (project and agent
    *  opted in, the endpoint there and approved, the pair on the list, closed models left out when that is on),
    *  started after the latest deletion's moment. Still counted while the consent, the address or an owed deletion
-   *  stops every session. */
-  pendingSessions: number;
+   *  stops every session. Absent while main is still counting them: say it is being read, never 0. */
+  pendingSessions?: number;
   /** The sessions sent and still on the back-office: those started after the latest deletion's moment. */
   sentSessions: number;
   lastUploadAt?: number;

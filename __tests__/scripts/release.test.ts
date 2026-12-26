@@ -75,6 +75,30 @@ import { skipOnWindows } from '../setup/platform-limits';
  * F5. A build that needed an exception is published without a word of it, or after the exception ended.
  * B12. The build changes a tracked file (npm install in each mcp folder), and nobody hears of it before the publication
  *     refuses the tree.
+ * How what is sent is not what was built, written before the code (25/12):
+ * B13. The record alone vouches for the build, and it lies beside the files: whoever replaces them replaces it too, and
+ *      the publication agrees. Or the build does not print the record's fingerprint, or the publication starts without it.
+ * B14. The same replacement while the publication checks the build: the record is read again, and agrees again.
+ *      Or a file is gone by then, and the release crashes instead of saying it stopped.
+ * B15. release/ changes between the last comparison and the upload: what was compared is not what is sent.
+ * B16. What GitHub serves is compared with release/ as it is by then, not with what was built.
+ * B17. Without an option, nothing compares what is sent with what was checked; or --build-only records files that
+ *      changed while it checked them.
+ * B18. A refusal once the version is public reads like one before: nobody hears that it is out.
+ * How a cut leaves GitHub, written before the code (25/12). Every command a refusal prints is run here as it is printed:
+ * C1. A version is public, or the latest, before all its files are on GitHub and compared with the ones built.
+ * C2. Its tag exists before it is public; or a tag somebody made meanwhile is taken wherever it points.
+ * C3. A failure does not say what is on GitHub by then (nothing, a draft, a public version), or says it when it cannot know.
+ * C4. The next step it gives is not exact: once done, the same command does not publish.
+ * C5. A second run takes a draft left for a version already published, or the other way round.
+ * C6. gh loses the answer to the publication: a version that is out and right is reported as one that is not, or taken
+ *     for right without being read back.
+ * How a refusal misleads, or leaves something behind, written before the code (25/12):
+ * K1. A file that is gone, before or while it is sent: nobody hears that it takes another build, or the private folder
+ *     the copies are in is named as if it were release/.
+ * K2. A folder of copies, or of what GitHub served, is still there after a release that stopped.
+ * K3. A link in place of a file built is followed: what is sent is wherever it leads.
+ * K4. What gh or git prints holds a token, and the release prints it again.
  */
 
 const VERSION = '2.0.1';
@@ -155,6 +179,7 @@ function standInPlutil(): () => void {
 }
 
 beforeEach(() => {
+  onLine = () => {};
   signing = passingSigning();
   freshness = async () => ({ at: new Date().toISOString(), electron: '44.4.4', accepted: [], warned: [] });
   gh = fakeGh(BEFORE);
@@ -291,10 +316,33 @@ function buildable(dir: string) {
   git(dir, 'push', '-q', 'origin', 'main');
 }
 
+/** What happens elsewhere as the release says a line: a case sets it. */
+let onLine: (line: string) => void = () => {};
+
 async function release(cwd: string, ...argv: string[]): Promise<{ code: number; out: string }> {
   const lines: string[] = [];
-  const code = await main(argv, { cwd, log: (line: string) => lines.push(line), signing, freshness });
+  const code = await main(argv, { cwd, log: (line: string) => { lines.push(line); onLine(line); }, signing, freshness });
   return { code, out: lines.join('\n') };
+}
+
+/** --publish-built with the fingerprint of the record as it lies there: a case that changes the record gets past that check. */
+function publish(cwd: string) {
+  const record = path.join(cwd, 'release', RECORD);
+  return release(cwd, '--publish-built', fs.existsSync(record) ? fingerprintOf(record) : '0'.repeat(64));
+}
+const fingerprintOf = (record: string) => createHash('sha256').update(fs.readFileSync(record)).digest('hex');
+
+/** Another build of VERSION put in `kept`, whole and in agreement with its own manifest and, when there is one, its record. */
+function replaceBuild(kept: string) {
+  const [dmg, yml, record] = [CARRIED[0], 'latest-mac.yml', RECORD].map(name => path.join(kept, name));
+  const bytes = fs.readFileSync(dmg, 'utf8');
+  const other = bytes.replace(/^.../, 'XXX');
+  fs.writeFileSync(dmg, other);
+  fs.writeFileSync(yml, fs.readFileSync(yml, 'utf8').replaceAll(base64Sha512(bytes), base64Sha512(other)));
+  if (!fs.existsSync(record)) return;
+  const held = JSON.parse(fs.readFileSync(record, 'utf8'));
+  for (const file of [dmg, yml]) held.files[path.basename(file)] = sha256(fs.readFileSync(file));
+  fs.writeFileSync(record, JSON.stringify(held));
 }
 
 /** Every path under these roots with its size, the .git internals aside: a fetch writes there. */
@@ -697,6 +745,25 @@ describe('npm run release, publishing', { timeout: 30_000 }, () => {
   });
 
   it.skipIf(noPlutil()).each([
+    ['the dmg with other bytes', { digests: { [`Tars-${VERSION}-arm64.dmg`]: sha256('other bytes') } }, `GitHub serves Tars-${VERSION}-arm64.dmg with ${sha256('other bytes')}`],
+    ['another latest-mac.yml', { manifest: `version: ${VERSION}\n` }, 'the latest-mac.yml GitHub serves is not the one checked'],
+  ])('C1. stops before anything is public when the draft holds %s', async (_, serve, refusal) => {
+    const { dir } = checkout();
+    buildable(dir);
+    gh.setState({ ...BEFORE, serve });
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir);
+
+    expect(out).toContain(refusal);
+    expect(code).toBe(1);
+    expect(out).not.toContain(`published v${VERSION}`);
+    expect(out).not.toContain('is public');
+    expect(gh.state().releases?.[`v${VERSION}`]?.draft).toBe(true);
+    expect(gh.state().latest).toBe('v2.0.0');
+  });
+
+  it.skipIf(noPlutil()).each([
     ['its tag on another commit', { target: 'f'.repeat(40) }, `v${VERSION} points at ${'f'.repeat(40)}, not at the commit built`],
     ['the dmg with other bytes', { digests: { [`Tars-${VERSION}-arm64.dmg`]: sha256('other bytes') } }, `GitHub serves Tars-${VERSION}-arm64.dmg with ${sha256('other bytes')}`],
     ['another latest-mac.yml', { manifest: `version: ${VERSION}\n` }, 'the latest-mac.yml GitHub serves is not the one checked'],
@@ -704,7 +771,7 @@ describe('npm run release, publishing', { timeout: 30_000 }, () => {
   ])('stops, once published, on GitHub serving %s, and goes no further', async (_, serve, refusal) => {
     const { dir } = checkout();
     buildable(dir);
-    gh.setState({ ...BEFORE, serve });
+    gh.setState({ ...BEFORE, serveAfterPublish: serve });
     gh.allowPublishing();
 
     const { code, out } = await release(dir);
@@ -876,7 +943,8 @@ describe('npm run release in two steps: one build, tried, then published as it i
     const record = JSON.parse(fs.readFileSync(path.join(kept, RECORD), 'utf8'));
     expect(record).toMatchObject({ version: VERSION, commit: git(dir, 'rev-parse', 'HEAD').trim(), team: 'STANDIN000' });
     expect(record.files).toEqual(Object.fromEntries(CARRIED.map(name => [name, sha256(fs.readFileSync(path.join(kept, name)))])));
-    expect(out, 'it says how to publish it').toContain('npm run release -- --publish-built');
+    expect(out, 'B13: it says how to publish it, with the fingerprint of its record')
+      .toContain(`npm run release -- --publish-built ${fingerprintOf(path.join(kept, RECORD))}`);
   });
 
   it.skipIf(noPlutil())('B2. a build that fails a check leaves no record, the record of the build before it included', async () => {
@@ -897,7 +965,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     noSigning();
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain('6. GitHub serves exactly what was built');
     expect(code).toBe(0);
@@ -916,7 +984,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     git(dir, 'push', '-q', 'origin', 'main');
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain(`was built from ${head.slice(0, 7)}`);
     expect(code).toBe(1);
@@ -933,7 +1001,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     git(other, 'push', '-q', 'origin', 'main');
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain('is not origin/main');
     expect(code).toBe(1);
@@ -959,7 +1027,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     }
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain(`${name} is not the file that was built`);
     expect(code).toBe(1);
@@ -983,7 +1051,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     };
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out, 'its checks passed first').toContain('3c. the fuses and the archive integrity are as Tars ships them');
     expect(out).toContain(`${CARRIED[0]} is not the file that was built`);
@@ -1005,7 +1073,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     spoil(record);
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain(refusal);
     expect(code).toBe(1);
@@ -1019,7 +1087,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     signing.verify = async ({ team }: { team?: string }) => { teams.push(team); return { ok: false, failures: ['spctl on the app: rejected, the certificate was revoked'], passed: [] }; };
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(teams).toEqual(['STANDIN000']);
     expect(out).toContain('the certificate was revoked');
@@ -1032,7 +1100,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     signing.hardening = async () => ({ ok: false, failures: ['fuse: RunAsNode differs'], passed: [] });
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain('fuse: RunAsNode differs');
     expect(code).toBe(1);
@@ -1044,7 +1112,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     gh.setState({ ...BEFORE, releases: { ...BEFORE.releases, [`v${VERSION}`]: { assets: publishedAssets(VERSION) } } });
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain(`v${VERSION} is already published on ${REPO}`);
     expect(code).toBe(1);
@@ -1057,7 +1125,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     freshness = async () => { throw new Refusal('asked again'); };
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain('6. GitHub serves exactly what was built');
     expect(code).toBe(0);
@@ -1069,7 +1137,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     const { dir } = await built();
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain(`1a. ${accepted[0]}`);
     expect(code).toBe(0);
@@ -1084,7 +1152,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     fs.writeFileSync(record, JSON.stringify({ ...JSON.parse(fs.readFileSync(record, 'utf8')), fresh }));
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain(refusal);
     expect(code).toBe(1);
@@ -1103,13 +1171,13 @@ describe('npm run release in two steps: one build, tried, then published as it i
 
     fs.mkdirSync(kept);
     fs.writeFileSync(path.join(kept, CARRIED[0]), 'another build');
-    const refused = await release(worktree, '--publish-built');
+    const refused = await publish(worktree);
     expect(refused.out).toContain(`${fs.realpathSync(kept)} already holds a build of ${VERSION}`);
     expect(refused.code).toBe(1);
     expect(writesToGitHub()).toEqual([]);
 
     fs.rmSync(path.join(kept, CARRIED[0]));
-    const done = await release(worktree, '--publish-built');
+    const done = await publish(worktree);
     expect(done.out).toContain('7. moved');
     expect(done.code).toBe(0);
     for (const name of [...CARRIED, RECORD]) expect(fs.existsSync(path.join(kept, name)), name).toBe(true);
@@ -1122,6 +1190,10 @@ describe('npm run release in two steps: one build, tried, then published as it i
     [['--build-only', '--publish-built'], 'one at a time'],
     [['--dry-run', '--publish-built'], 'one at a time'],
     [['--dry-run', '--build-only'], 'one at a time'],
+    [['--publish-built'], 'takes the fingerprint'],
+    [['--publish-built', 'a'.repeat(63)], 'unknown option aaa'],
+    [['--publish-built', 'a'.repeat(64), '--dry-run'], 'one at a time'],
+    [['a'.repeat(64)], 'unknown option aaa'],
   ])('B9. refuses %j, and nothing is built or published', async (argv, refusal) => {
     const { dir } = checkout();
     buildable(dir);
@@ -1154,7 +1226,7 @@ describe('npm run release in two steps: one build, tried, then published as it i
     installElectron(root, '43.4.1');
     gh.allowPublishing();
 
-    const { code, out } = await release(dir, '--publish-built');
+    const { code, out } = await publish(dir);
 
     expect(out).toContain(`5. published v${VERSION}`);
     expect(code).toBe(0);
@@ -1173,10 +1245,448 @@ describe('npm run release in two steps: one build, tried, then published as it i
     expect(out).toContain('the build changed tracked files');
     expect(out).toContain('README.md');
     gh.allowPublishing();
-    const refused = await release(dir, '--publish-built');
+    const refused = await publish(dir);
     expect(refused.out).toContain('tracked files differ from HEAD');
     git(dir, 'checkout', '-q', '--', 'README.md');
-    expect((await release(dir, '--publish-built')).code).toBe(0);
+    expect((await publish(dir)).code).toBe(0);
+  });
+});
+
+describe('what a release sends is what was built and checked', { timeout: 30_000 }, () => {
+  /** A checkout whose main has been built, with the fingerprint the build printed. */
+  async function built() {
+    const { dir } = checkout();
+    buildable(dir);
+    const { code, out } = await release(dir, '--build-only');
+    expect(code).toBe(0);
+    const kept = path.join(dir, 'release');
+    const printed = /--publish-built ([0-9a-f]{64})/.exec(out)?.[1] ?? 'none printed';
+    return { dir, kept, printed, files: JSON.parse(fs.readFileSync(path.join(kept, RECORD), 'utf8')).files as Record<string, string> };
+  }
+  /** Another build lands in release/ once the last check of step 3 has read the app. */
+  function replacedDuringTheChecks(dir: string) {
+    const { hardening } = signing;
+    signing.hardening = async (o) => {
+      const judged = await hardening(o);
+      replaceBuild(path.join(dir, 'release'));
+      return judged;
+    };
+  }
+  const served = () => Object.fromEntries((gh.state().releases?.[`v${VERSION}`]?.assets ?? []).map(a => [a.name, a.digest]));
+
+  it.skipIf(noPlutil())('B13. publishes the build whose fingerprint was printed', async () => {
+    const { dir, printed, files } = await built();
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built', printed);
+
+    expect(out).toContain('6. GitHub serves exactly what was built');
+    expect(code).toBe(0);
+    expect(served()).toEqual(files);
+  });
+
+  it.skipIf(noPlutil())('B13. refuses a build replaced since with its record: the record is not the one printed', async () => {
+    const { dir, kept, printed } = await built();
+    replaceBuild(kept);
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built', printed);
+
+    expect(out).toContain('is not the record the build printed');
+    expect(code).toBe(1);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it.skipIf(noPlutil())('B14. refuses a build replaced with its record while the publication checks it', async () => {
+    const { dir, printed } = await built();
+    replacedDuringTheChecks(dir);
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built', printed);
+
+    expect(out, 'its checks passed first').toContain('3c. the fuses and the archive integrity are as Tars ships them');
+    expect(out).toContain(`${CARRIED[0]} is not the file that was built`);
+    expect(code).toBe(1);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it.skipIf(noPlutil())('B14. says it stopped when a file is gone once its checks have passed', async () => {
+    const { dir, kept, printed } = await built();
+    signing.hardening = async () => {
+      fs.rmSync(path.join(kept, CARRIED[1]));
+      return { ok: true, failures: [], passed: [] };
+    };
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built', printed);
+
+    expect(out).toMatch(/release: stopped\. .*-arm64-mac\.zip does not exist.*: build again/);
+    expect(out, 'K1: the folder of the copies is nobody\'s business').not.toContain('tars-release-sent-');
+    expect(code).toBe(1);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it.skipIf(noPlutil())('B15. sends what was compared, though release/ changes as the upload starts', async () => {
+    const { dir, kept, printed, files } = await built();
+    gh.setState({ ...BEFORE, writeAsCreateStarts: { [path.join(kept, CARRIED[0])]: 'written meanwhile' } });
+    gh.allowPublishing();
+
+    const { code } = await release(dir, '--publish-built', printed);
+
+    expect(fs.readFileSync(path.join(kept, CARRIED[0]), 'utf8'), 'the folder did change').toBe('written meanwhile');
+    expect(served()).toEqual(files);
+    expect(code).toBe(0);
+  });
+
+  it.skipIf(noPlutil())('B16, B18. refuses what GitHub serves when it is release/ as it is now, not what was built, and says the version is public', async () => {
+    const { dir, kept, printed } = await built();
+    gh.setState({
+      ...BEFORE,
+      writeAsCreateStarts: { [path.join(kept, CARRIED[0])]: 'written meanwhile' },
+      serveAfterPublish: { digests: { [CARRIED[0]]: sha256('written meanwhile') } },
+    });
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built', printed);
+
+    expect(out).toContain(`GitHub serves ${CARRIED[0]} with ${sha256('written meanwhile')}`);
+    expect(out).toContain(`v${VERSION} is public`);
+    expect(out).toContain('do not announce it');
+    expect(code).toBe(1);
+    expect(out).not.toMatch(/^[6-9]\. /m);
+  });
+
+  it.skipIf(noPlutil())('B17. without an option, refuses a build replaced while it was checked', async () => {
+    const { dir } = checkout();
+    buildable(dir);
+    replacedDuringTheChecks(dir);
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir);
+
+    expect(out).toContain(`${CARRIED[0]} is not the file that was built`);
+    expect(out, 'B18: nothing is public yet').not.toContain('is public');
+    expect(code).toBe(1);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it.skipIf(noPlutil())('B17. --build-only records nothing when the build was replaced while it was checked', async () => {
+    const { dir } = checkout();
+    buildable(dir);
+    replacedDuringTheChecks(dir);
+
+    const { code, out } = await release(dir, '--build-only');
+
+    expect(out).toContain(`${CARRIED[0]} is not the file that was built`);
+    expect(code).toBe(1);
+    expect(fs.existsSync(path.join(dir, 'release', RECORD))).toBe(false);
+  });
+});
+
+/** The commands a refusal gives, each on a line of its own, run as they are printed. */
+const givenCommands = (out: string) => [...out.matchAll(/^ {2}gh (.+)$/gm)].map(m => m[1].split(' '));
+const follow = (out: string) => { for (const args of givenCommands(out)) execFileSync('gh', args, { stdio: 'pipe' }); };
+
+describe('a release is a draft until GitHub holds exactly what was built', { timeout: 60_000 }, () => {
+  async function built() {
+    const { dir } = checkout();
+    buildable(dir);
+    const { code, out } = await release(dir, '--build-only');
+    expect(code).toBe(0);
+    const kept = path.join(dir, 'release');
+    const printed = /--publish-built ([0-9a-f]{64})/.exec(out)?.[1] ?? 'none printed';
+    gh.allowPublishing();
+    return { dir, kept, publishIt: () => release(dir, '--publish-built', printed), files: JSON.parse(fs.readFileSync(path.join(kept, RECORD), 'utf8')).files as Record<string, string> };
+  }
+  const tag = `v${VERSION}`;
+  const onGithub = () => gh.state().releases?.[tag];
+  const served = () => Object.fromEntries((onGithub()?.assets ?? []).map(a => [a.name, a.digest]));
+  /** Nobody is offered it: not public, not the latest, no tag. */
+  function nothingPublic() {
+    expect(onGithub()?.draft ?? true).toBe(true);
+    expect(gh.state().latest ?? 'v2.0.0').toBe('v2.0.0');
+    expect(gh.state().tags ?? []).not.toContain(tag);
+  }
+  async function publishesNow(publishIt: () => Promise<{ code: number; out: string }>, files: Record<string, string>) {
+    const { code, out } = await publishIt();
+    expect(out).toContain('6. GitHub serves exactly what was built');
+    expect(code).toBe(0);
+    expect(served()).toEqual(files);
+    expect(onGithub()?.draft).toBe(false);
+    expect(gh.state().latest).toBe(tag);
+  }
+
+  it.skipIf(noPlutil())('C1, C2. the draft, the comparison, the tag still absent, and only then public and the latest', async () => {
+    const { publishIt, files } = await built();
+    const before = gh.calls().length;
+
+    await publishesNow(publishIt, files);
+
+    const calls = gh.calls().slice(before).map(args => args.join(' '));
+    const at = (start: string, from = 0) => calls.findIndex((call, i) => i >= from && call.startsWith(start));
+    const created = at(`release create ${tag}`);
+    const edited = at(`release edit ${tag}`);
+    expect(calls[created]).toContain(' --draft');
+    expect(calls[created]).not.toContain('--latest');
+    expect(calls[edited]).toBe(`release edit ${tag} --repo ${REPO} --draft=false --latest`);
+    for (const read of [`release view ${tag}`, `release download ${tag}`, `api repos/${REPO}/git/ref/tags/${tag}`]) {
+      const i = at(read, created);
+      expect(i, `${read}, between the two`).toBeGreaterThan(created);
+      expect(i, `${read}, between the two`).toBeLessThan(edited);
+    }
+    expect(at(`release download ${tag}`, edited), 'and read back once it is public').toBeGreaterThan(edited);
+  });
+
+  it.skipIf(noPlutil()).each(CARRIED.flatMap(file => (['before', 'during', 'after'] as const).map(when => [when, file] as const)))(
+    'C1, C3, C4, C5. a cut %s %s is sent: a draft is left, said, taken for one, and the step given makes way for the release', async (when, file) => {
+      const { publishIt, files } = await built();
+      gh.setState({ ...BEFORE, cut: { call: 'create', file, when } });
+
+      const stopped = await publishIt();
+
+      expect(stopped.code).toBe(1);
+      expect(stopped.out).toContain('gh release create failed: error connecting');
+      expect(stopped.out).toContain(`A draft of ${tag} is on ${REPO}`);
+      nothingPublic();
+      const again = await publishIt();
+      expect(again.code).toBe(1);
+      expect(again.out).toContain(`A draft of ${tag} is on ${REPO}`);
+      expect(again.out, 'C5').not.toContain('already published');
+      expect(givenCommands(again.out)).toEqual(givenCommands(stopped.out));
+      follow(stopped.out);
+      await publishesNow(publishIt, files);
+    });
+
+  it.skipIf(noPlutil())('C3, C4. a cut before the draft is made: nothing is there, and the same command publishes', async () => {
+    const { publishIt, files } = await built();
+    gh.setState({ ...BEFORE, cut: { call: 'create', when: 'before' } });
+
+    const { code, out } = await publishIt();
+
+    expect(code).toBe(1);
+    expect(out).toContain(`Nothing of ${tag} is on ${REPO}`);
+    expect(givenCommands(out)).toEqual([]);
+    nothingPublic();
+    await publishesNow(publishIt, files);
+  });
+
+  it.skipIf(noPlutil())('C3, C4. a network that stays down: what is left is not known, and the next run says it', async () => {
+    const { publishIt, files } = await built();
+    gh.setState({ ...BEFORE, cut: { call: 'create', file: CARRIED[1], when: 'during', stays: true } });
+
+    const { code, out } = await publishIt();
+
+    expect(code).toBe(1);
+    expect(out).toContain(`What is left of ${tag} on ${REPO} is not known`);
+    expect(out).toContain('a draft may be there');
+    expect(out).toContain('run the same command again');
+    expect(out, 'nothing asked for its publication').not.toContain('may be public');
+    gh.setState({ ...gh.state(), offline: false });
+    nothingPublic();
+    const again = await publishIt();
+    expect(again.out).toContain(`A draft of ${tag} is on ${REPO}`);
+    follow(again.out);
+    await publishesNow(publishIt, files);
+  });
+
+  it.skipIf(noPlutil())('C3, C4. a cut before the publication: the draft is left, and nothing is public', async () => {
+    const { publishIt, files } = await built();
+    gh.setState({ ...BEFORE, cut: { call: 'edit', when: 'before' } });
+
+    const { code, out } = await publishIt();
+
+    expect(code).toBe(1);
+    expect(out).toContain('gh release edit failed');
+    expect(out).toContain(`A draft of ${tag} is on ${REPO}`);
+    nothingPublic();
+    follow(out);
+    await publishesNow(publishIt, files);
+  });
+
+  it.skipIf(noPlutil())('C6. the answer to the publication lost: it is public, it is read back, and the release goes on', async () => {
+    const { publishIt, files } = await built();
+    gh.setState({ ...BEFORE, cut: { call: 'edit', when: 'after' } });
+
+    await publishesNow(publishIt, files);
+  });
+
+  it.skipIf(noPlutil())('C3, C6. the answer to the publication lost and the network down: it may be public, and is not to be announced', async () => {
+    const { publishIt } = await built();
+    gh.setState({ ...BEFORE, cut: { call: 'edit', when: 'after', stays: true } });
+
+    const { code, out } = await publishIt();
+
+    expect(code).toBe(1);
+    expect(out).toContain(`What is left of ${tag} on ${REPO} is not known`);
+    expect(out).toContain('it may be public, so do not announce it');
+    expect(out).not.toMatch(/^[6-9]\. /m);
+    gh.setState({ ...gh.state(), offline: false });
+    const again = await publishIt();
+    expect(again.code).toBe(1);
+    expect(again.out, 'C5').toContain(`${tag} is already published on ${REPO}`);
+    expect(again.out).toContain(`gh release view ${tag} --repo ${REPO} --json targetCommitish,assets`);
+    expect(again.out).not.toContain('A draft of');
+  });
+
+  it.skipIf(noPlutil())('C1. a draft that also holds a file the build did not make is not published', async () => {
+    const { publishIt } = await built();
+    onLine = (line) => {
+      if (!line.startsWith('5a. ')) return;
+      const state = gh.state();
+      state.releases![tag].assets.push({ name: 'other.dmg', size: 1, digest: sha256('o') });
+      gh.setState(state);
+    };
+
+    const { code, out } = await publishIt();
+
+    expect(code).toBe(1);
+    expect(out).toContain(`the draft of ${tag} also holds other.dmg, which this build did not make`);
+    nothingPublic();
+  });
+
+  it.skipIf(noPlutil())('C3. public, and the network goes before it is read back: what to compare, and nothing taken back', async () => {
+    const { publishIt, files } = await built();
+    onLine = (line) => { if (line === `5. published ${tag}`) gh.setState({ ...gh.state(), offline: true }); };
+
+    const { code, out } = await publishIt();
+
+    expect(code).toBe(1);
+    expect(out).toContain(`${tag} is public, and what GitHub serves is not proven to be what was built: do not announce it`);
+    expect(givenCommands(out)).toEqual([['release', 'view', tag, '--repo', REPO, '--json', 'targetCommitish,assets']]);
+    for (const name of CARRIED) expect(out).toContain(`${name} ${files[name]}`);
+  });
+
+  it.skipIf(noPlutil())('C2. a tag made meanwhile is not taken: nothing is published on it', async () => {
+    const { publishIt } = await built();
+    onLine = (line) => { if (line.startsWith('5a. ')) gh.setState({ ...gh.state(), tags: [tag] }); };
+
+    const { code, out } = await publishIt();
+
+    expect(code).toBe(1);
+    expect(out).toContain(`the tag ${tag} exists on ${REPO}, and this release has not made it`);
+    expect(out).toContain(`A draft of ${tag} is on ${REPO}`);
+    expect(onGithub()?.draft).toBe(true);
+    expect(gh.state().latest).toBe('v2.0.0');
+  });
+
+  it.skipIf(noPlutil())('C2. a draft for another commit than the one built is not published', async () => {
+    const { publishIt } = await built();
+    gh.setState({ ...BEFORE, retarget: 'f'.repeat(40) });
+
+    const { code, out } = await publishIt();
+
+    expect(code).toBe(1);
+    expect(out).toContain(`the draft of ${tag} is for ${'f'.repeat(40)}, not for the commit built`);
+    nothingPublic();
+  });
+
+  it.skipIf(noPlutil())('C3, C4. public with other bytes than the ones built: how to take it back, and the same command publishes', async () => {
+    const { publishIt, files } = await built();
+    gh.setState({ ...BEFORE, serveAfterPublish: { digests: { [CARRIED[1]]: sha256('other bytes') } } });
+
+    const { code, out } = await publishIt();
+
+    expect(code).toBe(1);
+    expect(out).toContain(`${tag} is public, and what GitHub serves is not proven to be what was built: do not announce it`);
+    expect(givenCommands(out)).toEqual([['release', 'delete', tag, '--repo', REPO, '--cleanup-tag', '--yes']]);
+    follow(out);
+    await publishesNow(publishIt, files);
+  });
+
+  it.skipIf(noPlutil())('C3, C4. public, right, and not the latest: how to make it so, and nothing is taken back', async () => {
+    const { publishIt, files } = await built();
+    gh.setState({ ...BEFORE, serveAfterPublish: { latest: 'v2.0.0' } });
+
+    const { code, out } = await publishIt();
+
+    expect(code).toBe(1);
+    expect(out).toContain(`/releases/latest is v2.0.0, not ${tag}`);
+    expect(givenCommands(out)).toEqual([['release', 'edit', tag, '--repo', REPO, '--latest']]);
+    follow(out);
+    expect(gh.state().serve?.latest).toBeUndefined();
+    expect(gh.state().latest).toBe(tag);
+    expect(served()).toEqual(files);
+  });
+
+  it.skipIf(noPlutil())('K2. leaves no folder behind, whatever stopped it', async () => {
+    const { publishIt } = await built();
+    const own = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-release-tmp-'));
+    const saved = ['TMPDIR', 'TMP', 'TEMP'].map(name => [name, process.env[name]] as const);
+    for (const [name] of saved) process.env[name] = own;
+    try {
+      const states: FakeGhState[] = [
+        { cut: { call: 'create', file: CARRIED[0], when: 'during' } },
+        { serve: { manifest: 'version: other\n' } },
+        { serveAfterPublish: { manifest: 'version: other\n' } },
+      ];
+      for (const state of states) {
+        gh.setState({ ...BEFORE, ...state });
+        expect((await publishIt()).code).toBe(1);
+        expect(fs.readdirSync(own).filter(name => /^tars-release-(sent|served)-/.test(name))).toEqual([]);
+      }
+    } finally {
+      for (const [name, value] of saved) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+      fs.rmSync(own, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(noPlutil() || process.platform === 'win32').each(CARRIED)('K3. a link in place of %s, to the same bytes, is not the file built', async (name) => {
+    const { publishIt, kept } = await built();
+    const file = path.join(kept, name);
+    fs.renameSync(file, `${file}.elsewhere`);
+    fs.symlinkSync(`${file}.elsewhere`, file);
+
+    const { code, out } = await publishIt();
+
+    expect(code).toBe(1);
+    expect(out).toContain(`${name} is a link, not the file that was built: build again`);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it.skipIf(noPlutil() || process.platform === 'win32')('K3. nor one put there while the build was checked, without an option', async () => {
+    const { dir } = checkout();
+    buildable(dir);
+    gh.allowPublishing();
+    const file = path.join(dir, 'release', CARRIED[0]);
+    signing.hardening = async () => {
+      fs.renameSync(file, `${file}.elsewhere`);
+      fs.symlinkSync(`${file}.elsewhere`, file);
+      return { ok: true, failures: [], passed: [] };
+    };
+
+    const { code, out } = await release(dir);
+
+    expect(code).toBe(1);
+    expect(out).toContain(`${CARRIED[0]} is a link, not the file that was built: build again`);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it.skipIf(noPlutil())('K4. a token in what gh prints is not printed again', async () => {
+    const { publishIt } = await built();
+    // Made up, and put together here so that no scan of the repository takes them for real ones.
+    const [classic, fine, given] = [['ghp', 'a1B2'.repeat(9)], ['github', 'pat', 'c3D4'.repeat(12)], ['made', 'up', 'e5F6'.repeat(6)]].map(parts => parts.join('_'));
+    process.env.GH_TOKEN = given;
+    try {
+      for (const says of [`HTTP 401: Bad credentials for ${classic}`, `denied: https://x-access-token:${fine}@github.com/acme/tars`, `Authorization: Bearer ${given}`, `refused ${given} here`]) {
+        gh.setState({ ...BEFORE, cut: { call: 'create', when: 'before', says } });
+
+        const { code, out } = await publishIt();
+
+        expect(code).toBe(1);
+        expect(out).toContain('gh release create failed: ');
+        for (const token of [classic, fine, given]) expect(out).not.toContain(token.slice(4, 20));
+      }
+      // The first question of a release, too.
+      gh.setState({ ...BEFORE, failFor: { [tag]: `HTTP 403 with ${classic}` } });
+      const { out } = await publishIt();
+      expect(out).toContain('HTTP 403');
+      expect(out).not.toContain(classic.slice(4, 20));
+    } finally {
+      delete process.env.GH_TOKEN;
+    }
   });
 });
 
@@ -1217,7 +1727,7 @@ describe('the notes of a release cover every version that never went out', { tim
     buildable(dir);
     expect((await release(dir, '--build-only')).code).toBe(0);
     gh.allowPublishing();
-    expect((await release(dir, '--publish-built')).code).toBe(0);
+    expect((await publish(dir)).code).toBe(0);
     const notes = gh.state().releases?.[`v${VERSION}`]?.notes;
     expect(notes).toContain('- of the one that never went out');
     expect(notes).not.toContain('already out');

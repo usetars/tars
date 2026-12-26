@@ -86,12 +86,14 @@ In dev the window loads `process.env.DOROTHY_DEV_URL || 'http://localhost:3000'`
 DevTools automatically (suppressed when `DOROTHY_E2E=1`). In production it loads
 `app://-/index.html` off the custom protocol, served from `<appPath>/out`, and Developer Tools
 are off in every window (`webPreferences.devTools`, `core/devtools-policy.ts`). On macOS the
-menu is Tars's own, with no Reload, Force Reload or Toggle Developer Tools in a packaged build (a
-development build adds them to View); Windows and Linux have no menu, in any build. A test
+menu is Tars's own, with no Force Reload or Toggle Developer Tools in a packaged build, and a Reload
+without a key (a development build has Electron's own three in View); Windows and Linux have no menu, in any build. A test
 build takes the packaged rule with `DOROTHY_E2E_PACKAGED=1` (`e2e/devtools-packaged.spec.ts`,
 `e2e/app-menu.spec.ts`). A window whose page does not load shows one line saying which address
 failed and why, with Reload, instead of staying blank (`core/load-failure.ts`); the log has
-`[window] its page did not load: <address> · <error>`.
+`[window] its page did not load: <address> · <error>`. A window whose process stopped shows the same
+page, and the log has `[window] its process stopped: <reason> · exit code <n>`; the agents go on
+(`e2e/window-stopped.spec.ts`).
 
 From the second launch on, the main process no longer compiles its JavaScript from source, and
 from the third the renderer does not either. The app:// scheme has Chromium's `codeCache`
@@ -275,7 +277,8 @@ set against its CLI's record, 200 ms at least) and `DOROTHY_SLEEP_AFTER_MS` (the
 both in `e2e/status-from-events.spec.ts`). `DOROTHY_TELEGRAM_API_URL`, a stand-in of Telegram's Bot API that 2.0.4's
 bot read, is read by nothing since the bot went in 2.0.5: `e2e/telegram-through-hermes.spec.ts` still sets it, to show
 that nothing asks the stand-in anything. `DOROTHY_E2E_GH`, an absolute path to a stand-in of gh (never read by a
-packaged Tars), answers the load window's question whether a repository is public (`e2e/load-window-approval.spec.ts`).
+packaged Tars), answers the load window's question whether a repository is public (`e2e/load-window-approval.spec.ts`) and the CI
+watch (`e2e/ci-red-tells-the-agent.spec.ts`, with `DOROTHY_CI_EVERY_MS`, how often the CI is read, 200 ms at least).
 And one read by any development run,
 never by a packaged Tars (`app.isPackaged`): `DOROTHY_ERROR_REPORTS_DSN`, where error reports go, a
 stand-in of Sentry that records the envelopes (`e2e/health-reports.spec.ts`,
@@ -291,13 +294,17 @@ Windows; "No terminal can be opened", in Agents and PTYs). To see
 the swap climb during a run: `jq -c '[.at, .machine.swapUsedMb, .machine.swapGrowthMbPerMin]'
 ~/.tars/health-samples.jsonl`. 24 hours rolling, 256 KB at most: numbers, with the names of Tars's own calls and pages, no
 content, no file path, no name (`services/health/`). To see how a session
-went before a crash, read that file; nothing in it leaves unless error reports are on (SPECS.md,
-Error reports).
+went before a crash, read that file; nothing in it leaves (SPECS.md, Error reports).
+
+**What Tars met and sends nobody** is in `~/.tars/logs/tars.log` (`0600`, moved to `.1` past 256 KB), on or off:
+a CLI that exited at its launch (`[agent]`), a task that never started (`[agent]`), an API route's 500 (`[api]`), a
+run that ended without quitting (`[health]`, with its last sample), and while the error reports are on the channel of
+an IPC handler that failed (`[ipc]`). To see the last ones: `tail -20 ~/.tars/logs/tars.log`.
 
 **Are the error reports going out?** With "Send error reports" on, main logs
 `[error-reports] error reports on, tars@<version>` once, at start or when the switch is turned on, and
-`[error-reports] sent a <kind> report: HTTP <status>` for each report (`error`, `handled`, `agent-tool`,
-`abrupt-end`, `diagnostic`; HTTP 0 when no answer came). The last answer is kept in
+`[error-reports] sent a <kind> report: HTTP <status>` for each report (`error`, `handled` or `agent-tool`;
+HTTP 0 when no answer came). The last answer is kept in
 `~/.tars/error-reports.json` (`last`). On and no `sent`
 line: nothing reportable happened, or the day's budget is spent (`sent` in that file: 20 in 24 hours, the
 agents' tool errors 10 of them, the same error once). A `[uncaught]` line is an uncaught exception in
@@ -439,6 +446,36 @@ not be re-baselining thirty.
 The HTML report is written to `e2e/report/` (gitignored); open `e2e/report/index.html`.
 Traces are `retain-on-failure`.
 
+### A test on a real account
+
+A `*.live.spec.ts`, in any folder of `e2e/` and under any extension Playwright plays, is taken for a test on a real account until
+`SANS_COMPTE` (`e2e/qa-matrice/essais-reels.mjs`) names it with what answers instead of one. A new one is therefore held to the
+rule before anyone thinks of it. Play it by its name, alone:
+
+```bash
+E2E_LIVE=1 E2E_CODEX=<codex> npx playwright test e2e/codex-real.live.spec.ts --reporter=list
+```
+
+- **It keeps text only**, read again before each of its processes ends (`rien-de-garde.mjs`, below): no trace, video or
+  picture, whatever `E2E_TRACE` says, `stepShot` writes the page's text, and `recordValues` hides the tokens it knows. A file that
+  holds a token is removed and the run refused. A process that dies before it read again leaves nothing.
+- **It empties only a folder that a test opened.** The run directory is new, empty, or one whose `A-RELIRE.txt` or `RELU.txt` was
+  put there by a test; a link, or any other folder, is refused before Playwright clears it. A sandbox is removed because the run
+  noted it when it was made, never for its name.
+- **A launcher that is killed reads nothing again**, so the next real run started from the same checkout empties what it kept and
+  removes its sandboxes. `command.txt` says which options and tests a real run had, and not their values.
+- **A report is refused** before anything is played (`--reporter=list,json`, `html`): nothing reads one again.
+- **It shares a run with no other kind.** `npm run e2e`, a folder or a part of a name leaves the real ones aside and says which.
+  The whole suite's report lists them as skipped, each by its name (`e2e/real-account-tests.spec.ts`): today
+  `chrome-without-asking`, `codex-real`, `qwen-code` and `tars-rules-read-first`. Every other test keeps its traces and pictures,
+  the live ones on a stand-in included.
+- **A test that keeps its traces does not start on a real account**: `launchSandboxed` refuses a sandbox that leads out of
+  it by a link, or that holds a key of the launcher's environment, or a sign-in file, anywhere in it, without the mark of the made-up
+  ones. What has no mark is taken for real: nobody's own sign-in is opened to compare. A test that needs a made-up one writes it with
+  `connexionInventee()` (`e2e/qa-matrice/rien-de-garde.mjs`), which marks every value. A key in a program's settings has no mark to bear:
+  only one of the launcher's environment is seen there. A variable is a key by
+  its name, or by its value when its name says nothing.
+
 ### The CLI matrix: `npm run e2e:matrix`
 
 ```bash
@@ -447,7 +484,27 @@ npm run e2e:matrix                                               # both shells, 
 E2E_MATRIX_ONLY=claude,amp,grok npm run e2e:matrix               # the pairs of these CLIs only
 E2E_MATRIX_SHELL=classic npm run e2e:matrix                      # one shell (classic or new)
 TARS_CLI_MATRIX_LIVE=1 npm run e2e:matrix -- e2e/cli-matrix.live.spec.ts   # the real CLIs, on purpose only
+npm run e2e:matrix:real                                          # the whole real matrix, and its one verdict
+npm run e2e:matrix:real -- --read <run directory> [...]          # the verdict over runs already played, nothing started
 ```
+
+**The whole real matrix** (`e2e/matrix-real.mjs`) builds, checks which instruction files each CLI hands its model
+(`e2e/qa-matrice/regles-lues/`, 44 cases, no account), plays the live bench, then judges. It passes only when every line of
+every CLI is green, every pair of CLIs was played, and each file is read as expected. A line nobody played is not green, and
+says why; a red stays red whatever a later run says.
+
+- **What it may use** comes from variables, listed at the top of `e2e/qa-matrice/matrix-live.ts` and of
+  `regles-lues/mesure.mjs`. Without one, its lines are "not played". No sign-in is copied.
+- **No token stays behind** (`e2e/qa-matrice/rien-de-garde.mjs`, one rule for every test on a real account). Such a run keeps text only:
+  no trace, video, picture, archive or HTML report. When it ends, each file it kept is compared with the sign-ins of the programs
+  and searched for the forms tokens have. A file that holds one, or that cannot be read as text, is removed and the run is
+  refused, naming the file and nothing of what it held. `A-RELIRE.txt` in a run directory means it was refused, or stopped before
+  it was read again: `--read` does not judge it. `RELU.txt` replaces it once everything was read and nothing refused; a folder with neither is not judged either. Another bench gets the same rule, unchanged itself, from
+  `node e2e/qa-matrice/relire.mjs <its output> <its sandbox home> -- <its command>`, whose output is a new or an empty folder. To read
+  one again without a command, a test must have opened it: any other folder is refused, wherever it is.
+- **Two machines**: the CLIs whose sign-in stays on a Mac are played there, the others on the PC. Bring each run directory
+  (`test-results/matrice-reelle/<date>`) into a checkout of the version and give them all to `--read`. A run of any other
+  code is refused: each one keeps the fingerprint of what it played.
 
 `e2e/cli-matrix.spec.ts` starts nine agents in one project, one per CLI Tars drives, each on a stand-in faithful to
 its CLI where Tars depends on it (`e2e/fake-clis.mjs`, `e2e/fake-codex.mjs`). It makes each in turn the orchestrator
@@ -581,6 +638,31 @@ the one ending it takes.
 What replaces a name: JeanBrasse, or "the maintainer", in prose; a neutral home in a path
 (`/Users/demo`, `C:\Users\owner`, `C:\Users\Sam Lee` where a test needs a space); the user in
 anything Tars says to an agent, a model or the window.
+
+### A commit that expects a red CI: `npm run check:expected-ci`
+
+```bash
+npm run check:expected-ci                          # the last commit of this checkout
+npm run check:expected-ci -- --commit <head>       # another one: the pull request's head
+npm run check:expected-ci -- --message <file>      # in a copy of the tree with no repository
+```
+
+A line `Expected-CI: red` in a commit's message marks a witness, a commit made to show a check turn red. QA plays
+this at each gate, on the exact head: exit 1 when that commit carries the line, a draft's included. It reads the line by
+the CI watch's own rule (`EXPECTED_LINE`, `services/ci-watch.ts`). It stops nothing by itself: no branch rule asks for it.
+
+**Never silent.** When it cannot read (no repository, no commit, a file missing or cut, a copy lying inside another
+repository) it prints `NOT CHECKED` and exits 2. That is not a pass.
+
+A tree sent to another machine has no `.git`. Where the repository is, save the commit with its message, and send the
+file with the tree:
+
+```bash
+git log -1 --format=%H%n%B <head> > head-commit.txt      # beside the tree, not in it
+npm run check:expected-ci -- --message /path/to/head-commit.txt     # there
+```
+
+It prints the commit it read: compare it with the head under the gate, since a file cannot tell which tree it came with.
 
 ### CI
 
@@ -903,10 +985,18 @@ app's links and the documents' links and commands on one spelling.
 `build.publish`, which electron-builder bakes into `resources\app-update.yml` (`build.win` has
 no `publish` of its own), and the fallback asks `GITHUB_REPO`. One release carries both
 platforms' files, the Windows ones added after the macOS ones by `npm run release:win`, so on
-Windows the fallback offers the release's `*Setup*.exe`, this architecture's first, never a
-`.dmg` or a `.zip`, and no update at all while the release carries no setup: until the Windows
-half of a release is out, `electron-updater` throws on the missing `latest.yml` and the
-fallback says up to date. Those two decisions are `electron/platform/update-feed.ts`;
+Windows the fallback offers the release's `*Setup*.exe`, this architecture's first, then one that
+names none, never another architecture's, a `.dmg` or a `.zip`. Until the Windows half of a release is out, `electron-updater` throws on the
+missing `latest.yml`, and the fallback finds no file to offer.
+
+**A release with no file for the system is said as it is**, on macOS, Windows and Linux: Settings ›
+General › Updates reads "2.1.3 is out, with no Windows file" (or Linux, Mac, Intel Mac), never
+"Up to date", which means that nothing newer is out. A file GitHub is still receiving is not there
+yet. What `electron-updater` finds is held to the same rules, and a feed that lists no file has none for
+the system. A check that got no answer, or one it could not read, says "the check failed", with Retry, and an
+automatic one that fails takes an "Up to date" off the screen, and is said when Settings is opened after
+it. A download that fails says so too, there and in the panel the sidebar opens, with Retry.
+These decisions are `electron/platform/update-feed.ts`;
 `__tests__/electron/platform/update-feed.test.ts` fails when `build.publish` and
 `GITHUB_REPO` part, or when `build.win` gets a feed of its own.
 
@@ -934,20 +1024,21 @@ npm run release                # the release
 **In two steps, when the signed build itself is to be tried before anyone gets it:**
 
 ```bash
-npm run release -- --build-only      # steps 1 to 4 below: built, signed, notarized and checked, published nowhere
-npm run release -- --publish-built   # that very build published: steps 1, 3 and 4 again, then 5 to 9
+npm run release -- --build-only                    # steps 1 to 4 below: built, signed, notarized and checked, published nowhere
+npm run release -- --publish-built <fingerprint>   # that very build published: steps 1, 3 and 4 again, then 5 to 9
 ```
 
 - `--build-only` writes `release/Tars-<version>-built.json` beside the build once every check has passed: the commit
   built, the team that signed, the date of check 1a with what it accepted, and the sha256 of the dmg, the zip and
-  `latest-mac.yml`.
+  `latest-mac.yml`. It prints the command that publishes it, with the record's own sha256: the fingerprint. **Take it
+  from the build's output, not from `release/`**: whoever could change a file there could change its record too.
 - **Try that app through the sandbox script only:** `bash scripts/sandbox.sh release/mac-arm64/Tars.app`. Never open it
   from the Finder, nor the one in the dmg: it is the real Tars, so with the installed one closed it would run on your
   real agents, settings and sign-ins.
 - `--publish-built` never builds, signs or asks the keychain for the signing identity. It refuses when `HEAD` is not
-  `origin/main` or not the commit built, when one of the three files is not the one recorded, when check 1a was made
-  more than 7 days ago, when an exception it used has ended since, and when the version is on GitHub already. It does
-  not ask 1a again: `npm run check:freshness` just before says what is new since the build.
+  `origin/main` or not the commit built, when the record is not the one printed, when one of the three files is not
+  the one recorded, when check 1a was made more than 7 days ago, when an exception it used has ended since, and when
+  the version is on GitHub already. It does not ask 1a again: `npm run check:freshness` just before says what is new since the build.
 - **Nothing is merged into `main` between the two**: the build would no longer be what `main` holds, and it is made
   again. The Windows half comes after the publication, from the same commit, so `main` waits for it too.
 - A build that fails a check leaves no record. `--build-only` again, or `npm run release`, writes over a build of the
@@ -993,10 +1084,16 @@ a build of the version being released.
 4. writes the notes from that changelog entry, and from each one under it that is newer than the last version
    published (2.0.7 went out inside 2.1.0): each is then under its version. They end on the footer saying the dmg and the zip are
    signed and notarized, in the form of `v1.7.1`. A long dash stops it;
-5. `gh release create v<version>` with the dmg, the zip and `latest-mac.yml`, on the exact commit
-   built (`--target`), as the latest release;
+5. makes a **draft** of `v<version>` (`gh release create --draft`) with the dmg, the zip and
+   `latest-mac.yml`, on the exact commit built (`--target`). It sends copies nothing else writes, once
+   each has the `sha256` taken when the build ended: one that differs, that is gone, or that is a link,
+   and nothing is sent. Nobody is offered a draft. It then compares what the draft holds with those
+   `sha256`, checks that the tag still does not exist, and only then makes the version public and the
+   latest (`gh release edit --draft=false --latest`), which is what creates the tag;
 6. reads back what GitHub serves: the tag on that commit, the `sha256` digest of every asset
-   against the local file, `latest-mac.yml` byte for byte, and `/releases/latest`;
+   and of `latest-mac.yml` against the ones taken when the build ended, and `/releases/latest`. A refusal
+   here says that the version is public: do not announce it, nothing is taken back by itself (*When a
+   release stops*, below);
 7. from a worktree, **moves** (never copies) the dmg, the zip, their blockmaps, `latest-mac.yml`,
    `builder-debug.yml` and `mac-arm64` into the kept folder. It checks again what step 2 checked
    before building: it overwrites no file of this version with other bytes, and replaces the
@@ -1007,6 +1104,23 @@ a build of the version being released.
 
 `latest-mac.yml` must be in the release assets or `electron-updater` throws and every client
 silently drops to the GitHub-API fallback.
+
+#### When a release stops
+
+A cut of the network never leaves a public version incomplete, and nothing is deleted by itself. The last
+lines say what is on GitHub and give the commands, to run as they are printed:
+
+| What it says | What is on GitHub | What to do |
+|---|---|---|
+| Nothing of `v<version>` is on the repository | nothing | the same command again |
+| A draft of `v<version>` is on the repository | a draft, which nobody else sees | `gh release delete v<version> --repo <repo> --yes`, then the same command again |
+| What is left is not known | GitHub did not answer | the same command again once it does: it says what is there, and publishes only over nothing |
+| `v<version>` is public, and not proven to be what was built | a public version with other files, or on another commit | do not announce it; `gh release delete v<version> --repo <repo> --cleanup-tag --yes`, then the same command again. When GitHub only stopped answering, it gives the `sha256` to compare instead |
+| `v<version>` is public and exactly what was built, but not the latest | the right files | `gh release edit v<version> --repo <repo> --latest` |
+
+After the last one, or when the comparison made by hand agrees, the version is out and steps 7 to 9 have not run: a
+build made in a worktree is still in its `release/`. A second run never takes a draft for a published version: only a
+public one asks for the next version number. No token is printed, whatever `gh` answers.
 
 #### What a version goes out with: `npm run check:freshness`
 
@@ -1093,12 +1207,45 @@ npm run release:win                # build, check, and add the Windows files to 
    `resources\app-update.yml` feeds from `build.publish`, node-pty (with `conpty.dll` and
    `OpenConsole.exe`), better-sqlite3, the Node hooks and every MCP bundle are unpacked, and
    nothing the app never loads is shipped;
-4. `gh release upload v<version>` with the installer, its blockmap and the zip, then
-   `latest.yml`, so that no installed Tars reads a `latest.yml` whose installer is not there
-   yet; never over a file already there (an attempt that stopped half way leaves files that
-   `gh release delete-asset` removes);
-5. reads back what GitHub serves: the tag still on the commit built, the `sha256` digest of
-   every Windows asset, `latest.yml` byte for byte, and `/releases/latest` still `v<version>`.
+4. `gh release upload v<version>` with the installer, its blockmap and the zip, compares what
+   GitHub then holds with the `sha256` taken before step 3, and only then sends `latest.yml`,
+   so that no installed Tars reads a `latest.yml` whose installer is not proven there. It
+   sends copies nothing else writes, as on macOS and by the same code
+   (`scripts/release-files.mjs`); never over a file already there;
+5. reads back what GitHub serves, against those same `sha256`: the tag still on the commit
+   built, every Windows asset, `latest.yml` byte for byte, and `/releases/latest` still
+   `v<version>`.
+
+Stopped half way, it names the Windows files on GitHub and gives one `gh release delete-asset`
+per file, `latest.yml` first: run them, then the command it names, the one that stopped. A second run tells
+half a Windows build from a released one, and refuses a version still a draft.
+
+**In two steps, when the Windows machine has no right to write on GitHub:**
+
+```powershell
+npm run release:win -- --build-only                            # on Windows: built and checked, sent nowhere
+npm run release:win -- --publish-built <folder> <fingerprint>  # anywhere signed in to GitHub: those very files sent
+```
+
+- `--build-only` does 1 without asking GitHub, then 2 and 3. It never runs `gh`, so it needs neither `gh` nor an
+  account, and it can run before macOS has published the version. It writes `release/Tars-Windows-<version>-built.json`
+  (the commit, the repository, the size and sha256 of the four files) and prints all of it, with the record's own
+  sha256: the fingerprint. A build that fails a check leaves no record, nor does one whose files change while they are
+  checked.
+- Its steps run npm's packages, so each is handed a closed list of variables (`BUILD_VARIABLES` in the script; a build
+  that needs one more names it there), an empty home, a `gh` that refuses and a `git` that reaches no remote. They still
+  run as the account that builds, and can read its files by their full path: **sign in to nothing on that machine**.
+- Hand over the four files and the record together, and **take the fingerprint from the build's output, not from the
+  folder**: whoever could change a file on its way could change its record too. The Windows builds are not signed, so
+  this is what says the files are the ones built.
+- `--publish-built` builds nothing. It refuses when `HEAD` is not `origin/main` or not the commit built, when the record
+  is not the one printed or is of another version or repository, when a file is missing or is not the one recorded, and
+  when `latest.yml` is not the installer's; a link or a folder in a file's place is refused too, and what else the folder
+  holds is never sent. What it checks and sends is a copy of its own, so a file changed in `<folder>` meanwhile changes
+  nothing. Then it asks GitHub what step 1 asks, and does 4 and 5 by the same code, against the record's `sha256`. Stopped once it
+  has begun to send, it says the same as above, and names its own command, which sends the same files and builds nothing.
+  `<folder>` is read from the folder the command is run in, the checkout's root for `npm run`, unless it is a full path.
+- **Nothing is merged into `main` between the two**, as for macOS.
 
 The dry run does 1, and 3 when `release/` holds a Windows build of this version, and says what
 the rest would do. Until the Windows half is out, every Windows install stays where it is:
@@ -2879,7 +3026,24 @@ it, with the tars-relay plugin installed on Hermes, and send again." and sends n
   most, and the next day's first says how many were held. A repository's first poll, or one after an hour without
   polling, reports nothing.
 
-What it keeps, all in `~/.tars-private` (`0600`): `hermes-token` (the dashboard token, moved out of
+**A red CI told to the agent that can repair it** (`services/ci-watch.ts`, SPECS.md; the owner's switch
+`tellsAgentsOfRedCi`, a project at a time, each off by default, the relay not needed). It needs `gh` signed in, and reads
+GitHub every 2 minutes, for the projects that are on and no other: 30 reads an hour for up to three repositories, none
+with every project off. Until the window has a switch: quit Tars, add
+`"tellsAgentsOfRedCi": ["/absolute/path/of/a/project"]` to the object in `~/.tars-private/owner-switches.json`, the path
+as the project's agents have it, start Tars. A project moved to another folder is off there until it is turned on. For a
+CI of your own, `ciResultsFolder` in `~/.tars/app-settings.json` names the folder it writes its results in, an absolute
+path, each repository's in a folder of its own named after it (`<ciResultsFolder>/<repository>/<run>.json`): a file
+anywhere else is not read. Tars never removes a file there: remove the old ones yourself. At each read it looks at 10,000
+files in one repository's folder and reads the 500 newest results of the last 7 days; past either, `[ci]` in its log says
+so once. A red of yours that is meant to be: keep
+the pull request a draft, which is never told of. Marked ready, its red is told after ten minutes if no run replaced it.
+The scheduled runs of the default branch are read every half hour, 1 read a repository with no schedule, else 3 and 1
+more for each scheduled workflow. Meant to stay off: disable the workflow on GitHub, and nothing more is said of it.
+What it did is in Tars's log under `[ci]`; what it told, in `~/.tars-private/ci-watch.json` (remove it, Tars closed, and
+the next read is a first one, which tells nothing).
+
+What the relay keeps, all in `~/.tars-private` (`0600`): `hermes-token` (the dashboard token, moved out of
 `~/.dorothy/hermes-connection.json` at the first read), `relay-sent.json` (what it sent: the list a reply is checked
 against), `relay-outbox.json` (what waits for Hermes), `relay-state.json` (the last reply taken, and the id of the plugin's store it came from),
 `user-questions.json`, `event-reports.json`, `github-watch.json`.

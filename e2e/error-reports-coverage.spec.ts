@@ -15,16 +15,17 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *
  * Both shells. Started with "Send error reports" off, then turned on from the window as a user does:
  * - (F2) the log says the reports are on, with the version;
- * - (F1) an error Tars handles gives one envelope: an agent's CLI that exits at its launch, in a session the API starts
- *   (CliExitedAtLaunch), an IPC handler that faults (IpcHandlerError, its channel, the fault as its cause), an API route
- *   that answers 500 without throwing (ApiRouteError); and none of them carries what the error said (the Audit's M1 on
- *   #474): the fault leaves as its type and frames, the 500 as its route and status;
+ * - (F1) an error Tars handles gives one envelope: an IPC handler that faults, as its type and its frames, without what it
+ *   said (the Audit's M1 on #474) nor its channel;
+ * - what the privacy page does not announce gives none (2.1.3), and a line of ~/.tars/logs/tars.log instead: an agent's CLI
+ *   that exits at its launch, an API route that answers 500 without throwing, the channel of that handler;
  * - (F3) an agent's tool error gives one envelope with its code, its tool and its CLI, and nothing of the agent: a worker's
  *   delegate_task, refused, through the real mcp-orchestrator with the worker's own identity;
  * - (F2) each send is logged with Sentry's status, and errorReports.last() gives the last one, a 503 included;
  * - (F4) an uncaught exception in main freezes nothing: no box is asked for, main and the window answer at once, and it
- *   leaves as before (fatal, unhandled);
- * - the kinds proven before stay: an error in the window (renderer), and the abrupt end of a killed run, at the next launch.
+ *   leaves as fatal and unhandled, without its message (2.1.3);
+ * - an error in the window leaves the same way (renderer), and no place in it is the address of the page open;
+ * - the abrupt end of a killed run, at the next launch, is a line of the local log and no report (2.1.3).
  * Then with the switch off: an uncaught exception in main shows no box, freezes nothing, and nothing leaves.
  *
  * No box can reach the screen: every test that throws in main first replaces dialog.showErrorBox by a recorder, and checks
@@ -33,7 +34,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * recorder's count and how long main took to answer.
  */
 
-type Exception = { type?: string; value?: string; mechanism?: { type?: string; handled?: boolean } };
+type Exception = { type?: string; value?: string; mechanism?: { type?: string; handled?: boolean }; stacktrace?: { frames?: Array<{ filename?: string }> } };
 type Event = { level?: string; tags?: { kind?: string; process?: string }; contexts?: { tars?: Record<string, unknown> }; exception?: { values?: Exception[] } };
 type Api = { electronAPI: {
   appSettings: { save(s: Record<string, unknown>): Promise<unknown> };
@@ -73,6 +74,13 @@ async function startFakeSentry() {
 
 const typesOf = (e: Event) => (e.exception?.values ?? []).map((x) => x.type);
 const lastOf = (e: Event) => e.exception?.values?.at(-1);
+const placesOf = (e: Event) => (e.exception?.values ?? []).flatMap((x) => x.stacktrace?.frames ?? []).map((f) => f.filename ?? '');
+const WITHHELD = '(message not sent)';
+/** What Tars keeps on this computer and sends nobody (services/local-log.ts). */
+const localLog = (home: string) => {
+  const file = path.join(home, '.tars', 'logs', 'tars.log');
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+};
 
 /** The orchestrator MCP server with one agent's identity, as Tars hands it to that agent's CLI. */
 function mcpAs(home: string, project: string, port: string, agentId: string, token: string, instance: string) {
@@ -216,19 +224,18 @@ for (const newInterface of [false, true]) {
         body: JSON.stringify({ prompt: 'start' }),
       }).then(async (r) => ({ status: r.status, body: await r.json() }));
       expect(started.status, JSON.stringify(started.body)).toBe(200);
-      await expect.soft.poll(() => sentry.events.filter((e) => typesOf(e).includes('CliExitedAtLaunch')).length, { timeout: 30_000, message: 'one report of the CLI that exited at its launch' }).toBe(1);
-      const cliExit = sentry.events.find((e) => typesOf(e).includes('CliExitedAtLaunch'));
-      expect.soft(lastOf(cliExit ?? {})?.value ?? '').toMatch(/^claude exited with code 2, [\d.]+ s after its launch$/);
-      expect.soft(lastOf(cliExit ?? {})?.mechanism).toEqual({ type: 'tars.handled', handled: true });
-      keep({ started, cliExit });
+      await expect.soft.poll(() => localLog(home), { timeout: 30_000, message: 'the CLI that exited at its launch, in the local log' })
+        .toMatch(/ \[agent\] claude exited with code 2, [\d.]+ s after its launch\n/);
+      keep({ started });
 
       // ── F1: an IPC handler that faults (a number where its query is a string) ──
       const ipcAnswer = await api((a) => a.project.searchFiles('/', 42).then(() => 'answered', (e: Error) => String(e)));
-      await expect.soft.poll(() => sentry.events.filter((e) => typesOf(e).includes('IpcHandlerError')).length, { timeout: 30_000, message: 'one report of the IPC handler that faulted' }).toBe(1);
-      const ipcFault = sentry.events.find((e) => typesOf(e).includes('IpcHandlerError'));
-      expect.soft(typesOf(ipcFault ?? {})).toEqual(['TypeError', 'IpcHandlerError']);
-      expect.soft(lastOf(ipcFault ?? {})?.value).toBe('project:search-files');
-      expect.soft(ipcFault?.exception?.values?.[0]?.value, "the fault's own words").toBe('(message not sent)');
+      const faults = () => sentry.events.filter((e) => typesOf(e).join() === 'TypeError' && lastOf(e)?.mechanism?.type === 'tars.logged');
+      await expect.soft.poll(() => faults().length, { timeout: 30_000, message: 'one report of the IPC handler that faulted' }).toBe(1);
+      const [ipcFault] = faults();
+      expect.soft(lastOf(ipcFault ?? {})?.value, "the fault's own words").toBe(WITHHELD);
+      expect.soft(placesOf(ipcFault ?? {}).some((f) => f.startsWith('electron/dist/')), "where it broke, in Tars's own code").toBe(true);
+      expect.soft(localLog(home)).toContain('[ipc] project:search-files failed: TypeError');
       keep({ ipcAnswer, ipcFault });
 
       // ── F1: an API route that answers 500 without throwing ──
@@ -238,10 +245,9 @@ for (const newInterface of [false, true]) {
         body: JSON.stringify({ title: { not: 'a string' }, content: 'x' }),
       }).then(async (r) => ({ status: r.status, body: await r.json() }));
       expect(vault.status).toBe(500);
-      await expect.soft.poll(() => sentry.events.filter((e) => typesOf(e).includes('ApiRouteError')).length, { timeout: 30_000, message: 'one report of the 500' }).toBe(1);
-      const api500 = sentry.events.find((e) => typesOf(e).includes('ApiRouteError'));
-      expect.soft(lastOf(api500 ?? {})?.value, "the route and status, never the route's error").toBe('POST /api/vault/documents answered 500');
-      keep({ vault, api500 });
+      await expect.soft.poll(() => localLog(home), { timeout: 30_000, message: "the 500's route and status, in the local log" })
+        .toContain('[api] POST /api/vault/documents answered 500\n');
+      keep({ vault });
 
       // ── F3: a worker's delegate_task, refused, through the real MCP server with the worker's own identity ──
       const dev = mcpAs(home, project, port, 'dev', ids.dev, ids.instance);
@@ -257,7 +263,7 @@ for (const newInterface of [false, true]) {
       const sentLines = () => log.filter((l) => /\[error-reports\] sent an? [a-z-]+ report: HTTP \d+/.test(l));
       // Polled: Tars writes a send's line once Sentry has answered, a moment after the stand-in has the report (the
       // train's gate, 14/12: 3 lines read at once, 5 by the spec's end).
-      await expect.soft.poll(() => sentLines().length, { timeout: 15_000, message: 'a line per report sent' }).toBeGreaterThanOrEqual(4);
+      await expect.soft.poll(() => sentLines().length, { timeout: 15_000, message: 'a line per report sent' }).toBeGreaterThanOrEqual(2);
       const last = () => api((a) => a.errorReports?.last() ?? Promise.resolve(undefined));
       await expect.soft.poll(last, { timeout: 15_000, message: 'the last report, for the window' }).toMatchObject({ kind: 'agent-tool', status: 200 });
       const lastBefore = await last();
@@ -272,15 +278,19 @@ for (const newInterface of [false, true]) {
       // ── The window's own error, as before ──
       await page.evaluate(() => { setTimeout(() => { throw new Error('E2E: an error in the window'); }, 0); });
       await expect.soft.poll(() => sentry.events.filter((e) => e.tags?.process === 'renderer').length, { timeout: 30_000, message: "the window's error" }).toBe(1);
+      const inWindow = sentry.events.find((e) => e.tags?.process === 'renderer');
+      expect.soft(lastOf(inWindow ?? {})).toMatchObject({ type: 'Error', value: WITHHELD });
+      keep({ inWindow });
 
       // ── F4: an uncaught exception in main, with the reports on ──
       const before = sentry.events.length;
       const answered = await throwInMain(app, page, 'E2E: an uncaught exception in main, reports on');
       expect.soft(answered.mainMs, 'main answered at once').toBeLessThan(5_000);
       expect.soft(answered.windowMs, 'the window answered at once').toBeLessThan(5_000);
-      await expect.soft.poll(() => sentry.events.slice(before).filter((e) => lastOf(e)?.value === 'E2E: an uncaught exception in main, reports on').length, { timeout: 30_000, message: 'the uncaught exception reported' }).toBe(1);
-      const fatal = sentry.events.find((e) => lastOf(e)?.value === 'E2E: an uncaught exception in main, reports on');
-      expect.soft(fatal?.level).toBe('fatal');
+      const fatals = () => sentry.events.slice(before).filter((e) => e.level === 'fatal');
+      await expect.soft.poll(() => fatals().length, { timeout: 30_000, message: 'the uncaught exception reported' }).toBe(1);
+      const [fatal] = fatals();
+      expect.soft(lastOf(fatal ?? {})).toMatchObject({ type: 'Error', value: WITHHELD });
       expect.soft(lastOf(fatal ?? {})?.mechanism?.handled).toBe(false);
       // The SDK waits for its flush (2 s) before it would show its box: past it, nothing asked.
       await page.waitForTimeout(4_000);
@@ -288,10 +298,14 @@ for (const newInterface of [false, true]) {
       expect.soft(log.some((l) => l.includes('[uncaught]') && l.includes('E2E: an uncaught exception in main, reports on'))).toBe(true);
       keep({ answered, fatal, boxesAfterThrow: await boxes(app) });
 
-      // ── Nothing of the agent or its task in any of it, nor of its project in its tool error. The code runs from the
-      // worktree under the real home, which the app, on its sandbox home, does not know as one: frames name it here,
-      // not in a packaged Tars, so the user's name is not looked for ──
+      // ── Nothing of the agent, its task, its project, the person or what an error said in any of it, and no place that
+      // is not a file of Tars's own code ──
+      for (const place of sentry.events.flatMap(placesOf)) expect.soft(place).toMatch(/^(electron\/dist|node_modules|_next\/static)\//);
       for (const text of sentry.raw) {
+        expect.soft(text).not.toContain(os.userInfo().username);
+        expect.soft(text).not.toContain(path.resolve('.'));
+        expect.soft(text).not.toContain(SECRET);
+        expect.soft(text).not.toContain('E2E:');
         expect.soft(text).not.toContain(home);
         expect.soft(text).not.toContain(NAME);
         expect.soft(text).not.toContain('Acme');
@@ -299,19 +313,20 @@ for (const newInterface of [false, true]) {
         expect.soft(text).not.toContain('toLowerCase');
         expect.soft(text).not.toContain(String((vault.body as { error?: string }).error ?? 'none'));
       }
-      for (const text of sentry.raw.filter((t) => t.includes('"agent-tool"'))) {
-        expect.soft(text).not.toContain(SECRET);
-        expect.soft(text).not.toContain(project);
-      }
       await stepShot(page, newInterface ? 'reports-on-new-interface' : 'reports-on');
 
-      // ── The abrupt end, as before: a kill, then the next launch ──
+      // ── The abrupt end: a kill, then the next launch, whose local log says it; no report does ──
+      const beforeKill = sentry.events.length;
       for (const server of servers.splice(0)) server.kill();
       process.kill(app.process().pid!, 'SIGKILL');
       await new Promise((r) => setTimeout(r, 2_000));
       ({ app, page } = await boot(home, sentry.dsn, port, log));
-      await expect.soft.poll(() => sentry.events.filter((e) => e.tags?.kind === 'abrupt-end').length, { timeout: 30_000, message: 'the abrupt end reported' }).toBe(1);
-      keep({ abruptEnd: sentry.events.find((e) => e.tags?.kind === 'abrupt-end'), log: log.filter((l) => /\[error-reports\]|\[uncaught\]/.test(l)) });
+      await expect.soft.poll(() => localLog(home), { timeout: 30_000, message: 'the abrupt end, in the local log' }).toContain('[health] the last run ended without quitting: ');
+      await page.waitForTimeout(5_000);
+      expect.soft(sentry.events.slice(beforeKill), 'no report of the abrupt end').toEqual([]);
+      const kinds = new Set(sentry.events.map((e) => e.tags?.kind ?? lastOf(e)?.mechanism?.type));
+      expect.soft([...kinds].filter((k) => !['agent-tool', 'tars.logged', 'generic', 'auto.browser.global_handlers.onerror'].includes(k ?? '')), 'no other kind of report left').toEqual([]);
+      keep({ localLog: localLog(home), log: log.filter((l) => /\[error-reports\]|\[uncaught\]/.test(l)) });
     } finally {
       for (const server of servers) server.kill();
       await app?.close().catch(() => undefined);

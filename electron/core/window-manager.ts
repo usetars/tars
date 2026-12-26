@@ -125,10 +125,12 @@ export function getMainWindow(): BrowserWindow | null {
 /**
  * Bring the main window back, wherever it went: hidden to the tray (Windows
  * closes to it), minimised, or behind another app. The tray menu's Show Tars
- * and a second launch (single instance) both land here.
+ * and a second launch (single instance) both land here. A window whose process
+ * stopped is blank: the app is loaded in it again.
  */
 export function revealMainWindow(): void {
   if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.webContents.isCrashed()) loadApp(mainWindow);
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
@@ -136,6 +138,20 @@ export function revealMainWindow(): void {
   // second launch hands over from the front); `steal` does there, and the
   // others focus the app's window, which the line above did already.
   app.focus({ steal: true });
+}
+
+function loadApp(window: BrowserWindow): void {
+  window.webContents.loadURL(appStartUrl()).catch(() => { /* shown by showLoadFailures */ });
+}
+
+/**
+ * The macOS menu's Reload (core/devtools-policy.ts): the page the window is on,
+ * again. On the page that says the window stopped or did not open, the app.
+ */
+export function reloadMainWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (isAppUrl(mainWindow.webContents.getURL())) mainWindow.webContents.reload();
+  else loadApp(mainWindow);
 }
 
 /**
@@ -221,8 +237,8 @@ export function createWindow() {
 
   hardenWindow(mainWindow);
 
-  // A page that does not load is said in the window, with Reload, never left
-  // blank (core/load-failure.ts).
+  // A page that does not load, or whose process stops, is said in the window,
+  // with Reload, never left blank (core/load-failure.ts).
   const startUrl = appStartUrl();
   showLoadFailures(mainWindow.webContents, startUrl);
 

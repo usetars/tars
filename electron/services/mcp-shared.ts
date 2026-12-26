@@ -42,7 +42,27 @@ const BUNDLE_DIR: Record<string, string> = {
 };
 
 type Target = { port: number; secret: string };
-type Host = { child?: ChildProcess; target?: Target; restarts: number[]; stopping: boolean; bundle: string; onGiveUp?: (name: string) => void };
+type Timings = { startWaitMs: number; healthyMs: number; backoffMs: readonly number[] };
+type Host = {
+  child?: ChildProcess;
+  target?: Target;
+  /** When a failed start happened, in the last minute: five of them and the server is given up for now. */
+  failures: number[];
+  /** Failed starts since the server last stayed healthy: five of them and it is given up, even if slower than a minute. */
+  consecutiveFailures: number;
+  /** How many backoff waits have been used since the server gave up: 0 while it is not in the backoff. */
+  giveUpLevel: number;
+  /** True while claude's role files hold its per-agent copy instead of the shared entry (from onGiveUp to onReturn). */
+  givenUp: boolean;
+  /** True when the role files may hold a per-agent copy and the shared entry must come back once it is healthy. */
+  needsReturn: boolean;
+  stopping: boolean;
+  bundle: string;
+  onGiveUp?: (name: string) => void;
+  onReturn?: (name: string) => void;
+  retryTimer?: NodeJS.Timeout;
+  healthyTimer?: NodeJS.Timeout;
+};
 const hosts = new Map<string, Host>();
 const tests = new Map<string, Target | undefined>();
 
@@ -57,8 +77,85 @@ export function setSharedMcpTarget(name: string, target: Target | undefined): vo
   tests.set(name, target);
 }
 
-const START_WAIT_MS = 15_000;
 const RESTARTS_PER_MINUTE = 5;
+const DEFAULT_TIMINGS: Timings = {
+  startWaitMs: 15_000,
+  // A server that stays up this long has its failed starts and its backoff forgotten ("a few minutes of good health").
+  healthyMs: 3 * 60_000,
+  // After five deaths in a minute: 5 s, 15 s, 30 s, then 60 s for every retry, so a broken bundle never spins.
+  backoffMs: [5_000, 15_000, 30_000, 60_000],
+};
+let timings: Timings = DEFAULT_TIMINGS;
+
+/** Test seam: the waits of the restart policy (stopSharedMcp puts the defaults back). */
+export function setSharedMcpTimingsForTest(override?: Partial<Timings>): void {
+  timings = override
+    ? { ...DEFAULT_TIMINGS, ...override, backoffMs: override.backoffMs?.length ? [...override.backoffMs] : DEFAULT_TIMINGS.backoffMs }
+    : DEFAULT_TIMINGS;
+}
+
+function clearHostTimers(host: Host): void {
+  if (host.retryTimer) { clearTimeout(host.retryTimer); host.retryTimer = undefined; }
+  if (host.healthyTimer) { clearTimeout(host.healthyTimer); host.healthyTimer = undefined; }
+}
+
+function delayText(ms: number): string {
+  return ms % 1000 === 0 ? `${ms / 1000} s` : `${ms} ms`;
+}
+
+/** A start that said its port: once it has stayed up long enough, the count and the backoff are forgotten. */
+function onStarted(name: string, host: Host): void {
+  if (host.healthyTimer) clearTimeout(host.healthyTimer);
+  host.healthyTimer = setTimeout(() => {
+    host.healthyTimer = undefined;
+    if (host.stopping) return;
+    host.failures = [];
+    host.consecutiveFailures = 0;
+    host.giveUpLevel = 0;
+    if (host.givenUp || host.needsReturn) {
+      host.givenUp = false;
+      host.needsReturn = false;
+      console.warn(`[mcp-shared] ${name} is healthy again: its shared entries come back`);
+      host.onReturn?.(name);
+    }
+  }, timings.healthyMs);
+  host.healthyTimer.unref?.();
+}
+
+/**
+ * A server ended on its own (or did not start): restart it at once, or, once it has failed five times without staying
+ * healthy, give up for now and retry with a growing, bounded delay until a healthy stretch resets it.
+ */
+function scheduleRestart(name: string, host: Host, env: { apiUrl: string; instanceId: string }, code: number | null): void {
+  if (host.healthyTimer) { clearTimeout(host.healthyTimer); host.healthyTimer = undefined; }
+  const now = Date.now();
+  host.failures = host.failures.filter(t => now - t < 60_000);
+  host.failures.push(now);
+  host.consecutiveFailures += 1;
+  const givenUp = host.giveUpLevel > 0 || host.failures.length >= RESTARTS_PER_MINUTE || host.consecutiveFailures >= RESTARTS_PER_MINUTE;
+  if (!givenUp) {
+    console.warn(`[mcp-shared] ${name} ended (${code}): started again`);
+    void startOne(name, host, env);
+    return;
+  }
+  if (!host.givenUp) {
+    host.givenUp = true;
+    host.needsReturn = true;
+    console.warn(`[mcp-shared] ${name} ended ${RESTARTS_PER_MINUTE} times without staying healthy (last ${code}): given up for now, retried later`);
+    // Its entries go, and claude gets its per-agent copy back (the Audit's L1 on #541).
+    host.onGiveUp?.(name);
+  }
+  const delay = timings.backoffMs[Math.min(host.giveUpLevel, timings.backoffMs.length - 1)];
+  host.giveUpLevel += 1;
+  if (host.retryTimer) clearTimeout(host.retryTimer);
+  host.retryTimer = setTimeout(() => {
+    host.retryTimer = undefined;
+    if (host.stopping || hosts.get(name) !== host) return;
+    console.warn(`[mcp-shared] ${name} started again after ${delayText(delay)}`);
+    void startOne(name, host, env);
+  }, delay);
+  host.retryTimer.unref?.();
+}
 
 function startOne(name: string, host: Host, env: { apiUrl: string; instanceId: string }): Promise<boolean> {
   const secret = crypto.randomBytes(32).toString('hex');
@@ -75,41 +172,46 @@ function startOne(name: string, host: Host, env: { apiUrl: string; instanceId: s
   });
   host.child = child;
   host.target = undefined;
+  if (host.healthyTimer) { clearTimeout(host.healthyTimer); host.healthyTimer = undefined; }
   child.stdin?.write(`${secret}\n`);
   child.stderr?.on('data', d => console.log(`[mcp-shared] ${name}: ${String(d).trim()}`));
   return new Promise<boolean>(resolve => {
     let said = '';
-    const timer = setTimeout(() => { console.warn(`[mcp-shared] ${name} did not say its port in ${START_WAIT_MS / 1000} s`); resolve(false); }, START_WAIT_MS);
-    child.stdout?.on('data', d => {
-      said += d;
-      const m = /listening (\d+)/.exec(said);
-      if (m && !host.target) {
-        clearTimeout(timer);
-        host.target = { port: Number(m[1]), secret };
-        resolve(true);
-      }
-    });
-    child.on('error', err => { clearTimeout(timer); console.warn(`[mcp-shared] ${name} did not start:`, err); resolve(false); });
-    child.on('exit', code => {
-      clearTimeout(timer);
+    let settled = false;
+    let timer: NodeJS.Timeout | undefined;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(ok);
+    };
+    const failed = (code: number | null) => {
+      finish(false);
       if (host.child !== child) return;
       host.child = undefined;
       host.target = undefined;
-      resolve(false);
       if (host.stopping) return;
-      // Ended on its own: started again, at most five times a minute, so a broken bundle does not spin.
-      const now = Date.now();
-      host.restarts = host.restarts.filter(t => now - t < 60_000);
-      if (host.restarts.length >= RESTARTS_PER_MINUTE) {
-        console.warn(`[mcp-shared] ${name} ended ${RESTARTS_PER_MINUTE} times in a minute (last ${code}): not started again`);
-        // Its entries go, and claude gets its per-agent copy back (the Audit's L1 on #541).
-        host.onGiveUp?.(name);
-        return;
+      scheduleRestart(name, host, env, code);
+    };
+    timer = setTimeout(() => {
+      if (host.child !== child) return;
+      console.warn(`[mcp-shared] ${name} did not say its port in ${delayText(timings.startWaitMs)}: killed, started again later`);
+      child.kill();
+      failed(null);
+    }, timings.startWaitMs);
+    timer.unref?.();
+    child.stdout?.on('data', d => {
+      if (host.child !== child) return;
+      said += d;
+      const m = /listening (\d+)/.exec(said);
+      if (m && !host.target) {
+        host.target = { port: Number(m[1]), secret };
+        finish(true);
+        onStarted(name, host);
       }
-      host.restarts.push(now);
-      console.warn(`[mcp-shared] ${name} ended (${code}): started again`);
-      void startOne(name, host, env);
     });
+    child.on('error', err => { console.warn(`[mcp-shared] ${name} did not start:`, err); failed(null); });
+    child.on('exit', code => { failed(code); });
   });
 }
 
@@ -122,17 +224,27 @@ export async function ensureSharedMcp(
   env: { apiUrl: string; instanceId: string },
   /** A server that gives up after its start: what the registration does then. */
   onGiveUp?: (name: string) => void,
+  /** A server that gave up and has stayed healthy long enough: its shared entries come back. */
+  onReturn?: (name: string) => void,
 ): Promise<string[]> {
   const running: string[] = [];
   await Promise.all(SHARED_MCP_SERVERS.map(async name => {
     const bundle = bundles[name];
     if (!bundle || !fs.existsSync(bundle)) return;
-    let host = hosts.get(name);
-    if (host?.target && host.bundle === bundle) { running.push(name); return; }
-    if (host?.child) { host.stopping = true; host.child.kill(); }
-    host = { bundle, restarts: [], stopping: false, ...(onGiveUp ? { onGiveUp } : {}) };
+    const existing = hosts.get(name);
+    if (existing?.target && existing.bundle === bundle) { running.push(name); return; }
+    if (existing) {
+      clearHostTimers(existing);
+      existing.stopping = true;
+      existing.child?.kill();
+    }
+    const host: Host = {
+      bundle, failures: [], consecutiveFailures: 0, giveUpLevel: 0, givenUp: false, needsReturn: false, stopping: false,
+      ...(onGiveUp ? { onGiveUp } : {}), ...(onReturn ? { onReturn } : {}),
+    };
     hosts.set(name, host);
     if (await startOne(name, host, env)) running.push(name);
+    else if (hosts.get(name) === host) host.needsReturn = true;
   }));
   return running;
 }
@@ -141,10 +253,12 @@ export async function ensureSharedMcp(
 export function stopSharedMcp(): void {
   for (const host of hosts.values()) {
     host.stopping = true;
+    clearHostTimers(host);
     host.child?.stdin?.end();
     host.child?.kill();
   }
   hosts.clear();
+  timings = DEFAULT_TIMINGS;
 }
 
 /** A shared server's entry in claude's config: this Tars's API, the token named by its variable, never written. */

@@ -8,8 +8,10 @@ import { app, Menu, type MenuItemConstructorOptions } from 'electron';
  *   menu can open them; on in a development build (`npm run electron:dev`) and in the E2E suite, as before.
  * - The menu, Tars's own (the owner's decision of 11/12, "Le menu de Tars", frame 68-69b; `App menu · macOS (2.1.0)` in
  *   design/tars-redesign.pen), on macOS only: Tars (About, Settings... on Cmd+comma, Services, Hide, Hide Others, Show
- *   All, Quit), Edit, View (actual size, zoom, full screen), Window and Help. No Reload, Force Reload or Toggle
- *   Developer Tools where Developer Tools are off; a development build adds the three to View.
+ *   All, Quit), Edit, View (actual size, zoom, full screen, Reload), Window and Help. No Force Reload or Toggle
+ *   Developer Tools where Developer Tools are off; a development build has Electron's own three in View.
+ * - Reload where Developer Tools are off (2.1.3) is the way back from a window that stopped (core/load-failure.ts). Tars's
+ *   own item, not Electron's role: the role brings Cmd+R, and a key pressed by mistake would load the window again.
  * - Windows and Linux: no menu, in any build. The frame draws macOS's menu bar, which is the system's and sits outside
  *   the window; on Windows and Linux a menu is a bar inside the window, above the shell's 84 px header, which no frame
  *   draws. Its keys there are Ctrl keys, the terminals' own (Ctrl+W erases a word, Ctrl+R searches the history, Ctrl+-
@@ -31,6 +33,8 @@ export function devToolsAllowed(opts: { isPackaged: boolean; env: NodeJS.Process
 export interface AppMenuActions {
   /** Settings...: the main window, made again if it was closed, on its Settings page (window-manager.ts). */
   openSettings(): void;
+  /** Reload, in a build without Developer Tools: the main window's page, again (window-manager.ts). */
+  reloadWindow(): void;
   /** Help, Tars on GitHub: the repository's page, in the browser. */
   openRepository(): void;
   /** Help, Report an Issue: the repository's new issue page, in the browser. */
@@ -62,8 +66,10 @@ export function appMenuTemplate(platform: NodeJS.Platform, allowDevTools: boolea
     ] },
     { label: 'View', submenu: [
       { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, SEPARATOR,
-      { role: 'togglefullscreen' },
-      ...(allowDevTools ? [SEPARATOR, { role: 'reload' }, { role: 'forceReload' }, { role: 'toggleDevTools' }] as MenuItemConstructorOptions[] : []),
+      { role: 'togglefullscreen' }, SEPARATOR,
+      ...(allowDevTools
+        ? [{ role: 'reload' }, { role: 'forceReload' }, { role: 'toggleDevTools' }] as MenuItemConstructorOptions[]
+        : [{ id: 'reload', label: 'Reload', click: () => actions.reloadWindow() }]),
     ] },
     { label: 'Window', role: 'window', submenu: [
       { role: 'minimize' }, { role: 'zoom' }, SEPARATOR, { role: 'close' }, SEPARATOR, { role: 'front' },

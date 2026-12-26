@@ -3,6 +3,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFile, execFileSync } from 'child_process';
 import { expect, test } from '@playwright/test';
+import { comptesDe, essaiReel } from './qa-matrice/essais-reels.mjs';
+import { apprendreSecrets, masquer, porteUnJeton, redactSecrets, suivreBac, vraiCompteDans } from './qa-matrice/rien-de-garde.mjs';
 
 /**
  * What the sandboxed app has in it when we photograph it.
@@ -710,7 +712,20 @@ function markHiddenSettingsReset(home) {
   fs.writeFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), by: 'e2e fixture' })}\n`, { mode: 0o600 });
 }
 
+/**
+ * One rule for every spec (e2e/qa-matrice/rien-de-garde.mjs). On a real account, the tokens of this sandbox are learned for as long
+ * as the app runs, and nothing the run keeps may hold one. In any other run, which keeps its traces, the app is not started on a
+ * sandbox that opens a real account: a sign-in there without the mark of the made-up ones is taken for a real one.
+ */
+function garderLaRegle(home, env) {
+  if (essaiReel()) return suivreBac(home, inTest() ? comptesDe(test.info().file) : undefined);
+  const compte = vraiCompteDans(home, env);
+  if (compte) throw new Error(`this run keeps its traces, and its sandbox opens a real account: ${compte}. A made-up sign-in is written by connexionInventee (e2e/qa-matrice/rien-de-garde.mjs). A spec on a real one is a *.live.spec.ts, out of SANS_COMPTE (e2e/qa-matrice/essais-reels.mjs), played by its own name. Nothing was started.`);
+  return undefined;
+}
+
 export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, hiddenSettingsReset = false, onLaunch, ...options } = {}) {
+  const finir = garderLaRegle(sandboxHome, env);
   writeSandboxGitIdentity(sandboxHome);
   if (!hiddenSettingsReset) markHiddenSettingsReset(sandboxHome);
   if (ownerApprovedSeed) recordSeededApprovals(sandboxHome);
@@ -720,6 +735,11 @@ export async function launchSandboxed(electron, sandboxHome, { env = {}, profile
     args: [...(options.executablePath ? [] : [appDir]), `--user-data-dir=${path.join(sandboxHome, profile)}`, ...KEYCHAIN_ARGS, ...RENDERING_ARGS],
     env: withSandboxPath({ ...inheritable(process.env), ...sandboxXdg(sandboxHome), PATH: sandboxPath(sandboxHome), DOROTHY_TAILSCALE_BIN: writeFakeTailscale(sandboxHome), ...env, ...windowsHome(sandboxHome), HOME: sandboxHome, CFFIXED_USER_HOME: sandboxHome }, env),
   });
+  if (finir) {
+    // The last token its programs renewed is learned once they have stopped.
+    const close = app.close.bind(app);
+    app.close = async () => { try { return await close(); } finally { finir(); } };
+  }
   // A spec that listens to the app from its first moment: its start does not wait for the questions below.
   onLaunch?.(app);
   // What the app inherited, checked the way its folders are below: a run
@@ -734,7 +754,7 @@ export async function launchSandboxed(electron, sandboxHome, { env = {}, profile
     throw new Error(`the app inherited the caller's ${leaked.join(', ')}; launchSandboxed hands it nothing of that family`);
   }
   watchSlowClose(app);
-  if (process.env.E2E_TRACE === 'on') await traceApp(app);
+  if (process.env.E2E_TRACE === 'on' && !essaiReel()) await traceApp(app);
   const landed = await app.evaluate(({ app: running }, names) => Object.fromEntries([
     ...names.map(name => {
       try {
@@ -1044,6 +1064,7 @@ export async function removeHome(dir, roots = sandboxRoots()) {
   if (!real.some((root) => where.startsWith(root + path.sep))) {
     throw new Error(`removeHome: ${dir} is not inside a folder the specs make their sandboxes in (${real.join(', ')}): nothing was removed`);
   }
+  if (essaiReel()) apprendreSecrets(dir);
   for (let attempt = 1; ; attempt++) {
     try {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -1099,10 +1120,17 @@ export async function settleFleet(app, { cwd = process.cwd(), statuses = SWEEP_S
 export function recordValues(values) {
   const file = test.info().outputPath('values.json');
   const kept = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
-  fs.writeFileSync(file, JSON.stringify({ ...kept, ...values }, null, 2));
+  const all = { ...kept, ...values };
+  fs.writeFileSync(file, JSON.stringify(essaiReel() ? masquer(all) : all, null, 2));
 }
 
+/** On a real account, the text of the page: a token could show in a picture, where nothing can look for it. */
 export async function stepShot(page, name) {
+  if (essaiReel()) {
+    const shown = await page.evaluate(() => document.body.innerText);
+    fs.writeFileSync(test.info().outputPath(`${name}.txt`), porteUnJeton(shown) ? '(non garde : il porte un jeton)' : redactSecrets(shown));
+    return;
+  }
   await page.screenshot({ path: test.info().outputPath(`${name}.png`) });
 }
 

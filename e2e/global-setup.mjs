@@ -24,15 +24,7 @@ export default async function globalSetup(config) {
   const runDir = config.projects[0]?.outputDir ?? process.env.E2E_RUN_DIR;
   if (runDir) {
     fs.mkdirSync(runDir, { recursive: true });
-    const shaping = ['E2E_PORT_OFFSET', 'E2E_TRACE', 'E2E_LIVE', 'DOROTHY_DEV_URL'].filter(name => process.env[name]).map(name => `${name}=${process.env[name]}`);
-    let commit = 'unknown';
-    try { commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* not a checkout */ }
-    fs.writeFileSync(path.join(runDir, 'command.txt'), [
-      `# commit ${commit}, ${new Date().toISOString()}`,
-      'npx tsc -p electron/tsconfig.json',
-      [...shaping, 'npx playwright', ...process.argv.slice(2)].join(' '),
-      '',
-    ].join('\n'));
+    writeCommand(runDir, process.argv.slice(2));
     console.log(`[e2e] run directory: ${runDir}`);
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-e2e-page-errors-'));
@@ -41,6 +33,28 @@ export default async function globalSetup(config) {
     fs.rmSync(dir, { recursive: true, force: true });
     restoreTemp();
   };
+}
+
+/**
+ * command.txt. A run on a real account keeps the names of its options and its tests, and says that a value was there: any of
+ * them could be a key. (E2E_REEL is read here: essais-reels.mjs, which the config loads first, would come without its exports.)
+ */
+export function writeCommand(runDir, args) {
+  const real = process.env.E2E_REEL === '1';
+  const said = arg => {
+    if (!real || arg === 'test' || /^--[\w-]*$|^-\w$/.test(arg) || /^[\w./\\-]+\.(?:spec|test)\.[cm]?[jt]sx?(?::\d+){0,2}$/.test(arg)) return arg;
+    return `${arg.match(/^--[\w-]+=|^-\w(?=.)/)?.[0] ?? ''}<value>`;
+  };
+  const shaping = ['E2E_PORT_OFFSET', 'E2E_TRACE', 'E2E_LIVE', 'DOROTHY_DEV_URL'].filter(name => process.env[name])
+    .map(name => `${name}=${real && name === 'DOROTHY_DEV_URL' ? '<value>' : process.env[name]}`);
+  let commit = 'unknown';
+  try { commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* not a checkout */ }
+  fs.writeFileSync(path.join(runDir, 'command.txt'), [
+    `# commit ${commit}, ${new Date().toISOString()}`,
+    'npx tsc -p electron/tsconfig.json',
+    [...shaping, 'npx playwright', ...args.map(said)].join(' '),
+    '',
+  ].join('\n'));
 }
 
 /**

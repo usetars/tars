@@ -400,6 +400,8 @@ const REFILL_SLACK = 8;
  * look is a stat and a tail read of one file.
  */
 export const FIELD_PROBE_MS = 1000;
+/** The longest a message waits behind a command Tars typed (WriteOrigin.settles). */
+const COMMAND_SETTLE_MS = 30_000;
 
 /** How long a message waits behind a dialog before the person is told once. */
 export const DIALOG_HOLD_ALERT_MS = 2 * 60_000;
@@ -718,6 +720,11 @@ export interface WriteOrigin {
    */
   gesture?: boolean;
   /**
+   * A command that may take the CLI's field away while it runs (services/tools-come-back.ts): what comes behind it
+   * waits for the command's record (setFieldProbe), COMMAND_SETTLE_MS at most.
+   */
+  settles?: boolean;
+  /**
    * Called once, if the message has to wait for a person: somebody is typing
    * in the field, or left something there Tars cannot put back. Not when it
    * only waits a moment for Tars's own previous write, which ends by itself.
@@ -779,6 +786,8 @@ interface Waiting {
  */
 interface TerminalInput {
   draft: Draft;
+  /** When a command that settles went in (WriteOrigin.settles), until it is over. */
+  settlingSince?: number;
   /** When a key was last typed in, or 0 for a terminal nobody has touched. */
   lastKeyAt: number;
   /**
@@ -1379,6 +1388,14 @@ function pump(ptyProcess: pty.IPty): void {
     return;
   }
 
+  // A command Tars typed may still run, its panel where the field was: what comes next waits for it (WriteOrigin.settles).
+  const owner = state.agentId ?? terminalOwner.get(ptyProcess) ?? '';
+  if (state.settlingSince && Date.now() - state.settlingSince < COMMAND_SETTLE_MS && (fieldProbe?.(owner) ?? 0) < state.settlingSince) {
+    state.timer = setTimeout(() => { state.timer = undefined; pump(ptyProcess); }, FIELD_PROBE_MS);
+    return;
+  }
+  state.settlingSince = undefined;
+
   // Asked again now: the CLI may have stopped while the message waited, and
   // the shell would run what is typed. Nothing goes; each sender is told.
   if (cliProbe && !cliProbe(ptyProcess)) {
@@ -1422,6 +1439,7 @@ function takeField(ptyProcess: pty.IPty, state: TerminalInput, item: Waiting): v
   // A command a gesture made runs in the CLI: no turn, and nothing of what the CLI is owed reaches its model by it.
   const command = !!item.origin?.gesture && isCommandLine(item.data);
   const opensTurn = !inTurn && !command;
+  if (item.origin?.settles) state.settlingSince = Date.now();
 
   // What the CLI may have put back after a cut turn: Tars's own message, no longer.
   if (refilled !== undefined) write(ptyProcess, state, '\x7f'.repeat(refilled + REFILL_SLACK));

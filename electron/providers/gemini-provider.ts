@@ -1,7 +1,7 @@
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
-import { execCliSync, cliFailureText, CliNotRunnableError } from './cli-exec';
+import { execCli, cliFailureText, CliNotRunnableError, MCP_COMMAND } from './cli-exec';
 import type { AppSettings } from '../types';
 import { keyEnvFor } from '../services/cli-keys';
 import { DATA_DIR } from '../constants';
@@ -216,17 +216,14 @@ export class GeminiProvider implements CLIProvider {
   async registerMcpServer(name: string, command: string, args: string[]): Promise<void> {
     // Try gemini mcp add first (proper CLI registration)
     try {
-      // execFileSync passes argv as a structured array, so name/command/args are
+      // execCli passes argv as a structured array, so name/command/args are
       // never seen by a shell. The previous form wrapped each arg in double
       // quotes and handed the whole line to execSync (/bin/sh -c), where
       // $(...) and backticks inside an argument are still expanded - and one of
       // those args is `tasmaniaServerPath` straight out of app-settings.json.
-      // execCliSync resolves the name first: on Windows gemini is an npm
+      // execCli resolves the name first: on Windows gemini is an npm
       // gemini.cmd, which a bare name never finds.
-      execCliSync('gemini', ['mcp', 'add', '-s', 'user', name, command, ...args], {
-        encoding: 'utf-8',
-        stdio: 'pipe',
-      });
+      await execCli('gemini', ['mcp', 'add', '-s', 'user', name, command, ...args], MCP_COMMAND);
       console.log(`[gemini] Registered MCP server ${name} via gemini mcp add`);
       return;
     } catch (err) {
@@ -261,14 +258,11 @@ export class GeminiProvider implements CLIProvider {
   async removeMcpServer(name: string): Promise<void> {
     // Try gemini mcp remove first
     try {
-      // execFileSync, for the same reason the add path above uses it: a shell
+      // execCli, for the same reason the add path above uses it: a shell
       // string here would expand $(...) and backticks inside the name. The add
       // path was fixed and its sibling a few lines below was not, which is the
       // whole shape of this bug class.
-      execCliSync('gemini', ['mcp', 'remove', '-s', 'user', name], {
-        encoding: 'utf-8',
-        stdio: 'pipe',
-      });
+      await execCli('gemini', ['mcp', 'remove', '-s', 'user', name], MCP_COMMAND);
     } catch (err) {
       // Not registered is fine; a gemini that cannot be started is said.
       if (err instanceof CliNotRunnableError) console.warn(`[gemini] gemini mcp remove not run: ${err.message}`);

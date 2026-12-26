@@ -2894,7 +2894,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
   // GET /api/agents/:id/worktree-folders: the folders of the agent's project's .worktrees, each with its kind
   // (worktree, clone, folder, link), its branch and the agents in it, as the window's field lists them
   // (core/agent-worktree.ts, agent:worktree-folders). Read only; its own project's agents only.
-  app_.get(/^\/api\/agents\/([^/]+)\/worktree-folders$/, (req, sendJson) => {
+  app_.get(/^\/api\/agents\/([^/]+)\/worktree-folders$/, async (req, sendJson) => {
     const driver = resolveDriver(req, sendJson);
     if (!driver) return;
     const agent = agents.get(req.params.id);
@@ -2906,7 +2906,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       sendJson({ error: `${envelopeValue(agent.name || agent.id)} belongs to another project: an agent reads the worktrees of its own project only.`, code: 'other_project' }, 403);
       return;
     }
-    sendJson({ folders: listWorktreeFolders(agent.projectPath, Array.from(agents.values()).filter(a => a.projectPath === agent.projectPath)) });
+    sendJson({ folders: await listWorktreeFolders(agent.projectPath, Array.from(agents.values()).filter(a => a.projectPath === agent.projectPath)) });
   });
 
   // POST /api/agents/:id/checkpoint, `{ line }`: the line an agent writes

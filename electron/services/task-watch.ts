@@ -3,7 +3,7 @@ import { DATA_DIR, privatePath } from '../constants';
 import { agents } from '../core/agent-manager';
 import { hasOrchestratorPowers } from '../core/agent-role';
 import { agentStatusEmitter } from './agent-events';
-import { pendingBackgroundWork } from './agent-truth';
+import { pendingBackgroundWork, readBackgroundAhead } from './agent-truth';
 import { createTaskLedger, endingOf, setLiveTaskLedger, liveTaskLedger, type TaskRecord } from './task-ledger';
 import { tellDelegationCut } from './agent-watch';
 import { ownTranscriptTasks, readTaskCosts, selectTasks, taskReport, terminalTaskUsage, withDescendants, type TaskQuery, type TaskReport } from './task-cost';
@@ -23,6 +23,9 @@ export const TASK_TEXT_FILE = privatePath('task-texts.jsonl');
 export const TASK_RESULT_FILE = privatePath('task-results.jsonl');
 
 function onFleetChange(agentId: string): void {
+  // While it works, so that its rest, read below and by agent-watch.ts, reads only what the turn added.
+  const working = agents.get(agentId);
+  if (working?.status === 'running') void readBackgroundAhead(working);
   const ledger = liveTaskLedger();
   const task = ledger?.openTaskOf(agentId);
   if (!ledger || !task) return;

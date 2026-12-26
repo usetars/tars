@@ -246,6 +246,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('agent:message-waiting', listener);
       return () => ipcRenderer.removeListener('agent:message-waiting', listener);
     },
+    toolsStates: () => ipcRenderer.invoke('agent:toolsStates'),
+    toolsRetry: (id: string) => ipcRenderer.invoke('agent:toolsRetry', id),
+    onTools: (callback: (tools: { agentId: string; state: 'waiting' | 'cut' | 'unknown' | null }) => void) => {
+      const listener = (_: unknown, data: unknown) => callback(data as Parameters<typeof callback>[0]);
+      ipcRenderer.on('agent:tools', listener);
+      return () => ipcRenderer.removeListener('agent:tools', listener);
+    },
     /**
      * Restart the agent's CLI now, continuing its conversation. What a panel's
      * `restart` calls: a stop then a start begins a new conversation.
@@ -532,6 +539,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('leadsAnswerWorkers:get'),
     set: (on: boolean) =>
       ipcRenderer.invoke('leadsAnswerWorkers:set', on),
+  },
+
+  // The owner's switch, agents are told of a red CI, a project at a time (each off by default): its own channel, in
+  // ~/.tars-private.
+  redCiAlerts: {
+    get: () =>
+      ipcRenderer.invoke('redCiAlerts:get'),
+    set: (projectPath: string, on: boolean) =>
+      ipcRenderer.invoke('redCiAlerts:set', projectPath, on),
   },
 
   appSettings: {
@@ -1017,6 +1033,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Updates
   updates: {
     check: () => ipcRenderer.invoke('app:checkForUpdates'),
+    lastCheckFailed: () => ipcRenderer.invoke('app:lastUpdateCheckFailed'),
     download: () => ipcRenderer.invoke('app:downloadUpdate'),
     quitAndInstall: () => ipcRenderer.invoke('app:quitAndInstall'),
     openExternal: (url: string) => ipcRenderer.invoke('app:openExternal', url),
@@ -1025,10 +1042,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('app:update-available', listener);
       return () => ipcRenderer.removeListener('app:update-available', listener);
     },
-    onUpdateNotAvailable: (callback: (info: { currentVersion: string; latestVersion: string }) => void) => {
+    onUpdateNotAvailable: (callback: (info: { currentVersion: string; latestVersion: string; noFileFor?: string }) => void) => {
       const listener = (_: unknown, info: Parameters<typeof callback>[0]) => callback(info);
       ipcRenderer.on('app:update-not-available', listener);
       return () => ipcRenderer.removeListener('app:update-not-available', listener);
+    },
+    onUpdateCheckFailed: (callback: () => void) => {
+      const listener = () => callback();
+      ipcRenderer.on('app:update-check-failed', listener);
+      return () => ipcRenderer.removeListener('app:update-check-failed', listener);
     },
     onDownloadProgress: (callback: (progress: { percent: number; bytesPerSecond: number; transferred: number; total: number }) => void) => {
       const listener = (_: unknown, progress: Parameters<typeof callback>[0]) => callback(progress);
@@ -1192,11 +1214,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     detectShells: () => ipcRenderer.invoke('desktop:detectShells'),
     setTitleBarOverlay: (colours: { color: string; symbolColor: string }) =>
       ipcRenderer.invoke('desktop:setTitleBarOverlay', colours),
-  },
-
-  // "Send a diagnostic": the last 24 hours of health samples, once (handlers/diagnostic-handlers.ts).
-  diagnostic: {
-    send: () => ipcRenderer.invoke('diagnostic:send'),
   },
 
   // The last error report's answer (2.0.4): for Settings' line beside the switch.

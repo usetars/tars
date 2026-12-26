@@ -2,6 +2,7 @@ import { safeGit } from '../utils/safe-git';
 import * as fs from 'fs';
 import * as path from 'path';
 import { execFileHeld } from '../core/held-exec';
+import { oneGhAtATime } from '../core/gh-queue';
 import { privatePath } from '../constants';
 import { writeSecretFileSync } from '../utils/secret-file';
 import { reportEvent, type ReportEvent } from './event-reports';
@@ -153,12 +154,18 @@ export function githubRepoOf(url: string | undefined): string | undefined {
  * gh and git, found where a shell would find them: Tars opened from the Dock
  * or Finder has /usr/bin:/bin:/usr/sbin:/sbin for a PATH, and gh lives in
  * /opt/homebrew/bin, so every poll failed there, silently (the Audit's gate
- * of #234).
+ * of #234). One at a time (core/gh-queue.ts).
  */
-const run = (file: string, args: string[], cwd?: string) => new Promise<string>((resolve, reject) => {
-  execFileHeld(file, args, { cwd, timeout: 20_000, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, PATH: buildFullPath() } },
-    (err, stdout) => (err ? reject(err) : resolve(String(stdout))));
-});
+const run = (file: string, args: string[], keepAnswer = false) => oneGhAtATime(() => new Promise<string>((resolve, reject) => {
+  execFileHeld(file, args, { timeout: 20_000, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, PATH: buildFullPath() } },
+    (err, stdout) => (err && !(keepAnswer && String(stdout ?? '').trim().startsWith('{')) ? reject(err) : resolve(String(stdout))));
+}));
+
+/**
+ * A read for the CI watch (services/ci-watch.ts), in the same line. Its JSON is kept even when gh exits with an error:
+ * `gh api graphql` does so when one repository of several is gone, and still prints what it read of the others.
+ */
+export const readGhAnswer = (args: string[]): Promise<string> => run(ghBinary, args, true);
 
 /**
  * One poll of the GitHub repositories of these projects. Each event goes under

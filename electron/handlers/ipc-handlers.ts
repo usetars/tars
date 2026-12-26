@@ -25,7 +25,7 @@ import { agentProgram, newPaths, newProgramQuestion, programsKnown, type AllowNe
 import { detectedPrograms } from './cli-paths-handlers';
 import { openTerminal } from '../utils/open-terminal';
 import { openExternalUrl, OPENS_HTTPS } from '../utils/external-url';
-import { checkForUpdates, downloadUpdate, quitAndInstall } from '../services/update-checker';
+import { checkForUpdates, downloadUpdate, lastCheckFailed, quitAndInstall } from '../services/update-checker';
 import { registerMemoryHandlers } from './memory-handlers';
 import { registerObsidianHandlers } from './obsidian-handlers';
 import { registerGwsHandlers } from './gws-handlers';
@@ -56,6 +56,7 @@ import { notOfferedRefusal } from '../providers/not-offered';
 import { planModeRefusal } from '../providers/plan-mode';
 import { endpointAutoRefusal } from '../providers/endpoint-auto';
 import { withoutRetiredSettings } from '../services/telegram-retired';
+import { retryTools, toolsStates } from '../services/tools-come-back';
 import { messagesWaiting, oweToFirstMessage, writeHumanInput, writeWindowLine, writeWindowRaw } from '../core/pty-manager';
 import { killPty } from '../core/pty-kill';
 import { agentStatusOnExit, refuseWhileQuitting } from '../core/quit-state';
@@ -109,6 +110,7 @@ import { bindOnWindowName } from '../services/default-correctors';
 import { setFirstTask, spendFirstTask, withFirstTask } from '../core/first-task';
 import { agentInbox } from '../services/agent-inbox';
 import { registerChromeSwitchHandlers } from '../services/chrome-without-asking';
+import { registerCiSwitchHandlers } from '../services/ci-watch';
 
 /**
  * Normalize a JIRA domain value to a full hostname.
@@ -211,6 +213,8 @@ export function registerIpcHandlers(deps: IpcHandlerDependencies): void {
   registerChromeSwitchHandlers(ipcMain);
   // The owner's switch, leads answer their workers' questions (BAC-906): its own channel, kept in ~/.tars-private.
   registerLeadsSwitchHandlers(ipcMain);
+  // The owner's switch, agents are told of a red CI, a project at a time: its own channel, kept in ~/.tars-private.
+  registerCiSwitchHandlers(ipcMain);
   registerTrayHandlers(deps);
   registerTracesHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, writeAppSettings: deps.writeAppSettings, bindEndpointProxy: ensureEndpointProxy });
   // The load window (trace feature C3): its approval and the owner's grants, reached from the window alone.
@@ -1384,6 +1388,10 @@ function registerAgentHandlers(deps: IpcHandlerDependencies, allowNewPrograms: A
    */
   ipcMain.handle('agent:messagesWaiting', async () => ({ success: true, waiting: messagesWaiting() }));
 
+  /** The agents whose tools are not known to work after an absence of Tars, and the window's button (services/tools-come-back.ts). */
+  ipcMain.handle('agent:toolsStates', async () => ({ success: true, agents: toolsStates() }));
+  ipcMain.handle('agent:toolsRetry', async (_event, id: string) => retryTools(id));
+
   /**
    * The restarts waiting to apply a changed model, effort or other launch
    * setting, and what each waits on. The same state `agent:restart-pending`
@@ -2026,8 +2034,9 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies, allowNewProgr
   // claude:getData. `daily` and `oldest` cover the whole file whatever
   // sinceDays says, so the page can cut the same window from them as from the
   // transcripts' days. A row's costKnown says whether its cost is all known.
-  ipcMain.handle('usage:by-provider', async (_event, { sinceDays }: { sinceDays?: number } = {}) =>
-    usageWithTerminalTasks(sinceDays));
+  // One reading at a time, one per period, as usage:tasks below.
+  const readByProvider = oneReadingAtATime((sinceDays: number | undefined) => usageWithTerminalTasks(sinceDays), (sinceDays) => String(sinceDays));
+  ipcMain.handle('usage:by-provider', async (_event, { sinceDays }: { sinceDays?: number } = {}) => readByProvider(sinceDays));
 
   // What each task cost, with who handed it over and the tasks handed on from
   // it, priced from the transcripts when asked (services/task-watch.ts).
@@ -2367,6 +2376,8 @@ function registerUpdateHandlers(): void {
   ipcMain.handle('app:checkForUpdates', async () => {
     return checkForUpdates();
   });
+
+  ipcMain.handle('app:lastUpdateCheckFailed', async () => lastCheckFailed());
 
   ipcMain.handle('app:downloadUpdate', async () => {
     return downloadUpdate();

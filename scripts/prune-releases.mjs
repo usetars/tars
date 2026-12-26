@@ -126,7 +126,7 @@ export function sha256Of(path) {
  * harmless mistake while reading it as "published" would not be.
  */
 export async function publicationOf(version, repo, files) {
-  const r = await run('gh', ['release', 'view', `v${version}`, '--repo', repo, '--json', 'assets']);
+  const r = await run('gh', ['release', 'view', `v${version}`, '--repo', repo, '--json', 'isDraft,assets']);
   if (r.missing) return { status: 'unknown', reason: 'gh is not installed' };
   if (r.code !== 0) {
     if (/release not found/i.test(r.stderr)) return { status: 'unpublished', reason: `there is no release v${version} on ${repo}` };
@@ -134,12 +134,14 @@ export async function publicationOf(version, repo, files) {
   }
 
   let assets;
+  let isDraft;
   try {
-    assets = JSON.parse(r.stdout).assets;
+    ({ assets, isDraft } = JSON.parse(r.stdout));
   } catch {
     return { status: 'unknown', reason: 'gh did not answer with JSON' };
   }
   if (!Array.isArray(assets)) return { status: 'unknown', reason: 'gh listed no assets' };
+  if (isDraft !== false) return { status: 'unpublished', reason: `v${version} on ${repo} is a draft, which nobody can download` };
 
   for (const kind of ['dmg', 'zip']) {
     const local = files.find(f => f.endsWith(`.${kind}`));
