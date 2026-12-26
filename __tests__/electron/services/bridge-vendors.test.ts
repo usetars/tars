@@ -34,6 +34,8 @@ import type { AddressInfo } from 'net';
  * W16. Of two addresses that both refuse, the one that said why is not the one told.
  * W18. A connection cut in the middle of an answer leaves the agent with no word of it.
  * W17. A stream whose lines end in CRLF, which the format allows, is read as nothing.
+ * W21. A whole answer is told as an error: its last piece holds an empty message, or some word after the end it announced.
+ *      Or an empty message, with no word of an answer, leaves the agent silent.
  */
 
 const TOKEN = 'b'.repeat(64);
@@ -492,6 +494,29 @@ describe('what an agent is told when a service gives no answer', () => {
     // The count of tokens that ends a stream has no choice either, and is no error.
     says = { [at]: { body: `${words}data: {"choices":[],"usage":{"completion_tokens":3}}\n\ndata: [DONE]\n\n`, type: 'text/event-stream' } };
     expect(events((await streamed('nvidia')).text).at(-1)).toMatchObject({ event: 'message_stop' });
+  });
+
+  it.each([
+    ['an empty message', '{"message":"","usage":{"completion_tokens":3}}'],
+    ['an empty message and an empty list of choices', '{"choices":[],"message":"","usage":{"completion_tokens":3}}'],
+    ['a word on how it went', '{"message":"success","usage":{"completion_tokens":3}}'],
+  ])('W21. an answer whose last piece holds %s ends as any other', async (_what, last) => {
+    says = { [chat(ONE_ADDRESS[0][2])]: {
+      body: `data: {"choices":[{"delta":{"content":"Hello"}}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: ${last}\n\ndata: [DONE]\n\n`,
+      type: 'text/event-stream',
+    } };
+    const { text } = await streamed('nvidia');
+    expect(text).not.toContain('event: error');
+    expect(events(text).at(-1)).toMatchObject({ event: 'message_stop' });
+    expect(text).toContain('"output_tokens":3');
+  });
+
+  it('W21. an empty message ends an answer that announced no end, and is told when no answer came', async () => {
+    const at = chat(ONE_ADDRESS[0][2]);
+    says = { [at]: { body: 'data: {"choices":[{"delta":{"content":"Hello"}}]}\n\ndata: {"message":""}\n\ndata: [DONE]\n\n', type: 'text/event-stream' } };
+    expect(events((await streamed('nvidia')).text).at(-1)).toMatchObject({ event: 'message_stop' });
+    says = { [at]: { body: 'data: {"message":""}\n\ndata: [DONE]\n\n', type: 'text/event-stream' } };
+    expect(events((await streamed('nvidia')).text).at(-1)).toMatchObject({ event: 'error' });
   });
 
   it('W18. a connection cut in the middle of an answer is told, streamed or not', async () => {
