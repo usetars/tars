@@ -66,6 +66,11 @@ test('every recorded session is kept until the owner confirms, with the count, t
   // A sweep asked now, and waited for: the start's own is done or joined by then.
   const sweep = () => app!.evaluate(async (_e, r) => { await process.mainModule!.require(r).sweepTraces(); }, runtime);
   const sessions = async () => (await api<{ sessions: Array<{ traceId: string }> }>('list', {})).sessions.map(s => s.traceId).sort();
+  // The page opens on the last 7 days; the two older sessions are under `all`.
+  const showAll = async () => {
+    await expect(page.locator('[data-trace-session]').first(), 'the page has read the sessions').toBeVisible({ timeout: 60_000 });
+    await page.getByRole('radiogroup', { name: 'Started' }).getByRole('radio', { name: 'all', exact: true }).click();
+  };
   const onDisk = () => (JSON.parse(fs.readFileSync(settingsFile, 'utf8')) as { traces: Settings }).traces;
   const ALL = ['ended-1-day', 'ended-20-days', 'ended-40-days'];
 
@@ -100,6 +105,7 @@ test('every recorded session is kept until the owner confirms, with the count, t
     await start(2);
     await sweep();
     expect(await sessions(), 'after the next start').toEqual(ALL);
+    await showAll();
     await expect(page!.locator('[data-trace-session]')).toHaveCount(3, { timeout: 60_000 });
     await stepShot(page!, '01-all-kept');
     const saved = fs.readFileSync(settingsFile, 'utf8');
@@ -129,6 +135,7 @@ test('every recorded session is kept until the owner confirms, with the count, t
     keep({ done, afterConfirmed: await sessions(), diskAfterConfirmed: onDisk(), pageErrors: errors });
     expect(done).toMatchObject({ ok: true, settings: { keepAll: false, capBytes: BYTES, retentionDays: 9 } });
     expect(await sessions(), 'confirmed').toEqual(['ended-1-day']);
+    await showAll();
     await expect(page!.locator('[data-trace-session]')).toHaveCount(1, { timeout: 60_000 });
     await stepShot(page!, '02-confirmed');
     expect(errors, errors.join('\n')).toEqual([]);

@@ -19,7 +19,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * - The Dashboard's panel: Retry on the second becomes Restart, which restarts it; the line goes with its new session.
  * - The Chat's row, Build Worker's session open: a cut that comes while the page is open, its button once the row is
  *   open, then no line. Its CLI is a stand-in named `claude` that registers its session through Tars's own hook.
- * - An agent in error keeps its own reason.
+ * - An agent in error keeps its own reason. It fails once Tars is up: a start of Tars puts every agent that was in error at rest.
  *
  * The artefact: the lines read at each step and the calls the double had in values.json, a screenshot of each, the trace.
  */
@@ -59,7 +59,7 @@ test('an agent whose tools are cut says so on its card, its panel and its chat, 
   fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([
     agent('build', 'Build Worker', { cliPath: cli }), agent('docs', 'Docs Worker', { provider: 'codex' }),
     agent('research', 'Research Worker', { provider: 'gemini' }),
-    agent('broken', 'Broken Worker', { status: 'error', error: 'Not logged in' }),
+    agent('broken', 'Broken Worker'),
   ], null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
@@ -94,6 +94,9 @@ test('an agent whose tools are cut says so on its card, its panel and its chat, 
       });
       ipcMain.handle('agent:toolsRestart', (_e, id: string) => { double.calls.push(`restart ${id}`); return { success: true }; });
     });
+    await app.evaluate((_electron, manager) => {
+      Object.assign(process.mainModule!.require(manager).agents.get('broken'), { status: 'error', error: 'Not logged in' });
+    }, path.resolve('electron', 'dist', 'core', 'agent-manager.js'));
     /** The event as the main process sends it; null is the tools back. */
     const push = (agentId: string, state: State | null) => app.evaluate(({ BrowserWindow }, told) => {
       const { states } = (globalThis as G).toolsDouble;
