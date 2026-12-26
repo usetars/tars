@@ -69,7 +69,8 @@
  * what main holds and is made again.
  *
  * One option at a time, and an unknown one is refused: it used to be ignored,
- * and a mistyped one would have built and published.
+ * and a mistyped one would have built and published. So is one of these three
+ * typed without the two dashes, which npm keeps for itself.
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -87,8 +88,8 @@ import {
 import { finishDmg, preflight as macPreflight, Refusal, verifyQuarantined } from './mac-signing.mjs';
 import { verifyHardening } from './packaged-hardening.mjs';
 import {
-  commands, compareAssets, compareByHand, fingerprints, firstLine, ghJson, lookAt, readBack, tagExists, theFilesBuilt,
-  whatIsThere, withCopies, withoutTokens,
+  commands, compareAssets, compareByHand, fingerprints, firstLine, ghJson, lookAt, readBack, refuseKeptByNpm, tagExists,
+  theFilesBuilt, whatIsThere, withCopies, withoutTokens,
 } from './release-files.mjs';
 import { checkFreshness, stillFresh } from './release-freshness.mjs';
 
@@ -542,7 +543,9 @@ function publicBut(err, { repo, tag, head, files }) {
       : compareByHand({ repo, tag, head, files }));
 }
 
-const OPTIONS = ['--dry-run', '--build-only', '--publish-built'];
+/** Each option as it is typed, with what it takes. */
+const USAGES = ['--dry-run', '--build-only', '--publish-built <fingerprint>'];
+const OPTIONS = USAGES.map(usage => usage.split(' ')[0]);
 
 export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), log: print = console.log, signing = MAC_SIGNING, freshness = checkFreshness } = {}) {
   // Every line goes through here: what gh or git prints may hold a token.
@@ -552,9 +555,10 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
   const publishBuilt = argv.includes('--publish-built');
   const fingerprint = argv[0] === '--publish-built' && /^[0-9a-f]{64}$/.test(argv[1] ?? '') ? argv[1] : undefined;
   try {
+    refuseKeptByNpm({ argv, usages: USAGES, npmRun: 'npm run release', script: 'scripts/release.mjs' });
     const options = fingerprint ? [argv[0], ...argv.slice(2)] : argv;
     const unknown = options.find(arg => !OPTIONS.includes(arg));
-    if (unknown !== undefined) throw new Refusal(`unknown option ${unknown}: it takes ${OPTIONS.join(', ')} <fingerprint>, or nothing for the whole release`);
+    if (unknown !== undefined) throw new Refusal(`unknown option ${unknown}: it takes ${USAGES.join(', ')}, or nothing for the whole release`);
     if (options.length > 1) throw new Refusal(`${argv.join(' ')}: one at a time`);
     if (publishBuilt && !fingerprint) throw new Refusal('--publish-built takes the fingerprint --build-only printed, the sha256 of its record');
 
