@@ -28,9 +28,13 @@ export function nextRecordingPaused(paused: boolean, free: number | null): boole
 const gb = (bytes: number): string => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`);
 const time = (ms: number): string => new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-/** The words of a moment, for the system's notification, and the stop's for the user's phone. */
+/**
+ * The words of a moment, for the system's notification, and the stop's for the user's phone. Rounded, the space of a stop
+ * is never the one it waits for.
+ */
 export function recordingNotice(state: RecordingState, moment: RecordingMoment): { title: string; body: string } {
-  const free = gb(state.freeBytes ?? 0);
+  const bytes = state.freeBytes ?? 0;
+  const free = gb(moment.kind === 'paused' ? Math.min(bytes, state.resumeBytes - 0.1 * 1024 ** 3) : bytes);
   return moment.kind === 'paused'
     ? { title: 'Session recording stopped', body: `Only ${free} is free on this disk. Your agents keep working, but their sessions are not recorded until ${gb(state.resumeBytes)} is free.` }
     : { title: 'Session recording is back', body: `${free} is free on this disk. Sessions were not recorded from ${time(moment.since)} to ${time(moment.at)}.` };
