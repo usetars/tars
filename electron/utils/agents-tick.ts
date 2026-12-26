@@ -7,6 +7,7 @@ import { cliRunningIn } from '../core/agent-pty';
 import { leftFullscreenIn } from '../core/terminal-mirror';
 import { launchesPending, sessionStarting, setLaunchListener } from '../core/agent-launch';
 import { publishedWaitingOn } from './waiting-on';
+import { outageLine } from '../services/model-wait';
 import { publishedWaking } from '../core/agent-asleep';
 import type { AgentStatus, AgentWaitingOn, AgentWaking } from '../types';
 
@@ -108,7 +109,7 @@ export function buildTickPayload(): AgentTickItem[] {
         status: a.status,
         displayStatus: deriveDisplayStatus(a, waking),
         statusLine: (a as AgentStatus & { statusLine?: string }).statusLine || '',
-        currentTask: a.currentTask || '',
+        currentTask: outageLine(a) ?? (a.currentTask || ''),
         projectName: a.projectPath ? path.basename(a.projectPath) : '',
         lastActivity: a.lastActivity,
         statusSince: a.statusSince,

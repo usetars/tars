@@ -9,7 +9,7 @@ const REFUSALS = new Set(['server_error', 'rate_limit', 'authentication_failed',
 const TASKS_OWN = new Set(['invalid_request', 'max_output_tokens', 'model_not_found', 'MessageOutputLengthError', 'ContextOverflowError']);
 
 const LIMIT = /hit your [\w ]*limit|usage limit|spend(?:ing)? limit|quota exceeded|insufficient[_ ]quota|credit balance/i;
-const NETWORK = /\bE(?:CONNREFUSED|CONNRESET|NOTFOUND|TIMEDOUT|AI_AGAIN|NETUNREACH|HOSTUNREACH)\b|unable to connect|can't reach the api|no internet route|couldn't connect through|connection (?:error|failed|refused|dropped|lost)|request timed out|no response from api|fetch failed|stream disconnected|error sending request|endpoint_unreachable/i;
+const NETWORK = /\bE(?:CONNREFUSED|CONNRESET|NOTFOUND|TIMEDOUT|AI_AGAIN|NETUNREACH|HOSTUNREACH)\b|unable to connect|can't reach the api|no internet route|couldn't connect through|connection (?:error|failed|refused|dropped|lost)|request timed out|no response from api|fetch failed|stream disconnected|error sending request|endpoint_unreachable|endpoint could not be reached/i;
 const REFUSED = /(?:^|api error:? |http |status(?: code)?:? )(?:401|403|429|5\d\d)\b|overloaded|at capacity|rate limit|too many requests|service unavailable/i;
 
 export function modelFailureOf(kind: string | undefined, message: string | undefined): ModelFailure | null {

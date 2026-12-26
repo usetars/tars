@@ -13,6 +13,8 @@ export const CHANGELOG: Release[] = [
     updates: [
       'Tars now asks you before it saves a new program for your agents to run: a tool server, the path of a command-line tool, or a folder to look for programs in. Cancel saves nothing. A program you already use, or that Tars finds on your computer, is saved without a question.',
       'When an agent\'s model stops answering, because the network is cut, its server refuses or your account is at its limit, the tasks waiting for that agent now stay in its queue, in order, instead of failing one after the other. They go on once the model answers, or when you press resume.',
+      'An agent cut by a network outage now goes on with its work by itself once its model answers again, on the same task and in the same conversation. Until then its card says that it waits for the network, instead of showing an error. It never does so over a text you began, nor after you wrote to it or stopped it.',
+      'An agent that failed and works again no longer keeps showing its error.',
       'Electron is updated to 44.13.3.',
     ],
   },
