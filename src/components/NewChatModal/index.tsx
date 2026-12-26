@@ -362,8 +362,11 @@ export default function NewChatModal({
           savedPrompt: prompt.trim() || null,
           role: isOrchestrator ? 'orchestrator' : 'worker',
           cliPath: cliPath || null,
-          endpointId: runsOnEndpoints(provider) ? endpointChoice.endpointId : null,
-          traces: endpointChoice.traces,
+          // Its server only when the person moved it: left out, the agent keeps the one it is on, whichever program runs it.
+          ...(endpointChoice.endpointId !== (editAgent.endpointId ?? null) ? {
+            endpointId: runsOnEndpoints(provider) ? endpointChoice.endpointId : null,
+            traces: endpointChoice.traces,
+          } : {}),
         });
         if (result === false) return;
         if (result && typeof result === 'object' && 'error' in result) {
