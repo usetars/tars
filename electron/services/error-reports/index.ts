@@ -37,7 +37,7 @@ import { errorReportsAvailable } from '../../platform/error-reports';
  */
 
 /** Tars's Sentry project (the maintainer's organisation, EU). A DSN is public by design: it only lets a client send. */
-export const ERROR_REPORTS_DSN = 'https://d3d853ef128291b07daad0c136b0c82d@o4511321063620608.ingest.de.sentry.io/4512140890996816';
+export const ERROR_REPORTS_DSN = 'https://f7ce215b08bef5c491744c4f42690f07@o4511321063620608.ingest.de.sentry.io/4512140890996816';
 
 const OS_NAMES: Partial<Record<NodeJS.Platform, string>> = { darwin: 'macOS', linux: 'Linux', win32: 'Windows' };
 
