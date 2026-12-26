@@ -10,7 +10,8 @@ import type { AppSettings } from '../types';
  * WHY THIS FILE EXISTS
  *
  * Some vendors are OpenAI-compatible only - /chat/completions, no
- * /v1/messages (Venice, confirmed against docs.venice.ai; any endpoint a user
+ * /v1/messages (Venice, confirmed against docs.venice.ai; NVIDIA and Nous,
+ * against theirs; Qwen, whose key alone opens only that one; any endpoint a user
  * points "Custom OpenAI-compatible" at, by definition). The claude binary
  * only ever speaks the Anthropic Messages wire format, so reaching them needs
  * a translator sitting between. This is that translator, both directions,
@@ -50,7 +51,7 @@ import type { AppSettings } from '../types';
  * (services/bridge-token.ts, 0600 in ~/.tars-private), as a Bearer or as
  * `x-api-key`. Until 2.0.4 it took Tars's local API token, so every agent on
  * the bridge held the token that opens Tars's API (the Audit's L3 on #466). Each provider that routes through here
- * (venice-provider.ts, custom-openai-provider.ts) hands it to the PTY as
+ * (venice, qwen, nvidia, nous-portal, custom-openai) hands it to the PTY as
  * ANTHROPIC_AUTH_TOKEN, the Bearer, since an API key in its environment is
  * asked about at launch (keyProviderEnv). The real vendor key never leaves
  * this process: it is read from the settings' secrets per request and attached
@@ -85,9 +86,12 @@ import type { AppSettings } from '../types';
  *  segment ANTHROPIC_BASE_URL is pointed at (see providers/venice-provider.ts,
  *  providers/custom-openai-provider.ts). `resolveApiKey` returning null means
  *  "send no Authorization header" (some self-hosted OpenAI-compatible servers
- *  take none) rather than a hard failure - only a missing base URL is fatal. */
+ *  take none) rather than a hard failure - only a missing base URL is fatal,
+ *  which is what a vendor whose key is gone resolves to. */
 interface BridgeUpstream {
   resolveBaseUrl(settings: Partial<AppSettings>): string | null;
+  /** The same vendor's other address, asked when the first refuses the key (401) and at no other time. */
+  otherBaseUrl?: string;
   resolveApiKey(settings: Partial<AppSettings>): string | null;
 }
 
@@ -95,6 +99,22 @@ const UPSTREAMS: Record<string, BridgeUpstream> = {
   venice: {
     resolveBaseUrl: () => 'https://api.venice.ai/api/v1',
     resolveApiKey: (s) => s.veniceApiKey || null,
+  },
+  // The three below: addresses from each vendor's own documentation, read on 2026-12-26.
+  nvidia: {
+    resolveBaseUrl: (s) => (s.nvidiaApiKey ? 'https://integrate.api.nvidia.com/v1' : null),
+    resolveApiKey: (s) => s.nvidiaApiKey || null,
+  },
+  nous: {
+    resolveBaseUrl: (s) => (s.nousPortalApiKey ? 'https://inference-api.nousresearch.com/v1' : null),
+    resolveApiKey: (s) => s.nousPortalApiKey || null,
+  },
+  // Alibaba Cloud Model Studio. A key works in the region it was made in and is refused elsewhere (401), and does not
+  // say which: the international address, then the Chinese one.
+  qwen: {
+    resolveBaseUrl: (s) => (s.qwenApiKey ? 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1' : null),
+    otherBaseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    resolveApiKey: (s) => s.qwenApiKey || null,
   },
   custom: {
     // User-supplied, so it is trimmed of trailing slashes the same way every
@@ -114,6 +134,9 @@ const UPSTREAMS: Record<string, BridgeUpstream> = {
     resolveApiKey: (s) => s.customOpenAIApiKey || null,
   },
 };
+
+/** The upstreams whose key their other address took last: it is asked first from then on. Holds no key. */
+const otherFirst = new Set<string>();
 
 let bridgeServer: http.Server | null = null;
 
@@ -165,7 +188,7 @@ function blockToOpenAIContentPart(block: Json): Record<string, unknown> {
   }
   // Fail loudly rather than silently drop: a block Tars doesn't understand
   // is a turn the agent will misinterpret if it goes through half-translated.
-  throw new Error(`Unsupported Anthropic content block type for Venice: ${block.type}`);
+  throw new Error(`Unsupported Anthropic content block type: ${block.type}`);
 }
 
 function anthropicMessagesToOpenAI(messages: Json[]): OAMessage[] {
@@ -212,7 +235,7 @@ function anthropicMessagesToOpenAI(messages: Json[]): OAMessage[] {
           // back, so it is dropped rather than failed (see file header).
           break;
         default:
-          throw new Error(`Unsupported Anthropic content block type for Venice: ${block.type}`);
+          throw new Error(`Unsupported Anthropic content block type: ${block.type}`);
       }
     }
 
@@ -459,6 +482,7 @@ function sendError(res: http.ServerResponse, status: number, type: string, messa
 async function handleMessages(
   anthropicBody: Json,
   res: http.ServerResponse,
+  upstreamId: string,
   baseUrl: string,
   apiKey: string | null,
   signal: AbortSignal,
@@ -477,12 +501,23 @@ async function handleMessages(
   // that carries nothing rather than treating it as absent.
   if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
 
-  const upstream = await fetch(`${baseUrl}/chat/completions`, {
+  const ask = (base: string) => fetch(`${base}/chat/completions`, {
     method: 'POST',
     headers,
     body: JSON.stringify(openAIBody),
     signal,
   });
+  const other = UPSTREAMS[upstreamId].otherBaseUrl;
+  const swapped = !!other && otherFirst.has(upstreamId);
+  let upstream = await ask(swapped ? other : baseUrl);
+  if (other && upstream.status === 401) {
+    await upstream.body?.cancel();
+    upstream = await ask(swapped ? baseUrl : other);
+    if (upstream.status !== 401) {
+      if (swapped) otherFirst.delete(upstreamId);
+      else otherFirst.add(upstreamId);
+    }
+  }
 
   if (!upstream.ok) {
     const text = await upstream.text().catch(() => '');
@@ -559,7 +594,7 @@ export function startOpenAIBridgeServer(): void {
     res.on('close', () => controller.abort());
 
     try {
-      await handleMessages(body, res, baseUrl, upstream.resolveApiKey(settings), controller.signal);
+      await handleMessages(body, res, upstreamId, baseUrl, upstream.resolveApiKey(settings), controller.signal);
     } catch (err) {
       console.error(`OpenAI bridge error (${upstreamId}):`, err);
       if (!res.headersSent) {

@@ -34,7 +34,7 @@ const MASKED_KEY = /sk-ant-\.\.\.([^\s\x1b]{1,20})/g;
  */
 export function keysHandedToClaude(settings: Partial<AppSettings>, tarsToken?: string): string[] {
   const keys = [settings.deepSeekApiKey, settings.openRouterApiKey, settings.moonshotApiKey, settings.zhipuApiKey,
-    settings.minimaxApiKey, settings.ollamaCloudApiKey, tarsToken];
+    settings.minimaxApiKey, settings.ollamaCloudApiKey, settings.mimoApiKey, tarsToken];
   return [...new Set(keys.filter((k): k is string => typeof k === 'string' && k.trim().length > 0).map(k => k.trim()))];
 }
 

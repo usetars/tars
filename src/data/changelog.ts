@@ -20,6 +20,8 @@ export const CHANGELOG: Release[] = [
       'An agent that was resumed after Tars stopped abruptly is told so once. Agents resumed by an older version were told again each time their conversation was summarized, as if Tars had just stopped. If such an agent has no role left, write it again in its edit form.',
       'When an agent\'s tools stay cut after Tars was away, its card, its panel and its chat now say so. A button brings them back where that keeps the agent\'s conversation.',
       'Your agents no longer try to open old tool servers that do not exist any more each time they start. Tars takes out only the ones it had added itself, and leaves yours alone.',
+      'Paste a service\'s key in Settings and your agents can use it right away, with nothing else to switch on.',
+      'A new agent no longer starts on a model its service has withdrawn.',
       'Electron is updated to 44.13.3.',
     ],
   },

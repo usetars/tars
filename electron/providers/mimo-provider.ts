@@ -9,11 +9,26 @@ import type {
   ProviderModel,
   HookConfig,
 } from './cli-provider';
-import { servedPathMatches, permissionModeFlag, roleToolFlags, promptOperand, effortFlag, resumeFlags, shellQuote, keyProviderEnv } from './cli-provider';
+import { servedPathMatches, readAppSettingsFromDisk, vendorModelId, permissionModeFlag, roleToolFlags, promptOperand, effortFlag, resumeFlags, shellQuote, keyProviderEnv } from './cli-provider';
 import { DATA_DIR } from '../constants';
 import { addMcpServerToJson, removeMcpServerFromJson } from '../utils/mcp-json';
+import { usesOwnKey } from '../services/own-key-route';
 
 const OPENROUTER_BASE_URL = 'https://openrouter.ai/api'; // claude appends /v1/messages
+// Anthropic-compatible endpoint, for the keys of its pay-as-you-go platform (`sk-`): mimo.mi.com/docs, "Claude Code",
+// read on 2026-12-26. A Token Plan's key (`tp-`) has an address of its own, which the key does not say.
+const MIMO_BASE_URL = 'https://api.xiaomimimo.com/anthropic';
+/** What its page for Claude Code sets in the four model variables, so that no side call names a Claude model there. */
+const MIMO_MODEL = 'mimo-v2.6-pro';
+
+/** The models Xiaomi withdrew, and the one its page gives in the place of each (mimo.mi.com/docs, "deprecate"). */
+const WITHDRAWN: Record<string, string> = {
+  'mimo-v2-pro': 'mimo-v2.6-pro',
+  'mimo-v2.5-pro': 'mimo-v2.6-pro',
+  'mimo-v2-flash': 'mimo-v2.6-flash',
+  'mimo-v2-omni': 'mimo-v2.6-flash',
+  'mimo-v2.5': 'mimo-v2.6-flash',
+};
 
 export class MiMoProvider implements CLIProvider {
   readonly id = 'mimo' as const;
@@ -22,8 +37,13 @@ export class MiMoProvider implements CLIProvider {
   readonly restartKeepsConversation = true;
   readonly configDir = path.join(os.homedir(), '.claude');
 
+  private mapModelForEndpoint(model: string, agentId?: string): string {
+    return vendorModelId(model, 'xiaomi', usesOwnKey(this.id, agentId, readAppSettingsFromDisk()), WITHDRAWN);
+  }
+
   getModels(): ProviderModel[] {
     return [
+      { id: 'xiaomi/mimo-v2.6-pro', name: 'MiMo V2.6 Pro', description: 'Flagship' },
       { id: 'xiaomi/mimo-v2-pro', name: 'MiMo V2 Pro', description: 'Flagship agentic' },
       { id: 'xiaomi/mimo-v2-flash', name: 'MiMo V2 Flash', description: 'Fast & efficient' },
       { id: 'xiaomi/mimo-v2-omni', name: 'MiMo V2 Omni', description: 'Multimodal' },
@@ -41,7 +61,7 @@ export class MiMoProvider implements CLIProvider {
     command += resumeFlags(params.resumeSessionId, params.forkSession);
     if (params.model && params.model !== 'default') {
       if (!/^[a-zA-Z0-9._:\/\-]+$/.test(params.model)) throw new Error('Invalid model name');
-      command += ` --model '${params.model}'`;
+      command += ` --model '${this.mapModelForEndpoint(params.model, params.agentId)}'`;
     }
     if (params.verbose) command += ' --verbose';
     command += permissionModeFlag(params.permissionMode);
@@ -59,7 +79,7 @@ export class MiMoProvider implements CLIProvider {
   buildOneShotCommand(params: OneShotCommandParams): string {
     let command = `'${params.binaryPath.replace(/'/g, "'\\''")}'`;
     command += ' -p';
-    if (params.model && params.model !== 'default') command += ` --model ${params.model}`;
+    if (params.model && params.model !== 'default') command += ` --model ${this.mapModelForEndpoint(params.model)}`;
     command += ` '${params.prompt.replace(/'/g, "'\\''")}'`;
     return command;
   }
@@ -71,9 +91,15 @@ export class MiMoProvider implements CLIProvider {
       CLAUDE_PROJECT_PATH: projectPath,
       CLAUDE_PROVIDER: this.id,
     };
-    // This vendor has no Anthropic-compatible endpoint; the claude binary
-    // can only reach its models through OpenRouter.
-    if (appSettings?.openRouterApiKey) {
+    // Its own key first, at its own address; without one, OpenRouter's.
+    if (appSettings?.mimoApiKey && usesOwnKey(this.id, agentId, appSettings)) {
+      Object.assign(vars, keyProviderEnv(MIMO_BASE_URL, appSettings.mimoApiKey), {
+        ANTHROPIC_MODEL: MIMO_MODEL,
+        ANTHROPIC_DEFAULT_SONNET_MODEL: MIMO_MODEL,
+        ANTHROPIC_DEFAULT_OPUS_MODEL: MIMO_MODEL,
+        ANTHROPIC_DEFAULT_HAIKU_MODEL: MIMO_MODEL,
+      });
+    } else if (appSettings?.openRouterApiKey) {
       Object.assign(vars, keyProviderEnv(OPENROUTER_BASE_URL, appSettings.openRouterApiKey));
     }
     return vars;

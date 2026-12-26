@@ -91,6 +91,7 @@ import { inboxRecorder } from './services/agent-inbox-recorder';
 import { deliverLessonNotice, ensureLessonsKey, flushLessons, setLessonNotifier, startLessonSummaries, type LessonDeliveryDeps } from './services/lessons-runtime';
 import { registerLessonsHandlers } from './handlers/lessons-handlers';
 import { migrateDefaultCorrectors } from './services/default-correctors';
+import { keepOnOpenRouter } from './services/own-key-route';
 import { startErrorReports } from './services/error-reports';
 import { logLocally } from './services/local-log';
 import { lastLocalCommandAt } from './services/agent-truth';
@@ -205,7 +206,7 @@ import { chatNameOf, inboxAgentOf } from './core/chat-inbox';
 import { installSlotShims } from './services/heavy-slot-cli';
 import { startErrorTriage, stopErrorTriage } from './services/error-triage';
 import { sentryTokenOutOf, settingsToSave } from './services/sentry-token';
-import { SECRETS_FILE, migrateSecrets, readSecrets, saveSettingsSplit } from './services/settings-secrets';
+import { SECRETS_FILE, migrateSecrets, readSecrets, saveSettingsSplit, switchOnUntouched } from './services/settings-secrets';
 import { approvalsAsHeld } from './services/endpoint-approvals';
 import { loadChromeSwitch } from './services/chrome-without-asking';
 import { loadAcceptedPrograms, newProgramQuestion } from './services/new-program-question';
@@ -254,6 +255,8 @@ for (const stream of [process.stdout, process.stderr]) {
 // it is started in, which is often a project's (platform/git-command.ts).
 Object.assign(process.env, currentFolderLookupsOff());
 
+/** False when app-settings.json could not be read: what is held then is the defaults, never to be written at launch. */
+let appSettingsRead = true;
 let appSettings: AppSettings = loadAppSettings();
 
 /** The computer kept awake while an agent works, per keepAwake (services/keep-awake.ts). */
@@ -431,9 +434,11 @@ function loadAppSettings(): AppSettings {
       // which every agent can write, and "false" or 1 would read as on to a
       // page that tests it for truth (the Audit's L1 on #360).
       // So is the owner's approval of each endpoint (services/endpoint-approvals.ts): the file alone approves none.
-      return approvalsAsHeld({ ...defaults, ...sentryTokenOutOf(saved), ...readSecrets(), newInterface: saved.newInterface === true, chatsReadEachOther: saved.chatsReadEachOther === true }, { atBoot: true });
+      // A service whose key was pasted and whose switch was never touched is on (switchOnUntouched).
+      return approvalsAsHeld(switchOnUntouched({ ...defaults, ...sentryTokenOutOf(saved), ...readSecrets(), newInterface: saved.newInterface === true, chatsReadEachOther: saved.chatsReadEachOther === true }), { atBoot: true });
     }
   } catch (err) {
+    appSettingsRead = false;
     console.error(`Failed to load app settings: ${describeSecretFileError(err)}`);
   }
   return { ...defaults, ...sentryTokenOutOf({}), ...readSecrets() };
@@ -449,6 +454,23 @@ function writeAppSettingsFile(settings: AppSettings): void {
   // 0600 and atomic. The secrets go to ~/.tars-private (settings-secrets.json,
   // and the Sentry token's own file), the rest to app-settings.json.
   saveSettingsSplit(withoutRetiredSettings(settingsToSave(settings)) as AppSettings);
+}
+
+/**
+ * Once, at 2.1.3's first start and before any agent is launched: the agents that ran through OpenRouter go on there
+ * (services/own-key-route.ts). Held in memory only once written, since an agent's command line reads the file; an
+ * install with no file yet writes none here, its first save does. A file that could not be read is left as it is.
+ */
+function keepAgentsRoute(): void {
+  if (!appSettingsRead) return;
+  const next = keepOnOpenRouter(appSettings, agents.values());
+  if (!next) return;
+  try {
+    if (fs.existsSync(APP_SETTINGS_FILE)) writeAppSettingsFile(next);
+    appSettings = next;
+  } catch (err) {
+    console.error('Failed to save which agents stay on OpenRouter:', err);
+  }
 }
 
 function saveAppSettingsToFile(settings: AppSettings) {
@@ -752,6 +774,7 @@ app.whenReady().then(async () => {
   await Promise.race([ensureLessonsKey(false), new Promise<void>((resolve) => { setTimeout(resolve, 3000).unref?.(); })]);
   // Load agents from disk
   loadAgents();
+  if (!agentsLoadFailure()) keepAgentsRoute();
   // Once, at this version's first launch, the reviewers named before it become their project's correctors: here,
   // before the API server answers, so no name given over it is taken for an old one (services/default-correctors.ts).
   migrateDefaultCorrectors(agents.values());
@@ -1017,7 +1040,7 @@ app.whenReady().then(async () => {
   };
   // Agents Tars could not read are settled once "Try again" reads them (core/agents-load-notice.ts), none resumed:
   // with none in memory, each waiting task would be cancelled as its agent gone, and its file written without it.
-  if (agentsLoadFailure()) onAgentsLoadedLate(() => settleAgents([]));
+  if (agentsLoadFailure()) onAgentsLoadedLate(() => { keepAgentsRoute(); settleAgents([]); });
   else settleAgents(previousRun && !previousRun.resumedAndCrashedAgain ? previousRun.working.map((w) => w.agentId) : []);
   // And once the resume has run, the work in hand of each worker it did not
   // relaunch (deleted, stopped or whose folder is gone since, a launch that
