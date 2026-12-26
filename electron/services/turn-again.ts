@@ -8,6 +8,7 @@ import type { AgentStatus } from '../types';
  * Types the one line that sends on an agent whose turn an outage cut (BAC-1254, services/model-wait.ts), only into a
  * field nobody uses: 'later' over a text begun, under somebody's keys, or into a menu or a question, whose answer its
  * Enter would be. A note that waits for the agent's rest does not hold it: that rest comes only once it goes on.
+ * A note itself: the work is the cut turn's, so it hands none over (services/task-ledger.ts).
  */
 export function typeAgain(agent: AgentStatus, line: string): 'typed' | 'later' | 'gone' {
   const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
@@ -20,5 +21,5 @@ export function typeAgain(agent: AgentStatus, line: string): 'typed' | 'later' |
     const draft = draftOf(terminal);
     if (draft.state !== 'known' || draft.text || Date.now() - windowKeyAt(terminal) < TYPING_PAUSE_MS) return 'later';
   }
-  return writeProgrammaticInput(terminal, `[Tars] ${line}`, true, { agentId: agent.id, from: 'Tars', sender: { kind: 'tars' } }) === 'refused' ? 'later' : 'typed';
+  return writeProgrammaticInput(terminal, `[Tars] ${line}`, true, { agentId: agent.id, from: 'Tars', sender: { kind: 'tars' }, note: true }) === 'refused' ? 'later' : 'typed';
 }
