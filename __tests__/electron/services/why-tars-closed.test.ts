@@ -15,6 +15,8 @@ import type * as RunState from '../../../electron/services/run-state';
  * 3. The working agents are read again as the terminals end, all at rest by then: none is named.
  * 4. 2.1.3 itself acts on it: an agent is resumed after a clean end.
  * 5. A record that cannot be written stops the quit.
+ * 6. (the Test Engineer) A system where Tars cannot be told of an update's quit: the start throws there, and Tars never
+ *    finishes opening. Or nothing says so. Or, told of it, it writes nothing.
  */
 
 let state: typeof RunState;
@@ -63,6 +65,22 @@ describe('why Tars closed', () => {
     vi.resetModules();
     const next = await import('../../../electron/services/run-state');
     expect(next.beginRun(at(700_000))).toBeNull();
+    expect(record()).not.toHaveProperty('endedFor');
+  });
+
+  it('6. told of it by the updater, the quit that follows says so', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(START + 600_000);
+    state.followUpdateQuit((quits) => { quits(); });
+    quit(601_000);
+    expect(record()).toMatchObject({ endedFor: 'update' });
+  });
+
+  it('6. an updater that cannot be followed does not stop the start, and it is said', () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(() => state.followUpdateQuit(() => { throw new Error('no updater on this system'); })).not.toThrow();
+    expect(said).toHaveBeenCalledWith(expect.stringContaining('will not know why it closes'), expect.any(Error));
+    quit(601_000);
+    expect(record()).toMatchObject({ cleanExit: true });
     expect(record()).not.toHaveProperty('endedFor');
   });
 
