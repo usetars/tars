@@ -862,9 +862,13 @@ export async function appendHermesMemory(
     return { success: false, error: `Could not read ${name}: HTTP ${read.status}` };
   }
 
-  const existing = read.status === 404
-    ? ''
-    : decodeDataUrl((read.body as Record<string, unknown> | null)?.data_url);
+  // An answer in another form is not an empty file: what is sent below replaces the whole memory.
+  const held = read.status === 404 ? 'data:;base64,' : (read.body as Record<string, unknown> | null)?.data_url;
+  if (typeof held !== 'string' || !/^data:[^,]*;base64,/.test(held)) {
+    return { success: false, error: `Hermes gave ${name} back in a form Tars does not know: nothing was written` };
+  }
+
+  const existing = decodeDataUrl(held);
   const separator = existing.trim() ? (existing.endsWith('\n') ? '\n' : '\n\n') : '';
   const next = `${existing}${separator}${trimmed}\n`;
 
