@@ -233,7 +233,8 @@ setInterval(() => {}, 1 << 30);
     expect(env.ANTHROPIC_DEFAULT_HAIKU_MODEL).toBe(MODEL);
     expect(env.ANTHROPIC_DEFAULT_SONNET_MODEL).toBe(MODEL);
     expect(env.ANTHROPIC_DEFAULT_OPUS_MODEL).toBe(MODEL);
-    expect(env.ANTHROPIC_API_KEY, 'ANTHROPIC_API_KEY is blanked').toBe('');
+    // The stand-in keeps every credential's variable as a hash: blanked, it is the empty text's.
+    expect(env.ANTHROPIC_API_KEY, 'ANTHROPIC_API_KEY is blanked').toEqual({ sha256: sha256('') });
     expect(answer.proxyAnswer, 'the proxy answered the CLI').toBe(200);
     expect(answer.hasProbe, 'the model server\'s answer came back through the proxy').toBe(true);
     const hit = hits.find((h) => h.model === MODEL)!;

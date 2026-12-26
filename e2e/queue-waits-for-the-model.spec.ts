@@ -59,7 +59,8 @@ async function turn(prompt) {
     let body; try { body = await answer.json(); } catch { body = null; }
     record('calls.jsonl', { status: answer.status, body });
   }
-  const fail = /FAIL>> (\w+)/.exec(prompt);
+  // For who works on the task: its asker reads the same words in the call it makes, and in what Tars tells it.
+  const fail = id === 'lead' ? null : /FAIL>> (\w+)/.exec(prompt);
   if (fail) {
     const release = path.join(process.env.HOME, 'release-' + id);
     while (!fs.existsSync(release)) await sleep(200);
