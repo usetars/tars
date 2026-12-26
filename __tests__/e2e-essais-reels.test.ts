@@ -56,8 +56,9 @@ describe('R24, R25: which test opens a real account', () => {
   });
   // What reads the account's folder, or a key it is given. Its own binary, looked for there, opens nothing.
   const SIGNES = /\bos\.(?:homedir\(\)|userInfo\(\)\.homedir)(?!, '\.local', '(?:bin'|share', 'claude', 'versions'))|process\.env\.(?!CLAUDE_MGR_API_TOKEN\b)\w*(?:KEY|TOKEN|PASSWORD|SECRET)(?:_\d+)?\b/;
-  // Read one by one: a stand-in's code, which runs in the sandbox; and two benches that run no program and open no account.
-  const LUS = ['opencode-pi-mcp.spec.ts', 'heap-replica.bench.spec.ts', 'usage-replica.bench.spec.ts'];
+  // Read one by one: a stand-in's code, which runs in the sandbox, on the token Tars mints there; and two benches that run
+  // no program and open no account.
+  const LUS = ['opencode-pi-mcp.spec.ts', 'agent-goes-on-after-an-outage.spec.ts', 'create-agent-endpoint.spec.ts', 'heap-replica.bench.spec.ts', 'usage-replica.bench.spec.ts'];
   it('no other test reads an account', () => {
     const lisent = ESSAIS.filter((f) => SIGNES.test(fs.readFileSync(path.join(E2E, f), 'utf8')) && !LUS.includes(f));
     expect(lisent.filter((f) => !estReel(f, { TARS_HERMES_LIVE_URL: 'x' })), 'they open an account and are not held to the rule: essais-reels.mjs').toEqual([]);

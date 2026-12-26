@@ -294,7 +294,11 @@ function normalize(text, sandbox, port) {
     // A fresh id in each start, delegation and message since a52627479 (12/10: a retried request is sent once), in
     // the body as sent and in the answer that names it to task_status, each a JSON string inside the recording's:
     // left as it came, no check could ever pass.
-    .replace(/(clientRequestId(?:\\")?:\s?\\")[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "$1<request id>");
+    .replace(/(clientRequestId(?:\\")?:\s?\\")[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "$1<request id>")
+    // A wait asks Tars for what is left of its 45 s, or of the 30 s a scenario asks, once the agent's name was looked
+    // up: 43 or 44 by the millisecond. Any other number is written as it came.
+    .replace(/(\/wait\?timeout=)4[2-4]\b/g, "$1<45, less what was spent>")
+    .replace(/(\/wait\?timeout=)2[7-9]\b/g, "$1<30, less what was spent>");
 }
 
 // ------------------------------------------------------------------ the run

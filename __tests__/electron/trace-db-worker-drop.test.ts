@@ -58,7 +58,9 @@ describe('the trace store thread when recording is turned off', () => {
     expect(s.events ?? [], 'the event that waited').toEqual([]);
     expect(await db.workspacePoints('tr-1'), 'the checkout that waited').toEqual([]);
 
-    await db.addEvent('tr-1', { at: 11, kind: 'wake' });
-    expect(((await db.session('tr-1'))!.session.events ?? []).map(e => e.kind), 'recorded again').toEqual(['wake']);
+    // In a session of its own: an ended one takes no event (trace-session-environment.test.ts S3).
+    await db.openTrace({ traceId: 'tr-3', ...meta });
+    await db.addEvent('tr-3', { at: 11, kind: 'wake' });
+    expect(((await db.session('tr-3'))?.session.events ?? []).map(e => e.kind), 'recorded again').toEqual(['wake']);
   }, 120_000);
 });

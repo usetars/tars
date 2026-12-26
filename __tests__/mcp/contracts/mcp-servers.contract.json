@@ -3352,7 +3352,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=120",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3371,7 +3371,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=<45, less what was spent>",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3410,7 +3410,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=30",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3429,7 +3429,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=<30, less what was spent>",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3467,7 +3467,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=120",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3486,7 +3486,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=<45, less what was spent>",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3525,7 +3525,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=120",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3544,7 +3544,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=<45, less what was spent>",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3583,7 +3583,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=120",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3602,7 +3602,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=<45, less what was spent>",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3640,7 +3640,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=120",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3659,7 +3659,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=<45, less what was spent>",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3697,7 +3697,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=120",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3716,7 +3716,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=<45, less what was spent>",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3754,7 +3754,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=120",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3773,7 +3773,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=<45, less what was spent>",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3811,7 +3811,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=120",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3830,7 +3830,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1",
+              "path": "/api/agents/a1/wait?timeout=<45, less what was spent>",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3869,7 +3869,7 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=1",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3909,10 +3909,9 @@
             "content": [
               {
                 "type": "text",
-                "text": "Timeout after 1s. Agent \"Dune\" is still 'running'. Use get_agent_output to check progress."
+                "text": "Timeout after 1s: Agent \"Dune\" is still 'running' (still in progress). Call wait_for_agent again for another wait of up to 45 s, or read get_agent_output to check progress."
               }
-            ],
-            "isError": true
+            ]
           }
         },
         {
@@ -3927,7 +3926,65 @@
             {
               "to": "tars",
               "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=120",
+              "path": "/api/agents/a1",
+              "headers": [
+                "host: 127.0.0.1:<port>",
+                "connection: keep-alive",
+                "Content-Type: application/json",
+                "X-Tars-Client: mcp",
+                "X-Tars-Caller-Id: agent-lead",
+                "X-Tars-Tool: wait_for_agent",
+                "X-Tars-Caller-Project: /projects/alpha",
+                "accept: */*",
+                "accept-language: *",
+                "sec-fetch-mode: cors",
+                "user-agent: node",
+                "accept-encoding: gzip, deflate"
+              ]
+            },
+            {
+              "to": "tars",
+              "method": "GET",
+              "path": "/api/agents/a1/wait?timeout=<45, less what was spent>",
+              "headers": [
+                "host: 127.0.0.1:<port>",
+                "connection: keep-alive",
+                "Content-Type: application/json",
+                "X-Tars-Client: mcp",
+                "X-Tars-Caller-Id: agent-lead",
+                "X-Tars-Tool: wait_for_agent",
+                "X-Tars-Caller-Project: /projects/alpha",
+                "accept: */*",
+                "accept-language: *",
+                "sec-fetch-mode: cors",
+                "user-agent: node",
+                "accept-encoding: gzip, deflate"
+              ]
+            }
+          ],
+          "answer": {
+            "content": [
+              {
+                "type": "text",
+                "text": "Agent \"a1\" finished (completed).\n\nOutput:\nx"
+              }
+            ]
+          }
+        },
+        {
+          "scenario": "wait_for_agent, Tars never answers: its name's 2 s, then what is left",
+          "call": {
+            "tool": "wait_for_agent",
+            "arguments": {
+              "id": "a1",
+              "timeoutSeconds": 1
+            }
+          },
+          "requests": [
+            {
+              "to": "tars",
+              "method": "GET",
+              "path": "/api/agents/a1",
               "headers": [
                 "host: 127.0.0.1:<port>",
                 "connection: keep-alive",
@@ -3967,47 +4024,7 @@
             "content": [
               {
                 "type": "text",
-                "text": "Error waiting for agent: Agent not found"
-              }
-            ],
-            "isError": true
-          }
-        },
-        {
-          "scenario": "wait_for_agent, Tars never answers: its segment's 31 s",
-          "call": {
-            "tool": "wait_for_agent",
-            "arguments": {
-              "id": "a1",
-              "timeoutSeconds": 1
-            }
-          },
-          "requests": [
-            {
-              "to": "tars",
-              "method": "GET",
-              "path": "/api/agents/a1/wait?timeout=1",
-              "headers": [
-                "host: 127.0.0.1:<port>",
-                "connection: keep-alive",
-                "Content-Type: application/json",
-                "X-Tars-Client: mcp",
-                "X-Tars-Caller-Id: agent-lead",
-                "X-Tars-Tool: wait_for_agent",
-                "X-Tars-Caller-Project: /projects/alpha",
-                "accept: */*",
-                "accept-language: *",
-                "sec-fetch-mode: cors",
-                "user-agent: node",
-                "accept-encoding: gzip, deflate"
-              ]
-            }
-          ],
-          "answer": {
-            "content": [
-              {
-                "type": "text",
-                "text": "Error waiting for agent: Tars did not answer at http://127.0.0.1:<port>: no answer within 31 s"
+                "text": "Error waiting for agent: Tars did not answer at http://127.0.0.1:<port>: no answer within 1 s"
               }
             ],
             "isError": true
@@ -4736,7 +4753,13 @@
             }
           ],
           "answer": {
-            "harness": "no answer within 90 s"
+            "content": [
+              {
+                "type": "text",
+                "text": "Tars could not be reached about this delegation to agent a1 (Tars did not answer at http://127.0.0.1:<port>: no answer within 1 s). The task may still be working in its terminal: follow it with task_status({ clientRequestId: \"<request id>\" }) rather than delegating the task again."
+              }
+            ],
+            "isError": true
           }
         },
         {
@@ -4769,21 +4792,6 @@
                 "content-length: 90"
               ],
               "body": "{\"task\":\"Fix\",\"clientRequestId\":\"<request id>\",\"answer\":\"started\"}"
-            }
-          ],
-          "notifications": [
-            {
-              "result": {
-                "content": [
-                  {
-                    "type": "text",
-                    "text": "Tars could not be reached about this delegation to agent a1 (fetch failed). The task may still be working in its terminal: follow it with task_status({ clientRequestId: \"<request id>\" }) rather than delegating the task again."
-                  }
-                ],
-                "isError": true
-              },
-              "jsonrpc": "2.0",
-              "id": 81
             }
           ],
           "answer": {
