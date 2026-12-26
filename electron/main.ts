@@ -206,6 +206,8 @@ import { installSlotShims } from './services/heavy-slot-cli';
 import { startErrorTriage, stopErrorTriage } from './services/error-triage';
 import { SECRETS_FILE, keepRouteAtStart } from './services/settings-secrets';
 import { SettingsOnDisk, notSaved } from './services/settings-on-disk';
+import { routeUnknown } from './services/own-key-route';
+import { serviceKnownAgain } from './core/no-terminal';
 import { loadChromeSwitch } from './services/chrome-without-asking';
 import { loadAcceptedPrograms, newProgramQuestion } from './services/new-program-question';
 import { loadLeadsSwitch, onDecision } from './services/lead-answers';
@@ -260,6 +262,8 @@ const settingsOnDisk = new SettingsOnDisk({
   back: settingsBack,
 });
 let appSettings: AppSettings = settingsOnDisk.load();
+/** Whether loadAgents ran: before it, the record of who stays on OpenRouter would name nobody, for good. */
+let agentsRead = false;
 
 /** The computer kept awake while an agent works, per keepAwake (services/keep-awake.ts). */
 const keepAwake = createKeepAwake({ blocker: powerSaveBlocker, settings: () => appSettings, agents: () => agents.values() });
@@ -429,6 +433,7 @@ function newInstallSettings(): AppSettings {
 /** The settings held in memory, and what follows them told. */
 function holdAppSettings(settings: AppSettings): void {
   settingsOnDisk.hold(settings);
+  keepRouteOnceWritten();
   followAppSettings();
 }
 
@@ -454,7 +459,9 @@ function settingsBack(): void {
 /**
  * Once, at 2.1.3's first start and before any agent is launched: the agents that ran through OpenRouter go on there
  * (services/own-key-route.ts). Held in memory only once written, since an agent's command line reads the file. A file
- * that could not be read, the settings' or the keys', is left as it is, and the next start does it (keepRouteAtStart).
+ * that could not be read, the settings' or the keys', is left as it is, and it is done once it reads (settingsBack), or
+ * at the next start. Until then the agents it concerns are not started (own-key-route.ts, routeUnknown); after, those
+ * refused are at rest again.
  */
 function keepAgentsRoute(): void {
   if (settingsOnDisk.unreadSettings()) return;
@@ -463,12 +470,19 @@ function keepAgentsRoute(): void {
   } catch (err) {
     console.error(`Failed to save which agents stay on OpenRouter: ${describeSecretFileError(err)}`);
   }
+  serviceKnownAgain(agents.values(), (agent) => routeUnknown(agent.provider, appSettings), saveAgents);
+}
+
+/** The record again after a save over a damaged app-settings.json, which held it: nothing "comes back" then. */
+function keepRouteOnceWritten(): void {
+  if (agentsRead && !appSettings.keptOnOpenRouter && !agentsLoadFailure()) keepAgentsRoute();
 }
 
 /** The settings written; else why, for the window to say. The change holds in memory until Tars quits. */
 function saveAppSettingsToFile(settings: AppSettings): string | undefined {
   try {
     settingsOnDisk.write(settings);
+    keepRouteOnceWritten();
     return undefined;
   } catch (err) {
     console.error('Failed to save app settings:', err);
@@ -774,6 +788,7 @@ app.whenReady().then(async () => {
   await Promise.race([ensureLessonsKey(false), new Promise<void>((resolve) => { setTimeout(resolve, 3000).unref?.(); })]);
   // Load agents from disk
   loadAgents();
+  agentsRead = true;
   if (!agentsLoadFailure()) keepAgentsRoute();
   // Once, at this version's first launch, the reviewers named before it become their project's correctors: here,
   // before the API server answers, so no name given over it is taken for an old one (services/default-correctors.ts).
@@ -1044,7 +1059,7 @@ app.whenReady().then(async () => {
   // failed) is ended and told: kept until then, it waited on an end that
   // never came (the Audit's Low on #351).
   void restarted.resumed.then((outcomes) => {
-    endUnresumed(agents.values(), outcomes);
+    endUnresumed(agents.values(), outcomes, (id) => oneTaskQueue.queued(id).map((task) => task.ref));
     saveAgents();
   });
   // The tasks the Usage page prices: who handed what, from turn to rest

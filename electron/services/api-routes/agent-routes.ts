@@ -48,7 +48,7 @@ import { getSuperAgentInstructionsPath } from '../../utils';
 import { promptMemoryBlock, needsPromptInjection } from '../memory-hub';
 import { afterStopNote, bootstrapForHook, bootstrapText, guideForPrompt, guideIndex, guideTopic } from '../agent-guide';
 import { notePromptInjection } from '../start-context';
-import { noteHookInjection, waitForEndpointProxy } from '../traces-runtime';
+import { noteHookInjection, serviceRefusal, waitForEndpointProxy } from '../traces-runtime';
 import { ensureProjectFiles } from '../../utils/project-files';
 import { app } from 'electron';
 import { usableHermesConnection } from '../hermes-config';
@@ -1175,15 +1175,31 @@ function busyText(agent: AgentStatus, ref?: string): string {
 }
 
 /**
+ * Why a task may not start the agent now, though its turn came: Tars cannot
+ * tell which service the agent runs on (serviceRefusal). A CLI already up in
+ * its terminal takes the task all the same.
+ */
+function startRefused(agent: AgentStatus): ReturnType<typeof serviceRefusal> {
+  return cliRunningIn(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined) ? null : serviceRefusal(agent.id);
+}
+
+/**
  * Waits for a queued task's turn: first in its agent's line, and the agent
  * free (no run, no turn in its terminal). Taken, its run is on record at once
  * (oneTaskQueue.takeTurn). False when it was cancelled, or its agent deleted.
+ * While the agent may not start (startRefused), the task keeps its place: the
+ * agent says why, once, and the task goes in when it may.
  */
 async function waitTurn(agent: AgentStatus, ref: string): Promise<boolean> {
   for (;;) {
     if (!agents.has(agent.id)) { oneTaskQueue.cancel(ref, 'its agent was removed', 'agent_removed'); return false; }
     if (!oneTaskQueue.find(ref)) return false;
-    if (oneTaskQueue.takeTurn(agent.id, ref, terminalTurn(agent))) return true;
+    const turn = terminalTurn(agent);
+    const next = oneTaskQueue.queued(agent.id)[0]?.ref === ref && !turn && !oneTaskQueue.busyRun(agent.id) && !oneTaskQueue.pausedOf(agent.id);
+    const refused = next ? startRefused(agent) : null;
+    if (refused) {
+      if (agent.error !== refused.message) markNoTerminal(agent, refused, saveAgents);
+    } else if (oneTaskQueue.takeTurn(agent.id, ref, turn)) return true;
     await new Promise((r) => setTimeout(r, TASK_WAIT_STEP_MS));
   }
 }
@@ -3274,6 +3290,13 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       // terminal), or tasks wait before this one. Queued or not, it has its
       // id from now, and takes its turn below.
       const waits = oneTaskQueue.mustQueue(agent.id, terminalTurn(agent));
+      // Nothing before it, and the agent may not start: its asker is told now, rather than left to wait.
+      const refused = waits ? null : startRefused(agent);
+      if (refused) {
+        markNoTerminal(agent, refused, saveAgents);
+        sendJson({ ok: false, started: false, outcome: 'error', error: refused.message, code: refused.code }, 503);
+        return;
+      }
       const behind = waits ? busyText(agent) : undefined;
       const queued = oneTaskQueue.enqueue(agent.id, {
         ...(requester ? { requesterId: requester } : {}), title: firstLineOf(task), how: 'task', from: senderName(agent, req),

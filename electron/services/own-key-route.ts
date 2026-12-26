@@ -15,6 +15,17 @@ export function usesOwnKey(service: Service, agentId: string | undefined, settin
 }
 
 /**
+ * Whether these settings cannot say which way an agent of this service goes: both keys are held, and the record of the
+ * agents that stay on OpenRouter is missing. It is made before any agent is launched, so it is missing only while
+ * app-settings.json could not be read, or the record not written. Such an agent is not started (traces-runtime.ts,
+ * serviceRefusal): either way could be another service than its own.
+ */
+export function routeUnknown(provider: string | undefined, settings: Partial<AppSettings> | undefined): boolean {
+  if (!settings || !provider || !Object.hasOwn(READ_SINCE_213, provider)) return false;
+  return !!settings[READ_SINCE_213[provider as Service]] && !!settings.openRouterApiKey && !settings.keptOnOpenRouter;
+}
+
+/**
  * The settings with the agents that ran through OpenRouter while their service's own key was stored, named once, at
  * 2.1.3's first start (main.ts, before any agent is launched). Null when they were named already.
  */

@@ -40,7 +40,7 @@ import { scheduleTick } from '../utils/agents-tick';
 import { getTasmaniaStatus } from '../services/tasmania-client';
 import { trustAgainInAccount } from '../services/claude-accounts/launch';
 import { emitAgentStatus } from '../services/agent-events';
-import { waitForEndpointProxy } from '../services/traces-runtime';
+import { serviceRefusal, waitForEndpointProxy } from '../services/traces-runtime';
 import { agentStatusOnExit } from './quit-state';
 import { clearStop, watchEnds } from './agent-stop';
 import { wakeFromSleep } from './agent-asleep';
@@ -1567,6 +1567,12 @@ export async function launchIntoTerminal(
   start: Launch,
   opts: AgentTerminals & { delayMs?: number; ready?: (ptyProcess: pty.IPty) => Promise<void> },
 ): Promise<pty.IPty> {
+  // Nor into a shell opened before: the line names a model for the service the agent runs on, which Tars may not know.
+  const unknown = serviceRefusal(agent.id);
+  if (unknown) {
+    markNoTerminal(agent, unknown, saveAgents);
+    throw unknown;
+  }
   // A CLI started here owes nothing of one started before it in this terminal:
   // a bot's relaunch carries the guide section in its command, and the next
   // message gave it again, with the memory as it was then (the Audit's L-B and
