@@ -32,6 +32,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    terminal (onExit ran first) or its shell had not exited yet: on win32
  *    each one is checked to be exited and still held at the moment of the kill.
  * 6. The quit, which ends every terminal left (killAllPty), prints the error.
+ * 7. A site refuses what it is asked (agent:update, a program Tars does not know, 2.1.3): its terminal goes on, and
+ *    the run reads as a kill that failed.
  *
  * The kill sites, eleven alive and nine whose shell has just exited (node-pty
  * reports the exit a second after it, FLUSH_DATA_INTERVAL, the window in
@@ -56,13 +58,15 @@ test('twenty terminals ended through every kill site raise no AttachConsole fail
   fs.mkdirSync(dataDir, { recursive: true });
   fs.mkdirSync(project, { recursive: true });
   const port = apiPort(31471);
+  // One path for the settings below and for agent:update: process.execPath is Node here and Electron in the app.
+  const otherCli = path.join(home, 'other-cli');
   fs.writeFileSync(path.join(dataDir, 'agents.json'), '[]');
   fs.writeFileSync(path.join(dataDir, 'projects.json'), JSON.stringify([project]));
   fs.writeFileSync(path.join(dataDir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   fs.writeFileSync(path.join(dataDir, 'app-settings.json'), JSON.stringify({
     ollamaBaseUrl: 'http://127.0.0.1:9', autoStartAgentsOnLaunch: false,
     // The path agent:update gives below, already in the settings: no new program, so Tars asks nothing (2.1.3).
-    tasmaniaServerPath: `${process.execPath}.other`,
+    tasmaniaServerPath: otherCli,
   }, null, 2));
 
   const app: ElectronApplication = await launchSandboxed(electron, home, {
@@ -82,7 +86,7 @@ test('twenty terminals ended through every kill site raise no AttachConsole fail
     await expect.poll(() => page.evaluate(() => !!(window as unknown as { electronAPI?: { agent?: unknown } }).electronAPI?.agent), { timeout: 60_000 }).toBe(true);
 
     // The main-process side of the spec: what it records, and how it calls a kill site.
-    await app.evaluate(({ ipcMain }, { dist, port }) => {
+    await app.evaluate(({ ipcMain }, { dist, port, otherCli }) => {
       const req = process.mainModule!.require;
       const g = globalThis as Record<string, unknown>;
       const uncaught: string[] = [];
@@ -111,7 +115,7 @@ test('twenty terminals ended through every kill site raise no AttachConsole fail
         'shell:killPty': id => invoke('shell:killPty', { ptyId: id }),
         'agent:stop': id => invoke('agent:stop', id),
         'agent:remove': id => invoke('agent:remove', id),
-        'agent:update': id => invoke('agent:update', { id, cliPath: `${process.execPath}.other` }),
+        'agent:update': id => invoke('agent:update', { id, cliPath: otherCli }),
         'api stop': id => fetch(`http://127.0.0.1:${port}/api/agents/${id}/stop`, {
           method: 'POST', headers: { Authorization: `Bearer ${internalToken()}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: 'the kill sites spec' }),
         }).then(r => r.status),
@@ -144,7 +148,7 @@ test('twenty terminals ended through every kill site raise no AttachConsole fail
         alive: (pids: number[]) => pids.filter(pid => !gone(pid)),
         pidsOf: (ids: string[]) => ids.map(id => find(id)?.pid),
       };
-    }, { dist, port });
+    }, { dist, port, otherCli });
 
     const main = <T>(fn: string, ...args: unknown[]) => app.evaluate((_electron, { fn, args }) => {
       const spec = (globalThis as Record<string, Record<string, (...a: unknown[]) => unknown>>).__ptyKillSpec;
@@ -199,6 +203,9 @@ test('twenty terminals ended through every kill site raise no AttachConsole fail
     }
     for (const c of cases.filter(c => c.state === 'alive')) {
       expect(c, `${c.site}: the alive case was not held, or already exited, when killed`).toMatchObject({ heldAtKill: true, exitedAtKill: false });
+    }
+    for (const c of cases.filter(c => c.site === 'agent:update')) {
+      expect(c.answer, 'agent:update was refused, so it had no terminal to end').toMatchObject({ success: true });
     }
     expect(atQuit, 'the two terminals left for the quit').toHaveLength(2);
     expect(stderr, 'a kill site printed node-pty\'s AttachConsole failure').not.toMatch(/AttachConsole failed/);
