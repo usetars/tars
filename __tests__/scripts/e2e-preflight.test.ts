@@ -23,6 +23,8 @@ import { apiPort } from '../../e2e/ports.mjs';
  * 6. An MCP server's bundle a spec starts is missing and the run starts; or it is there and the run is refused.
  * 7. The benches, the live specs and the matrix, which a default run leaves out, hold it back.
  * 8. A real spec's port or bundle is written in a way this does not read, so nothing is ever refused.
+ * 9. A spec names a server the repository no longer has, to check that it goes (dead-mcp-servers), and the whole run
+ *    is refused for a bundle nobody can build; or, with it, a server of the repository that is not built passes too.
  */
 
 const REPO = path.resolve(__dirname, '..', '..');
@@ -52,6 +54,11 @@ describe('before the first spec', () => {
   let server: net.Server;
   let port: number;
   const spec = (name: string, text: string) => fs.writeFileSync(path.join(root, 'e2e', name), text);
+  /** A server the repository has, not built. */
+  const serverOfOurs = (name: string) => {
+    fs.mkdirSync(path.join(root, name), { recursive: true });
+    fs.copyFileSync(path.join(REPO, 'mcp-orchestrator', 'package.json'), path.join(root, name, 'package.json'));
+  };
 
   beforeEach(async () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-preflight-'));
@@ -63,6 +70,7 @@ describe('before the first spec', () => {
     spec('busy.spec.ts', `const port = apiPort(newInterface ? ${port - 7} : ${port - 7});\n`);
     spec('plain.spec.ts', 'const nothing = 1;\n');
     spec('server.spec.ts', "spawn(node, [path.resolve('mcp-one', 'dist', 'bundle.js')]);\n");
+    serverOfOurs('mcp-one');
   });
   afterEach(async () => {
     await new Promise<void>(resolve => { server.close(() => resolve()); });
@@ -87,6 +95,19 @@ describe('before the first spec', () => {
     expect(await whatIsMissing({ root, args, offset: 0 })).toEqual([]);
   });
 
+  it('9. a server the repository no longer has holds nothing back, and one of ours not built still does', async () => {
+    spec('gone.spec.ts', "const old = path.join(app, 'mcp-gone', 'dist', 'bundle.js');\n");
+    expect(await whatIsMissing({ root, args: ['test', 'e2e/gone.spec.ts'], offset: 0 })).toEqual([]);
+    const lines = await whatIsMissing({ root, args: ['test', 'e2e/gone.spec.ts', 'e2e/server.spec.ts'], offset: 0 });
+    expect(lines).toEqual([expect.stringMatching(/^mcp-one\/dist\/bundle\.js is not built/)]);
+  });
+
+  it('9. the repository\'s own spec of the servers that are gone can start', async () => {
+    fs.copyFileSync(path.join(REPO, 'e2e', 'dead-mcp-servers.spec.ts'), path.join(root, 'e2e', 'dead-mcp-servers.spec.ts'));
+    const lines = await whatIsMissing({ root, args: ['test', 'dead-mcp-servers'], offset: 0 });
+    expect(lines.filter(l => l.includes('is not built'))).toEqual([]);
+  });
+
   it('5, 7. reads the specs a command asks for', () => {
     spec('slow.bench.spec.ts', '');
     spec('real.live.spec.ts', '');
@@ -102,6 +123,7 @@ describe('before the first spec', () => {
 
   it('8. reads the repository\'s own specs: the bundle and the ports note-message needs', async () => {
     fs.copyFileSync(path.join(REPO, 'e2e', 'note-message.spec.ts'), path.join(root, 'e2e', 'note-message.spec.ts'));
+    serverOfOurs('mcp-orchestrator');
     const own = net.createServer();
     const at = Number(/apiPort\(newInterface \? \d+ : (\d+)\)/.exec(fs.readFileSync(path.join(REPO, 'e2e', 'note-message.spec.ts'), 'utf8'))![1]);
     // Its base moved to a free port of this machine, so the case holds whatever else runs here.
