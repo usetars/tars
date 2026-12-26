@@ -12,6 +12,7 @@ import type {
 import { servedPathMatches, permissionModeFlag, roleToolFlags, promptOperand, effortFlag, resumeFlags, shellQuote, keyProviderEnv } from './cli-provider';
 import { DATA_DIR, OPENAI_BRIDGE_PORT } from '../constants';
 import { addMcpServerToJson, removeMcpServerFromJson } from '../utils/mcp-json';
+import { usesOwnKey } from '../services/own-key-route';
 import { getBridgeToken } from '../services/bridge-token';
 
 const OPENROUTER_BASE_URL = 'https://openrouter.ai/api'; // claude appends /v1/messages
@@ -95,7 +96,7 @@ export class NousPortalProvider implements CLIProvider {
     };
 
     // Its own key first, which stays in the bridge: the terminal gets the bridge's token. Without one, OpenRouter's.
-    if (appSettings?.nousPortalApiKey) {
+    if (appSettings?.nousPortalApiKey && usesOwnKey(this.id, agentId, appSettings)) {
       Object.assign(vars, keyProviderEnv(NOUS_BRIDGE_BASE_URL, getBridgeToken()));
     } else if (appSettings?.openRouterApiKey) {
       Object.assign(vars, keyProviderEnv(OPENROUTER_BASE_URL, appSettings.openRouterApiKey));

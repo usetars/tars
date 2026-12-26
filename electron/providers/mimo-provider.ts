@@ -12,6 +12,7 @@ import type {
 import { servedPathMatches, readAppSettingsFromDisk, vendorModelId, permissionModeFlag, roleToolFlags, promptOperand, effortFlag, resumeFlags, shellQuote, keyProviderEnv } from './cli-provider';
 import { DATA_DIR } from '../constants';
 import { addMcpServerToJson, removeMcpServerFromJson } from '../utils/mcp-json';
+import { usesOwnKey } from '../services/own-key-route';
 
 const OPENROUTER_BASE_URL = 'https://openrouter.ai/api'; // claude appends /v1/messages
 // Anthropic-compatible endpoint, for the keys of its pay-as-you-go platform (`sk-`): mimo.mi.com/docs, "Claude Code",
@@ -35,8 +36,8 @@ export class MiMoProvider implements CLIProvider {
   readonly binaryName = 'claude';
   readonly configDir = path.join(os.homedir(), '.claude');
 
-  private mapModelForEndpoint(model: string): string {
-    return vendorModelId(model, 'xiaomi', !!readAppSettingsFromDisk().mimoApiKey, WITHDRAWN);
+  private mapModelForEndpoint(model: string, agentId?: string): string {
+    return vendorModelId(model, 'xiaomi', usesOwnKey(this.id, agentId, readAppSettingsFromDisk()), WITHDRAWN);
   }
 
   getModels(): ProviderModel[] {
@@ -59,7 +60,7 @@ export class MiMoProvider implements CLIProvider {
     command += resumeFlags(params.resumeSessionId, params.forkSession);
     if (params.model && params.model !== 'default') {
       if (!/^[a-zA-Z0-9._:\/\-]+$/.test(params.model)) throw new Error('Invalid model name');
-      command += ` --model '${this.mapModelForEndpoint(params.model)}'`;
+      command += ` --model '${this.mapModelForEndpoint(params.model, params.agentId)}'`;
     }
     if (params.verbose) command += ' --verbose';
     command += permissionModeFlag(params.permissionMode);
@@ -90,7 +91,7 @@ export class MiMoProvider implements CLIProvider {
       CLAUDE_PROVIDER: this.id,
     };
     // Its own key first, at its own address; without one, OpenRouter's.
-    if (appSettings?.mimoApiKey) {
+    if (appSettings?.mimoApiKey && usesOwnKey(this.id, agentId, appSettings)) {
       Object.assign(vars, keyProviderEnv(MIMO_BASE_URL, appSettings.mimoApiKey), {
         ANTHROPIC_MODEL: MIMO_MODEL,
         ANTHROPIC_DEFAULT_SONNET_MODEL: MIMO_MODEL,

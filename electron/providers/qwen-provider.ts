@@ -12,6 +12,7 @@ import type {
 import { servedPathMatches, readAppSettingsFromDisk, vendorModelId, permissionModeFlag, roleToolFlags, promptOperand, effortFlag, resumeFlags, shellQuote, keyProviderEnv } from './cli-provider';
 import { DATA_DIR, OPENAI_BRIDGE_PORT } from '../constants';
 import { addMcpServerToJson, removeMcpServerFromJson } from '../utils/mcp-json';
+import { usesOwnKey } from '../services/own-key-route';
 import { getBridgeToken } from '../services/bridge-token';
 
 const OPENROUTER_BASE_URL = 'https://openrouter.ai/api'; // claude appends /v1/messages
@@ -25,8 +26,8 @@ export class QwenProvider implements CLIProvider {
   readonly binaryName = 'claude';
   readonly configDir = path.join(os.homedir(), '.claude');
 
-  private mapModelForEndpoint(model: string): string {
-    return vendorModelId(model, 'qwen', !!readAppSettingsFromDisk().qwenApiKey);
+  private mapModelForEndpoint(model: string, agentId?: string): string {
+    return vendorModelId(model, 'qwen', usesOwnKey(this.id, agentId, readAppSettingsFromDisk()));
   }
 
   getModels(): ProviderModel[] {
@@ -51,7 +52,7 @@ export class QwenProvider implements CLIProvider {
     command += resumeFlags(params.resumeSessionId, params.forkSession);
     if (params.model && params.model !== 'default') {
       if (!/^[a-zA-Z0-9._:\/\-]+$/.test(params.model)) throw new Error('Invalid model name');
-      command += ` --model '${this.mapModelForEndpoint(params.model)}'`;
+      command += ` --model '${this.mapModelForEndpoint(params.model, params.agentId)}'`;
     }
     if (params.verbose) command += ' --verbose';
     command += permissionModeFlag(params.permissionMode);
@@ -82,7 +83,7 @@ export class QwenProvider implements CLIProvider {
       CLAUDE_PROVIDER: this.id,
     };
     // Its own key first, which stays in the bridge: the terminal gets the bridge's token. Without one, OpenRouter's.
-    if (appSettings?.qwenApiKey) {
+    if (appSettings?.qwenApiKey && usesOwnKey(this.id, agentId, appSettings)) {
       Object.assign(vars, keyProviderEnv(QWEN_BRIDGE_BASE_URL, getBridgeToken()));
     } else if (appSettings?.openRouterApiKey) {
       Object.assign(vars, keyProviderEnv(OPENROUTER_BASE_URL, appSettings.openRouterApiKey));

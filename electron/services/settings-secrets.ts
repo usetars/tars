@@ -3,6 +3,7 @@ import * as path from 'path';
 import { APP_SETTINGS_FILE, DATA_DIR, privatePath } from '../constants';
 import type { AppSettings } from '../types';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
+import { releasedBy } from './own-key-route';
 
 /**
  * The settings' secrets, apart from the rest: in ~/.tars-private, which no
@@ -202,6 +203,7 @@ export function setSecret(current: AppSettings, field: string, value: string | n
   const next = { ...current } as unknown as Record<string, unknown>;
   next[field] = value === null ? '' : value.trim();
   if (Object.hasOwn(KEY_SWITCHES, field)) next[KEY_SWITCHES[field as keyof typeof KEY_SWITCHES]] = next[field] !== '';
+  if (next[field] !== '' && current.keptOnOpenRouter) next.keptOnOpenRouter = releasedBy(field, current.keptOnOpenRouter);
   return { ok: true, settings: next as unknown as AppSettings };
 }
 
