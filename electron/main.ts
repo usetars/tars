@@ -726,7 +726,7 @@ app.whenReady().then(async () => {
     // another program's configuration file, once per launch, for anyone who
     // had never opened that switch.
     if (appSettings.statusLineEnabled === true) {
-      enableStatusLine();
+      enableStatusLine({ atStart: true });
     } else if (appSettings.statusLineEnabled === false) {
       disableStatusLine();
     }
