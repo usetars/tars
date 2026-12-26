@@ -20,7 +20,7 @@ import type { ReactElement, ReactNode } from 'react';
  *   }));
  *
  * Only the hooks those components call are served: useState, useRef, useMemo,
- * useCallback, useEffect, useLayoutEffect. The others throw, so a component
+ * useCallback, useEffect, useLayoutEffect, useSyncExternalStore. The others throw, so a component
  * that starts depending on one fails loudly instead of reading a wrong value.
  * This module must not import from 'react' at run time: under that mock it
  * would import itself while the mock is still being built. Elements are
@@ -164,6 +164,13 @@ function useEffect(effect: () => Cleanup, deps?: Deps): void {
   });
 }
 
+/** The store's value as it is now, drawn again each time the store says it moved. */
+function useSyncExternalStore<T>(subscribe: (changed: () => void) => () => void, snapshot: () => T): T {
+  const [, redraw] = useState(0);
+  useEffect(() => subscribe(() => redraw(n => n + 1)), [subscribe]);
+  return snapshot();
+}
+
 const unsupported = (name: string) => () => {
   throw new Error(`${name} is not served by the hook runtime: add it there before testing a component that calls it`);
 };
@@ -177,7 +184,7 @@ export const hooks = {
   useLayoutEffect: useEffect,
   useContext: unsupported('useContext'),
   useReducer: unsupported('useReducer'),
-  useSyncExternalStore: unsupported('useSyncExternalStore'),
+  useSyncExternalStore,
   useTransition: unsupported('useTransition'),
   useDeferredValue: unsupported('useDeferredValue'),
   useId: unsupported('useId'),
