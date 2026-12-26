@@ -28,7 +28,8 @@ import { writeFakeClis } from './fake-clis.mjs';
  *   turn              Tars shows B's turn: at rest before, running while B works, at rest after;
  *   message           A's send_message reaches B's terminal under A's sender line;
  *   reply             B's send_message back reaches A under B's sender line: B's own identity, no shared token.
- * Once with the classic shell and once with the new interface.
+ * Once with the classic shell and once with the new interface: two tests that share nothing but `next dev`, so that
+ * each can have a machine (E2E_MATRIX_SHELL) or both play at once on one (`npm run e2e:matrix -- --workers=2`).
  *
  * A cell is green or red, with what was seen. KNOWN_RED says which cells are red on main today and why; the spec
  * fails when a cell outside it is red (a regression) and when a cell in it turns green or goes red for another
@@ -59,9 +60,17 @@ const AGENTS: Agent[] = [
 // The label names an agent in the cells and the table: both grok agents share the provider `grok`.
 const labelOf = (a: Agent) => a.label ?? a.provider;
 // To reproduce a few cells only: E2E_MATRIX_ONLY=claude,codex (providers or labels; `grok` runs both grok agents),
-// E2E_MATRIX_SHELL=classic or new.
-const ONLY = process.env.E2E_MATRIX_ONLY ? new Set(process.env.E2E_MATRIX_ONLY.split(',')) : null;
+// E2E_MATRIX_SHELL=partial-classic or partial-new, which is also how each shell is given a machine of its own. The word
+// says it: a shell alone is no green matrix, e2e/matrix-both.mjs reads the two together.
+const ONLY = process.env.E2E_MATRIX_ONLY === undefined ? null : new Set(process.env.E2E_MATRIX_ONLY.split(',').map((name) => name.trim()));
 const RUN = ONLY ? AGENTS.filter((a) => ONLY.has(a.provider) || ONLY.has(labelOf(a))) : AGENTS;
+// A name that is no CLI, none at all, or one CLI alone leaves no pair: not one cell to be red.
+const UNKNOWN = [...(ONLY ?? [])].filter((name) => !AGENTS.some((a) => a.provider === name || labelOf(a) === name));
+if (UNKNOWN.length) throw new Error(`E2E_MATRIX_ONLY names no CLI of the matrix: ${UNKNOWN.map((name) => name || '(empty)').join(', ')}`);
+if (RUN.length < 2) throw new Error('E2E_MATRIX_ONLY takes two CLIs at least: the matrix plays pairs');
+const SHELL = process.env.E2E_MATRIX_SHELL;
+// Any other word would leave both shells out, and the run green with nothing played.
+if (SHELL && SHELL !== 'partial-classic' && SHELL !== 'partial-new') throw new Error(`E2E_MATRIX_SHELL must be partial-classic or partial-new, not ${JSON.stringify(SHELL)}`);
 const STEPS = ['delegate.reaches', 'delegate.answer', 'turn', 'message', 'reply'] as const;
 type Step = (typeof STEPS)[number];
 type Cell = { from: string; to: string; step: Step | 'starts'; result: 'green' | 'red'; detail: string };
@@ -90,8 +99,13 @@ type Api = { electronAPI: {
   };
 } };
 
+// With --workers=2 the two shells play at once; with the one worker of playwright.config.ts, one after the other. Said
+// here and not for the whole project: the live twin puts back the codex sign-in it refreshed, and stays one at a time.
+test.describe.configure({ mode: 'parallel' });
+
 for (const newInterface of [false, true]) {
-  if (process.env.E2E_MATRIX_SHELL && process.env.E2E_MATRIX_SHELL !== (newInterface ? 'new' : 'classic')) continue;
+  const shell = newInterface ? 'new' : 'classic';
+  if (SHELL && SHELL !== `partial-${shell}`) continue;
   test(`every cli delegates to, messages and hears back from every other${newInterface ? ' (new interface)' : ''}`, async () => {
     test.setTimeout(40 * 60_000);
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-cli-matrix-'));
@@ -113,7 +127,9 @@ for (const newInterface of [false, true]) {
       codexEnabled: true, geminiEnabled: true, opencodeEnabled: true, piEnabled: true, ampEnabled: true, grokEnabled: true, qwenEnabled: true, openRouterEnabled: true,
       openRouterApiKey: 'sk-or-e2e-matrix-0000',
     }));
-    const port = apiPort(newInterface ? 31424 : 31423);
+    // The app takes the two ports after its own as well: side by side, the shells met on 31424 and 31425, and the live
+    // twin, in the same project, has 31425 to 31428.
+    const port = apiPort(newInterface ? 31429 : 31422);
     const values: Record<string, unknown> = { newInterface, home };
     const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
     const lines = (file: string): Rec[] => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l) as Rec; } catch { return {}; } }) : []);
@@ -259,11 +275,13 @@ for (const newInterface of [false, true]) {
         '',
       ].join('\n'));
       for (const f of ['fake-cli.jsonl', 'fake-codex.jsonl']) if (fs.existsSync(path.join(home, f))) fs.copyFileSync(path.join(home, f), path.join(out, f));
-      fs.writeFileSync(path.join(out, 'reproduce.txt'), `npx tsc -p electron/tsconfig.json && (cd mcp-orchestrator && npm run build) && E2E_TRACE=on npx playwright test e2e/cli-matrix.spec.ts\n`);
+      fs.writeFileSync(path.join(out, 'reproduce.txt'), `npx tsc -p electron/tsconfig.json && (cd mcp-orchestrator && npm run build) && E2E_MATRIX_SHELL=partial-${shell} E2E_TRACE=on npm run e2e:matrix -- e2e/cli-matrix.spec.ts\n`);
       await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(1_500);
       await stepShot(page, newInterface ? 'cli-matrix-agents-after-new-interface' : 'cli-matrix-agents-after');
 
+      // Every cell was played: a missing one is neither green nor red, and the table below would not see it.
+      expect(cells.length, 'cells played: one start per CLI, five per ordered pair').toBe(RUN.length + RUN.length * (RUN.length - 1) * STEPS.length);
       // Against the table of what is red on main, and why.
       const unexpected = cells.filter((c) => c.result === 'red' && !expectedRed(c));
       const nowGreen = cells.filter((c) => c.result === 'green' && expectedRed(c));

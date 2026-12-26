@@ -337,7 +337,8 @@ function runSuite() {
 
 /** The CLI matrix, its own project: there only with E2E_MATRIX=1 (playwright.config.ts). */
 function runMatrix() {
-  return playwright(['test', '--project=matrix'], { ...process.env, E2E_MATRIX: '1' });
+  // Whole, whatever the terminal still names: a pair or a shell somebody was reproducing would leave the rest unplayed.
+  return playwright(['test', '--project=matrix'], { ...process.env, E2E_MATRIX: '1', E2E_MATRIX_ONLY: undefined, E2E_MATRIX_SHELL: undefined });
 }
 
 function playwright(args, env) {

@@ -443,17 +443,28 @@ Traces are `retain-on-failure`.
 
 ```bash
 npx tsc -p electron/tsconfig.json && (cd mcp-orchestrator && npm run build)
-npm run e2e:matrix                                               # both shells, about 14 minutes each
+npm run e2e:matrix                                               # both shells, one after the other, 17 minutes each
+npm run e2e:matrix -- --workers=2                                # both at once on this machine
 E2E_MATRIX_ONLY=claude,amp,grok npm run e2e:matrix               # the pairs of these CLIs only
-E2E_MATRIX_SHELL=classic npm run e2e:matrix                      # one shell (classic or new)
+E2E_MATRIX_SHELL=partial-classic npm run e2e:matrix              # one shell (partial-classic or partial-new), the other elsewhere
+node e2e/matrix-both.mjs <run> <run>                             # the two together: green, or why not
 TARS_CLI_MATRIX_LIVE=1 npm run e2e:matrix -- e2e/cli-matrix.live.spec.ts   # the real CLIs, on purpose only
 ```
 
-`e2e/cli-matrix.spec.ts` starts nine agents in one project, one per CLI Tars drives, each on a stand-in faithful to
+`e2e/cli-matrix.spec.ts` starts ten agents in one project, one per CLI Tars drives, each on a stand-in faithful to
 its CLI where Tars depends on it (`e2e/fake-clis.mjs`, `e2e/fake-codex.mjs`). It makes each in turn the orchestrator
-and has it delegate to, message and hear back from every other: 72 ordered pairs, five cells each.
+and has it delegate to, message and hear back from every other: 90 ordered pairs, five cells each.
 
-**Its own project, `matrix`, out of the default suite since 19/10.** Its two shells take 27 minutes, which nearly
+**One shell per process.** The two shells are two tests with a home, a run folder and three ports each (31422 to
+31424, and 31429 to 31431). On two machines, give each its `E2E_MATRIX_SHELL`, then bring the two run folders together:
+`e2e/matrix-both.mjs` is green when both shells passed, with every CLI, on the same code. Half a matrix says `PARTIAL`
+and is never the matrix. A run is red, and says why (`e2e/matrix-played.mjs`), when a shell was skipped, when a filter
+such as `--grep` left one out, or when nothing played. A word that names neither shell stops it, as does an
+`E2E_MATRIX_ONLY` that names no CLI of the matrix or one alone, with no pair to play. On one machine, `--workers=2`
+plays both at once behind one `next dev`. Two separate commands in one worktree do not work: Next locks the folder, and
+the first to end stops the server of the other. The live twin's two shells always run one after the other.
+
+**Its own project, `matrix`, out of the default suite since 19/10.** Its two shells take 34 minutes one after the other, which nearly
 doubled `npm run e2e`. The project exists only with `E2E_MATRIX=1`, which `npm run e2e:matrix` sets
 (`e2e/matrix.mjs`).
 
@@ -584,29 +595,53 @@ anything Tars says to an agent, a model or the window.
 
 ### CI
 
-`.github/workflows/ci.yml` runs on PRs to `main` and pushes to `main`: `ubuntu-latest`,
-Node 22, `npm ci`, Electron's binary (`npx install-electron`, from a cache keyed on its version,
-three tries when it has to download: GitHub answered that download 500 or 503 twice on 2026-10-01),
-`npm test`. **That is all the ubuntu job does**: no lint, no design lint, no E2E, no
-build. The macOS E2E suite needs a display and a Mac; run it locally before you merge anything
-visual.
+**GitHub Actions is off, and nobody turns it back on for a run** (AGENTS.md, Project Context). While it is off, QA's
+full local run is the gate, as today, and no pull request waits for a run on GitHub. All that follows holds only once
+the owner has turned Actions back on.
 
-**Windows is measured, not gated**, the way the `test-windows` job of `ci.yml` runs `npm test`
-on `windows-latest` without blocking, until every Windows failure is understood.
-`.github/workflows/ci-windows.yml` adds two jobs on the same events, both `continue-on-error`,
-each run whatever the other did: `checks` (both `tsc`, `npm run lint`, `npm run lint:design`,
+There are two workflows. Both start only when asked, never on a push or a pull request, only read the
+repository, and pin every action by its full hash with its version beside it: `__tests__/scripts/workflows.test.ts`
+refuses anything else. It also refuses what would make a run green with nothing played. Each job carries the one
+condition its system calls for, or none: it stands aside when the other system alone is asked for, and a last job, which
+reads what others left, has `always()` too, because GitHub shows a skipped job as passed. A system asked for whose tests
+no job plays is refused, and so are a list of machines cut or turned round, and a whole job kept in another file.
+
+**Once Actions is on: one run, on the final head.** When QA and the Audit have both signed MERGE on the same head, the project's
+orchestrator starts the run on that pull request's branch, and HQ reads it before it merges:
+
+```bash
+gh run list --workflow ci.yml --commit <head>         # one is listed: do not start another
+gh workflow run ci.yml --ref <branch> -f system=both  # or linux, or windows
+gh run list --workflow ci.yml --commit <head>         # the run, on that very head
+```
+
+Once Actions is on, no finished run on the exact head, no merge: that is what catches a run nobody started, and a branch that moved
+after the signatures. A new commit is a new head, signed again and run again. `--ref` takes a branch of this
+repository, so a pull request from a fork is never started this way: nobody pushes its code to a branch here to
+get a run before having read it whole, `.github/` and `package.json` first.
+
+`.github/workflows/ci.yml` runs both type checks and the unit tests on the system asked for. The unit tests' Linux
+job is `ubuntu-latest`, Node 22, `npm ci`, Electron's binary (`npx install-electron`, from a cache keyed on its version,
+three tries when it has to download: GitHub answered that download 500 or 503 twice on 2026-10-01),
+`npm test`. There is no lint, no design lint, no E2E and no build in it. The macOS E2E suite needs a display and a Mac;
+run it locally before you merge anything visual.
+
+**Windows is measured, not gated**, until every Windows failure is understood. That is a rule for whoever reads the
+run, never a colour: a failure on Windows is red, in its job and in the run, and nothing hides it
+(`workflows.test.ts` refuses `continue-on-error`). A red Windows job is read by its name, as a finding, and does not
+block a merge by itself. A red Linux job does.
+
+The `test-windows` job of `ci.yml` runs `npm test` on `windows-latest`.
+`.github/workflows/ci-windows.yml`, started apart when a change needs the app driven on Windows,
+has two jobs, each run whatever the other did: `checks` (both `tsc`, `npm run lint`, `npm run lint:design`,
 `npm run check:dashes`, `npm run e2e:guard`, each run even when one before it failed) and `e2e`
 (`npx playwright test` against `e2e/__screenshots__/win32/`, on a display set to 1920x1080
 first by `.github/scripts/display-resolution.ps1`, with `E2E_TRACE=on`). `npm test` runs once on
-Windows, in `test-windows`. A red Windows job shows in the run and fails nothing; read it as a
-finding, as the Linux job is read. When the E2E job fails, the Playwright report and the run
+Windows, in `test-windows`. When the E2E job fails, the Playwright report and the run
 directories are uploaded with the run (`playwright-report-windows`, `e2e-runs-windows`).
 
-**It runs, and it is the only check made on Linux.** Measured on 2026-09-17, it had never run:
-Actions stay off on a fork until somebody enables them. They are on now, and
-`gh api repos/usetars/tars/actions/runs` answered `total_count: 87` on 2026-09-24. Its result is
-part of every gate, because the code stays Linux compatible (JeanBrasse, 2026-09-24): a test that
-passes on your Mac and fails there is a finding, not noise.
+**A red Linux job is a finding, not noise**, even for a test that passes on your Mac: the code stays Linux
+compatible (JeanBrasse, 2026-09-24).
 
 ---
 
