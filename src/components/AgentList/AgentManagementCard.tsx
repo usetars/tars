@@ -10,6 +10,8 @@ import { blockedReason } from '@/lib/blocked-reason';
 import { asleepLine, wakingLine } from '@/lib/asleep-line';
 import { providerWord } from '@/lib/providers';
 import AgentStatusWord from '@/components/AgentStatusWord';
+import { AgentToolsButton, toolsInk, useAgentTools } from '@/components/AgentToolsButton';
+import { toolsLine } from '@/lib/agent-tools';
 import { AgentAccountControl } from '@/components/ClaudeAccounts/AgentAccountControl';
 
 // Row actions are words, not glyphs (R7): one 26px bordered lowercase-mono
@@ -53,6 +55,8 @@ export function AgentManagementCard({ agent, onClick, onEdit, onStart, onStop, o
   // Asleep since when, or who is waking it. Frame: `Agent asleep · and how it wakes`.
   const waking = wakingLine(agent);
   const sleep = waking ?? asleepLine(agent);
+  // Its tools cut after Tars was away, and the button that brings them back.
+  const tools = useAgentTools(agent.id);
   const provider = agent.provider || 'claude';
   const model = provider === 'local' ? agent.localModel : agent.model;
   // Provider, model and branch as plain words, the way the frame writes them.
@@ -108,6 +112,11 @@ export function AgentManagementCard({ agent, onClick, onEdit, onStart, onStop, o
           <p data-blocked-line className={`text-[11px] truncate ${blocked.tone === 'error' ? 'text-status-error' : 'text-status-waiting'}`} title={blocked.line}>
             {blocked.line}
           </p>
+        ) : tools ? (
+          <div data-tools-line className="flex items-center gap-2 min-w-0">
+            <p className={`flex-1 min-w-0 text-[11px] truncate ${toolsInk(tools)}`} title={toolsLine(tools)}>{toolsLine(tools)}</p>
+            <AgentToolsButton agentId={agent.id} tools={tools} />
+          </div>
         ) : sleep ? (
           <p className="text-[11px] text-text-secondary truncate" title={sleep}>
             {sleep}
