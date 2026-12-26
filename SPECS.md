@@ -336,9 +336,11 @@ The proxy:
 - swaps the token for the endpoint's key;
 - adds `X-Session-Id` (the trace id) and `X-Agent-Id` while the owner's one share switch is on, to an endpoint whose
   traces the owner allowed (the owner's decision of 01/12: the endpoint has no header switch of its own); never
-  while sharing is off, never to an endpoint with traces off;
+  while sharing is off, never to an endpoint with traces off. `X-Agent-Id` never goes while recording is off, nor for a
+  conversation it left out; `X-Session-Id` is decided at the conversation's first request in its terminal, sharing on
+  then, and does not change until the last, unless sharing is turned off: turned on again, it goes for new ones only;
 - adds `X-Install-Id` (that exact name), the install's back-office id as a lower-case canonical uuid (any other id
-  sends no header, and the log says so once), with the session headers only, while the install is registered with
+  sends no header, and the log says so once), with `X-Agent-Id` only, while the install is registered with
   the back-office, and never after a deletion (`TraceUploader.currentInstallId`); a harness's own is always dropped.
   So a deletion of the whole install can reach the endpoint's own copy of what it served;
 - adds the endpoint's extra headers, a fixed map of at most 16 (`extraHeaders`), to every request, over a harness's
@@ -396,8 +398,22 @@ below). A session is traced only when all of these hold (`trace-gate.ts`):
   outputs.
 - and these rules are applied to each request as well (`requestDecision`, 2.1.0): the model it asks for and the
   model that serves it. A request refused is not recorded; a main one stops the session's recording and removes what
-  was kept, and at sending every request of a session is checked again. Recording turned off is no such refusal: the
-  session stops being recorded at its next request and what it recorded stays, ended there.
+  was kept, and at sending every request of a session is checked again.
+- a model or a pair the owner takes off the list stops being recorded and sent, and what was recorded of it stays: the
+  window counts those sessions by harness and model (`traces:keptLeftOut`), and they go only on the owner's word
+  (`traces:removeLeftOut`, refused when there are more than the number shown). Each is read again as it is deleted, by the
+  list as it stands then: one the list lets through by that time stays. A count that could not be finished deletes nothing.
+
+Recording turned off holds at once (`recordingSettingsChanged` in `services/traces-runtime.ts`), for the sessions
+already open too: each ends there, what it recorded stays, and nothing more is written of it, neither a request, a
+message, a tool call, typed words, an interruption, a gate's verdict nor the state of its checkout. What was being read
+at that moment is not written once read, and what waited on the store's thread is dropped (`dropWaiting`). Only the
+moment is kept (`~/.tars/traces/recording-switch.json`, `services/recording-switch.ts`). Turned on again, recording
+goes on from there and catches up with nothing. A request carries its conversation's whole past, so one that ran while
+recording was off is not recorded, in the same terminal or continued in another, until a new one begins: an agent's
+first request with its tools says which it is, unless Tars resumed the conversation itself. `traces:agentsRecording`
+tells the window, for each agent on an endpoint, whether its conversation is recorded, and why not. A model or a pair
+the owner leaves out stops its running sessions the same way.
 
 The trace store lives on a thread of its own (`trace-db.ts`, `trace-db-worker.ts`), which alone opens
 `~/.tars/traces/traces.db`: the main thread sends it one message per call and never waits for it, so the window answers
@@ -428,7 +444,8 @@ begun counts as never sent.
   session id (codex's `session-id`, kept raw in the store, the export and the local read API), the system's name,
   version, kernel and architecture, the machine's model, chip,
   cores and memory, exact, read by each system's own means, Tars's version, the locale, the time zone and its offset,
-  and whether it ran on battery (`session-environment.ts`); and the sleeps, wakes and changes of power during it.
+  and whether it ran on battery (`session-environment.ts`); and the sleeps, wakes and changes of power during it, with
+  the gap when recording stopped for the disk's free space (`recording-pause.ts`), which is not sent.
   Never the computer's name, the user's, a serial number or an address;
 - each request keeps how many traced sessions were live on this computer when it was sent;
 - from the endpoint's `Server-Timing` (W3C: `recv` and `send` as epoch ms on its clock, `queue` and `upstream` as
@@ -606,7 +623,9 @@ begun counts as never sent.
   transcript line (among its 64 newest); one no log names stays, from the wire. A session keeps its newest 200
   compactions and counts the rest (`compactionsOmitted`).
 
-Retention and a size cap come from Settings. The back-office reads it through `window.electronAPI.traces`. An external
+Retention and a size cap come from Settings, or the owner keeps every session and Tars deletes none by itself. What
+may delete recorded sessions (a limit lowered, that choice taken back) is counted first and waits for a confirmation
+of the count (`services/trace-limits.ts`, `services/trace-db-local.ts` `wouldDelete`). The back-office reads it through `window.electronAPI.traces`. An external
 reader reads it through `GET /api/traces/*`, with its own token, as the reader's trace format tables.
 
 A deleted session leaves a tombstone, written in the same transaction as the delete: its id, why it went (`user`,

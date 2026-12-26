@@ -3538,8 +3538,13 @@ export interface ElectronAPI {
      *  them is the other switch, giveUploadConsent / stopSharing. A change that takes away from recording or sharing
      *  (recording turned off, projects opted out, closed models left out) applies at once: ok, with
      *  `unsaved` while it is not written yet (Tars tries again every minute, and shares nothing meanwhile; when the
-     *  consent's file can be neither removed nor emptied, the words say a restart would share again instead). */
-    setSettings: (s: { record?: boolean; projects?: string[]; capBytes?: number; retentionDays?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => Promise<{ ok: true; settings: TraceSettingsView; unsaved?: string } | { ok: false; error: string }>;
+     *  consent's file can be neither removed nor emptied, the words say a restart would share again instead).
+     *  Recording turned off stops the sessions already open too, and nothing more of them is written; turned on again,
+     *  a conversation that ran meanwhile stays out until a new one begins (agentsRecording). */
+    /** `keepAll`: every recorded session is kept, by no days and no cap. Turned off, or with a number lowered, a patch
+     *  that would delete sessions changes nothing: it answers `wouldDelete`. The same patch with `confirmDeletes`, that
+     *  number of sessions, then changes the settings and deletes them; with more to delete by then, it asks again. */
+    setSettings: (s: { record?: boolean; projects?: string[]; keepAll?: boolean; capBytes?: number; retentionDays?: number; confirmDeletes?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => Promise<{ ok: true; settings: TraceSettingsView; unsaved?: string } | { ok: false; error: string; wouldDelete?: TraceWouldDelete }>;
     /** The harness and model pairs that may be traced (empty as Tars ships), and the closed-model default with the
      *  warning to show beside its switch. */
     pairs: () => Promise<TracePairsView>;
@@ -3582,6 +3587,14 @@ export interface ElectronAPI {
      *  main). No project or agent decides it since the two switches (18/12): `projectOptedIn` is always true. */
     offer: (q: { provider: string; model?: string; endpointId?: string; projectPath?: string }) => Promise<{ offered: boolean; code: TraceOfferCode; reason: string; projectOptedIn: boolean }>;
     stats: () => Promise<TraceStats>;
+    /** Every agent whose terminal runs on an endpoint; read again on onChanged. */
+    agentsRecording: () => Promise<TraceAgentRecording[]>;
+    /** The recorded sessions of what the owner's list leaves out now (a pair taken off, closed models left out), by
+     *  harness and model, the most first. Read it again after the list changed. Tars deletes none of them by itself. */
+    keptLeftOut: () => Promise<TraceLeftOutKept[]>;
+    /** Deletes those of one harness and model, whole, for good. `shown`: the `sessions` the window showed. With more
+     *  there by now nothing goes, and `kept` says what to show again. */
+    removeLeftOut: (what: { harness: string; model: string }, shown: number) => Promise<{ ok: true; deleted: number; kept: TraceLeftOutKept[] } | { ok: false; error: string; kept?: TraceLeftOutKept[] }>;
     list: (f: TraceFilter) => Promise<TraceList>;
     session: (traceId: string) => Promise<{ session: TraceSessionSummary; outcome?: TraceOutcome; turns: TraceTurnView[] } | null>;
     requestMessages: (requestId: string) => Promise<{ system?: unknown; tools?: unknown[]; input: TraceMessageView[]; output: TraceMessageView[] } | null>;
@@ -3598,6 +3611,10 @@ export interface ElectronAPI {
     revokeReaderToken: () => Promise<{ ok: true } | { ok: false; error: string }>;
     /** Throttled to once a second. */
     onChanged: (cb: () => void) => () => void;
+    /** Whether recording is stopped for the disk's free space, read now. */
+    recordingState: () => Promise<TraceRecordingState>;
+    /** Hears the stop and the return, in every window, as soon as Tars sees them (30 seconds at most). */
+    onRecordingState: (cb: (state: TraceRecordingState) => void) => () => void;
   };
   localApi: {
     /**
@@ -3703,14 +3720,33 @@ export interface EndpointWait {
  *  (18/12); kept for a window that still words them. */
 export type TraceOfferCode = 'traced' | 'recording-off' | 'no-endpoint' | 'endpoint-not-approved' | 'project-off' | 'agent-off' | 'closed-model' | 'not-on-list';
 
+/** Sessions already recorded of one harness and model the owner's list leaves out now, and when the first and the last
+ *  began (ms). A session goes by the model left out: its own, or one a request of it asked for or was served by. */
+export interface TraceLeftOutKept { harness: string; model: string; sessions: number; from: number; to: number }
+
+/** Whether an agent's conversation is recorded now. `recorded`; `waiting`: its first request says whether it is a new
+ *  conversation; `recording-off`: the owner's switch is off, since `since`; `lived-while-off`: recording is on again,
+ *  but this conversation ran while it was off (since `since`, absent when Tars does not know): it is not recorded, and
+ *  the next new one is; any other code as TraceOfferCode, since `since`. An agent on no endpoint is not listed. */
+export interface TraceAgentRecording {
+  agentId: string;
+  recorded: boolean;
+  code: 'recorded' | 'waiting' | 'lived-while-off' | Exclude<TraceOfferCode, 'traced' | 'project-off' | 'agent-off'>;
+  since?: number;
+}
+
 export interface TracePair { harness: string; models: string; note?: string }
 export interface TracePairsView { pairs: TracePair[]; excludeClosedModels: boolean; closedModelsWarning: string }
 export interface TraceSettingsView {
   /** The owner's switch (1): record my agents' sessions on this computer. */
   record: boolean;
   projects: string[];
+  /** Every recorded session is kept: the two limits below are then so high that nothing meets them, not to be shown. */
+  keepAll: boolean;
   capBytes: number;
   retentionDays: number;
+  /** While `keepAll`: the owner's two limits, which come back when it is turned off. */
+  limitsBefore?: { capBytes: number; retentionDays: number };
   pairs: TracePair[];
   /** On by default: Claude, GPT, o-series, Gemini and Grok models are left out. */
   excludeClosedModels: boolean;
@@ -3933,8 +3969,24 @@ export interface TraceRefusedSession {
   at: number;
 }
 
+/** The recorded sessions a change of settings would delete, and when the first and the last of them started (ms). */
+export interface TraceWouldDelete { sessions: number; from: number; to: number }
+
+/** Recording stops under `floorBytes` free on the disk and is back by itself at `resumeBytes` (BAC-1118). */
+export interface TraceRecordingState {
+  paused: boolean;
+  /** When it stopped (ms), while it is stopped: kept over a restart. */
+  since?: number;
+  /** Free space as last read, or null when it could not be. */
+  freeBytes: number | null;
+  floorBytes: number;
+  resumeBytes: number;
+}
+
 export interface TraceStats {
   bytes: number;
+  /** Every recorded session is kept: `bytes` is held to no cap. */
+  keepAll: boolean;
   capBytes: number;
   retentionDays: number;
   sessions: number;
@@ -3996,6 +4048,9 @@ export interface TraceSessionSummary {
   unknownTurns: number;
   /** Whether the session may be used to train models: false once the switch was off at any moment while it ran. */
   consent: { training: boolean };
+  /** What happened to the computer while it ran. Between 'recording-stopped' and 'recording-resumed', or the session's
+   *  end, nothing of it was recorded. */
+  events?: Array<{ at: number; kind: 'sleep' | 'wake' | 'battery' | 'ac' | 'recording-stopped' | 'recording-resumed' }>;
 }
 
 /** What Tars knows of how a session ended: what is not known is absent. */

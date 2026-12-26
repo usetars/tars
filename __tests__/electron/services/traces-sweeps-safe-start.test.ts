@@ -83,7 +83,7 @@ describe('the traces sweep in the safe-start record', () => {
     runtime.openEndpointSession('a');
     vi.spyOn(runtime.traceStore(), 'ingest').mockReturnValue(true as never);
     vi.spyOn(runtime.traceStore(), 'bytes').mockReturnValue(10_000_000 as never);
-    (proxy.deps as Recorded).record({ traceId: 'tr-other' });
+    (proxy.deps as Recorded).record({ traceId: runtime.liveTraceOf('a')! });
     await vi.advanceTimersByTimeAsync(10);
     expect(sweeps, 'after a request past the cap').toBe(0);
     expect(said).toEqual(['skipped']);
@@ -104,7 +104,7 @@ describe('the traces sweep in the safe-start record', () => {
     runtime.openEndpointSession('a');
     vi.spyOn(runtime.traceStore(), 'ingest').mockReturnValue(true as never);
     vi.spyOn(runtime.traceStore(), 'bytes').mockReturnValue(10_000_000 as never);
-    (proxy.deps as Recorded).record({ traceId: 'tr-other' });
+    (proxy.deps as Recorded).record({ traceId: runtime.liveTraceOf('a')! });
     expect(sweeps).toBe(3);
   });
 

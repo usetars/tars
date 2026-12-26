@@ -7,8 +7,8 @@ import {
   transportOf, type EndpointView, type ToolCallSupport,
 } from '../services/inference-endpoints';
 import {
-  endpointWaits, gateInputOf, readerTokenStatus, revokeReaderToken, rotateReaderToken, sweepTraces, traceSettingsOf, traceStore,
-  withdrawUploadConsent, holdRevoke, setTraining, trainingNote, uploadConsentAt,
+  endpointWaits, gateInputOf, keptLeftOut, readerTokenStatus, recordingOfAgents, removeLeftOut, revokeReaderToken, rotateReaderToken, sweepTraces, traceSettingsOf, traceStore,
+  sessionsToDelete, traceRecordingState, withdrawUploadConsent, holdRevoke, setTraining, trainingNote, uploadConsentAt,
 } from '../services/traces-runtime';
 import type { TraceFilter } from '../services/trace-store';
 import { CLOSED_MODELS_WARNING, traceDecision } from '../services/trace-gate';
@@ -16,6 +16,8 @@ import {
   dropConsentFile, followDeletion, recordConsent, settingsNotWritten, traceUploader, uploadPersistence,
 } from '../services/traces-runtime';
 import { whenAnswered } from '../services/trace-db';
+import type { WouldDelete } from '../services/trace-db-local';
+import { changedLimits, deletesMore, type TraceLimits } from '../services/trace-limits';
 import { cleanBaseUrl } from '../services/inference-endpoints';
 import { withKeptKeys } from '../services/settings-secrets';
 import { approvalHeld, forgetApproval, recordApproval } from '../services/endpoint-approvals';
@@ -168,8 +170,11 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
 
   ipcMain.handle('traces:settings', () => traceSettingsOf(deps.getAppSettings()));
 
-  ipcMain.handle('traces:setSettings', (_e, patch: unknown) => {
-    const p = (patch && typeof patch === 'object' ? patch : {}) as Partial<TraceSettings>;
+  type SettingsAnswer = { ok: true; settings: TraceSettings; unsaved?: string } | { ok: false; error: string; wouldDelete?: WouldDelete };
+  // `agreed`: the limits whose deletions were counted and confirmed, or were none. The patch is then taken from the
+  // start again, onto the settings as they are by now.
+  const setSettings = (patch: unknown, agreed?: TraceLimits): SettingsAnswer | Promise<SettingsAnswer> => {
+    const p = (patch && typeof patch === 'object' ? patch : {}) as Partial<TraceSettings> & { confirmDeletes?: number };
     const current = traceSettingsOf(deps.getAppSettings());
     const next: TraceSettings = { ...current };
     // The owner's switch (1): record my agents' sessions on this computer.
@@ -181,14 +186,14 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
       if (!Array.isArray(p.projects) || !p.projects.every(x => typeof x === 'string')) return { ok: false, error: 'Projects are named by their paths.' };
       next.projects = [...new Set(p.projects)];
     }
-    if (p.capBytes !== undefined) {
-      if (typeof p.capBytes !== 'number' || p.capBytes < 64 * 1024 * 1024) return { ok: false, error: 'The cap is 64 MiB at least.' };
-      next.capBytes = Math.floor(p.capBytes);
+    // Every session kept, or the cap and the days (trace-limits.ts).
+    const changed = changedLimits(current, p);
+    if ('error' in changed) return { ok: false, error: changed.error };
+    if (p.keepAll !== undefined || p.capBytes !== undefined || p.retentionDays !== undefined) {
+      delete next.limitsBefore;
+      Object.assign(next, changed.limits);
     }
-    if (p.retentionDays !== undefined) {
-      if (!Number.isInteger(p.retentionDays) || p.retentionDays < 1 || p.retentionDays > 3650) return { ok: false, error: 'Retention is 1 to 3650 days.' };
-      next.retentionDays = p.retentionDays;
-    }
+    if (p.confirmDeletes !== undefined && !(Number.isInteger(p.confirmDeletes) && p.confirmDeletes >= 0)) return { ok: false, error: 'What may be deleted is confirmed with the number of sessions.' };
     if (p.pairs !== undefined) {
       if (!Array.isArray(p.pairs) || !p.pairs.every(x => x && typeof x.harness === 'string' && typeof x.models === 'string')) return { ok: false, error: 'A pair is a harness and a model glob.' };
       next.pairs = p.pairs.map(x => ({ harness: x.harness, models: x.models, ...(typeof x.note === 'string' ? { note: x.note } : {}) }));
@@ -215,6 +220,16 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     // networks, and elsewhere only with the owner's allowance, given here, in the window.
     if (next.uploadUrl && transportOf(next.uploadUrl) === 'http-public' && !next.uploadAllowPlainHttp) {
       return { ok: false, error: 'A public back-office address takes https. Plain http goes to loopback and private networks only, unless you allow it.' };
+    }
+    // What may delete a recorded session is counted first, and waits for the owner's word on that count (BAC-1231).
+    if (deletesMore(current, changed.limits) && !(agreed && !deletesMore(agreed, changed.limits))) {
+      const refused = (err: unknown): SettingsAnswer => ({ ok: false, error: `What this would delete could not be counted (${(err as Error).message}). Nothing was changed, nothing was deleted.` });
+      let would: WouldDelete | Promise<WouldDelete>;
+      try { would = sessionsToDelete(changed.limits); } catch (err) { return refused(err); }
+      const counted = (w: WouldDelete): SettingsAnswer | Promise<SettingsAnswer> => (w.sessions > (p.confirmDeletes ?? 0)
+        ? { ok: false, error: `This would delete ${w.sessions} recorded session${w.sessions === 1 ? '' : 's'} from this computer. Nothing was changed yet.`, wouldDelete: w }
+        : setSettings(patch, changed.limits));
+      return would instanceof Promise ? would.then(counted, refused) : counted(would);
     }
     // A consent is given for one address: emptying or changing it takes the consent back at once, in memory and off
     // the disk, before the rest is written, so a write that fails never leaves sharing on (the Audit's L2 at
@@ -247,7 +262,8 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     }
     sweepTraces();
     return { ok: true, settings: traceSettingsOf(deps.getAppSettings()), ...(held ? { unsaved: held } : {}) };
-  });
+  };
+  ipcMain.handle('traces:setSettings', (_e, patch: unknown) => setSettings(patch));
 
   // The harness and model pairs that may be traced: the owner's list, empty as Tars ships, and the closed-model
   // default beside it (trace-gate.ts).
@@ -384,7 +400,31 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
 
   ipcMain.handle('traces:stats', () => {
     const t = traceSettingsOf(deps.getAppSettings());
-    return whenAnswered(traceStore().stats(), s => ({ bytes: s.bytes, capBytes: t.capBytes, retentionDays: t.retentionDays, sessions: s.sessions, requests: s.requests, oldest: s.oldest, bodiesDropped: s.bodiesDropped, byProject: s.byProject }));
+    return whenAnswered(traceStore().stats(), s => ({ bytes: s.bytes, keepAll: t.keepAll, capBytes: t.capBytes, retentionDays: t.retentionDays, sessions: s.sessions, requests: s.requests, oldest: s.oldest, bodiesDropped: s.bodiesDropped, byProject: s.byProject }));
+  });
+
+  // Whether each agent's conversation is recorded, and why not: 'traces:changed' says when to read it again.
+  ipcMain.handle('traces:agentsRecording', () => recordingOfAgents());
+
+  // Recording stopped for the disk's free space, and since when: each change is sent on 'traces:recording' (main.ts).
+  ipcMain.handle('traces:recordingState', () => traceRecordingState());
+
+  // The sessions already recorded of a model or a pair the owner has since left out: they stay, shown by harness and
+  // model, and go one model at a time, on the owner's word for the number they were shown.
+  ipcMain.handle('traces:keptLeftOut', () => keptLeftOut());
+  ipcMain.handle('traces:removeLeftOut', async (_e, raw: unknown, shown: unknown) => {
+    const { harness, model } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    if (typeof harness !== 'string' || typeof model !== 'string') return { ok: false, error: 'Nothing was deleted: Tars does not know what to delete.' };
+    const r = await removeLeftOut({ harness, model }, typeof shown === 'number' && shown > 0 ? shown : 0);
+    if ('failed' in r) {
+      if (r.failed.nothingDeleted) return { ok: false, error: 'Tars could not read which sessions to delete. Nothing was deleted.' };
+      tell('traces:changed');
+      return { ok: false, error: `Tars could not finish: ${r.deleted} deleted before it stopped. Read the count again.` };
+    }
+    const there = r.kept.find(k => k.harness === harness && k.model === model)?.sessions ?? 0;
+    if (!r.deleted && there) return { ok: false, error: `There are ${there} now. Nothing was deleted.`, kept: r.kept };
+    if (r.deleted) tell('traces:changed');
+    return { ok: true, deleted: r.deleted, kept: r.kept };
   });
 
   ipcMain.handle('traces:list', (_e, filter: unknown) => traceStore().list(cleanFilter(filter)));

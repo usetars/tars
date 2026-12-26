@@ -1774,6 +1774,13 @@ the agents rather than raising the ceiling.
   row that went (`terminalShell`) is cleared, so terminals get the detected shell again. Recording, the cap, the retention and
   the sessions stay. Recorded in `~/.tars-private/hidden-settings-reset.json`; until every write holds, the
   next start does it again.
+- Turning recording off stops the sessions already open at once: what they recorded stays, and nothing more is written.
+  Turned on again, a conversation that ran meanwhile stays out, since each of its requests holds all that was said:
+  start a new conversation for that agent to be recorded again. The moment is kept in
+  `~/.tars/traces/recording-switch.json`; a file that cannot be read leaves every running conversation out until a new
+  one begins, and a missing one reads as a switch that never moved. Two limits: an old conversation reopened from
+  inside a CLI (its own `/resume`) in a session already recorded is recorded as part of it, and a write the store had
+  begun at that moment is finished.
 - The list of CLI and model pairs ships empty, which lets every pair through; the window no longer shows it.
 - Closed models (Claude, GPT, o-series, Gemini, Grok, and a router's own choice) are left out by default, judged at each
   request on the model asked for and the model that served it. The window no longer shows that switch.
@@ -1790,8 +1797,11 @@ the agents rather than raising the ceiling.
   wait for your approval again; the log says which ones at the start (`[endpoints] approved in the settings file,
   held by no approval of the owner's`).
 - Session headers (`X-Session-Id`, `X-Agent-Id`) follow the one share switch: they go while sharing is on, to every
-  approved endpoint, and never otherwise. An endpoint has no header switch of its own.
-- The install id (`X-Install-Id`) goes with them, while this install is registered with the back-office: for an
+  approved endpoint, and never otherwise. `X-Agent-Id` stays behind while recording is off and for a conversation it
+  left out. `X-Session-Id` does not change in the middle of a conversation: one begun while recording was on keeps it to
+  the end, one begun while recording was off never has it. Turn sharing on, and it goes for the conversations begun
+  after. An endpoint has no header switch of its own.
+- The install id (`X-Install-Id`) goes with `X-Agent-Id`, while this install is registered with the back-office: for an
   endpoint that keeps its own copy of what it serves, so that "delete everything" at the back-office can reach that
   copy. To check what an endpoint is told: the share switch, and the upload state, which says whether the install is
   registered and its id sent. After a deletion nothing is
@@ -1800,9 +1810,24 @@ the agents rather than raising the ceiling.
   sessions go in three groups, the oldest first in each: those sent to the back-office in full, then those sent in part,
   then those never sent; a send only begun counts as never sent. Neither the cap nor the retention deletes an open
   session. Past the cap with only open sessions left, request metadata is still written and bodies are not
-  (`bodiesDropped`). The cap counts the contents, 512 bytes per request, the tool calls and the file versions kept, not
+  (`bodiesDropped`). With every session kept (`keepAll`, BAC-1231), neither deletes one and bodies are always written.
+  The cap counts the contents, 512 bytes per request, the tool calls and the file versions kept, not
   the links from each request to its messages, so `traces.db` is larger than the size it is held to; each request keeps
   the weight of its links in `requests.link_bytes`.
+- Every session kept (`services/trace-limits.ts`): `app-settings.json` then holds `keepAll`, two limits no store meets,
+  which an earlier Tars reads and deletes nothing by, and the owner's own two in `limitsBefore`, which come back when
+  the choice is taken back. Taking it back, or lowering a limit, first answers how many sessions would go, and deletes
+  only once that count is confirmed. Each sweep reads the limits from the file again and goes by the widest of the file
+  and the memory; a file that is gone, broken, or silent about the traces deletes nothing. A limit edited in the file
+  by hand holds from the next start.
+- The free-space floor (BAC-1118, `services/recording-pause.ts`): recording stops when the disk the home is on has less
+  than 5 GiB free, and is back by itself at 6 GiB. The space is read at each write and every 30 seconds. Agents get
+  their answers all the same: a request is answered and not recorded. Every window hears each change
+  (`traces:recording`), the system shows one notification for the stop and one for the return, and the user's phone
+  hears the stop alone, once, through their Hermes when it is connected. `~/.tars/traces/recording-stopped.json`
+  holds the time of the stop while it lasts: a restart between 5 and 6 GiB stays stopped. A session open then says so in its events (`recording-stopped`,
+  `recording-resumed`), which stay on this computer. What stays written under the floor is small: a session's opening
+  and its end. A free space that cannot be read changes nothing.
 - Export: the back-office writes JSONL in the reader's trace format tables (`traces`, `turns`, `requests`,
   `request_messages`, `messages`), each message once.
 - Each session keeps what started it and its task's queue times, the commit it started from, the ledger's tasks it

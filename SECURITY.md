@@ -1984,7 +1984,8 @@ else.
   7 days go whenever the next words are noted, and all of a session's go with it. The upload sends a turn's author by kind and what was done to the turn (its
   interventions: kinds, times, delays), never these words apart from the messages they are.
 - What is kept is bounded: off by default for every project and every agent, a size cap and a retention set in
-  Settings, and a delete in the back-office.
+  Settings, and a delete in the back-office. The owner may choose to keep every session: Tars then deletes none by
+  itself.
 - A deleted session leaves a tombstone: its id, why it went (user, retention, cap) and when, nothing of its content.
   The reader's token lists them at `GET /api/traces/deletions`, so the reader deletes its copies. They are kept 365
   days; one still owed to the back-office stays until it is sent.
@@ -2005,14 +2006,19 @@ their outputs.
 **Session headers.** `X-Session-Id` and `X-Agent-Id` name the agent and its session to the endpoint. They follow the
 owner's one share switch (the owner's decision of 01/12): the proxy adds them while sharing is on, to every endpoint it
 reaches, which the owner approved, and never while sharing is off (`endpointTarget` in
-`services/inference-endpoints.ts`). An endpoint has no header switch of its own any more.
+`services/inference-endpoints.ts`). `X-Agent-Id`, and the install header with it, do not go either while recording is
+off, nor for a conversation left out because it ran while recording was off (`namesSession` in
+`services/traces-runtime.ts`). `X-Session-Id` is decided at a conversation's first request in its terminal, and holds to
+its last: begun while recording was on, it keeps its number once recording is off, since an endpoint keeps a
+conversation on one machine by it; begun while recording or sharing was off, it never has one. Sharing turned off takes
+it away at once, and turned on again does not give it back. An endpoint has no header switch of its own any more.
 
 **Install header** (trace feature A4). An endpoint may keep its own copy of every request it serves, uploaded or not.
-With the session headers, the proxy adds `X-Install-Id` to every request: the install's back-office id, a pseudonymous
+With `X-Agent-Id`, the proxy adds `X-Install-Id` to every request: the install's back-office id, a pseudonymous
 uuid the back-office gave at registration, in lower case, so that a deletion of the whole install at the back-office
 can be passed on to that copy. What leaves, and what does not:
 - the id only, never the install's token, its HMAC secret, a machine id or anything else;
-- only with the session headers: so only while sharing is on, and only to an endpoint the owner approved;
+- only with `X-Agent-Id`: so only while sharing and recording are on, and only to an endpoint the owner approved;
 - only while the install is registered with the back-office the settings name now (`currentInstallId` in
   `services/trace-upload.ts`): an install never registered sends nothing;
 - never while a deletion is owed, never an install deleted or forgotten (a 401), and never one registered before the

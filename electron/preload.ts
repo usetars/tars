@@ -1272,7 +1272,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // pairs that may be traced, and the external reader's token (shown once when rotated).
   traces: {
     settings: () => ipcRenderer.invoke('traces:settings'),
-    setSettings: (s: { record?: boolean; projects?: string[]; capBytes?: number; retentionDays?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => ipcRenderer.invoke('traces:setSettings', s),
+    setSettings: (s: { record?: boolean; projects?: string[]; keepAll?: boolean; capBytes?: number; retentionDays?: number; confirmDeletes?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => ipcRenderer.invoke('traces:setSettings', s),
     pairs: () => ipcRenderer.invoke('traces:pairs'),
     addPair: (pair: { harness: string; models: string; note?: string }) => ipcRenderer.invoke('traces:addPair', pair),
     removePair: (pair: { harness: string; models: string }) => ipcRenderer.invoke('traces:removePair', pair),
@@ -1286,6 +1286,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ackDeletionCleared: () => ipcRenderer.invoke('traces:ackDeletionCleared'),
     offer: (q: { provider: string; model?: string; endpointId?: string; projectPath?: string }) => ipcRenderer.invoke('traces:offer', q),
     stats: () => ipcRenderer.invoke('traces:stats'),
+    agentsRecording: () => ipcRenderer.invoke('traces:agentsRecording'),
+    keptLeftOut: () => ipcRenderer.invoke('traces:keptLeftOut'),
+    removeLeftOut: (what: { harness: string; model: string }, shown: number) => ipcRenderer.invoke('traces:removeLeftOut', what, shown),
     list: (filter: Record<string, unknown>) => ipcRenderer.invoke('traces:list', filter),
     session: (traceId: string) => ipcRenderer.invoke('traces:session', traceId),
     requestMessages: (requestId: string) => ipcRenderer.invoke('traces:requestMessages', requestId),
@@ -1298,6 +1301,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
       const listener = () => callback();
       ipcRenderer.on('traces:changed', listener);
       return () => ipcRenderer.removeListener('traces:changed', listener);
+    },
+    recordingState: () => ipcRenderer.invoke('traces:recordingState'),
+    onRecordingState: (callback: (state: unknown) => void) => {
+      const listener = (_: unknown, state: unknown) => callback(state);
+      ipcRenderer.on('traces:recording', listener);
+      return () => ipcRenderer.removeListener('traces:recording', listener);
     },
   },
 

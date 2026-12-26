@@ -86,6 +86,11 @@ export type HoldEvent =
 export interface ProxyDeps {
   sessionOf(token: string): ProxySession | undefined;
   targetOf(endpointId: string): ProxyTarget | { refused: { status: number; type: string; message: string } };
+  /**
+   * What the endpoint may be told of a session, when its target asks for it (all, by default): its number
+   * (X-Session-Id), and its agent with the install.
+   */
+  namesSession?(traceId: string): { session: boolean; agent: boolean };
   record?(rec: WireRecord): void;
   /** The traced sessions live on this computer now (traces-runtime.ts): counted when a request comes in. */
   liveSessions?(): number;
@@ -316,11 +321,17 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
       try { deps.onRequest?.({ traceId: session.traceId, agentId: session.agentId, surface, startedAt, body }); } catch { /* never the request's concern */ }
     }
 
+    // As the request goes on: one that left while its session was not recorded is not recorded once it is.
+    const recorded = session.traced;
+    const asked = !!target.sendSessionHeaders;
+    const named = (asked && deps.namesSession?.(session.traceId)) || { session: asked, agent: asked };
+    const ours = new Set([...(named.session ? ['x-session-id'] : []), ...(named.agent ? ['x-agent-id'] : [])]);
+
     const upstreamUrl = new URL(`${target.baseUrl.replace(/\/+$/, '')}${pathname.slice('/v1'.length)}${url.search}`);
     const headers: http.OutgoingHttpHeaders = {};
     for (const [name, value] of Object.entries(req.headers)) {
       const lower = name.toLowerCase();
-      if (value !== undefined && !DROP_REQUEST.has(lower) && !(target.sendSessionHeaders && SESSION_HEADERS.has(lower))) headers[name] = value;
+      if (value !== undefined && !DROP_REQUEST.has(lower) && !ours.has(lower)) headers[name] = value;
     }
     // The endpoint's own extra headers, over a harness's header of the same name.
     for (const [name, value] of Object.entries(target.extraHeaders ?? {})) {
@@ -332,8 +343,8 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
       if (presented.form === 'x-api-key') headers['x-api-key'] = target.key;
       else headers.authorization = `Bearer ${target.key}`;
     }
-    if (target.sendSessionHeaders) {
-      headers['x-session-id'] = session.traceId;
+    if (named.session) headers['x-session-id'] = session.traceId;
+    if (named.agent) {
       headers['x-agent-id'] = session.agentId;
       if (target.installId) headers[INSTALL_HEADER] = target.installId;
     }
@@ -486,7 +497,7 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
     }
 
     function record(upstream: http.IncomingMessage | null, responseBody: Buffer, firstByteAt: number | undefined, error?: string, upstreamRequestId?: string, marks: number[] = [], cancel?: WireRecord['cancel']): void {
-      if (!session!.traced || !surface || !deps.record) return;
+      if (!recorded || !session!.traced || !surface || !deps.record) return;
       const gaveUp = cancel?.by === 'harness' || cancel?.by === 'tars';
       const rec: WireRecord = {
         traceId: session!.traceId, agentId: session!.agentId, surface, startedAt, firstByteAt, endedAt: now(),

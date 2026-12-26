@@ -45,6 +45,8 @@ assertThrowaway({ DATA_DIR, PRIVATE_DIR });
  *     fails and a state that is read say each other's end in turn.
  * 13. The line holds a path, a quotation, or anything after one.
  * 14. A reading cut by a quit is written as a failure.
+ * 15. Recording turned off while the state is read (dropWaiting): what waited to be recorded is written all the same, or
+ *     the state or the count is dropped with it, and the number never comes.
  */
 
 const VERSION = '2.1.2-test';
@@ -430,6 +432,24 @@ describe('on the store\'s own thread', () => {
     expect(numberMs, 'the number, within two minutes').toBeLessThan(120_000);
     expect(slowest).toBeLessThan(1000);
   }, 15 * 60_000);
+
+  it('15: recording turned off meanwhile, what waited is not written, and the state and its number still come', async () => {
+    db = await openDb();
+    const right = SENDABLE + rows(`SELECT COUNT(*) AS n FROM traces WHERE trace_id = 'tr_meanwhile'`);
+    const u = uploaderOn(db);
+    const first = u.state();
+    const waited = Promise.all([db.openTrace(session('tr_dropped')), db.ingest(request('tr_dropped', 'open-coder-1', 'open-coder-1'))]);
+    db.dropWaiting();
+    let state = await first;
+    await waited;
+    expect(state.pendingSessions, 'dropped before the count ended').toBeUndefined();
+    for (const began = Date.now(); state.pendingSessions === undefined && Date.now() - began < 5 * 60_000;) {
+      await new Promise(r => setTimeout(r, 100));
+      state = await u.state();
+    }
+    expect(state.pendingSessions).toBe(right);
+    expect(rows(`SELECT COUNT(*) AS n FROM traces WHERE trace_id = 'tr_dropped'`)).toBe(0);
+  }, 6 * 60_000);
 
   it('6: a quit while the count goes on writes everything asked before it, within its 3 s', async () => {
     db = await openDb();

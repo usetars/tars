@@ -26,7 +26,7 @@ import { killStalePty, armTaskStartWatch, launchIntoTerminal, cliStartRefusal } 
 import { toLaunch, projectName, type Launch } from '../platform';
 import { consumeResumeSessionId } from '../utils/resume-session';
 import { noteWaker } from '../core/agent-asleep';
-import { VIA_OF_CHANNEL, clearSessionStart, noteSessionStart } from '../core/session-start';
+import { VIA_OF_CHANNEL, clearSessionStart, noteSessionStart, terminalResumes } from '../core/session-start';
 import { noteLaunch, launchSettings } from '../core/agent-restart';
 import { sessionStarted, launchUnlessRunning, launchAbandoned, dialogShown, takeSlot } from '../core/agent-launch';
 import { handOffFrom, noteHandOff } from './task-ledger';
@@ -383,9 +383,11 @@ export async function startWithTask(
     const mcpConfigPath = mcpConfigPathFor(provider, hasOrchestratorPowers(agent));
     // What its line needs read from the CLI (codex's flags), off the main thread.
     await provider.prepareLaunch?.(binaryPath, permissionMode);
+    const resumeSessionId = opts.resume || asleep ? consumeResumeSessionId(agent) ?? undefined : undefined;
+    if (resumeSessionId) terminalResumes(agent.id);
     const command = provider.buildInteractiveCommand({
       agentId: agent.id,
-      resumeSessionId: opts.resume || asleep ? consumeResumeSessionId(agent) ?? undefined : undefined,
+      resumeSessionId,
       binaryPath,
       workingDir,
       prompt: withGuide(agent, provider, launchPrompt({ kind: 'channel', channel: from }, task)),
@@ -519,9 +521,11 @@ export async function forwardToOrchestrator(
     // A file, never inlined: in a double-quoted shell word the instructions'
     // backticks became command substitutions and ran.
     const systemPromptFile = opts.systemPromptFile();
+    const resumeSessionId = opts.resume ? consumeResumeSessionId(orchestrator) ?? undefined : undefined;
+    if (resumeSessionId) terminalResumes(orchestrator.id);
     const command = provider.buildInteractiveCommand({
       agentId: orchestrator.id,
-      resumeSessionId: opts.resume ? consumeResumeSessionId(orchestrator) ?? undefined : undefined,
+      resumeSessionId,
       binaryPath,
       workingDir,
       prompt: withGuide(orchestrator, provider, launchPrompt(opts.sender ?? { kind: 'channel', channel: from }, prompt)),

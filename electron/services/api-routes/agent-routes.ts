@@ -26,7 +26,7 @@ import { agentStatusOnExit, isQuitting } from '../../core/quit-state';
 import { clearStop, noteRestartAfterStop, stopAgent, stopReasonOf, watchEnds } from '../../core/agent-stop';
 import { diskRefusal, freeSpace } from '../../core/disk-space';
 import { noteWaker, wakeFromSleep } from '../../core/agent-asleep';
-import { VIA_OF_CHANNEL, clearSessionStart, noteSessionStart, type StartNote } from '../../core/session-start';
+import { VIA_OF_CHANNEL, clearSessionStart, nextTerminalResumes, noteSessionStart, type StartNote } from '../../core/session-start';
 import type { AgentWakeVia } from '../../types';
 import { sessionStarted, sessionStarting, SENDER_WAIT_MS, launchBegins, launchAbandoned, dialogShown, takeSlot } from '../../core/agent-launch';
 import { getProvider, isValidProvider } from '../../providers';
@@ -556,6 +556,7 @@ async function spawnAgentSessionInSlot(
   const launch = launchBegins(agent.id, { withTask: !!prompt.trim() });
   // Why this terminal opens, for its traced session (core/session-start.ts).
   noteSessionStart(agent.id, apiStartNote(agent, prompt, opts));
+  nextTerminalResumes(agent.id, !!resumeSessionId);
   let ptyProcess: ReturnType<typeof spawnAgentPty>;
   try {
     ptyProcess = spawnAgentPty({
