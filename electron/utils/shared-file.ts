@@ -176,7 +176,7 @@ function copyOnce(target: string, before: string, mode: number): boolean {
     fs.copyFileSync(target, tmp, fs.constants.COPYFILE_EXCL);
     fs.chmodSync(tmp, mode);
     if (fs.readFileSync(tmp, 'utf-8') !== before) return false;
-    fs.renameSync(tmp, name + new Date().toISOString().slice(0, 10));
+    renameReplacingSync(tmp, name + new Date().toISOString().slice(0, 10));
     return true;
   } finally {
     removeTemp(tmp);
