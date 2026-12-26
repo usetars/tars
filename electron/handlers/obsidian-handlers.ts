@@ -90,7 +90,7 @@ export function registerObsidianHandlers(deps: ObsidianHandlerDeps): void {
 
       const updated = { ...settings, obsidianVaultPaths: [...vaultPaths, vaultPath] };
       setAppSettings(updated);
-      const unsaved = saveAppSettings(updated);
+      const unsaved = saveAppSettings(getAppSettings());
       return unsaved ? { success: false, error: unsaved } : { success: true };
     } catch (err) {
       return { success: false, error: String(err) };
@@ -134,7 +134,7 @@ export function registerObsidianHandlers(deps: ObsidianHandlerDeps): void {
 
       const updated = { ...settings, obsidianVaultPaths: vaultPaths.filter(p => p !== vaultPath) };
       setAppSettings(updated);
-      const unsaved = saveAppSettings(updated);
+      const unsaved = saveAppSettings(getAppSettings());
       return unsaved ? { success: false, error: unsaved } : { success: true };
     } catch (err) {
       return { success: false, error: String(err) };
