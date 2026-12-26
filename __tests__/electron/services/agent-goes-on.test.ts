@@ -21,7 +21,10 @@
  * A10 the agent is said to wait once it no longer does;
  * A12 the owner and the agents cannot tell which address does not answer, since when and who waits: agents on one address
  *    are listed apart, one is left listed once its model is back or it no longer waits, or a change is never told;
- * A11 a read that ends late sends on an agent somebody wrote to meanwhile.
+ * A11 a read that ends late sends on an agent somebody wrote to meanwhile;
+ * A13 its model server is no longer approved, or was taken out of Tars: the agent says it waits for the network, for
+ *    good, and nobody is told what to do;
+ * A14 its model server answers but will not say whether it serves: the agent waits for good, or is sent on at once.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { AgentStatus } from '../../../electron/types';
@@ -241,6 +244,41 @@ describe('when it goes on', () => {
     answer(true);
     await reading;
     expect(goOn).not.toHaveBeenCalled();
+  });
+});
+
+describe('a wait always ends by itself, or says what to do', () => {
+  it('A13: in error with what the owner must do, its queue going on by itself once it is done', async () => {
+    const agent = agentOf({ endpointId: 'ep-000001' });
+    oneTaskQueue.enqueue(agent.id, { title: 'next' });
+    cut(agent);
+    reachable.mockResolvedValue('approve its model server');
+    await wait.checkModelWaits(AT + 30_000);
+    expect(goOn).not.toHaveBeenCalled();
+    expect(agent.status).toBe('error');
+    expect(agent.error).toBe('approve its model server');
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(wait.outageLine(agent)).toBeUndefined();
+    expect(wait.workCut(agent)).toMatch(/approve its model server/);
+    expect(oneTaskQueue.pausedOf(agent.id)?.why).toBe('approve its model server');
+    reachable.mockResolvedValue(true);
+    await wait.checkModelWaits(BACK);
+    expect(oneTaskQueue.pausedOf(agent.id)).toBeUndefined();
+    expect(oneTaskQueue.queued(agent.id)).toHaveLength(1);
+  });
+
+  it('A14: sent on after two minutes, and in error when it is cut again', async () => {
+    const agent = agentOf({ endpointId: 'ep-000001' });
+    cut(agent);
+    reachable.mockResolvedValue(undefined);
+    await wait.checkModelWaits(AT + 119_000);
+    expect(goOn).not.toHaveBeenCalled();
+    await wait.checkModelWaits(AT + 120_000);
+    expect(goOn).toHaveBeenCalledTimes(1);
+    cut(agent, CUT, AT + 180_000);
+    await wait.checkModelWaits(AT + 180_000 + 4 * 60_000);
+    expect(goOn).toHaveBeenCalledTimes(1);
+    expect(agent.status).toBe('error');
   });
 });
 

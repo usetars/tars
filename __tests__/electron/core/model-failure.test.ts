@@ -4,7 +4,8 @@
  *
  * How it fails, written before the code:
  * M1 a cut network is taken for the task's own error: the queue goes on, and each task fails in turn;
- * M2 a server that refuses (overloaded, 5xx, a passing 429, a sign-in it no longer takes) is not recognised;
+ * M2 a server that refuses for a while (overloaded, 5xx, a passing 429) is not recognised;
+ * M7 a key, an account or a sign-in it no longer takes is read as a refusal that passes: only a person ends it;
  * M3 an account at its limit is not recognised, or is taken for a passing refusal, whose return is not known;
  * M4 an error of the task itself (a request the model refuses, an answer too long, a full context, a model that does
  *    not exist) is taken for an unreachable model, whatever its words: the queue stops for nothing;
@@ -42,9 +43,17 @@ describe('a turn that ended in error', () => {
       ['server_error', 'API Error: Repeated 529 Overloaded errors. The API is at capacity.'],
       ['server_error', 'API Error: 500 Internal server error.'],
       ['rate_limit', 'API Error: Rate limit reached'],
-      ['authentication_failed', 'Not logged in · Please run /login'],
-      ['ProviderAuthError', 'invalid key'],
     ], 'refused');
+  });
+
+  it('M7: a key, an account or a sign-in refused', () => {
+    each([
+      ['authentication_failed', 'Not logged in · Please run /login'],
+      ['account_on_hold', ''],
+      ['ProviderAuthError', 'invalid key'],
+      ['unknown', 'API Error: 403 the endpoint is not approved'],
+      ['pi_turn_failed', '401 Unauthorized'],
+    ], 'account');
   });
 
   it('M3: an account at its limit', () => {
