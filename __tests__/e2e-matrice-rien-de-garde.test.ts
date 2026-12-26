@@ -38,7 +38,7 @@ import * as zlib from 'zlib';
 import {
   A_RELIRE, PROGRAMMES, RELU_EN_ENTIER, apprendreSecrets, erreurMasquee, fermerEssai, masquer, ouvrirEssai, programmeDe, redactSecrets, refusDe, relire, surveiller,
 } from '../e2e/qa-matrice/rien-de-garde.mjs';
-import { CLI_DEF, loadMatrice } from '../e2e/qa-matrice/matrix-live';
+import { CLI_DEF, demarrables, loadMatrice } from '../e2e/qa-matrice/matrix-live';
 import { ecranGarde, writeDiagnostics } from '../e2e/qa-matrice/matrix-run';
 
 /** A made-up value, always the same for a name, of a token's length: what the module learns stays learned. */
@@ -75,7 +75,9 @@ const TOUS = Object.keys(PROGRAMMES);
 
 describe('R15: one table for the programs of the matrix', () => {
   it('has them all, and each says where its sign-in is', () => {
-    expect(TOUS.sort()).toEqual(loadMatrice().clis.map((c) => c.cli).sort());
+    // omp is in the matrix and has no provider in Tars yet: said not played, and never started.
+    expect(TOUS.sort()).toEqual(demarrables(loadMatrice()).map((c) => c.cli).sort());
+    expect(loadMatrice().clis.map((c) => c.cli).filter((c) => !TOUS.includes(c))).toEqual(['omp']);
     expect(TOUS.sort()).toEqual(Object.keys(CLI_DEF).sort());
     expect(TOUS).toHaveLength(8);
     for (const cli of TOUS) expect(programmeDe(cli).connexion.length, cli).toBeGreaterThan(0);

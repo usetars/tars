@@ -58,6 +58,9 @@ export function loadMatrice(file = MATRICE_FILE): Matrice {
   return m;
 }
 
+/** Les CLI que Tars sait demarrer. Les autres restent dans le rapport, pas jouees : elles n'ont ni programme ni connexion. */
+export const demarrables = (matrice: Matrice): CliEntry[] => matrice.clis.filter((c) => c.provider !== 'missing');
+
 /** claude se joue sur l'endpoint du banc, sans compte ; sinon sur son abonnement. */
 export function claudeSurEndpoint(): boolean {
   const via = (process.env.TARS_CLI_MATRIX_CLAUDE_VIA ?? '').trim();
