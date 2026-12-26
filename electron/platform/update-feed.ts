@@ -27,9 +27,11 @@ const archNamed = (name: string) => (FOR_ARM.test(name) ? 'arm64' : FOR_X64.test
 /**
  * The asset of a release this platform installs, and nothing rather than another
  * platform's file. win32: the setup .exe, this architecture's first, then one that
- * names none, never another's. linux: this architecture's AppImage. darwin: the .dmg,
- * then the .zip that is not the Windows one; an Intel Mac runs nothing made for Apple
- * silicon, which runs both and takes its own first.
+ * names none, never another's. linux: this architecture's AppImage. darwin: nothing
+ * without the .zip that is not the Windows one, the only file electron-updater installs
+ * there (MacUpdater.js), then the .dmg first, for a person who installs it by hand; an
+ * Intel Mac runs nothing made for Apple silicon, which takes the Intel files only when
+ * the release has none of its own, as electron-updater does.
  */
 export function installerAssetFor<T extends ReleaseAsset>(assets: T[], platform: NodeJS.Platform, arch: string): T | undefined {
   const there = assets.filter(a => a.state === undefined || a.state === 'uploaded');
@@ -40,10 +42,11 @@ export function installerAssetFor<T extends ReleaseAsset>(assets: T[], platform:
   if (platform === 'linux') {
     return there.find(a => /\.AppImage$/i.test(a.name) && FOR_ARM.test(a.name) === (arch === 'arm64'));
   }
-  const macFile = (files: T[]) => files.find(a => a.name.endsWith('.dmg'))
-    ?? files.find(a => a.name.endsWith('.zip') && !WINDOWS_ZIP.test(a.name));
-  const forAppleSilicon = arch === 'arm64' ? macFile(there.filter(a => FOR_ARM.test(a.name))) : undefined;
-  return forAppleSilicon ?? macFile(there.filter(a => !FOR_ARM.test(a.name)));
+  const macFiles = there.filter(a => a.name.endsWith('.dmg') || (a.name.endsWith('.zip') && !WINDOWS_ZIP.test(a.name)));
+  const armOnly = arch === 'arm64' && macFiles.some(a => FOR_ARM.test(a.name));
+  const files = macFiles.filter(a => FOR_ARM.test(a.name) === armOnly);
+  const zip = files.find(a => a.name.endsWith('.zip'));
+  return zip && (files.find(a => a.name.endsWith('.dmg')) ?? zip);
 }
 
 /**
