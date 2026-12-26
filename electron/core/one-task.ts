@@ -98,14 +98,19 @@ export interface OneTaskQueue {
   enqueue(agentId: string, task: { requesterId?: string; title: string; how?: QueuedTask['how']; from?: string; replay?: unknown }, now?: number, ref?: string): QueuedTask;
   /** To the head of its agent's line, or just before `before`, an item of the same line. False when either is not there. */
   move(ref: string, before?: string): boolean;
-  /** Nothing in the agent's line takes its turn until it is resumed; the turn or run in progress is not touched. */
-  pause(agentId: string, why: string, now?: number): void;
+  /**
+   * Nothing in the agent's line takes its turn until it is resumed; the turn or run in progress is not touched.
+   * `forThisRun`: nobody lifts it once Tars has restarted, so it is not kept (services/model-wait.ts).
+   */
+  pause(agentId: string, why: string, now?: number, forThisRun?: boolean): void;
   resume(agentId: string): void;
   pausedOf(agentId: string): QueuePause | undefined;
   /** A request typed straight into the agent's terminal, known by its id from now: task_status finds it (2.0.5). */
   noteDelivered(task: QueuedTask, how: Delivered['how'], now?: number): void;
   /** Every line, in order, and the pauses. */
   snapshot(): QueueSnapshot;
+  /** The same, without the pauses of this run alone: what is written for the next one. */
+  snapshotToKeep(): QueueSnapshot;
   /** A snapshot's items queued again, after what the line holds, and its pauses kept; an id already known is not. Returns those queued. */
   restore(snapshot: QueueSnapshot): QueuedTask[];
   /** Told of every change of the lines or the pauses, to keep them (services/agent-queues.ts). */
@@ -169,6 +174,7 @@ export function createOneTaskQueue(since: number = Date.now()): OneTaskQueue {
   const lines = new Map<string, QueuedTask[]>();
   const taken = new Map<string, Taken>();
   const pauses = new Map<string, QueuePause>();
+  const forThisRunAlone = new WeakSet<QueuePause>();
   const listeners = new Set<() => void>();
   const changed = () => {
     for (const listener of listeners) {
@@ -243,8 +249,10 @@ export function createOneTaskQueue(since: number = Date.now()): OneTaskQueue {
       changed();
       return true;
     },
-    pause(agentId, why, now = Date.now()) {
-      pauses.set(agentId, { since: now, why });
+    pause(agentId, why, now = Date.now(), forThisRun = false) {
+      const pause = { since: now, why };
+      if (forThisRun) forThisRunAlone.add(pause);
+      pauses.set(agentId, pause);
       changed();
     },
     resume(agentId) {
@@ -259,6 +267,9 @@ export function createOneTaskQueue(since: number = Date.now()): OneTaskQueue {
     },
     snapshot() {
       return { items: [...lines.values()].flat(), paused: Object.fromEntries(pauses) };
+    },
+    snapshotToKeep() {
+      return { items: [...lines.values()].flat(), paused: Object.fromEntries([...pauses].filter(([, pause]) => !forThisRunAlone.has(pause))) };
     },
     restore(snapshot) {
       const queued: QueuedTask[] = [];

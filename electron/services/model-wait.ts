@@ -11,7 +11,9 @@ import type { ModelAddress } from './model-check';
  * the same model and account has an answer (no reset known). Where nothing says so, or when the next task is cut too, it
  * goes on after a while, and its first task is the trial: 2 minutes, twice as long after each one cut, an hour at most.
  * What only a person ends (a key refused, a limit whose end is not known) is never tried: the pause says what to do.
- * An empty queue is not paused: what is sent next would wait where nothing shows it.
+ * One of the owner's model servers that refused is read too: while its list of models says it is down, nothing is tried.
+ * An empty queue is not paused: what is sent next would wait where nothing shows it. The pause is this run's alone: a
+ * restart ends the wait, and the queue comes back as any other, `Tars restarted`.
  */
 interface Wait { agent: AgentStatus; since: number; pause?: QueuePause; failure: ModelFailure; resetAt?: number; tries: number; turn?: CutTurn }
 
@@ -68,7 +70,7 @@ export function modelFailed(agent: AgentStatus, kind: string | undefined, messag
   const before = oneTaskQueue.pausedOf(agent.id);
   if (!address && (before || !oneTaskQueue.queued(agent.id).length)) return false;
   const resetAt = failure === 'limit' ? checks?.limitResetOf(agent, message, now) : undefined;
-  if (!before && oneTaskQueue.queued(agent.id).length) oneTaskQueue.pause(agent.id, resetAt === undefined ? TO_DO[failure] ?? WHY[failure] : WHY[failure], now);
+  if (!before && oneTaskQueue.queued(agent.id).length) oneTaskQueue.pause(agent.id, resetAt === undefined ? TO_DO[failure] ?? WHY[failure] : WHY[failure], now, true);
   // A pause of an earlier wait goes on under this one; anybody else's is left alone.
   const pause = before && waits.get(agent.id)?.pause !== before ? undefined : oneTaskQueue.pausedOf(agent.id);
   waits.set(agent.id, {
@@ -101,7 +103,7 @@ function giveUp(wait: Wait, turn: CutTurn, now: number): void {
   const { agent } = wait;
   wait.turn = undefined;
   if (oneTaskQueue.queued(agent.id).length && !oneTaskQueue.pausedOf(agent.id)) {
-    oneTaskQueue.pause(agent.id, WHY[wait.failure], now);
+    oneTaskQueue.pause(agent.id, WHY[wait.failure], now, true);
     wait.pause = oneTaskQueue.pausedOf(agent.id);
   }
   if (!wait.pause) waits.delete(agent.id);
@@ -153,6 +155,16 @@ export function modelAnswered(agent: AgentStatus, now: number = Date.now()): voi
   tell();
 }
 
+/**
+ * After a refusal, for an agent on one of the owner's model servers: false while its list of models says it is down, or
+ * what the owner must do first. Undefined otherwise, and the delays decide: a list that reads does not say that an
+ * overload is over, and no vendor says it for free.
+ */
+async function ownServerDown(agent: AgentStatus): Promise<false | string | undefined> {
+  const read = agent.endpointId ? await checks?.modelReachable(agent).catch(() => undefined) : undefined;
+  return read === true ? undefined : read;
+}
+
 export async function checkModelWaits(now: number = Date.now()): Promise<void> {
   const before = resumed.length;
   await Promise.all([...waits.values()].map(async (wait) => {
@@ -167,8 +179,8 @@ export async function checkModelWaits(now: number = Date.now()): Promise<void> {
     if (!wait.pause && !wait.turn) { release(wait); return; }
     // True: the model may answer. False: it does not. Undefined: nothing says so. Words: what the owner must do first.
     const up = wait.failure === 'network' ? await checks?.modelReachable(wait.agent).catch(() => false)
-      : wait.resetAt !== undefined ? now >= wait.resetAt + 60_000
-        : wait.failure === 'refused' ? undefined : false;
+      : wait.failure === 'refused' ? await ownServerDown(wait.agent)
+        : wait.resetAt !== undefined && now >= wait.resetAt + 60_000;
     if (waits.get(id) !== wait) return;
     wait.turn = cutTurn(wait);
     if (wait.pause && oneTaskQueue.pausedOf(id) !== wait.pause) wait.pause = undefined;
@@ -178,13 +190,16 @@ export async function checkModelWaits(now: number = Date.now()): Promise<void> {
         cuts.set(id, { why: WHY.network, error: up });
         giveUp(wait, { ...wait.turn, error: up }, now);
       } else if (wait.turn) Object.assign(wait.turn, { down: true, upAt: undefined });
-      const why = up || (wait.failure === 'network' ? WHY.network : wait.pause?.why);
-      if (!wait.pause || !why || why === wait.pause.why) return;
-      oneTaskQueue.pause(id, why, wait.pause.since);
-      wait.pause = oneTaskQueue.pausedOf(id);
+    } else if ((up && (wait.turn || !wait.tries)) || now >= wait.since + Math.min(2 * 2 ** wait.tries, 60) * 60_000) {
+      goOn(wait, now);
       return;
     }
-    if ((up && (wait.turn || !wait.tries)) || now >= wait.since + Math.min(2 * 2 ** wait.tries, 60) * 60_000) goOn(wait, now);
+    // What the owner must do first, while the read says so; the reason again once it no longer does.
+    const reason = wait.failure === 'network' || wait.failure === 'refused' ? WHY[wait.failure] : wait.pause?.why;
+    const why = typeof up === 'string' ? up : reason;
+    if (!wait.pause || !why || why === wait.pause.why) return;
+    oneTaskQueue.pause(id, why, wait.pause.since, true);
+    wait.pause = oneTaskQueue.pausedOf(id);
   }));
   tell();
   if (before && resumed.length === before) {
