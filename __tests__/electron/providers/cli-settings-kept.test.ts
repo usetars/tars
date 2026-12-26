@@ -28,6 +28,9 @@ import { createRequire, syncBuiltinESMExports } from 'node:module';
  * C5. A copy cut short (Tars stopped, a full disk) bears the copy's name: it is taken for one, and none is ever made.
  * C6. The other program writes the file while it is copied: the copy holds neither what was there nor what is.
  * C7. The care goes too far: a copy of nothing (no file, an empty one), or of a file of Tars's own, in its data folder.
+ * C8. The copy lands in a repository, where an agent's `git add -A` would publish it, keys and all: beside the file of a
+ *     project, or a CLI's file kept in the person's dotfiles, by a link or because the home is itself a repository. It
+ *     goes in Tars's private folder, under the file's own path; and it is made there once, with the file's mode, too.
  *     (Pieces of keys Tars takes out of ~/.claude.json, which a copy would keep: core/key-fragments-on-load.test.ts.)
  *
  * The file is left, and the agent's terminal says so as it starts (the start itself: cli-updates-off.test.ts, 15):
@@ -59,8 +62,9 @@ import { agyMcpConfigPath } from '../../../electron/services/antigravity';
 import { registerMcpConfigHandlers } from '../../../electron/handlers/mcp-config-handlers';
 import { withoutToolsNote } from '../../../electron/providers/cli-tools-note';
 import { updateSharedJsonSync } from '../../../electron/utils/shared-file';
-import { DATA_DIR } from '../../../electron/constants';
+import { DATA_DIR, privatePath } from '../../../electron/constants';
 import { hasPosixModes } from '../../setup/platform-limits';
+import { cannotSymlink } from '../../setup/symlink-privilege';
 
 const inHome = (...parts: string[]) => path.join(os.homedir(), ...parts);
 const geminiFile = () => inHome('.gemini', 'settings.json');
@@ -252,6 +256,73 @@ describe("the copy Tars makes before its first write in another program's file",
     seed(own, '{"a":0}');
     expect(add('a', own)).toBe('written');
     expect(beside(own)).toEqual([]);
+  });
+});
+
+describe('C8. the copy of a file that a repository could take', () => {
+  const MINE = '{ "env": { "KEY": "one" } }';
+  const add = (file: string, key = 'a') => updateSharedJsonSync<Record<string, unknown>>(file, (now) => ({ ...now, [key]: 1 }));
+  const ROOT = privatePath('settings-copies');
+  /** The copies of a file in Tars's private folder, by the file's real path. */
+  const copiesOf = (file: string) => {
+    const real = fs.realpathSync(file);
+    const dir = path.join(ROOT, path.dirname(real).replace(/^([A-Za-z]):/, '$1'));
+    const names = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+    expect(names.every((name) => name.startsWith(`${path.basename(file)}.tars-backup-`)), names.join()).toBe(true);
+    return names.map((name) => path.join(dir, name));
+  };
+  const PLACES = ['work', 'dotfiles', '.git', '.claude'].map((name) => inHome(name));
+  const clean = () => { for (const dir of [ROOT, ...PLACES]) fs.rmSync(dir, { recursive: true, force: true }); };
+  beforeEach(clean);
+  afterEach(clean);
+
+  it.each([['a repository', true], ['a folder git does not follow yet', false]])("a project's own file, in %s: kept away from it, once, with its mode", (_what, git) => {
+    const file = inHome('work', 'app', '.claude', 'settings.local.json');
+    seed(file, MINE);
+    fs.chmodSync(file, 0o600);
+    if (git) fs.mkdirSync(inHome('work', 'app', '.git'));
+    expect(add(file)).toBe('written');
+    expect(add(file, 'b')).toBe('written');
+    expect(beside(file)).toEqual([]);
+    expect(copiesOf(file).map(read)).toEqual([MINE]);
+    if (hasPosixModes()) expect(fs.statSync(copiesOf(file)[0]).mode & 0o777).toBe(0o600);
+  });
+
+  it("a CLI's file in a home that is a repository: not beside, and git takes nothing of where it goes", () => {
+    fs.mkdirSync(inHome('.git'));
+    seed(geminiFile(), MINE);
+    expect(add(geminiFile())).toBe('written');
+    expect(beside(geminiFile())).toEqual([]);
+    expect(copiesOf(geminiFile()).map(read)).toEqual([MINE]);
+    expect(read(path.join(ROOT, '.gitignore'))).toBe('*\n');
+  });
+
+  it("a CLI's folder that is a repository of its own: not beside", () => {
+    const file = inHome('.claude', 'settings.json');
+    seed(file, MINE);
+    fs.mkdirSync(inHome('.claude', '.git'));
+    expect(add(file)).toBe('written');
+    expect(beside(file)).toEqual(['.git']);
+    expect(copiesOf(file).map(read)).toEqual([MINE]);
+  });
+
+  it.skipIf(cannotSymlink())("a CLI's file that is a link into the dotfiles: beside neither", () => {
+    const real = inHome('dotfiles', 'claude', 'settings.json');
+    seed(real, MINE);
+    fs.mkdirSync(inHome('.claude'), { recursive: true });
+    const link = inHome('.claude', 'settings.json');
+    fs.symlinkSync(real, link);
+    expect(add(link)).toBe('written');
+    expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+    expect([beside(link), beside(real)]).toEqual([[], []]);
+    expect(copiesOf(link).map(read)).toEqual([MINE]);
+  });
+
+  it("a CLI's file outside any repository stays the usual case: beside, and nothing in Tars's folder", () => {
+    seed(geminiFile(), MINE);
+    expect(add(geminiFile())).toBe('written');
+    expect(beside(geminiFile())).toHaveLength(1);
+    expect(fs.existsSync(ROOT)).toBe(false);
   });
 });
 
