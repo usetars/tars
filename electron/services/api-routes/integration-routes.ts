@@ -1,6 +1,8 @@
 import * as crypto from 'crypto';
 import * as https from 'https';
 import { RouteApp, RouteContext, SendJson } from './types';
+import { agents } from '../../core/agent-manager';
+import { hasOrchestratorPowers } from '../../core/agent-role';
 
 /**
  * The calls Tars makes for mcp-x and mcp-socialdata, with the user's keys
@@ -79,6 +81,13 @@ const failure = (err: unknown) => (err instanceof Error ? err.message : String(e
 export function registerIntegrationRoutes(app: RouteApp, ctx: RouteContext): void {
   // POST /api/x/request { method, endpoint, body? }: mcp-x's post, reply and delete.
   app.post('/api/x/request', async (req, sendJson: SendJson) => {
+    // Posting on X is an orchestrator's (2.1.3): the caller is the agent its bearer token names, and a worker never
+    // posts, not even the lone agent of a project. The MCP proxy refuses the server to a worker already (mcp-routes.ts).
+    const agent = req.callerAgentId ? agents.get(req.callerAgentId) : undefined;
+    if (!agent || !hasOrchestratorPowers(agent)) {
+      sendJson({ error: 'Posting on X is an orchestrator\'s: a worker asks its orchestrator to post.' }, 403);
+      return;
+    }
     const { method, endpoint, body } = req.body as { method?: unknown; endpoint?: unknown; body?: unknown };
     const settings = ctx.getAppSettings();
     // Posting is on only for the switch's own true (the audit's lead #12).
