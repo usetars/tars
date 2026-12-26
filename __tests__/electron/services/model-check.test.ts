@@ -7,8 +7,9 @@
  * C3 an agent is read at another provider's address, or one with no address Tars knows, or a bridge on this
  *    computer, which always answers, is taken for reachable;
  * C4 an agent on one of the owner's model servers is read at the vendor's address, not at its server's own list;
- * C6 a model server whose approval is gone, or one taken out of Tars, is still called; or nothing says what to do;
- * C7 a model server that answers with a refusal is taken for a network still cut, and its queue waits for good;
+ * C7 a model server whose approval is gone, or one taken out of Tars, is still called; or nothing says what to do;
+ * C8 a model server that refuses to list its models is taken for one still down, and its queue waits for good; or one
+ *    that is still down, behind a front that answers 5xx, for one that may answer, and a task is spent on it;
  * C5 the reset of a limit is guessed: a window whose reset is past or unknown, or another provider's limit.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -91,7 +92,7 @@ describe('whether the model may answer again', () => {
     expect(fetched).not.toHaveBeenCalled();
   });
 
-  it('C6: one the owner no longer approves, or took out, is not called, and what to do is said', async () => {
+  it('C7: one the owner no longer approves, or took out, is not called, and what to do is said', async () => {
     const on = agent({ provider: 'claude', endpointId: 'ep-00000a' });
     for (const gone of [{ ...SERVER, approved: false }, { ...SERVER, baseUrl: 'https://moved.example/v1' }]) {
       h.settings = { inferenceEndpoints: [gone] };
@@ -103,10 +104,12 @@ describe('whether the model may answer again', () => {
     expect(fetched).not.toHaveBeenCalled();
   });
 
-  it('C7: one that answers with a refusal is not a network still cut', async () => {
+  it('C8: one that refuses to list its models may still answer; one that answers 5xx is still down', async () => {
     h.settings = { inferenceEndpoints: [SERVER] };
-    h.health.mockResolvedValue({ health: { ok: false, status: 401 } });
-    expect(await modelReachable(agent({ provider: 'claude', endpointId: 'ep-00000a' }))).toBeUndefined();
+    for (const [status, read] of [[401, undefined], [404, undefined], [500, false], [503, false]] as const) {
+      h.health.mockResolvedValueOnce({ health: { ok: false, status } });
+      expect(await modelReachable(agent({ provider: 'claude', endpointId: 'ep-00000a' })), `${status}`).toBe(read);
+    }
   });
 });
 
