@@ -24,8 +24,8 @@ import * as path from 'node:path';
  *    something else, is taken out.
  * 7. (L2) The start does not take it out with the relay off (setupMcpOrchestrator).
  *
- * The real switch functions and the real Gemini provider, whose MCP config is a file when its CLI is not installed
- * (~/.gemini/settings.json), under a throwaway HOME.
+ * The real functions on Gemini's own settings file (~/.gemini/settings.json), under a throwaway HOME. Every CLI, and
+ * the two other servers that no longer exist, are in dead-mcp-servers.test.ts.
  */
 
 vi.mock('electron', () => ({
@@ -38,29 +38,28 @@ const geminiSettings = () => path.join(os.homedir(), '.gemini', 'settings.json')
 (process as { resourcesPath?: string }).resourcesPath = path.join(os.homedir(), 'Tars.app', 'Contents', 'Resources');
 type Switch = typeof import('../../../electron/services/hermes-relay-switch');
 let sw: Switch;
+let retireDeadMcpServers: typeof import('../../../electron/services/dead-mcp-servers').retireDeadMcpServers;
 
 beforeEach(async () => {
   fs.rmSync(path.join(os.homedir(), '.gemini'), { recursive: true, force: true });
   vi.resetModules();
   sw = await import('../../../electron/services/hermes-relay-switch');
+  ({ retireDeadMcpServers } = await import('../../../electron/services/dead-mcp-servers'));
 });
 
 async function geminiWithTelegram() {
-  const { getMcpTelegramPath } = await import('../../../electron/services/mcp-orchestrator');
   fs.mkdirSync(path.dirname(geminiSettings()), { recursive: true });
   fs.writeFileSync(geminiSettings(), JSON.stringify({ mcpServers: {
-    'claude-mgr-telegram': { command: 'node', args: [getMcpTelegramPath()] },
+    'claude-mgr-telegram': { command: 'node', args: [path.join(os.homedir(), 'Tars.app', 'Contents', 'Resources', 'mcp-telegram', 'dist', 'bundle.js')] },
     'claude-mgr-orchestrator': { command: 'node', args: ['/x/mcp-orchestrator/dist/bundle.js'] },
   } }));
-  const { getProvider } = await import('../../../electron/providers');
-  return getProvider('gemini');
 }
 
 describe('the relay turned on', () => {
   it('2. takes mcp-telegram out of every CLI, and leaves Tars\'s other servers', async () => {
-    const gemini = await geminiWithTelegram();
+    await geminiWithTelegram();
 
-    await sw.retireTelegramMcp([gemini]);
+    retireDeadMcpServers();
 
     const servers = JSON.parse(fs.readFileSync(geminiSettings(), 'utf-8')).mcpServers;
     expect(Object.keys(servers)).toEqual(['claude-mgr-orchestrator']);
@@ -77,8 +76,8 @@ describe('the relay off (2.0.5: no bot)', () => {
     expect(sw.bundledMcpServers()).not.toContain('claude-mgr-telegram');
     expect(sw.bundledMcpServers()).not.toContain('claude-mgr-telegram');
     expect(sw.bundledMcpServers()).toContain('claude-mgr-orchestrator');
-    const gemini = await geminiWithTelegram();
-    await sw.retireTelegramMcp([gemini]);
+    await geminiWithTelegram();
+    retireDeadMcpServers();
     expect(Object.keys(JSON.parse(fs.readFileSync(geminiSettings(), 'utf-8')).mcpServers)).toEqual(['claude-mgr-orchestrator']);
   });
 });
@@ -90,8 +89,6 @@ describe('another install\'s mcp-telegram (the Audit\'s L1 and L2 on #545)', () 
       'claude-mgr-telegram': { command, args },
       'claude-mgr-orchestrator': { command: 'node', args: ['/x/mcp-orchestrator/dist/bundle.js'] },
     } }));
-    const { getProvider } = await import('../../../electron/providers');
-    return getProvider('gemini');
   };
   const servers = () => Object.keys(JSON.parse(fs.readFileSync(geminiSettings(), 'utf-8')).mcpServers);
 
@@ -101,12 +98,12 @@ describe('another install\'s mcp-telegram (the Audit\'s L1 and L2 on #545)', () 
       '/Users/someone/dev/tars/mcp-telegram/dist/bundle.js',
       'C:\\Users\\someone\\AppData\\Local\\Programs\\Tars\\resources\\mcp-telegram\\dist\\bundle.js',
     ]) {
-      const gemini = await withGeminiServer('/opt/tars-mcp-node', [bundle]);
-      await sw.retireTelegramMcp([gemini]);
+      await withGeminiServer('/opt/tars-mcp-node', [bundle]);
+      retireDeadMcpServers();
       expect(servers(), bundle).toEqual(['claude-mgr-orchestrator']);
     }
-    const gemini = await withGeminiServer('node', ['/Users/someone/my-telegram/server.js']);
-    await sw.retireTelegramMcp([gemini]);
+    await withGeminiServer('node', ['/Users/someone/my-telegram/server.js']);
+    retireDeadMcpServers();
     expect(servers()).toEqual(['claude-mgr-telegram', 'claude-mgr-orchestrator']);
   });
 
