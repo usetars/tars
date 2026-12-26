@@ -17,13 +17,22 @@ import type { AddressInfo } from 'net';
  * W5. The answer Tars hands back, or its log, holds the key.
  * W6. A key taken away between two requests: the vendor is still asked, with no key or with the old one.
  * W7. An error on a block Tars cannot translate names Venice to a person who uses another service.
- * W8. A CONVERSATION REACHES AN ADDRESS THAT HAS NOT TAKEN THE KEY: to find which one does, after a key that ran out
- *     where it was taken, on an address that does not say (an error, no answer), or by a redirect.
+ * W8. A conversation reaches an address that refused the key, or the second address while the first has not refused it;
+ *     or it is kept from both because the question about the key was not answered as expected.
  * W9. The address found outlives its key: another key is sent to it with a conversation, unasked.
  * W10. A key no address takes is not said to be refused, to the agent or to Settings; or one no address answered for is.
  * W11. Settings' question sends a conversation, or is asked of a service that has one address.
  * W12. A key saved with a line break inside is quoted in the log or in the answer, by the error of the request it does
  *     not fit.
+ *
+ * Nobody has seen what these services answer to a real key (HQ's rule of 26/12: the agent goes on all the same, or says
+ * plainly what is wrong, never nothing). How that fails, written before the code (2026-12-26):
+ * W13. AN AGENT IS SILENT: an answer of 200 that is no model's answer (an error, a page, nothing) comes out as an empty
+ *     message, streamed or not.
+ * W14. A refusal, an error, or a service that cannot be reached is told with no name, no status or no reason.
+ * W15. What is told holds the key: whole, in another form, or because the answer is too long to be read whole.
+ * W16. Of two addresses that both refuse, the one that said why is not the one told.
+ * W17. A stream whose lines end in CRLF, which the format allows, is read as nothing.
  */
 
 const TOKEN = 'b'.repeat(64);
@@ -60,6 +69,10 @@ let told: string[] = [];
 let refuses: Record<string, number> = {};
 /** The addresses that do not answer at all. */
 let silent: string[] = [];
+/** The addresses that take the request and never answer. */
+let hangs: string[] = [];
+/** The words an address answers with, in place of the usual ones. */
+let says: Record<string, { body: string; type?: string }> = {};
 /** Qwen's key of the test: a new one each time, as the bridge keeps the address of the last. */
 let qwenKey = '';
 let keys = 0;
@@ -83,7 +96,13 @@ beforeAll(async () => {
       const body = Buffer.concat(chunks).toString();
       asked.push({ url, auth: req.headers.authorization, model: body ? JSON.parse(body).model : undefined });
       if (body.includes(SAID)) told.push(url);
+      if (hangs.includes(url)) return;
       const status = refuses[url] ?? 200;
+      if (says[url]) {
+        res.writeHead(status, { 'Content-Type': says[url].type ?? 'application/json' });
+        res.end(says[url].body);
+        return;
+      }
       res.writeHead(status, { 'Content-Type': 'application/json', ...(status === 307 ? { Location: '/elsewhere' } : {}) });
       res.end(JSON.stringify(status === 200
         ? { id: 'c1', choices: [{ message: { role: 'assistant', content: 'Hello' }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1 } }
@@ -111,9 +130,19 @@ beforeEach(() => {
   told = [];
   refuses = {};
   silent = [];
+  hangs = [];
+  says = {};
   qwenKey = `${KEYS.qwenApiKey}-${++keys}`;
   box.settings = { ...KEYS, qwenApiKey: qwenKey };
 });
+
+/** The services with one address, as Settings names them. */
+const ONE_ADDRESS: Array<[string, string, string, string]> = [
+  ['nvidia', 'NVIDIA NIM', 'https://integrate.api.nvidia.com/v1', KEYS.nvidiaApiKey],
+  ['nous', 'Nous Portal', 'https://inference-api.nousresearch.com/v1', KEYS.nousPortalApiKey],
+  ['venice', 'Venice AI', 'https://api.venice.ai/api/v1', KEYS.veniceApiKey],
+];
+const messageOf = (text: string) => (JSON.parse(text) as { error: { message: string } }).error.message;
 
 describe('each vendor at its own address, with its own key', () => {
   it.each([
@@ -134,14 +163,18 @@ describe('each vendor at its own address, with its own key', () => {
     expect(asked).toEqual([]);
   });
 
-  it('W5. a refusal is handed back as the vendor wrote it, and holds no key', async () => {
+  it('W5, W14. a refused key is said in Tars\'s words, with the service\'s name, and holds no key', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    refuses = { 'https://integrate.api.nvidia.com/v1/chat/completions': 401 };
-    const r = await ask('nvidia');
-    expect(r.status).toBe(401);
-    expect(r.text).toContain('refused 401');
-    expect(asked).toHaveLength(1);
-    expect(r.text + JSON.stringify(log.mock.calls)).not.toContain('key-of-');
+    for (const [vendor, name, base, key] of ONE_ADDRESS) {
+      asked = [];
+      refuses = { [chat(base)]: 401 };
+      says = { [chat(base)]: { body: JSON.stringify({ error: { message: `Your api key: ****${key.slice(-4)} is invalid` } }) } };
+      const r = await ask(vendor);
+      expect(r.status).toBe(401);
+      expect(messageOf(r.text)).toBe(`Key refused: ${name} does not take the key set in Tars. Paste another in Settings, AI providers, ${name}.`);
+      expect(asked).toHaveLength(1);
+    }
+    expect(JSON.stringify(log.mock.calls)).not.toContain('key-of-');
     log.mockRestore();
   });
 
@@ -231,29 +264,76 @@ describe("Qwen's two addresses", () => {
     expect(told).toEqual([chat(CHINA)]);
   });
 
-  it('W4, W8, W10. an address that does not say: nothing more is sent, the key is not called refused, and it is asked again', async () => {
-    for (const status of [307, 403, 404, 429, 500]) {
+  /** Every answer to the question about the key that is neither a list nor a refused key. */
+  const UNEXPECTED: Array<[string, () => void]> = [
+    ...[307, 403, 404, 429, 500].map((status): [string, () => void] => [`HTTP ${status}`, () => { refuses = { [models(WORLD)]: status }; }]),
+    ['a cut connection', () => { silent = [models(WORLD)]; }],
+    ['no answer in time', () => { hangs = [models(WORLD)]; }],
+  ];
+
+  it.each(UNEXPECTED)('W8, W10. the question answered by %s: the agent works all the same, at the first address, which is kept', async (_what, set) => {
+    const after = AbortSignal.timeout.bind(AbortSignal);
+    const soon = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => after(100));
+    set();
+    try {
+      expect((await ask('qwen')).status).toBe(200);
+      expect(told).toEqual([chat(WORLD)]);
+      expect(urls()).not.toContain(models(CHINA));
       asked = [];
-      refuses = { [models(WORLD)]: status };
-      const r = await ask('qwen');
-      expect(r.status, String(status)).toBe(502);
-      expect(r.text).toContain(String(status));
-      expect(r.text).not.toContain('Key refused');
-      expect(urls()).toEqual([models(WORLD)]);
-    }
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    refuses = {};
-    silent = [models(WORLD)];
-    asked = [];
-    const r = await ask('qwen');
-    expect(r.status).toBe(500);
-    expect(r.text).not.toContain('Key refused');
-    expect(asked).toEqual([]);
-    expect(told).toEqual([]);
-    log.mockRestore();
-    silent = [];
+      expect((await ask('qwen')).status).toBe(200);
+      expect(urls(), 'it took the conversation: not asked about the key again').toEqual([chat(WORLD)]);
+    } finally { soon.mockRestore(); }
+  });
+
+  it.each([['no list', '{}'], ['an empty list', '{"object":"list","data":[]}'], ['a page', '<html>hello</html>'], ['nothing', '']])('W8. the question answered by 200 and %s: the agent works all the same', async (_what, body) => {
+    says = { [models(WORLD)]: { body } };
     expect((await ask('qwen')).status).toBe(200);
     expect(told).toEqual([chat(WORLD)]);
+  });
+
+  it.each([401, 403])('W3, W8. the first address refuses the key only once it is talked to (%s): the second is tried, and kept', async (status) => {
+    refuses = { [models(WORLD)]: 500, [chat(WORLD)]: status };
+    expect((await ask('qwen')).status).toBe(200);
+    expect(urls()).toEqual([models(WORLD), chat(WORLD), chat(CHINA)]);
+    asked = [];
+    expect((await ask('qwen')).status).toBe(200);
+    expect(urls()).toEqual([chat(CHINA)]);
+  });
+
+  it('W8. the first refuses the key at the question, the second does not say: the second alone is talked to', async () => {
+    refuses = { [models(WORLD)]: 401, [models(CHINA)]: 404 };
+    expect((await ask('qwen')).status).toBe(200);
+    expect(told).toEqual([chat(CHINA)]);
+  });
+
+  it('W14, W15, W16. both refuse once talked to: the one that said why is told, without the key', async () => {
+    const why = () => JSON.stringify({ code: 'AccessDenied', message: `This account has no access to the model (${qwenKey})` });
+    for (const [said, silentOne] of [[WORLD, CHINA], [CHINA, WORLD]]) {
+      asked = [];
+      refuses = { [models(WORLD)]: 500, [chat(said)]: 403, [chat(silentOne)]: 401 };
+      says = { [chat(said)]: { body: why() } };
+      const r = await ask('qwen');
+      expect(r.status).toBe(403);
+      expect(messageOf(r.text)).toMatch(/^Qwen refused the request \(HTTP 403\).*no access to the model/);
+      expect(messageOf(r.text)).toContain('Settings, AI providers');
+      expect(r.text).not.toContain('key-of-');
+      expect(urls()).toEqual([models(WORLD), chat(WORLD), chat(CHINA)]);
+    }
+    refuses = { [models(WORLD)]: 500, [chat(WORLD)]: 401, [chat(CHINA)]: 401 };
+    says = {};
+    const r = await ask('qwen');
+    expect(r.status).toBe(401);
+    expect(messageOf(r.text)).toMatch(/^Key refused: Qwen/);
+  });
+
+  it('W13. an answer that is no model\'s keeps no address: the key is asked about again', async () => {
+    refuses = { [models(WORLD)]: 500 };
+    says = { [chat(WORLD)]: { body: '{"code":"InvalidApiKey","message":"no such key"}' } };
+    expect((await ask('qwen')).status).toBe(502);
+    asked = [];
+    says = {};
+    expect((await ask('qwen')).status).toBe(200);
+    expect(urls()).toEqual([models(WORLD), chat(WORLD)]);
   });
 
   it('W4, W8. an answer that is no refused key is handed back from the address that took it, a redirect included', async () => {
@@ -294,5 +374,105 @@ describe('what Settings is told of a key', () => {
       expect(await state(field), field).toBe('unknown');
     }
     expect(asked).toEqual([]);
+  });
+});
+
+describe('what an agent is told when a service gives no answer', () => {
+  const SERVICES: Array<[string, string, string, () => string]> = [
+    ...ONE_ADDRESS.map(([vendor, name, base, key]): [string, string, string, () => string] => [vendor, name, base, () => key]),
+    ['qwen', 'Qwen', WORLD, () => qwenKey],
+  ];
+  const streamed = (vendor: string) => ask(vendor, { model: 'm', max_tokens: 10, stream: true, messages: [{ role: 'user', content: SAID }] });
+  const events = (text: string) => text.split('\n\n').filter(Boolean).map((e) => ({
+    event: /^event: (.*)$/m.exec(e)?.[1], data: JSON.parse(/^data: (.*)$/m.exec(e)?.[1] ?? '{}') as { error?: { message: string }; delta?: { text?: string } },
+  }));
+
+  it.each(SERVICES)('W14, W15. %s: an error is told with its name, its status and its words, without the key', async (vendor, name, base, key) => {
+    for (const status of [400, 404, 429, 500, 503]) {
+      refuses = { [chat(base)]: status };
+      says = { [chat(base)]: { body: `{"error":{"message":"why it failed, for ${key()}"}}` } };
+      const r = await ask(vendor);
+      expect(r.status).toBe(status);
+      expect(messageOf(r.text)).toContain(`${name} answered HTTP ${status}: `);
+      expect(messageOf(r.text)).toContain('why it failed');
+      expect(r.text).not.toContain('key-of-');
+    }
+    refuses = { [chat(base)]: 500 };
+    says = { [chat(base)]: { body: '' } };
+    expect(messageOf((await ask(vendor)).text)).toBe(`${name} answered HTTP 500, with no reason.`);
+  });
+
+  it.each(SERVICES)('W14. %s: access refused (403) says what to look at', async (vendor, name, base) => {
+    refuses = { [chat(base)]: 403 };
+    says = { [chat(base)]: { body: '{"error":{"message":"not open to this account"}}' } };
+    const r = await ask(vendor);
+    // Qwen's first address took the key at the question, so the other one is not tried.
+    expect(r.status).toBe(403);
+    expect(messageOf(r.text)).toMatch(/refused the request \(HTTP 403\).*not open to this account/);
+    expect(messageOf(r.text)).toContain(name);
+    expect(messageOf(r.text)).toContain('Settings, AI providers');
+  });
+
+  it('W15. a key in another form, or an answer too long to read whole: its words are left out, and that is said', async () => {
+    const at = chat(ONE_ADDRESS[0][2]);
+    refuses = { [at]: 500 };
+    for (const body of [Buffer.from(`oops ${KEYS.nvidiaApiKey} oops`).toString('base64'), `oops ${encodeURIComponent(KEYS.nvidiaApiKey).replace(/-/g, '%2D')}`, `${'x'.repeat(300 * 1024)}${KEYS.nvidiaApiKey}`]) {
+      says = { [at]: { body } };
+      const said = messageOf((await ask('nvidia')).text);
+      expect(said).toMatch(/^NVIDIA NIM answered HTTP 500\. Its words are not shown/);
+      expect(said.length).toBeLessThan(300);
+    }
+  });
+
+  it.each(SERVICES)('W14. %s: one that cannot be reached is named', async (vendor, name, base) => {
+    silent = [chat(base)];
+    const r = await ask(vendor);
+    expect(r.status).toBe(502);
+    expect(messageOf(r.text)).toMatch(new RegExp(`^${name} could not be reached`));
+  });
+
+  /** Answers of 200 that no model wrote, and what must be told of each. */
+  const NOT_AN_ANSWER: Array<[string, string, string | undefined, RegExp]> = [
+    ['an error', '{"error":{"message":"the balance is empty"}}', undefined, /the balance is empty/],
+    ['a code and a message', '{"code":"InvalidApiKey","message":"no such key"}', undefined, /no such key/],
+    ['a page', '<html>maintenance</html>', 'text/html', /maintenance/],
+    ['nothing', '', undefined, /no reason/],
+    ['no choice', '{"choices":[]}', undefined, /choices/],
+  ];
+  describe.each(NOT_AN_ANSWER)('W13. 200 and %s', (_what, body, type, reason) => {
+    it.each(SERVICES)('%s: the agent is told', async (vendor, name, base) => {
+      says = { [chat(base)]: { body, type } };
+      const plain = await ask(vendor);
+      expect(plain.status).toBe(502);
+      expect(messageOf(plain.text)).toMatch(reason);
+      expect(messageOf(plain.text)).toContain(`${name} gave no model's answer`);
+      const last = events((await streamed(vendor)).text).at(-1)!;
+      expect(last.event).toBe('error');
+      expect(last.data.error!.message).toMatch(reason);
+      expect(last.data.error!.message).toContain(name);
+    });
+  });
+
+  it('W13, W15. an error inside a stream, before or after some words, is told without the key', async () => {
+    const at = chat(ONE_ADDRESS[0][2]);
+    const words = 'data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n';
+    const error = `data: {"error":{"message":"overloaded, ${KEYS.nvidiaApiKey}"}}\n\n`;
+    for (const body of [error, words + error, `${words}${error}data: [DONE]\n\n`]) {
+      says = { [at]: { body, type: 'text/event-stream' } };
+      const text = (await streamed('nvidia')).text;
+      expect(events(text).at(-1)).toMatchObject({ event: 'error', data: { error: { message: expect.stringContaining('overloaded') } } });
+      expect(text).not.toContain('event: message_stop');
+      expect(text).not.toContain('key-of-');
+    }
+  });
+
+  it('W17. a stream with CRLF line ends is read, wherever the network cuts it', async () => {
+    const lines = 'data: {"choices":[{"delta":{"content":"Hello"}}]}\n\ndata: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
+    for (const body of [lines, lines.replace(/\n/g, '\r\n')]) {
+      says = { [chat(ONE_ADDRESS[0][2])]: { body, type: 'text/event-stream' } };
+      const got = events((await streamed('nvidia')).text);
+      expect(got.map((e) => e.data.delta?.text ?? '').join('')).toBe('Hello');
+      expect(got.at(-1)!.event).toBe('message_stop');
+    }
   });
 });
