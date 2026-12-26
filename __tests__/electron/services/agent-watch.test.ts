@@ -989,3 +989,37 @@ describe('a start Tars could not confirm (the Audit\'s Low on #549)', () => {
     expect(said).toContain('t-0000abcd');
   });
 });
+
+describe('a task cut because its model did not answer (BAC-1245)', () => {
+  // How this fails, written before its code: whoever handed the task reads "is now error", as for a result, not that
+  // it is unfinished, nor why, nor what waits; or the same words are said of an error that is the task's own.
+  async function ends(kind: string, message: string): Promise<string> {
+    const terminal = attachTerminal('pty-lead');
+    putAgent({ id: 'lead', name: 'Lead', status: 'idle', ptyId: 'pty-lead' });
+    putAgent({ id: 'w3', name: 'Worker', status: 'running', workHandedAt: new Date().toISOString(), requestedBy: { agentId: 'lead', ptyId: '', taskRef: 't-0000abce' } });
+    const { oneTaskQueue } = await import('../../../electron/core/one-task');
+    const { modelFailed } = await import('../../../electron/services/model-wait');
+    oneTaskQueue.enqueue('w3', { title: 'the next one' });
+    const agent = agentManager.agents.get('w3')!;
+    agent.error = message;
+    modelFailed(agent, kind, message);
+    move('w3', 'error');
+    return received(terminal);
+  }
+
+  it('is told to its asker as unfinished, with why, its id and what waits', async () => {
+    const said = await ends('server_error', 'API Error: Unable to connect to API (ENOTFOUND)');
+    expect(said).toMatch(/did not finish/);
+    expect(said).toMatch(/could not be reached/);
+    expect(said).toContain('ENOTFOUND');
+    expect(said).toMatch(/Nothing was retried/);
+    expect(said).toMatch(/1 .*wait/);
+    expect(said).toContain('t-0000abce');
+  });
+
+  it("the task's own error is told as before", async () => {
+    const said = await ends('invalid_request', 'API Error: 400');
+    expect(said).toMatch(/is now error/);
+    expect(said).not.toMatch(/could not be reached|did not finish/);
+  });
+});

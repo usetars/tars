@@ -13,6 +13,7 @@ export const CHANGELOG: Release[] = [
     updates: [
       'Tars now asks you before it saves a new program for your agents to run: a tool server, the path of a command-line tool, or a folder to look for programs in. Cancel saves nothing. A program you already use, or that Tars finds on your computer, is saved without a question.',
       'Settings no longer says "Up to date" when a newer Tars is out without a file for your system. It now says which version is out, and that it has no file for Windows, Linux or your Mac. When a check or a download fails, it says so and you can try again.',
+      'When an agent\'s model stops answering, because the network is cut, its server refuses or your account is at its limit, the tasks waiting for that agent now stay in its queue, in order, instead of failing one after the other. They go on once the model answers, or when you press resume.',
       'Electron is updated to 44.13.3.',
     ],
   },

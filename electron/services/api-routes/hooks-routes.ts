@@ -12,6 +12,7 @@ import { isRest, isWaitingOnAnswer } from '../../core/waiting';
 import { emitAgentStatus, agentStatusEmitter } from '../agent-events';
 import { onTurnEnded, onUsageLimit } from '../claude-accounts/switching';
 import { restPendingOf } from '../../core/agent-asleep';
+import { modelAnswered, modelFailed } from '../model-wait';
 import { modRunsSession, noteModBeat, noteModSession } from '../state-mod';
 import { dropAsksAtTurnEnd, dropPermissionAsks, forgetLateAsk, holdPermissionAsk, logPermission, permissionHoldMs, permissionNotTaken, permissionTaken, PERMISSION_POLL_MS, questionFingerprint, subjectOf, takeLateAsk } from '../permission-asks';
 import { levelOf } from '../../core/permission-ceiling';
@@ -302,6 +303,9 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       }
       agent.lastCleanOutput = output;
       saveAgents();
+      // A turn's answer: the Stop hook's, the state mod's, Kilo's. A closing session posts its last one again, unnamed.
+      const { hook, via } = req.body as { hook?: unknown; via?: unknown };
+      if (hook === 'Stop' || via === 'mod' || agent.provider === 'kilo') modelAnswered(agent);
     }
 
     sendJson({ success: true });
@@ -656,6 +660,8 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       // again fifteen seconds later, into a CLI that cannot run it, and its own
       // verdict would then replace the reason the CLI gave.
       agent.pendingDelivery = undefined;
+      // Before anybody hears the turn is over: the next task in line would take its turn.
+      modelFailed(agent, error_kind, error_message);
     }
 
     const waitChanged = oldWaitingReason !== agent.waitingReason
