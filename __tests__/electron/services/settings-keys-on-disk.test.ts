@@ -5,7 +5,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { APP_SETTINGS_FILE, DATA_DIR, PRIVATE_DIR } from '../../../electron/constants';
 import { SettingsOnDisk } from '../../../electron/services/settings-on-disk';
-import { SECRETS_FILE, saveSettingsSplit, setSecret } from '../../../electron/services/settings-secrets';
+import { SECRETS_FILE, keepRouteAtStart, saveSettingsSplit, setSecret } from '../../../electron/services/settings-secrets';
 import { SENTRY_TOKEN_FILE } from '../../../electron/services/sentry-token';
 import type { AppSettings } from '../../../electron/types';
 import { assertThrowaway } from '../../setup/throwaway-dirs';
@@ -26,6 +26,10 @@ import { WINDOWS_ONLY, cutInTheMiddle, empty, heldByAnotherProgram, interruptedW
  *  C8. The keys were read at the start and cannot be at a save: a key changed then writes over what nobody can read.
  *  C9. A new install cannot save its first key.
  * C10. The settings and the keys both unread, one back before the other: what came back first is lost.
+ * C11. Keys still in app-settings.json, which an older Tars wrote, while the private file cannot be read: a setting that
+ *      is no key takes them off the disk, and they are nowhere once that file reads.
+ * C12. A key refused is said to be saved once its file reads, and nothing writes it unless another setting is changed.
+ * C13. The Sentry token alone is unread: the keys pass for unread too, and an agent kept on OpenRouter is not named.
  */
 
 assertThrowaway({ DATA_DIR, PRIVATE_DIR });
@@ -136,6 +140,34 @@ describe('(a) the keys whose rights are refused for a moment', () => {
     expect(keysOnDisk()).toEqual({ slackBotToken: KEYS.slackBotToken, endpointKeys: KEYS.endpointKeys });
   });
 
+  it('C11. keys still in app-settings.json stay on the disk, and join the others once these read', () => {
+    fs.writeFileSync(APP_SETTINGS_FILE, JSON.stringify({ ...PLAIN, mimoApiKey: 'invented-old-7' }));
+    const before = fs.readFileSync(SECRETS_FILE);
+    const giveBack = refuse(SECRETS_FILE);
+    const tars = start();
+    expect(tars.held().mimoApiKey).toBe('invented-old-7');
+    tars.change({ terminalFontSize: 20 });
+    expect(plainOnDisk()).toMatchObject({ ...PLAIN, terminalFontSize: 20, mimoApiKey: 'invented-old-7' });
+    giveBack();
+    expect(fs.readFileSync(SECRETS_FILE).equals(before)).toBe(true);
+    tars.disk.readAgain();
+    const all = { ...KEYS, mimoApiKey: 'invented-old-7' };
+    expect(keysOnDisk()).toEqual(all);
+    expect(tars.held()).toMatchObject({ ...all, terminalFontSize: 20 });
+    expect(plainOnDisk()).toMatchObject({ ...PLAIN, terminalFontSize: 20 });
+    expect(plainOnDisk()).not.toHaveProperty('mimoApiKey');
+  });
+
+  it('C12. a key refused while Tars runs is written by itself once the file reads', async () => {
+    const tars = start();
+    tars.disk.watch(20);
+    const giveBack = refuse(SECRETS_FILE);
+    expect(() => tars.paste('deepSeekApiKey', 'invented-ds-5')).toThrow(/cannot read settings-secrets\.json/);
+    giveBack();
+    await vi.waitFor(() => expect(keysOnDisk()).toEqual({ ...KEYS, deepSeekApiKey: 'invented-ds-5' }));
+    await vi.waitFor(() => expect(plainOnDisk()).toMatchObject({ ...PLAIN, deepSeekEnabled: true }));
+  });
+
   it('C2. saveSettingsSplit on its own writes over no keys it cannot read, and moves nothing', () => {
     const giveBack = refuse(SECRETS_FILE);
     expect(() => saveSettingsSplit({ terminalFontSize: 20 } as unknown as AppSettings)).toThrow(/cannot read settings-secrets\.json/);
@@ -172,6 +204,20 @@ describe('the Sentry token, in a file of its own', () => {
     tars.change({ terminalFontSize: 21 });
     expect(fs.readFileSync(SENTRY_TOKEN_FILE, 'utf8')).toBe(TOKEN);
     expect(tars.held().sentryAuthToken).toBe(TOKEN);
+  });
+
+  it('C13. unread alone, the keys are read all the same: the agents that stay on OpenRouter are named', () => {
+    fs.writeFileSync(SECRETS_FILE, JSON.stringify({ ...KEYS, mimoApiKey: 'invented-mimo-8' }));
+    refuse(SENTRY_TOKEN_FILE);
+    const tars = start();
+    expect(tars.disk.keysRead()).toBe(true);
+    keepRouteAtStart(tars.held() as unknown as AppSettings, [{ id: 'a1', provider: 'mimo' }], tars.disk.keysRead());
+    expect(plainOnDisk().keptOnOpenRouter).toEqual({ a1: 'mimo' });
+  });
+
+  it('C13. the keys unread, nobody is named', () => {
+    refuse(SECRETS_FILE);
+    expect(start().disk.keysRead()).toBe(false);
   });
 
   it('C7. cleared by the person once read, it goes', () => {

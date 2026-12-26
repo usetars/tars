@@ -30,6 +30,9 @@ import { WINDOWS_ONLY, cutInTheMiddle, empty, heldByAnotherProgram, interruptedW
  *  S9. The numbers that delete recorded sessions come back as a new install's.
  * S10. A save the disk refuses once the file came back loses the settings just read.
  * S11. What hangs on the settings is not told they came back, or is told before Tars has started.
+ * S12. The settings were read at the start and cannot be at a save: that save writes over what nobody can read.
+ * S13. The write that follows their return fails, and nothing tries it again.
+ * S14. What the return itself changed in memory is lost when the caller that wrote holds its own settings after.
  */
 
 assertThrowaway({ DATA_DIR, PRIVATE_DIR });
@@ -162,6 +165,49 @@ describe('(a) the settings whose rights are refused for a moment', () => {
     expect(tars.held()).toMatchObject({ ...REAL, terminalFontSize: 20 });
     tars.change({ slackEnabled: true });
     expect(onDisk()).toMatchObject({ ...REAL, terminalFontSize: 20, slackEnabled: true });
+  });
+
+  it('S12. read at the start, unread at the save: nothing is written over them, and the change is, by itself, once they read', async () => {
+    const before = fs.readFileSync(APP_SETTINGS_FILE);
+    const tars = start();
+    tars.disk.watch(20);
+    const giveBack = refuse(APP_SETTINGS_FILE);
+    expect(() => tars.change({ terminalFontSize: 20 })).toThrow(/cannot read app-settings\.json/);
+    giveBack();
+    expect(fs.readFileSync(APP_SETTINGS_FILE).equals(before)).toBe(true);
+    await vi.waitFor(() => expect(onDisk()).toMatchObject({ ...REAL, terminalFontSize: 20 }));
+  });
+
+  it('S13. back, but not written at once: the change is written as soon as it can be', async () => {
+    const giveBack = refuse(APP_SETTINGS_FILE);
+    const tars = start();
+    expect(() => tars.change({ terminalFontSize: 20 })).toThrow();
+    // A folder at the name every write goes through first, as in S10.
+    const tmp = `${APP_SETTINGS_FILE}.tmp`;
+    fs.mkdirSync(tmp);
+    fs.writeFileSync(path.join(tmp, 'in-the-way'), '');
+    try {
+      tars.disk.watch(20);
+      giveBack();
+      await vi.waitFor(() => expect(tars.back).toHaveBeenCalledTimes(1));
+      expect(onDisk()).toEqual(REAL);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+    await vi.waitFor(() => expect(onDisk()).toMatchObject({ ...REAL, terminalFontSize: 20 }));
+    expect(tars.back).toHaveBeenCalledTimes(1);
+  });
+
+  it('S14. what their return changed in memory stays when the caller that wrote holds after', () => {
+    const giveBack = refuse(APP_SETTINGS_FILE);
+    const tars = start();
+    tars.disk.watch(60_000);
+    tars.back.mockImplementation(() => tars.disk.hold({ ...tars.held(), keptOnOpenRouter: { a1: 'mimo' } } as unknown as AppSettings));
+    const written = { ...tars.held(), terminalFontSize: 20 } as unknown as AppSettings;
+    giveBack();
+    tars.disk.write(written);
+    tars.disk.hold(written);
+    expect(tars.held()).toMatchObject({ ...REAL, terminalFontSize: 20, keptOnOpenRouter: { a1: 'mimo' } });
   });
 
   it('S9. a change of the traces keeps the numbers that delete recorded sessions', () => {
