@@ -25,6 +25,8 @@ interface McpServer {
   command: string;
   args: string[];
   env: Record<string, string>;
+  /** The name the file has it under, when the form renamed it. */
+  renamedFrom?: string;
 }
 
 // ── Provider config file paths ──────────────────────────────────────
@@ -182,7 +184,7 @@ function writeJsonMcp(provider: string, action: 'update' | 'delete', server?: Mc
       command: server.command,
       args: server.args,
       ...(Object.keys(server.env).length > 0 ? { env: server.env } : {}),
-    });
+    }, server.renamedFrom || server.name);
   } else if (action === 'delete' && deleteName) {
     removeMcpServerFromJson(configPath, deleteName);
   }
@@ -419,7 +421,8 @@ export function registerMcpConfigHandlers(allowNewPrograms: AllowNewPrograms): v
     renamedFrom?: string;
   }) => {
     try {
-      const env = envToWrite(params.provider, params.name, params.env, typeof params.renamedFrom === 'string' ? params.renamedFrom : undefined);
+      const renamedFrom = typeof params.renamedFrom === 'string' ? params.renamedFrom : undefined;
+      const env = envToWrite(params.provider, params.name, params.env, renamedFrom);
       if ('error' in env) return { success: false, error: env.error };
       const found = newServer(CLI_NAMES[params.provider] ?? 'Claude Code', { command: params.command, args: params.args, env: env.env }, listServers(params.provider));
       const refused = found.length > 0 ? await allowNewPrograms(event, found) : null;
@@ -429,6 +432,7 @@ export function registerMcpConfigHandlers(allowNewPrograms: AllowNewPrograms): v
         command: params.command,
         args: params.args,
         env: env.env,
+        renamedFrom,
       });
       return { success: true };
     } catch (err) {
