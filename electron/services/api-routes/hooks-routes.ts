@@ -12,7 +12,7 @@ import { isRest, isWaitingOnAnswer } from '../../core/waiting';
 import { emitAgentStatus, agentStatusEmitter } from '../agent-events';
 import { onTurnEnded, onUsageLimit } from '../claude-accounts/switching';
 import { restPendingOf } from '../../core/agent-asleep';
-import { modelAnswered, modelFailed } from '../model-wait';
+import { modelAnswered, modelFailed, outageLine } from '../model-wait';
 import { modRunsSession, noteModBeat, noteModSession } from '../state-mod';
 import { dropAsksAtTurnEnd, dropPermissionAsks, forgetLateAsk, holdPermissionAsk, logPermission, permissionHoldMs, permissionNotTaken, permissionTaken, PERMISSION_POLL_MS, questionFingerprint, subjectOf, takeLateAsk } from '../permission-asks';
 import { levelOf } from '../../core/permission-ceiling';
@@ -192,7 +192,8 @@ function fromAnotherCli(agent: AgentStatus, req: RouteRequest): boolean | Promis
  * places is how one of them was forgotten.
  */
 function isStoppedOnAFailure(agent: AgentStatus, waitingReason?: string): boolean {
-  if (agent.status !== 'error') return false;
+  // One an outage cut waits for the network, not for anyone (services/model-wait.ts).
+  if (agent.status !== 'error' && !outageLine(agent)) return false;
   return waitingReason === undefined || waitingReason === 'idle';
 }
 
@@ -660,7 +661,8 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       // again fifteen seconds later, into a CLI that cannot run it, and its own
       // verdict would then replace the reason the CLI gave.
       agent.pendingDelivery = undefined;
-      // Before anybody hears the turn is over: the next task in line would take its turn.
+      // Before anybody hears the turn is over: the next task in line would take its turn. Cut by an outage, the agent
+      // goes on by itself: it is at work again here, its task open, and no failure is told (services/model-wait.ts).
       modelFailed(agent, error_kind, error_message);
     }
 

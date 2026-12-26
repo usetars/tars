@@ -177,6 +177,8 @@ type TaskView = {
   how?: "typed" | "started"; deliveredAt?: string;
   /** Running: the line the agent last wrote about itself during this task (checkpoint). */
   checkpoint?: { line: string; at: string };
+  /** Running: its model cannot be reached, and it goes on by itself. */
+  modelWait?: string;
   /** What its CLI reported for the task, when it ended. */
   usage?: { totalTokens?: number; inputTokens?: number; outputTokens?: number; cachedReadTokens?: number; cachedWriteTokens?: number; costUSD?: number | null };
 };
@@ -249,6 +251,7 @@ function taskText(task: TaskView): string {
   const withUsage = task.outcome === "running" ? head : `${head} ${usageText(task)}`;
   if (task.outcome === "running") {
     const said = task.checkpoint ? ` Its last checkpoint, at ${task.checkpoint.at}: ${task.checkpoint.line}` : "";
+    if (task.modelWait) return `${withUsage} ${task.modelWait}. The task stays its own: do not hand it again, ask task_status again later.${said}`;
     return `${withUsage} It is still working: ask task_status again later.${said}`;
   }
   if (task.outcome === "delivered") return `Task ${task.id} on agent ${task.agentId}: delivered. ${task.error ?? ""}`.trim();
@@ -968,11 +971,12 @@ const AGENT_TOOLS: Tool[] = [
       const view = (action && action !== "list"
         ? await apiRequest(`/api/agents/${encodeURIComponent(id)}/queue/${action}`, "POST", reason ? { reason } : {})
         : await apiRequest(`/api/agents/${encodeURIComponent(id)}/queue`)) as
-        { paused?: { since: string; why: string }; items?: Array<{ ref: string; position: number; from?: string; how?: string; title: string; queuedAt: string }> };
+        { paused?: { since: string; why: string }; modelWait?: string; items?: Array<{ ref: string; position: number; from?: string; how?: string; title: string; queuedAt: string }> };
       const items = view.items ?? [];
       const head = action === "pause" ? `Paused ${id}'s queue.` : action === "resume" ? `Resumed ${id}'s queue.` : action === "drop" ? `Dropped what waited in ${id}'s queue.` : `${id}'s queue${view.paused ? `, paused since ${view.paused.since} (${view.paused.why})` : ""}:`;
-      if (!items.length) return text(`${head} Nothing waits in it.`);
-      return text([head, ...items.map((i) => `${i.position}. ${i.ref}, ${i.how ?? "task"} from ${i.from ?? "Tars"}, since ${i.queuedAt}: ${JSON.stringify(i.title)}`)].join("\n"));
+      const wait = view.modelWait ? [`${view.modelWait}.`] : [];
+      if (!items.length) return text([`${head} Nothing waits in it.`, ...wait].join("\n"));
+      return text([head, ...wait, ...items.map((i) => `${i.position}. ${i.ref}, ${i.how ?? "task"} from ${i.from ?? "Tars"}, since ${i.queuedAt}: ${JSON.stringify(i.title)}`)].join("\n"));
     },
   }),
 

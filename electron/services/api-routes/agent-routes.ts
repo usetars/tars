@@ -62,6 +62,7 @@ import { answerToRead, readFinalAnswer, readFinalAnswerWhenReady, type AnswerRea
 import { typeLaunchTask } from '../../core/typed-task';
 import { accountDir } from '../claude-accounts/registry';
 import { announceTask, firstLineOf } from '../task-banner';
+import { outageLine } from '../model-wait';
 import { keptSender, queueRight, queueView, replayJobOf, type RunTaskReplay } from '../agent-queues';
 import { taskOfPrompt, requestTitle, enqueueRequest, requestDelivered, requestDropped, requestStartsSession, requestGivenUp, mayInterrupt, mayRestart, cutWorkOf, projectLeadMayRestart, projectLeadMaySteer } from '../../core/task-requests';
 import { clientRequestIdOf, liveReceipts, payloadHash, type ReceiptOutcome } from '../request-receipts';
@@ -721,7 +722,7 @@ async function spawnAgentSessionInSlot(
 export function projectAgent(agent: AgentStatus) {
   const { output, ...rest } = agent;
   return {
-    ...withoutCommandLines(rest), outputChunks: output.length,
+    ...withoutCommandLines(rest), currentTask: outageLine(agent) ?? agent.currentTask, outputChunks: output.length,
     ...(rest.permissionAsk ? { permissionAsk: maskedAsk(rest.permissionAsk) } : {}),
     ...(rest.waitingOn ? { waitingOn: { ...rest.waitingOn, text: redactSecrets(rest.waitingOn.text) } } : {}),
   };
@@ -2540,7 +2541,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       projectPath: a.projectPath,
       secondaryProjectPath: a.secondaryProjectPath,
       skills: a.skills,
-      currentTask: a.currentTask,
+      currentTask: outageLine(a) ?? a.currentTask,
       lastActivity: a.lastActivity,
       character: a.character,
       branchName: a.branchName,
@@ -3349,6 +3350,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       const usage = found.acp ?? (found.outcome !== 'running' && !answering.has(found.id) ? await terminalUsage(found) : undefined);
       // The line the agent last wrote about itself, while this task runs (core/agent-checkpoint.ts).
       const checkpoint = checkpointOfTask(agents.get(found.agentId), found);
+      const modelWait = found.outcome === 'running' ? outageLine({ id: found.agentId }) : undefined;
       sendJson({
         ...(timedOut ? { timeout: true } : {}),
         task: {
@@ -3362,6 +3364,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
           ...(taskRestarts.get(found.id) ? { restartedAfterStop: taskRestarts.get(found.id) } : {}),
           ...(taskNewConversations.get(found.id) ? { newConversation: taskNewConversations.get(found.id) } : {}),
           ...(checkpoint ? { checkpoint } : {}),
+          ...(modelWait ? { modelWait } : {}),
         },
       });
     } finally {

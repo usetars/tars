@@ -6,6 +6,7 @@ import { dialogShown } from '../core/agent-launch';
 import { wakeAgent } from '../core/agent-asleep';
 import { lastInterruptAt } from './agent-truth';
 import { agentStatusEmitter } from './agent-events';
+import { stopWaiting } from './model-wait';
 import { deliverBusMessages, queueBusMessage, releaseBusMessagesNow, type QueuedBusMessage } from './agent-watch';
 import { forgetStaged, stagedFor, withAttachmentPaths } from './bus-files';
 import {
@@ -411,7 +412,10 @@ export async function sendNow(params: {
  * API's `steer` (agent-routes.ts): the caller has checked the agent is in a
  * turn, that Tars can interrupt it (canInterrupt), and that no dialog is up.
  */
-export async function interruptTurn(agent: Parameters<typeof lastInterruptAt>[0], ptyProcess: { write(data: string): void }): Promise<boolean> {
+export async function interruptTurn(agent: Parameters<typeof lastInterruptAt>[0] & { id: string }, ptyProcess: { write(data: string): void }): Promise<boolean> {
+  // A turn an outage cut is over in its CLI: an Esc there says nothing, and it would go on by itself (model-wait.ts).
+  const cut = agents.get(agent.id);
+  if (cut && stopWaiting(cut)) return true;
   const escAt = Date.now();
   try {
     ptyProcess.write('\x1b');

@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import { privatePath } from '../constants';
 import { writeSecretFileSync } from '../utils/secret-file';
+import { outageLine } from './model-wait';
 import type { OneTaskQueue, QueuedTask, QueueSnapshot } from '../core/one-task';
 import type { MessageSender } from '../core/pty-manager';
 
@@ -135,15 +136,19 @@ export interface QueueItemView {
 export interface QueueView {
   agentId: string;
   paused?: { since: string; why: string };
+  /** Its model cannot be reached, and it goes on by itself (services/model-wait.ts): the line that says so. */
+  modelWait?: string;
   items: QueueItemView[];
 }
 
 /** An agent's queue as the window, the API and get_agent show it; `only`: the items one requester sent. */
 export function queueView(queue: OneTaskQueue, agentId: string, only?: string): QueueView {
   const pause = queue.pausedOf(agentId);
+  const modelWait = outageLine({ id: agentId });
   return {
     agentId,
     ...(pause ? { paused: { since: new Date(pause.since).toISOString(), why: pause.why } } : {}),
+    ...(modelWait ? { modelWait } : {}),
     items: queue.queued(agentId)
       .map((t, i) => ({ t, position: i + 1 }))
       .filter(({ t }) => only === undefined || t.requesterId === only)

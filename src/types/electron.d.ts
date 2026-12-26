@@ -1763,7 +1763,22 @@ export interface AgentQueueItem {
 export interface AgentQueue {
   agentId: string;
   paused?: { since: string; why: string };
+  /** Its model cannot be reached, and it goes on by itself: the line that says so. */
+  modelWait?: string;
   items: AgentQueueItem[];
+}
+
+/** modelOutages (2.1.3, BAC-1254): an address of a model that does not answer, and the agents that go on by themselves once it does. */
+export interface ModelOutage {
+  /** The model server's name, or the vendor's host. */
+  address: string;
+  /** The model server, when it is one of the owner's. */
+  endpointId?: string;
+  /** When the first of them was cut, ISO. */
+  since: string;
+  agents: Array<{ id: string; name: string }>;
+  /** All of it in one sentence. */
+  words: string;
 }
 
 type AgentQueueAnswer = { success: true; view: AgentQueue } | { success: false; error: string; code?: 'already_started' | 'not_found' };
@@ -2050,6 +2065,12 @@ export interface ElectronAPI {
     drop: (agentId: string) => Promise<AgentQueueAnswer & { dropped?: number }>;
     /** Each change of a queue (queued, moved, cancelled, dropped, paused, resumed, gone in), with the queue as it now reads. */
     onChanged: (callback: (view: AgentQueue) => void) => () => void;
+  };
+  /** The addresses of models that do not answer: empty when all do. */
+  modelOutages: {
+    list: () => Promise<ModelOutage[]>;
+    /** Each change, with all of them; an empty list once they answer. */
+    onChanged: (callback: (outages: ModelOutage[]) => void) => () => void;
   };
   skill: {
     install: (repo: string) => Promise<{ success: boolean; output?: string; message?: string }>;

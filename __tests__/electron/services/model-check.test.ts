@@ -7,6 +7,7 @@
  * C3 an agent is read at another provider's address, or one with no address Tars knows, or a bridge on this
  *    computer, which always answers, is taken for reachable;
  * C4 an agent on one of the owner's model servers is read at the vendor's address, not at its server's own list;
+ * C6 an agent whose model Tars cannot read is said to be readable (BAC-1254): it would wait for good;
  * C5 the reset of a limit is guessed: a window whose reset is past or unknown, or another provider's limit.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -24,7 +25,7 @@ vi.mock('../../../electron/services/claude-accounts/switching', () => ({
   }),
 }));
 
-import { modelReachable, limitResetOf } from '../../../electron/services/model-check';
+import { modelReachable, modelAddressOf, limitResetOf } from '../../../electron/services/model-check';
 import type { AgentStatus } from '../../../electron/types';
 
 const agent = (over: Partial<AgentStatus>) => ({ id: 'a', ...over }) as unknown as AgentStatus;
@@ -69,6 +70,21 @@ describe('whether the model may answer again', () => {
     expect(await modelReachable(agent({ provider: 'venice' }))).toBe(false);
     expect(await modelReachable(agent({ provider: 'pi' }))).toBe(false);
     expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it('C6: which addresses can be read, by the name the owner knows, asking nothing', () => {
+    h.settings = {
+      venice: 'http://127.0.0.1:31416', deepseek: 'https://api.deepseek.example/anthropic',
+      inferenceEndpoints: [{ id: 'ep-00000a', name: 'My server', baseUrl: 'https://private.example/v1' }],
+    };
+    const address = (over: Partial<AgentStatus>) => modelAddressOf(agent(over));
+    expect(address({})).toEqual({ key: 'api.anthropic.com', name: 'api.anthropic.com' });
+    expect(address({ provider: 'codex' })?.name).toBe('chatgpt.com');
+    expect(address({ provider: 'deepseek' })?.name).toBe('api.deepseek.example');
+    expect(address({ provider: 'pi', endpointId: 'ep-00000a' })).toEqual({ key: 'ep-00000a', name: 'My server' });
+    expect([address({ provider: 'venice' }), address({ provider: 'pi' }), address({ provider: 'pi', endpointId: 'ep-gone' })]).toEqual([undefined, undefined, undefined]);
+    expect(fetched).not.toHaveBeenCalled();
+    expect(h.health).not.toHaveBeenCalled();
   });
 
   it("C4: on one of the owner's model servers, its own list of models", async () => {

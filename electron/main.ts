@@ -171,6 +171,8 @@ import { replayQueuedItem } from './services/api-routes/agent-routes';
 import { startTaskWatch, turnInterrupted } from './services/task-watch';
 import { startModelWait } from './services/model-wait';
 import * as modelCheck from './services/model-check';
+import { typeAgain } from './services/turn-again';
+import { twoZones } from './utils/two-zones';
 import { cliRunningIn, terminalIsTheCli } from './core/agent-pty';
 import { beginRun, endStep, noteSkipped, noteStep, recordHeld, startNotice, type PreviousRun } from './services/run-state';
 import { endRestartRecovery, startRestartRecovery } from './services/restart-recovery';
@@ -1029,7 +1031,19 @@ app.whenReady().then(async () => {
   // (services/task-ledger.ts).
   startTaskWatch();
   // The queues that wait for a model to answer again (services/model-wait.ts).
-  startModelWait(modelCheck);
+  // An agent an outage cut goes on by itself then, and the owner hears of it once (BAC-1254).
+  startModelWait(modelCheck, {
+    goOn: typeAgain,
+    failed: (agent) => {
+      handleStatusChangeNotificationWrapper(agent, agent.status);
+      emitAgentStatus(agent.id);
+      broadcastToAllWindows('agent:status', { type: 'status', agentId: agent.id, status: agent.status, timestamp: new Date().toISOString() });
+      scheduleTick();
+    },
+    back: (names, since) => sendNotification(`${names.length === 1 ? names[0] : `${names.length} agents`} went on with ${names.length === 1 ? 'its' : 'their'} work`,
+      `The model answers again. The outage began at ${twoZones(since)}.`, undefined, appSettings),
+    changed: (outages) => { broadcastToAllWindows('models:outagesChanged', outages); scheduleTick(); },
+  });
   // And an agent that reads running while it does nothing is told to whoever
   // handed it the work (services/stall-watch.ts).
   startStallWatch();

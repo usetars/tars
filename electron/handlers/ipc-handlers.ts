@@ -100,6 +100,7 @@ import { probeVersion } from '../core/version-probe';
 import { readCodexModels } from '../providers/codex-cli';
 import { agyAccountModels } from '../providers/agy-models';
 import { cliKeyStates, withCliKey } from '../services/cli-keys';
+import { outageLine } from '../services/model-wait';
 import { keepSecrets, secretStates, setSecret, settingsForWindow, type SecretField } from '../services/settings-secrets';
 import { editedFile, isSecretFile, localFileServes, mayBeProject, windowMayRead, windowMayWrite } from '../utils/window-file-access';
 import { fileHead } from '../utils/picture-file';
@@ -1094,7 +1095,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies, allowNewPrograms: A
       // terminal and its mirror are gone, the screen is kept (core/agent-asleep.ts).
       const kept = screenWhileAsleep(agent);
       const launching = sessionStarting(agent);
-      return { ...agent, ptyId: undefined, output: kept ? [kept] : [], cliRunning: false, leftFullscreen: false, launching, waking: publishedWaking(agent, launching), waitingOn: publishedWaitingOn(agent), taskBanner: taskBannerOf(agent.id) };
+      return { ...agent, currentTask: outageLine(agent) ?? agent.currentTask, ptyId: undefined, output: kept ? [kept] : [], cliRunning: false, leftFullscreen: false, launching, waking: publishedWaking(agent, launching), waitingOn: publishedWaitingOn(agent), taskBanner: taskBannerOf(agent.id) };
     }
     // What a panel writes to show this agent: its terminal's screen as one
     // chunk, rather than the kept tail of the stream, which after a long turn
@@ -1105,6 +1106,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies, allowNewPrograms: A
     const launching = sessionStarting(agent);
     return {
       ...agent,
+      currentTask: outageLine(agent) ?? agent.currentTask,
       output: screen === undefined ? agent.output : [screen],
       // The size that screen is drawn at, for a window that shows it as it is.
       cols: ptyProcess.cols, rows: ptyProcess.rows,
@@ -1126,6 +1128,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies, allowNewPrograms: A
     // record is a note Tars made earlier. See services/agent-truth.ts.
     return Array.from(agents.values()).map(agent => withSessionTruth({
       ...agent,
+      currentTask: outageLine(agent) ?? agent.currentTask,
       output: [],
       cliRunning: cliRunningIn(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined),
       leftFullscreen: leftFullscreenIn(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined),

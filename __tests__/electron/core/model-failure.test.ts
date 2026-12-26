@@ -31,6 +31,9 @@ describe('a turn that ended in error', () => {
       ['UnknownError', 'fetch failed'],
       ['pi_turn_failed', 'Connection error.'],
       ['codex_turn_failed', 'stream disconnected before completion: error sending request for url'],
+      // Codex on a model server, through Tars's own relay, which answers 502 (BAC-1254): the code, or what stands for it.
+      ['codex_turn_failed', 'unexpected status 502 Bad Gateway: The endpoint could not be reached (ETIMEDOUT).'],
+      ['codex_turn_failed', 'unexpected status 502 Bad Gateway: The endpoint could not be reached (no answer).'],
     ], 'network');
   });
 

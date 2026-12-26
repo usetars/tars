@@ -295,6 +295,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
   },
 
+  // The addresses of models that do not answer, and the agents that go on by themselves once they do (BAC-1254).
+  modelOutages: {
+    list: () => ipcRenderer.invoke('models:outages'),
+    onChanged: (callback: (outages: unknown) => void) => {
+      const listener = (_: unknown, outages: unknown) => callback(outages);
+      ipcRenderer.on('models:outagesChanged', listener);
+      return () => ipcRenderer.removeListener('models:outagesChanged', listener);
+    },
+  },
+
   skill: {
     install: (repo: string) =>
       ipcRenderer.invoke('skill:install', repo),

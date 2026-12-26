@@ -2085,6 +2085,7 @@ Since 2.0.4 (`electron/core/one-task.ts`, after the cross-project guard):
 
 | Symptom | Cause and fix |
 |---|---|
+| An agent says it waits for the network | its model's address does not answer (`agent_queue({ id })` and `task_status` say since when): it goes on by itself, on the same task, once it does, so do not hand the task again. If it says its model answers again, a text or a question in its terminal holds it: send, clear or answer it. Stop its task to end the wait |
 | An agent's queue does not move | it is paused (`agent_queue({ id })` says since when and why: a stop, a restart of Tars, someone's pause, or a model that does not answer, after which it goes on by itself where Tars can tell): resume it with `agent_queue({ id, action: 'resume' })`, or from the window. Kept in `~/.tars-private/agent-queues.json` |
 | `delegate_task` says the task is queued on an agent behind another task | that agent was working: the task starts once it is free. Follow it with `task_status` on the id it names, or `task_cancel` it |
 | a worker is answered `worker_may_not_order` | a worker does not hand work to another agent: it asks its orchestrator (`send_message` to `orchestrator`) |

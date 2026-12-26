@@ -13,6 +13,7 @@ import { modBeatFor } from './state-mod';
 import { requestInFlightCount } from './endpoint-activity';
 import { isConfiguredMcpServer, mcpServersFor, type McpServerSpec } from './cli-mcp-servers';
 import { grokTranscriptPath } from './terminal-answer';
+import { outageLine } from './model-wait';
 
 export { mcpServersFor, type McpServerSpec } from './cli-mcp-servers';
 
@@ -290,6 +291,8 @@ export async function checkStalls(
     if (!agent.ptyId) continue;
     const wasStalled = !!agent.stalledSince;
     if (agent.status !== 'running' && !wasStalled) continue;
+    // One an outage cut is quiet until its model answers (services/model-wait.ts): not frozen.
+    if (outageLine(agent)) continue;
     const beat = beatOf(agent);
     const since = stallOf({
       status: 'running',

@@ -7,17 +7,38 @@ import { checkHealth } from './inference-endpoints';
 
 const ADDRESS: Record<string, string> = { claude: 'https://api.anthropic.com', codex: 'https://chatgpt.com' };
 
-/**
- * Whether the model may answer again, read for free: its list of models for one of the owner's model servers, else any
- * answer of its vendor to a bare HEAD, with no key. False where Tars knows no address: the CLI's own, or a bridge's.
- */
-export async function modelReachable(agent: AgentStatus): Promise<boolean> {
-  const settings = readAppSettingsFromDisk() as AppSettings;
-  if (agent.endpointId) return (await checkHealth(settings, agent.endpointId)).health.ok;
+/** What Tars reads to know whether a model answers: `name` as the owner knows it, the model server's or the vendor's host. */
+export interface ModelAddress { key: string; name: string }
+
+const settingsNow = () => readAppSettingsFromDisk() as AppSettings;
+
+function vendorUrl(agent: AgentStatus, settings: AppSettings): URL | undefined {
   const provider = agent.provider ?? 'claude';
   const address = ADDRESS[provider] ?? getProvider(provider).getPtyEnvVars(agent.id, agent.projectPath, [], settings).ANTHROPIC_BASE_URL;
-  if (!address?.startsWith('https:')) return false;
-  return fetch(new URL(address).origin, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(10_000) }).then(() => true, () => false);
+  return address?.startsWith('https:') ? new URL(address) : undefined;
+}
+
+/** The address Tars reads for this agent's model, asking it nothing; undefined where it knows none: the CLI's own, or a bridge's. */
+export function modelAddressOf(agent: AgentStatus): ModelAddress | undefined {
+  const settings = settingsNow();
+  if (agent.endpointId) {
+    const endpoint = settings.inferenceEndpoints?.find((e) => e.id === agent.endpointId);
+    return endpoint && { key: endpoint.id, name: endpoint.name };
+  }
+  const host = vendorUrl(agent, settings)?.host;
+  return host ? { key: host, name: host } : undefined;
+}
+
+/**
+ * Whether the model may answer again, read for free: its list of models for one of the owner's model servers, else any
+ * answer of its vendor to a bare HEAD, with no key. False where Tars knows no address.
+ */
+export async function modelReachable(agent: AgentStatus): Promise<boolean> {
+  const settings = settingsNow();
+  if (agent.endpointId) return (await checkHealth(settings, agent.endpointId)).health.ok;
+  const url = vendorUrl(agent, settings);
+  if (!url) return false;
+  return fetch(url.origin, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(10_000) }).then(() => true, () => false);
 }
 
 /** The reset of the plan window a Claude account hit, when Tars read one that is ahead: never a guess. */
