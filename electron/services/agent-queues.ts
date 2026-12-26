@@ -19,8 +19,10 @@ import type { MessageSender } from '../core/pty-manager';
  * In ~/.tars-private (0600): what one agent sent another is not for every agent to read, and ~/.tars is handed to
  * every agent. Only an item Tars can hand over again is kept.
  *
- * A file that could not be read is never written over (utils/kept-file.ts): it is read again every few seconds, and
- * what it holds joins the line then (settleQueues). One that is damaged is copied beside itself first.
+ * A file that cannot be read is never written over (utils/kept-file.ts): it is read before each write. One refused at
+ * the start is read again every few seconds, and what it holds joins the line then (settleQueues); one refused at a
+ * write is written once it reads. Both have a last look as Tars quits (lastLookAtQueues). One that is damaged is copied
+ * beside itself first.
  */
 
 export const QUEUES_FILE = () => privatePath('agent-queues.json');
@@ -36,26 +38,51 @@ let unsubscribe: (() => void) | undefined;
 /** What the file held is in the line, or in a copy: it may be written whole. */
 let taken = false;
 let lookAgain: NodeJS.Timeout | undefined;
+/** A write refused by a file that had been read is still to be made. */
+let owed: NodeJS.Timeout | undefined;
+let lastLook: (() => void) | undefined;
+
+/** How often a file nobody could read is read again. */
+const READ_AGAIN_MS = 5_000;
 
 /** Writes the queue at each change from now on. */
-export function keepQueue(queue: OneTaskQueue): void {
+export function keepQueue(queue: OneTaskQueue, everyMs: number = READ_AGAIN_MS): void {
   unsubscribe?.();
   const save = () => {
+    clearTimeout(owed);
+    owed = undefined;
     try {
-      if (!taken) {
-        const found = readKept();
-        // It reads since a moment ago only: its items join the line first (settleQueues).
-        if (found.is === 'read') throw new FileNotReadError(QUEUES_FILE(), 'EAGAIN');
-        clearToWrite(QUEUES_FILE(), found);
-        taken = true;
-      }
+      const found = readKept();
+      // It reads since a moment ago only: its items join the line first (settleQueues).
+      if (!taken && found.is === 'read') throw new FileNotReadError(QUEUES_FILE(), 'EAGAIN');
+      clearToWrite(QUEUES_FILE(), found);
+      taken = true;
       writeSecretFileSync(QUEUES_FILE(), `${JSON.stringify({ version: VERSION, ...keptOf(queue.snapshot()) }, null, 2)}\n`);
     } catch (err) {
       console.warn('[agent-queues] the queues could not be kept:', err instanceof Error ? err.message : err);
+      // One refused since the start is looked at by settleQueues.
+      if (!taken || !(err instanceof FileNotReadError)) return;
+      owed = setTimeout(save, everyMs);
+      owed.unref?.();
     }
+  };
+  lastLook = () => {
+    clearInterval(lookAgain);
+    lookAgain = undefined;
+    if (taken && !owed) return;
+    // Back in the line, paused, for the next start to hand over: this one hands nothing over and tells nobody.
+    if (!taken) restoreQueues(queue, () => {});
+    save();
+    clearTimeout(owed);
+    owed = undefined;
   };
   unsubscribe = queue.onChange(save);
   save();
+}
+
+/** As Tars quits: what a file that could not be read kept out of it is written if it reads now, beside what it holds. */
+export function lastLookAtQueues(): void {
+  lastLook?.();
 }
 
 export function stopQueueKeeping(): void {
@@ -63,6 +90,9 @@ export function stopQueueKeeping(): void {
   unsubscribe = undefined;
   clearInterval(lookAgain);
   lookAgain = undefined;
+  clearTimeout(owed);
+  owed = undefined;
+  lastLook = undefined;
   taken = false;
 }
 
@@ -115,9 +145,6 @@ export interface QueuesAtLaunch {
   tell(kept: QueuedTask[]): void;
 }
 
-/** How often a file nobody could read is read again. */
-const READ_AGAIN_MS = 5_000;
-
 /**
  * At launch: the requests the run before left are ended, but those the queues kept, whose items are back in the line,
  * paused; and the queues are kept from now on.
@@ -128,7 +155,7 @@ const READ_AGAIN_MS = 5_000;
 export function settleQueues(queue: OneTaskQueue, at: QueuesAtLaunch, everyMs: number = READ_AGAIN_MS): void {
   const comeBack = (found: KeptFile<QueueSnapshot>) => {
     const restored = restoreQueues(queue, at.replay, undefined, found);
-    keepQueue(queue);
+    keepQueue(queue, everyMs);
     at.tell(restored);
   };
   const found = readKept();
@@ -143,7 +170,7 @@ export function settleQueues(queue: OneTaskQueue, at: QueuesAtLaunch, everyMs: n
   const unknown = new Set(requestsOf(at.workers()).filter((request) => request.state === 'queued').map((request) => request.ref));
   endRequestsAtLaunch(at.workers(), at.resumed, unknown);
   at.saved();
-  keepQueue(queue);
+  keepQueue(queue, everyMs);
   lookAgain = setInterval(() => {
     const again = readKept();
     if (again.is === 'unreadable' && !again.bytes) return;

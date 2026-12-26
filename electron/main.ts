@@ -165,7 +165,7 @@ import { startOverseerWatch, stopOverseerWatch, migrateOverseerOutOfAgentReach }
 import { migrateWebhookSecretOutOfAgentReach } from './services/hermes-webhook-secret';
 import { startAgentWatch, stopAgentWatch, watchInterruptedTurns, tellQueuesKept, tellLeadOfQuestion, tellLeadRefused } from './services/agent-watch';
 import { endUnresumed } from './core/task-requests';
-import { settleQueues } from './services/agent-queues';
+import { lastLookAtQueues, settleQueues } from './services/agent-queues';
 import { oneTaskQueue } from './core/one-task';
 import { replayQueuedItem } from './services/api-routes/agent-routes';
 import { startTaskWatch, turnInterrupted } from './services/task-watch';
@@ -1490,6 +1490,8 @@ app.on('before-quit', (event) => {
       ['saveAgents', flushAgents],
       // Settings or keys that could not be read, and a change they refused: read once more, and written if they read.
       ['settingsLastLook', () => settingsOnDisk.lastLook()],
+      // The same for the tasks that wait their turn.
+      ['queuesLastLook', lastLookAtQueues],
       // Before the app exits, which neither the stop's timer nor a run left
       // reparented to launchd would wait for: at most a second, then SIGKILL.
       ['endAcpRunsOnQuit', endAcpRunsOnQuit],
