@@ -1506,6 +1506,13 @@ Tars stays open: it looks a last time as it quits. A damaged
 one is copied to `<file>.unreadable-<time>` in `~/.tars-private` before it is written again. Two exceptions, on
 purpose: a damaged key of the lessons is left as it is, and an emptied consent means no.
 
+While `app-settings.json` cannot be read, an agent on MiMo, Qwen, NVIDIA or Nous is not started when both its service's
+key and OpenRouter's are set: that file says which of the two it runs on (`keptOnOpenRouter`). The agent says so, and
+its waiting tasks stay in its queue. Refused, the file is read again by itself and the agent starts then. Damaged, it
+holds nothing to come back: save any setting to write it anew, and these agents then run on OpenRouter until their
+service's key is pasted again. That key pasted while the file cannot be read counts too, once it is read or written
+anew.
+
 If the fleet comes back empty:
 
 ```bash

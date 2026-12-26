@@ -5,7 +5,7 @@ import { APP_SETTINGS_FILE, DATA_DIR, privatePath } from '../constants';
 import type { AppSettings } from '../types';
 import { FileNotReadError, clearToWrite, jsonObject, readKeptFile, type KeptFile } from '../utils/kept-file';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
-import { keepOnOpenRouter, releasedBy } from './own-key-route';
+import { keepOnOpenRouter, withKeyPasted } from './own-key-route';
 
 /**
  * The settings' secrets, apart from the rest: in ~/.tars-private, which no
@@ -203,7 +203,7 @@ export function keepRouteAtStart(settings: AppSettings, agents: Iterable<{ id: s
   if (next && fs.existsSync(APP_SETTINGS_FILE)) {
     const plain = readJson(APP_SETTINGS_FILE);
     if (!plain) return null;
-    writeSecretFileSync(APP_SETTINGS_FILE, JSON.stringify({ ...plain, keptOnOpenRouter: next.keptOnOpenRouter }, null, 2));
+    writeSecretFileSync(APP_SETTINGS_FILE, JSON.stringify({ ...plain, keptOnOpenRouter: next.keptOnOpenRouter, ownKeysPasted: undefined }, null, 2));
   }
   return next;
 }
@@ -220,8 +220,8 @@ export function setSecret(current: AppSettings, field: string, value: string | n
   const next = { ...current } as unknown as Record<string, unknown>;
   next[field] = value === null ? '' : value.trim();
   if (Object.hasOwn(KEY_SWITCHES, field)) next[KEY_SWITCHES[field as keyof typeof KEY_SWITCHES]] = next[field] !== '';
-  if (next[field] !== '' && current.keptOnOpenRouter) next.keptOnOpenRouter = releasedBy(field, current.keptOnOpenRouter);
-  return { ok: true, settings: next as unknown as AppSettings };
+  const settings = next as unknown as AppSettings;
+  return { ok: true, settings: next[field] === '' ? settings : withKeyPasted(settings, field) };
 }
 
 /**

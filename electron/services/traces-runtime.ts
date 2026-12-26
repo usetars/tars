@@ -4,10 +4,10 @@ import * as path from 'path';
 import { randomBytes, timingSafeEqual } from 'crypto';
 import { API_TOKEN_FILE, APP_SETTINGS_FILE, BRIDGE_TOKEN_FILE, DATA_DIR, ENDPOINT_PROXY_PORT, TRACES_UPLOAD_URL, privatePath } from '../constants';
 import type { AgentStatus, AppSettings, InferenceEndpoint, TraceSettings } from '../types';
-import { readKeptFile } from '../utils/kept-file';
+import { jsonObject, readKeptFile } from '../utils/kept-file';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
 import { hasOrchestratorPowers } from '../core/agent-role';
-import { ModelServersNotReady, notApprovedWords, notReadyWords } from '../core/model-servers';
+import { ModelServersNotReady, notApprovedWords, notReadyWords, settingsUnreadWords } from '../core/model-servers';
 import { isQuitting } from '../core/quit-state';
 import { enableTestFreeSpace, freeSpace } from '../core/disk-space';
 import { safeGit } from '../utils/safe-git';
@@ -49,7 +49,8 @@ import { ENDED_GRACE_MS, HarnessToolLogs, type FollowedSession } from './harness
 import { WorkspaceRecorder } from './turn-workspace';
 import { retentionLog } from './agent-tmp';
 import { ciVerdicts, recordVerdict, relinkSession, type VerdictCaller, type VerdictInput } from './gate-verdicts';
-import { SECRET_FIELDS, keysKeptAfter, withKeptKeys } from './settings-secrets';
+import { SECRET_FIELDS, keysKeptAfter, loadSettingsWithSecrets, withKeptKeys } from './settings-secrets';
+import { routeUnknown } from './own-key-route';
 import { approvalsNotHeldAtBoot } from './endpoint-approvals';
 
 /**
@@ -1803,12 +1804,28 @@ function refusalNow(agent: AgentStatus): ModelServersNotReady | null {
 }
 
 /**
+ * Why an agent may not start while Tars cannot tell which service it runs on, or null (services/own-key-route.ts
+ * routeUnknown). Both are asked, since a start reads both: the settings in memory, and the file, which a terminal's
+ * environment and a command line are made from. Its failures: __tests__/electron/core/unread-settings-start.test.ts.
+ */
+export function serviceRefusal(agentId: string | undefined): ModelServersNotReady | null {
+  const agent = agentId ? agentOf(agentId) : undefined;
+  if (!agent) return null;
+  const fileUnread = () => routeUnknown(agent.provider, { ...loadSettingsWithSecrets(), keptOnOpenRouter: undefined })
+    && readKeptFile(APP_SETTINGS_FILE, jsonObject).is === 'unreadable';
+  if (!routeUnknown(agent.provider, deps?.getSettings()) && !fileUnread()) return null;
+  return new ModelServersNotReady(settingsUnreadWords(agent.name || agent.id));
+}
+
+/**
  * Before a start ends or opens a terminal: waits for the endpoint proxy as the start waits for the local API, for as
  * long as endpointProxySettled says, then answers the refusal, or null when the agent may start. The proxy is started
  * first, so a start after a give-up begins a fresh schedule and waits for it. No token is minted meanwhile. An agent on
- * no endpoint does not wait.
+ * no endpoint does not wait. One whose service is not known yet is refused here too (serviceRefusal).
  */
 export async function waitForEndpointProxy(agentId: string | undefined): Promise<ModelServersNotReady | null> {
+  const unknown = isQuitting() ? null : serviceRefusal(agentId);
+  if (unknown) return unknown;
   const agent = agentOnProxy(agentId);
   // Quitting, the proxy is stopped for good, and the spawn refuses by itself (core/quit-state.ts).
   if (!agent || isQuitting()) return null;
@@ -1822,9 +1839,11 @@ export async function waitForEndpointProxy(agentId: string | undefined): Promise
  * the terminal token is minted): an endpoint agent is pointed at the proxy on 127.0.0.1:<ENDPOINT_PROXY_PORT> with a
  * token of its terminal's, so it must not start while whatever holds that port could receive both. The last guard,
  * whoever spawns: the starts have waited before it (waitForEndpointProxy). The words are the ones drawn for the
- * Dashboard's line (frame S2sGq); the port and the attempts are in the log.
+ * Dashboard's line (frame S2sGq); the port and the attempts are in the log. And the last guard of serviceRefusal.
  */
 export function endpointProxyRefusal(agentId: string | undefined): ModelServersNotReady | null {
+  const unknown = serviceRefusal(agentId);
+  if (unknown) return unknown;
   const agent = agentOnProxy(agentId);
   if (!agent) return null;
   ensureProxy();

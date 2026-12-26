@@ -649,6 +649,8 @@ export interface AppSettings {
   /** The agents (id to service) that ran through OpenRouter before 2.1.3 read their service's own key, and go on there
    *  until that key is pasted again (services/own-key-route.ts). Absent until 2.1.3's first start. */
   keptOnOpenRouter?: Record<string, string>;
+  /** The keys pasted while that record could not be read: applied to it, and gone, once it is (own-key-route.ts). */
+  ownKeysPasted?: string[];
   mimoEnabled?: boolean;
   mimoApiKey?: string;
   moonshotEnabled?: boolean;

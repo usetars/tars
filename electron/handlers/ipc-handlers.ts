@@ -1,5 +1,5 @@
 import { validateEndpointChoice } from '../services/inference-endpoints';
-import { clearPreRegistered, ensureEndpointProxy, preRegisterAgent, waitForEndpointProxy } from '../services/traces-runtime';
+import { clearPreRegistered, ensureEndpointProxy, preRegisterAgent, serviceRefusal, waitForEndpointProxy } from '../services/traces-runtime';
 import { registerTracesHandlers } from './traces-handlers';
 import { apiListening, notListening } from '../core/api-listening';
 import { measureFleetDisk, readFleetResources } from '../services/fleet-resources-runtime';
@@ -81,7 +81,7 @@ import { oneReadingAtATime } from '../core/one-reading-at-a-time';
 import { consumeResumeSessionId, launchResumes, resolveResumeSessionId, resumeAsksAccount, spendResume } from '../utils/resume-session';
 import { NEW_CONVERSATION_LINE, NEW_CONVERSATION_NOTE } from '../utils/claude-session-owner';
 import { registerAgentLauncher, launchAgent, launchBegins, launchAbandoned, sessionStarted, sessionStarting, SENDER_WAIT_MS, type AgentLauncher } from '../core/agent-launch';
-import { noTerminalAnswer } from '../core/no-terminal';
+import { markNoTerminal, noTerminalAnswer } from '../core/no-terminal';
 import { orchestratorMoved } from '../core/chat-identity';
 import { launchSettings, restartForSettings, noteLaunch, restartAgent, pendingRestarts } from '../core/agent-restart';
 import { assignRole, hasOrchestratorPowers, requestedRole } from '../core/agent-role';
@@ -621,6 +621,14 @@ function registerAgentHandlers(deps: IpcHandlerDependencies, allowNewPrograms: A
     const permissionMode = options?.permissionMode ?? agent.permissionMode ?? (agent.skipPermissions ? 'auto' : 'normal');
     const noAuto = endpointAutoRefusal(provider, permissionMode, agent.endpointId);
     if (noAuto) return { success: false, error: noAuto };
+
+    // Tars cannot tell which service the agent runs on, its settings unread: refused with the terminal it has left
+    // alone. A CLI already up there is told as running, below.
+    const unknown = cliRunningIn(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined) ? null : serviceRefusal(id);
+    if (unknown) {
+      markNoTerminal(agent, unknown, saveAgents);
+      throw unknown;
+    }
 
     // win32: a CLI typed by hand into the agent's shell, whose session
     // registered from it, is refused here, before anything below kills that

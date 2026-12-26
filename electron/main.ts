@@ -204,8 +204,9 @@ import { giveSlotBackForOwner, startHeavySlot, stopHeavySlot, slotStatus } from 
 import { chatNameOf, inboxAgentOf } from './core/chat-inbox';
 import { installSlotShims } from './services/heavy-slot-cli';
 import { startErrorTriage, stopErrorTriage } from './services/error-triage';
-import { SECRETS_FILE, keepRouteAtStart } from './services/settings-secrets';
+import { SECRETS_FILE } from './services/settings-secrets';
 import { SettingsOnDisk, notSaved } from './services/settings-on-disk';
+import { keepAgentsRoute, keepRouteOnceWritten, type RouteRecordDeps } from './services/route-record';
 import { loadChromeSwitch } from './services/chrome-without-asking';
 import { loadAcceptedPrograms, newProgramQuestion } from './services/new-program-question';
 import { loadLeadsSwitch, onDecision } from './services/lead-answers';
@@ -217,7 +218,7 @@ import { endAcpRunsOnQuit, agentsRunningOverAcp } from './services/acp/delegate'
 import { retentionLog, startTmpRetention } from './services/agent-tmp';
 import { startToolsComeBack } from './services/tools-come-back';
 import { sweepRunTokenFolders } from './services/acp/run-token-file';
-import { describeSecretFileError, ensureSecretFileMode, narrowDataDir, closeSecretsToOtherAccounts } from './utils/secret-file';
+import { ensureSecretFileMode, narrowDataDir, closeSecretsToOtherAccounts } from './utils/secret-file';
 import { HERMES_CONNECTION_FILE, configuredHermesConnection } from './services/hermes-config';
 import { createHermesSessionWatch, setHermesSessionWatch } from './services/hermes-session-watch';
 import { probeHermes } from './services/hermes-client';
@@ -260,6 +261,17 @@ const settingsOnDisk = new SettingsOnDisk({
   back: settingsBack,
 });
 let appSettings: AppSettings = settingsOnDisk.load();
+/** Whether loadAgents ran: before it, the record of who stays on OpenRouter would name nobody, for good. */
+let agentsRead = false;
+/** Which agents stay on OpenRouter, and the keys pasted for them (services/route-record.ts). */
+const routeRecord: RouteRecordDeps = {
+  disk: settingsOnDisk,
+  get: () => appSettings,
+  set: (settings) => { appSettings = settings; },
+  agents: () => agents.values(),
+  agentsKnown: () => agentsRead && !agentsLoadFailure(),
+  saveAgents,
+};
 
 /** The computer kept awake while an agent works, per keepAwake (services/keep-awake.ts). */
 const keepAwake = createKeepAwake({ blocker: powerSaveBlocker, settings: () => appSettings, agents: () => agents.values() });
@@ -429,6 +441,7 @@ function newInstallSettings(): AppSettings {
 /** The settings held in memory, and what follows them told. */
 function holdAppSettings(settings: AppSettings): void {
   settingsOnDisk.hold(settings);
+  keepRouteOnceWritten(routeRecord);
   followAppSettings();
 }
 
@@ -444,31 +457,18 @@ function followAppSettings(): void {
  */
 function settingsBack(): void {
   followAppSettings();
-  if (!agentsLoadFailure()) keepAgentsRoute();
+  if (!agentsLoadFailure()) keepAgentsRoute(routeRecord);
   settleTraceSettings();
   startSlackBot();
   startDiscordBot();
   reloadMainWindow();
 }
 
-/**
- * Once, at 2.1.3's first start and before any agent is launched: the agents that ran through OpenRouter go on there
- * (services/own-key-route.ts). Held in memory only once written, since an agent's command line reads the file. A file
- * that could not be read, the settings' or the keys', is left as it is, and the next start does it (keepRouteAtStart).
- */
-function keepAgentsRoute(): void {
-  if (settingsOnDisk.unreadSettings()) return;
-  try {
-    appSettings = keepRouteAtStart(appSettings, agents.values(), settingsOnDisk.keysRead()) ?? appSettings;
-  } catch (err) {
-    console.error(`Failed to save which agents stay on OpenRouter: ${describeSecretFileError(err)}`);
-  }
-}
-
 /** The settings written; else why, for the window to say. The change holds in memory until Tars quits. */
 function saveAppSettingsToFile(settings: AppSettings): string | undefined {
   try {
     settingsOnDisk.write(settings);
+    keepRouteOnceWritten(routeRecord);
     return undefined;
   } catch (err) {
     console.error('Failed to save app settings:', err);
@@ -774,7 +774,8 @@ app.whenReady().then(async () => {
   await Promise.race([ensureLessonsKey(false), new Promise<void>((resolve) => { setTimeout(resolve, 3000).unref?.(); })]);
   // Load agents from disk
   loadAgents();
-  if (!agentsLoadFailure()) keepAgentsRoute();
+  agentsRead = true;
+  if (!agentsLoadFailure()) keepAgentsRoute(routeRecord);
   // Once, at this version's first launch, the reviewers named before it become their project's correctors: here,
   // before the API server answers, so no name given over it is taken for an old one (services/default-correctors.ts).
   migrateDefaultCorrectors(agents.values());
@@ -1037,14 +1038,14 @@ app.whenReady().then(async () => {
   };
   // Agents Tars could not read are settled once "Try again" reads them (core/agents-load-notice.ts), none resumed:
   // with none in memory, each waiting task would be cancelled as its agent gone, and its file written without it.
-  if (agentsLoadFailure()) onAgentsLoadedLate(() => { keepAgentsRoute(); settleAgents([]); });
+  if (agentsLoadFailure()) onAgentsLoadedLate(() => { keepAgentsRoute(routeRecord); settleAgents([]); });
   else settleAgents(previousRun && !previousRun.resumedAndCrashedAgain ? previousRun.working.map((w) => w.agentId) : []);
   // And once the resume has run, the work in hand of each worker it did not
   // relaunch (deleted, stopped or whose folder is gone since, a launch that
   // failed) is ended and told: kept until then, it waited on an end that
   // never came (the Audit's Low on #351).
   void restarted.resumed.then((outcomes) => {
-    endUnresumed(agents.values(), outcomes);
+    endUnresumed(agents.values(), outcomes, (id) => oneTaskQueue.queued(id).map((task) => task.ref));
     saveAgents();
   });
   // The tasks the Usage page prices: who handed what, from turn to rest
