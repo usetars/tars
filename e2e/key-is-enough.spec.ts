@@ -17,6 +17,9 @@ import { openSettingsBlock } from './settings-pages.mjs';
  * 3. a switch turned off comes back on when Tars is started again, or New agent goes on offering MiMo;
  * 4. the key cleared leaves the switch on;
  * 5. the key is held by the page, or lands in app-settings.json.
+ * 6. an agent that ran through OpenRouter before 2.1.3 is not named at the first start, so it changes service by itself;
+ *    or the record is made again at the next one, and holds back an agent created since;
+ * 7. a settings file Tars cannot read is written over at the start.
  * The artefact: values.json, the screenshots, and with E2E_TRACE=on the app's trace.
  * Run it: npx tsc -p electron/tsconfig.json, then npx playwright test e2e/key-is-enough.spec.ts
  */
@@ -140,6 +143,50 @@ test("a pasted key turns its service on, and the person's own choice outlives a 
     expect(errors, errors.join('\n')).toEqual([]);
   } finally {
     await app.close().catch(() => { /* gone */ });
+    await removeHome(home);
+  }
+});
+
+test('the agents that ran through OpenRouter are named once, and a damaged settings file is left as it is', async () => {
+  test.setTimeout(300_000);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-kept-route-'));
+  const dir = path.join(home, '.tars');
+  const file = path.join(dir, 'app-settings.json');
+  const project = path.join(home, 'demo');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(project);
+  fs.mkdirSync(path.join(home, '.tars-private'), { mode: 0o700 });
+  fs.writeFileSync(path.join(home, '.tars-private', 'settings-secrets.json'), JSON.stringify({ mimoApiKey: KEY, openRouterApiKey: 'sk-e2e-invented-router-key' }), { mode: 0o600 });
+  const agent = (id: string, provider: string) => ({
+    id, name: id, provider, character: 'robot', status: 'idle', skills: [], projectPath: project, role: 'worker',
+    createdAt: '2026-12-01T08:00:00.000Z', lastActivity: '2026-12-01T08:00:00.000Z',
+  });
+  const seed = (...agents: object[]) => fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify(agents));
+  const kept = () => (JSON.parse(fs.readFileSync(file, 'utf8')) as { keptOnOpenRouter?: unknown }).keptOnOpenRouter;
+  const once = async (check: () => Promise<void>) => {
+    const app = await launchSandboxed(electron, home, {
+      env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(PORT), DOROTHY_E2E: '1' },
+    });
+    try {
+      const page = await app.firstWindow();
+      await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 60_000 });
+      await check();
+    } finally {
+      await app.close().catch(() => { /* gone */ });
+    }
+  };
+  try {
+    fs.writeFileSync(file, JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
+    seed(agent('before', 'mimo'), agent('other', 'claude'));
+    await once(async () => { await expect.poll(kept, { timeout: 15_000 }).toEqual({ before: 'mimo' }); });
+    seed(agent('before', 'mimo'), agent('since', 'mimo'));
+    await once(async () => { expect(kept()).toEqual({ before: 'mimo' }); });
+    recordValues({ kept: kept() });
+
+    const damaged = '{"autoStartAgentsOnLaunch": false, "ollamaBaseUrl": ';
+    fs.writeFileSync(file, damaged);
+    await once(async () => { expect(fs.readFileSync(file, 'utf8')).toBe(damaged); });
+  } finally {
     await removeHome(home);
   }
 });
