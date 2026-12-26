@@ -35,9 +35,9 @@ import { requestTiming, type RequestTiming } from './server-timing';
  *   Whether it may still go, and where, is read again at each try, as the try leaves (targetOf): an endpoint the owner
  *   no longer approves gets nothing more, the harness is answered as if it had asked then, and nothing is recorded; one
  *   approved meanwhile at another address, with other headers or another key, gets the request there.
- *   The wait is as `Retry-After` says (at most 60 s a wait), up to the endpoint's `holdMaxSeconds`. Past it, the last
- *   error passes as it came. The window is told while a request is held (onHold). Once a response has started,
- *   everything passes through unchanged.
+ *   The wait is as `Retry-After` says (at most 60 s a wait), up to the endpoint's `holdMaxSeconds`, where a last try
+ *   goes. Past it, or when `Retry-After` asks for more than is left, the last error passes as it came. The window is
+ *   told while a request is held (onHold). Once a response has started, everything passes through unchanged.
  * - Once a traced response has ended, a copy of both bodies goes to the recorder, off the response's path; a
  *   recorder that fails changes nothing for the harness. With it go the time of the first byte and the time of the
  *   first token: when the chunk holding the first stream event with text, reasoning or a tool call came (a chunk
@@ -186,8 +186,11 @@ export const isRefusedExtraHeader = (name: string): boolean => {
 };
 const DROP_RESPONSE = new Set(['connection', 'keep-alive', 'transfer-encoding', 'proxy-connection', 'upgrade']);
 
-/** How long to wait before the next try: Retry-After in seconds or as a date, else a backoff with jitter. */
-export function retryDelayMs(retryAfter: string | undefined, attempt: number, now: number): number {
+/**
+ * How long to wait before the next try: Retry-After in seconds or as a date, else a backoff with jitter, which never
+ * ends the hold early: one that would pass `giveUpAt` ends there, for a last try.
+ */
+export function retryDelayMs(retryAfter: string | undefined, attempt: number, now: number, giveUpAt = Infinity): number {
   if (retryAfter !== undefined && retryAfter.trim() !== '') {
     const raw = retryAfter.trim();
     if (/^\d+$/.test(raw)) return Math.min(MAX_WAIT_MS, Math.max(0, Number(raw) * 1000));
@@ -195,7 +198,8 @@ export function retryDelayMs(retryAfter: string | undefined, attempt: number, no
     if (!Number.isNaN(at)) return Math.min(MAX_WAIT_MS, Math.max(0, at - now));
   }
   const base = BACKOFF_S[Math.min(BACKOFF_S.length - 1, Math.max(0, attempt - 1))] * 1000;
-  return Math.round(base * (0.8 + Math.random() * 0.4));
+  const wait = Math.round(base * (0.8 + Math.random() * 0.4));
+  return giveUpAt > now ? Math.min(wait, giveUpAt - now) : wait;
 }
 
 const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> => new Promise(resolve => {
@@ -453,8 +457,10 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
         : NETWORK_ERRORS.has(code) && (!mayHaveLeft || req.method === 'GET');
       if (pausing) {
         const retryAfter = reply?.res.headers['retry-after'];
-        const delay = retryDelayMs(Array.isArray(retryAfter) ? retryAfter[0] : retryAfter, attempts, now());
-        if (now() + delay <= giveUpAt) {
+        // Read once: a millisecond later, a wait that ends at the ceiling would pass it.
+        const failedAt = now();
+        const delay = retryDelayMs(Array.isArray(retryAfter) ? retryAfter[0] : retryAfter, attempts, failedAt, giveUpAt);
+        if (failedAt + delay <= giveUpAt) {
           const lastStatus = reply?.res.statusCode;
           if (reply) await readAll(reply.res);
           held = true;
