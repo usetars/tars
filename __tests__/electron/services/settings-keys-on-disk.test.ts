@@ -30,6 +30,11 @@ import { WINDOWS_ONLY, cutInTheMiddle, empty, heldByAnotherProgram, interruptedW
  *      is no key takes them off the disk, and they are nowhere once that file reads.
  * C12. A key refused is said to be saved once its file reads, and nothing writes it unless another setting is changed.
  * C13. The Sentry token alone is unread: the keys pass for unread too, and an agent kept on OpenRouter is not named.
+ * C14. A key is in both files, a newer one in app-settings.json that could not move at the start: the older one is held,
+ *      then written, and the newer one is on no disk.
+ * C15. app-settings.json cannot be read at the very write, while the keys' file cannot either: it is written over, and a
+ *      key it alone held is gone.
+ * C16. A key refused is lost when Tars quits before its next look, although its file reads by then.
  */
 
 assertThrowaway({ DATA_DIR, PRIVATE_DIR });
@@ -166,6 +171,48 @@ describe('(a) the keys whose rights are refused for a moment', () => {
     giveBack();
     await vi.waitFor(() => expect(keysOnDisk()).toEqual({ ...KEYS, deepSeekApiKey: 'invented-ds-5' }));
     await vi.waitFor(() => expect(plainOnDisk()).toMatchObject({ ...PLAIN, deepSeekEnabled: true }));
+  });
+
+  it('C14. a key in both files: the one in app-settings.json is held, then written, as the move has it', () => {
+    fs.writeFileSync(APP_SETTINGS_FILE, JSON.stringify({ ...PLAIN, openRouterApiKey: 'invented-newer-9' }));
+    // A folder at the name every write of the keys goes through first: they cannot move at this start.
+    const tmp = `${SECRETS_FILE}.tmp`;
+    fs.mkdirSync(tmp);
+    fs.writeFileSync(path.join(tmp, 'in-the-way'), '');
+    let tars: ReturnType<typeof start>;
+    try {
+      tars = start();
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+    expect(keysOnDisk(), 'the keys moved: this test proves nothing').toEqual(KEYS);
+    expect(plainOnDisk().openRouterApiKey).toBe('invented-newer-9');
+    expect(tars.held().openRouterApiKey).toBe('invented-newer-9');
+    tars.change({ terminalFontSize: 20 });
+    expect(keysOnDisk()).toEqual({ ...KEYS, openRouterApiKey: 'invented-newer-9' });
+    expect(plainOnDisk()).toMatchObject({ ...PLAIN, terminalFontSize: 20 });
+    expect(plainOnDisk()).not.toHaveProperty('openRouterApiKey');
+  });
+
+  it('C15. neither file read at the write: refused, and the key app-settings.json alone holds stays', () => {
+    fs.writeFileSync(APP_SETTINGS_FILE, JSON.stringify({ ...PLAIN, mimoApiKey: 'invented-old-7' }));
+    const before = fs.readFileSync(APP_SETTINGS_FILE);
+    refuse(SECRETS_FILE);
+    const giveBack = refuse(APP_SETTINGS_FILE);
+    expect(() => saveSettingsSplit({ terminalFontSize: 20 } as unknown as AppSettings, { held: {}, unread: true })).toThrow(/cannot read app-settings\.json/);
+    giveBack();
+    expect(fs.readFileSync(APP_SETTINGS_FILE).equals(before)).toBe(true);
+  });
+
+  it('C16. a key refused is written as Tars quits, before the next look was due', () => {
+    const tars = start();
+    tars.disk.watch(60_000);
+    const giveBack = refuse(SECRETS_FILE);
+    expect(() => tars.paste('deepSeekApiKey', 'invented-ds-5')).toThrow(/cannot read settings-secrets\.json/);
+    giveBack();
+    tars.disk.lastLook();
+    expect(keysOnDisk()).toEqual({ ...KEYS, deepSeekApiKey: 'invented-ds-5' });
+    expect(plainOnDisk()).toMatchObject({ ...PLAIN, deepSeekEnabled: true });
   });
 
   it('C2. saveSettingsSplit on its own writes over no keys it cannot read, and moves nothing', () => {

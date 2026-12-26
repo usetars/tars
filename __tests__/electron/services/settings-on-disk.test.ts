@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { APP_SETTINGS_FILE, DATA_DIR, PRIVATE_DIR } from '../../../electron/constants';
-import { SettingsOnDisk, mergeAsked } from '../../../electron/services/settings-on-disk';
+import { SettingsOnDisk, mergeAsked, notSaved } from '../../../electron/services/settings-on-disk';
 import { traceSettingsOf } from '../../../electron/services/traces-runtime';
 import type { AppSettings } from '../../../electron/types';
+import { FileNotReadError } from '../../../electron/utils/kept-file';
 import { assertThrowaway } from '../../setup/throwaway-dirs';
 import { WINDOWS_ONLY, cutInTheMiddle, empty, heldByAnotherProgram, interruptedWrite, onWindows, refuseToRead } from '../../setup/unread-files';
 
@@ -33,6 +34,9 @@ import { WINDOWS_ONLY, cutInTheMiddle, empty, heldByAnotherProgram, interruptedW
  * S12. The settings were read at the start and cannot be at a save: that save writes over what nobody can read.
  * S13. The write that follows their return fails, and nothing tries it again.
  * S14. What the return itself changed in memory is lost when the caller that wrote holds its own settings after.
+ * S15. A change refused is lost when Tars quits before its next look, although the file reads by then; or that last look
+ *      starts again what the quit is stopping, or writes over a file that still cannot be read, or goes on looking.
+ * S16. The window says the change will be saved, and not that Tars must stay open until then.
  */
 
 assertThrowaway({ DATA_DIR, PRIVATE_DIR });
@@ -208,6 +212,37 @@ describe('(a) the settings whose rights are refused for a moment', () => {
     tars.disk.write(written);
     tars.disk.hold(written);
     expect(tars.held()).toMatchObject({ ...REAL, terminalFontSize: 20, keptOnOpenRouter: { a1: 'mimo' } });
+  });
+
+  it('S15. a change refused is written as Tars quits, before the next look was due, and nothing is started again', () => {
+    const giveBack = refuse(APP_SETTINGS_FILE);
+    const tars = start();
+    tars.disk.watch(60_000);
+    expect(() => tars.change({ terminalFontSize: 20 })).toThrow();
+    giveBack();
+    tars.disk.lastLook();
+    expect(onDisk()).toMatchObject({ ...REAL, terminalFontSize: 20 });
+    expect(tars.back).not.toHaveBeenCalled();
+  });
+
+  it('S15. still unread as Tars quits: nothing is written over them, and nothing looks again', async () => {
+    const before = fs.readFileSync(APP_SETTINGS_FILE);
+    const giveBack = refuse(APP_SETTINGS_FILE);
+    const tars = start();
+    tars.disk.watch(20);
+    expect(() => tars.change({ terminalFontSize: 20 })).toThrow();
+    tars.disk.lastLook();
+    giveBack();
+    await new Promise(resolve => { setTimeout(resolve, 100); });
+    expect(fs.readFileSync(APP_SETTINGS_FILE).equals(before)).toBe(true);
+    expect(tars.back).not.toHaveBeenCalled();
+  });
+
+  it('S16. a change refused is said to need Tars open until the file reads, and another failure is not', () => {
+    const refused = notSaved(new FileNotReadError(APP_SETTINGS_FILE, 'EACCES'));
+    expect(refused).toMatch(/cannot read app-settings\.json \(EACCES\)/);
+    expect(refused).toMatch(/keep Tars open until then/i);
+    expect(notSaved(Object.assign(new Error('no space'), { code: 'ENOSPC' }))).toMatch(/ENOSPC.*until Tars quits/);
   });
 
   it('S9. a change of the traces keeps the numbers that delete recorded sessions', () => {
