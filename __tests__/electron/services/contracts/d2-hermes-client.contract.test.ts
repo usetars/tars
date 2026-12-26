@@ -139,8 +139,9 @@ describe('hermes-client, as recorded before the D2 refactor', () => {
         const at = requests.length;
         let result: unknown;
         try { result = await call(); } catch (err) { result = { threw: String(err) }; }
-        // The port is the recorder's, different on every run.
-        const text = JSON.stringify({ result, sent: requests.slice(at) }).split(String(port)).join('<port>');
+        // The port is the recorder's, different on every run, and so is the start of an uploaded file's name.
+        const text = JSON.stringify({ result, sent: requests.slice(at) })
+          .replace(/(\.hermes\/uploads\/)[0-9a-f]{8}-/g, '$1<own>-').split(String(port)).join('<port>');
         results[`${m} ${name}`] = JSON.parse(text);
       }
     }
